@@ -8,6 +8,7 @@ import net.cumba.corej.core.expr.ExpressionPrinter;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.BindingDomains;
+import net.cumba.corej.core.expr.eval.BindingProgram;
 import net.cumba.corej.core.expr.eval.Domain;
 import net.cumba.corej.core.expr.eval.DomainScan;
 import net.cumba.corej.core.expr.eval.EvalRun;
@@ -431,7 +432,26 @@ public final class GroupSplice
      */
     public static boolean readsRowCursor(Value member, EvaluationContext ctx)
     {
-        return DomainScan.infer(member.expr(), installedDomains(ctx)).rowCursor();
+        return readsRowCursor(member.expr(), ctx);
+    }
+
+
+    /**
+     * Whether {@code expr}'s value varies per row on {@code ctx} — the same judgement as
+     * {@link #readsRowCursor(Value, EvaluationContext)}, for the contains family's required
+     * operand, whose branch is chosen by level at run ({@code PLAN-set-operator-computed-operand}
+     * SO-C3 b: {@code ExprCompiler.compileNotContainsAll}) — once per run, never per row, and never
+     * at plan-build time, where no rule's binding domains may be read.
+     *
+     * @param expr
+     *            the operand, a {@code $}-reference (its installed domain) or any expression
+     * @param ctx
+     *            the rule's context
+     * @return {@code true} when the operand is a per-row value
+     */
+    public static boolean readsRowCursor(Expr expr, EvaluationContext ctx)
+    {
+        return DomainScan.infer(expr, installedDomains(ctx)).rowCursor();
     }
 
 
@@ -767,7 +787,25 @@ public final class GroupSplice
      */
     public static @Nullable Object datasetLevelValue(Expr expr, EvaluationContext ctx)
     {
-        Vector v = NativeExprEvaluator.bindingProgram(expr).evaluate(EvalRun.fullRange(ctx));
+        return datasetLevelValue(NativeExprEvaluator.bindingProgram(expr), ctx);
+    }
+
+
+    /**
+     * {@link #datasetLevelValue(Expr, EvaluationContext)} for an operand whose binding program the
+     * caller compiled eagerly at plan-build time ({@code PLAN-set-operator-computed-operand},
+     * review L3: the set operators hold the program, so an operand {@code compileBinding} refuses
+     * is a load error, never a run ERROR — and no nested read of the program cache).
+     *
+     * @param program
+     *            the operand's binding program
+     * @param ctx
+     *            the rule's context
+     * @return the value, {@code null} for a missing one
+     */
+    public static @Nullable Object datasetLevelValue(BindingProgram program, EvaluationContext ctx)
+    {
+        Vector v = program.evaluate(EvalRun.fullRange(ctx));
         return BindingValue.firstValue(v, ctx.rowCount());
     }
 

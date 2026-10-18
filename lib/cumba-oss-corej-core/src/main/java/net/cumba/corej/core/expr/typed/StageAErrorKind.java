@@ -338,22 +338,24 @@ public enum StageAErrorKind
     FOLD_PROBE_LITERAL_CASE(true),
 
     /**
-     * A computed operand where a set operator's shape is fixed (PACK I E2, PI-C3):
-     * {@code contains_all} / {@code not contains_all} take a column, a {@code $}-binding or a
-     * list-valued {@code var_*} accessor <em>with a second operand</em> as the source list;
-     * {@code is_ordered_subset_of} / {@code is_not_ordered_subset_of} take a reference on both
-     * sides. {@code contains_all(upper($x), $y)}, {@code not contains_all(split_by(X, ";"), $y)},
-     * {@code is_ordered_subset_of($x, upper($y))} or an accessor source with {@code keys=} used to
-     * load silently and ERROR at run — the compile refused them and the loader installed no
-     * {@code checkExpr}. The predicate is the compiler's own operand reading
+     * A set operator's fixed operand in a <b>shape</b> the compiler refuses (PACK I E2, PI-C3;
+     * narrowed by {@code PLAN-set-operator-computed-operand}): the contains family
+     * ({@code contains_all} / {@code not contains_all}) and the ordered-subset family
+     * ({@code is_ordered_subset_of} / {@code is_not_ordered_subset_of}) take a column, a
+     * {@code $}-binding, a list-valued {@code var_*} accessor or any other dataset-level expression
+     * at their fixed slots, and the compile refuses only a quoted name or a scalar literal as a
+     * source / name / value (a quoted name is a string, never a column — W8 R1), a number as the
+     * contains required operand, a {@code keys=} that is not a list of values, and a list-valued
+     * accessor source with {@code keys=} alone. The predicate is the compiler's own operand reading
      * ({@code ExprCompiler.setSourceRefusal} runs the classification both compile methods build
      * their plans from, on the call's bound positional form — review fold H1 / M1), so the gate and
-     * the compiler cannot drift and EVERY operand shape the compile refuses is this finding: a
-     * quoted name as the source, a list literal or a number as the required operand, a
-     * {@code keys=} that is not a list of values included. The message names the function as
-     * written and, for a computed source, the {@code $}-binding route. Armed: the 2026-10-17 census
-     * found no shipped rule of the shape in either corpus (precedent: the binding gate and the W8
-     * Precondition gate — a refused form is a load error, never silent).
+     * the compiler cannot drift, and the message is whatever that reading says. The <em>level</em>
+     * refusal of a per-row operand ({@code split_by(X, ";")} as a source, a per-row binding) is
+     * {@link #OPERATION_READS_CURSOR_BINDING} ({@code ListOperandLevel}), the <em>type</em> refusal
+     * of a scalar-typed operand {@link #PARAMETER_TYPE} — each one sentence for both spellings.
+     * Armed: the 2026-10-17 census found no shipped rule of a refused shape in either corpus
+     * (precedent: the binding gate and the W8 Precondition gate — a refused form is a load error,
+     * never silent).
      */
     COMPUTED_SET_OPERAND(true),
 

@@ -1830,7 +1830,7 @@ public final class ExprCompiler
      * {@code var_codelist_coded_codes}) — its operand is a {@code List<String>} that membership
      * must compare element-wise (D4).
      */
-    private static boolean isListAccessor(Expr e)
+    static boolean isListAccessor(Expr e)
     {
         if (e instanceof Expr.Call call)
         {
@@ -1861,22 +1861,23 @@ public final class ExprCompiler
      * here is a load error naming the function <em>as written</em> ({@code c.name()} — the guide
      * documents {@code not_contains_all} and {@code is_not_ordered_subset_of}), never a rule that
      * loads silently and ERRORs at run.
-     * <ul>
-     * <li>contains family ({@code contains_all}, {@code not_contains_all}): the source (first
-     * operand) is a reference — a column or a {@code $}-binding — or a list-valued {@code var_*}
-     * accessor <b>with a second operand</b> (with {@code keys=} alone the accessor fell through to
-     * the reference check and was silent — review L6); a column source passes
-     * {@link #groupOperandName}, the required operand is a {@code $}-binding, a per-row token
-     * producer or a value, {@code keys=} a list of values ({@link #keyValues});</li>
-     * <li>ordered-subset family ({@code is_ordered_subset_of}, {@code is_not_ordered_subset_of}):
-     * both operands are references.</li>
-     * </ul>
-     * Any other operand — {@code upper(…)}, {@code split_by(…)} as the source, a literal, a nested
-     * call — is computed, and the advice is the {@code $}-binding route, which the engine evaluates
-     * per variable under iteration like the inline accessor ({@code ComputedSetOperandGateTest}).
-     * Review fold M1: before, the predicate mirrored only the first-level operand kinds, and a list
-     * literal or a number as the required operand, a quoted name as the source or a non-list
-     * {@code keys=} loaded silently.
+     *
+     * <p>
+     * Since {@code PLAN-set-operator-computed-operand} (SO-C1 / SO-C3 / SO-C5) the fixed slots —
+     * the contains source and required operand, the ordered-subset name and value — admit a column,
+     * a {@code $}-binding, a list-valued {@code var_*} accessor <b>and any other dataset-level
+     * expression written in place</b> ({@code upper(get_column_order_from_dataset())},
+     * {@code codelist_terms(…)}, a list literal, {@code minus(…)}), read once per run (per variable
+     * under iteration) exactly as the binding holding it would be, so the two spellings answer
+     * alike (D3 / D16). What stays refused <b>here</b> are the shape refusals: a quoted name or a
+     * scalar literal as a source / name / value (W8 R1), a number as the required operand, a
+     * {@code keys=} that is not a list of values, a list-valued accessor source with {@code keys=}
+     * alone (review L6). The <em>level</em> judgement is {@code ListOperandLevel}'s
+     * ({@code SET_OPERATOR_LEVEL_SLOTS}: a per-row source / name / value is
+     * {@code OPERATION_READS_CURSOR_BINDING}, bound and inline alike — the contains required
+     * operand is deliberately not judged, a per-row one being the per-row-tokens branch), the
+     * <em>type</em> judgement stage A's ({@code PARAMETER_TYPE} for a scalar-typed operand).
+     * </p>
      *
      * @param c
      *            the call as the author wrote it (name-slot bindings inlined, nothing else;
@@ -2010,43 +2011,74 @@ public final class ExprCompiler
         return new Expr.Call(c.name(), positional, kwargs);
     }
 
-    /** How the contains family reads its operands ({@link #containsShape}). */
-    private enum ContainsKind
+    /** How the contains family reads its SOURCE operand ({@link #containsShape}). */
+    private enum SourceKind
     {
         /** a list-valued accessor as the source with a required operand (CT-004, Fix #329) */
-        ACCESSOR_SOURCE,
-        /** a per-row token producer as the required operand (the T9 branch) */
-        PER_ROW_TOKENS,
-        /** the source's distinct values against a {@code $}-list or the {@code keys=} values */
-        DISTINCT_VALUES
+        ACCESSOR,
+        /** a {@code $}-binding, handed over by the context (absent ⇒ no row) */
+        BINDING,
+        /** a column ({@link #groupOperandName}): its distinct values */
+        COLUMN,
+        /**
+         * any other dataset-level expression, read once per run as the binding holding it would be
+         * ({@code PLAN-set-operator-computed-operand} SO-C1 / SO-C2)
+         */
+        COMPUTED
+    }
+
+
+    /** How the contains family reads its REQUIRED operand ({@link #containsShape}). */
+    private enum RequiredKind
+    {
+        /**
+         * the {@code keys=} values and a positional bare word / string literal ({@link #keyValues})
+         */
+        VALUES,
+        /** a {@code $}-binding, handed over by the context; its branch is chosen by level at run */
+        BINDING,
+        /** a positional list literal, the list its binding would hold (SO-C3 c, F2) */
+        LIST_LITERAL,
+        /** any other expression; its branch is chosen by level at run (SO-C3 b) */
+        COMPUTED
     }
 
 
     /**
-     * The compile-time reading of a contains-family call — the branch
-     * {@link #compileNotContainsAll} takes and the operands it needs, from the
-     * {@linkplain #canonicalCall bound positional form}.
+     * The compile-time reading of a contains-family call — the operands and how
+     * {@link #compileNotContainsAll} reads each — from the {@linkplain #canonicalCall bound
+     * positional form}.
      *
-     * @param rawName
-     *            {@code PER_ROW_TOKENS}: the source name as the plan resolves it; {@code
-     *            DISTINCT_VALUES}: the raw name ({@code $}-binding or {@link #groupOperandName})
-     * @param requiredRef
-     *            {@code DISTINCT_VALUES}: the required {@code $}-list, or {@code null} when the
-     *            required values are {@code requiredCols}
+     * @param sourceName
+     *            {@code BINDING}: the {@code $} name; {@code COLUMN}: the raw column name (resolved
+     *            against the run's domain prefix inside the plan); else {@code ""}
+     * @param valueTexts
+     *            {@code VALUES}: the value texts ({@link #keyValues}); else empty
+     * @param literalMembers
+     *            {@code LIST_LITERAL}: the literal's members ({@link #listLiteralValues}); else
+     *            empty
      */
-    private record ContainsShape(ContainsKind kind, Expr source, @Nullable Expr required,
-            String rawName, boolean nameIsOperation, @Nullable String requiredRef,
-            List<String> requiredCols)
+    private record ContainsShape(SourceKind sourceKind, Expr source, String sourceName,
+            RequiredKind requiredKind, @Nullable Expr required, List<String> valueTexts,
+            List<Object> literalMembers)
     {
     }
 
     /**
      * Review fold M1: ONE classification that both {@link #compileNotContainsAll} and the stage-A
-     * gate ({@link #setSourceRefusal}) run — so every operand shape the compile refuses (the source
-     * kinds, {@link #groupOperandName}'s strictness on a column source, a value operand that is not
-     * a value, a {@code keys=} that is not a list of values — {@link #keyValues}) is a load error,
-     * never a rule that loads silently and ERRORs at run. There is no second copy of these checks:
-     * the compile builds its plans from the shape this returns.
+     * gate ({@link #setSourceRefusal}) run — so every operand shape the compile refuses is a load
+     * error, never a rule that loads silently and ERRORs at run. There is no second copy of these
+     * checks: the compile builds its plans from the shape this returns. Since
+     * {@code PLAN-set-operator-computed-operand} (SO-C1 / SO-C3 / SO-C5) the refusals are the
+     * <b>shape</b> refusals only: a quoted name or a scalar literal as the source (W8 R1: a quoted
+     * name is a string, never a column), a scalar literal that is not a value text as the required
+     * operand (a number), a {@code keys=} that is not a list of values ({@link #keyValues}), a
+     * list-valued accessor source with {@code keys=} alone (review L6), and
+     * {@link #groupOperandName}'s strictness on a column source. Any other operand is admitted: its
+     * <em>level</em> is {@code ListOperandLevel}'s judgement (a per-row source is the
+     * {@code OPERATION_READS_CURSOR_BINDING} load error, bound and inline alike — SO-C4), its
+     * <em>type</em> stage A's ({@code PARAMETER_TYPE}: a scalar-typed operand at a fixed slot,
+     * bound and inline alike — SO-C5).
      *
      * @throws ExpressionException
      *             the refusal, as {@link #unsupported}
@@ -2061,55 +2093,99 @@ public final class ExprCompiler
         }
         Expr source = args.get(0);
         Expr required = args.size() >= 2 ? args.get(1) : null;
-        if (required != null && isListAccessor(source))
+        SourceKind sourceKind;
+        String sourceName = "";
+        if (isListAccessor(source))
         {
-            return new ContainsShape(ContainsKind.ACCESSOR_SOURCE, source, required, "", false,
-                    null, List.of());
-        }
-        if (!(source instanceof Expr.Ref nameRef))
-        {
-            String spelled = spelled(source);
-            if (isListAccessor(source))
+            if (required == null)
             {
-                throw unsupported(fn + "'s source list " + spelled
+                throw unsupported(fn + "'s source list " + spelled(source)
                         + " is a list-valued var_* accessor, which needs the required list as the"
                         + " second operand (a $-binding, a list accessor or a per-row list such as"
                         + " split_by(…)), not keys=");
             }
-            throw unsupported(fn + "'s source list must be a column, a $-binding or a list-valued"
-                    + " var_* accessor, not " + spelled + " — bind it first: `$src: " + spelled
-                    + "`, then `" + fn + "($src, …)`");
+            sourceKind = SourceKind.ACCESSOR;
         }
-        String rawName = nameRef.name();
-        boolean nameIsOperation = rawName.startsWith("$");
-        if (required instanceof Expr.Call)
+        else if (source instanceof Expr.Ref ref && ref.name().startsWith("$"))
         {
-            String sourceName = nameIsOperation ? rawName : groupOperandName(source);
-            return new ContainsShape(ContainsKind.PER_ROW_TOKENS, source, required, sourceName,
-                    nameIsOperation, null, List.of());
+            sourceKind = SourceKind.BINDING;
+            sourceName = ref.name();
         }
-        if (!nameIsOperation)
+        else if (source instanceof Expr.Ref)
         {
-            rawName = groupOperandName(source); // plain column / -- shape check
+            sourceKind = SourceKind.COLUMN;
+            sourceName = groupOperandName(source); // plain column / -- shape check
         }
-        String requiredRef = required instanceof Expr.Ref vr && vr.name().startsWith("$")
-                ? vr.name()
-                : null;
-        List<String> requiredCols = requiredRef != null ? List.of() : keyValues(bound);
-        return new ContainsShape(ContainsKind.DISTINCT_VALUES, source, required, rawName,
-                nameIsOperation, requiredRef, requiredCols);
+        else if (source instanceof Expr.Lit lit && lit.kind() != Expr.LitKind.LIST)
+        {
+            throw unsupported(fn + "'s source list must be a column, a $-binding or a list, not "
+                    + spelled(source) + quotedNameHint(lit));
+        }
+        else
+        {
+            sourceKind = SourceKind.COMPUTED;
+        }
+        RequiredKind requiredKind;
+        List<String> valueTexts = List.of();
+        List<Object> literalMembers = List.of();
+        if (required == null)
+        {
+            requiredKind = RequiredKind.VALUES;
+            valueTexts = keyValues(bound);
+        }
+        else if (required instanceof Expr.Ref ref && ref.name().startsWith("$"))
+        {
+            requiredKind = RequiredKind.BINDING;
+        }
+        else if (required instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
+        {
+            requiredKind = RequiredKind.LIST_LITERAL;
+            literalMembers = listLiteralValues(lit);
+        }
+        else if (required instanceof Expr.Ref
+                || (required instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING))
+        {
+            // a bare word or a quoted value is value text (the keys= reading; confirmation look
+            // F14 records the bare word's ambiguity with a column name — not this plan's)
+            requiredKind = RequiredKind.VALUES;
+            valueTexts = keyValues(bound);
+        }
+        else if (required instanceof Expr.Lit)
+        {
+            throw unsupported(
+                    fn + "'s required operand must be a list of values, not " + spelled(required));
+        }
+        else
+        {
+            requiredKind = RequiredKind.COMPUTED;
+        }
+        return new ContainsShape(sourceKind, source, sourceName, requiredKind, required, valueTexts,
+                literalMembers);
     }
 
-    /** The two reference operands of the ordered-subset family ({@link #orderedSubsetShape}). */
-    private record OrderedSubsetShape(String name, String valueName)
+
+    /** W8 R1, for a refusal: a quoted name is a string, never a column. */
+    private static String quotedNameHint(Expr.Lit lit)
+    {
+        return lit.kind() == Expr.LitKind.STRING
+                ? " — a quoted name is a string, never a column (write it bare: " + lit.value()
+                        + ")"
+                : "";
+    }
+
+    /** The two operands of the ordered-subset family ({@link #orderedSubsetShape}). */
+    private record OrderedSubsetShape(SetOperand name, SetOperand value)
     {
     }
 
     /**
      * The compile-time reading of an ordered-subset call — the one classification
      * {@link #compileIsNotOrderedSubsetOf} and the stage-A gate ({@link #setSourceRefusal}) run:
-     * both operands are references (a column or a {@code $}-binding; a non-{@code $} value operand
-     * resolves to no list and flags no row, the operator's documented contract).
+     * each operand is a reference (a column or a {@code $}-binding, kept on its path) or any other
+     * expression, read once per run as the binding holding it would be
+     * ({@code PLAN-set-operator-computed-operand} SO-C3 a); a scalar literal is the shape refusal
+     * (a quoted name is a string, never a column — W8 R1), a scalar-typed expression stage A's type
+     * refusal (SO-C5), a per-row expression the level refusal (SO-C4).
      *
      * @throws ExpressionException
      *             the refusal, as {@link #unsupported}
@@ -2122,25 +2198,23 @@ public final class ExprCompiler
         {
             throw unsupported(fn + " has no name operand");
         }
-        if (!(args.get(0) instanceof Expr.Ref nameRef))
-        {
-            String spelled = spelled(args.get(0));
-            throw unsupported(fn + "'s name operand must be a column or a $-binding, not " + spelled
-                    + " — bind it first: `$src: " + spelled + "`, then `" + fn + "($src, …)`");
-        }
         if (args.size() < 2)
         {
             throw unsupported(fn + " has no value operand");
         }
-        if (!(args.get(1) instanceof Expr.Ref valueRef))
+        return new OrderedSubsetShape(orderedOperand(fn, "name", args.get(0)),
+                orderedOperand(fn, "value", args.get(1)));
+    }
+
+
+    private static SetOperand orderedOperand(String fn, String slot, Expr operand)
+    {
+        if (operand instanceof Expr.Lit lit && lit.kind() != Expr.LitKind.LIST)
         {
-            String values = spelled(args.get(1));
-            // review fold L4: the operand may be a column or a $-binding, as the shape says
-            throw unsupported(fn + "'s value operand must be a column or a $-binding, not " + values
-                    + " — bind it first: `$values: " + values + "`, then `" + fn + "("
-                    + spelled(args.get(0)) + ", $values)`");
+            throw unsupported(fn + "'s " + slot + " operand must be a list, not " + spelled(operand)
+                    + quotedNameHint(lit));
         }
-        return new OrderedSubsetShape(nameRef.name(), valueRef.name());
+        return SetOperand.of(operand);
     }
 
 
@@ -5239,13 +5313,46 @@ public final class ExprCompiler
 
 
     /**
-     * Native plan for {@code not_contains_all(NAME, keys=[…])} and the {@code $}-operation form
-     * {@code not_contains_all($a, $b)}: flags every row when the distinct values of the source do
-     * not contain all required values, via the shared {@link GroupSemantics}. The source is the
-     * NAME column's distinct values (absent column ⇒ {@code null} ⇒ flagged) or — per the
-     * distinct-source-value contract — a {@code $}-operation list (absent / non-collection ⇒ EMPTY
-     * set). The required values come from the {@code keys=} list or a {@code $}-list value operand
-     * (an absent {@code $}-list ⇒ empty ⇒ trivially contained ⇒ no violation).
+     * Native plan for the contains family — {@code not_contains_all(SOURCE, REQUIRED)},
+     * {@code not_contains_all(NAME, keys=[…])} and the {@code $}-operation form
+     * {@code not_contains_all($a, $b)} — via the shared {@link GroupSemantics} / {@link Primitives}
+     * verdicts, from the {@linkplain #containsShape one classification} the stage-A gate runs.
+     *
+     * <p>
+     * <b>The source</b> is the allowed set, resolved once per run ({@link SourceKind}): a column's
+     * distinct values (absent column ⇒ {@code null}), a {@code $}-operation list (absent ⇒ no row,
+     * the {@code CheckEvaluator.evaluateLeaf} guard; present-but-non-collection ⇒ the EMPTY set,
+     * the distinct-source-value contract), a list-valued accessor's member set (CT-004, Fix #329: a
+     * null / no-list answer is the empty set, so any required token fires — rules guard with
+     * {@code var_codelist_extensible("LIBRARY") == false}), or — since
+     * {@code PLAN-set-operator-computed-operand} — any other dataset-level expression, read once
+     * per run (per variable under iteration) exactly as the {@code $}-binding holding it would be
+     * (SO-C1 / SO-C2; a per-row expression is refused at load by {@code ListOperandLevel}, bound
+     * and inline alike — SO-C4).
+     * </p>
+     *
+     * <p>
+     * <b>The required operand's branch is chosen by LEVEL, never by syntax</b> (SO-C3 b): the
+     * {@code keys=} values and a positional bare word / string literal are value texts
+     * ({@link #keyValues}); a positional list literal is {@link #listLiteralValues} — the very list
+     * its binding would hold, in every branch (confirmation look F2; SO-C3 c, SEND-0112.1's shape);
+     * a {@code $}-binding or any other expression is read at run by its level
+     * ({@code GroupSplice.readsRowCursor} over the installed binding domains, the UC1 / D2 read —
+     * computed once per run, never per row, and never at plan-build time, which would carry one
+     * rule's binding domains into another through the structural plan cache): a ROW-cursor operand
+     * ({@code split_by(--SPEC, "/")}, {@code split_by(value(), ";")} or a {@code $} holding one —
+     * the T9 branch) is judged <b>per row</b> through {@link Primitives#notContainsAllTokens} (the
+     * row fires when any of its tokens is outside the allowed set; a null / non-list / empty-list
+     * cell never fires; an absent source ⇒ no row), every other operand (a {@code $}-list, a
+     * per-variable accessor, a computed dataset-level list) is the <b>dataset-level</b> verdict
+     * {@link GroupSemantics#notContainsAllVerdict} over its
+     * {@link GroupSemantics#operationStringList} (an absent source ⇒ every row, an absent required
+     * list ⇒ no row). Before SO-C3 a {@code Call} went per row and a {@code $} went dataset-level
+     * by syntax, so {@code $r: upper("a")} and the inline {@code upper("a")} answered differently
+     * (P0 M-3). Plans are built at compile time for every required operand (the token vector
+     * through {@link #operandPlan}, the dataset-level read through an eager {@link #compileBinding}
+     * — review L3), so a shape the compile refuses is a load error.
+     * </p>
      */
     private static ExprProgram.BoolPlan compileNotContainsAll(Expr.Call c)
     {
@@ -5253,92 +5360,99 @@ public final class ExprCompiler
         // classification the stage-A gate runs (setSourceRefusal → containsShape) — a shape it
         // refuses is a load error upstream and never reaches the branches below.
         ContainsShape shape = containsShape(canonicalCall(c));
-        // CT-004 (NRI-007, PLAN-value-check-against-library-codelist Phase 5b): a list-valued
-        // metadata accessor as the SOURCE set — `not contains_all(var_codelist_coded_values(
-        // "LIBRARY"), var_codelist_coded_values("DEFINE"))` fires when the required list carries a
-        // token outside the source list. A null/no-list source yields the empty set, so any
-        // required token fires — rules guard with var_codelist_extensible("LIBRARY") == false,
-        // which is null-safe on variables without a library codelist.
-        //
-        // ⚠ TWO OPERAND SHAPES reach this branch, and only the SOURCE side is fixed. The source
-        // is always the list accessor, resolved once for the current variable under iteration. The
-        // REQUIRED side is whatever operandPlan yields: (a) a second list accessor — the original
-        // CT-004 shape, broadcast, one synthetic row, mirroring the Python per-row contains_all
-        // over two columns of iterables; or (b) a PER-ROW token producer, since Fix #329 —
-        // `not contains_all(var_codelist_coded_values("LIBRARY"), split_by(value(), ";"))` in
-        // CDISC-SEND-0049, where the vector carries a different List per row. Both are correct
-        // because the verdict is delegated to Primitives.notContainsAllTokens, whose javadoc is the
-        // authority on the per-row contract (a null / non-list / empty-list cell never fires).
-        if (shape.kind() == ContainsKind.ACCESSOR_SOURCE)
+        String sourceName = shape.sourceName();
+        boolean sourceIsBinding = shape.sourceKind() == SourceKind.BINDING;
+        java.util.function.Function<EvalRun, @Nullable Set<Object>> allowedOf = switch (shape
+                .sourceKind())
+        {
+        case ACCESSOR ->
         {
             ValuePlan sourceP = operandPlan(shape.source(), true);
-            ValuePlan requiredP = operandPlan(Objects.requireNonNull(shape.required()), true);
-            return run ->
-            {
-                Vector tokens = requiredP.eval(run);
-                if (tokens == null)
-                {
-                    return new BitSet();
-                }
-                // Both sides compare as key components (PLAN-member-set-identity-hardening, review
-                // rounds 1-2): a missing member is its MissingMember identity, satisfied only by
-                // the same missing token and never by a present "." (D34 #5-2, W38-A1 part 4).
-                // Before, a missing member rendered "." and satisfied a "." token.
-                return Primitives.notContainsAllTokens(tokens,
-                        listAccessorSet(sourceP, run).asComponents(), run.rowCount());
-            };
+            // Both sides compare as key components (PLAN-member-set-identity-hardening, review
+            // rounds 1-2): a missing member is its MissingMember identity, satisfied only by
+            // the same missing token and never by a present "." (D34 #5-2, W38-A1 part 4).
+            yield run -> listAccessorSet(sourceP, run).asComponents();
         }
-        boolean nameIsOperation = shape.nameIsOperation();
-        // T9 per-row token branch: `$codelist not_contains_all split_by(--VAR, "…")`. When the
-        // value operand is a per-row list producer (a call such as split_by(...)), the verdict is
-        // PER ROW — the row fires when any of its tokens is not in the source set — rather than the
-        // dataset-level distinct-values broadcast below. This mirrors the Python reference engine's
-        // not_contains_all over two columns of iterables (proven per-row by CoreIssue890). The
-        // source (name) side is the allowed set: a $-operation list (e.g. codelist_terms) or a
-        // column's distinct values.
-        if (shape.kind() == ContainsKind.PER_ROW_TOKENS)
+        case BINDING -> run -> GroupSemantics
+                .distinctOperationValues(run.ctx().resolveVariable(sourceName));
+        case COLUMN -> run -> distinctSourceValues(run.ctx(),
+                resolveDomainPrefix(sourceName, run.ctx()), run.rowCount());
+        case COMPUTED ->
         {
-            ValuePlan tokensPlan = operandPlan(Objects.requireNonNull(shape.required()), true);
-            String sourceName = shape.rawName();
-            return run ->
+            BindingProgram sourceProgram = compileBinding(shape.source());
+            yield run -> GroupSemantics
+                    .distinctOperationValues(net.cumba.corej.core.exec.GroupSplice
+                            .datasetLevelValue(sourceProgram, run.ctx()));
+        }
+        };
+        return switch (shape.requiredKind())
+        {
+        case VALUES ->
+        {
+            List<String> texts = shape.valueTexts();
+            yield run ->
             {
                 EvaluationContext ctx = run.ctx();
-                if (nameIsOperation && !ctx.getVariables().containsKey(sourceName))
+                if (sourceIsBinding && !ctx.getVariables().containsKey(sourceName))
                 {
                     return new BitSet();
                 }
-                Set<Object> allowed = nameIsOperation
-                        ? GroupSemantics.distinctOperationValues(ctx.resolveVariable(sourceName))
-                        : distinctSourceValues(ctx, resolveDomainPrefix(sourceName, ctx),
-                                run.rowCount());
-                Vector tokens = tokensPlan.eval(run);
-                if (tokens == null || allowed == null)
-                {
-                    return new BitSet();
-                }
-                return Primitives.notContainsAllTokens(tokens, allowed, run.rowCount());
+                return GroupSemantics.notContainsAllVerdict(allowedOf.apply(run),
+                        resolveDomainPrefixes(texts, ctx), run.rowCount());
             };
         }
-        String requiredRef = shape.requiredRef();
-        List<String> requiredCols = shape.requiredCols();
-        String name = shape.rawName();
-        return run ->
+        case LIST_LITERAL ->
         {
-            EvaluationContext ctx = run.ctx();
-            // CheckEvaluator.evaluateLeaf guard: a $-NAME absent from the context short-circuits
-            // to an empty result BEFORE the operator runs (present-but-non-collection values fall
-            // through to the empty-set → flag-all contract below).
-            if (nameIsOperation && !ctx.getVariables().containsKey(name))
+            List<Object> members = GroupSemantics.operationStringList(shape.literalMembers());
+            yield run ->
             {
-                return new BitSet();
+                EvaluationContext ctx = run.ctx();
+                if (sourceIsBinding && !ctx.getVariables().containsKey(sourceName))
+                {
+                    return new BitSet();
+                }
+                return GroupSemantics.notContainsAllVerdict(allowedOf.apply(run), members,
+                        run.rowCount());
+            };
+        }
+        case BINDING, COMPUTED ->
+        {
+            Expr required = Objects.requireNonNull(shape.required());
+            ValuePlan tokensPlan = operandPlan(required, true);
+            java.util.function.Function<EvaluationContext, @Nullable Object> requiredValueOf;
+            if (required instanceof Expr.Ref ref)
+            {
+                String requiredName = ref.name();
+                requiredValueOf = ctx -> ctx.resolveVariable(requiredName);
             }
-            Set<Object> distinct = nameIsOperation
-                    ? GroupSemantics.distinctOperationValues(ctx.resolveVariable(name))
-                    : distinctSourceValues(ctx, resolveDomainPrefix(name, ctx), run.rowCount());
-            List<?> required = requiredRef != null
-                    ? GroupSemantics.operationStringList(ctx.resolveVariable(requiredRef))
-                    : resolveDomainPrefixes(requiredCols, ctx);
-            return GroupSemantics.notContainsAllVerdict(distinct, required, run.rowCount());
+            else
+            {
+                BindingProgram requiredProgram = compileBinding(required);
+                requiredValueOf = ctx -> net.cumba.corej.core.exec.GroupSplice
+                        .datasetLevelValue(requiredProgram, ctx);
+            }
+            yield run ->
+            {
+                EvaluationContext ctx = run.ctx();
+                if (sourceIsBinding && !ctx.getVariables().containsKey(sourceName))
+                {
+                    return new BitSet();
+                }
+                Set<Object> allowed = allowedOf.apply(run);
+                if (net.cumba.corej.core.exec.GroupSplice.readsRowCursor(required, ctx))
+                {
+                    Vector tokens = tokensPlan.eval(run);
+                    if (tokens == null || allowed == null)
+                    {
+                        return new BitSet();
+                    }
+                    return Primitives.notContainsAllTokens(tokens, allowed, run.rowCount());
+                }
+                return GroupSemantics.notContainsAllVerdict(allowed,
+                        GroupSemantics.operationStringList(requiredValueOf.apply(ctx)),
+                        run.rowCount());
+            };
+        }
         };
     }
 
@@ -5417,17 +5531,22 @@ public final class ExprCompiler
     }
 
     /**
-     * One operand of {@code shares_(no_)elements_with}: a {@code $}-reference resolved through the
-     * context (the shipped path; any other reference is unresolvable, {@code null}), or an
-     * expression evaluated once as a dataset-level value (W1b SH).
+     * One operand of a set operator ({@code shares_(no_)elements_with} since runbook W1b SH; the
+     * ordered-subset family since {@code PLAN-set-operator-computed-operand} SO-C3 a): a
+     * {@code $}-reference resolved through the context (the shipped path; any other reference is
+     * unresolvable, {@code null}, except where the reader resolves any name — {@link #resolveAny}),
+     * or an expression evaluated once per run as a dataset-level value — the binding program the
+     * expression would hold as a {@code $}-binding, compiled <b>eagerly</b> (review L3: an operand
+     * stage A passes but {@link #compileBinding} refuses is a load error, never a run ERROR) and
+     * read as {@code GroupSplice.datasetLevelValue} reads a computed splice member.
      */
-    private record SetOperand(@Nullable String ref, @Nullable Expr expr)
+    private record SetOperand(@Nullable String ref, @Nullable BindingProgram program)
     {
 
         static SetOperand of(Expr operand)
         {
             return operand instanceof Expr.Ref r ? new SetOperand(r.name(), null)
-                    : new SetOperand(null, operand);
+                    : new SetOperand(null, compileBinding(operand));
         }
 
 
@@ -5437,6 +5556,7 @@ public final class ExprCompiler
         }
 
 
+        /** A {@code $}-reference's hand-over, any other reference {@code null}, else the value. */
         @Nullable
         Object resolve(EvaluationContext ctx)
         {
@@ -5444,17 +5564,32 @@ public final class ExprCompiler
             {
                 return ref.startsWith("$") ? ctx.resolveVariable(ref) : null;
             }
+            return value(ctx);
+        }
+
+
+        /** Any reference resolved through the context (the ordered name's legacy path). */
+        @Nullable
+        Object resolveAny(EvaluationContext ctx)
+        {
+            return ref != null ? ctx.resolveVariable(ref) : value(ctx);
+        }
+
+
+        private @Nullable Object value(EvaluationContext ctx)
+        {
             return net.cumba.corej.core.exec.GroupSplice
-                    .datasetLevelValue(Objects.requireNonNull(expr), ctx);
+                    .datasetLevelValue(Objects.requireNonNull(program), ctx);
         }
     }
 
     /**
-     * Native plan for {@code is_not_ordered_subset_of(NAME, $VALUE)} — a broadcast order-preserving
-     * subsequence verdict over {@code $}-operation lists. Operand resolution mirrors the legacy
-     * ordered-subset contract exactly: the NAME operand resolves via {@code ctx.resolveVariable}
-     * (any name; unresolvable ⇒ {@code null}); the VALUE operand resolves only as a
-     * {@code $}-context variable; either side unresolvable ⇒ NO row flagged. The verdict itself is
+     * Native plan for {@code is_not_ordered_subset_of(NAME, VALUE)} — a broadcast order-preserving
+     * subsequence verdict over two dataset-level lists ({@link OrderedSubsetShape}): a
+     * {@code $}-reference keeps its path (the NAME resolves via {@code ctx.resolveVariable} for any
+     * name, the VALUE only as a {@code $}-context variable — unresolvable ⇒ {@code null}); any
+     * other expression is read once per run as the binding holding it would be (SO-C3 a). Either
+     * side unresolvable ⇒ NO row flagged. The verdict itself is
      * {@link GroupSemantics#isNotOrderedSubsetVerdict}.
      */
     private static ExprProgram.BoolPlan compileIsNotOrderedSubsetOf(Expr.Call c)
@@ -5462,20 +5597,19 @@ public final class ExprCompiler
         // PACK I E2, review fold H1 / M1: the bound positional form, read by the one
         // classification the stage-A gate runs (setSourceRefusal → orderedSubsetShape).
         OrderedSubsetShape shape = orderedSubsetShape(canonicalCall(c));
-        String name = shape.name();
-        String valueName = shape.valueName();
+        SetOperand name = shape.name();
+        SetOperand value = shape.value();
         return run ->
         {
             EvaluationContext ctx = run.ctx();
             // CheckEvaluator.evaluateLeaf guard (same outcome as the operator's null contract —
             // no rows — but mirrored explicitly so the present-but-null case stays faithful).
-            if (name.startsWith("$") && !ctx.getVariables().containsKey(name))
+            if (name.absent(ctx))
             {
                 return new BitSet();
             }
-            Object nameVal = ctx.resolveVariable(name);
-            Object valueVal = valueName.startsWith("$") ? ctx.resolveVariable(valueName) : null;
-            return GroupSemantics.isNotOrderedSubsetVerdict(nameVal, valueVal, run.rowCount());
+            return GroupSemantics.isNotOrderedSubsetVerdict(name.resolveAny(ctx),
+                    value.resolve(ctx), run.rowCount());
         };
     }
 

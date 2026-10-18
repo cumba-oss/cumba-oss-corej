@@ -1386,6 +1386,7 @@ public final class StageAChecker
         }
         if (BroadcastFold.isWholeColumnVerdictCall(c))
         {
+            judgeSetOperatorFixedSlots(c, children);
             // One dataset fact per column: the operands' record granularity is absorbed, the
             // cursor survives (a per-variable operand keeps the verdict per variable).
             Cursor cursor = joinChildren(children).cursor();
@@ -2252,6 +2253,71 @@ public final class StageAChecker
             return Primitive.BOOLEAN;
         }
         return Primitive.STRING;
+    }
+
+
+    /**
+     * {@code PLAN-set-operator-computed-operand} SO-C5 (confirmation look F1): a set operator's
+     * fixed slot ({@code ListOperandLevel.SET_OPERATOR_FIXED_SLOTS} — the contains source and
+     * required operand, the ordered-subset name and value) takes a list: a column reference, a list
+     * or an unknown passes; a scalar-typed operand ({@code upper("x")}, a boolean accessor, a
+     * {@code $} holding one — typed by {@link #bindingRef}) is the finding, one sentence for both
+     * spellings. The slots are {@code unknown} in the descriptor, so the generic parameter typing
+     * says nothing about them, and the whole-column arm of {@link #call} returns before
+     * {@link #registered} — hence this judgement sits in that arm. A literal is the compiler's own
+     * shape refusal ({@code ExprCompiler.setSourceRefusal}: a quoted name, a number), never doubled
+     * here.
+     */
+    private void judgeSetOperatorFixedSlots(Expr.Call c, List<TypedExpr> children)
+    {
+        if (!net.cumba.corej.core.expr.eval.ListOperandLevel.SET_OPERATOR_FIXED_SLOTS
+                .containsKey(c.name()))
+        {
+            return;
+        }
+        FunctionDescriptor descriptor = FunctionRegistry.descriptor(c.name());
+        if (descriptor == null)
+        {
+            return;
+        }
+        List<@Nullable Expr> bound;
+        try
+        {
+            bound = ArgumentBinder.bind(descriptor, c);
+        }
+        catch (ExpressionException _)
+        {
+            return; // the compiler's own refusal (setSourceRefusal) speaks
+        }
+        IdentityHashMap<Expr, TypedExpr> walkedByIdentity = new IdentityHashMap<>();
+        int i = 0;
+        for (Expr arg : c.args())
+        {
+            walkedByIdentity.put(arg, children.get(i++));
+        }
+        for (Expr kwarg : c.kwargs().values())
+        {
+            walkedByIdentity.put(kwarg, children.get(i++));
+        }
+        List<Parameter> params = descriptor.parameters();
+        for (int slot = 0; slot < bound.size() && slot < params.size(); slot++)
+        {
+            Expr arg = bound.get(slot);
+            Parameter param = params.get(slot);
+            if (arg == null || arg instanceof Expr.Lit
+                    || !net.cumba.corej.core.expr.eval.ListOperandLevel
+                            .isSetOperatorFixedSlot(c.name(), param.name()))
+            {
+                continue;
+            }
+            TypedExpr walked = walkedByIdentity.get(arg);
+            ExprType fixed = walked == null ? Unknown.UNKNOWN : walked.type();
+            if (fixed instanceof Primitive && fixed != Primitive.COLUMN_REFERENCE)
+            {
+                find(StageAErrorKind.PARAMETER_TYPE, c.name() + "'s " + param.name()
+                        + " operand must be a list, not " + fixed.describe() + at(c));
+            }
+        }
     }
 
 
