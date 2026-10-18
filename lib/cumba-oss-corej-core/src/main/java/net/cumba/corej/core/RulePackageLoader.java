@@ -1084,7 +1084,13 @@ public class RulePackageLoader
     {
         validateRetiredFunctionNames(expr);
         validateRetiredOperands(expr);
-        validateInlineCallShapes(expr);
+        // PLAN-binding-substitutability-e6-gaps G2 (BF-C2): the call shapes are judged on the tree
+        // with every name-form AND bare-column binding written in place — so W4-D3's positional-
+        // key refusal (rejectPositionalBindingKey) sees a bare-column $k as the column it holds
+        // and keeps refusing a string or name-list $k, exactly as installNativeExpr's
+        // inlineBoundNames will have rewritten the tree before stage A and the compiler
+        validateInlineCallShapes(net.cumba.corej.core.expr.convert.BindingInliner
+                .inlineNameSlotBindings(expr, bound));
         rejectStringListSplices(expr, bound);
         validateSidedKeys(expr);
         // Wave 4 (PLAN-list-functions D-W4-3), inverted by the combined review of runbook W2–W8
@@ -2930,6 +2936,96 @@ public class RulePackageLoader
 
 
     /**
+     * {@code PLAN-binding-substitutability-e6-gaps} G3 (BF-C3): the loader's twin of stage A's
+     * condition-position gate ({@code StageAChecker.judgeConditionReference}), for the trees stage
+     * A never walks — a Check-less rule's bindings, the re-run after a {@code CHECKER_FAILURE}: a
+     * {@code $}-binding at a condition position (the root, an {@code and} / {@code or} part, a
+     * {@code not} inner, through any call's arguments) whose expression, followed through aliases,
+     * is not condition-shaped is the load error the inline spelling earns
+     * ({@code ExprCompiler.conditionBindingRefusal}). Without it {@code $v: DTHFL},
+     * {@code $w: not $v} in a Check-less rule would compile — the compiler's {@code Ref} arm is
+     * structural — and read the column's cells as a condition (confirmation look F4).
+     *
+     * @throws net.cumba.corej.core.expr.RuleDefinitionException
+     *             for the first refusal
+     */
+    private static void rejectNonConditionBindings(net.cumba.corej.core.expr.ast.Expr tree,
+            Rule rule, boolean conditionPosition)
+    {
+        switch (tree)
+        {
+        case net.cumba.corej.core.expr.ast.Expr.Ref ref ->
+        {
+            if (conditionPosition
+                    && ref.kind() == net.cumba.corej.core.expr.OperandKind.OPERATION_REF)
+            {
+                net.cumba.corej.core.expr.ast.Expr held = heldExpression(ref, rule);
+                if (held != null
+                        && !net.cumba.corej.core.expr.eval.ExprCompiler.isConditionExpr(held))
+                {
+                    throw new net.cumba.corej.core.expr.RuleDefinitionException(
+                            net.cumba.corej.core.expr.eval.ExprCompiler
+                                    .conditionBindingRefusal(ref.name(), held));
+                }
+            }
+        }
+        case net.cumba.corej.core.expr.ast.Expr.And a -> a.parts()
+                .forEach(p -> rejectNonConditionBindings(p, rule, true));
+        case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts()
+                .forEach(p -> rejectNonConditionBindings(p, rule, true));
+        case net.cumba.corej.core.expr.ast.Expr.Not n -> rejectNonConditionBindings(n.inner(), rule,
+                true);
+        case net.cumba.corej.core.expr.ast.Expr.Binary b ->
+        {
+            rejectNonConditionBindings(b.left(), rule, false);
+            rejectNonConditionBindings(b.right(), rule, false);
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Call c ->
+        {
+            // an argument is a value position; a logical connective inside one (a filter=) is
+            // a condition context again
+            c.args().forEach(a -> rejectNonConditionBindings(a, rule, false));
+            c.kwargs().values().forEach(a -> rejectNonConditionBindings(a, rule, false));
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit ->
+        {
+            if (lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST
+                    && lit.value() instanceof List<?> items)
+            {
+                for (Object item : items)
+                {
+                    if (item instanceof net.cumba.corej.core.expr.ast.Expr e)
+                    {
+                        rejectNonConditionBindings(e, rule, false);
+                    }
+                }
+            }
+        }
+        }
+    }
+
+
+    /** The expression {@code ref}'s binding holds, through aliases; {@code null} if undeclared. */
+    private static net.cumba.corej.core.expr.ast.@Nullable Expr heldExpression(
+            net.cumba.corej.core.expr.ast.Expr.Ref ref, Rule rule)
+    {
+        net.cumba.corej.core.expr.ast.Expr e = ref;
+        int hops = 0;
+        while (e instanceof net.cumba.corej.core.expr.ast.Expr.Ref r
+                && r.kind() == net.cumba.corej.core.expr.OperandKind.OPERATION_REF && hops++ <= 64)
+        {
+            net.cumba.corej.core.model.CompiledBinding bound = rule.compiledBinding(r.name());
+            if (bound == null)
+            {
+                return e == ref ? null : e;
+            }
+            e = bound.expression();
+        }
+        return e;
+    }
+
+
+    /**
      * The level seams of one tree stage A did not judge: {@link #rejectPerRowPerCallOperands} and
      * the name-list value read ({@code NameListBinding.firstValueRead}, coordinator decision 9).
      *
@@ -2940,6 +3036,7 @@ public class RulePackageLoader
             java.util.Set<String> nameLists, String where)
     {
         rejectPerRowPerCallOperands(tree, rule, where);
+        rejectNonConditionBindings(tree, rule, true);
         String read = net.cumba.corej.core.expr.eval.NameListBinding.firstValueRead(tree, nameLists,
                 where);
         if (read != null)

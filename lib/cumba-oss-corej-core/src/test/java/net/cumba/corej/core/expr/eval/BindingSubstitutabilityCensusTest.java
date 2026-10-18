@@ -166,6 +166,20 @@ class BindingSubstitutabilityCensusTest
     /** Floor of (descriptor, parameter) pairs the census must visit — the registry was walked. */
     private static final int VISITED_FLOOR = 150;
 
+    /** Floor of column / list-of-column / untyped operands the bare-column plant must visit. */
+    private static final int COLUMN_PLANTS_FLOOR = 60;
+
+    /**
+     * A column reference, a list of them, or an untyped operand (the compiler-dispatched slots).
+     */
+    private static boolean isColumnOperand(ExprType type)
+    {
+        return type == ExprType.Primitive.COLUMN_REFERENCE || type == ExprType.Unknown.UNKNOWN
+                || (type instanceof ExprType.ListOf l
+                        && l.element() == ExprType.Primitive.COLUMN_REFERENCE);
+    }
+
+
     @Test
     void everyParameterJudgesTheBoundAndTheInlineSpellingAlike() throws Exception
     {
@@ -189,6 +203,33 @@ class BindingSubstitutabilityCensusTest
             }
         }
         assertTrue(visited >= VISITED_FLOOR, "the registry was walked: " + visited);
+        // PLAN-binding-substitutability-e6-gaps G2 (BF-C2), the second plant: a binding holding
+        // a BARE COLUMN against the inline column, at every column-reference, list-of-column-
+        // reference and untyped name operand — a differing pair is a G2 miss (a strict column
+        // reader or splice slot the load-time name move does not reach)
+        int columnPlants = 0;
+        for (FunctionDescriptor d : FunctionRegistry.all())
+        {
+            List<Parameter> params = d.parameters();
+            for (int i = 0; i < params.size(); i++)
+            {
+                Parameter p = params.get(i);
+                if (p.nameSlot() || !isColumnOperand(p.type()))
+                {
+                    continue;
+                }
+                String bound = outcome(d, i, "$x", "X");
+                String inline = outcome(d, i, "X", null);
+                columnPlants++;
+                if (!bound.equals(inline))
+                {
+                    rows.add(d.name() + "[" + i + "] " + p.name() + " (bare-column binding): bound="
+                            + bound + " | inline=" + inline);
+                }
+            }
+        }
+        assertTrue(columnPlants >= COLUMN_PLANTS_FLOOR,
+                "the bare-column plant visited the column operands: " + columnPlants);
         assertEquals(EXPECTED, rows,
                 () -> "the substitutability census moved — a seam judges the"
                         + " bound and the inline spelling differently (D3 / D16); rows:\n"

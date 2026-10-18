@@ -599,10 +599,10 @@ class GroupedAggregateQualifiedGroupTest
     void aDottedWithinMemberOfAGroupOperatorLoads()
     {
         assertNull(
-                // `$v == false`: a bare `not $v` is not a boolean condition to the compiler, and
-                // since PACK I E6 a Check that does not compile is a load error
-                loadClean("has_multiple_values_for(BWSEQ, RPHASE, within=[DM.RPATHCD])",
-                        "$v == false").getLoadError());
+                // `not $v`: a condition-shaped binding is a condition (PLAN-binding-
+                // substitutability-e6-gaps G3); PACK I E6 had folded it to `$v == false`
+                loadClean("has_multiple_values_for(BWSEQ, RPHASE, within=[DM.RPATHCD])", "not $v")
+                        .getLoadError());
     }
 
 }

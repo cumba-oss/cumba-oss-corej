@@ -125,14 +125,21 @@ public final class ListOperandLevel
     /**
      * The registry parameters read <b>once per call</b> whose value is read at evaluation (never at
      * plan-build time), keyed <b>function → parameters</b> — W1a BS1 widened each from a literal to
-     * any dataset-level expression of its declared type: {@code extract_metadata} /
-     * {@code variable_count} {@code name} and the {@code key_value} of the two Library walks (C9),
-     * the five dictionary functions' {@code case_sensitive} (C10), {@code codelist_terms}
-     * {@code codelists} and {@code valid_codelist_dates} {@code ct_package_types} (C11). NOT here:
-     * {@code keep_missings} (consumed at plan-build time — an owner question, coordinator decision
-     * 8), the closed vocabularies and regex parameters (literal types, G2) and the name slots
-     * {@code column_series_metadata.name} / {@code cross_dataset_variable_metadata.domain}
-     * (coordinator decision 1).
+     * any dataset-level expression of its declared type; since
+     * {@code PLAN-binding-substitutability-e6-gaps} G1 (BF-C1 / BF-C4) a BOOLEAN parameter here
+     * ({@code case_sensitive}, {@code qualifiers}) also takes a condition expression written in
+     * place, evaluated once per run through {@code GroupSplice.datasetLevelValue} exactly as the
+     * {@code $}-binding holding it is. The cursor roster of these parameters is
+     * {@link #needsCursor} — a per-row <em>and</em> a per-variable flag are refused, for both
+     * spellings — unlike the set operators' fixed slots ({@link #SET_OPERATOR_LEVEL_SLOTS}, ROW
+     * cursor only); one mechanism, two cursor rosters, each stated where it applies:
+     * {@code extract_metadata} / {@code variable_count} {@code name} and the {@code key_value} of
+     * the two Library walks (C9), the five dictionary functions' {@code case_sensitive} (C10),
+     * {@code codelist_terms} {@code codelists} and {@code valid_codelist_dates}
+     * {@code ct_package_types} (C11). NOT here: {@code keep_missings} (consumed at plan-build time
+     * — an owner question, coordinator decision 8), the closed vocabularies and regex parameters
+     * (literal types, G2) and the name slots {@code column_series_metadata.name} /
+     * {@code cross_dataset_variable_metadata.domain} (coordinator decision 1).
      */
     public static final Map<String, Set<String>> PER_CALL_PARAMETERS = Map.ofEntries(
             // runbook W1b VA (V3): the qualifiers flag of referenced_dataset_variables

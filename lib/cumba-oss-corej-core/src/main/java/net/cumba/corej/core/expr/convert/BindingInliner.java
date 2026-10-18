@@ -9,6 +9,7 @@ import java.util.Set;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.NameSlots;
+import net.cumba.corej.core.expr.eval.StrictColumnSlots;
 import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.Rule;
 import org.jspecify.annotations.Nullable;
@@ -269,7 +270,10 @@ public final class BindingInliner
         for (int i = 0; i < call.args().size(); i++)
         {
             Expr arg = call.args().get(i);
-            Expr name = NameSlots.isNameSlot(call, i) ? boundName(arg, bound) : null;
+            Expr name = NameSlots.isNameSlot(call, i) ? boundName(arg, bound)
+                    : StrictColumnSlots.isStrictColumnSlot(call, i)
+                            ? boundColumn(arg, bound, isListSlot(call, i))
+                            : null;
             if (name != null)
             {
                 List<Expr> changed = args == null ? new ArrayList<>(call.args()) : args;
@@ -281,7 +285,9 @@ public final class BindingInliner
         for (Map.Entry<String, Expr> kw : call.kwargs().entrySet())
         {
             Expr name = NameSlots.isNameSlot(call, kw.getKey()) ? boundName(kw.getValue(), bound)
-                    : null;
+                    : StrictColumnSlots.isStrictColumnSlot(call, kw.getKey()) ? boundColumn(
+                            kw.getValue(), bound, StrictColumnSlots.isListSlot(call, kw.getKey()))
+                            : null;
             if (name != null)
             {
                 Map<String, Expr> changed = kwargs == null ? new LinkedHashMap<>(call.kwargs())
@@ -293,6 +299,88 @@ public final class BindingInliner
         return args == null && kwargs == null ? call
                 : new Expr.Call(call.name(), args == null ? call.args() : args,
                         kwargs == null ? call.kwargs() : kwargs);
+    }
+
+
+    private static boolean isListSlot(Expr.Call call, int position)
+    {
+        String parameter = StrictColumnSlots.parameterName(call, position);
+        return parameter != null && StrictColumnSlots.isListSlot(call, parameter);
+    }
+
+
+    /**
+     * {@code PLAN-binding-substitutability-e6-gaps} G2 (BF-C2): the column a strict column slot's
+     * argument stands for, written in place, or {@code null} when nothing moves. A whole-argument
+     * {@code $x} whose (alias-followed) expression is a bare column reference becomes that
+     * reference ({@code [X]} at a list slot); inside a list literal each such {@code $} member is
+     * written in place, and inside an {@code asc(…)} / {@code desc(…)} sort descriptor its key; a
+     * string, a list, a call ({@code upper(X)}) or an undeclared name is not moved — the reader's
+     * own refusal then speaks (W8 R1, W4-D3). The reference keeps its {@code OperandKind}: a
+     * {@code --} column stays a wildcard column, a dotted reference a dotted reference.
+     */
+    private static @Nullable Expr boundColumn(Expr arg, Map<String, Expr> bound, boolean listSlot)
+    {
+        if (isBindingReference(arg))
+        {
+            Expr column = boundColumnReference(arg, bound);
+            if (column == null)
+            {
+                return null;
+            }
+            return listSlot ? new Expr.Lit(Expr.LitKind.LIST, List.of(column)) : column;
+        }
+        if (arg instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST
+                && lit.value() instanceof List<?> items)
+        {
+            List<Expr> out = null;
+            for (int i = 0; i < items.size(); i++)
+            {
+                if (!(items.get(i) instanceof Expr member))
+                {
+                    return null;
+                }
+                Expr moved = isBindingReference(member) ? boundColumnReference(member, bound)
+                        : boundSortKey(member, bound);
+                if (moved != null && out == null)
+                {
+                    out = new ArrayList<>();
+                    for (int j = 0; j < i; j++)
+                    {
+                        out.add((Expr) items.get(j));
+                    }
+                }
+                if (out != null)
+                {
+                    out.add(moved == null ? member : moved);
+                }
+            }
+            return out == null ? null : new Expr.Lit(Expr.LitKind.LIST, out);
+        }
+        return boundSortKey(arg, bound);
+    }
+
+
+    /** A sort descriptor {@code asc($c)} / {@code desc($c)} with its bound column written in. */
+    private static @Nullable Expr boundSortKey(Expr e, Map<String, Expr> bound)
+    {
+        if (!(e instanceof Expr.Call descriptor)
+                || !net.cumba.corej.core.exec.SortKeys.isDescriptor(descriptor)
+                || descriptor.args().size() != 1 || !isBindingReference(descriptor.args().get(0)))
+        {
+            return null;
+        }
+        Expr column = boundColumnReference(descriptor.args().get(0), bound);
+        return column == null ? null
+                : new Expr.Call(descriptor.name(), List.of(column), descriptor.kwargs());
+    }
+
+
+    /** The bare column reference a {@code $} stands for (through aliases), or {@code null}. */
+    private static @Nullable Expr boundColumnReference(Expr ref, Map<String, Expr> bound)
+    {
+        Expr held = boundExpression(ref, bound);
+        return held != ref && NameSlots.isColumnShapedRef(held) ? held : null;
     }
 
 

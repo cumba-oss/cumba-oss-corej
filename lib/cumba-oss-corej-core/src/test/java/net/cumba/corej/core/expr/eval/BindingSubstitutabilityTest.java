@@ -98,6 +98,11 @@ class BindingSubstitutabilityTest
             "case_sensitive", "valid_external_dictionary_hierarchy(AEHLT, AESOC,"
                     + " external_dictionary_type=\"meddra\", case_sensitive=‹arg›)",
             "(1 == 2)"
+    }, new String[]
+    {
+            // PLAN-binding-substitutability-e6-gaps G1 (BF-C4): the qualifiers flag joins the
+            // roster
+            "qualifiers", "referenced_dataset_variables(SRCDOM, qualifiers=‹arg›)", "(1 == 1)"
     });
 
     @Test
@@ -110,19 +115,14 @@ class BindingSubstitutabilityTest
             Rule bound = loadCall(call.replace("‹arg›", "$x"), "$x", expr);
             assertNull(bound.getLoadError(), call + " bound → " + bound.getLoadError());
             Rule inline = loadCall(call.replace("‹arg›", expr));
-            if ("(1 == 2)".equals(expr))
-            {
-                // ⚠ Measured with PACK I E6 (a Check's compile refusal is a load error): a boolean
-                // EXPRESSION written inline as a flag argument never compiled — operandPlan takes
-                // no Binary — so the inline spelling loaded clean and ERRORed at every run while
-                // this test read "alike". The bound spelling compiles (the binding is its own
-                // program). Reported with the fold as a D3 / D16 gap; pinned as measured here.
-                assertNotNull(inline.getLoadError(), call + " inline must not load clean");
-                assertTrue(inline.getLoadError().contains("unsupported operand Binary"),
-                        call + " inline → " + inline.getLoadError());
-                continue;
-            }
+            // PLAN-binding-substitutability-e6-gaps G1 (BF-C4): a boolean EXPRESSION written
+            // inline as a flag argument compiles — until then it was PACK I E6's "unsupported
+            // operand Binary" (operandPlan takes no Binary) while the bound spelling compiled, a
+            // D3 / D16 gap this test pinned as measured. Both spellings now load AND compile
+            // (FlagExpressionSubstitutabilityTest asserts they answer alike).
             assertNull(inline.getLoadError(), call + " inline → " + inline.getLoadError());
+            assertNotNull(inline.getCheckExpr(), call + " inline must compile");
+            assertNotNull(bound.getCheckExpr(), call + " bound must compile");
         }
     }
 

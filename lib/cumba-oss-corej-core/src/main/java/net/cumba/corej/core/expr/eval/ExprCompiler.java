@@ -414,6 +414,76 @@ public final class ExprCompiler
 
 
     /**
+     * The condition bits of a {@code $}-binding read in condition position (G3): the binding's
+     * hand-over vector ({@link #valueRefPlan}; a dataset-level condition is broadcast, a per-row
+     * one its bits), {@code TRUE} sets the row, {@code FALSE} or a missing value clears it (D37: a
+     * missing boolean in a logical context is {@code false}; unreachable for a condition-shaped
+     * binding, whose comparisons are total — D34 #5). A list-valued predicate binding is the EB4
+     * hint ({@link #boolListRefused}). A value of any other type cannot reach here through the load
+     * gates; it is the rule's ERROR, never a silent verdict.
+     */
+    private static ExprProgram.BoolPlan boundConditionPlan(String name)
+    {
+        ValuePlan values = boolListRefused(valueRefPlan(name), name);
+        return run ->
+        {
+            Vector v = values.eval(run);
+            BitSet bits = new BitSet();
+            if (v == null)
+            {
+                return bits;
+            }
+            for (int r = 0; r < run.rowCount(); r++)
+            {
+                Object cell = v.value(r).resolved();
+                if (Boolean.TRUE.equals(cell))
+                {
+                    bits.set(r);
+                }
+                else if (cell != null && !(cell instanceof Boolean)
+                        && !(cell instanceof MissingValue))
+                {
+                    throw new ExpressionException(
+                            "the binding " + name + " is read as a boolean condition but holds "
+                                    + cell.getClass().getSimpleName() + " at row " + (r + 1));
+                }
+            }
+            return bits;
+        };
+    }
+
+
+    /**
+     * The refusal of a {@code $}-binding in condition position whose expression is not a condition
+     * (G3, BF-C3) — the inline refusal's own sentence for the shape it holds, so both spellings
+     * read alike: a column or any other bare reference "bare reference '$v' is not a boolean
+     * condition" (the inline {@code not DTHFL}), a literal "a literal is not a boolean condition"
+     * (the inline {@code not true}), a value expression names what the binding holds. Filed by
+     * stage A ({@code PARAMETER_TYPE}) and by the loader's seam for the trees stage A does not
+     * walk.
+     *
+     * @param name
+     *            the binding
+     * @param held
+     *            its expression, followed through aliases
+     * @return the message
+     */
+    public static String conditionBindingRefusal(String name, Expr held)
+    {
+        if (held instanceof Expr.Lit)
+        {
+            return "a literal is not a boolean condition (the binding " + name + ")";
+        }
+        if (held instanceof Expr.Ref)
+        {
+            return "bare reference '" + name + "' is not a boolean condition";
+        }
+        return "the binding " + name + " is not a boolean condition: it holds the value "
+                + ExpressionPrinter.print(held);
+    }
+
+
+    /**
      * Whether {@code e} is a condition — the shapes {@link #compileBool} compiles: a logical
      * connective, a comparison / membership / regex match, the join-match flag, or a boolean call
      * (a registered BOOLEAN function, compiler-dispatched ones included, or an admitted boolean
@@ -473,6 +543,14 @@ public final class ExprCompiler
             if (r.kind() == OperandKind.MATCHED_FLAG)
             {
                 yield matchedFlagPlan(r.name());
+            }
+            if (r.kind() == OperandKind.OPERATION_REF)
+            {
+                // PLAN-binding-substitutability-e6-gaps G3 (BF-C3; BF-Q1 (a), BF-Q3 (a)): a
+                // $-binding in condition position is a condition iff its expression is one —
+                // judged at LOAD by stage A and the loader's seam (conditionBindingRefusal),
+                // which this structural arm cannot see; it reads the admitted binding's value
+                yield boundConditionPlan(r.name());
             }
             throw unsupported("bare reference '" + r.name() + "' is not a boolean condition");
         }
@@ -3474,8 +3552,11 @@ public final class ExprCompiler
             // at its position and applies its documented default (the retired arity overload).
             rest.add(arg == null ? tableEncodingOperand(descriptor, bound, i)
                     : literalArg1 && i == 1 ? regexLiteralPlan(name, arg)
-                            : isListLiteralAtListParameter(descriptor, i, arg) ? argumentPlan(arg)
-                                    : valuePlan(arg));
+                            : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
+                                    ? datasetLevelFlagPlan(arg)
+                                    : isListLiteralAtListParameter(descriptor, i, arg)
+                                            ? argumentPlan(arg)
+                                            : valuePlan(arg));
         }
         return run ->
         {
@@ -7608,6 +7689,51 @@ public final class ExprCompiler
 
 
     /**
+     * {@code PLAN-binding-substitutability-e6-gaps} G1 (BF-C4, BF-Q1 ⓐ): whether {@code arg} is a
+     * <b>condition expression</b> written at a BOOLEAN parameter the registry reads once per call
+     * ({@code ListOperandLevel.PER_CALL_PARAMETERS}: the five dictionary functions'
+     * {@code case_sensitive}, {@code referenced_dataset_variables}' {@code qualifiers}) — the flag
+     * spelling a {@code $}-binding would hold, {@code case_sensitive=(1 == 2)}. Keyed on the
+     * parameter, never on {@link #operandPlan}'s default arm: a comparison in any other value slot
+     * stays "unsupported operand Binary". The level gate for both spellings is BS1's
+     * ({@code ListOperandLevel}: a per-row flag is refused at load).
+     */
+    private static boolean isFlagExpressionAtPerCallParameter(
+            @Nullable FunctionDescriptor descriptor, int slot, Expr arg)
+    {
+        if (descriptor == null || slot >= descriptor.parameters().size())
+        {
+            return false;
+        }
+        Parameter parameter = descriptor.parameters().get(slot);
+        Set<String> perCall = ListOperandLevel.PER_CALL_PARAMETERS.get(descriptor.name());
+        return parameter.type() == net.cumba.corej.core.expr.typed.ExprType.Primitive.BOOLEAN
+                && perCall != null && perCall.contains(parameter.name()) && isConditionExpr(arg);
+    }
+
+
+    /**
+     * The plan of a flag expression at a per-call BOOLEAN parameter (G1): the binding program the
+     * expression would hold as a {@code $}-binding, compiled <b>eagerly</b> (confirmation look F12:
+     * a flag {@link #compileBinding} refuses is a load error, never a run ERROR) and read once per
+     * run as the binding is handed over ({@code GroupSplice.datasetLevelValue}) — a data-dependent
+     * flag ({@code record_count() > 1}) differs per dataset, so it is never folded to a constant.
+     * An empty dataset answers {@code null}, the absent-flag default the reader applies (review L3:
+     * the bound form's {@code firstValue} of an empty vector is the same).
+     */
+    private static ValuePlan datasetLevelFlagPlan(Expr arg)
+    {
+        BindingProgram program = compileBinding(arg);
+        return run ->
+        {
+            Object value = net.cumba.corej.core.exec.GroupSplice.datasetLevelValue(program,
+                    run.ctx());
+            return value == null ? null : ConstVector.of(value);
+        };
+    }
+
+
+    /**
      * Whether {@code arg}, bound at parameter {@code slot} of a registered BOOLEAN predicate, is a
      * list literal at a parameter DECLARED a list ({@code contains_any(x, list)}, runbook W1b
      * LE1′): it is then the one constant list its members spell ({@link #argumentPlan}), as the
@@ -8981,7 +9107,9 @@ public final class ExprCompiler
             // runbook W1b BL1: an absent encoding= of a byte count is resolved by the compiler
             // from the evaluated table (tableEncodingOperand) — a context read, never folded
             ValuePlan resolved = arg == null ? tableEncodingOperand(descriptor, bound, i)
-                    : argumentPlan(arg);
+                    : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
+                            ? datasetLevelFlagPlan(arg)
+                            : argumentPlan(arg);
             contextOperand |= arg == null && resolved != null;
             argPlans.add(resolved);
         }

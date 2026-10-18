@@ -1,0 +1,236 @@
+package net.cumba.corej.core.exec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Set;
+import java.util.TreeSet;
+import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.model.Rule;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.MockTable;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@code PLAN-binding-substitutability-e6-gaps} G2 (BF-C2, BF-Q1 ⓐ): a {@code $}-binding that holds
+ * a <b>bare column</b> (a {@code COLUMN}, a {@code --} wildcard column, a dotted reference, through
+ * an alias) is accepted wherever the inline column is — at every strict column reader
+ * ({@code has_mixed_emptiness_within_group}'s name / group / qualifying lists, the
+ * {@code groupOperandName} readers, the positional keys, the set operators' fixed slots) and every
+ * splice slot — by a <b>load-time name move</b> ({@code BindingInliner}, on the loader's path and
+ * on stage A's per-call path alike), so the two spellings load and answer alike. A string, a list
+ * or a computed binding is not moved and keeps its own refusal (W8 R1, W4-D3). Red-first (BF P0
+ * step 3): at the pack's start HEAD the bound forms were the compiler's refusals ("must be a plain
+ * column or --prefix reference"), a run ERROR at the splice slots ("holds ColumnVector") and, after
+ * the set-operator plan, the level refusal at the set operators' slots.
+ */
+class BoundColumnSubstitutabilityTest
+{
+
+    private static Rule load(@Nullable String check, String... bindings) throws Exception
+    {
+        return loadIn(check, null, bindings);
+    }
+
+
+    private static Rule loadIn(@Nullable String check, @Nullable String precondition,
+            String... bindings)
+        throws Exception
+    {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i + 1 < bindings.length; i += 2)
+        {
+            if (b.length() > 0)
+            {
+                b.append(',');
+            }
+            b.append("{\"name\":\"").append(bindings[i]).append("\",\"expression\":\"")
+                    .append(bindings[i + 1].replace("\"", "\\\"")).append("\"}");
+        }
+        String body = "{\"Core\":{\"Id\":\"BF2-1\"},\"Sensitivity\":\"Record\","
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}},\"Bindings\":[" + b + "],"
+                + (check == null ? ""
+                        : "\"Check\":{\"expression\":\"" + check.replace("\"", "\\\"") + "\"},")
+                + (precondition == null ? ""
+                        : "\"Precondition\":{\"expression\":\"" + precondition.replace("\"", "\\\"")
+                                + "\"},")
+                + "\"Outcome\":{\"Message\":\"m\"}}";
+        return RulePackageLoader.loadFromString("{\"rules\":{\"BF2-1\":" + body + "}}").getRules()
+                .get("BF2-1");
+    }
+
+
+    /** S1 has a populated and an unpopulated AETERM (mixed), S2 does not. */
+    private static IDataTable ae()
+    {
+        return MockTable.of().name("AE").col("USUBJID", "S1", "S1", "S2", "S2")
+                .colLong("AESEQ", 1L, 2L, 1L, 2L).col("AETERM", "A", "", "B", "B")
+                .col("AEDECOD", "X", "X", "Y", "Z").build();
+    }
+
+
+    private static Set<Long> rows(Rule r)
+    {
+        assertNull(r.getLoadError(), r.getLoadError());
+        assertNotNull(r.getCheckExpr(), "a checkExpr must compile");
+        RuleExecutionResult result = RuleRunnerCalls.execute(r, ae(), _ -> null, "AE", null, null,
+                null);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        Set<Long> rows = new TreeSet<>();
+        result.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        return rows;
+    }
+
+
+    /** Bound vs inline: the same rows, and the data violates where {@code expected} says. */
+    private static void alike(String boundCheck, String inlineCheck, Set<Long> expected,
+            String... bindings)
+        throws Exception
+    {
+        Set<Long> bound = rows(load(boundCheck, bindings));
+        Set<Long> inline = rows(load(inlineCheck, bindings));
+        assertEquals(bound, inline, boundCheck + " must answer as " + inlineCheck);
+        assertEquals(expected, bound, boundCheck);
+    }
+
+
+    @Test
+    @DisplayName("T2 has_mixed_emptiness_within_group: a bound column, a wildcard, a dotted ref and an alias answer as the inline column")
+    void aBoundColumnAtTheStrictReaderAnswersAsTheInlineColumn() throws Exception
+    {
+        String inline = "has_mixed_emptiness_within_group(AETERM, group=[USUBJID])";
+        alike("has_mixed_emptiness_within_group($x, group=[USUBJID])", inline, Set.of(1L, 2L), "$x",
+                "AETERM");
+        // the group member bound
+        alike("has_mixed_emptiness_within_group(AETERM, group=[$g])", inline, Set.of(1L, 2L), "$g",
+                "USUBJID");
+        alike("has_mixed_emptiness_within_group($x, group=[$g])", inline, Set.of(1L, 2L), "$x",
+                "AETERM", "$g", "USUBJID");
+        // a -- wildcard column resolves against the domain prefix as the inline one does
+        alike("has_mixed_emptiness_within_group($x, group=[USUBJID])",
+                "has_mixed_emptiness_within_group(--TERM, group=[USUBJID])", Set.of(1L, 2L), "$x",
+                "--TERM");
+        // an alias of a binding holding a column
+        alike("has_mixed_emptiness_within_group($y, group=[USUBJID])", inline, Set.of(1L, 2L), "$x",
+                "AETERM", "$y", "$x");
+        // a dotted reference is moved as a dotted reference (its OperandKind kept): the moved
+        // form loads as a binding holding AE.AETERM loads anywhere. ⚑ Pre-existing, not widened:
+        // the loader's qualified-source seam ("names no Match_Datasets entry") judges the
+        // AUTHORED Check operands only, so the unjoined inline AE.AETERM is its load error while
+        // the binding-held one is not (the same held true before the move, read as a value).
+        Rule dotted = load("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x",
+                "AE.AETERM");
+        assertNull(dotted.getLoadError(), dotted.getLoadError());
+        // qualifying_any_populated= members
+        alike("has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=[$q])",
+                "has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=[AEDECOD])",
+                Set.of(1L, 2L), "$q", "AEDECOD");
+    }
+
+
+    @Test
+    @DisplayName("T2 the groupOperandName readers: positional name, key and target take a bound column")
+    void theGroupOperandReadersTakeABoundColumn() throws Exception
+    {
+        // name: S1's AEDECOD X maps to AETERM A and "" (blank excluded) ⇒ no multiple values;
+        // S2's Y / Z each map to one AETERM ⇒ nothing fires; with a key that maps to two values:
+        alike("has_multiple_values_for($x, AEDECOD)", "has_multiple_values_for(AETERM, AEDECOD)",
+                Set.of(), "$x", "AETERM");
+        alike("has_multiple_values_for($x, USUBJID)", "has_multiple_values_for(AETERM, USUBJID)",
+                Set.of(), "$x", "AETERM");
+        alike("has_multiple_values_for(AEDECOD, $k)", "has_multiple_values_for(AEDECOD, USUBJID)",
+                Set.of(3L, 4L), "$k", "USUBJID");
+        // key (W4-D3's positional slot: a bare-column $k is moved in before the seam)
+        alike("is_inconsistent_across_dataset(AETERM, $k)",
+                "is_inconsistent_across_dataset(AETERM, AEDECOD)", Set.of(), "$k", "AEDECOD");
+        alike("is_inconsistent_across_dataset($x, USUBJID)",
+                "is_inconsistent_across_dataset(AEDECOD, USUBJID)", Set.of(3L, 4L), "$x",
+                "AEDECOD");
+        // target
+        alike("has_same_values($x)", "has_same_values(AETERM)", Set.of(), "$x", "AETERM");
+        alike("not has_same_values($x)", "not has_same_values(AETERM)", Set.of(1L), "$x", "AETERM"); // a
+                                                                                                     // whole-column
+                                                                                                     // verdict,
+                                                                                                     // reported
+                                                                                                     // once
+        // relationship: value slot
+        alike("not is_unique_relationship(USUBJID, $v)",
+                "not is_unique_relationship(USUBJID, AEDECOD)", Set.of(3L, 4L), "$v", "AEDECOD");
+    }
+
+
+    @Test
+    @DisplayName("T2 the splice slots: group=, a list member, by= and the uniqueness members take a bound column")
+    void theSpliceSlotsTakeABoundColumn() throws Exception
+    {
+        alike("record_count(group=$x) > 1", "record_count(group=USUBJID) > 1",
+                Set.of(1L, 2L, 3L, 4L), "$x", "USUBJID");
+        alike("record_count(group=[USUBJID, $x]) > 1", "record_count(group=[USUBJID, AEDECOD]) > 1",
+                Set.of(1L, 2L), "$x", "AEDECOD");
+        alike("is_last_in_group(by=$x, group=[USUBJID])",
+                "is_last_in_group(by=AESEQ, group=[USUBJID])", Set.of(2L, 4L), "$x", "AESEQ");
+        alike("not is_unique_set([USUBJID, $x])", "not is_unique_set([USUBJID, AEDECOD])",
+                Set.of(1L, 2L), "$x", "AEDECOD");
+    }
+
+
+    @Test
+    @DisplayName("T2 the set operators' fixed slots: a bound column is moved in and answers as the inline column")
+    void theSetOperatorSlotsTakeABoundColumn() throws Exception
+    {
+        alike("not contains_all($x, $y)", "not contains_all(AETERM, $y)", Set.of(), "$x", "AETERM",
+                "$y", "[\"A\"]");
+        alike("not contains_all($x, $y)", "not contains_all(AETERM, $y)", Set.of(1L), "$x",
+                "AETERM", "$y", "[\"Q\"]"); // a whole-column verdict, reported once
+        // the ordered family: a column name resolves to no list ⇒ no row, inline and bound alike
+        alike("is_not_ordered_subset_of($x, $v)", "is_not_ordered_subset_of(AETERM, $v)", Set.of(),
+                "$x", "AETERM", "$v", "[\"A\"]");
+        alike("is_not_ordered_subset_of($v, $x)", "is_not_ordered_subset_of($v, AETERM)", Set.of(),
+                "$x", "AETERM", "$v", "[\"A\"]");
+    }
+
+
+    private static String loadError(@Nullable String check, String... bindings) throws Exception
+    {
+        Rule r = load(check, bindings);
+        assertNotNull(r.getLoadError(), (check == null ? "(Check-less)" : check) + " must refuse");
+        return r.getLoadError();
+    }
+
+
+    @Test
+    @DisplayName("T2 negative controls: a string, a positional string key and a computed binding keep their refusals")
+    void aStringOrAComputedBindingKeepsItsRefusal() throws Exception
+    {
+        String string = loadError("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x",
+                "\"AETERM\"");
+        assertTrue(string.contains("takes a column reference, not string"), string);
+        String key = loadError("is_unique_relationship(AETERM, $k)", "$k", "\"AEDECOD\"");
+        assertTrue(key.contains("takes a column, not the binding $k"), key);
+        assertTrue(key.contains("spliced through keys=[$k]"), key);
+        String computed = loadError("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x",
+                "upper(AETERM)");
+        assertTrue(computed.contains("takes a column reference, not string"), computed);
+        String list = loadError("has_multiple_values_for($x, AEDECOD)", "$x", "[AETERM, AEDECOD]");
+        assertTrue(list.contains("holds column names"), list);
+    }
+
+
+    @Test
+    @DisplayName("T2 both paths: the loader's path (a Check-less rule) and stage A's per-call path move the name")
+    void bothPathsMoveTheName() throws Exception
+    {
+        // the loader's path: a Check-less rule whose binding reads the strict reader
+        Rule checkless = load(null, "$x", "AETERM", "$m",
+                "has_mixed_emptiness_within_group($x, group=[USUBJID])");
+        assertNull(checkless.getLoadError(), checkless.getLoadError());
+        // the stage-A-walked Check reading the same binding (per-call probe + loader)
+        alike("$m == true", "has_mixed_emptiness_within_group(AETERM, group=[USUBJID])",
+                Set.of(1L, 2L), "$x", "AETERM", "$m",
+                "has_mixed_emptiness_within_group($x, group=[USUBJID])");
+    }
+}

@@ -459,6 +459,7 @@ public final class StageAChecker
     private TypedExpr walkRoot(Expr expr, String position)
     {
         TypedExpr root = walk(expr);
+        judgeConditionReference(root, expr);
         if (root.type().dereference() != Unknown.UNKNOWN
                 && root.type().dereference() != Primitive.BOOLEAN && !isBoolList(root.type()))
         {
@@ -588,6 +589,7 @@ public final class StageAChecker
         {
             TypedExpr child = walk(part);
             requireBoolean(child, "an operand of '" + op + "'", node);
+            judgeConditionReference(child, node);
             level = join(level, child.level());
             children.add(child);
         }
@@ -599,7 +601,36 @@ public final class StageAChecker
     {
         TypedExpr inner = walk(n.inner());
         requireBoolean(inner, "the operand of 'not'", n);
+        judgeConditionReference(inner, n);
         return new TypedExpr(n, Primitive.BOOLEAN, inner.level(), List.of(inner));
+    }
+
+
+    /**
+     * {@code PLAN-binding-substitutability-e6-gaps} G3 (BF-C3; BF-Q3 ⓐ, owner 2026-10-18: the
+     * narrow gate): a {@code $}-binding in condition position — a root, an operand of {@code and} /
+     * {@code or} / {@code not}, in the Check, the Precondition and a binding expression alike — is
+     * a condition iff its expression, followed through aliases, is condition-shaped as
+     * {@code compileBool} accepts it inline ({@code ExprCompiler.isConditionExpr}, the join-match
+     * flag included); otherwise the inline refusal's own sentence
+     * ({@code ExprCompiler.conditionBindingRefusal}). The compiler's {@code Ref} arm is structural
+     * and admits any admitted binding, so this gate (and the loader's twin for the trees stage A
+     * never walks) is what keeps {@code $v: DTHFL}, {@code not $v} a load error, as the inline
+     * {@code not DTHFL} is. An undeclared name keeps its own finding.
+     */
+    private void judgeConditionReference(TypedExpr operand, Expr context)
+    {
+        if (!(operand.node() instanceof Expr.Ref ref)
+                || ref.kind() != net.cumba.corej.core.expr.OperandKind.OPERATION_REF)
+        {
+            return;
+        }
+        Expr held = BindingInliner.boundExpression(ref, boundExpressions());
+        if (held != ref && !ExprCompiler.isConditionExpr(held))
+        {
+            find(StageAErrorKind.PARAMETER_TYPE,
+                    ExprCompiler.conditionBindingRefusal(ref.name(), held) + at(context));
+        }
     }
 
 
