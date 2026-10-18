@@ -1387,6 +1387,13 @@ public final class StageAChecker
         if (BroadcastFold.isWholeColumnVerdictCall(c))
         {
             judgeSetOperatorFixedSlots(c, children);
+            if (BroadcastFold.perRowRequiredOperand(c,
+                    net.cumba.corej.core.expr.eval.BindingDomains.forRule(rule)))
+            {
+                // PLAN-set-operator-computed-operand SO-X1: the per-row-tokens branch of the
+                // contains family is judged per row — the operands' level, not a dataset fact
+                return new TypedExpr(c, Primitive.BOOLEAN, joinChildren(children), children);
+            }
             // One dataset fact per column: the operands' record granularity is absorbed, the
             // cursor survives (a per-variable operand keeps the verdict per variable).
             Cursor cursor = joinChildren(children).cursor();

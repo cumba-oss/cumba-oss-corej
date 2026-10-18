@@ -69,6 +69,39 @@ class DomainScanTest
     }
 
 
+    /**
+     * {@code PLAN-set-operator-computed-operand} SO-X1 (review L4, traced): the contains family's
+     * per-row-tokens branch ({@code Primitives.notContainsAllTokens}, the T9 contract) answers
+     * <b>per row</b>, so a required operand that reads the row keeps its ROW demand — the fold
+     * absorbed it and dispatched one dataset verdict at row 0 (an unguarded rule lost its record
+     * findings; the {@code value()} form never evaluated row 1). The source's demand is still
+     * absorbed, and a dataset-level or per-variable required operand keeps today's reading.
+     */
+    @Test
+    void aPerRowRequiredOperandOfTheContainsFamilyKeepsItsRowDemand()
+    {
+        assertEquals(Domain.ROW,
+                infer("not contains_all($t, split_by(LAT, \";\"))", r -> Domain.DATASET));
+        assertEquals(Domain.ROW, infer("not_contains_all([\"LEFT\"], split_by(LAT, \";\"))"));
+        assertEquals(Domain.ROW, infer("contains_all(LAT, required=split_by(LAT, \";\"))"));
+        // a bound per-row required operand: the binding's domain is the row demand
+        assertEquals(Domain.ROW,
+                infer("not contains_all($t, $tokens)", kinds("$tokens", Domain.ROW)));
+        // the guide's own example: a per-variable source with a per-row value() required ⇒ CELL
+        assertEquals(Domain.CELL, infer(
+                "not contains_all(var_codelist_coded_values(\"LIBRARY\"), split_by(value(), \";\"))"));
+        // controls: a dataset-level required operand and a per-variable one are absorbed as before
+        assertEquals(Domain.DATASET, infer("not contains_all($dataset_vars,"
+                + " get_model_filtered_variables(model_class=\"Findings\"))"));
+        assertEquals(Domain.VARIABLE,
+                infer("contains_all($origin_ok, var_vlm_origin_types(\"DEFINE\"))"));
+        assertEquals(Domain.DATASET, infer("not contains_all(TSPARMCD, keys=[TITLE, SSTDTC])"));
+        // the ordered family has no per-row branch: both operands are absorbed
+        assertEquals(Domain.DATASET,
+                infer("not is_ordered_subset_of($a, $b)", kinds("$b", Domain.ROW)));
+    }
+
+
     @Test
     void variableCursorLeaves()
     {

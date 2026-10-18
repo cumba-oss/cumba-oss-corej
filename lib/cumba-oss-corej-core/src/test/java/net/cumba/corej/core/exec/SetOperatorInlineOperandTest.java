@@ -288,7 +288,10 @@ class SetOperatorInlineOperandTest
         Set<Long> perRow = alike("not contains_all($allowed, split_by(AETERM, \";\"))",
                 "not contains_all($allowed, $t)", tokens, true, null, "$allowed", "[\"A\", \"B\"]",
                 "$t", "split_by(AETERM, \";\")");
-        assertEquals(Set.of(2L), perRow, "only the record carrying the out-of-set token C fires");
+        // record 2 carries the out-of-set token C; record 3's empty cell splits to one missing
+        // token, which no present value satisfies (D34 #5-2) — the shipped carriers guard with
+        // `not empty(X)`. Per record since SO-X1 (before it the rule folded to one dataset finding)
+        assertEquals(Set.of(2L, 3L), perRow, "records 2 and 3 fire, record 1 does not");
     }
 
 

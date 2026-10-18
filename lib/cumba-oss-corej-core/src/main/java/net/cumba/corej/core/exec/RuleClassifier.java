@@ -545,7 +545,7 @@ public final class RuleClassifier
 
     private static OperationScope operationScope(CallUsage usage)
     {
-        if (usage.operator() == null || PER_ROW_NAME.equals(usage))
+        if (usage.operator() == null || PER_ROW_NAME.equals(usage) || PER_ROW_TOKENS.equals(usage))
         {
             return OperationScope.RECORD;
         }
@@ -714,6 +714,14 @@ public final class RuleClassifier
         {
         case Expr.Call call ->
         {
+            if (BroadcastFold.perRowRequiredOperand(call,
+                    net.cumba.corej.core.expr.eval.BindingDomains.NONE))
+            {
+                // PLAN-set-operator-computed-operand SO-X1: a contains-family call whose required
+                // operand reads the row (the bindings are inlined by leaves(), so NONE is the
+                // rule's view) is judged per record, never the whole-column fact its name says
+                usages.add(PER_ROW_TOKENS);
+            }
             CallUsage usage = callUsage(call);
             if (usage != null)
             {
@@ -839,6 +847,15 @@ public final class RuleClassifier
      */
     private static final CallUsage PER_ROW_NAME = new CallUsage("colref", List.of(), false, null,
             List.of());
+
+    /**
+     * {@code PLAN-set-operator-computed-operand} SO-X1: the usage of a contains-family leaf whose
+     * required operand reads the row ({@link BroadcastFold#perRowRequiredOperand}) — the per-row
+     * tokens branch answers per record, so the leaf is RECORD-scoped and outranks the whole-column
+     * exemption its operator name would give it ({@link #nonDatasetReason}).
+     */
+    private static final CallUsage PER_ROW_TOKENS = new CallUsage("split_by", List.of(), false,
+            null, List.of());
 
     /** Whether {@code expr} holds a column named per row ({@link #PER_ROW_NAME}). */
     private static boolean namesAColumnPerRow(Expr expr)
@@ -1509,6 +1526,13 @@ public final class RuleClassifier
             // no dataset fact — its verdict varies with each row's name (lane C F9).
             return describe(p) + " — a column named per row (a computed var_exists name, or a"
                     + " colref over a list)";
+        }
+        if (p.usages().contains(PER_ROW_TOKENS))
+        {
+            // SO-X1, before the whole-column exemption below: the contains family's per-row
+            // tokens branch is judged per record
+            return describe(p) + " — the required operand reads the row (a per-row token list is"
+                    + " judged per record)";
         }
         if (operator != null && (DATASET_PRESENCE.contains(operator)
                 || VARIABLE_PRESENCE.contains(operator) || BROADCAST_OPERATORS.contains(operator)

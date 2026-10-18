@@ -593,6 +593,41 @@ public final class BroadcastFold
         return WHOLE_COLUMN_VERDICT_OPERATORS.contains(c.name());
     }
 
+    /** The contains family — the one whole-column operator with a per-row branch. */
+    private static final Set<String> CONTAINS_FAMILY = Set.of("contains_all", "not_contains_all");
+
+    /**
+     * {@code PLAN-set-operator-computed-operand} SO-X1 (review L4, traced): whether {@code c} is a
+     * contains-family call whose <b>required</b> operand (positional 1 or {@code required=}) reads
+     * the ROW cursor under {@code kinds} — {@code split_by(COL, ";")},
+     * {@code split_by(value(), ";")}, a {@code $} holding one. Such a call is judged <b>per row</b>
+     * ({@code ExprCompiler.compileNotContainsAll}'s per-row-tokens branch, the T9 contract: the
+     * record fires when one of its tokens is outside the source), so its row demand must NOT be
+     * absorbed as a whole-column verdict's is — {@code DomainScan.call}, the stage-A level and
+     * {@code RuleClassifier}'s dataset-fact exemption all ask this one predicate, the very reading
+     * the compile chooses its branch by ({@code GroupSplice.readsRowCursor}). The fold absorbed it
+     * until SO-X1: an unguarded rule reported ONE dataset finding at row 0, the {@code value()}
+     * form evaluated row 0 only, and the bound form of a per-row condition handed over row 0's
+     * boolean. {@code keys=} lists values and never reads a row; the source's demand stays
+     * absorbed.
+     *
+     * @param c
+     *            the call
+     * @param kinds
+     *            the {@code $}-reference domains (a rule's binding domains, or
+     *            {@link BindingDomains#NONE} once the bindings are inlined)
+     * @return {@code true} for a contains-family call judged per row
+     */
+    public static boolean perRowRequiredOperand(Expr.Call c, BindingDomains kinds)
+    {
+        if (!CONTAINS_FAMILY.contains(c.name()))
+        {
+            return false;
+        }
+        Expr required = c.args().size() >= 2 ? c.args().get(1) : c.kwargs().get("required");
+        return required != null && DomainScan.infer(required, kinds).rowCursor();
+    }
+
     /**
      * Predicates whose verdict is one dataset-wide fact about a <b>named column</b>, even though
      * the operand is spelled as an ordinary column reference.
