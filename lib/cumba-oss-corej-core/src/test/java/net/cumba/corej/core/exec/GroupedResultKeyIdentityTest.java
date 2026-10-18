@@ -520,11 +520,27 @@ class GroupedResultKeyIdentityTest
     }
 
     /**
+     * The three-argument createIndex as a type of its own: abstract in the internal datatable
+     * twin's DataTableIndexFactory, absent from the OSS twin's. Declaring it here makes the
+     * implementation below an override in both twins, so this shared file can say {@code @Override}
+     * everywhere instead of suppressing MissingOverride (which PMD then reports as unnecessary in
+     * the twin where it does not apply).
+     */
+    public interface SortedCreateIndex
+    {
+
+        IDataTableIndex createIndex(IDataTable aTable, boolean aSorted, String... aColumns);
+    }
+
+
+    /**
      * A test index that puts every row in its own block — a stand-in for any index whose partition
      * is finer than the key identity. Public with a no-argument constructor: the factory is loaded
      * by name ({@link DataTableIndexFactory#createInstance()}).
      */
     public static final class OneBlockPerRowIndexFactory extends DataTableIndexFactory
+            implements
+            SortedCreateIndex
     {
 
         /** Loaded reflectively. */
@@ -534,17 +550,15 @@ class GroupedResultKeyIdentityTest
         }
 
 
-        // An override in the internal datatable twin (abstract there), a plain overload in the
-        // OSS twin, whose factory has only the two-argument createIndex: this file is shared.
-        @SuppressWarnings("MissingOverride")
+        @Override
         public IDataTableIndex createIndex(IDataTable aTable, boolean aSorted, String... aColumns)
         {
             return createIndex(aTable, aColumns);
         }
 
 
-        // Abstract in the OSS twin, concrete in the internal one -- see above.
-        @SuppressWarnings("MissingOverride")
+        // Abstract in the OSS twin, concrete in the internal one: an override in both.
+        @Override
         public IDataTableIndex createIndex(IDataTable aTable, String... aColumns)
         {
             long rows = aTable.getRowCount();
