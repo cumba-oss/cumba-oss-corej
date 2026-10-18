@@ -99,16 +99,17 @@ class BindingSubstitutabilityCensusTest
     }
 
     /**
-     * The measured asymmetries (clone HEAD after W1a U3, 2026-10-07), one row per (function,
-     * parameter), classified against the plan's §3 table:
+     * The measured asymmetries — re-measured 2026-10-18 after Pack CJ-L
+     * ({@code PLAN-set-operator-computed-operand}, {@code PLAN-binding-substitutability-e6-gaps}),
+     * one row per (function, parameter), classified against the plan's §3 table:
      * <ul>
      * <li><b>C10 — left with BS1 (2026-10-08):</b> {@code case_sensitive} of the five dictionary
      * functions was refused bound and admitted inline ({@code rejectNonLiteralDictionaryFlags}); it
      * is any dataset-level boolean now, judged by its level
-     * ({@code ListOperandLevel.PER_CALL_PARAMETERS}). C9 / C11 (the open-vocabulary strings, the
-     * static lists) were symmetric here before BS1 — both spellings refused by one seam — and are
-     * symmetric after it — both admitted; {@code BindingSubstitutabilityTest} carries their
-     * evidence.</li>
+     * ({@code ListOperandLevel.PER_CALL_PARAMETERS}) — and since BF G1 a condition expression
+     * written in place compiles too. C9 / C11 (the open-vocabulary strings, the static lists) were
+     * symmetric here before BS1 — both spellings refused by one seam — and are symmetric after it —
+     * both admitted; {@code BindingSubstitutabilityTest} carries their evidence.</li>
      * <li><b>C7 — declared exception (G2, a {@code regex} is a literal type):</b> the
      * {@code pattern} of {@code imatches} / {@code prefix_matches} / {@code suffix_matches} takes
      * the {@code /regex/} literal only; a binding holding one is refused. Stays.</li>
@@ -119,48 +120,50 @@ class BindingSubstitutabilityCensusTest
      * {@code filter=} is (BS3), a per-row one is the level refusal for both spellings, and a
      * binding holding a string literal keeps the literal refusal (the target is not a name
      * slot).</li>
+     * <li><b>LEFT with Pack CJ-L (2026-10-18), were the PACK I E2 rows:</b> the set operators'
+     * fixed operands — the contains family's {@code source}, the ordered-subset family's
+     * {@code name} and {@code value} — refused a computed spelling ({@code COMPUTED_SET_OPERAND})
+     * while the {@code $}-binding was the advised route; since
+     * {@code PLAN-set-operator-computed-operand} any dataset-level expression is admitted in place
+     * and a scalar-typed one (the planted {@code upper("a")}) is the same stage-A
+     * {@code PARAMETER_TYPE} refusal for both spellings, so the four rows are gone.</li>
+     * <li><b>LEFT with Pack CJ-L, was the PACK I E6 row:</b>
+     * {@code has_mixed_emptiness_within_group}'s {@code name} refused a {@code $}-binding
+     * ({@code strictColumnName}) while the inline column loaded; since
+     * {@code PLAN-binding-substitutability-e6-gaps} G2 a binding holding a bare column is written
+     * in place at load ({@code StrictColumnSlots}), and the planted computed {@code upper("a")} is
+     * the same "takes a column reference, not string" refusal for both spellings.</li>
+     * <li><b>Runbook W4 KP (W4-D3), by design:</b> a positional {@code $} key of the relationship /
+     * consistency readers is refused with the splice hint; the inline string-literal filler is the
+     * compiler's W8 R1 refusal ("group operator operand takes a column reference, not the string
+     * literal") — both refuse, with their own sentences.</li>
+     * <li><b>The bare-column plant (BF-C2, since 2026-10-18 — {@code $x: X} against the inline
+     * {@code X}, {@code [X]} at a list slot):</b> three rows, each by design, none a G2 miss:
+     * {@code distinct} / {@code sequence} {@code name} — the grouped readers' target is read over
+     * the TARGET table while a {@code $} inside it is the RULE's pre-resolved dataset-level value
+     * (W1b DT / BS3, SPEC exception 2: the two spellings mean different columns, so the per-row
+     * binding is the level refusal and the inline column loads); {@code is_sorted_by} {@code by} —
+     * both spellings refuse the positional sort key ("takes its sort keys by keyword"), the hint
+     * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline.</li>
      * </ul>
      * Everything else the census visits (static strings, static lists, closed vocabularies,
      * {@code external_dictionary_type}, the list-set operands since U3, the splice slots, every
-     * typed parameter) refuses or admits both spellings alike.
+     * typed parameter, every strict column slot) refuses or admits both spellings alike.
      */
     private static final Set<String> EXPECTED = new TreeSet<>(Set.of(
-            // PACK I E2 (PI-C3, 2026-10-17): the set operators' fixed operands — the contains
-            // family's source (a column, a $-binding or a list-valued var_* accessor), the
-            // ordered-subset family's name and value (references) — refuse a computed or literal
-            // spelling as the armed COMPUTED_SET_OPERAND load error, and the $-binding IS the
-            // advised route: the bound spelling is clean where the inline filler is refused by
-            // design (until E2 the compile refused the inline spelling silently and the rule
-            // ERRORed at run). The ordered family refuses both plants (the value filler is a
-            // literal) and the two messages name the slot each refusal sits in (review fold L4:
-            // the value operand is "a column or a $-binding", as the compile reads it).
-            //
-            // PACK I E6 (PI-Q5 ⓐ, 2026-10-17): a Check the compiler refuses is a LOAD ERROR on a
-            // non-template rule, so refusals that were swallowed (the rule loaded clean, ERRORed
-            // at run — "clean" here) now read as the compiler's message: the relationship /
-            // consistency readers' inline string-literal filler ("group operator operand takes a
-            // column reference, not the string literal"), and has_mixed_emptiness_within_group's
-            // name slot, which bindStrict refuses for a $-binding (not a declared name slot) while
-            // the inline column is fine — a refusal that was silent before E6 and is loud now.
-            //
-            // C10 — left with BS1 (2026-10-08); C7 — declared exception (G2); the W1b DT targets;
-            // runbook W4 KP (W4-D3): a positional $ key of the relationship / consistency readers
-            // is refused BY DESIGN — see the class javadoc.
-            "contains_all[0] source: bound=clean | inline=stage A: COMPUTED_SET_OPERAND: contains_all's source list must be a column, a $-binding or a list-valued var_* accessor,",
-            "has_mixed_emptiness_within_group[0] name: bound=[BS0-CENSUS] Check: the Check has no native expression form: argument 'name' of 'has_mixed_emptiness_within_group' must  | inline=clean",
+            "distinct[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'distinct' in the binding $v reads the per-row or per-variab | inline=clean",
             "imatches[1] pattern: bound=imatches requires a /regex/ literal pattern argument | inline=clean",
             "is_inconsistent_across_dataset[1] key: bound=argument 'key' of 'is_inconsistent_across_dataset' takes a column, not the binding ‹arg› — a binding of column names is  | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
             "is_inconsistent_across_dataset[2] keys: bound=positional argument 3 of 'is_inconsistent_across_dataset' is keys — a binding of column names is spliced through keys=[‹ | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
             "is_inconsistent_across_dataset[3] include_empty: bound=positional argument 4 of 'is_inconsistent_across_dataset' is include_empty — write include_empty=… | inline=stage A: PARAMETER_TYPE: Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset' takes list<column-reference>",
             "is_inconsistent_across_dataset[4] keep_missings: bound=positional argument 5 of 'is_inconsistent_across_dataset' is keep_missings — write keep_missings=… | inline=stage A: PARAMETER_TYPE: Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset' takes list<column-reference>",
-            "is_not_ordered_subset_of[0] name: bound=stage A: COMPUTED_SET_OPERAND: is_not_ordered_subset_of's value operand must be a column or a $-binding, not \"a\" — bind  | inline=stage A: COMPUTED_SET_OPERAND: is_not_ordered_subset_of's name operand must be a column or a $-binding, not ‹arg› — bind",
             "is_not_unique_relationship[1] value: bound=argument 'value' of 'is_not_unique_relationship' takes a column, not the binding ‹arg› — a binding of column names is sp | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
             "is_not_unique_relationship[2] keys: bound=positional argument 3 of 'is_not_unique_relationship' is keys — a binding of column names is spliced through keys=[‹arg› | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "is_ordered_subset_of[0] name: bound=stage A: COMPUTED_SET_OPERAND: is_ordered_subset_of's value operand must be a column or a $-binding, not \"a\" — bind it f | inline=stage A: COMPUTED_SET_OPERAND: is_ordered_subset_of's name operand must be a column or a $-binding, not ‹arg› — bind it ",
+            "is_sorted_by[1] by (bare-column binding): bound=is_sorted_by takes its sort keys by keyword — write by=[‹arg›] | inline=is_sorted_by takes its sort keys by keyword — write by=‹arg›",
             "is_unique_relationship[1] value: bound=argument 'value' of 'is_unique_relationship' takes a column, not the binding ‹arg› — a binding of column names is splice | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
             "is_unique_relationship[2] keys: bound=positional argument 3 of 'is_unique_relationship' is keys — a binding of column names is spliced through keys=[‹arg›] | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "not_contains_all[0] source: bound=clean | inline=stage A: COMPUTED_SET_OPERAND: not_contains_all's source list must be a column, a $-binding or a list-valued var_* acces",
             "prefix_matches[1] pattern: bound=prefix_matches requires a /regex/ literal pattern argument | inline=clean",
+            "sequence[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'sequence' in the binding $v reads the per-row or per-variab | inline=clean",
             "suffix_matches[1] pattern: bound=suffix_matches requires a /regex/ literal pattern argument | inline=clean"));
 
     /** Floor of (descriptor, parameter) pairs the census must visit — the registry was walked. */
@@ -218,8 +221,12 @@ class BindingSubstitutabilityCensusTest
                 {
                     continue;
                 }
+                // the inline twin of a bare-column binding at a LIST slot is the one-member list
+                // [X] (C5: f($x) ≡ f([$x])), at a single slot — a trailing collector's elements
+                // (tuple) included — the bare X
                 String bound = outcome(d, i, "$x", "X");
-                String inline = outcome(d, i, "X", null);
+                String inline = outcome(d, i,
+                        p.type() instanceof ExprType.ListOf && !p.collector() ? "[X]" : "X", null);
                 columnPlants++;
                 if (!bound.equals(inline))
                 {
