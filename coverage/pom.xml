@@ -23,6 +23,23 @@
         <repo.root.dir>${project.basedir}/..</repo.root.dir>
 
         <maven.deploy.skip>true</maven.deploy.skip>
+
+        <!--
+            Aggregate line-coverage floor, enforced by `check-aggregate` below: the measured
+            aggregate line ratio minus 0.02, truncated to two decimals (test-strength programme,
+            TS-Q1); never lowered. The gate exists because coverage that moves between modules
+            can otherwise fall outside every per-module gate's scope.
+        -->
+        <jacoco.aggregate.line.coverage>0.92</jacoco.aggregate.line.coverage>
+
+        <!--
+            This module has no sources of its own; `stage-classes-for-check` unpacks the
+            aggregated modules' classes into target/classes purely so jacoco:check has a
+            bundle to analyse. SpotBugs would otherwise treat those staged classes as this
+            module's own and re-report every module's findings without their per-module
+            filters. Each module is already analysed in its own build.
+        -->
+        <spotbugs.skip>true</spotbugs.skip>
     </properties>
 
     <!--
@@ -155,10 +172,75 @@ missing.isEmpty() && stale.isEmpty();
                 </executions>
             </plugin>
 
+            <!--
+                Stage the aggregated modules' classes so jacoco:check has something to
+                analyse. `check` reads ${project.build.outputDirectory} and this module is
+                pom-packaging, so without this it silently skips ("Skipping JaCoCo execution
+                due to missing execution data file" / no classes). Only the direct net.cumba
+                dependencies are unpacked: exactly the modules this aggregate covers, the same
+                class set as report-aggregate; never third-party code.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>stage-classes-for-check</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>unpack-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeGroupIds>net.cumba</includeGroupIds>
+                            <excludeTransitive>true</excludeTransitive>
+                            <includes>**/*.class</includes>
+                            <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+                            <overWriteReleases>false</overWriteReleases>
+                            <overWriteSnapshots>true</overWriteSnapshots>
+                            <silent>true</silent>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <executions>
+                    <!--
+                        The per-module `check` inherited from the parent enforces the module
+                        floor and, once `merge-all-exec` materialises an exec file here, would
+                        apply it to the aggregate, and only when that file happens to exist.
+                        The aggregate is gated by `check-aggregate` below instead.
+                    -->
+                    <execution>
+                        <id>check</id>
+                        <phase>none</phase>
+                    </execution>
+                    <!-- Merge every module's exec so the gate measures the data the report shows.
+                         Never another aggregate's merged output (coverage/**). -->
+                    <execution>
+                        <id>merge-all-exec</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>merge</goal>
+                        </goals>
+                        <configuration>
+                            <fileSets>
+                                <fileSet>
+                                    <directory>${repo.root.dir}</directory>
+                                    <includes>
+                                        <include>**/target/jacoco.exec</include>
+                                    </includes>
+                                    <excludes>
+                                        <exclude>coverage/**</exclude>
+                                        <exclude>coverage-*/**</exclude>
+                                    </excludes>
+                                </fileSet>
+                            </fileSets>
+                            <destFile>${project.build.directory}/jacoco.exec</destFile>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>report-aggregate</id>
                         <phase>verify</phase>
@@ -168,6 +250,30 @@ missing.isEmpty() && stale.isEmpty();
                         <configuration>
                             <outputDirectory>${project.reporting.outputDirectory}/jacoco-aggregate</outputDirectory>
                             <excludes>${jacoco.coverage.excludes}</excludes>
+                        </configuration>
+                    </execution>
+                    <!-- THE AGGREGATE GATE (bound after report-aggregate, on the merged data). -->
+                    <execution>
+                        <id>check-aggregate</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <dataFile>${project.build.directory}/jacoco.exec</dataFile>
+                            <excludes>${jacoco.coverage.excludes}</excludes>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.aggregate.line.coverage}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
                         </configuration>
                     </execution>
                 </executions>
