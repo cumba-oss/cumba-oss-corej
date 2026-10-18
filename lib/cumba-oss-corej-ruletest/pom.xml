@@ -46,15 +46,13 @@
         -->
         <jacoco.line.coverage>0.75</jacoco.line.coverage>
         <!--
-            The pitest gates are NOT re-tuned here, deliberately. Pitest is opt-in in this repo
-            and mutation analysis is left to CI, so this session had no local number to raise
-            them against, and raising a mutation gate on a guess reddens CI two steps
-            downstream. The 40 / 35 pins below are therefore still the PRE-move figures, and are
-            understated by the same dead main lines the JaCoCo gate above was.
-            Owed: re-measure both in CI and ratchet them the same way.
+            Pitest floors re-measured and re-seated by the test-strength programme (TS-Q1 / TS-Q5,
+            the 09-14 deferral lifted): the cold KILLED-only measurement minus 2 points, truncated;
+            never lowered, re-seated from a cold run after every kill wave.
         -->
-        <pitest.coverage.target>40</pitest.coverage.target>
-        <pitest.mutation.target>35</pitest.mutation.target>
+        <pitest.coverage.target>85</pitest.coverage.target>
+        <pitest.mutation.target>76</pitest.mutation.target>
+        <pitest.test.strength.target>87</pitest.test.strength.target>
     </properties>
 
     <dependencies>

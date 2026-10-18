@@ -39,6 +39,14 @@
     <properties>
         <!-- Repo-root anchor, depth 2 (see the root pom). -->
         <repo.root.dir>${project.basedir}/../..</repo.root.dir>
+
+        <!-- Pitest floors (test-strength programme, TS-Q1 / TS-Q3): the cold KILLED-only
+             measurement minus 2 points, truncated. Never lowered; re-seated from a cold run
+             after every kill wave. The measured figures live in the programme reports,
+             never in this pom. -->
+        <pitest.mutation.target>67</pitest.mutation.target>
+        <pitest.coverage.target>81</pitest.coverage.target>
+        <pitest.test.strength.target>82</pitest.test.strength.target>
     </properties>
 
     <dependencies>

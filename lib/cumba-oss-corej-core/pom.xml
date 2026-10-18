@@ -75,8 +75,9 @@
             change, check that the extension still loads before touching the
             numbers below.
         -->
-        <pitest.mutation.target>80</pitest.mutation.target>
-        <pitest.coverage.target>87</pitest.coverage.target>
+        <pitest.mutation.target>83</pitest.mutation.target>
+        <pitest.coverage.target>92</pitest.coverage.target>
+        <pitest.test.strength.target>87</pitest.test.strength.target>
     </properties>
 
     <dependencies>
