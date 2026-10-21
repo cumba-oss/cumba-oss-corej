@@ -2587,7 +2587,7 @@ public class RulePackageLoader
      */
     private static @Nullable String adviceDomain(Rule rule)
     {
-        net.cumba.corej.core.model.Scope scope = rule.getScope();
+        Scope scope = rule.getScope();
         if (scope == null || scope.getDomains() == null || scope.getDomains().getInclude() == null)
         {
             return null;
