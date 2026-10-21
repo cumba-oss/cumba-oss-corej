@@ -126,11 +126,14 @@ class FlagExpressionSubstitutabilityTest
         return call.substring(at, call.indexOf('"', at));
     }
 
+    /** The bound-vs-inline comparisons made so far (each matrix test asserts its count). */
+    private int comparisons;
 
     /** Inline flag vs bound flag over {@code table}: the same rows; {@code expected} the rows. */
-    private static void alike(String call, String flag, IDataTable table, Set<Long> expected)
+    private void alike(String call, String flag, IDataTable table, Set<Long> expected)
         throws Exception
     {
+        comparisons++;
         String domain = table.getMetaData().getName().toUpperCase(Locale.ROOT);
         String gate = "dictionary_available(\"" + typeOf(call) + "\")";
         Set<Long> bound = rows(load(domain, call.replace("‹flag›", "$f"), gate, "$f", flag), table,
@@ -151,6 +154,7 @@ class FlagExpressionSubstitutabilityTest
             alike(e.getKey(), "(1 == 2)", e.getValue(), Set.of());
             alike(e.getKey(), "(1 != 1)", e.getValue(), Set.of());
         }
+        assertEquals(15, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 
@@ -167,6 +171,7 @@ class FlagExpressionSubstitutabilityTest
         alike(call, "(record_count() > 1)", two, Set.of(2L));
         // one row ⇒ false ⇒ folds ⇒ nothing fires, although the term is in the wrong case
         alike(call, "(record_count() > 1)", one, Set.of());
+        assertEquals(2, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 

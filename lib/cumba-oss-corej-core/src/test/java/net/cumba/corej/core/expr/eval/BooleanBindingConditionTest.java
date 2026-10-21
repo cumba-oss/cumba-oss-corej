@@ -87,11 +87,14 @@ class BooleanBindingConditionTest
         return rows;
     }
 
+    /** The bound-vs-inline comparisons made so far (each matrix test asserts its count). */
+    private int comparisons;
 
-    private static void alike(String boundCheck, String inlineCheck, Set<Long> expected,
+    private void alike(String boundCheck, String inlineCheck, Set<Long> expected,
             String... bindings)
         throws Exception
     {
+        comparisons++;
         Set<Long> bound = rows(load(boundCheck, null, bindings));
         Set<Long> inline = rows(load(inlineCheck, null));
         assertEquals(bound, inline, boundCheck + " must answer as " + inlineCheck);
@@ -116,6 +119,7 @@ class BooleanBindingConditionTest
         // a binding read inside another binding's condition (F4), read in the Check as $w
         alike("$w", "not (AETERM == \"X\") or AESEQ == 1", Set.of(1L, 2L), "$v", v, "$w",
                 "not $v or AESEQ == 1");
+        assertEquals(8, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 
@@ -130,6 +134,7 @@ class BooleanBindingConditionTest
         // an absent column inside the binding (review L4): the same leaf level both spellings
         alike("not $v", "not (AEXX == \"Y\")", rows(load("not (AEXX == \"Y\")", null)), "$v",
                 "(AEXX == \"Y\")");
+        assertEquals(3, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 

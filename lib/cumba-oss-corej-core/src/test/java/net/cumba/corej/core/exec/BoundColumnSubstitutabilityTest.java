@@ -85,12 +85,15 @@ class BoundColumnSubstitutabilityTest
         return rows;
     }
 
+    /** The bound-vs-inline comparisons made so far (each matrix test asserts its count). */
+    private int comparisons;
 
     /** Bound vs inline: the same rows, and the data violates where {@code expected} says. */
-    private static void alike(String boundCheck, String inlineCheck, Set<Long> expected,
+    private void alike(String boundCheck, String inlineCheck, Set<Long> expected,
             String... bindings)
         throws Exception
     {
+        comparisons++;
         Set<Long> bound = rows(load(boundCheck, bindings));
         Set<Long> inline = rows(load(inlineCheck, bindings));
         assertEquals(bound, inline, boundCheck + " must answer as " + inlineCheck);
@@ -129,6 +132,7 @@ class BoundColumnSubstitutabilityTest
         alike("has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=[$q])",
                 "has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=[AEDECOD])",
                 Set.of(1L, 2L), "$q", "AEDECOD");
+        assertEquals(6, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 
@@ -160,6 +164,7 @@ class BoundColumnSubstitutabilityTest
         // relationship: value slot
         alike("not is_unique_relationship(USUBJID, $v)",
                 "not is_unique_relationship(USUBJID, AEDECOD)", Set.of(3L, 4L), "$v", "AEDECOD");
+        assertEquals(8, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 
@@ -175,6 +180,7 @@ class BoundColumnSubstitutabilityTest
                 "is_last_in_group(by=AESEQ, group=[USUBJID])", Set.of(2L, 4L), "$x", "AESEQ");
         alike("not is_unique_set([USUBJID, $x])", "not is_unique_set([USUBJID, AEDECOD])",
                 Set.of(1L, 2L), "$x", "AEDECOD");
+        assertEquals(4, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 
@@ -191,6 +197,7 @@ class BoundColumnSubstitutabilityTest
                 "$x", "AETERM", "$v", "[\"A\"]");
         alike("is_not_ordered_subset_of($v, $x)", "is_not_ordered_subset_of($v, AETERM)", Set.of(),
                 "$x", "AETERM", "$v", "[\"A\"]");
+        assertEquals(4, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
 
