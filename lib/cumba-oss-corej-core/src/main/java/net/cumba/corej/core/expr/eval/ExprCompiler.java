@@ -1942,13 +1942,15 @@ public final class ExprCompiler
      *
      * <p>
      * Since {@code PLAN-set-operator-computed-operand} (SO-C1 / SO-C3 / SO-C5) the fixed slots —
-     * the contains source and required operand, the ordered-subset name and value — admit a column,
-     * a {@code $}-binding, a list-valued {@code var_*} accessor <b>and any other dataset-level
-     * expression written in place</b> ({@code upper(get_column_order_from_dataset())},
-     * {@code codelist_terms(…)}, a list literal, {@code minus(…)}), read once per run (per variable
-     * under iteration) exactly as the binding holding it would be, so the two spellings answer
-     * alike (D3 / D16). What stays refused <b>here</b> are the shape refusals: a quoted name or a
-     * scalar literal as a source / name / value (W8 R1), a number as the required operand, a
+     * the contains source and required operand, the ordered-subset name and value — admit a
+     * {@code $}-binding, a list-valued {@code var_*} accessor <b>and any other dataset-level
+     * expression written in place</b> (and, as the contains source only, a column — its distinct
+     * values) ({@code upper(get_column_order_from_dataset())}, {@code codelist_terms(…)}, a list
+     * literal, {@code minus(…)}), read once per run (per variable under iteration) exactly as the
+     * binding holding it would be, so the two spellings answer alike (D3 / D16). What stays refused
+     * <b>here</b> are the shape refusals: a quoted name or a scalar literal as a source / name /
+     * value (W8 R1), a column reference as the ordered name or value (review r2 M2: a column is no
+     * list — it resolved to nothing and the call never fired), a number as the required operand, a
      * {@code keys=} that is not a list of values, a list-valued accessor source with {@code keys=}
      * alone (review L6). The <em>level</em> judgement is {@code ListOperandLevel}'s
      * ({@code SET_OPERATOR_LEVEL_SLOTS}: a per-row source / name / value is
@@ -2259,11 +2261,15 @@ public final class ExprCompiler
     /**
      * The compile-time reading of an ordered-subset call — the one classification
      * {@link #compileIsNotOrderedSubsetOf} and the stage-A gate ({@link #setSourceRefusal}) run:
-     * each operand is a reference (a column or a {@code $}-binding, kept on its path) or any other
-     * expression, read once per run as the binding holding it would be
-     * ({@code PLAN-set-operator-computed-operand} SO-C3 a); a scalar literal is the shape refusal
-     * (a quoted name is a string, never a column — W8 R1), a scalar-typed expression stage A's type
-     * refusal (SO-C5), a per-row expression the level refusal (SO-C4).
+     * each operand is a {@code $}-reference (kept on its path) or any other expression, read once
+     * per run as the binding holding it would be ({@code PLAN-set-operator-computed-operand} SO-C3
+     * a); a scalar literal is the shape refusal (a quoted name is a string, never a column — W8
+     * R1), and so is any other reference — a column above all (review r2 M2): the operator compares
+     * two LISTS, a column is a per-row cell, and the reference resolved to no list, so the call
+     * loaded and answered a constant (never fires negated, always true positive). A {@code $}
+     * holding a bare column is written in place at load ({@code StrictColumnSlots}), so it meets
+     * the same refusal. A scalar-typed expression is stage A's type refusal (SO-C5), a per-row
+     * expression the level refusal (SO-C4).
      *
      * @throws ExpressionException
      *             the refusal, as {@link #unsupported}
@@ -2291,6 +2297,13 @@ public final class ExprCompiler
         {
             throw unsupported(fn + "'s " + slot + " operand must be a list, not " + spelled(operand)
                     + quotedNameHint(lit));
+        }
+        if (operand instanceof Expr.Ref ref && ref.kind() != OperandKind.OPERATION_REF)
+        {
+            throw unsupported(fn + "'s " + slot + " operand must be a list, not "
+                    + (NameSlots.isColumnShapedRef(ref) ? "the column " : "the reference ")
+                    + ref.name() + " — write a $-binding holding the list, or the list expression"
+                    + " in place (a list literal, get_column_order_from_dataset(), …)");
         }
         return SetOperand.of(operand);
     }
@@ -5615,8 +5628,8 @@ public final class ExprCompiler
      * One operand of a set operator ({@code shares_(no_)elements_with} since runbook W1b SH; the
      * ordered-subset family since {@code PLAN-set-operator-computed-operand} SO-C3 a): a
      * {@code $}-reference resolved through the context (the shipped path; any other reference is
-     * unresolvable, {@code null}, except where the reader resolves any name — {@link #resolveAny}),
-     * or an expression evaluated once per run as a dataset-level value — the binding program the
+     * unresolvable, {@code null} — the ordered family refuses one at compile, review r2 M2), or an
+     * expression evaluated once per run as a dataset-level value — the binding program the
      * expression would hold as a {@code $}-binding, compiled <b>eagerly</b> (review L3: an operand
      * stage A passes but {@link #compileBinding} refuses is a load error, never a run ERROR) and
      * read as {@code GroupSplice.datasetLevelValue} reads a computed splice member.
@@ -5649,14 +5662,6 @@ public final class ExprCompiler
         }
 
 
-        /** Any reference resolved through the context (the ordered name's legacy path). */
-        @Nullable
-        Object resolveAny(EvaluationContext ctx)
-        {
-            return ref != null ? ctx.resolveVariable(ref) : value(ctx);
-        }
-
-
         private @Nullable Object value(EvaluationContext ctx)
         {
             return net.cumba.corej.core.exec.GroupSplice
@@ -5667,10 +5672,10 @@ public final class ExprCompiler
     /**
      * Native plan for {@code is_not_ordered_subset_of(NAME, VALUE)} — a broadcast order-preserving
      * subsequence verdict over two dataset-level lists ({@link OrderedSubsetShape}): a
-     * {@code $}-reference keeps its path (the NAME resolves via {@code ctx.resolveVariable} for any
-     * name, the VALUE only as a {@code $}-context variable — unresolvable ⇒ {@code null}); any
-     * other expression is read once per run as the binding holding it would be (SO-C3 a). Either
-     * side unresolvable ⇒ NO row flagged. The verdict itself is
+     * {@code $}-reference keeps its path ({@code ctx.resolveVariable}); any other expression is
+     * read once per run as the binding holding it would be (SO-C3 a); any other reference — a
+     * column — is the shape refusal (review r2 M2). Either side unresolvable (a {@code $} that is
+     * present but answers no list) ⇒ NO row flagged. The verdict itself is
      * {@link GroupSemantics#isNotOrderedSubsetVerdict}.
      */
     private static ExprProgram.BoolPlan compileIsNotOrderedSubsetOf(Expr.Call c)
@@ -5689,8 +5694,8 @@ public final class ExprCompiler
             {
                 return new BitSet();
             }
-            return GroupSemantics.isNotOrderedSubsetVerdict(name.resolveAny(ctx),
-                    value.resolve(ctx), run.rowCount());
+            return GroupSemantics.isNotOrderedSubsetVerdict(name.resolve(ctx), value.resolve(ctx),
+                    run.rowCount());
         };
     }
 

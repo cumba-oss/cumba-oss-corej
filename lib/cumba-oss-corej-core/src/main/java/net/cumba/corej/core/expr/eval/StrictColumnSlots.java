@@ -17,11 +17,13 @@ import org.jspecify.annotations.Nullable;
  * column</b> (a {@code COLUMN}, a {@code --} wildcard column, a dotted reference — never a string,
  * a list or a call) is written in place at such a slot at load time
  * ({@code BindingInliner.inlineNameSlotBinding}), so {@code has_mixed_emptiness_within_group($x,
- * …)} with {@code $x: AETERM} is the inline {@code (AETERM, …)} to every reader: the compiler
- * cannot know what {@code $x} holds (plans are memoised structurally per {@code Expr}), so the move
- * is the loader's and stage A's, exactly as the name-slot move ({@link NameSlots}) is. ⛔ Not
- * {@code Parameter.nameSlot}: that would change the {@code --} specialisation of string literals
- * and widen the name-slot roster ({@code NameSlotRosterTest}).
+ * …)} with {@code $x: AETERM} is the inline {@code (AETERM, …)} to every reader (at the
+ * ordered-subset name / value that is the inline column's shape refusal — a column is no list,
+ * review r2 M2 — one sentence for both spellings): the compiler cannot know what {@code $x} holds
+ * (plans are memoised structurally per {@code Expr}), so the move is the loader's and stage A's,
+ * exactly as the name-slot move ({@link NameSlots}) is. ⛔ Not {@code Parameter.nameSlot}: that
+ * would change the {@code --} specialisation of string literals and widen the name-slot roster
+ * ({@code NameSlotRosterTest}).
  *
  * <p>
  * A string binding stays a string (W8 R1: a quoted name is never a column — the reader's own

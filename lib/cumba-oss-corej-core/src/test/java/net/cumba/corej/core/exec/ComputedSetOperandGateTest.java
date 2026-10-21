@@ -102,7 +102,7 @@ class ComputedSetOperandGateTest
                 // the bound route and its inline twin (SO-C1 / SO-C2)
                 "contains_all($src, $y)",
                 "contains_all(upper(var_codelist_coded_values(\"LIBRARY\")), $y)",
-                "is_ordered_subset_of($x, $y)", "is_not_ordered_subset_of(AETERM, $y)",
+                "is_ordered_subset_of($x, $y)", "is_not_ordered_subset_of($x, [\"A\"])",
                 // SO-C3 c: a list literal as the required operand, both branches
                 "contains_all(AETERM, [\"A\", \"B\"])",
                 "not_contains_all(source=AETERM, required=[\"A\"])",
@@ -200,6 +200,11 @@ class ComputedSetOperandGateTest
         refused.put("contains_all(\"AETERM\", $y)", "source list must be a column");
         refused.put("not contains_all(\"AETERM\", split_by(AETERM, \";\"))", "not \"AETERM\"");
         refused.put("is_ordered_subset_of($x, \"a\")", "value operand must be a list, not \"a\"");
+        // review r2 M2: a column is no list — it resolved to nothing, a silent constant
+        refused.put("is_not_ordered_subset_of(AETERM, $y)",
+                "name operand must be a list, not the column AETERM");
+        refused.put("is_ordered_subset_of($x, AETERM)",
+                "value operand must be a list, not the column AETERM");
         for (Map.Entry<String, String> e : refused.entrySet())
         {
             Rule r = load(e.getKey());
@@ -208,8 +213,8 @@ class ComputedSetOperandGateTest
                     e.getKey() + ": " + r.getLoadError());
             assertNull(r.getCheckExpr(), e.getKey() + " must not install a checkExpr");
         }
-        // review fold L4 / SO-C3 a: the ordered-subset value operand is a column, a $-binding
-        // or any dataset-level expression — the computed one loads
+        // review fold L4 / SO-C3 a: the ordered-subset value operand is a $-binding or any
+        // dataset-level expression — the computed one loads
         Rule r = load("is_ordered_subset_of($x, upper($y))");
         assertNull(r.getLoadError(), r.getLoadError());
     }

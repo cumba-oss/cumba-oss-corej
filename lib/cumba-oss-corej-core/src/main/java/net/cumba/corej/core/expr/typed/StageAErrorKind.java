@@ -341,10 +341,11 @@ public enum StageAErrorKind
      * A set operator's fixed operand in a <b>shape</b> the compiler refuses (PACK I E2, PI-C3;
      * narrowed by {@code PLAN-set-operator-computed-operand}): the contains family
      * ({@code contains_all} / {@code not contains_all}) and the ordered-subset family
-     * ({@code is_ordered_subset_of} / {@code is_not_ordered_subset_of}) take a column, a
-     * {@code $}-binding, a list-valued {@code var_*} accessor or any other dataset-level expression
-     * at their fixed slots, and the compile refuses only a quoted name or a scalar literal as a
-     * source / name / value (a quoted name is a string, never a column — W8 R1), a number as the
+     * ({@code is_ordered_subset_of} / {@code is_not_ordered_subset_of}) take a {@code $}-binding, a
+     * list-valued {@code var_*} accessor or any other dataset-level expression at their fixed slots
+     * (the contains source a column too), and the compile refuses only a quoted name or a scalar
+     * literal as a source / name / value (a quoted name is a string, never a column — W8 R1), a
+     * column as the ordered name or value (a column is no list — review r2 M2), a number as the
      * contains required operand, a {@code keys=} that is not a list of values, and a list-valued
      * accessor source with {@code keys=} alone. The predicate is the compiler's own operand reading
      * ({@code ExprCompiler.setSourceRefusal} runs the classification both compile methods build

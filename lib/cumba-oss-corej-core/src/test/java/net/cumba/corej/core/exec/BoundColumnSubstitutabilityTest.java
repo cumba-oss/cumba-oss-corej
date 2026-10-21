@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import net.cumba.corej.core.RulePackageLoader;
@@ -192,12 +193,51 @@ class BoundColumnSubstitutabilityTest
                 "$y", "[\"A\"]");
         alike("not contains_all($x, $y)", "not contains_all(AETERM, $y)", Set.of(1L), "$x",
                 "AETERM", "$y", "[\"Q\"]"); // a whole-column verdict, reported once
-        // the ordered family: a column name resolves to no list ⇒ no row, inline and bound alike
-        alike("is_not_ordered_subset_of($x, $v)", "is_not_ordered_subset_of(AETERM, $v)", Set.of(),
-                "$x", "AETERM", "$v", "[\"A\"]");
-        alike("is_not_ordered_subset_of($v, $x)", "is_not_ordered_subset_of($v, AETERM)", Set.of(),
-                "$x", "AETERM", "$v", "[\"A\"]");
-        assertEquals(4, comparisons, "every row of the matrix was compared, bound and inline");
+        assertEquals(2, comparisons, "every row of the matrix was compared, bound and inline");
+    }
+
+
+    /**
+     * Review r2 M2: the ordered family compares two LISTS, and a column is no list — the reference
+     * resolved to nothing, so the call loaded and answered a constant (the negated forms never
+     * fired, the positive ones fired on every row), inline and, once G2 moved the bound column in,
+     * bound alike. It is the shape refusal now, one sentence for both spellings — red-first: both
+     * spellings loaded clean and flagged no row.
+     */
+    @Test
+    @DisplayName("T2 the ordered family: a column, inline or through a bare-column binding, is the shape refusal")
+    void aColumnAtAnOrderedSlotIsTheShapeRefusal() throws Exception
+    {
+        for (String[] pair : List.of(new String[]
+        {
+                "is_not_ordered_subset_of($x, $v)", "is_not_ordered_subset_of(AETERM, $v)", "name"
+        }, new String[]
+        {
+                "is_not_ordered_subset_of($v, $x)", "is_not_ordered_subset_of($v, AETERM)", "value"
+        }, new String[]
+        {
+                "not is_ordered_subset_of($x, $v)", "not is_ordered_subset_of(AETERM, $v)", "name"
+        }, new String[]
+        {
+                "is_ordered_subset_of($v, $x)", "is_ordered_subset_of($v, AETERM)", "value"
+        }))
+        {
+            String bound = loadError(pair[0], "$x", "AETERM", "$v", "[\"A\"]");
+            String inline = loadError(pair[1], "$x", "AETERM", "$v", "[\"A\"]");
+            assertTrue(bound.contains(
+                    "'s " + pair[2] + " operand must be a list, not the column" + " AETERM"),
+                    bound);
+            assertEquals(bound, inline, "one sentence for both spellings: " + pair[0]);
+        }
+        // a -- wildcard column and a dotted reference are columns too
+        String wildcard = loadError("is_not_ordered_subset_of(--TERM, $v)", "$v", "[\"A\"]");
+        assertTrue(wildcard.contains("not the column --TERM"), wildcard);
+        String bareWildcard = loadError("is_not_ordered_subset_of($x, $v)", "$x", "--TERM", "$v",
+                "[\"A\"]");
+        assertTrue(bareWildcard.contains("not the column --TERM"), bareWildcard);
+        // the control: a list binding and a list expression at both slots still load
+        assertNull(load("is_not_ordered_subset_of($v, [\"A\", \"B\"])", "$v", "[\"A\"]")
+                .getLoadError());
     }
 
 

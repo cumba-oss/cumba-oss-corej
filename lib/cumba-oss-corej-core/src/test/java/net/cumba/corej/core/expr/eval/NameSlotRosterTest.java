@@ -157,8 +157,9 @@ class NameSlotRosterTest
         BASE.put("not_contains_all", "not_contains_all(X, keys=[\"a\"])");
         BASE.put("shares_elements_with", "shares_elements_with(X, keys=[\"a\"])");
         BASE.put("shares_no_elements_with", "shares_no_elements_with(X, keys=[\"a\"])");
-        BASE.put("is_ordered_subset_of", "is_ordered_subset_of(X, Y)");
-        BASE.put("is_not_ordered_subset_of", "is_not_ordered_subset_of(X, Y)");
+        // review r2 M2: a column is no list at the ordered slots (the shape refusal)
+        BASE.put("is_ordered_subset_of", "is_ordered_subset_of([\"a\"], [\"a\", \"b\"])");
+        BASE.put("is_not_ordered_subset_of", "is_not_ordered_subset_of([\"a\"], [\"a\", \"b\"])");
         BASE.put("cross_dataset_variable_metadata",
                 "cross_dataset_variable_metadata(\"label\", \"DM\")");
         BASE.put("column_series_metadata",

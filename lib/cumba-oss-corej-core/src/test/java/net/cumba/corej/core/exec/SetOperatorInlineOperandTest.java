@@ -362,13 +362,20 @@ class SetOperatorInlineOperandTest
         alikeIn("Dataset", "is_not_ordered_subset_of($n, upper([\"usubjid\", \"aeseq\"]))",
                 "is_not_ordered_subset_of($n, $v)", ae(), false, null, "$n", name, "$v",
                 "upper([\"usubjid\", \"aeseq\"])");
-        // a column name operand keeps its path: it resolves to no list, no row fires
-        assertEquals(Set.of(), rows(run(
-                loadIn("AE", "Dataset", "is_not_ordered_subset_of(AETERM, $v)", "$v", "[\"A\"]"),
-                ae(), "AE", null, null)));
-        // one side unresolvable ⇒ no row (the operator's contract), inline and bound alike
-        alikeIn("Dataset", "is_not_ordered_subset_of(" + name + ", AETERM)",
-                "is_not_ordered_subset_of($n, AETERM)", ae(), false, null, "$n", name);
+        // a column is no list (review r2 M2): the shape refusal at either slot, beside a computed
+        // operand too — it used to load, resolve to nothing and flag no row
+        Rule column = loadIn("AE", "Dataset", "is_not_ordered_subset_of(AETERM, $v)", "$v",
+                "[\"A\"]");
+        assertTrue(
+                String.valueOf(column.getLoadError())
+                        .contains("name operand must be a list, not the column AETERM"),
+                String.valueOf(column.getLoadError()));
+        Rule columnValue = loadIn("AE", "Dataset", "is_not_ordered_subset_of(" + name + ", AETERM)",
+                "$n", name);
+        assertTrue(
+                String.valueOf(columnValue.getLoadError())
+                        .contains("value operand must be a list, not the column AETERM"),
+                String.valueOf(columnValue.getLoadError()));
     }
 
     // ------------------------------------------------------------------ T2: refusals
