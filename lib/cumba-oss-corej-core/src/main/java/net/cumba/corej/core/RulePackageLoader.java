@@ -839,7 +839,7 @@ public class RulePackageLoader
                 for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
                 {
                     rejectUnjudgedLevels(binding.expression(), rule, nameLists,
-                            "the binding " + binding.name());
+                            "the binding " + binding.name(), false);
                     if (net.cumba.corej.core.expr.eval.NameListBinding
                             .isNameList(binding.expression()))
                     {
@@ -2726,8 +2726,8 @@ public class RulePackageLoader
             {
                 for (net.cumba.corej.core.model.CompiledBinding b : compiled)
                 {
-                    rejectUnjudgedLevels(b.expression(), rule, nameLists,
-                            "the binding " + b.name());
+                    rejectUnjudgedLevels(b.expression(), rule, nameLists, "the binding " + b.name(),
+                            false);
                     if (net.cumba.corej.core.expr.eval.NameListBinding.isNameList(b.expression()))
                     {
                         nameLists.add(b.name());
@@ -2736,11 +2736,11 @@ public class RulePackageLoader
             }
             for (net.cumba.corej.core.expr.ast.Expr level : levels)
             {
-                rejectUnjudgedLevels(level, rule, nameLists, "the Check");
+                rejectUnjudgedLevels(level, rule, nameLists, "the Check", true);
             }
             if (precondition != null)
             {
-                rejectUnjudgedLevels(precondition, rule, nameLists, "the Precondition");
+                rejectUnjudgedLevels(precondition, rule, nameLists, "the Precondition", true);
             }
             // R5 review A-L2: and a $ in a Match_Datasets Filter, which stage A may not have
             // reached
@@ -3026,17 +3026,26 @@ public class RulePackageLoader
 
 
     /**
-     * The level seams of one tree stage A did not judge: {@link #rejectPerRowPerCallOperands} and
-     * the name-list value read ({@code NameListBinding.firstValueRead}, coordinator decision 9).
+     * The level seams of one tree stage A did not judge: {@link #rejectPerRowPerCallOperands}, the
+     * condition-position gate ({@link #rejectNonConditionBindings}) and the name-list value read
+     * ({@code NameListBinding.firstValueRead}, coordinator decision 9).
      *
+     * @param conditionRoot
+     *            whether the tree's ROOT is a condition position — {@code true} for a Check level
+     *            and the Precondition, {@code false} for a binding's expression: a binding returns
+     *            any type (SPEC §3.1), so its root is a value position, as stage A's
+     *            {@code judgeConditionReference} reads it (it never judges a binding root) — a
+     *            value alias {@code $w: $v} with {@code $v: DTHFL} loads as {@code $w: DTHFL} does
+     *            (review r2 M1); an {@code and} / {@code or} / {@code not} inside the binding is a
+     *            condition context again
      * @throws net.cumba.corej.core.expr.RuleDefinitionException
      *             for the first refusal
      */
     private static void rejectUnjudgedLevels(net.cumba.corej.core.expr.ast.Expr tree, Rule rule,
-            java.util.Set<String> nameLists, String where)
+            java.util.Set<String> nameLists, String where, boolean conditionRoot)
     {
         rejectPerRowPerCallOperands(tree, rule, where);
-        rejectNonConditionBindings(tree, rule, true);
+        rejectNonConditionBindings(tree, rule, conditionRoot);
         String read = net.cumba.corej.core.expr.eval.NameListBinding.firstValueRead(tree, nameLists,
                 where);
         if (read != null)

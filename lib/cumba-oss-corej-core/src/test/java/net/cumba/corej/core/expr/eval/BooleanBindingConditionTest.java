@@ -177,6 +177,35 @@ class BooleanBindingConditionTest
 
 
     @Test
+    @DisplayName("T3 a value alias is a value: $w: $v with $v: DTHFL loads as $w: DTHFL, Check-less and under a Check")
+    void aValueAliasBindingIsAValue() throws Exception
+    {
+        // review r2 M1: a binding's ROOT is a value position (a binding returns any type), so the
+        // loader's seam must not judge it as a condition — the Check-less path (stage A never
+        // walks the bindings) loads the alias as it loads the inline spelling
+        Rule alias = load(null, null, "$v", "DTHFL", "$w", "$v");
+        assertNull(alias.getLoadError(), alias.getLoadError());
+        Rule inline = load(null, null, "$w", "DTHFL");
+        assertNull(inline.getLoadError(), inline.getLoadError());
+        // a longer alias chain, and an alias of a computed value
+        Rule chain = load(null, null, "$v", "DTHFL", "$w", "$v", "$u", "$w");
+        assertNull(chain.getLoadError(), chain.getLoadError());
+        Rule computed = load(null, null, "$v", "upper(AETERM)", "$w", "$v");
+        assertNull(computed.getLoadError(), computed.getLoadError());
+        // under a Check that reads the alias as a value: bound and inline answer alike
+        alike("$w == \"Y\"", "DTHFL == \"Y\"", Set.of(1L), "$v", "DTHFL", "$w", "$v");
+        alike("$w != \"Y\"", "DTHFL != \"Y\"", Set.of(2L, 3L), "$v", "DTHFL", "$w", "$v");
+        assertEquals(2, comparisons, "every row of the matrix was compared, bound and inline");
+        // the control: the alias read at a CONDITION position keeps the inline refusal
+        String asCondition = loadError("not $w", null, "$v", "DTHFL", "$w", "$v");
+        assertTrue(asCondition.contains("is not a boolean condition"), asCondition);
+        String nestedCondition = loadError(null, null, "$v", "DTHFL", "$w", "$v", "$u", "not $w");
+        assertTrue(nestedCondition.contains("bare reference '$w' is not a boolean condition"),
+                nestedCondition);
+    }
+
+
+    @Test
     @DisplayName("T3 an element-wise predicate binding read as a condition is the EB4 hint")
     void aListValuedPredicateBindingKeepsTheEb4Hint() throws Exception
     {

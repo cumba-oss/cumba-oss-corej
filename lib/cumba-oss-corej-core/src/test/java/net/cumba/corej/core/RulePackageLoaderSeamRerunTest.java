@@ -198,6 +198,47 @@ class RulePackageLoaderSeamRerunTest
 
 
     /**
+     * Review r2 M1: the re-run judges each binding's expression with its root as a VALUE position
+     * (a binding returns any type) — a value alias {@code $w: $v} with {@code $v: DTHFL} is not a
+     * condition and must not be refused there, while the same alias read at a condition position of
+     * the Check is.
+     */
+    @Test
+    void theRerunReadsABindingRootAsAValue() throws Exception
+    {
+        Rule alias = aliasRule("$w == \"Y\"");
+        assertNull(alias.getLoadError(), alias.getLoadError());
+        assertFalse(
+                RulePackageLoader.rerunSeamsUnjudged(alias,
+                        levels(CheckExpressionParser.parse("$w == \"Y\"")).values(), null),
+                String.valueOf(alias.getLoadError()));
+        assertNull(alias.getLoadError(), alias.getLoadError());
+        // the control: the alias at a condition position of the Check is refused on the re-run
+        Rule asCondition = aliasRule("$w == \"Y\"");
+        assertTrue(RulePackageLoader.rerunSeamsUnjudged(asCondition,
+                levels(CheckExpressionParser.parse("not $w")).values(), null));
+        assertTrue(asCondition.getLoadError().contains("bare reference '$w' is not a boolean"),
+                asCondition.getLoadError());
+    }
+
+
+    /** A rule binding {@code $v: DTHFL} and the value alias {@code $w: $v}, loaded clean. */
+    private static Rule aliasRule(String check) throws Exception
+    {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("Core", Map.of("Id", "CFX-RERUN-ALIAS"));
+        rule.put("Bindings", List.of(Map.of("name", "$v", "expression", "DTHFL"),
+                Map.of("name", "$w", "expression", "$v")));
+        rule.put("Check", Map.of("expression", check));
+        rule.put("Outcome", Map.of("Message", "m"));
+        String json = new ObjectMapper().writeValueAsString(Map.of("rules", Map.of("x", rule)));
+        Rule loaded = RulePackageLoader.loadFromString(json).getRules().get("x");
+        assertNotNull(loaded);
+        return loaded;
+    }
+
+
+    /**
      * A Check-less rule binding a per-row value {@code $p}, a per-variable value {@code $c} and a
      * name list {@code $keys} — it loads clean, so every refusal above is the re-run's own.
      */
