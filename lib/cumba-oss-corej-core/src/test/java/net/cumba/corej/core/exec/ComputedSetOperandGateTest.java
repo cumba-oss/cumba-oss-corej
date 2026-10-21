@@ -13,6 +13,7 @@ import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -217,6 +218,69 @@ class ComputedSetOperandGateTest
         // dataset-level expression — the computed one loads
         Rule r = load("is_ordered_subset_of($x, upper($y))");
         assertNull(r.getLoadError(), r.getLoadError());
+    }
+
+    // ------------------------------------------------------------------
+    // r2fix N2: a Check-less rule's binding meets the same shape refusals
+    // ------------------------------------------------------------------
+
+
+    private static Rule loadWith(@Nullable String check, String binding) throws Exception
+    {
+        String body = "{\"Core\":{\"Id\":\"CSO-3\"},\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}},"
+                + "\"Bindings\":[{\"name\":\"$v\",\"expression\":\"[\\\"A\\\"]\"},"
+                + "{\"name\":\"$c\",\"expression\":\"AETERM\"},"
+                + "{\"name\":\"$m\",\"expression\":\"" + binding.replace("\"", "\\\"") + "\"}],"
+                + (check == null ? "" : "\"Check\":{\"expression\":\"" + check + "\"},")
+                + "\"Outcome\":{\"Message\":\"m\"}}";
+        return RulePackageLoader.loadFromString("{\"rules\":{\"CSO-3\":" + body + "}}").getRules()
+                .get("CSO-3");
+    }
+
+
+    /**
+     * r2fix N2: the set operators' shape refusals are the binding compile's, and a Check-less rule
+     * compiles no binding (and runs no stage A) — so every one of them, the W8 R1 quoted name
+     * included, loaded clean in a Check-less rule's binding while the same binding beside a Check
+     * is a load error. The loader judges a Check-less rule's bindings with the same predicate on
+     * the tree the compile would read (an earlier bare-column binding written in place, nested
+     * calls walked): the load error is byte-identical to the one beside a Check. Red-first: every
+     * Check-less row loaded.
+     */
+    @Test
+    @DisplayName("N2 a Check-less rule's binding meets the set operators' shape refusals as beside a Check")
+    void aCheckLessBindingMeetsTheShapeRefusals() throws Exception
+    {
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("is_not_ordered_subset_of($v, \"a\")", "a quoted name is a string");
+        refused.put("not contains_all(\"AETERM\", $v)", "source list must be a column");
+        refused.put("not contains_all(5, $v)", "source list must be a column");
+        refused.put("not contains_all($v, 5)", "required operand must be a list of values, not 5");
+        refused.put("not contains_all($v, keys=AETERM)", "keys= must be a list of values");
+        refused.put("not contains_all(var_codelist_coded_values(\"LIBRARY\"), keys=[\"A\"])",
+                "needs the required list as the second operand");
+        refused.put("is_not_ordered_subset_of(AETERM, $v)", "not the column AETERM");
+        refused.put("is_not_ordered_subset_of($c, $v)", "not the column AETERM");
+        refused.put("not contains_all()", "has no source list operand");
+        refused.put("not empty(AETERM) and not contains_all(\"AETERM\", $v)",
+                "source list must be a column");
+        for (Map.Entry<String, String> e : refused.entrySet())
+        {
+            Rule checkless = loadWith(null, e.getKey());
+            Rule beside = loadWith("$m", e.getKey());
+            assertNotNull(beside.getLoadError(), e.getKey() + " beside a Check must fail to load");
+            assertNotNull(checkless.getLoadError(), e.getKey() + " in a Check-less rule must fail");
+            assertTrue(checkless.getLoadError().contains(e.getValue()),
+                    e.getKey() + ": " + checkless.getLoadError());
+            assertEquals(beside.getLoadError(), checkless.getLoadError(), e.getKey());
+        }
+        // the controls: the shapes the compiler takes still load in a Check-less rule
+        for (String ok : List.of("not contains_all($v, [\"Q\"])",
+                "not contains_all($v, keys=[\"Q\"])", "is_ordered_subset_of($v, $v)",
+                "not contains_all(AETERM, $v)", "not empty(AETERM) and contains_all($v)"))
+        {
+            assertNull(loadWith(null, ok).getLoadError(), ok);
+        }
     }
 
     // ------------------------------------------------------------------

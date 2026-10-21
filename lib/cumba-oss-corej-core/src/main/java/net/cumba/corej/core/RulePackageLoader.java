@@ -843,10 +843,23 @@ public class RulePackageLoader
                 Map<String, net.cumba.corej.core.expr.ast.Expr> before = new LinkedHashMap<>();
                 for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
                 {
-                    rejectUnjudgedLevels(
-                            net.cumba.corej.core.expr.convert.BindingInliner
-                                    .inlineNameSlotBindings(binding.expression(), before),
-                            rule, nameLists, "the binding " + binding.name(), false);
+                    net.cumba.corej.core.expr.ast.Expr inlined = net.cumba.corej.core.expr.convert.BindingInliner
+                            .inlineNameSlotBindings(binding.expression(), before);
+                    // r2fix N2: the set operators' shape refusals (W8 R1, review r2 M2, F14) are
+                    // the binding COMPILE's (installCompiledBindings), which a Check-less rule
+                    // never reaches — judged here on the tree that compile would read, with its
+                    // sentence, so the binding is the load error it is beside a Check
+                    String shape = net.cumba.corej.core.expr.eval.ExprCompiler
+                            .firstSetOperatorShapeRefusal(
+                                    net.cumba.corej.core.expr.MetadataOperandMapping
+                                            .canonicalizeMetadataOperands(inlined));
+                    if (shape != null)
+                    {
+                        throw new net.cumba.corej.core.expr.RuleDefinitionException("binding `"
+                                + binding.name() + "` has no native expression form: " + shape);
+                    }
+                    rejectUnjudgedLevels(inlined, rule, nameLists, "the binding " + binding.name(),
+                            false);
                     if (net.cumba.corej.core.expr.eval.NameListBinding
                             .isNameList(binding.expression()))
                     {

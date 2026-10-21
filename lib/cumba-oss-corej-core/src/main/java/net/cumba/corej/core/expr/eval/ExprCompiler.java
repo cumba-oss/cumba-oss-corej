@@ -1992,6 +1992,62 @@ public final class ExprCompiler
 
 
     /**
+     * r2fix N2: the first set-operator shape refusal anywhere in {@code tree}
+     * ({@link #setSourceRefusal}, read pre-order) as the compile throws it —
+     * {@link #UNSUPPORTED_PREFIX} lead included — or {@code null} when every set operator in it has
+     * a shape the compiler takes. The loader asks it for a Check-less rule's bindings: without a
+     * Check there is no binding compile and no stage A, so
+     * {@code $m: not contains_all("AETERM", $v)} loaded there while the same binding beside a Check
+     * is a load error.
+     *
+     * @param tree
+     *            the expression as the binding compile would read it (name-slot and bare-column
+     *            bindings inlined, metadata operands canonicalised)
+     * @return the refusal, or {@code null}
+     */
+    public static @Nullable String firstSetOperatorShapeRefusal(Expr tree)
+    {
+        return switch (tree)
+        {
+        case Expr.And a -> firstSetOperatorShapeRefusal(a.parts());
+        case Expr.Or o -> firstSetOperatorShapeRefusal(o.parts());
+        case Expr.Not n -> firstSetOperatorShapeRefusal(n.inner());
+        case Expr.Binary b -> firstSetOperatorShapeRefusal(List.of(b.left(), b.right()));
+        case Expr.Call c ->
+        {
+            String own = setSourceRefusal(c);
+            if (own != null)
+            {
+                yield UNSUPPORTED_PREFIX + own;
+            }
+            List<Expr> operands = new ArrayList<>(c.args());
+            operands.addAll(c.kwargs().values());
+            yield firstSetOperatorShapeRefusal(operands);
+        }
+        case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> items
+                ? firstSetOperatorShapeRefusal(items.stream().filter(Expr.class::isInstance)
+                        .map(Expr.class::cast).toList())
+                : null;
+        case Expr.Ref _ -> null;
+        };
+    }
+
+
+    private static @Nullable String firstSetOperatorShapeRefusal(List<Expr> parts)
+    {
+        for (Expr part : parts)
+        {
+            String refusal = firstSetOperatorShapeRefusal(part);
+            if (refusal != null)
+            {
+                return refusal;
+            }
+        }
+        return null;
+    }
+
+
+    /**
      * A compiler refusal's own text — its message without the {@link #UNSUPPORTED_PREFIX} lead —
      * for the stage-A gate and the loader (PACK I E6: a Check's refusal is the rule's load error).
      */
