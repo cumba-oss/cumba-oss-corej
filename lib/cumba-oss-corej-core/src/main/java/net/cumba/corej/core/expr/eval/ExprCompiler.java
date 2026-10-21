@@ -7934,7 +7934,7 @@ public final class ExprCompiler
         {
             return "";
         }
-        Expr.Lit lit = (Expr.Lit) java.util.Objects.requireNonNull(e);
+        Expr.Lit lit = (Expr.Lit) Objects.requireNonNull(e);
         boolean names = NameListBinding.isNameList(lit);
         return " — " + ExpressionPrinter.print(lit)
                 + (names ? " is a list of column names" : " holds a column name")
