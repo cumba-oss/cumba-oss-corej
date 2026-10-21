@@ -78,6 +78,9 @@ public final class ListOperandLevel
      */
     private static final String KEYS_PARAMETER = "keys";
 
+    /** The contains family's required parameter ({@link #judgeRequiredOperand}). */
+    private static final String REQUIRED_PARAMETER = "required";
+
     /**
      * The fixed slots of the four whole-column set operators whose operand is read <b>once per
      * run</b> ({@code PLAN-set-operator-computed-operand} SO-C1 / SO-C2 / SO-C4, keyed function →
@@ -593,10 +596,13 @@ public final class ListOperandLevel
             {
                 judgeSetOperand(params.get(i).name(), c.args().get(i), levelSlots, c.name(), rule,
                         where, out);
+                judgeRequiredOperand(params.get(i).name(), c.args().get(i), c.name(), rule, where,
+                        out);
             }
             for (Map.Entry<String, Expr> kw : c.kwargs().entrySet())
             {
                 judgeSetOperand(kw.getKey(), kw.getValue(), levelSlots, c.name(), rule, where, out);
+                judgeRequiredOperand(kw.getKey(), kw.getValue(), c.name(), rule, where, out);
             }
             return out;
         }
@@ -657,6 +663,82 @@ public final class ListOperandLevel
         {
             out.add(setOperatorRefusal(function, parameter, where, operand));
         }
+    }
+
+
+    /**
+     * Review r2 L2: a {@code $} whose expression, followed through aliases, is a bare column
+     * ({@code $x: AETERM}) as the contains family's {@code required} operand. The required slot is
+     * a list (the guide: a list literal, a {@code $}-list, a dataset-level list expression, a
+     * per-variable list accessor or a per-row list producer such as {@code split_by(…)}); such a
+     * binding is a per-row <b>scalar</b>, so its level sends it to the per-row-tokens branch, whose
+     * non-list cells never fire ({@code Primitives.notContainsAllTokens}) — the call loaded and
+     * answered a constant. Refused at load, bound wherever it is written, the advice naming the
+     * shapes that read the column. ⚑ The bare word written in place ({@code contains_all($s,
+     * AETERM)}) is the value text {@code "AETERM"} today, a pre-existing reading this judgement
+     * does not touch (confirmation look F14 of {@code PLAN-binding-substitutability-e6-gaps}: an
+     * open language question — does a bare word there name a column or a value?).
+     */
+    private static void judgeRequiredOperand(String parameter, Expr operand, String function,
+            Rule rule, String where, List<String> out)
+    {
+        if (!REQUIRED_PARAMETER.equals(parameter) || !(operand instanceof Expr.Ref ref)
+                || ref.kind() != OperandKind.OPERATION_REF
+                || !SET_OPERATOR_FIXED_SLOTS.getOrDefault(function, Set.of()).contains(parameter))
+        {
+            return;
+        }
+        Expr.Ref column = boundColumn(ref, rule);
+        if (column != null)
+        {
+            out.add(requiredColumnRefusal(function, where, ref, column));
+        }
+    }
+
+
+    /**
+     * The bare column {@code ref}'s binding holds, followed through aliases, or {@code null} when
+     * it holds anything else (or is undeclared).
+     */
+    private static Expr.@Nullable Ref boundColumn(Expr.Ref ref, Rule rule)
+    {
+        Expr e = ref;
+        for (int hops = 0; hops <= 64 && e instanceof Expr.Ref r
+                && r.kind() == OperandKind.OPERATION_REF; hops++)
+        {
+            CompiledBinding bound = rule.compiledBinding(r.name());
+            if (bound == null)
+            {
+                return null;
+            }
+            e = bound.expression();
+        }
+        return NameSlots.isColumnShapedRef(e) ? (Expr.Ref) e : null;
+    }
+
+
+    /**
+     * The refusal's text for a bare-column binding as the contains family's required operand
+     * ({@link #judgeRequiredOperand}) — filed by stage A and by the loader's seam pass alike.
+     *
+     * @param function
+     *            the operator, as written
+     * @param where
+     *            where the call is written
+     * @param ref
+     *            the {@code $}-reference
+     * @param column
+     *            the column it holds
+     * @return the message
+     */
+    public static String requiredColumnRefusal(String function, String where, Expr.Ref ref,
+            Expr.Ref column)
+    {
+        return function + "(…) in " + where + " cannot read `" + ref.name()
+                + "` as its required list: it holds the column " + column.name()
+                + ", whose cells are no list (judged per record, it would never fire) — write"
+                + " distinct(" + column.name() + ") for the column's values, split_by("
+                + column.name() + ", …) for each record's tokens, or a list of the values";
     }
 
 

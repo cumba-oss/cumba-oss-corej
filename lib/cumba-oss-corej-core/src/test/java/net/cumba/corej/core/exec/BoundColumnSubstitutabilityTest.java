@@ -241,6 +241,65 @@ class BoundColumnSubstitutabilityTest
     }
 
 
+    /**
+     * Review r2 L2: a {@code $} holding a bare column as the contains family's {@code required}
+     * operand is a per-row scalar, so its level sent it to the per-row-tokens branch, whose
+     * non-list cells never fire — {@code not contains_all($src, $x)} loaded and never fired,
+     * {@code contains_all($src, $x)} fired on every row. It is a load error now, at a Check, under
+     * {@code not}, in the keyword spelling, through an alias and in a Check-less rule's binding —
+     * red-first: each loaded clean. ⚑ The inline bare word ({@code contains_all($src, AETERM)}) is
+     * value text, the pre-existing F14 reading, untouched here (an open language question).
+     */
+    @Test
+    @DisplayName("T2 a bare-column binding as contains_all's required operand is a load error")
+    void aBareColumnBindingAsTheRequiredOperandIsRefused() throws Exception
+    {
+        for (String check : List.of("not contains_all($src, $x)", "contains_all($src, $x)",
+                "not_contains_all($src, $x)", "not contains_all(source=$src, required=$x)",
+                "not contains_all(AEDECOD, $x)"))
+        {
+            String error = loadError(check, "$src", "[\"A\"]", "$x", "AETERM");
+            assertTrue(error.contains(
+                    "cannot read `$x` as its required list: it holds the column" + " AETERM"),
+                    check + " → " + error);
+            assertTrue(error.contains("distinct(AETERM)"), error);
+        }
+        // through an alias, and a -- wildcard column
+        String alias = loadError("not contains_all($src, $y)", "$src", "[\"A\"]", "$x", "AETERM",
+                "$y", "$x");
+        assertTrue(
+                alias.contains(
+                        "cannot read `$y` as its required list: it holds the column" + " AETERM"),
+                alias);
+        String wildcard = loadError("not contains_all($src, $x)", "$src", "[\"A\"]", "$x",
+                "--TERM");
+        assertTrue(wildcard.contains("it holds the column --TERM"), wildcard);
+        // a Check-less rule: the loader's seam judges the binding with the same sentence
+        String checkless = loadError(null, "$src", "[\"A\"]", "$x", "AETERM", "$m",
+                "not contains_all($src, $x)");
+        assertTrue(checkless.contains("in the binding $m cannot read `$x` as its required list"),
+                checkless);
+        // the controls: a list binding, a per-row list producer (bound and inline) and a
+        // dataset-level list of the column's values still load
+        for (String[] ok : List.of(new String[]
+        {
+                "not contains_all($src, $r)", "$r", "[\"A\"]"
+        }, new String[]
+        {
+                "not contains_all($src, $t)", "$t", "split_by(AETERM, \";\")"
+        }, new String[]
+        {
+                "not contains_all($src, $d)", "$d", "distinct(AETERM)"
+        }))
+        {
+            Rule r = load(ok[0], "$src", "[\"A\"]", ok[1], ok[2]);
+            assertNull(r.getLoadError(), ok[0] + " with " + ok[1] + ": " + ok[2]);
+        }
+        assertNull(load("not contains_all($src, AETERM)", "$src", "[\"A\"]").getLoadError(),
+                "the inline bare word keeps its pre-existing reading (F14), untouched");
+    }
+
+
     private static String loadError(@Nullable String check, String... bindings) throws Exception
     {
         Rule r = load(check, bindings);
