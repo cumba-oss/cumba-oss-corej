@@ -216,9 +216,9 @@ class UniqueSetComputedMemberTest
 
 
     /**
-     * T2 fold (review L1-L2): the loader's seam - a Check-less rule's binding, which stage A never
-     * walks - refuses a per-row LIST member with stage A's sentence (it used to load and key on the
-     * list's text); a dataset-level name list there still splices.
+     * T2 fold (review L1-L2): a Check-less rule's binding (judged by the same stage A as beside a
+     * Check since N3) refuses a per-row LIST member with stage A's sentence (it used to load and
+     * key on the list's text); a dataset-level name list there still splices.
      */
     @Test
     void aPerRowListMemberIsTheSeamsRefusalWhereStageADoesNotWalk()

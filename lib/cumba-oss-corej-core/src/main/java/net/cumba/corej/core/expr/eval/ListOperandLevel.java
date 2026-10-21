@@ -42,10 +42,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Two callers: stage A ({@code StageAChecker.listFunctionReads}, the armed kind
  * {@code OPERATION_READS_CURSOR_BINDING}) where it walks the rule, and the loader's seam pass
- * ({@link #firstRefusal}) where it does not — a Check-less rule's bindings, a
- * {@code Match_Datasets} Filter, and the re-run after a {@code CHECKER_FAILURE}
- * ({@code RulePackageLoader.rerunSeamsUnjudged}), which judges every Check level, the Precondition
- * and every binding — so a per-row operand never silently reads row 0 on either path.
+ * ({@link #firstRefusal}) where it does not — a {@code Match_Datasets} Filter and the re-run after
+ * a {@code CHECKER_FAILURE} ({@code RulePackageLoader.rerunSeamsUnjudged}), which judges every
+ * Check level, the Precondition and every binding — so a per-row operand never silently reads row 0
+ * on either path.
  * </p>
  *
  * <p>
@@ -372,7 +372,7 @@ public final class ListOperandLevel
      * files it as {@code PARAMETER_TYPE} from the member's type ({@code StageAChecker}'s
      * {@code judgeValueMember}); the loader's seam pass ({@link #spliceRefusals}) files it on the
      * paths stage A never walks, from the member's shape (T2 fold, review L1-L2 - before, only
-     * stage A filed it, and a Check-less binding keyed on the list's text).
+     * stage A filed it, and an unwalked binding keyed on the list's text).
      *
      * @param function
      *            the uniqueness function

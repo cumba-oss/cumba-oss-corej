@@ -477,8 +477,7 @@ public final class SortKeys
      * tailored readers) — its {@code by=} read by {@link #read}, so an unknown {@code nulls=} value
      * or descriptor keyword is the rule's load error on every path; a POSITIONAL key is refused
      * naming the keyword (T2 fold, review L2-L3: the compiler reads {@code by=} by keyword only).
-     * (The compiler's own refusal only degrades an inline Check, and stage A never walks a
-     * Check-less rule.)
+     * (The compiler's own refusal only degrades an inline Check.)
      *
      * @param call
      *            the authored call

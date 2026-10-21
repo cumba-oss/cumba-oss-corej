@@ -128,9 +128,9 @@ class MinusOperandLoadSeamTest
 
 
     /**
-     * A Check-less rule's bindings are never walked by stage A: the loader's seam pass judges the
-     * level there — the inline spelling AND the {@code $} spelling, which read row 0 silently until
-     * U3 (the plan's C3 asymmetry).
+     * A Check-less rule's bindings: the level is judged there too (by the same stage A as beside a
+     * Check since N3) — the inline spelling AND the {@code $} spelling, which read row 0 silently
+     * until U3 (the plan's C3 asymmetry).
      */
     @Test
     void aCheckLessRuleGetsTheLoaderSideJudgement() throws Exception

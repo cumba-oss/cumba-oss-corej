@@ -145,7 +145,7 @@ class SortKeysTest
     @Test
     void aSortKeyDescriptorOutsideASortKeySlotIsTheLoadersRefusalWhereStageADoesNotWalk()
     {
-        // R5 A-L4, the loader's twin: a Check-less rule's binding is never walked by stage A
+        // R5 A-L4: a Check-less rule's binding meets the same refusal (N3: the same stage A)
         Rule checkless = SequenceFunctionTest.loadCheckless("$c", "\"SESTDTC\"", "$v",
                 "distinct(ETCD, group=[asc($c)])");
         assertTrue(String.valueOf(checkless.getLoadError()).contains("sort-key descriptor"),

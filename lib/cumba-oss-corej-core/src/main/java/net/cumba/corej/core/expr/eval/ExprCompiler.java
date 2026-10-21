@@ -1024,10 +1024,9 @@ public final class ExprCompiler
      * lifted value call does. Stage A compiles the pattern and checks the replacement's group
      * references at load where it walks; both are re-checked here — the literal shape, the pattern
      * and the replacement ({@link net.cumba.corej.core.expr.SubstitutionReplacement}) — so every
-     * path stage A does not walk (a Check-less rule's bindings, the loader's re-run after a
-     * {@code CHECKER_FAILURE}, a direct API caller) meets the defect when the plan compiles, as a
-     * {@link RuleDefinitionException}, never as {@code Matcher}'s per-row exception (runbook W1b
-     * fold, R5 B-L2).
+     * path stage A does not walk (the loader's re-run after a {@code CHECKER_FAILURE}, a direct API
+     * caller) meets the defect when the plan compiles, as a {@link RuleDefinitionException}, never
+     * as {@code Matcher}'s per-row exception (runbook W1b fold, R5 B-L2).
      */
     private static ValuePlan substitutionPlan(Expr.Binary b)
     {
@@ -1052,8 +1051,8 @@ public final class ExprCompiler
     /**
      * The compiled pattern of a substitution {@code X ~ /pattern/replacement/}, its literal shape,
      * pattern and replacement checked — the one check of the compiler and of the loader's seam pass
-     * over every tree stage A does not walk (a Check-less rule's bindings, a {@code Match_Datasets}
-     * Filter, the re-run after a {@code CHECKER_FAILURE}; runbook W1b fold, R5 B-L2).
+     * over every tree stage A does not walk (a {@code Match_Datasets} Filter, the re-run after a
+     * {@code CHECKER_FAILURE}; runbook W1b fold, R5 B-L2).
      *
      * @param b
      *            the substitution
@@ -1989,62 +1988,6 @@ public final class ExprCompiler
         {
             return refusalDetail(e);
         }
-    }
-
-
-    /**
-     * r2fix N2: the first set-operator shape refusal anywhere in {@code tree}
-     * ({@link #setSourceRefusal}, read pre-order) as the compile throws it —
-     * {@link #UNSUPPORTED_PREFIX} lead included — or {@code null} when every set operator in it has
-     * a shape the compiler takes. The loader asks it for a Check-less rule's bindings: without a
-     * Check there is no binding compile and no stage A, so
-     * {@code $m: not contains_all("AETERM", $v)} loaded there while the same binding beside a Check
-     * is a load error.
-     *
-     * @param tree
-     *            the expression as the binding compile would read it (name-slot and bare-column
-     *            bindings inlined, metadata operands canonicalised)
-     * @return the refusal, or {@code null}
-     */
-    public static @Nullable String firstSetOperatorShapeRefusal(Expr tree)
-    {
-        return switch (tree)
-        {
-        case Expr.And a -> firstSetOperatorShapeRefusal(a.parts());
-        case Expr.Or o -> firstSetOperatorShapeRefusal(o.parts());
-        case Expr.Not n -> firstSetOperatorShapeRefusal(n.inner());
-        case Expr.Binary b -> firstSetOperatorShapeRefusal(List.of(b.left(), b.right()));
-        case Expr.Call c ->
-        {
-            String own = setSourceRefusal(c);
-            if (own != null)
-            {
-                yield UNSUPPORTED_PREFIX + own;
-            }
-            List<Expr> operands = new ArrayList<>(c.args());
-            operands.addAll(c.kwargs().values());
-            yield firstSetOperatorShapeRefusal(operands);
-        }
-        case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> items
-                ? firstSetOperatorShapeRefusal(items.stream().filter(Expr.class::isInstance)
-                        .map(Expr.class::cast).toList())
-                : null;
-        case Expr.Ref _ -> null;
-        };
-    }
-
-
-    private static @Nullable String firstSetOperatorShapeRefusal(List<Expr> parts)
-    {
-        for (Expr part : parts)
-        {
-            String refusal = firstSetOperatorShapeRefusal(part);
-            if (refusal != null)
-            {
-                return refusal;
-            }
-        }
-        return null;
     }
 
 
@@ -8280,8 +8223,7 @@ public final class ExprCompiler
      * a string literal (a quoted name is a string, never a column), a nested list, a bare column
      * that is not a list — is a load error naming the parameter type: stage A's
      * {@code PARAMETER_TYPE} where it walks, and a {@link RuleDefinitionException} here on every
-     * path (a Check-less binding too) — never {@code unsupported}, which would only degrade the
-     * rule to its run-time ERROR.
+     * path — never {@code unsupported}, which would only degrade the rule to its run-time ERROR.
      * </p>
      *
      * <p>
@@ -11351,9 +11293,9 @@ public final class ExprCompiler
     /**
      * @param stageAJudged
      *            whether the armed stage A type-walks the expression this call sits in —
-     *            {@code true} from the loader's seam pass over a rule WITH a Check (its levels,
-     *            Precondition and bindings); {@code false} at the compile sites (a Filter never
-     *            meets stage A), for a Check-less rule and for the loader's re-run after a
+     *            {@code true} from the loader's seam pass over a rule (its levels, Precondition and
+     *            bindings; a Check-less rule's too, N3); {@code false} at the compile sites (a
+     *            Filter never meets stage A) and for the loader's re-run after a
      *            {@code CHECKER_FAILURE}
      */
     private static void rejectLiteralColumnArguments(FunctionDescriptor descriptor,
@@ -11398,10 +11340,10 @@ public final class ExprCompiler
      * judgement now, through the one derivation {@link ListOperandLevel}: stage A's
      * {@code OPERATION_READS_CURSOR_BINDING} where it walks the rule, the loader's seam pass where
      * it does not. What stays here is the <b>type half</b> for the paths stage A does not type
-     * ({@code stageAJudged} false — the compile sites, a Check-less rule, a Filter): a literal of
-     * another kind than the declared type — a string where a boolean is read, a string where a list
-     * is read, a number where a string is read — is a load error, never a silent "case-sensitive",
-     * a singleton list or the text {@code 1}. Where stage A walks the rule the same literal is its
+     * ({@code stageAJudged} false — the compile sites, a Filter, the re-run): a literal of another
+     * kind than the declared type — a string where a boolean is read, a string where a list is
+     * read, a number where a string is read — is a load error, never a silent "case-sensitive", a
+     * singleton list or the text {@code 1}. Where stage A walks the rule the same literal is its
      * {@code PARAMETER_TYPE} ({@code PLAN-stage-a-parameter-type-arming} Q3).
      */
     private static void rejectWrongTypedLiteralsAtPerCallParameters(FunctionDescriptor descriptor,
@@ -11790,10 +11732,10 @@ public final class ExprCompiler
      * type-walk the expression ({@code stageAJudged} — {@code PLAN-stage-a-parameter-type-arming}
      * Q3): the R1 literal at a column slot, a wrong-typed literal at a BOOLEAN
      * {@code case_sensitive} and a wrong-typed literal at a STRING static parameter. The loader
-     * passes {@code true} only for a rule with a Check (stage A runs on no other), {@code false}
-     * for a {@code Match_Datasets} Filter (compiled at run time, never type-walked), for a
-     * Check-less rule's bindings, and for the re-run after a {@code CHECKER_FAILURE} (review r1
-     * seams M1).
+     * passes {@code true} for a rule's levels, Precondition and bindings (stage A walks every rule,
+     * a Check-less one included since N3), {@code false} for a {@code Match_Datasets} Filter
+     * (compiled at run time, never type-walked) and for the re-run after a {@code CHECKER_FAILURE}
+     * (review r1 seams M1).
      *
      * @param c
      *            the call
@@ -11814,8 +11756,8 @@ public final class ExprCompiler
                 && bound.get(0) instanceof Expr.Lit lit && NameListBinding.isNameList(lit))
         {
             // §3.3 (owner Q14 (c)), runbook W4 E8 residue: stage A's hint for a bare-name list at
-            // the lifted parameter, on the paths it never walks (a Check-less rule's bindings, a
-            // Filter, the CHECKER_FAILURE re-run) — before, such a binding loaded
+            // the lifted parameter, on the paths it never walks (a Filter, the CHECKER_FAILURE
+            // re-run) — before, such a binding loaded
             throw new RuleDefinitionException(bareNameListHint(lit));
         }
         rejectLiteralColumnArguments(descriptor, bound, stageAJudged);

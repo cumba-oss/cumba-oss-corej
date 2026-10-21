@@ -151,8 +151,8 @@ class BindingSubstitutabilityTest
     @Test
     void aPerRowValueInACheckLessRuleIsTheLoadersFinding() throws Exception
     {
-        // The paths stage A never walks (G3): a Check-less rule's bindings meet the same judgement
-        // in the loader's seam pass, so a per-row value never silently reads row 0 there.
+        // G3: a Check-less rule's bindings meet the same judgement (N3: the same stage A as beside
+        // a Check), so a per-row value never silently reads row 0 there.
         Map<String, Object> rule = new LinkedHashMap<>();
         rule.put("Core", Map.of("Id", "BS1-CHECKLESS"));
         rule.put("Bindings", List.of(Map.of("name", "$k", "expression", "AETERM"),
@@ -310,8 +310,10 @@ class BindingSubstitutabilityTest
 
 
     @Test
-    void aPerRowSpliceMemberInACheckLessRuleIsTheLoadersFinding() throws Exception
+    void aPerRowSpliceMemberInACheckLessRuleIsTheFindingBesideACheck() throws Exception
     {
+        // N3: a Check-less rule's bindings meet the same stage A as beside a Check — the same
+        // finding, word for word (the Check beside reads no binding and draws none of its own)
         for (String call : List.of("record_count(group=[USUBJID, ‹m›])",
                 // W1a BS2b: the loader's seam reads the widened roster too
                 "max(AESEQ, group=[USUBJID, ‹m›])", "distinct(AETERM, group=‹m›)",
@@ -330,7 +332,14 @@ class BindingSubstitutabilityTest
                 assertNotNull(loaded);
                 String error = String.valueOf(loaded.getLoadError());
                 assertTrue(error.contains("cannot splice the per-row"), member + " → " + error);
-                assertTrue(error.contains("the binding $v"), member + " → " + error);
+                assertTrue(error.contains("binding $v"), member + " → " + error);
+                rule.put("Check", Map.of("expression", "AETERM == \"x\""));
+                Rule beside = RulePackageLoader
+                        .loadFromString(
+                                MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule))))
+                        .getRules().get("x");
+                assertNotNull(beside);
+                assertEquals(String.valueOf(beside.getLoadError()), error, member + " " + call);
             }
     }
 
@@ -629,7 +638,7 @@ class BindingSubstitutabilityTest
     @Test
     void aPerRowBindingInsideFilterInACheckLessRuleIsTheLoadersFinding() throws Exception
     {
-        // The path stage A never walks: the loader's seam pass files the same sentence.
+        // A Check-less rule: the same stage A files the same sentence (N3).
         Map<String, Object> rule = new LinkedHashMap<>();
         rule.put("Core", Map.of("Id", "BS3-CHECKLESS"));
         rule.put("Bindings", List.of(Map.of("name", "$p", "expression", "FLAG"), Map.of("name",

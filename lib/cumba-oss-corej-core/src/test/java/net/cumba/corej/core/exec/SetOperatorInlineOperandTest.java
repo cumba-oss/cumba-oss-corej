@@ -422,7 +422,7 @@ class SetOperatorInlineOperandTest
             assertEquals(bound.replace("$t", perRow), inline,
                     "one sentence for both spellings: " + pair[0]);
         }
-        // a Check-less rule: the loader's seam judges the binding with the same sentence
+        // a Check-less rule: the same stage A judges the binding with the same sentence (N3)
         String checkless = loadError(null, "$t", perRow, "$y", "[\"A\"]", "$z",
                 "not contains_all($t, $y)");
         assertTrue(checkless.contains("cannot read the per-row"), checkless);

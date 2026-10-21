@@ -55,10 +55,11 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The LEVEL of a spliced member is judged at load, for both spellings: stage A's G3 arm where it
  * walks the rule ({@code StageAChecker.findPerRowSplice}, {@code PARAMETER_TYPE}), the loader's
- * seam pass where it does not ({@code ListOperandLevel.firstRefusal}: a Check-less rule's bindings,
- * a {@code Match_Datasets} Filter). A {@link Bound} per-row member that still reaches evaluation
- * hands over its vector and is refused here; a {@link Computed} one is read as its first value, so
- * the load-time judgement is what keeps it from reading row 0 — the reason the loader twin exists.
+ * seam pass where it does not ({@code ListOperandLevel.firstRefusal}: a {@code Match_Datasets}
+ * Filter, the re-run after a {@code CHECKER_FAILURE}). A {@link Bound} per-row member that still
+ * reaches evaluation hands over its vector and is refused here; a {@link Computed} one is read as
+ * its first value, so the load-time judgement is what keeps it from reading row 0 — the reason the
+ * loader twin exists.
  * </p>
  *
  * <p>

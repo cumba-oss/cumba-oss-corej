@@ -233,9 +233,8 @@ public final class ListFunctionSupport
      * {@link #staticStrings(Vector, int)} for a parameter BS1 widened to computed values
      * ({@code ListOperandLevel.PER_CALL_PARAMETERS}: {@code codelists}, {@code ct_package_types}):
      * a computed value that is not a list — reachable only where stage A does not type the call (a
-     * Check-less rule's binding, a direct evaluation) — is the rule's ERROR (D35 "written wrong",
-     * W1a fold, R5 review A-L4), as {@code union} refuses a scalar operand, never a silent
-     * singleton.
+     * direct evaluation) — is the rule's ERROR (D35 "written wrong", W1a fold, R5 review A-L4), as
+     * {@code union} refuses a scalar operand, never a silent singleton.
      *
      * @param arg
      *            the bound argument, or {@code null} when absent

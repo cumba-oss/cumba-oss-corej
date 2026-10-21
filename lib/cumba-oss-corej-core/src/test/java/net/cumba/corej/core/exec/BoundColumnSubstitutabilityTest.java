@@ -274,7 +274,7 @@ class BoundColumnSubstitutabilityTest
         String wildcard = loadError("not contains_all($src, $x)", "$src", "[\"A\"]", "$x",
                 "--TERM");
         assertTrue(wildcard.contains("it holds the column --TERM"), wildcard);
-        // a Check-less rule: the loader's seam judges the binding with the same sentence
+        // a Check-less rule: the same stage A judges the binding with the same sentence (N3)
         String checkless = loadError(null, "$src", "[\"A\"]", "$x", "AETERM", "$m",
                 "not contains_all($src, $x)");
         assertTrue(checkless.contains("in the binding $m cannot read `$x` as its required list"),

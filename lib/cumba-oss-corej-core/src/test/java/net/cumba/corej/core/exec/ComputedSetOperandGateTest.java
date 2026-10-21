@@ -257,9 +257,9 @@ class ComputedSetOperandGateTest
      * r2fix N2: the set operators' shape refusals are the binding compile's, and a Check-less rule
      * compiles no binding (and runs no stage A) — so every one of them, the W8 R1 quoted name
      * included, loaded clean in a Check-less rule's binding while the same binding beside a Check
-     * is a load error. The loader judges a Check-less rule's bindings with the same predicate on
-     * the tree the compile would read (an earlier bare-column binding written in place, nested
-     * calls walked): the load error is byte-identical to the one beside a Check. Red-first: every
+     * is a load error. Since N3 a Check-less rule's bindings take the same binding compile and the
+     * same stage A as beside a Check (an earlier bare-column binding written in place, nested calls
+     * walked): the load error is byte-identical to the one beside a Check. Red-first (N2): every
      * Check-less row loaded.
      */
     @Test

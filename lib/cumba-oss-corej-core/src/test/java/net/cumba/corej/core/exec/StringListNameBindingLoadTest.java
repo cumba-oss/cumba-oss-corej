@@ -75,8 +75,8 @@ class StringListNameBindingLoadTest
 
     /**
      * W4 fold (R5 P2-L2): the E3 seam judges a binding against the rule's FULL binding map, so a
-     * binding authored before the string list it reads (a forward reference, in a Check-less rule
-     * where stage A never walks) meets the same refusal.
+     * binding authored before the string list it reads (a forward reference, in a Check-less rule)
+     * meets the same refusal.
      */
     @Test
     void aForwardReferenceToAStringListBindingIsTheSameLoadError()

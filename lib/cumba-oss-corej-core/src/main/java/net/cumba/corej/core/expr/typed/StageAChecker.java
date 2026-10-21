@@ -3034,8 +3034,8 @@ public final class StageAChecker
      * binding) — is the armed finding carrying {@link NameListBinding#hint}: a list of column names
      * has no value meaning the rulings grant, and a guessed one (the names as text? the cells?) is
      * what the refusal prevents. Filed once per reference, after the walk, for every reference no
-     * splice slot admitted; the loader's seam pass files the same for a Check-less rule's bindings
-     * ({@link NameListBinding#firstValueRead}).
+     * splice slot admitted; the loader's seam pass files the same on the re-run after a
+     * {@code CHECKER_FAILURE} ({@link NameListBinding#firstValueRead}).
      */
     private void fileUnclaimedNameListReads()
     {

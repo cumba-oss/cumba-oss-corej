@@ -178,8 +178,9 @@ class SubstitutionRuleTest
     @Test
     void aDefectiveReplacementIsALoadErrorWhereStageADoesNotWalk()
     {
-        // R5 B-L2: a Check-less rule's bindings are never walked by stage A — the compiled plan's
-        // own check makes the defect the rule's load error, not a per-row ERROR at evaluation
+        // R5 B-L2: a Check-less rule's binding — the compiled plan's own check (and, since N3, the
+        // same binding compile as beside a Check) makes the defect the rule's load error, not a
+        // per-row ERROR at evaluation
         Rule rule = load("{\"Core\":{\"Id\":\"T-SUBST\"},\"Bindings\":[{\"name\":\"$v\","
                 + "\"expression\":\"" + esc("X ~ /^(.*)DTC$/$2/") + "\"}],"
                 + "\"Outcome\":{\"Message\":\"m\"}}");

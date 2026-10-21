@@ -195,8 +195,8 @@ class NameListBindingTest
     @Test
     void aCheckLessRuleGetsTheLoaderSideJudgement()
     {
-        // stage A never walks a Check-less rule's bindings: the loader's seam pass files the same
-        // hint — and admits the splice
+        // a Check-less rule's bindings meet the same stage A as beside a Check (N3): the same
+        // hint — and the splice admitted
         Rule refused = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID, AESEQ]", "$m",
                 "AETERM in $keys"));
         assertHint("Check-less value read", String.valueOf(refused.getLoadError()));
@@ -256,15 +256,18 @@ class NameListBindingTest
 
 
     @Test
-    void aDoubleDashMemberSplicedUnderDomainInACheckLessRuleIsTheLoadersFinding()
+    void aDoubleDashMemberSplicedUnderDomainInACheckLessRuleIsTheFindingBesideACheck()
     {
-        // the path stage A never walks: the loader's seam files the same sentence
+        // N3: a Check-less rule's bindings meet the same stage A as beside a Check — the same
+        // finding, word for word (the Check beside reads no binding and draws none of its own)
         Rule checkLess = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID, --SEQ]", "$v",
                 "record_count(domain=DM, group=$keys)"));
         String error = String.valueOf(checkLess.getLoadError());
-        assertTrue(
-                error.contains("does not resolve `--` (--SEQ") && error.contains("the binding $v"),
+        assertTrue(error.contains("does not resolve `--` (--SEQ") && error.contains("binding $v"),
                 error);
+        Rule beside = load(json("AETERM == \"x\"", List.of("USUBJID"), "$keys", "[USUBJID, --SEQ]",
+                "$v", "record_count(domain=DM, group=$keys)"));
+        assertEquals(String.valueOf(beside.getLoadError()), error);
         Rule plain = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID]", "$v",
                 "record_count(domain=DM, group=$keys)"));
         assertNull(plain.getLoadError(), plain.getLoadError());

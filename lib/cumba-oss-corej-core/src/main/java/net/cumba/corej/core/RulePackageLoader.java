@@ -790,10 +790,11 @@ public class RulePackageLoader
         // getCheck() alone sees nothing of a weaker level, so a rejected inline `missing_values`
         // sitting in an INFO level would load clean and mis-evaluate at runtime.
         // PLAN-stage-a-parameter-type-arming (review r1 seams M1): the seam cases the ARMED stage
-        // A covers stand down in this pass only when stage A will actually run on the rule —
-        // installNativeExpr runs it for a rule WITH a Check and no load error; a Check-less rule's
-        // bindings meet every seam here.
-        boolean stageAJudged = rule.getCheck() != null;
+        // A covers stand down in this pass, as stage A will run on the rule — installNativeExpr
+        // runs it for every rule with no load error, a Check-less one included (N3, owner
+        // 2026-10-21: its bindings are judged exactly as beside a Check, by the same stage A).
+        // The re-run after a CHECKER_FAILURE (rerunSeamsUnjudged) is where the seams judge alone.
+        boolean stageAJudged = true;
         // PLAN-string-literal-prefix-rewrite review MED-2: the seams judge a name-slot argument
         // that is a name-form binding as the name written there — the SAME inlining
         // installNativeExpr applies before stage A and the compiler (inlineBoundNames): the Check
@@ -821,52 +822,10 @@ public class RulePackageLoader
             {
                 validateInlineMissingValues(binding.expression(), stageAJudged, earlier);
                 // W4 fold (R5 P2-L2): E3 judges a binding against EVERY binding — a forward
-                // reference to a string list (a Check-less rule, where stage A never walks) meets
-                // the same refusal; the seams above keep the earlier-only view inlineBoundNames has
+                // reference to a string list meets the same refusal; the seams above keep the
+                // earlier-only view inlineBoundNames has
                 rejectStringListSplices(binding.expression(), bound);
                 earlier.put(binding.name(), binding.expression());
-            }
-            // PLAN-union-function §3.3 (runbook W1a U3) and PLAN-binding-substitutability C9–C11
-            // (W1a BS1): stage A judges a set function's operand levels and the per-call
-            // parameters only where it walks the rule; a Check-less rule's bindings it never
-            // walks, so a per-row operand there — `$p` or its expression inline — read row 0
-            // silently. The same derivation (ListOperandLevel) is the loader's here.
-            if (!stageAJudged)
-            {
-                // PLAN-elementwise-list-functions D1-A (W1a E2, decision 9): a name-list binding
-                // read anywhere but a splice slot is stage A's hint; here the loader's
-                java.util.Set<String> nameLists = new java.util.HashSet<>();
-                // review r2 fix N1: each binding judged as installNativeExpr runs it — the
-                // name-slot and bare-column bindings authored before it written in place
-                // (inlineBoundNames, G2 / BF-C2) — so a bare-column $x at a set operator's source
-                // is the inline column here too, not the per-row level refusal of an unmoved $x
-                Map<String, net.cumba.corej.core.expr.ast.Expr> before = new LinkedHashMap<>();
-                for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
-                {
-                    net.cumba.corej.core.expr.ast.Expr inlined = net.cumba.corej.core.expr.convert.BindingInliner
-                            .inlineNameSlotBindings(binding.expression(), before);
-                    // r2fix N2: the set operators' shape refusals (W8 R1, review r2 M2, F14) are
-                    // the binding COMPILE's (installCompiledBindings), which a Check-less rule
-                    // never reaches — judged here on the tree that compile would read, with its
-                    // sentence, so the binding is the load error it is beside a Check
-                    String shape = net.cumba.corej.core.expr.eval.ExprCompiler
-                            .firstSetOperatorShapeRefusal(
-                                    net.cumba.corej.core.expr.MetadataOperandMapping
-                                            .canonicalizeMetadataOperands(inlined));
-                    if (shape != null)
-                    {
-                        throw new net.cumba.corej.core.expr.RuleDefinitionException("binding `"
-                                + binding.name() + "` has no native expression form: " + shape);
-                    }
-                    rejectUnjudgedLevels(inlined, rule, nameLists, "the binding " + binding.name(),
-                            false);
-                    if (net.cumba.corej.core.expr.eval.NameListBinding
-                            .isNameList(binding.expression()))
-                    {
-                        nameLists.add(binding.name());
-                    }
-                    before.put(binding.name(), binding.expression());
-                }
             }
         }
         // Review r1 seams L2 (C6): a Match_Datasets Filter is compiled at RUN time (MatchFilter)
@@ -901,10 +860,6 @@ public class RulePackageLoader
                     // PLAN-bugfix-engine-define SF, BD6′ (β) (owner 2026-10-16): a dictionary
                     // call in a Filter can never answer at run time, so it is refused here
                     rejectDictionaryCallInFilter(rule, match, filter);
-                    if (!stageAJudged)
-                    {
-                        rejectFilterBindingReference(match, filter);
-                    }
                 }
             }
         }
@@ -1296,9 +1251,9 @@ public class RulePackageLoader
      * splice slot of any call of {@code expr} ({@code NameListBinding.stringListSpliceRefusal}), is
      * the rule's load error with D1's hint. Here, in the seam pass that runs on every Check level
      * and every binding (each against every binding — a forward reference included, W4 fold R5
-     * P2-L2) of every rule before stage A, so one message holds on every path — a Check-less rule's
-     * bindings included. The Precondition is judged as authored (no bindings — an authored one is
-     * refused anyway), and a Match_Datasets Filter cannot read a {@code $} at all.
+     * P2-L2) of every rule before stage A, so one message holds on every path. The Precondition is
+     * judged as authored (no bindings — an authored one is refused anyway), and a Match_Datasets
+     * Filter cannot read a {@code $} at all.
      */
     private static void rejectStringListSplices(net.cumba.corej.core.expr.ast.Expr expr,
             Map<String, net.cumba.corej.core.expr.ast.Expr> bound)
@@ -2591,12 +2546,20 @@ public class RulePackageLoader
      * {@code PLAN-leaf-scope-domain-inference.md}), install the expression when the native backend
      * supports it, flag fold-equivalent broadcast verdicts (P3a) and cache the inferred evaluation
      * domain ({@code Rule.getEvaluationDomain()}) the runner dispatches on. No-op for a rule that
-     * already carries a {@code checkExpr}, has a {@code loadError} or has no Check.
+     * already carries a {@code checkExpr} or has a {@code loadError}.
+     *
+     * <p>
+     * N3 (owner 2026-10-21: <i>"yes they should. They might be used in output variables for
+     * example"</i>): a rule <b>without</b> a Check takes the same path with no level — its bindings
+     * get the same name-slot inlining, the same binding compile ({@code installCompiledBindings})
+     * and the same stage A as the bindings beside a Check, so a binding refused there is refused
+     * here with the same message, and a binding admitted is installed as it is there. Only the
+     * level compile and the Precondition's raise, which have nothing to act on, are not reached.
+     * </p>
      */
     public static void installNativeExpr(@Nullable Rule rule)
     {
-        if (rule == null || rule.getLoadError() != null || rule.getCheck() == null
-                || rule.getCheckExpr() != null)
+        if (rule == null || rule.getLoadError() != null || rule.getCheckExpr() != null)
         {
             return;
         }
@@ -2681,6 +2644,11 @@ public class RulePackageLoader
         {
             return;
         }
+        if (levels.isEmpty())
+        {
+            // N3: a Check-less rule — its bindings are compiled and judged; there is no level
+            return;
+        }
         try
         {
             installCompiledLevels(rule, levels);
@@ -2705,10 +2673,10 @@ public class RulePackageLoader
      * same expressions — the levels, the Precondition, the compiled bindings — and a refusal is the
      * rule's load error with the seam's own message, instead of a cause-less "no native expression
      * form" at compile time. The level seams included (runbook W1a fold, R5 review A-M1): every
-     * tree gets the judgement a Check-less rule's bindings get ({@code ListOperandLevel} and the
-     * name-list value read), so no per-row operand reads row 0 silently after a stage A failure.
-     * Package-private so it is tested directly; its call site in {@link #installNativeExpr} is
-     * proven wired by a rule whose stage A walk genuinely fails.
+     * tree gets the loader's level judgement ({@code ListOperandLevel} and the name-list value
+     * read), so no per-row operand reads row 0 silently after a stage A failure. Package-private so
+     * it is tested directly; its call site in {@link #installNativeExpr} is proven wired by a rule
+     * whose stage A walk genuinely fails.
      *
      * @param rule
      *            the rule under load
@@ -2959,13 +2927,13 @@ public class RulePackageLoader
     /**
      * {@code PLAN-binding-substitutability-e6-gaps} G3 (BF-C3): the loader's twin of stage A's
      * condition-position gate ({@code StageAChecker.judgeConditionReference}), for the trees stage
-     * A never walks — a Check-less rule's bindings, the re-run after a {@code CHECKER_FAILURE}: a
-     * {@code $}-binding at a condition position (the root, an {@code and} / {@code or} part, a
-     * {@code not} inner, through any call's arguments) whose expression, followed through aliases,
-     * is not condition-shaped is the load error the inline spelling earns
-     * ({@code ExprCompiler.conditionBindingRefusal}). Without it {@code $v: DTHFL},
-     * {@code $w: not $v} in a Check-less rule would compile — the compiler's {@code Ref} arm is
-     * structural — and read the column's cells as a condition (confirmation look F4).
+     * A did not finish — the re-run after a {@code CHECKER_FAILURE}: a {@code $}-binding at a
+     * condition position (the root, an {@code and} / {@code or} part, a {@code not} inner, through
+     * any call's arguments) whose expression, followed through aliases, is not condition-shaped is
+     * the load error the inline spelling earns ({@code ExprCompiler.conditionBindingRefusal}).
+     * Without it {@code $v: DTHFL}, {@code $w: not $v} would compile there — the compiler's
+     * {@code Ref} arm is structural — and read the column's cells as a condition (confirmation look
+     * F4).
      *
      * @throws net.cumba.corej.core.expr.RuleDefinitionException
      *             for the first refusal

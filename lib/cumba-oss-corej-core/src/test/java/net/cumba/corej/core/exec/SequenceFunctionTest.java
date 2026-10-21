@@ -97,7 +97,7 @@ class SequenceFunctionTest
     }
 
 
-    /** A rule with bindings and no Check — stage A never walks it (the loader's seams judge). */
+    /** A rule with bindings and no Check — judged by the same stage A as beside a Check (N3). */
     static Rule loadCheckless(String... bindings)
     {
         StringBuilder b = new StringBuilder(

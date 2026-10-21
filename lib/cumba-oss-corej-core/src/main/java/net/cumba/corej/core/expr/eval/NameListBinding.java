@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
  * binding), {@code Output_Variables} — it is a load error carrying {@link #hint}: refusing keeps
  * the name/value distinction the rulings protect, the form is new (0 corpus carriers), and widening
  * later is cheap where a guessed meaning is not. Stage A files the finding where it walks the rule
- * ({@code StageAChecker}); {@link #firstValueRead} is the loader's twin for the paths stage A never
- * walks (a Check-less rule's bindings).
+ * ({@code StageAChecker}); {@link #firstValueRead} is the loader's twin for the paths stage A does
+ * not finish (the re-run after a {@code CHECKER_FAILURE}).
  * </p>
  *
  * <p>

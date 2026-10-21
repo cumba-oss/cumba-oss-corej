@@ -164,7 +164,7 @@ class BooleanBindingConditionTest
         String value = loadError("not $v", null, "$v", "upper(AETERM)");
         assertTrue(value.contains("is not a boolean condition"), value);
         // the bare $ inside a BINDING expression (F4), in a rule with a Check and in a Check-less
-        // rule alike: the loader's seam judges it
+        // rule alike: one judgement (N3)
         String nested = loadError("$w == true", null, "$v", "DTHFL", "$w", "not $v");
         assertTrue(nested.contains("bare reference '$v' is not a boolean condition"), nested);
         String checkless = loadError(null, null, "$v", "DTHFL", "$w", "not $v");
@@ -181,8 +181,8 @@ class BooleanBindingConditionTest
     void aValueAliasBindingIsAValue() throws Exception
     {
         // review r2 M1: a binding's ROOT is a value position (a binding returns any type), so the
-        // loader's seam must not judge it as a condition — the Check-less path (stage A never
-        // walks the bindings) loads the alias as it loads the inline spelling
+        // loader must not judge it as a condition — the Check-less rule loads the alias as it loads
+        // the inline spelling
         Rule alias = load(null, null, "$v", "DTHFL", "$w", "$v");
         assertNull(alias.getLoadError(), alias.getLoadError());
         Rule inline = load(null, null, "$w", "DTHFL");
