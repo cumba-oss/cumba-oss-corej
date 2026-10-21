@@ -1,5 +1,7 @@
 package net.cumba.corej.core;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -132,13 +134,13 @@ class RulePackageLoaderSeamRerunTest
         };
         for (String[] c : cases)
         {
-            Rule rule = checkLess();
+            Rule rule = unreadBindings();
             assertTrue(RulePackageLoader.rerunSeamsUnjudged(rule,
                     levels(CheckExpressionParser.parse(c[0])).values(), null), c[0]);
             assertTrue(String.valueOf(rule.getLoadError()).contains(c[1]),
                     c[0] + " → " + rule.getLoadError());
             // the Precondition is judged alike
-            Rule pre = checkLess();
+            Rule pre = unreadBindings();
             assertTrue(RulePackageLoader.rerunSeamsUnjudged(pre,
                     levels(CheckExpressionParser.parse("empty(AETERM)")).values(),
                     CheckExpressionParser.parse(c[0])), c[0]);
@@ -151,7 +153,7 @@ class RulePackageLoaderSeamRerunTest
         for (String clean : List.of("\"a\" in minus([\"a\"], subtract=[\"x\"])",
                 "record_count(group=$keys) > 0", "not empty(values($keys))"))
         {
-            Rule rule = checkLess();
+            Rule rule = unreadBindings();
             assertFalse(
                     RulePackageLoader.rerunSeamsUnjudged(rule,
                             levels(CheckExpressionParser.parse(clean)).values(), null),
@@ -164,7 +166,8 @@ class RulePackageLoaderSeamRerunTest
      * Runbook W1a fold, R5 review A-L2: {@code MatchFilter.mask} evaluates a {@code Match_Datasets}
      * Filter with no variables, so a {@code $} there reads missing silently — stage A refuses it
      * where it walks ({@code FILTER_LEFT_REFERENCE}); the loader files the same sentence where it
-     * does not: a Check-less rule, and the re-run after a {@code CHECKER_FAILURE}.
+     * does not: the re-run after a {@code CHECKER_FAILURE}. (A rule without a Check, the other such
+     * path, is a load error of its own since unit NC, owner 2026-10-21.)
      */
     @Test
     void aBindingReferenceInAMatchFilterIsRefusedWhereStageADoesNotWalk() throws Exception
@@ -179,16 +182,24 @@ class RulePackageLoaderSeamRerunTest
         Rule loaded = RulePackageLoader.loadFromString(KeyedJoinFixtures.declared(json)).getRules()
                 .get("x");
         assertNotNull(loaded);
-        String error = String.valueOf(loaded.getLoadError());
-        assertTrue(error.contains("the Filter on Match_Datasets entry SE references '$p'"), error);
+        assertNoCheck(loaded.getLoadError());
+        // beside a Check that reads none of the bindings, the Filter's $ is refused at load
+        rule.put("Check", Map.of("expression", NEUTRAL_CHECK));
+        Rule beside = RulePackageLoader
+                .loadFromString(KeyedJoinFixtures.declared(
+                        new ObjectMapper().writeValueAsString(Map.of("rules", Map.of("x", rule)))))
+                .getRules().get("x");
+        assertNotNull(beside);
+        String error = String.valueOf(beside.getLoadError());
+        assertTrue(error.contains("'$p'"), error);
         // the re-run: a rule that loaded clean meets the same sentence once its Filter reads a $
-        Rule rerun = checkLess();
+        Rule rerun = unreadBindings();
         rerun.getMatchDatasets().get(0).setFilter("AETERM == $p");
         assertTrue(RulePackageLoader.rerunSeamsUnjudged(rerun,
                 levels(CheckExpressionParser.parse("empty(AETERM)")).values(), null));
         assertTrue(rerun.getLoadError().contains("references '$p'"), rerun.getLoadError());
         // control: a plain column in the Filter is not refused
-        Rule plain = checkLess();
+        Rule plain = unreadBindings();
         plain.getMatchDatasets().get(0).setFilter("AETERM == \"x\"");
         assertFalse(
                 RulePackageLoader.rerunSeamsUnjudged(plain,
@@ -239,10 +250,12 @@ class RulePackageLoaderSeamRerunTest
 
 
     /**
-     * A Check-less rule binding a per-row value {@code $p}, a per-variable value {@code $c} and a
-     * name list {@code $keys} — it loads clean, so every refusal above is the re-run's own.
+     * A rule binding a per-row value {@code $p}, a per-variable value {@code $c} and a name list
+     * {@code $keys} beside a Check that reads none of them — it loads clean, so every refusal above
+     * is the re-run's own. (It was Check-less until unit NC, owner 2026-10-21, made that a load
+     * error.)
      */
-    private static Rule checkLess() throws Exception
+    private static Rule unreadBindings() throws Exception
     {
         Map<String, Object> rule = new LinkedHashMap<>();
         rule.put("Core", Map.of("Id", "CFX-RERUN-LEVEL"));
@@ -251,6 +264,7 @@ class RulePackageLoaderSeamRerunTest
                         Map.of("name", "$c", "expression", "var_label(\"DATA\")"),
                         Map.of("name", "$keys", "expression", "[STUDYID, USUBJID]")));
         rule.put("Match_Datasets", List.of(Map.of("Name", "AE")));
+        rule.put("Check", Map.of("expression", NEUTRAL_CHECK));
         rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("$p")));
         String json = new ObjectMapper().writeValueAsString(Map.of("rules", Map.of("x", rule)));
         Rule loaded = RulePackageLoader.loadFromString(json).getRules().get("x");

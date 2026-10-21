@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -422,11 +424,14 @@ class SetOperatorInlineOperandTest
             assertEquals(bound.replace("$t", perRow), inline,
                     "one sentence for both spellings: " + pair[0]);
         }
-        // a Check-less rule: the same stage A judges the binding with the same sentence (N3)
-        String checkless = loadError(null, "$t", perRow, "$y", "[\"A\"]", "$z",
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error of its own, so the
+        // binding is judged beside a Check that reads none of it
+        assertNoCheck(
+                loadError(null, "$t", perRow, "$y", "[\"A\"]", "$z", "not contains_all($t, $y)"));
+        String neutral = loadError(NEUTRAL_CHECK, "$t", perRow, "$y", "[\"A\"]", "$z",
                 "not contains_all($t, $y)");
-        assertTrue(checkless.contains("cannot read the per-row"), checkless);
-        assertTrue(checkless.contains("the binding $z"), checkless);
+        assertTrue(neutral.contains("cannot read the per-row"), neutral);
+        assertTrue(neutral.contains("the binding $z"), neutral);
         // SO-Q1 ⓐ: a row-dependent computed operand stays a load error, both spellings
         String value = loadError("contains_all(upper(value()), $y)", "$y", "[\"A\"]");
         assertTrue(value.contains("cannot read the per-row"), value);

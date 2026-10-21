@@ -1,5 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -163,12 +165,14 @@ class BooleanBindingConditionTest
         assertTrue(literalInline.contains("a literal is not a boolean condition"), literalInline);
         String value = loadError("not $v", null, "$v", "upper(AETERM)");
         assertTrue(value.contains("is not a boolean condition"), value);
-        // the bare $ inside a BINDING expression (F4), in a rule with a Check and in a Check-less
-        // rule alike: one judgement (N3)
+        // the bare $ inside a BINDING expression (F4), read by the Check or beside a Check that
+        // reads none of it alike: one judgement (N3); without a Check the rule is a load error
+        // (unit NC, owner 2026-10-21)
         String nested = loadError("$w == true", null, "$v", "DTHFL", "$w", "not $v");
         assertTrue(nested.contains("bare reference '$v' is not a boolean condition"), nested);
-        String checkless = loadError(null, null, "$v", "DTHFL", "$w", "not $v");
-        assertTrue(checkless.contains("bare reference '$v' is not a boolean condition"), checkless);
+        String neutral = loadError(NEUTRAL_CHECK, null, "$v", "DTHFL", "$w", "not $v");
+        assertTrue(neutral.contains("bare reference '$v' is not a boolean condition"), neutral);
+        assertNoCheck(loadError(null, null, "$v", "DTHFL", "$w", "not $v"));
         // (the Precondition is an engine-internal channel, not authorable: no row for it)
         // an undeclared reference stays its own refusal
         String undeclared = loadError("not $nope", null);
@@ -177,20 +181,21 @@ class BooleanBindingConditionTest
 
 
     @Test
-    @DisplayName("T3 a value alias is a value: $w: $v with $v: DTHFL loads as $w: DTHFL, Check-less and under a Check")
+    @DisplayName("T3 a value alias is a value: $w: $v with $v: DTHFL loads as $w: DTHFL, beside a Check and under one")
     void aValueAliasBindingIsAValue() throws Exception
     {
         // review r2 M1: a binding's ROOT is a value position (a binding returns any type), so the
-        // loader must not judge it as a condition — the Check-less rule loads the alias as it loads
-        // the inline spelling
-        Rule alias = load(null, null, "$v", "DTHFL", "$w", "$v");
+        // loader must not judge it as a condition — beside a Check that reads none of them the
+        // rule loads the alias as it loads the inline spelling (without a Check it is a load
+        // error, unit NC)
+        Rule alias = load(NEUTRAL_CHECK, null, "$v", "DTHFL", "$w", "$v");
         assertNull(alias.getLoadError(), alias.getLoadError());
-        Rule inline = load(null, null, "$w", "DTHFL");
+        Rule inline = load(NEUTRAL_CHECK, null, "$w", "DTHFL");
         assertNull(inline.getLoadError(), inline.getLoadError());
         // a longer alias chain, and an alias of a computed value
-        Rule chain = load(null, null, "$v", "DTHFL", "$w", "$v", "$u", "$w");
+        Rule chain = load(NEUTRAL_CHECK, null, "$v", "DTHFL", "$w", "$v", "$u", "$w");
         assertNull(chain.getLoadError(), chain.getLoadError());
-        Rule computed = load(null, null, "$v", "upper(AETERM)", "$w", "$v");
+        Rule computed = load(NEUTRAL_CHECK, null, "$v", "upper(AETERM)", "$w", "$v");
         assertNull(computed.getLoadError(), computed.getLoadError());
         // under a Check that reads the alias as a value: bound and inline answer alike
         alike("$w == \"Y\"", "DTHFL == \"Y\"", Set.of(1L), "$v", "DTHFL", "$w", "$v");
@@ -199,7 +204,8 @@ class BooleanBindingConditionTest
         // the control: the alias read at a CONDITION position keeps the inline refusal
         String asCondition = loadError("not $w", null, "$v", "DTHFL", "$w", "$v");
         assertTrue(asCondition.contains("is not a boolean condition"), asCondition);
-        String nestedCondition = loadError(null, null, "$v", "DTHFL", "$w", "$v", "$u", "not $w");
+        String nestedCondition = loadError(NEUTRAL_CHECK, null, "$v", "DTHFL", "$w", "$v", "$u",
+                "not $w");
         assertTrue(nestedCondition.contains("bare reference '$w' is not a boolean condition"),
                 nestedCondition);
     }

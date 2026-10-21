@@ -791,10 +791,9 @@ public class RulePackageLoader
         // sitting in an INFO level would load clean and mis-evaluate at runtime.
         // PLAN-stage-a-parameter-type-arming (review r1 seams M1): the seam cases the ARMED stage
         // A covers stand down in this pass, as stage A will run on the rule — installNativeExpr
-        // runs it for every rule with no load error, a Check-less one included (N3, owner
-        // 2026-10-21: its bindings are judged exactly as beside a Check, by the same stage A), so
-        // this pass always passes stageAJudged = true to the registry-call seams (review r3 L6:
-        // the local flag that carried it was a constant since N3).
+        // runs it for every rule with no load error (a rule without a Check is itself a load error,
+        // unit NC, owner 2026-10-21), so this pass always passes stageAJudged = true to the
+        // registry-call seams (review r3 L6: the local flag that carried it was a constant).
         // The re-run after a CHECKER_FAILURE (rerunSeamsUnjudged) is where the seams judge alone.
         // PLAN-string-literal-prefix-rewrite review MED-2: the seams judge a name-slot argument
         // that is a name-form binding as the name written there — the SAME inlining
@@ -1086,7 +1085,7 @@ public class RulePackageLoader
         // Precondition, nested at any depth — meets the compiler's argument seams at load. After
         // the tailored validators above, so their messages keep precedence; ONCE per root (W4 L1:
         // this ran at every level of the walk, re-walking each subtree — quadratic in the depth).
-        // stage A judges every rule this pass sees (N3), so its covered seam cases stand down
+        // stage A judges every rule this pass sees, so its covered seam cases stand down
         validateRegistryCallSeams(expr, true, bound);
     }
 
@@ -2562,12 +2561,9 @@ public class RulePackageLoader
      * already carries a {@code checkExpr} or has a {@code loadError}.
      *
      * <p>
-     * N3 (owner 2026-10-21: <i>"yes they should. They might be used in output variables for
-     * example"</i>): a rule <b>without</b> a Check takes the same path with no level — its bindings
-     * get the same name-slot inlining, the same binding compile ({@code installCompiledBindings})
-     * and the same stage A as the bindings beside a Check, so a binding refused there is refused
-     * here with the same message, and a binding admitted is installed as it is there. Only the
-     * level compile and the Precondition's raise, which have nothing to act on, are not reached.
+     * A rule <b>without</b> a Check never reaches here: it is a load error (unit NC, owner
+     * 2026-10-21: <i>"N3: a rule with no check is a load error, agree?"</i> — agreed; it supersedes
+     * N3's Check-less binding path, {@code checkCheckLevels}).
      * </p>
      */
     public static void installNativeExpr(@Nullable Rule rule)
@@ -2729,11 +2725,6 @@ public class RulePackageLoader
                 f -> f.kind() == net.cumba.corej.core.expr.typed.StageAErrorKind.CHECKER_FAILURE)
                 && rerunSeamsUnjudged(rule, levels.values(), precondition))
         {
-            return;
-        }
-        if (levels.isEmpty())
-        {
-            // N3: a Check-less rule — its bindings are compiled and judged; there is no level
             return;
         }
         try
@@ -6921,6 +6912,13 @@ public class RulePackageLoader
     private static void checkCheckLevels(Rule rule, List<String> errors)
     {
         reportCheckGrammarError(rule, errors);
+        if (rule.effectiveCheckLevels().isEmpty() && rule.getRawCheckLevels() == null)
+        {
+            // Unit NC (owner 2026-10-21: "N3: a rule with no check is a load error, agree?" —
+            // agreed; it supersedes N3's "they might be used in output variables"): a rule that
+            // declares neither Check: nor any Check level has nothing to report
+            errors.add(noCheckError(rule));
+        }
         var levels = rule.getCheckLevels();
         if (levels != null && !levels.isEmpty())
         {
@@ -6935,6 +6933,21 @@ public class RulePackageLoader
             }
         }
         reportThresholdKeys(rule, errors);
+    }
+
+
+    /**
+     * Unit NC (owner 2026-10-21): the load error of a rule that declares no {@code Check} — neither
+     * {@code Check:} nor any {@code Check.<LEVEL>} severity level.
+     *
+     * @param rule
+     *            the rule without a Check
+     * @return the keyed load error
+     */
+    static String noCheckError(Rule rule)
+    {
+        return "[" + ruleId(rule) + "] Check: the rule has no Check — a rule needs a Check (Check:"
+                + " or a Check.<LEVEL> severity level); bindings alone report nothing";
     }
 
 

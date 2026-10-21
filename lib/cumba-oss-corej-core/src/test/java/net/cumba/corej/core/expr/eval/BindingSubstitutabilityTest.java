@@ -1,5 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -159,6 +161,12 @@ class BindingSubstitutabilityTest
                 Map.of("name", "$v", "expression", "extract_metadata(name=$k)")));
         rule.put("Match_Datasets", List.of(Map.of("Name", "AE")));
         rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("$v")));
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error of its own, so the
+        // bindings are judged beside a Check that reads none of them
+        assertNoCheck(RulePackageLoader
+                .loadFromString(MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule))))
+                .getRules().get("x").getLoadError());
+        rule.put("Check", Map.of("expression", NEUTRAL_CHECK));
         String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
         Rule loaded = RulePackageLoader.loadFromString(json).getRules().get("x");
         assertNotNull(loaded);
@@ -329,6 +337,13 @@ class BindingSubstitutabilityTest
                 rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("$v")));
                 String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
                 Rule loaded = RulePackageLoader.loadFromString(json).getRules().get("x");
+                assertNotNull(loaded);
+                assertNoCheck(loaded.getLoadError());
+                rule.put("Check", Map.of("expression", NEUTRAL_CHECK));
+                loaded = RulePackageLoader
+                        .loadFromString(
+                                MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule))))
+                        .getRules().get("x");
                 assertNotNull(loaded);
                 String error = String.valueOf(loaded.getLoadError());
                 assertTrue(error.contains("cannot splice the per-row"), member + " → " + error);
@@ -645,6 +660,12 @@ class BindingSubstitutabilityTest
                 "$v", "expression", "record_count(domain=TS, filter=(TSVAL == $p))")));
         rule.put("Match_Datasets", List.of(Map.of("Name", "DM")));
         rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("$v")));
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error of its own, so the
+        // bindings are judged beside a Check that reads none of them
+        assertNoCheck(RulePackageLoader
+                .loadFromString(MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule))))
+                .getRules().get("x").getLoadError());
+        rule.put("Check", Map.of("expression", NEUTRAL_CHECK));
         String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
         Rule loaded = RulePackageLoader.loadFromString(json).getRules().get("x");
         assertNotNull(loaded);

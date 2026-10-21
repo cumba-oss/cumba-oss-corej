@@ -54,7 +54,7 @@ class KeyMemberShapeLoadTest
     void aPositionalBindingKeyIsALoadErrorInABindingAndInACheckLessRule()
     {
         assertKp(loadError("$b", "$k", "\"AEDECOD\"", "$b", "is_unique_relationship(AETERM, $k)"));
-        Rule checkless = SequenceFunctionTest.loadCheckless("$k", "\"AEDECOD\"", "$b",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$k", "\"AEDECOD\"", "$b",
                 "is_inconsistent_across_dataset(AETERM, $k)");
         assertKp(String.valueOf(checkless.getLoadError()));
     }

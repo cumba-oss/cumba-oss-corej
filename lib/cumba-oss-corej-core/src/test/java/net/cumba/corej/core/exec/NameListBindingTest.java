@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -195,13 +197,16 @@ class NameListBindingTest
     @Test
     void aCheckLessRuleGetsTheLoaderSideJudgement()
     {
-        // a Check-less rule's bindings meet the same stage A as beside a Check (N3): the same
-        // hint — and the splice admitted
-        Rule refused = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID, AESEQ]", "$m",
-                "AETERM in $keys"));
-        assertHint("Check-less value read", String.valueOf(refused.getLoadError()));
-        Rule admitted = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID, AESEQ]", "$u",
-                "not is_unique_set($keys)"));
+        // a binding beside a Check that reads none of it meets the same stage A as one the Check
+        // reads (N3): the same hint — and the splice admitted (a rule without a Check is a load
+        // error of its own since unit NC, owner 2026-10-21)
+        assertNoCheck(load(json(null, List.of("USUBJID"), "$keys", "[USUBJID, AESEQ]", "$m",
+                "AETERM in $keys")).getLoadError());
+        Rule refused = load(json(NEUTRAL_CHECK, List.of("USUBJID"), "$keys", "[USUBJID, AESEQ]",
+                "$m", "AETERM in $keys"));
+        assertHint("value read beside a neutral Check", String.valueOf(refused.getLoadError()));
+        Rule admitted = load(json(NEUTRAL_CHECK, List.of("USUBJID"), "$keys", "[USUBJID, AESEQ]",
+                "$u", "not is_unique_set($keys)"));
         assertNull(admitted.getLoadError(), admitted.getLoadError());
     }
 
@@ -258,17 +263,18 @@ class NameListBindingTest
     @Test
     void aDoubleDashMemberSplicedUnderDomainInACheckLessRuleIsTheFindingBesideACheck()
     {
-        // N3: a Check-less rule's bindings meet the same stage A as beside a Check — the same
-        // finding, word for word (the Check beside reads no binding and draws none of its own)
-        Rule checkLess = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID, --SEQ]", "$v",
-                "record_count(domain=DM, group=$keys)"));
-        String error = String.valueOf(checkLess.getLoadError());
+        // N3: a binding beside a Check that reads none of it meets the same stage A as one the
+        // Check reads — the same finding, word for word (a rule without a Check is a load error of
+        // its own since unit NC, owner 2026-10-21)
+        Rule neutral = load(json(NEUTRAL_CHECK, List.of("USUBJID"), "$keys", "[USUBJID, --SEQ]",
+                "$v", "record_count(domain=DM, group=$keys)"));
+        String error = String.valueOf(neutral.getLoadError());
         assertTrue(error.contains("does not resolve `--` (--SEQ") && error.contains("binding $v"),
                 error);
         Rule beside = load(json("AETERM == \"x\"", List.of("USUBJID"), "$keys", "[USUBJID, --SEQ]",
                 "$v", "record_count(domain=DM, group=$keys)"));
         assertEquals(String.valueOf(beside.getLoadError()), error);
-        Rule plain = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID]", "$v",
+        Rule plain = load(json(NEUTRAL_CHECK, List.of("USUBJID"), "$keys", "[USUBJID]", "$v",
                 "record_count(domain=DM, group=$keys)"));
         assertNull(plain.getLoadError(), plain.getLoadError());
     }
@@ -323,12 +329,14 @@ class NameListBindingTest
     void aPositionalSpliceSlotReadsTheNameListAsItsKeywordDoes()
     {
         // R5 review BS2b MED-1: is_last_in_group binds group= positionally too (bindStrict), so the
-        // loader's seams read the slot by parameter index — the positional spelling of a Check-less
-        // binding loads exactly as the keyword one does (it was decision 9's value-read hint)
+        // loader's seams read the slot by parameter index — the positional spelling of a binding
+        // beside a neutral Check loads exactly as the keyword one does (it was decision 9's
+        // value-read hint)
         for (String call : List.of("is_last_in_group(AESEQ, group=$keys)",
                 "is_last_in_group(AESEQ, $keys)"))
         {
-            Rule r = load(json(null, List.of("USUBJID"), "$keys", "[USUBJID]", "$v", call));
+            Rule r = load(
+                    json(NEUTRAL_CHECK, List.of("USUBJID"), "$keys", "[USUBJID]", "$v", call));
             assertNull(r.getLoadError(), () -> call + " → " + r.getLoadError());
         }
     }

@@ -67,7 +67,7 @@ class StringListNameBindingLoadTest
     void aStringListBindingIsALoadErrorInABindingAndInACheckLessRule()
     {
         assertE3(loadError("$n > 1", "$k", STRINGS, "$n", "record_count(group=$k)"), "$k");
-        Rule checkless = SequenceFunctionTest.loadCheckless("$k", STRINGS, "$n",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$k", STRINGS, "$n",
                 "record_count(group=[$k])");
         assertE3(String.valueOf(checkless.getLoadError()), "$k");
     }
@@ -81,8 +81,8 @@ class StringListNameBindingLoadTest
     @Test
     void aForwardReferenceToAStringListBindingIsTheSameLoadError()
     {
-        Rule checkless = SequenceFunctionTest.loadCheckless("$n", "record_count(group=[$k])", "$k",
-                STRINGS);
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$n",
+                "record_count(group=[$k])", "$k", STRINGS);
         assertE3(String.valueOf(checkless.getLoadError()), "$k");
     }
 

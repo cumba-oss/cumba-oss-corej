@@ -1,5 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -105,10 +107,17 @@ class RegistryCallSeamsTest
         rule.put("Bindings",
                 List.of(Map.of("name", "$dy", "expression", "dy(\"AESTDTC\", RFSTDTC)")));
         rule.put("Outcome", Map.of("Message", "m"));
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error of its own, so the
+        // binding is judged beside a Check that reads none of it
+        assertNoCheck(RulePackageLoader
+                .loadFromString(MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule))))
+                .getRules().get("x").getLoadError());
+        rule.put("Check", Map.of("expression", NEUTRAL_CHECK));
+        rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("USUBJID")));
         String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
         Rule loaded = RulePackageLoader.loadFromString(json).getRules().get("x");
         assertNotNull(loaded);
-        assertNotNull(loaded.getLoadError(), "a quoted name in a Check-less rule's binding");
+        assertNotNull(loaded.getLoadError(), "a quoted name in a binding the Check does not read");
         assertTrue(
                 loaded.getLoadError().contains("takes a column reference, not the literal AESTDTC"),
                 loaded.getLoadError());

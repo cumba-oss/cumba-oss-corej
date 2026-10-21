@@ -51,7 +51,8 @@ class CollectorKeywordArgumentLoadTest
     {
         assertPositionalOnly("union",
                 loadError("count($u) > 0", with("$u", "union($a, $b, first=$c)")));
-        Rule checkless = SequenceFunctionTest.loadCheckless(with("$u", "union($a, $b, first=$c)"));
+        Rule checkless = SequenceFunctionTest
+                .loadBesideNeutralCheck(with("$u", "union($a, $b, first=$c)"));
         assertPositionalOnly("union", String.valueOf(checkless.getLoadError()));
     }
 

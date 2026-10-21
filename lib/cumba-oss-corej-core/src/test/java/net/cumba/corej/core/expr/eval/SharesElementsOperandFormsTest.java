@@ -1,5 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -90,11 +92,14 @@ class SharesElementsOperandFormsTest
         String column = loadError("shares_no_elements_with(FLAG, keys=[\"Y\"])");
         assertTrue(column.contains("cannot read the per-row or per-variable operand `FLAG`"),
                 column);
-        // a Check-less rule's binding is judged by the loader's seam with the same sentence
-        String checkless = loadError(null, "$r", "shares_no_elements_with($p, keys=[\"Y\"])", "$p",
-                "upper(FLAG)");
-        assertTrue(checkless.contains("cannot read the per-row or per-variable operand `$p`"),
-                checkless);
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error; the binding is
+        // judged beside a Check that reads none of it
+        assertNoCheck(loadError(null, "$r", "shares_no_elements_with($p, keys=[\"Y\"])", "$p",
+                "upper(FLAG)"));
+        String neutral = loadError(NEUTRAL_CHECK, "$r", "shares_no_elements_with($p, keys=[\"Y\"])",
+                "$p", "upper(FLAG)");
+        assertTrue(neutral.contains("cannot read the per-row or per-variable operand `$p`"),
+                neutral);
     }
 
 

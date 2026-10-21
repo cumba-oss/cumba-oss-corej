@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -274,11 +276,12 @@ class BoundColumnSubstitutabilityTest
         String wildcard = loadError("not contains_all($src, $x)", "$src", "[\"A\"]", "$x",
                 "--TERM");
         assertTrue(wildcard.contains("it holds the column --TERM"), wildcard);
-        // a Check-less rule: the same stage A judges the binding with the same sentence (N3)
-        String checkless = loadError(null, "$src", "[\"A\"]", "$x", "AETERM", "$m",
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error; the binding is
+        // judged beside a Check that reads none of it
+        String neutral = loadError(NEUTRAL_CHECK, "$src", "[\"A\"]", "$x", "AETERM", "$m",
                 "not contains_all($src, $x)");
-        assertTrue(checkless.contains("in the binding $m cannot read `$x` as its required list"),
-                checkless);
+        assertTrue(neutral.contains("in the binding $m cannot read `$x` as its required list"),
+                neutral);
         // the controls: a list binding, a per-row list producer (bound and inline) and a
         // dataset-level list of the column's values still load
         for (String[] ok : List.of(new String[]
@@ -348,12 +351,14 @@ class BoundColumnSubstitutabilityTest
         String wildcard = loadError("not contains_all($src, --TERM)", "$src", "[\"A\"]");
         assertTrue(wildcard.contains("not the column --TERM"), wildcard);
         assertTrue(wildcard.contains("distinct(--TERM)"), wildcard);
-        // a Check-less rule's binding: the same refusal as beside a Check (r2fix N2)
-        String checkless = loadError(null, "$src", "[\"A\"]", "$m",
+        // a binding beside a Check that reads none of it: the same refusal as read by the Check
+        // (r2fix N2); without a Check the rule is a load error (unit NC, owner 2026-10-21)
+        String neutral = loadError(NEUTRAL_CHECK, "$src", "[\"A\"]", "$m",
                 "not contains_all($src, AETERM)");
         assertEquals(loadError("$m", "$src", "[\"A\"]", "$m", "not contains_all($src, AETERM)"),
-                checkless);
-        assertTrue(checkless.contains("not the column AETERM"), checkless);
+                neutral);
+        assertTrue(neutral.contains("not the column AETERM"), neutral);
+        assertNoCheck(loadError(null, "$src", "[\"A\"]", "$m", "not contains_all($src, AETERM)"));
         // the controls: the shapes the advice names load, inline
         for (String ok : List.of("not contains_all($src, distinct(AETERM))",
                 "not contains_all($src, split_by(AETERM, \";\"))",
@@ -395,20 +400,22 @@ class BoundColumnSubstitutabilityTest
 
 
     @Test
-    @DisplayName("T2 both paths: the loader's path (a Check-less rule) and stage A's per-call path move the name")
+    @DisplayName("T2 both paths: a binding beside a Check that reads none of it and stage A's per-call path move the name")
     void bothPathsMoveTheName() throws Exception
     {
-        // the loader's path: a Check-less rule whose binding reads the strict reader
-        Rule checkless = load(null, "$x", "AETERM", "$m",
+        // a binding beside a Check that reads none of it, reading the strict reader (a rule
+        // without a Check is a load error since unit NC, owner 2026-10-21)
+        Rule neutral = load(NEUTRAL_CHECK, "$x", "AETERM", "$m",
                 "has_mixed_emptiness_within_group($x, group=[USUBJID])");
-        assertNull(checkless.getLoadError(), checkless.getLoadError());
-        // review r2 fix N1: the loader's level seam on a Check-less rule judges the moved form —
-        // a bare-column $x as a set operator's source is the inline column there, not the
-        // per-row level refusal (red-first: "cannot read the per-row source operand `$x`")
-        Rule source = load(null, "$x", "AETERM", "$y", "[\"A\"]", "$m", "not contains_all($x, $y)");
+        assertNull(neutral.getLoadError(), neutral.getLoadError());
+        // review r2 fix N1: the level judgement of such a binding judges the moved form — a
+        // bare-column $x as a set operator's source is the inline column there, not the per-row
+        // level refusal (red-first: "cannot read the per-row source operand `$x`")
+        Rule source = load(NEUTRAL_CHECK, "$x", "AETERM", "$y", "[\"A\"]", "$m",
+                "not contains_all($x, $y)");
         assertNull(source.getLoadError(), source.getLoadError());
-        assertNull(load(null, "$y", "[\"A\"]", "$m", "not contains_all(AETERM, $y)").getLoadError(),
-                "the inline twin");
+        assertNull(load(NEUTRAL_CHECK, "$y", "[\"A\"]", "$m", "not contains_all(AETERM, $y)")
+                .getLoadError(), "the inline twin");
         // the stage-A-walked Check reading the same binding (per-call probe + loader)
         alike("$m == true", "has_mixed_emptiness_within_group(AETERM, group=[USUBJID])",
                 Set.of(1L, 2L), "$x", "AETERM", "$m",

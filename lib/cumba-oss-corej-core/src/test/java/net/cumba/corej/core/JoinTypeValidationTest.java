@@ -199,6 +199,10 @@ class JoinTypeValidationTest
         md.setKeys(List.of("USUBJID"));
         assertNull(md.getJoinType(), "the fixture must start null or it proves nothing");
         rule.setMatchDatasets(List.of(md));
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error of its own
+        rule.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
+                net.cumba.corej.core.expr.CheckExpressionParser.parse("USUBJID == \"x\""),
+                "USUBJID == \"x\""));
 
         RulePackageLoader.validateEnumFields(rule);
 

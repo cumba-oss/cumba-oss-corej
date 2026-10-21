@@ -43,7 +43,7 @@ class KeepMissingsWithinLoadTest
         assertKm(loadError("not has_multiple_values_for(AEDECOD, AETERM, keep_missings=false)"));
         assertKm(loadError("$b", "$b",
                 "has_multiple_values_for(AEDECOD, AETERM, keep_missings=true)"));
-        Rule checkless = SequenceFunctionTest.loadCheckless("$b",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
                 "has_multiple_values_for(AEDECOD, AETERM, keep_missings=true)");
         assertKm(String.valueOf(checkless.getLoadError()));
     }
@@ -92,7 +92,7 @@ class KeepMissingsWithinLoadTest
     {
         assertKm(loadError(
                 "has_multiple_values_for(AEDECOD, AETERM, within=[], keep_missings=true)"));
-        Rule checkless = SequenceFunctionTest.loadCheckless("$b",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
                 "has_multiple_values_for(AEDECOD, AETERM, within=[], keep_missings=false)");
         assertKm(String.valueOf(checkless.getLoadError()));
         assertEquals("null", loadError("has_multiple_values_for(AEDECOD, AETERM, within=[])"));

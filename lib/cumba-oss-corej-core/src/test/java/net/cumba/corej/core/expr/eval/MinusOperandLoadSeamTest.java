@@ -1,5 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -135,12 +137,13 @@ class MinusOperandLoadSeamTest
     @Test
     void aCheckLessRuleGetsTheLoaderSideJudgement() throws Exception
     {
-        Rule inline = loadCheckless("$s", DATASET_LIST, "$v", "minus(QNAM, subtract=$s)");
+        Rule inline = loadBesideNeutralCheck("$s", DATASET_LIST, "$v", "minus(QNAM, subtract=$s)");
         assertLevelRefusal("Check-less inline", inline);
-        Rule bound = loadCheckless("$s", DATASET_LIST, "$p", "upper(QNAM)", "$v", "union($s, $p)");
+        Rule bound = loadBesideNeutralCheck("$s", DATASET_LIST, "$p", "upper(QNAM)", "$v",
+                "union($s, $p)");
         assertLevelRefusal("Check-less $p", bound);
         assertTrue(String.valueOf(bound.getLoadError()).contains("`$p`"), bound.getLoadError());
-        Rule clean = loadCheckless("$l", "dataset_names()", "$s", DATASET_LIST, "$v",
+        Rule clean = loadBesideNeutralCheck("$l", "dataset_names()", "$s", DATASET_LIST, "$v",
                 "union(distinct(TSPARMCD), $l, minus($l, subtract=$s))");
         assertNull(clean.getLoadError(), "Check-less dataset-level → " + clean.getLoadError());
     }
@@ -173,10 +176,14 @@ class MinusOperandLoadSeamTest
     }
 
 
-    private static Rule loadCheckless(String... bindings) throws Exception
+    /**
+     * The bindings beside a Check that reads none of them (unit NC, owner 2026-10-21: a rule
+     * without a Check is a load error of its own — asserted alongside).
+     */
+    private static Rule loadBesideNeutralCheck(String... bindings) throws Exception
     {
-        Map<String, Object> rule = rule(null, bindings);
-        return load(rule);
+        assertNoCheck(load(rule(null, bindings)).getLoadError());
+        return load(rule(NEUTRAL_CHECK, bindings));
     }
 
 

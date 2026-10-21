@@ -24,8 +24,9 @@ import org.junit.jupiter.api.Test;
  * comparison with {@code varname()} (T3), a membership list (T4), {@code contains_all}'s required
  * list (T5) — the bare word is a <b>load error</b> whose advice names the quoted spelling; it is
  * never re-read as a column. A list of bare words at a set operator's operand (T6) was already a
- * load error (the operand's level); its advice now names the quoted spelling too. Inline, in a
- * binding read by the Check, and in a Check-less rule's binding alike (N3: one path).
+ * load error (the operand's level); its advice now names the quoted spelling too. Inline and in a
+ * binding read by the Check alike (N3: one path; a rule without a Check is itself a load error
+ * since unit NC — {@link NoCheckIsALoadErrorTest}).
  *
  * <p>
  * Review r3 (coordinator decisions, 2026-10-21):
@@ -50,10 +51,9 @@ class BareWordIsNeverTextTest
 {
 
     /**
-     * Each row: site, expression (read by the Check inline, as a binding $m read by the Check, and
-     * as a Check-less rule's binding $m), other bindings, the hint every message carries, the bare
-     * fragment, and the spellings the message suggests after "write" (each written in place of the
-     * fragment must load).
+     * Each row: site, expression (read by the Check inline, and as a binding $m read by the Check),
+     * other bindings, the hint every message carries, the bare fragment, and the spellings the
+     * message suggests after "write" (each written in place of the fragment must load).
      */
     private record Row(String site, String expression, List<String> bindings, String hint,
             String bare, List<String> suggestions)
@@ -220,23 +220,19 @@ class BareWordIsNeverTextTest
 
     private static @Nullable String error(@Nullable String check, List<String> bindings)
     {
-        Rule r = CheckLessBindingJudgementTest.load(check, List.of("USUBJID"), bindings);
+        Rule r = NoCheckIsALoadErrorTest.load(check, List.of("USUBJID"), bindings);
         return r.getLoadError();
     }
 
 
-    /** The load error of {@code expression} in {@code form}: inline, bound or Check-less. */
+    /** The load error of {@code expression} in {@code form}: inline or bound. */
     private static @Nullable String error(String form, String expression, List<String> bindings)
     {
-        return switch (form)
-        {
-        case "inline" -> error(expression, bindings);
-        case "bound" -> error("$m", with(bindings, "$m", expression));
-        default -> error(null, with(bindings, "$m", expression));
-        };
+        return "inline".equals(form) ? error(expression, bindings)
+                : error("$m", with(bindings, "$m", expression));
     }
 
-    private static final List<String> FORMS = List.of("inline", "bound", "Check-less");
+    private static final List<String> FORMS = List.of("inline", "bound");
 
     private static int writes(String message)
     {
@@ -257,7 +253,7 @@ class BareWordIsNeverTextTest
 
 
     @Test
-    @DisplayName("BW: a bare word read as text is a load error naming the quoted spelling — inline, bound, Check-less")
+    @DisplayName("BW: a bare word read as text is a load error naming the quoted spelling — inline and bound")
     void aBareWordWhereTextIsReadIsALoadErrorNamingTheQuotedSpelling()
     {
         List<String> wrong = new ArrayList<>();
@@ -323,7 +319,7 @@ class BareWordIsNeverTextTest
         {
             List<String> fixedBindings = new ArrayList<>(row.bindings());
             fixedBindings.set(fixedBindings.indexOf(row.binding()) + 1, row.suggestion());
-            for (String form : List.of("inline", "Check-less"))
+            for (String form : List.of("inline", "bound"))
             {
                 String message = error(form, row.check(), row.bindings());
                 String again = error(form, row.check(), fixedBindings);
@@ -377,8 +373,9 @@ class BareWordIsNeverTextTest
         }
         // and it reads the column per row, exactly as the bound $v == AETERM below does
         IDataTable t = namesInCells();
-        Rule specialised = RuleSpecialiser.specialise(CheckLessBindingJudgementTest
-                .load("varname() == --TERM", List.of("USUBJID"), List.of()), t, "AE");
+        Rule specialised = RuleSpecialiser.specialise(
+                NoCheckIsALoadErrorTest.load("varname() == --TERM", List.of("USUBJID"), List.of()),
+                t, "AE");
         assertNotNull(specialised);
         assertEquals(List.of(1L, 3L), rows(RuleRunnerCalls.execute(specialised, t)));
     }
@@ -389,7 +386,7 @@ class BareWordIsNeverTextTest
     void aBoundVarnameBesideABareWordReadsTheColumn()
     {
         IDataTable t = namesInCells();
-        Rule column = CheckLessBindingJudgementTest.load("$v == AETERM", List.of("USUBJID"),
+        Rule column = NoCheckIsALoadErrorTest.load("$v == AETERM", List.of("USUBJID"),
                 List.of("$v", "varname()"));
         assertNull(column.getLoadError());
         RuleExecutionResult read = RuleRunnerCalls.execute(column, t);
@@ -400,7 +397,7 @@ class BareWordIsNeverTextTest
                 read.getViolations().stream()
                         .sorted(Comparator.comparingLong(Violation::getRowNumber))
                         .map(v -> v.getValues().get("$v")).toList());
-        Rule text = CheckLessBindingJudgementTest.load("$v == \"AETERM\"", List.of("USUBJID"),
+        Rule text = NoCheckIsALoadErrorTest.load("$v == \"AETERM\"", List.of("USUBJID"),
                 List.of("$v", "varname()"));
         assertEquals(List.of(2L), rows(RuleRunnerCalls.execute(text, t)));
     }
@@ -412,7 +409,7 @@ class BareWordIsNeverTextTest
     {
         for (Row row : QUOTED)
         {
-            Rule r = CheckLessBindingJudgementTest.load(row.expression(), List.of("USUBJID"),
+            Rule r = NoCheckIsALoadErrorTest.load(row.expression(), List.of("USUBJID"),
                     row.bindings());
             assertNull(r.getLoadError(), row.site() + ": " + row.expression());
             RuleExecutionResult res = RuleRunnerCalls.execute(r, ae());
@@ -430,7 +427,7 @@ class BareWordIsNeverTextTest
     {
         // the ruling's other half: a bare word is a column wherever a column is read — AETERM
         // (A, B, C) against the column A (x, y, z), never against the text "A"
-        Rule r = CheckLessBindingJudgementTest.load("AETERM != A", List.of("USUBJID"), List.of());
+        Rule r = NoCheckIsALoadErrorTest.load("AETERM != A", List.of("USUBJID"), List.of());
         assertNull(r.getLoadError());
         assertEquals(List.of(1L, 2L, 3L), RuleRunnerCalls.execute(r, ae()).getViolations().stream()
                 .map(Violation::getRowNumber).toList());

@@ -1,5 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -269,10 +271,19 @@ class UniqueSetComputedMemberTest
             b.append(i == 0 ? "" : ",").append("{\"name\":\"").append(bindings[i])
                     .append("\",\"expression\":\"").append(esc(bindings[i + 1])).append("\"}");
         }
-        b.append("],\"Match_Datasets\":[{\"Name\":\"PC\"}],\"Outcome\":{\"Message\":\"m\","
-                + "\"Output_Variables\":[\"$r\"]}}}}");
+        String checkless = b
+                + "],\"Match_Datasets\":[{\"Name\":\"PC\"}],\"Outcome\":{\"Message\":\"m\","
+                + "\"Output_Variables\":[\"$r\"]}}}}";
+        // unit NC (owner 2026-10-21): without a Check the rule is a load error of its own, so the
+        // bindings are judged beside a Check that reads none of them
+        b.append("],\"Match_Datasets\":[{\"Name\":\"PC\"}],\"Check\":{\"expression\":\"")
+                .append(esc(NEUTRAL_CHECK)).append("\"},\"Outcome\":{\"Message\":\"m\","
+                        + "\"Output_Variables\":[\"USUBJID\"]}}}}");
         try
         {
+            Rule none = RulePackageLoader.loadFromString(checkless).getRules().get("R");
+            assertNotNull(none);
+            assertNoCheck(none.getLoadError());
             Rule r = RulePackageLoader.loadFromString(b.toString()).getRules().get("R");
             assertNotNull(r);
             return String.valueOf(r.getLoadError());

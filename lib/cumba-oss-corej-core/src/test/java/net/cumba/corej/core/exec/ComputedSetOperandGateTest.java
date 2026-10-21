@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -236,7 +238,7 @@ class ComputedSetOperandGateTest
     }
 
     // ------------------------------------------------------------------
-    // r2fix N2: a Check-less rule's binding meets the same shape refusals
+    // r2fix N2: a binding beside a Check that reads none of it meets the same shape refusals
     // ------------------------------------------------------------------
 
 
@@ -246,7 +248,8 @@ class ComputedSetOperandGateTest
                 + "\"Bindings\":[{\"name\":\"$v\",\"expression\":\"[\\\"A\\\"]\"},"
                 + "{\"name\":\"$c\",\"expression\":\"AETERM\"},"
                 + "{\"name\":\"$m\",\"expression\":\"" + binding.replace("\"", "\\\"") + "\"}],"
-                + (check == null ? "" : "\"Check\":{\"expression\":\"" + check + "\"},")
+                + (check == null ? ""
+                        : "\"Check\":{\"expression\":\"" + check.replace("\"", "\\\"") + "\"},")
                 + "\"Outcome\":{\"Message\":\"m\"}}";
         return RulePackageLoader.loadFromString("{\"rules\":{\"CSO-3\":" + body + "}}").getRules()
                 .get("CSO-3");
@@ -259,11 +262,12 @@ class ComputedSetOperandGateTest
      * included, loaded clean in a Check-less rule's binding while the same binding beside a Check
      * is a load error. Since N3 a Check-less rule's bindings take the same binding compile and the
      * same stage A as beside a Check (an earlier bare-column binding written in place, nested calls
-     * walked): the load error is byte-identical to the one beside a Check. Red-first (N2): every
-     * Check-less row loaded.
+     * walked). Red-first (N2): every Check-less row loaded. Since unit NC (owner 2026-10-21) a rule
+     * without a Check is a load error of its own, so the binding is judged beside a Check that
+     * reads none of it — the refusal is the one the Check reading it meets.
      */
     @Test
-    @DisplayName("N2 a Check-less rule's binding meets the set operators' shape refusals as beside a Check")
+    @DisplayName("N2 a binding beside a Check that reads none of it meets the set operators' shape refusals")
     void aCheckLessBindingMeetsTheShapeRefusals() throws Exception
     {
         Map<String, String> refused = new LinkedHashMap<>();
@@ -283,20 +287,20 @@ class ComputedSetOperandGateTest
                 "source list must be a column");
         for (Map.Entry<String, String> e : refused.entrySet())
         {
-            Rule checkless = loadWith(null, e.getKey());
+            Rule neutral = loadWith(NEUTRAL_CHECK, e.getKey());
             Rule beside = loadWith("$m", e.getKey());
             assertNotNull(beside.getLoadError(), e.getKey() + " beside a Check must fail to load");
-            assertNotNull(checkless.getLoadError(), e.getKey() + " in a Check-less rule must fail");
-            assertTrue(checkless.getLoadError().contains(e.getValue()),
-                    e.getKey() + ": " + checkless.getLoadError());
-            assertEquals(beside.getLoadError(), checkless.getLoadError(), e.getKey());
+            assertNotNull(neutral.getLoadError(), e.getKey() + " beside a neutral Check must fail");
+            assertTrue(neutral.getLoadError().contains(e.getValue()),
+                    e.getKey() + ": " + neutral.getLoadError());
+            assertNoCheck(loadWith(null, e.getKey()).getLoadError());
         }
-        // the controls: the shapes the compiler takes still load in a Check-less rule
+        // the controls: the shapes the compiler takes still load beside a neutral Check
         for (String ok : List.of("not contains_all($v, [\"Q\"])",
                 "not contains_all($v, keys=[\"Q\"])", "is_ordered_subset_of($v, $v)",
                 "not contains_all(AETERM, $v)", "not empty(AETERM) and contains_all($v)"))
         {
-            assertNull(loadWith(null, ok).getLoadError(), ok);
+            assertNull(loadWith(NEUTRAL_CHECK, ok).getLoadError(), ok);
         }
     }
 

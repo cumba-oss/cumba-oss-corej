@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -181,10 +183,15 @@ class SubstitutionRuleTest
         // R5 B-L2: a Check-less rule's binding — the compiled plan's own check (and, since N3, the
         // same binding compile as beside a Check) makes the defect the rule's load error, not a
         // per-row ERROR at evaluation
-        Rule rule = load("{\"Core\":{\"Id\":\"T-SUBST\"},\"Bindings\":[{\"name\":\"$v\","
-                + "\"expression\":\"" + esc("X ~ /^(.*)DTC$/$2/") + "\"}],"
-                + "\"Outcome\":{\"Message\":\"m\"}}");
-        assertNotNull(rule.getLoadError(), "a Check-less rule's defective replacement");
+        // (unit NC, owner 2026-10-21: a rule without a Check is a load error of its own, so the
+        // binding is judged beside a Check that reads none of it)
+        String bindings = "{\"Core\":{\"Id\":\"T-SUBST\"},\"Bindings\":[{\"name\":\"$v\","
+                + "\"expression\":\"" + esc("X ~ /^(.*)DTC$/$2/") + "\"}],";
+        assertNoCheck(load(bindings + "\"Outcome\":{\"Message\":\"m\"}}").getLoadError());
+        Rule rule = load(bindings + "\"Check\":{\"expression\":\"" + esc(NEUTRAL_CHECK) + "\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}");
+        assertNotNull(rule.getLoadError(),
+                "a defective replacement in a binding the Check does not read");
         assertTrue(rule.getLoadError().contains("$2"), rule.getLoadError());
     }
 

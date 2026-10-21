@@ -113,6 +113,10 @@ class DomainWildcardPrefixLoadWarningTest
     void warningLandsOnTheWarningChannelAndKeepsAnEarlierOne()
     {
         Rule rule = scoped(List.of("FA--"), null);
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error of its own
+        rule.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
+                net.cumba.corej.core.expr.CheckExpressionParser.parse("USUBJID == \"x\""),
+                "USUBJID == \"x\""));
         rule.setLoadWarning("an earlier warning");
         RulePackageLoader.validateEnumFields(rule);
         assertNull(rule.getLoadError(), "a broken `--` token is not a load error");

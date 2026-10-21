@@ -146,7 +146,7 @@ class SortKeysTest
     void aSortKeyDescriptorOutsideASortKeySlotIsTheLoadersRefusalWhereStageADoesNotWalk()
     {
         // R5 A-L4: a Check-less rule's binding meets the same refusal (N3: the same stage A)
-        Rule checkless = SequenceFunctionTest.loadCheckless("$c", "\"SESTDTC\"", "$v",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$c", "\"SESTDTC\"", "$v",
                 "distinct(ETCD, group=[asc($c)])");
         assertTrue(String.valueOf(checkless.getLoadError()).contains("sort-key descriptor"),
                 String.valueOf(checkless.getLoadError()));
@@ -247,7 +247,8 @@ class SortKeysTest
             assertTrue(inline.contains("write by=AESEQ (the same one ascending key)"), inline);
             String bound = loadError("$b", "$b", pair[0].replace("not ", ""));
             assertTrue(bound.contains("ordering= is retired"), bound);
-            Rule checkless = SequenceFunctionTest.loadCheckless("$b", pair[0].replace("not ", ""));
+            Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
+                    pair[0].replace("not ", ""));
             assertTrue(String.valueOf(checkless.getLoadError()).contains("ordering= is retired"),
                     String.valueOf(checkless.getLoadError()));
         }
@@ -284,7 +285,8 @@ class SortKeysTest
             assertTrue(inline.contains(hint), inline);
             String bound = loadError("$b", "$b", pair[0].replace("not ", ""));
             assertTrue(bound.contains(hint), bound);
-            Rule checkless = SequenceFunctionTest.loadCheckless("$b", pair[0].replace("not ", ""));
+            Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
+                    pair[0].replace("not ", ""));
             assertTrue(String.valueOf(checkless.getLoadError()).contains(hint),
                     String.valueOf(checkless.getLoadError()));
         }
@@ -305,7 +307,7 @@ class SortKeysTest
         assertTrue(inline.contains(hint), inline);
         String bound = loadError("$b", "$b", "is_sorted_by(SESEQ, [SESTDTC], within=USUBJID)");
         assertTrue(bound.contains(hint), bound);
-        Rule checkless = SequenceFunctionTest.loadCheckless("$b",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
                 "is_sorted_by(SESEQ, [SESTDTC], within=USUBJID)");
         assertTrue(String.valueOf(checkless.getLoadError()).contains(hint),
                 String.valueOf(checkless.getLoadError()));
@@ -338,7 +340,7 @@ class SortKeysTest
         String keyword = loadError(
                 "count(sequence(ETCD, group=[USUBJID], by=[asc(SESTDTC, null=\"last\")])) > 0");
         assertTrue(keyword.contains("a sort-key descriptor takes only nulls=, not null="), keyword);
-        Rule checkless = SequenceFunctionTest.loadCheckless("$s",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$s",
                 "sequence(ETCD, group=[USUBJID], by=[asc(SESTDTC, nulls=\"bogus\")])");
         assertTrue(String.valueOf(checkless.getLoadError()).contains("nulls= takes"),
                 String.valueOf(checkless.getLoadError()));
@@ -361,7 +363,7 @@ class SortKeysTest
                 "not is_sorted_by(SESEQ, by=[asc(SESTDTC, nulls=\"Last\")], within=USUBJID)");
         assertTrue(nulls.contains("is_sorted_by sort key asc(SESTDTC, nulls=\"Last\"): nulls= takes"
                 + " \"first\" or \"last\" (lower case), not \"Last\""), nulls);
-        Rule checkless = SequenceFunctionTest.loadCheckless("$b",
+        Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
                 "is_sorted_by(SESEQ, by=[asc(SESTDTC, nulls=\"bogus\")], within=USUBJID)");
         assertTrue(String.valueOf(checkless.getLoadError()).contains("nulls= takes"),
                 String.valueOf(checkless.getLoadError()));

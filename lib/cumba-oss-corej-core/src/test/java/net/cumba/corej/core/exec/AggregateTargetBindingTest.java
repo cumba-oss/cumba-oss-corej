@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -80,9 +82,11 @@ class AggregateTargetBindingTest
             assertTrue(error.contains(fn), error);
             assertTrue(error.contains("per-row or per-variable value `$p`"), error);
         }
-        // a Check-less rule's binding is judged by the loader's seam with the same sentence
-        String checkless = loadError(null, "$p", "upper(TSPARM)", "$v", "distinct($p)");
-        assertTrue(checkless.contains("per-row or per-variable value `$p`"), checkless);
+        // unit NC (owner 2026-10-21): a rule without a Check is a load error; the binding is
+        // judged beside a Check that reads none of it
+        assertNoCheck(loadError(null, "$p", "upper(TSPARM)", "$v", "distinct($p)"));
+        String neutral = loadError(NEUTRAL_CHECK, "$p", "upper(TSPARM)", "$v", "distinct($p)");
+        assertTrue(neutral.contains("per-row or per-variable value `$p`"), neutral);
     }
 
 

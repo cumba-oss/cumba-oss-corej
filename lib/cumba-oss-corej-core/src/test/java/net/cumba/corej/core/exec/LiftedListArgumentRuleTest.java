@@ -1,6 +1,6 @@
 package net.cumba.corej.core.exec;
 
-import static net.cumba.corej.core.exec.SequenceFunctionTest.loadCheckless;
+import static net.cumba.corej.core.exec.SequenceFunctionTest.loadBesideNeutralCheck;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -143,9 +143,10 @@ class LiftedListArgumentRuleTest
     @Test
     void aBareNameListAtTheLiftedParameterOfACheckLessBindingIsALoadError()
     {
-        Rule checkless = loadCheckless("$u", "upper([AETERM, AEDECOD])");
-        String error = checkless.getLoadError();
-        assertNotNull(error, "a Check-less binding is judged at load too");
+        // unit NC (owner 2026-10-21): judged beside a Check that reads none of it
+        Rule neutral = loadBesideNeutralCheck("$u", "upper([AETERM, AEDECOD])");
+        String error = neutral.getLoadError();
+        assertNotNull(error, "a binding the Check does not read is judged at load too");
         assertTrue(error.contains("to read their values write values([AETERM, AEDECOD])"), error);
     }
 

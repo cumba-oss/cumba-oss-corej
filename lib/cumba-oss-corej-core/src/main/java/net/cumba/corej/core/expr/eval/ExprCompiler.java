@@ -11479,9 +11479,8 @@ public final class ExprCompiler
      * @param stageAJudged
      *            whether the armed stage A type-walks the expression this call sits in —
      *            {@code true} from the loader's seam pass over a rule (its levels, Precondition and
-     *            bindings; a Check-less rule's too, N3); {@code false} at the compile sites (a
-     *            Filter never meets stage A) and for the loader's re-run after a
-     *            {@code CHECKER_FAILURE}
+     *            bindings); {@code false} at the compile sites (a Filter never meets stage A) and
+     *            for the loader's re-run after a {@code CHECKER_FAILURE}
      */
     private static void rejectLiteralColumnArguments(FunctionDescriptor descriptor,
             List<@Nullable Expr> bound, boolean stageAJudged)
@@ -11917,10 +11916,9 @@ public final class ExprCompiler
      * type-walk the expression ({@code stageAJudged} — {@code PLAN-stage-a-parameter-type-arming}
      * Q3): the R1 literal at a column slot, a wrong-typed literal at a BOOLEAN
      * {@code case_sensitive} and a wrong-typed literal at a STRING static parameter. The loader
-     * passes {@code true} for a rule's levels, Precondition and bindings (stage A walks every rule,
-     * a Check-less one included since N3), {@code false} for a {@code Match_Datasets} Filter
-     * (compiled at run time, never type-walked) and for the re-run after a {@code CHECKER_FAILURE}
-     * (review r1 seams M1).
+     * passes {@code true} for a rule's levels, Precondition and bindings (stage A walks every
+     * rule), {@code false} for a {@code Match_Datasets} Filter (compiled at run time, never
+     * type-walked) and for the re-run after a {@code CHECKER_FAILURE} (review r1 seams M1).
      *
      * @param c
      *            the call

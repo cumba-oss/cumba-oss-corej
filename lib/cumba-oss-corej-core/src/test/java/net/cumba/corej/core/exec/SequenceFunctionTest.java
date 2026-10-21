@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -97,8 +99,13 @@ class SequenceFunctionTest
     }
 
 
-    /** A rule with bindings and no Check — judged by the same stage A as beside a Check (N3). */
-    static Rule loadCheckless(String... bindings)
+    /**
+     * A rule with bindings beside a Check that reads none of them — the bindings are judged by the
+     * same binding compile and stage A as when the Check reads them (N3). Unit NC (owner
+     * 2026-10-21: <i>"N3: a rule with no check is a load error, agree?"</i>): the same rule without
+     * a Check is the no-Check load error, asserted here for every caller.
+     */
+    static Rule loadBesideNeutralCheck(String... bindings)
     {
         StringBuilder b = new StringBuilder(
                 "{\"rules\":{\"R\":{\"Core\":{\"Id\":\"R\"},\"Bindings\":[");
@@ -107,9 +114,14 @@ class SequenceFunctionTest
             b.append(i == 0 ? "" : ",").append("{\"name\":\"").append(bindings[i])
                     .append("\",\"expression\":\"").append(esc(bindings[i + 1])).append("\"}");
         }
-        b.append("],\"Outcome\":{\"Message\":\"m\"}}}}");
+        String checkless = b + "],\"Outcome\":{\"Message\":\"m\"}}}}";
+        b.append("],\"Check\":{\"expression\":\"").append(esc(NEUTRAL_CHECK)).append(
+                "\"},\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}");
         try
         {
+            Rule none = RulePackageLoader.loadFromString(checkless).getRules().get("R");
+            assertNotNull(none);
+            assertNoCheck(none.getLoadError());
             Rule r = RulePackageLoader.loadFromString(b.toString()).getRules().get("R");
             assertNotNull(r);
             return r;

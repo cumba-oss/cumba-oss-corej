@@ -275,12 +275,15 @@ class DictionaryHierarchyLevelTest
                 + " AEBODSYS, external_dictionary_type=\\\"meddra\\\")\"},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}";
         assertEquals(head + "AEBODSYS" + hint, loadError(inline));
-        String checkless = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"DI2\"},"
+        // a binding beside a Check that reads none of it (a rule without a Check is a load error
+        // of its own since unit NC, owner 2026-10-21)
+        String neutral = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"DI2\"},"
                 + "\"Bindings\":[{\"name\":\"$p\",\"expression\":"
                 + "\"valid_external_dictionary_hierarchy(AEHLT, AEBODSYS,"
                 + " external_dictionary_type=\\\"meddra\\\")\"}],"
-                + "\"Outcome\":{\"Message\":\"m\"}}}}";
-        assertEquals(head + "AEBODSYS" + hint, loadError(checkless));
+                + "\"Check\":{\"expression\":\"USUBJID == \\\"x\\\"\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}";
+        assertEquals(head + "AEBODSYS" + hint, loadError(neutral));
         assertNull(RulePackageLoader.loadFromString(binding("--HLT, --SOC")).getRules().get("x")
                 .getLoadError(), "the CG0460 shape names two levels and loads");
     }
