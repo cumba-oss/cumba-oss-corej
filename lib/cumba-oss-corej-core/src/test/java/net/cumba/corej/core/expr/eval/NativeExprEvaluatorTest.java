@@ -790,7 +790,7 @@ class NativeExprEvaluatorTest
     {
         // not_contains_all: TSPARMCD distinct {INTMODEL,INTTYPE} lacks PCLASS -> all rows flagged.
         IDataTable miss = MockTable.of().col("TSPARMCD", "INTMODEL", "INTTYPE").build();
-        String nca = "not contains_all(TSPARMCD, keys=[INTMODEL, INTTYPE, PCLASS])";
+        String nca = "not contains_all(TSPARMCD, keys=[\"INTMODEL\", \"INTTYPE\", \"PCLASS\"])";
         assertParity(nca, miss);
         assertEquals(bits(0, 1), NativeExprEvaluator.evaluate(px(nca), ctx(miss)),
                 "not_contains_all (missing required value)");
@@ -1023,9 +1023,9 @@ class NativeExprEvaluatorTest
                         .evaluate(px("not shares_elements_with($datasets, $disjoint)"), c),
                 "disjoint sets → all rows flagged");
         // keys=[…] literal-array form (the arity-1 raise): $datasets vs ["DM"] → shared → none.
-        assertEquals(
-                new BitSet(), NativeExprEvaluator
-                        .evaluate(px("not shares_elements_with($datasets, keys=[DM])"), c),
+        assertEquals(new BitSet(),
+                NativeExprEvaluator
+                        .evaluate(px("not shares_elements_with($datasets, keys=[\"DM\"])"), c),
                 "keys-form literal array shares DM → not flagged");
         // unresolvable NAME (a non-$ name never resolves for this operator) → all rows (legacy
         // null contract).

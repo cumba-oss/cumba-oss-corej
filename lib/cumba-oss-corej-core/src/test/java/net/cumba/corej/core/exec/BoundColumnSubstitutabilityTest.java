@@ -357,10 +357,14 @@ class BoundColumnSubstitutabilityTest
         // the controls: the shapes the advice names load, inline
         for (String ok : List.of("not contains_all($src, distinct(AETERM))",
                 "not contains_all($src, split_by(AETERM, \";\"))",
-                "not contains_all($src, [\"AETERM\"])", "not contains_all($src, keys=[AETERM])"))
+                "not contains_all($src, [\"AETERM\"])",
+                "not contains_all($src, keys=[\"AETERM\"])"))
         {
             assertNull(load(ok, "$src", "[\"A\"]").getLoadError(), ok);
         }
+        // BW (owner 2026-10-21): keys= takes values, and a bare word is never text
+        String keysBare = loadError("not contains_all($src, keys=[AETERM])", "$src", "[\"A\"]");
+        assertTrue(keysBare.contains("write keys=[\"AETERM\"]"), keysBare);
     }
 
 

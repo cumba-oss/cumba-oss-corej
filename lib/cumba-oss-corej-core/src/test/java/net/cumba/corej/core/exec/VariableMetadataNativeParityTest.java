@@ -114,47 +114,59 @@ class VariableMetadataNativeParityTest
     }
 
 
-    /**
-     * PLAN-dead-code-followups F-5, measured before the fix: {@code varname() == DOMAIN} read the
-     * DOMAIN <em>column</em> (here {@code "DM"}, so no finding) because DOMAIN alone was exempted
-     * from the canonicalizer's literal class, a residue of the retired cascade's Fix #10 injection
-     * (which never reached a Variable Metadata Check). It now names the variable DOMAIN, exactly as
-     * the quoted form and every other bare name do.
-     */
-    @Test
-    void varnameAgainstBareDomainNamesTheVariable() throws Exception
+    /** The load error of {@code checkJson} as a Variable Metadata Check, never {@code null}. */
+    private static String vmcLoadError(String checkJson) throws Exception
     {
-        Rule bare = loadVmcRule("{\"all\":[{\"expression\": \"varname() == DOMAIN\"}]}",
-                "variable_name");
-        Rule quoted = loadVmcRule("{\"all\":[{\"expression\": \"varname() == \\\"DOMAIN\\\"\"}]}",
-                "variable_name");
-        IDataTable table = dmTable();
-
-        assertEquals(Set.of("DOMAIN"), findings(bare, table));
-        assertEquals(findings(quoted, table), findings(bare, table));
+        String json = "{\"rules\":{\"R1\":{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Dataset\","
+                + "\"Check\":" + checkJson + ","
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"variable_name\"]}}}}";
+        Rule rule = RulePackageLoader.loadFromString(json).getRules().get("R1");
+        assertNotNull(rule);
+        assertNotNull(rule.getLoadError(), checkJson + " must fail to load");
+        return rule.getLoadError();
     }
 
 
     /**
-     * Review round 1 L3: the reversed and the membership forms name the variable too, exactly as
-     * their quoted spelling does. ({@code NOSUCH} names no variable of the table; a Dataset-level
-     * rule reports its first firing variable, so the list holds one name that can fire.)
+     * PLAN-dead-code-followups F-5 named the variable DOMAIN for {@code varname() == DOMAIN} by
+     * raising every bare name beside {@code varname()} to its text. Unit BW (owner 2026-10-21:
+     * <i>"A bare word should never be treated as text. A text literal should always be in quotation
+     * marks."</i>) retires that raise: the bare word is a load error naming the quoted spelling,
+     * and the quoted spelling names the variable.
      */
     @Test
-    void reversedAndMembershipFormsAgainstBareDomainNameTheVariable() throws Exception
+    void varnameAgainstBareDomainIsALoadErrorNamingTheQuotedSpelling() throws Exception
     {
+        String bare = vmcLoadError("{\"all\":[{\"expression\": \"varname() == DOMAIN\"}]}");
+        assertTrue(bare.contains("write varname() == \"DOMAIN\""), bare);
+        Rule quoted = loadVmcRule("{\"all\":[{\"expression\": \"varname() == \\\"DOMAIN\\\"\"}]}",
+                "variable_name");
+        assertEquals(Set.of("DOMAIN"), findings(quoted, dmTable()));
+    }
+
+
+    /**
+     * Review round 1 L3, under unit BW: the reversed and the membership forms with a bare word are
+     * load errors naming their quoted spelling; the quoted forms name the variable. ({@code NOSUCH}
+     * names no variable of the table; a Dataset-level rule reports its first firing variable, so
+     * the list holds one name that can fire.)
+     */
+    @Test
+    void reversedAndMembershipFormsAgainstBareDomainAreLoadErrors() throws Exception
+    {
+        String reversed = vmcLoadError("{\"all\":[{\"expression\": \"DOMAIN == varname()\"}]}");
+        assertTrue(reversed.contains("write \"DOMAIN\" == varname()"), reversed);
+        String member = vmcLoadError(
+                "{\"all\":[{\"expression\": \"varname() in [NOSUCH, DOMAIN]\"}]}");
+        assertTrue(member.contains("write [\"NOSUCH\", \"DOMAIN\"]"), member);
         IDataTable table = dmTable();
-        Rule reversed = loadVmcRule("{\"all\":[{\"expression\": \"DOMAIN == varname()\"}]}",
-                "variable_name");
-        Rule member = loadVmcRule("{\"all\":[{\"expression\": \"varname() in [NOSUCH, DOMAIN]\"}]}",
-                "variable_name");
+        Rule quotedReversed = loadVmcRule(
+                "{\"all\":[{\"expression\": \"\\\"DOMAIN\\\" == varname()\"}]}", "variable_name");
         Rule quotedMember = loadVmcRule(
                 "{\"all\":[{\"expression\": \"varname() in [\\\"NOSUCH\\\", \\\"DOMAIN\\\"]\"}]}",
                 "variable_name");
-
-        assertEquals(Set.of("DOMAIN"), findings(reversed, table));
-        assertEquals(Set.of("DOMAIN"), findings(member, table));
-        assertEquals(findings(quotedMember, table), findings(member, table));
+        assertEquals(Set.of("DOMAIN"), findings(quotedReversed, table));
+        assertEquals(Set.of("DOMAIN"), findings(quotedMember, table));
     }
 
 

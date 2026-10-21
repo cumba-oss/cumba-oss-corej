@@ -229,7 +229,8 @@ public final class ListOperandLevel
         return "the list function " + function + "(…) in " + where
                 + " cannot read the per-row or per-variable operand `"
                 + ExpressionPrinter.print(operand) + "` — " + setOperation(function)
-                + " reads only dataset-level lists";
+                + " reads only dataset-level lists"
+                + ExprCompiler.bareWordListAdvice(operand, false);
     }
 
 
@@ -256,7 +257,7 @@ public final class ListOperandLevel
                 + ExpressionPrinter.print(operand) + "` — a set operator reads its " + slot
                 + " once per run (a dataset-level or per-variable list), bound or inline; a"
                 + " per-row list is judged per record only as the required operand of"
-                + " contains_all";
+                + " contains_all" + ExprCompiler.bareWordListAdvice(operand, false);
     }
 
 
@@ -566,9 +567,9 @@ public final class ListOperandLevel
             List<Expr> operands = new ArrayList<>(c.args());
             for (Map.Entry<String, Expr> kw : c.kwargs().entrySet())
             {
-                // T2 fold (review L1-M1): the keys= list of the set predicates holds literal
-                // names (ExprCompiler.keyLiterals: a bare name contributes its text), never an
-                // operand - keys=[DM] reads no row
+                // T2 fold (review L1-M1): the keys= list of the set predicates holds quoted
+                // values (ExprCompiler.keyLiterals; a bare word there is a load error since unit
+                // BW), never an operand - keys=["DM"] reads no row
                 if (!KEYS_PARAMETER.equals(kw.getKey()))
                 {
                     operands.add(kw.getValue());

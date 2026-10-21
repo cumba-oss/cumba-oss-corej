@@ -99,19 +99,20 @@ class SharesElementsOperandFormsTest
 
 
     /**
-     * T2 fold (review L1-M1): the {@code keys=} list of the set predicates holds literal names
-     * ({@code ExprCompiler.keyLiterals}: a bare name contributes its text), never an operand, so
-     * the SH level judgement reads the positional operands only - {@code keys=[DM]}
-     * (rule-step-by-step 7.3.13) loads and answers again; a per-row positional operand stays
-     * refused.
+     * T2 fold (review L1-M1): the {@code keys=} list of the set predicates holds quoted values
+     * ({@code ExprCompiler.keyLiterals}), never an operand, so the SH level judgement reads the
+     * positional operands only - {@code keys=["DM"]} (rule-step-by-step 7.3.13) loads and answers;
+     * a per-row positional operand stays refused. A bare word there names a column, never text
+     * (unit BW, owner 2026-10-21): a load error naming the quoted spelling.
      */
     @Test
     void theKeysListIsLiteralNamesNotAnOperand()
     {
-        Rule doc = load("not shares_no_elements_with($datasets, keys=[DM]) and empty(DM.USUBJID)",
+        Rule doc = load(
+                "not shares_no_elements_with($datasets, keys=[\"DM\"]) and empty(DM.USUBJID)",
                 "$datasets", "dataset_names()");
         assertNull(doc.getLoadError(), () -> String.valueOf(doc.getLoadError()));
-        String check = "not shares_no_elements_with($datasets, keys=[DM]) and empty(USUBJID)";
+        String check = "not shares_no_elements_with($datasets, keys=[\"DM\"]) and empty(USUBJID)";
         IDataTable ae = RealTables.of("AE").str("USUBJID", "S1", "", "S3").build();
         assertEquals(List.of(2L),
                 firedWith(check, ae, inventory(ae, "AE", "DM"), "$datasets", "dataset_names()"),
@@ -119,9 +120,11 @@ class SharesElementsOperandFormsTest
         assertEquals(List.of(),
                 firedWith(check, ae, inventory(ae, "AE"), "$datasets", "dataset_names()"),
                 "DM is not in the study: nothing fires");
-        assertNull(load("shares_elements_with($d, keys=[DM, AE])", "$d", "dataset_names()")
+        assertNull(load("shares_elements_with($d, keys=[\"DM\", \"AE\"])", "$d", "dataset_names()")
                 .getLoadError(), "the positive twin");
-        String perRow = loadError("shares_no_elements_with(upper(FLAG), keys=[DM])");
+        String bare = loadError("shares_elements_with($d, keys=[DM, AE])", "$d", "dataset_names()");
+        assertTrue(bare.contains("write keys=[\"DM\", \"AE\"]"), bare);
+        String perRow = loadError("shares_no_elements_with(upper(FLAG), keys=[\"DM\"])");
         assertTrue(perRow.contains("cannot read the per-row or per-variable operand `upper(FLAG)`"),
                 perRow);
     }

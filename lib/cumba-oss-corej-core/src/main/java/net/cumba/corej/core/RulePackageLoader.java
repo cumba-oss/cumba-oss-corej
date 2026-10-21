@@ -860,6 +860,12 @@ public class RulePackageLoader
                     // PLAN-bugfix-engine-define SF, BD6′ (β) (owner 2026-10-16): a dictionary
                     // call in a Filter can never answer at run time, so it is refused here
                     rejectDictionaryCallInFilter(rule, match, filter);
+                    // Unit BW (owner 2026-10-21: "A bare word should never be treated as text"):
+                    // the Filter is compiled here, at load, as MatchFilter compiles it at run time,
+                    // so a definitional refusal of the compiler — a bare word where text is read —
+                    // is the rule's load error, never a run-time ERROR. A construct the compiler
+                    // does not implement stays the run's (isSupported answers false for it).
+                    net.cumba.corej.core.expr.eval.NativeExprEvaluator.isSupported(filter);
                 }
             }
         }

@@ -149,7 +149,7 @@ class NativeEngineSurfaceTest
         m.put("is_inconsistent_across_dataset", "is_inconsistent_across_dataset(X, keys=[K])");
         m.put("inconsistent_enumerated_columns", "inconsistent_enumerated_columns(X)");
         m.put("has_same_values", "has_same_values(X)");
-        m.put("not_contains_all", "not contains_all(X, keys=[A])");
+        m.put("not_contains_all", "not contains_all(X, keys=[\"A\"])");
         m.put("shares_no_elements_with", "not shares_elements_with($a, $b)");
         m.put("is_not_ordered_subset_of", "not is_ordered_subset_of($a, $b)");
         return m;

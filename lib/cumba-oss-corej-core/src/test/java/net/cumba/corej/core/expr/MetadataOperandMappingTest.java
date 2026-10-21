@@ -90,44 +90,22 @@ class MetadataOperandMappingTest
 
 
     /**
-     * PLAN-dead-code-followups F-5: a bare name on the right of a {@code varname()} comparison
-     * names a VARIABLE, so it is raised to that string literal — {@code DOMAIN} included. DOMAIN
-     * used to be exempted and left a COLUMN reference, for the retired per-variable cascade's Fix
-     * #10 injection; with that cascade gone the exemption made {@code varname() == DOMAIN} read the
-     * DOMAIN column per row instead.
+     * Unit BW (owner 2026-10-21: <i>"A bare word should never be treated as text. A text literal
+     * should always be in quotation marks."</i>): the canonicaliser no longer raises a bare name
+     * beside {@code varname()} to its text (PLAN-dead-code-followups F-5 / review round 1 L3 did,
+     * on either side and in a membership list) — the tree keeps the bare word as written, and the
+     * compiler refuses it naming the quoted spelling ({@code BareWordIsNeverTextTest}).
      */
     @Test
-    void aVarnameComparisonRaisesEveryBareNameToALiteralDomainIncluded()
+    void aBareNameBesideVarnameIsLeftAsWritten()
     {
-        for (String name : List.of("AETERM", "DOMAIN"))
+        for (String text : List.of("varname() == AETERM", "varname() == DOMAIN",
+                "DOMAIN == varname()", "varname() in [DOMAIN, AETERM, \"X\"]",
+                "varname() not in [DOMAIN]", "AETERM in [DOMAIN]"))
         {
-            assertEquals(CheckExpressionParser.parse("varname() == \"" + name + "\""),
-                    MetadataOperandMapping.canonicalizeMetadataOperands(
-                            CheckExpressionParser.parse("varname() == " + name)),
-                    name);
+            assertEquals(CheckExpressionParser.parse(text), MetadataOperandMapping
+                    .canonicalizeMetadataOperands(CheckExpressionParser.parse(text)), text);
         }
-    }
-
-
-    /**
-     * Review round 1 L3 (UNIFORMITY): the reversed comparison and each bare name in a varname()
-     * membership list are raised exactly as the left-hand form is; a quoted item and a non-name
-     * item are untouched.
-     */
-    @Test
-    void theReversedAndTheMembershipFormsAreRaisedAlike()
-    {
-        assertEquals(CheckExpressionParser.parse("\"DOMAIN\" == varname()"), MetadataOperandMapping
-                .canonicalizeMetadataOperands(CheckExpressionParser.parse("DOMAIN == varname()")));
-        assertEquals(CheckExpressionParser.parse("varname() in [\"DOMAIN\", \"AETERM\", \"X\"]"),
-                MetadataOperandMapping.canonicalizeMetadataOperands(
-                        CheckExpressionParser.parse("varname() in [DOMAIN, AETERM, \"X\"]")));
-        assertEquals(CheckExpressionParser.parse("varname() not in [\"DOMAIN\"]"),
-                MetadataOperandMapping.canonicalizeMetadataOperands(
-                        CheckExpressionParser.parse("varname() not in [DOMAIN]")));
-        // Not a varname() comparison: a bare name stays a column reference.
-        assertEquals(CheckExpressionParser.parse("AETERM in [DOMAIN]"), MetadataOperandMapping
-                .canonicalizeMetadataOperands(CheckExpressionParser.parse("AETERM in [DOMAIN]")));
     }
 
 

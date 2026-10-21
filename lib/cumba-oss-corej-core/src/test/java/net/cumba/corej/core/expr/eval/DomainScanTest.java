@@ -60,9 +60,10 @@ class DomainScanTest
     void wholeColumnVerdictOperatorsAbsorbTheirOperands()
     {
         assertEquals(Domain.DATASET, infer("has_same_values(MHCAT)"));
-        assertEquals(Domain.DATASET, infer("not contains_all(TSPARMCD, keys=[TITLE, SSTDTC])"));
         assertEquals(Domain.DATASET,
-                infer("var_exists(\"TSPARMCD\") and not contains_all(TSPARMCD, keys=[TITLE])"));
+                infer("not contains_all(TSPARMCD, keys=[\"TITLE\", \"SSTDTC\"])"));
+        assertEquals(Domain.DATASET,
+                infer("var_exists(\"TSPARMCD\") and not contains_all(TSPARMCD, keys=[\"TITLE\"])"));
         assertEquals(Domain.DATASET, infer("not is_ordered_subset_of($a, $b)"));
         // Absorption is per call: a sibling row read still demands the row cursor.
         assertEquals(Domain.ROW, infer("not empty(MHCAT) and has_same_values(MHCAT)"));
@@ -95,7 +96,8 @@ class DomainScanTest
                 + " get_model_filtered_variables(model_class=\"Findings\"))"));
         assertEquals(Domain.VARIABLE,
                 infer("contains_all($origin_ok, var_vlm_origin_types(\"DEFINE\"))"));
-        assertEquals(Domain.DATASET, infer("not contains_all(TSPARMCD, keys=[TITLE, SSTDTC])"));
+        assertEquals(Domain.DATASET,
+                infer("not contains_all(TSPARMCD, keys=[\"TITLE\", \"SSTDTC\"])"));
         // the ordered family has no per-row branch: both operands are absorbed
         assertEquals(Domain.DATASET,
                 infer("not is_ordered_subset_of($a, $b)", kinds("$b", Domain.ROW)));

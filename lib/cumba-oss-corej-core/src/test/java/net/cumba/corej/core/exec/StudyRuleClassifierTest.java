@@ -373,13 +373,17 @@ class StudyRuleClassifierTest
     }
 
 
-    /** A list literal can hold column refs, which the operand walk must descend into. */
+    /**
+     * A list literal can hold column refs, which the operand walk must descend into. (A bare word
+     * in a membership list is a load error since unit BW, owner 2026-10-21 — a bare word is never
+     * text — so the list of column names is the argument of values(…), which reads their cells.)
+     */
     @Test
     void aColumnRefInsideAListLiteralIsRejected() throws Exception
     {
         assertFalse(
                 StudyRuleClassifier.isAnchorEligible(
-                        studyRule("not ds_exists(\\\"DM\\\") or \\\"Y\\\" in [DTHFL]")),
+                        studyRule("not ds_exists(\\\"DM\\\") or \\\"Y\\\" in values([DTHFL])")),
                 "a column ref hidden in a list literal still reads the dataset");
     }
 

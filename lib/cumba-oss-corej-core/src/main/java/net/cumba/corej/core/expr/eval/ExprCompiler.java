@@ -885,12 +885,51 @@ public final class ExprCompiler
             throw unsupported(isArith(b.op()) ? "arithmetic is a value, not a boolean condition"
                     : "a substitution (~) is a value, not a boolean condition");
         }
+        String varnameText = varnameBareWordSpelling(b);
+        if (varnameText != null)
+        {
+            // BW (owner 2026-10-21): "A bare word should never be treated as text" — varname()
+            // == AETERM used to be rewritten to varname() == "AETERM" at load
+            throw new RuleDefinitionException("the comparison " + ExpressionPrinter.print(b)
+                    + " reads the variable's name as text, and a bare word names a column, never"
+                    + " text: write " + varnameText);
+        }
         return switch (b.op())
         {
         case MATCH, NMATCH -> compileRegex(b);
         case IN, NOT_IN -> compileMembership(b);
         default -> compileComparison(b);
         };
+    }
+
+
+    /**
+     * Unit BW: the quoted spelling of a comparison of {@code varname()} with a bare word on either
+     * side ({@code varname() == "AETERM"}), or {@code null} when it is no such comparison. A
+     * membership list beside {@code varname()} is the membership refusal's
+     * ({@link #bareWordListAdvice}).
+     */
+    private static @Nullable String varnameBareWordSpelling(Expr.Binary b)
+    {
+        if (b.op() == Expr.BinOp.IN || b.op() == Expr.BinOp.NOT_IN || b.op() == Expr.BinOp.MATCH
+                || b.op() == Expr.BinOp.NMATCH)
+        {
+            return null;
+        }
+        boolean leftName = net.cumba.corej.core.expr.MetadataOperandMapping.isVarnameCall(b.left());
+        boolean rightName = net.cumba.corej.core.expr.MetadataOperandMapping
+                .isVarnameCall(b.right());
+        if (leftName && NameListBinding.isColumnName(b.right()))
+        {
+            return ExpressionPrinter.print(new Expr.Binary(b.op(), b.left(),
+                    new Expr.Lit(Expr.LitKind.STRING, ((Expr.Ref) b.right()).name())));
+        }
+        if (rightName && NameListBinding.isColumnName(b.left()))
+        {
+            return ExpressionPrinter.print(new Expr.Binary(b.op(),
+                    new Expr.Lit(Expr.LitKind.STRING, ((Expr.Ref) b.left()).name()), b.right()));
+        }
+        return null;
     }
 
 
@@ -1348,6 +1387,15 @@ public final class ExprCompiler
 
     private static ExprProgram.BoolPlan compileMembershipAsWritten(Expr.Binary b)
     {
+        String bareWords = bareWordListAdvice(b.right(), true);
+        if (!bareWords.isEmpty())
+        {
+            // BW (owner 2026-10-21): "A bare word should never be treated as text" — a bare
+            // member of a membership list was read as its name; the name-list binding holding the
+            // same list already was a load error (NameListBinding)
+            throw new RuleDefinitionException("the membership list " + ExpressionPrinter.print(b)
+                    + " reads text" + bareWords);
+        }
         Expr probe = b.left();
         if (!isDynamicValue(probe))
         {
@@ -1984,8 +2032,9 @@ public final class ExprCompiler
             }
             return null;
         }
-        catch (ExpressionException e)
+        catch (ExpressionException | RuleDefinitionException e)
         {
+            // a RuleDefinitionException: a bare word read as text (unit BW)
             return refusalDetail(e);
         }
     }
@@ -2218,6 +2267,13 @@ public final class ExprCompiler
         }
         else if (required instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
         {
+            String advice = bareWordListAdvice(lit, true);
+            if (!advice.isEmpty())
+            {
+                // BW (owner 2026-10-21): a bare word is never text — the list of names used to be
+                // read as the names' texts
+                throw new RuleDefinitionException(fn + "'s required operand reads values" + advice);
+            }
             requiredKind = RequiredKind.LIST_LITERAL;
             literalMembers = listLiteralValues(lit);
         }
@@ -5608,7 +5664,7 @@ public final class ExprCompiler
         // is refused at load (ListOperandLevel), bound and inline alike.
         SetOperand nameOperand = SetOperand.of(c.args().get(0));
         List<String> literalKeys = c.kwargs().containsKey("keys")
-                ? keyLiterals(c.kwargs().get("keys"))
+                ? keyLiterals(c.name(), c.kwargs().get("keys"))
                 : null;
         java.util.function.Function<EvaluationContext, @Nullable Object> valueSetOf;
         if (literalKeys != null)
@@ -5716,28 +5772,34 @@ public final class ExprCompiler
 
 
     /**
-     * The literal string members of a {@code keys=[…]} list whose entries are value literals (not
-     * column references) — the raised form of a JSON array value on a set operator
-     * ({@code shares_no_elements_with}). Reference entries contribute their raw name (the raise
-     * encodes textual array members as references); string literals contribute their text.
+     * The quoted string members of a {@code keys=[…]} list on a set operator
+     * ({@code shares_no_elements_with}): each member is a value, written quoted. A bare word names
+     * a column, never text (unit BW, owner 2026-10-21): it is a load error naming the quoted
+     * spelling (it used to contribute its raw name).
      */
-    private static List<String> keyLiterals(Expr keys)
+    private static List<String> keyLiterals(String function, Expr keys)
     {
         if (!(keys instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST)
         {
             throw unsupported("keys= must be a list");
+        }
+        String quoted = quotedListSpelling(lit);
+        if (quoted != null)
+        {
+            throw new RuleDefinitionException(function + "'s keys= takes text, and a bare word"
+                    + " names a column, never text: write keys=" + quoted);
         }
         @SuppressWarnings("unchecked")
         List<Expr> items = (List<Expr>) lit.value();
         List<String> out = new ArrayList<>(items.size());
         for (Expr item : items)
         {
-            switch (item)
+            if (!(item instanceof Expr.Lit l) || l.kind() != Expr.LitKind.STRING)
             {
-            case Expr.Ref r -> out.add(r.name());
-            case Expr.Lit l when l.kind() == Expr.LitKind.STRING -> out.add((String) l.value());
-            default -> throw unsupported("keys= member must be a reference or string literal");
+                throw unsupported("keys= member must be a quoted value, not "
+                        + ExpressionPrinter.print(item));
             }
+            out.add((String) l.value());
         }
         return out;
     }
@@ -5966,10 +6028,9 @@ public final class ExprCompiler
 
     /**
      * The {@code keys=} list of a VALUE-keyed reader ({@code not_contains_all(NAME, keys=[…])}):
-     * its members are <b>values</b> the distinct column values are held to, not columns — a bare
-     * {@code AGEU} (the JSON array's raised reference, the shipped spelling) and a quoted
-     * {@code "AGEU"} are the same text. Kept lenient on purpose while {@link #groupOperandName}
-     * became strict in runbook W8: a value position has no column to name.
+     * its members are <b>values</b> the distinct column values are held to, not columns, so each is
+     * a quoted value: a bare {@code AGEU} names a column, never text (unit BW, owner 2026-10-21),
+     * and is a load error naming {@code keys=["AGEU"]}.
      */
     private static List<String> keyValues(Expr.Call c)
     {
@@ -5979,6 +6040,14 @@ public final class ExprCompiler
         Expr keys = c.kwargs().get("keys");
         if (keys instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
         {
+            // BW (owner 2026-10-21): a bare word names a column, never text — it used to be read
+            // as its name (keys=[AGEU] ≡ keys=["AGEU"])
+            String quoted = quotedListSpelling(lit);
+            if (quoted != null)
+            {
+                throw new RuleDefinitionException(c.name() + "'s keys= takes text, and a bare word"
+                        + " names a column, never text: write keys=" + quoted);
+            }
             @SuppressWarnings("unchecked")
             List<Expr> items = (List<Expr>) lit.value();
             for (Expr item : items)
@@ -5996,16 +6065,11 @@ public final class ExprCompiler
 
     private static String valueMemberText(Expr e)
     {
-        if (e instanceof Expr.Ref r)
-        {
-            return r.name();
-        }
         if (e instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
         {
             return (String) lit.value();
         }
-        throw unsupported("keys= member must be a value (a bare word or a string literal), got "
-                + e.getClass().getSimpleName());
+        throw unsupported("keys= member must be a quoted value, not " + ExpressionPrinter.print(e));
     }
 
 
@@ -7811,6 +7875,75 @@ public final class ExprCompiler
         String names = "[" + String.join(", ", NameListBinding.names(lit)) + "]";
         return names + " is a list of column names; to read their values write values(" + names
                 + ")";
+    }
+
+
+    /**
+     * Unit BW (owner 2026-10-21: <i>"A bare word should never be treated as text. A text literal
+     * should always be in quotation marks."</i>): the spelling of a list literal with every bare
+     * word ({@link NameListBinding#isColumnName}) written as its quoted text and every other member
+     * as written — the spelling a refusal names — or {@code null} when no member is a bare word (or
+     * {@code e} is no list literal).
+     *
+     * @param e
+     *            the operand
+     * @return the quoted spelling, or {@code null}
+     */
+    public static @Nullable String quotedListSpelling(@Nullable Expr e)
+    {
+        if (!(e instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST
+                || !(lit.value() instanceof List<?> items))
+        {
+            return null;
+        }
+        boolean bare = false;
+        List<String> members = new ArrayList<>(items.size());
+        for (Object item : items)
+        {
+            if (NameListBinding.isColumnName(item))
+            {
+                bare = true;
+                members.add(ExpressionPrinter
+                        .print(new Expr.Lit(Expr.LitKind.STRING, ((Expr.Ref) item).name())));
+            }
+            else
+            {
+                members.add(ExpressionPrinter.print((Expr) item));
+            }
+        }
+        return bare ? "[" + String.join(", ", members) + "]" : null;
+    }
+
+
+    /**
+     * Unit BW: the refusal's advice for a list literal holding a bare word at a position that reads
+     * text — {@code " — [A, B] is a list of column names, never text: to compare with the
+     * names as text write ["A", "B"]"}, plus {@code values([A, B])} where a per-row list is read
+     * there and every member is a bare word — or {@code ""} when no member is a bare word.
+     *
+     * @param e
+     *            the operand
+     * @param valuesAlternative
+     *            whether the position reads a per-row list ({@code values(…)})
+     * @return the advice, or {@code ""}
+     */
+    public static String bareWordListAdvice(@Nullable Expr e, boolean valuesAlternative)
+    {
+        String quoted = quotedListSpelling(e);
+        if (quoted == null)
+        {
+            return "";
+        }
+        Expr.Lit lit = (Expr.Lit) java.util.Objects.requireNonNull(e);
+        boolean names = NameListBinding.isNameList(lit);
+        return " — " + ExpressionPrinter.print(lit)
+                + (names ? " is a list of column names" : " holds a column name")
+                + ", never text: to compare with the " + (names ? "names" : "name")
+                + " as text write " + quoted
+                + (valuesAlternative && names
+                        ? "; to read their values write values(" + ExpressionPrinter.print(lit)
+                                + ")"
+                        : "");
     }
 
 
