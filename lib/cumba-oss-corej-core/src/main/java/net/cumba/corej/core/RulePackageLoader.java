@@ -836,15 +836,23 @@ public class RulePackageLoader
                 // PLAN-elementwise-list-functions D1-A (W1a E2, decision 9): a name-list binding
                 // read anywhere but a splice slot is stage A's hint; here the loader's
                 java.util.Set<String> nameLists = new java.util.HashSet<>();
+                // review r2 fix N1: each binding judged as installNativeExpr runs it — the
+                // name-slot and bare-column bindings authored before it written in place
+                // (inlineBoundNames, G2 / BF-C2) — so a bare-column $x at a set operator's source
+                // is the inline column here too, not the per-row level refusal of an unmoved $x
+                Map<String, net.cumba.corej.core.expr.ast.Expr> before = new LinkedHashMap<>();
                 for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
                 {
-                    rejectUnjudgedLevels(binding.expression(), rule, nameLists,
-                            "the binding " + binding.name(), false);
+                    rejectUnjudgedLevels(
+                            net.cumba.corej.core.expr.convert.BindingInliner
+                                    .inlineNameSlotBindings(binding.expression(), before),
+                            rule, nameLists, "the binding " + binding.name(), false);
                     if (net.cumba.corej.core.expr.eval.NameListBinding
                             .isNameList(binding.expression()))
                     {
                         nameLists.add(binding.name());
                     }
+                    before.put(binding.name(), binding.expression());
                 }
             }
         }

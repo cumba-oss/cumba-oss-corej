@@ -334,6 +334,13 @@ class BoundColumnSubstitutabilityTest
         Rule checkless = load(null, "$x", "AETERM", "$m",
                 "has_mixed_emptiness_within_group($x, group=[USUBJID])");
         assertNull(checkless.getLoadError(), checkless.getLoadError());
+        // review r2 fix N1: the loader's level seam on a Check-less rule judges the moved form —
+        // a bare-column $x as a set operator's source is the inline column there, not the
+        // per-row level refusal (red-first: "cannot read the per-row source operand `$x`")
+        Rule source = load(null, "$x", "AETERM", "$y", "[\"A\"]", "$m", "not contains_all($x, $y)");
+        assertNull(source.getLoadError(), source.getLoadError());
+        assertNull(load(null, "$y", "[\"A\"]", "$m", "not contains_all(AETERM, $y)").getLoadError(),
+                "the inline twin");
         // the stage-A-walked Check reading the same binding (per-call probe + loader)
         alike("$m == true", "has_mixed_emptiness_within_group(AETERM, group=[USUBJID])",
                 Set.of(1L, 2L), "$x", "AETERM", "$m",
