@@ -247,8 +247,8 @@ class BoundColumnSubstitutabilityTest
      * non-list cells never fire — {@code not contains_all($src, $x)} loaded and never fired,
      * {@code contains_all($src, $x)} fired on every row. It is a load error now, at a Check, under
      * {@code not}, in the keyword spelling, through an alias and in a Check-less rule's binding —
-     * red-first: each loaded clean. ⚑ The inline bare word ({@code contains_all($src, AETERM)}) is
-     * value text, the pre-existing F14 reading, untouched here (an open language question).
+     * red-first: each loaded clean. The inline bare word is the F14 refusal
+     * ({@link #aBareWordAsTheRequiredOperandIsRefused}).
      */
     @Test
     @DisplayName("T2 a bare-column binding as contains_all's required operand is a load error")
@@ -295,8 +295,72 @@ class BoundColumnSubstitutabilityTest
             Rule r = load(ok[0], "$src", "[\"A\"]", ok[1], ok[2]);
             assertNull(r.getLoadError(), ok[0] + " with " + ok[1] + ": " + ok[2]);
         }
-        assertNull(load("not contains_all($src, AETERM)", "$src", "[\"A\"]").getLoadError(),
-                "the inline bare word keeps its pre-existing reading (F14), untouched");
+    }
+
+
+    /**
+     * F14 (owner, 2026-10-21: <i>"A bare word should always name a column. … I would expect
+     * required to name a list, so I would agree to reject the writing in general and expect a list
+     * at this parameter."</i>): a bare word at the contains family's {@code required} operand is a
+     * column, and a column is no list — a load error written inline as it is held in a binding
+     * (review r2 L2), positional and {@code required=} alike, in a Check and in a Check-less rule's
+     * binding, each naming {@code distinct(X)}, {@code split_by(X, …)} and a list literal.
+     * Red-first: the inline spellings loaded and read the text {@code "AETERM"} ({@code not
+     * contains_all($src, AETERM)} fired on every row against {@code ["A"]}).
+     */
+    @Test
+    @DisplayName("T2 F14 a bare word at contains_all's required operand is a load error, inline and bound alike")
+    void aBareWordAsTheRequiredOperandIsRefused() throws Exception
+    {
+        for (String[] pair : List.of(new String[]
+        {
+                "not contains_all($src, AETERM)", "not contains_all($src, $x)"
+        }, new String[]
+        {
+                "contains_all($src, AETERM)", "contains_all($src, $x)"
+        }, new String[]
+        {
+                "not_contains_all($src, AETERM)", "not_contains_all($src, $x)"
+        }, new String[]
+        {
+                "not contains_all($src, required=AETERM)", "not contains_all($src, required=$x)"
+        }, new String[]
+        {
+                "not contains_all(source=$src, required=AETERM)",
+                "not contains_all(source=$src, required=$x)"
+        }, new String[]
+        {
+                "not contains_all(AEDECOD, AETERM)", "not contains_all(AEDECOD, $x)"
+        }))
+        {
+            String inline = loadError(pair[0], "$src", "[\"A\"]");
+            assertTrue(inline.contains(
+                    "required operand must be a list of values, not the column" + " AETERM"),
+                    pair[0] + " → " + inline);
+            String bound = loadError(pair[1], "$src", "[\"A\"]", "$x", "AETERM");
+            for (String advice : List.of("distinct(AETERM)", "split_by(AETERM, …)",
+                    "a list literal of the values"))
+            {
+                assertTrue(inline.contains(advice), pair[0] + " → " + inline);
+                assertTrue(bound.contains(advice), pair[1] + " → " + bound);
+            }
+        }
+        String wildcard = loadError("not contains_all($src, --TERM)", "$src", "[\"A\"]");
+        assertTrue(wildcard.contains("not the column --TERM"), wildcard);
+        assertTrue(wildcard.contains("distinct(--TERM)"), wildcard);
+        // a Check-less rule's binding: the same refusal as beside a Check (r2fix N2)
+        String checkless = loadError(null, "$src", "[\"A\"]", "$m",
+                "not contains_all($src, AETERM)");
+        assertEquals(loadError("$m", "$src", "[\"A\"]", "$m", "not contains_all($src, AETERM)"),
+                checkless);
+        assertTrue(checkless.contains("not the column AETERM"), checkless);
+        // the controls: the shapes the advice names load, inline
+        for (String ok : List.of("not contains_all($src, distinct(AETERM))",
+                "not contains_all($src, split_by(AETERM, \";\"))",
+                "not contains_all($src, [\"AETERM\"])", "not contains_all($src, keys=[AETERM])"))
+        {
+            assertNull(load(ok, "$src", "[\"A\"]").getLoadError(), ok);
+        }
     }
 
 

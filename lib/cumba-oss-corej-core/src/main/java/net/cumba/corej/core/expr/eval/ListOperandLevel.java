@@ -674,10 +674,10 @@ public final class ListOperandLevel
      * binding is a per-row <b>scalar</b>, so its level sends it to the per-row-tokens branch, whose
      * non-list cells never fire ({@code Primitives.notContainsAllTokens}) — the call loaded and
      * answered a constant. Refused at load, bound wherever it is written, the advice naming the
-     * shapes that read the column. ⚑ The bare word written in place ({@code contains_all($s,
-     * AETERM)}) is the value text {@code "AETERM"} today, a pre-existing reading this judgement
-     * does not touch (confirmation look F14 of {@code PLAN-binding-substitutability-e6-gaps}: an
-     * open language question — does a bare word there name a column or a value?).
+     * shapes that read the column. The bare word written in place ({@code contains_all($s,
+     * AETERM)}) is the compiler's shape refusal with the same advice ({@code ExprCompiler}
+     * {@code containsShape}; F14, owner 2026-10-21: <i>"A bare word should always name a column …
+     * expect a list at this parameter"</i>), so both spellings are a load error.
      */
     private static void judgeRequiredOperand(String parameter, Expr operand, String function,
             Rule rule, String where, List<String> out)
@@ -736,9 +736,25 @@ public final class ListOperandLevel
     {
         return function + "(…) in " + where + " cannot read `" + ref.name()
                 + "` as its required list: it holds the column " + column.name()
-                + ", whose cells are no list (judged per record, it would never fire) — write"
-                + " distinct(" + column.name() + ") for the column's values, split_by("
-                + column.name() + ", …) for each record's tokens, or a list of the values";
+                + ", whose cells are no list (judged per record, it would never fire) — "
+                + requiredColumnAdvice(column.name());
+    }
+
+
+    /**
+     * The advice both refusals of a column as the contains family's required operand end with — the
+     * bound one ({@link #requiredColumnRefusal}) and the inline bare word's ({@code ExprCompiler}
+     * {@code containsShape}, F14) — naming the three list shapes that read the column or replace
+     * it.
+     *
+     * @param column
+     *            the column, as written
+     * @return the advice
+     */
+    public static String requiredColumnAdvice(String column)
+    {
+        return "write distinct(" + column + ") for the column's values, split_by(" + column
+                + ", …) for each record's tokens, or a list literal of the values";
     }
 
 

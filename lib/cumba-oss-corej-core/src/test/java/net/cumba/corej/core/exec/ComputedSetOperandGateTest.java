@@ -200,12 +200,27 @@ class ComputedSetOperandGateTest
         // a quoted name is a string literal, never a column (W8 R1): refused as the source kind
         refused.put("contains_all(\"AETERM\", $y)", "source list must be a column");
         refused.put("not contains_all(\"AETERM\", split_by(AETERM, \";\"))", "not \"AETERM\"");
-        refused.put("is_ordered_subset_of($x, \"a\")", "value operand must be a list, not \"a\"");
+        // a quoted value is no list, and the bare word the W8 R1 hint used to advise is a column
+        // (review r2 M2) — the advice is the list
+        refused.put("is_ordered_subset_of($x, \"a\")",
+                "value operand must be a list, not \"a\" — a quoted value is no list: write the"
+                        + " list [\"a\"]");
         // review r2 M2: a column is no list — it resolved to nothing, a silent constant
         refused.put("is_not_ordered_subset_of(AETERM, $y)",
                 "name operand must be a list, not the column AETERM");
         refused.put("is_ordered_subset_of($x, AETERM)",
                 "value operand must be a list, not the column AETERM");
+        // F14 (owner 2026-10-21): a bare word names a column and the required operand is a list;
+        // a quoted value is no list either — both used to be read as value text
+        refused.put("contains_all(AETERM, AEDECOD)",
+                "required operand must be a list of values, not the column AEDECOD");
+        refused.put("not_contains_all(source=$x, required=--TERM)",
+                "required operand must be a list of values, not the column --TERM");
+        refused.put("contains_all(AETERM, \"A\")",
+                "required operand must be a list of values, not \"A\" — a quoted value is no list:"
+                        + " write the list [\"A\"]");
+        refused.put("not contains_all($x, required=\"A\")",
+                "required operand must be a list of values, not \"A\"");
         for (Map.Entry<String, String> e : refused.entrySet())
         {
             Rule r = load(e.getKey());
@@ -252,7 +267,7 @@ class ComputedSetOperandGateTest
     void aCheckLessBindingMeetsTheShapeRefusals() throws Exception
     {
         Map<String, String> refused = new LinkedHashMap<>();
-        refused.put("is_not_ordered_subset_of($v, \"a\")", "a quoted name is a string");
+        refused.put("is_not_ordered_subset_of($v, \"a\")", "a quoted value is no list");
         refused.put("not contains_all(\"AETERM\", $v)", "source list must be a column");
         refused.put("not contains_all(5, $v)", "source list must be a column");
         refused.put("not contains_all($v, 5)", "required operand must be a list of values, not 5");
@@ -261,6 +276,8 @@ class ComputedSetOperandGateTest
                 "needs the required list as the second operand");
         refused.put("is_not_ordered_subset_of(AETERM, $v)", "not the column AETERM");
         refused.put("is_not_ordered_subset_of($c, $v)", "not the column AETERM");
+        refused.put("not contains_all($v, AETERM)", "not the column AETERM");
+        refused.put("not contains_all($v, \"Q\")", "a quoted value is no list");
         refused.put("not contains_all()", "has no source list operand");
         refused.put("not empty(AETERM) and not contains_all(\"AETERM\", $v)",
                 "source list must be a column");

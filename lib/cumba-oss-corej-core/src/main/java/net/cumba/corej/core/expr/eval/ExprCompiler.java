@@ -1950,13 +1950,14 @@ public final class ExprCompiler
      * binding holding it would be, so the two spellings answer alike (D3 / D16). What stays refused
      * <b>here</b> are the shape refusals: a quoted name or a scalar literal as a source / name /
      * value (W8 R1), a column reference as the ordered name or value (review r2 M2: a column is no
-     * list — it resolved to nothing and the call never fired), a number as the required operand, a
-     * {@code keys=} that is not a list of values, a list-valued accessor source with {@code keys=}
-     * alone (review L6). The <em>level</em> judgement is {@code ListOperandLevel}'s
-     * ({@code SET_OPERATOR_LEVEL_SLOTS}: a per-row source / name / value is
-     * {@code OPERATION_READS_CURSOR_BINDING}, bound and inline alike — the contains required
-     * operand is deliberately not judged, a per-row one being the per-row-tokens branch), the
-     * <em>type</em> judgement stage A's ({@code PARAMETER_TYPE} for a scalar-typed operand).
+     * list — it resolved to nothing and the call never fired), a bare word or a scalar literal (a
+     * number, a quoted value) as the required operand (F14, owner 2026-10-21), a {@code keys=} that
+     * is not a list of values, a list-valued accessor source with {@code keys=} alone (review L6).
+     * The <em>level</em> judgement is {@code ListOperandLevel}'s ({@code SET_OPERATOR_LEVEL_SLOTS}:
+     * a per-row source / name / value is {@code OPERATION_READS_CURSOR_BINDING}, bound and inline
+     * alike — the contains required operand is deliberately not judged, a per-row one being the
+     * per-row-tokens branch), the <em>type</em> judgement stage A's ({@code PARAMETER_TYPE} for a
+     * scalar-typed operand).
      * </p>
      *
      * @param c
@@ -2167,9 +2168,7 @@ public final class ExprCompiler
     /** How the contains family reads its REQUIRED operand ({@link #containsShape}). */
     private enum RequiredKind
     {
-        /**
-         * the {@code keys=} values and a positional bare word / string literal ({@link #keyValues})
-         */
+        /** the {@code keys=} values ({@link #keyValues}), no positional required operand */
         VALUES,
         /** a {@code $}-binding, handed over by the context; its branch is chosen by level at run */
         BINDING,
@@ -2207,9 +2206,10 @@ public final class ExprCompiler
      * checks: the compile builds its plans from the shape this returns. Since
      * {@code PLAN-set-operator-computed-operand} (SO-C1 / SO-C3 / SO-C5) the refusals are the
      * <b>shape</b> refusals only: a quoted name or a scalar literal as the source (W8 R1: a quoted
-     * name is a string, never a column), a scalar literal that is not a value text as the required
-     * operand (a number), a {@code keys=} that is not a list of values ({@link #keyValues}), a
-     * list-valued accessor source with {@code keys=} alone (review L6), and
+     * name is a string, never a column), a scalar literal as the required operand (a number, a
+     * quoted value), a bare word as the required operand (F14, owner 2026-10-21: a bare word names
+     * a column, and the required operand is a list), a {@code keys=} that is not a list of values
+     * ({@link #keyValues}), a list-valued accessor source with {@code keys=} alone (review L6), and
      * {@link #groupOperandName}'s strictness on a column source. Any other operand is admitted: its
      * <em>level</em> is {@code ListOperandLevel}'s judgement (a per-row source is the
      * {@code OPERATION_READS_CURSOR_BINDING} load error, bound and inline alike — SO-C4), its
@@ -2278,18 +2278,20 @@ public final class ExprCompiler
             requiredKind = RequiredKind.LIST_LITERAL;
             literalMembers = listLiteralValues(lit);
         }
-        else if (required instanceof Expr.Ref
-                || (required instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING))
+        else if (required instanceof Expr.Ref ref)
         {
-            // a bare word or a quoted value is value text (the keys= reading; confirmation look
-            // F14 records the bare word's ambiguity with a column name — not this plan's)
-            requiredKind = RequiredKind.VALUES;
-            valueTexts = keyValues(bound);
+            // F14 (owner, 2026-10-21): a bare word names a column, and the required operand is a
+            // list — the column is refused as the binding holding it is (ListOperandLevel,
+            // review r2 L2); it used to be read as the value text "AETERM"
+            throw unsupported(fn + "'s required operand must be a list of values, not the column "
+                    + ref.name() + " — " + ListOperandLevel.requiredColumnAdvice(ref.name()));
         }
-        else if (required instanceof Expr.Lit)
+        else if (required instanceof Expr.Lit lit)
         {
-            throw unsupported(
-                    fn + "'s required operand must be a list of values, not " + spelled(required));
+            // a number, a boolean and — F14's "expect a list at this parameter" — a quoted value
+            // (it used to be read as its text; held in a binding it is stage A's PARAMETER_TYPE)
+            throw unsupported(fn + "'s required operand must be a list of values, not "
+                    + spelled(required) + quotedValueListHint(lit));
         }
         else
         {
@@ -2297,6 +2299,19 @@ public final class ExprCompiler
         }
         return new ContainsShape(sourceKind, source, sourceName, requiredKind, required, valueTexts,
                 literalMembers);
+    }
+
+
+    /**
+     * For a refusal at a slot that takes a LIST (the contains required operand, the ordered-subset
+     * name and value): a quoted value is a string, and the list holding it is the spelling — never
+     * the bare word, which names a column and is no list either (review r2 M2, F14).
+     */
+    private static String quotedValueListHint(Expr.Lit lit)
+    {
+        return lit.kind() == Expr.LitKind.STRING
+                ? " — a quoted value is no list: write the list [" + spelled(lit) + "]"
+                : "";
     }
 
 
@@ -2319,13 +2334,14 @@ public final class ExprCompiler
      * {@link #compileIsNotOrderedSubsetOf} and the stage-A gate ({@link #setSourceRefusal}) run:
      * each operand is a {@code $}-reference (kept on its path) or any other expression, read once
      * per run as the binding holding it would be ({@code PLAN-set-operator-computed-operand} SO-C3
-     * a); a scalar literal is the shape refusal (a quoted name is a string, never a column — W8
-     * R1), and so is any other reference — a column above all (review r2 M2): the operator compares
-     * two LISTS, a column is a per-row cell, and the reference resolved to no list, so the call
-     * loaded and answered a constant (never fires negated, always true positive). A {@code $}
-     * holding a bare column is written in place at load ({@code StrictColumnSlots}), so it meets
-     * the same refusal. A scalar-typed expression is stage A's type refusal (SO-C5), a per-row
-     * expression the level refusal (SO-C4).
+     * a); a scalar literal is the shape refusal (a quoted name is a string, never a column — W8 R1
+     * — and no list: the advice is the list holding it, not the bare word), and so is any other
+     * reference — a column above all (review r2 M2): the operator compares two LISTS, a column is a
+     * per-row cell, and the reference resolved to no list, so the call loaded and answered a
+     * constant (never fires negated, always true positive). A {@code $} holding a bare column is
+     * written in place at load ({@code StrictColumnSlots}), so it meets the same refusal. A
+     * scalar-typed expression is stage A's type refusal (SO-C5), a per-row expression the level
+     * refusal (SO-C4).
      *
      * @throws ExpressionException
      *             the refusal, as {@link #unsupported}
@@ -2352,7 +2368,7 @@ public final class ExprCompiler
         if (operand instanceof Expr.Lit lit && lit.kind() != Expr.LitKind.LIST)
         {
             throw unsupported(fn + "'s " + slot + " operand must be a list, not " + spelled(operand)
-                    + quotedNameHint(lit));
+                    + quotedValueListHint(lit));
         }
         if (operand instanceof Expr.Ref ref && ref.kind() != OperandKind.OPERATION_REF)
         {
@@ -6014,11 +6030,9 @@ public final class ExprCompiler
      */
     private static List<String> keyValues(Expr.Call c)
     {
+        // read only without a positional required operand (containsShape refuses a bare word or a
+        // quoted value there since F14), so keys= is the one source of value texts
         List<String> values = new ArrayList<>();
-        for (int i = 1; i < c.args().size(); i++)
-        {
-            values.add(valueMemberText(c.args().get(i)));
-        }
         Expr keys = c.kwargs().get("keys");
         if (keys instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
         {

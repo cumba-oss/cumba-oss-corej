@@ -2304,7 +2304,8 @@ public final class StageAChecker
      * says nothing about them, and the whole-column arm of {@link #call} returns before
      * {@link #registered} — hence this judgement sits in that arm. A literal is the compiler's own
      * shape refusal ({@code ExprCompiler.setSourceRefusal}: a quoted name, a number; a column at
-     * the ordered name / value), never doubled here.
+     * the ordered name / value or at the contains required operand, a quoted value there — F14),
+     * never doubled here.
      */
     private void judgeSetOperatorFixedSlots(Expr.Call c, List<TypedExpr> children)
     {
