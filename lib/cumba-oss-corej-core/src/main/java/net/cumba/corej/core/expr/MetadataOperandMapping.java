@@ -327,9 +327,9 @@ public final class MetadataOperandMapping
             Expr right = canonicalizeMetadataOperands(b.right());
             // (The varname()-literal raise that stood here — a bare word beside varname() rewritten
             // to its quoted text — is gone with unit BW, owner 2026-10-21: "A bare word should
-            // never
-            // be treated as text. A text literal should always be in quotation marks." The compiler
-            // refuses the bare word there, naming the quoted spelling: ExprCompiler.compileBinary.)
+            // never be treated as text. A text literal should always be in quotation marks." The
+            // loader refuses the bare word there, naming the quoted spelling:
+            // ExprCompiler.varnameBareWordRefusal, filed by RulePackageLoader.installNativeExpr.)
             yield new Expr.Binary(b.op(), left, right);
         }
         case Expr.And a -> new Expr.And(mapList(a.parts()));

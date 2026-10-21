@@ -114,10 +114,12 @@ class WildcardExpanderTryExpandTest
     @Test
     void containsWildcards_arrayValueWithWildcard()
     {
-        // A wildcard reference inside a membership list triggers the list-element branch of
-        // the wildcard-name collection.
+        // A wildcard reference inside a list of column names triggers the list-element branch of
+        // the wildcard-name collection. (Review r3 L4: the list is a column list — a bare word in
+        // a membership list is a load error since unit BW, so the old fixture
+        // AGE in [USUBJID, *FL] pinned a rule that can no longer load.)
         Rule rule = newRule("R6");
-        rule.setCheck(expr("AGE in [USUBJID, *FL]"));
+        rule.setCheck(expr("not is_unique_set([USUBJID, *FL])"));
 
         assertTrue(WildcardExpander.containsWildcards(rule));
     }

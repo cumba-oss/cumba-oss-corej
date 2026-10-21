@@ -138,10 +138,12 @@ class WildcardExpanderSubstitutionEdgeTest
 
 
     /**
-     * A wildcard inside an <b>array</b> leaf value (a membership list of columns) is substituted
-     * element by element, and the non-wildcard elements are left alone. Without this the concrete
-     * rule tests membership against a list containing the literal string {@code TRTxxP}, which
-     * matches nothing.
+     * A wildcard inside an <b>array</b> leaf value (a list of columns, read through
+     * {@code values(…)}) is substituted element by element, and the non-wildcard elements are left
+     * alone. Without this the concrete rule reads a column named literally {@code TRTxxP}, which no
+     * dataset has. (Review r3 L4: a bare word in a membership list is a load error since unit BW,
+     * so the old fixture {@code TRTxxP in [TRTxxP, USUBJID]} pinned a rule that can no longer
+     * load.)
      */
     @Test
     @DisplayName("wildcards inside an array leaf value are substituted element-wise")
@@ -149,12 +151,12 @@ class WildcardExpanderSubstitutionEdgeTest
     {
         DataTableMeta meta = MockTable.of().name("ADAE").col("TRT01P", "A").col("USUBJID", "U")
                 .build().getMetaData();
-        CheckConditionExpression membership = expr("TRTxxP in [TRTxxP, USUBJID]");
+        CheckConditionExpression membership = expr("TRTxxP in values([TRTxxP, USUBJID])");
 
         Rule expanded = expandOnce(template("WC-SUB-3", new CheckConditionAll(List.of(membership))),
                 meta);
 
-        assertEquals("TRT01P in [TRT01P, USUBJID]", renderedPart(partsOf(expanded).get(0)),
+        assertEquals("TRT01P in values([TRT01P, USUBJID])", renderedPart(partsOf(expanded).get(0)),
                 "the wildcard list element is bound to this tuple's column; a non-wildcard "
                         + "element is carried through untouched");
     }

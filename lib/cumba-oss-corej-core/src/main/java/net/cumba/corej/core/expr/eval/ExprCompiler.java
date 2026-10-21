@@ -398,8 +398,11 @@ public final class ExprCompiler
         {
             if (NameListBinding.isColumnName(item))
             {
+                // review r3 L2: the bound mixed list names the quoted spelling, as the inline
+                // membership list does
                 throw unsupported("a list binding holds either plain literals or column names,"
-                        + " not both: " + ExpressionPrinter.print(lit));
+                        + " not both: " + ExpressionPrinter.print(lit)
+                        + BareWordAdvice.listAdvice(lit, false));
             }
             if (!(item instanceof Expr.Lit member) || member.kind() == Expr.LitKind.LIST
                     || member.kind() == Expr.LitKind.REGEX)
@@ -885,15 +888,6 @@ public final class ExprCompiler
             throw unsupported(isArith(b.op()) ? "arithmetic is a value, not a boolean condition"
                     : "a substitution (~) is a value, not a boolean condition");
         }
-        String varnameText = varnameBareWordSpelling(b);
-        if (varnameText != null)
-        {
-            // BW (owner 2026-10-21): "A bare word should never be treated as text" — varname()
-            // == AETERM used to be rewritten to varname() == "AETERM" at load
-            throw new RuleDefinitionException("the comparison " + ExpressionPrinter.print(b)
-                    + " reads the variable's name as text, and a bare word names a column, never"
-                    + " text: write " + varnameText);
-        }
         return switch (b.op())
         {
         case MATCH, NMATCH -> compileRegex(b);
@@ -904,12 +898,80 @@ public final class ExprCompiler
 
 
     /**
-     * Unit BW: the quoted spelling of a comparison of {@code varname()} with a bare word on either
-     * side ({@code varname() == "AETERM"}), or {@code null} when it is no such comparison. A
+     * Unit BW (owner 2026-10-21: <i>"A bare word should never be treated as text"</i>): the refusal
+     * of the first comparison of {@code varname()} with a bare word that was read as TEXT, anywhere
+     * in {@code e}, or {@code null}. It used to be rewritten to its quoted text at load
+     * ({@code MetadataOperandMapping}'s varname()-literal raise, gone with unit BW); the loader
+     * files this as the rule's load error ({@code RulePackageLoader.installNativeExpr}) — at load,
+     * never in the compiler, because the bind-time specialiser turns an admitted {@code --TERM}
+     * into the plain {@code AETERM} the compiler then sees (review r3 M1).
+     *
+     * <p>
+     * Review r3 M1 (coordinator decision): only the spellings that were TEXT before are refused — a
+     * plain {@code AETERM}, and a wildcard name the template expander makes one ({@code TRTxxP}),
+     * which the raise rewrote on each expanded copy. A {@code --TERM} (resolved by the specialiser
+     * AFTER the raise) and a dotted {@code DM.ARMCD} beside {@code varname()} were never rewritten:
+     * they were column reads, and stay ones — the ruling's other half, a bare word is a column. A
      * membership list beside {@code varname()} is the membership refusal's
-     * ({@link #bareWordListAdvice}).
+     * ({@link BareWordAdvice#listAdvice}).
+     * </p>
+     *
+     * @param e
+     *            a canonicalised Check level, binding or Filter
+     * @return the refusal, or {@code null}
      */
-    private static @Nullable String varnameBareWordSpelling(Expr.Binary b)
+    public static @Nullable String varnameBareWordRefusal(@Nullable Expr e)
+    {
+        return switch (e)
+        {
+        case null -> null;
+        case Expr.Binary b ->
+        {
+            String own = varnameComparisonRefusal(b);
+            if (own != null)
+            {
+                yield own;
+            }
+            String left = varnameBareWordRefusal(b.left());
+            yield left != null ? left : varnameBareWordRefusal(b.right());
+        }
+        case Expr.Call c ->
+        {
+            String found = null;
+            for (Expr arg : c.args())
+            {
+                found = found != null ? found : varnameBareWordRefusal(arg);
+            }
+            for (Expr arg : c.kwargs().values())
+            {
+                found = found != null ? found : varnameBareWordRefusal(arg);
+            }
+            yield found;
+        }
+        case Expr.And a -> firstVarnameRefusal(a.parts());
+        case Expr.Or o -> firstVarnameRefusal(o.parts());
+        case Expr.Not n -> varnameBareWordRefusal(n.inner());
+        case Expr.Lit _,Expr.Ref _ -> null;
+        };
+    }
+
+
+    private static @Nullable String firstVarnameRefusal(List<Expr> parts)
+    {
+        for (Expr part : parts)
+        {
+            String found = varnameBareWordRefusal(part);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+
+    /** {@link #varnameBareWordRefusal} for one comparison. */
+    private static @Nullable String varnameComparisonRefusal(Expr.Binary b)
     {
         if (b.op() == Expr.BinOp.IN || b.op() == Expr.BinOp.NOT_IN || b.op() == Expr.BinOp.MATCH
                 || b.op() == Expr.BinOp.NMATCH)
@@ -919,17 +981,33 @@ public final class ExprCompiler
         boolean leftName = net.cumba.corej.core.expr.MetadataOperandMapping.isVarnameCall(b.left());
         boolean rightName = net.cumba.corej.core.expr.MetadataOperandMapping
                 .isVarnameCall(b.right());
-        if (leftName && NameListBinding.isColumnName(b.right()))
+        Expr word = leftName ? b.right() : rightName ? b.left() : null;
+        if (!(word instanceof Expr.Ref ref) || !readAsTextBesideVarname(ref))
         {
-            return ExpressionPrinter.print(new Expr.Binary(b.op(), b.left(),
-                    new Expr.Lit(Expr.LitKind.STRING, ((Expr.Ref) b.right()).name())));
+            return null;
         }
-        if (rightName && NameListBinding.isColumnName(b.left()))
+        String head = "the comparison " + ExpressionPrinter.print(b)
+                + " reads the variable's name as text, and a bare word names a column, never"
+                + " text: ";
+        if (ref.kind() != OperandKind.COLUMN)
         {
-            return ExpressionPrinter.print(new Expr.Binary(b.op(),
-                    new Expr.Lit(Expr.LitKind.STRING, ((Expr.Ref) b.left()).name()), b.right()));
+            return head + "quote the full variable name — a quoted value is never expanded";
         }
-        return null;
+        Expr quoted = new Expr.Lit(Expr.LitKind.STRING, ref.name());
+        return head + "write "
+                + ExpressionPrinter.print(leftName ? new Expr.Binary(b.op(), b.left(), quoted)
+                        : new Expr.Binary(b.op(), quoted, b.right()));
+    }
+
+
+    /**
+     * Whether a bare word beside {@code varname()} was read as text: a plain column name, or a
+     * wildcard name other than a {@code --} name (the expander's {@code TRTxxP}, {@code *FL}).
+     */
+    private static boolean readAsTextBesideVarname(Expr.Ref ref)
+    {
+        return ref.kind() == OperandKind.COLUMN
+                || (ref.kind() == OperandKind.WILDCARD_COLUMN && !ref.name().contains("--"));
     }
 
 
@@ -1385,9 +1463,40 @@ public final class ExprCompiler
     }
 
 
+    /**
+     * Unit BW (review r3, speculative, probed): the first member of a membership list literal that
+     * {@link #setTerm} would read as a reference's NAME — a reference that is no bare column word
+     * ({@link BareWordAdvice#listAdvice} refuses those), such as the engine value
+     * {@code variable_name}, or any reference under the case fold or temporal conversion
+     * {@code setTerm} unwraps ({@code upper(A)}, {@code date(A)}) — or {@code null}. A {@code $}
+     * member is stage A's refusal (HETEROGENEOUS_LIST) and is left to it.
+     */
+    private static @Nullable String memberReadAsText(Expr right)
+    {
+        if (!(right instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST
+                || !(lit.value() instanceof List<?> items))
+        {
+            return null;
+        }
+        for (Object item : items)
+        {
+            Expr member = (Expr) item;
+            Boolean fold = caseFoldOf(member);
+            Expr inner = fold != null ? ((Expr.Call) member).args().get(0) : member;
+            Expr unwrapped = temporalConversionOf(inner) != null ? ((Expr.Call) inner).args().get(0)
+                    : inner;
+            if (unwrapped instanceof Expr.Ref ref && ref.kind() != OperandKind.OPERATION_REF)
+            {
+                return ExpressionPrinter.print(member);
+            }
+        }
+        return null;
+    }
+
+
     private static ExprProgram.BoolPlan compileMembershipAsWritten(Expr.Binary b)
     {
-        String bareWords = bareWordListAdvice(b.right(), true);
+        String bareWords = BareWordAdvice.listAdvice(b.right(), true);
         if (!bareWords.isEmpty())
         {
             // BW (owner 2026-10-21): "A bare word should never be treated as text" — a bare
@@ -1395,6 +1504,16 @@ public final class ExprCompiler
             // same list already was a load error (NameListBinding)
             throw new RuleDefinitionException("the membership list " + ExpressionPrinter.print(b)
                     + " reads text" + bareWords);
+        }
+        String readAsText = memberReadAsText(b.right());
+        if (readAsText != null)
+        {
+            // BW, review r3 (speculative, probed): literalText reads EVERY reference as its name,
+            // so an engine value (variable_name) or a bare word inside upper(…) / date(…) was a
+            // member's text too
+            throw new RuleDefinitionException("the membership list " + ExpressionPrinter.print(b)
+                    + " reads text — the member " + readAsText + " is no quoted value, and a bare"
+                    + " word is never text: quote each member as the text it stands for");
         }
         Expr probe = b.left();
         if (!isDynamicValue(probe))
@@ -2267,7 +2386,7 @@ public final class ExprCompiler
         }
         else if (required instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
         {
-            String advice = bareWordListAdvice(lit, true);
+            String advice = BareWordAdvice.listAdvice(lit, true);
             if (!advice.isEmpty())
             {
                 // BW (owner 2026-10-21): a bare word is never text — the list of names used to be
@@ -2282,15 +2401,21 @@ public final class ExprCompiler
             // F14 (owner, 2026-10-21): a bare word names a column, and the required operand is a
             // list — the column is refused as the binding holding it is (ListOperandLevel,
             // review r2 L2); it used to be read as the value text "AETERM"
-            throw unsupported(fn + "'s required operand must be a list of values, not the column "
-                    + ref.name() + " — " + ListOperandLevel.requiredColumnAdvice(ref.name()));
+            // review r3 L3: a definitional refusal (RuleDefinitionException), so it is a load error
+            // on every path — a Match_Datasets Filter included, whose load-time compile
+            // (NativeExprEvaluator.isSupported) declines an ExpressionException
+            throw new RuleDefinitionException(fn
+                    + "'s required operand must be a list of values, not the column " + ref.name()
+                    + " — " + ListOperandLevel.requiredColumnAdvice(ref.name()));
         }
         else if (required instanceof Expr.Lit lit)
         {
             // a number, a boolean and — F14's "expect a list at this parameter" — a quoted value
             // (it used to be read as its text; held in a binding it is stage A's PARAMETER_TYPE)
-            throw unsupported(fn + "'s required operand must be a list of values, not "
-                    + spelled(required) + quotedValueListHint(lit));
+            // review r3 L3: definitional, as above
+            throw new RuleDefinitionException(
+                    fn + "'s required operand must be a list of values, not " + spelled(required)
+                            + quotedValueListHint(lit));
         }
         else
         {
@@ -5783,11 +5908,9 @@ public final class ExprCompiler
         {
             throw unsupported("keys= must be a list");
         }
-        String quoted = quotedListSpelling(lit);
-        if (quoted != null)
+        if (BareWordAdvice.holdsBareWord(lit))
         {
-            throw new RuleDefinitionException(function + "'s keys= takes text, and a bare word"
-                    + " names a column, never text: write keys=" + quoted);
+            throw new RuleDefinitionException(BareWordAdvice.keysRefusal(function, lit));
         }
         @SuppressWarnings("unchecked")
         List<Expr> items = (List<Expr>) lit.value();
@@ -6042,11 +6165,9 @@ public final class ExprCompiler
         {
             // BW (owner 2026-10-21): a bare word names a column, never text — it used to be read
             // as its name (keys=[AGEU] ≡ keys=["AGEU"])
-            String quoted = quotedListSpelling(lit);
-            if (quoted != null)
+            if (BareWordAdvice.holdsBareWord(lit))
             {
-                throw new RuleDefinitionException(c.name() + "'s keys= takes text, and a bare word"
-                        + " names a column, never text: write keys=" + quoted);
+                throw new RuleDefinitionException(BareWordAdvice.keysRefusal(c.name(), lit));
             }
             @SuppressWarnings("unchecked")
             List<Expr> items = (List<Expr>) lit.value();
@@ -7875,75 +7996,6 @@ public final class ExprCompiler
         String names = "[" + String.join(", ", NameListBinding.names(lit)) + "]";
         return names + " is a list of column names; to read their values write values(" + names
                 + ")";
-    }
-
-
-    /**
-     * Unit BW (owner 2026-10-21: <i>"A bare word should never be treated as text. A text literal
-     * should always be in quotation marks."</i>): the spelling of a list literal with every bare
-     * word ({@link NameListBinding#isColumnName}) written as its quoted text and every other member
-     * as written — the spelling a refusal names — or {@code null} when no member is a bare word (or
-     * {@code e} is no list literal).
-     *
-     * @param e
-     *            the operand
-     * @return the quoted spelling, or {@code null}
-     */
-    public static @Nullable String quotedListSpelling(@Nullable Expr e)
-    {
-        if (!(e instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST
-                || !(lit.value() instanceof List<?> items))
-        {
-            return null;
-        }
-        boolean bare = false;
-        List<String> members = new ArrayList<>(items.size());
-        for (Object item : items)
-        {
-            if (NameListBinding.isColumnName(item))
-            {
-                bare = true;
-                members.add(ExpressionPrinter
-                        .print(new Expr.Lit(Expr.LitKind.STRING, ((Expr.Ref) item).name())));
-            }
-            else
-            {
-                members.add(ExpressionPrinter.print((Expr) item));
-            }
-        }
-        return bare ? "[" + String.join(", ", members) + "]" : null;
-    }
-
-
-    /**
-     * Unit BW: the refusal's advice for a list literal holding a bare word at a position that reads
-     * text — {@code " — [A, B] is a list of column names, never text: to compare with the
-     * names as text write ["A", "B"]"}, plus {@code values([A, B])} where a per-row list is read
-     * there and every member is a bare word — or {@code ""} when no member is a bare word.
-     *
-     * @param e
-     *            the operand
-     * @param valuesAlternative
-     *            whether the position reads a per-row list ({@code values(…)})
-     * @return the advice, or {@code ""}
-     */
-    public static String bareWordListAdvice(@Nullable Expr e, boolean valuesAlternative)
-    {
-        String quoted = quotedListSpelling(e);
-        if (quoted == null)
-        {
-            return "";
-        }
-        Expr.Lit lit = (Expr.Lit) Objects.requireNonNull(e);
-        boolean names = NameListBinding.isNameList(lit);
-        return " — " + ExpressionPrinter.print(lit)
-                + (names ? " is a list of column names" : " holds a column name")
-                + ", never text: to compare with the " + (names ? "names" : "name")
-                + " as text write " + quoted
-                + (valuesAlternative && names
-                        ? "; to read their values write values(" + ExpressionPrinter.print(lit)
-                                + ")"
-                        : "");
     }
 
 

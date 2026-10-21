@@ -792,9 +792,10 @@ public class RulePackageLoader
         // PLAN-stage-a-parameter-type-arming (review r1 seams M1): the seam cases the ARMED stage
         // A covers stand down in this pass, as stage A will run on the rule — installNativeExpr
         // runs it for every rule with no load error, a Check-less one included (N3, owner
-        // 2026-10-21: its bindings are judged exactly as beside a Check, by the same stage A).
+        // 2026-10-21: its bindings are judged exactly as beside a Check, by the same stage A), so
+        // this pass always passes stageAJudged = true to the registry-call seams (review r3 L6:
+        // the local flag that carried it was a constant since N3).
         // The re-run after a CHECKER_FAILURE (rerunSeamsUnjudged) is where the seams judge alone.
-        boolean stageAJudged = true;
         // PLAN-string-literal-prefix-rewrite review MED-2: the seams judge a name-slot argument
         // that is a name-form binding as the name written there — the SAME inlining
         // installNativeExpr applies before stage A and the compiler (inlineBoundNames): the Check
@@ -805,13 +806,13 @@ public class RulePackageLoader
                 .compiledExpressions(rule);
         for (CheckCondition level : rule.checkConditions())
         {
-            validateInlineMissingValues(level, stageAJudged, bound);
+            validateInlineMissingValues(level, bound);
         }
         // The Precondition is judged as authored (Map.of()): inlineBoundNames never inlines it, so
         // a seam judging an inlined form would admit what then runs un-inlined (confirmation look
         // of the review fold; an authored Precondition is refused anyway,
         // validateNoAuthoredPrecondition).
-        validateInlineMissingValues(rule.getPrecondition(), stageAJudged, Map.of());
+        validateInlineMissingValues(rule.getPrecondition(), Map.of());
         // PLAN-binding-expressions R2: an inline call INSIDE a compiled binding is on the inline
         // surface too, and gets the same value / operator rejections.
         List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
@@ -820,7 +821,7 @@ public class RulePackageLoader
             Map<String, net.cumba.corej.core.expr.ast.Expr> earlier = new LinkedHashMap<>();
             for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
             {
-                validateInlineMissingValues(binding.expression(), stageAJudged, earlier);
+                validateInlineMissingValues(binding.expression(), earlier);
                 // W4 fold (R5 P2-L2): E3 judges a binding against EVERY binding — a forward
                 // reference to a string list meets the same refusal; the seams above keep the
                 // earlier-only view inlineBoundNames has
@@ -866,6 +867,12 @@ public class RulePackageLoader
                     // is the rule's load error, never a run-time ERROR. A construct the compiler
                     // does not implement stays the run's (isSupported answers false for it).
                     net.cumba.corej.core.expr.eval.NativeExprEvaluator.isSupported(filter);
+                    String varnameRefusal = net.cumba.corej.core.expr.eval.ExprCompiler
+                            .varnameBareWordRefusal(filter);
+                    if (varnameRefusal != null)
+                    {
+                        throw new net.cumba.corej.core.expr.RuleDefinitionException(varnameRefusal);
+                    }
                 }
             }
         }
@@ -974,7 +981,7 @@ public class RulePackageLoader
      * </p>
      */
     private static void validateInlineMissingValues(@Nullable CheckCondition condition,
-            boolean stageAJudged, Map<String, net.cumba.corej.core.expr.ast.Expr> bound)
+            Map<String, net.cumba.corej.core.expr.ast.Expr> bound)
     {
         if (condition == null)
         {
@@ -990,13 +997,12 @@ public class RulePackageLoader
         switch (condition)
         {
         case net.cumba.corej.core.model.CheckConditionExpression expression -> validateInlineMissingValues(
-                expression.expr(), stageAJudged, bound);
+                expression.expr(), bound);
         case CheckConditionAll all -> all.getConditions()
-                .forEach(c -> validateInlineMissingValues(c, stageAJudged, bound));
+                .forEach(c -> validateInlineMissingValues(c, bound));
         case CheckConditionAny any -> any.getConditions()
-                .forEach(c -> validateInlineMissingValues(c, stageAJudged, bound));
-        case CheckConditionNot not -> validateInlineMissingValues(not.getCondition(), stageAJudged,
-                bound);
+                .forEach(c -> validateInlineMissingValues(c, bound));
+        case CheckConditionNot not -> validateInlineMissingValues(not.getCondition(), bound);
         }
     }
 
@@ -1062,7 +1068,7 @@ public class RulePackageLoader
 
 
     private static void validateInlineMissingValues(net.cumba.corej.core.expr.ast.Expr expr,
-            boolean stageAJudged, Map<String, net.cumba.corej.core.expr.ast.Expr> bound)
+            Map<String, net.cumba.corej.core.expr.ast.Expr> bound)
     {
         validateRetiredFunctionNames(expr);
         validateRetiredOperands(expr);
@@ -1080,7 +1086,8 @@ public class RulePackageLoader
         // Precondition, nested at any depth — meets the compiler's argument seams at load. After
         // the tailored validators above, so their messages keep precedence; ONCE per root (W4 L1:
         // this ran at every level of the walk, re-walking each subtree — quadratic in the depth).
-        validateRegistryCallSeams(expr, stageAJudged, bound);
+        // stage A judges every rule this pass sees (N3), so its covered seam cases stand down
+        validateRegistryCallSeams(expr, true, bound);
     }
 
     /**
@@ -2569,6 +2576,69 @@ public class RulePackageLoader
         {
             return;
         }
+        // Review r3 M1 (unit BW): a load error refusing a bare --name where text is read names
+        // its resolved spelling ("AETERM") when the rule is scoped to one domain — the domain
+        // changes the advice's wording only
+        net.cumba.corej.core.expr.eval.BareWordAdvice.inDomain(adviceDomain(rule),
+                () -> installNativeExprChecked(rule));
+    }
+
+
+    /**
+     * The one domain a rule's {@code Scope.Domains.Include} names ({@code ALL} is none), or
+     * {@code null} — the domain a refusal's advice resolves a {@code --} name for
+     * ({@link net.cumba.corej.core.expr.eval.BareWordAdvice#inDomain}).
+     */
+    private static @Nullable String adviceDomain(Rule rule)
+    {
+        net.cumba.corej.core.model.Scope scope = rule.getScope();
+        if (scope == null || scope.getDomains() == null || scope.getDomains().getInclude() == null)
+        {
+            return null;
+        }
+        List<String> pinned = scope.getDomains().getInclude().stream()
+                .filter(d -> d != null && !d.isBlank() && !"ALL".equalsIgnoreCase(d)).toList();
+        return pinned.size() == 1 && scope.getDomains().getInclude().size() == 1 ? pinned.get(0)
+                : null;
+    }
+
+
+    /**
+     * The first refusal of {@code ExprCompiler.varnameBareWordRefusal} over a rule's Check levels
+     * and its compiled bindings, or {@code null}.
+     */
+    private static @Nullable String varnameBareWordRefusal(Rule rule,
+            java.util.Collection<net.cumba.corej.core.expr.ast.Expr> levels)
+    {
+        for (net.cumba.corej.core.expr.ast.Expr level : levels)
+        {
+            String refusal = net.cumba.corej.core.expr.eval.ExprCompiler
+                    .varnameBareWordRefusal(level);
+            if (refusal != null)
+            {
+                return refusal;
+            }
+        }
+        List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
+        if (compiled != null)
+        {
+            for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
+            {
+                String refusal = net.cumba.corej.core.expr.eval.ExprCompiler
+                        .varnameBareWordRefusal(binding.expression());
+                if (refusal != null)
+                {
+                    return refusal;
+                }
+            }
+        }
+        return null;
+    }
+
+
+    /** {@link #installNativeExpr} for a rule with no load error and no installed expression. */
+    private static void installNativeExprChecked(Rule rule)
+    {
         // Plan C §3.3 step 2 — ONE Expr per declared level. For the 3 804 single-level rules
         // `levels` holds exactly one entry whose condition IS rule.getCheck(), so every step below
         // runs on the same argument, in the same order, as it did before levels existed.
@@ -2614,6 +2684,17 @@ public class RulePackageLoader
         {
             level.setValue(net.cumba.corej.core.expr.MetadataOperandMapping
                     .canonicalizeMetadataOperands(level.getValue()));
+        }
+        // Unit BW (owner 2026-10-21: "A bare word should never be treated as text"): a bare word
+        // beside varname() that was read as text is a load error naming the quoted spelling —
+        // judged here, on the authored trees (before the bindings compile), never by the compiler:
+        // the bind-time
+        // specialiser turns an admitted --TERM into a plain AETERM later (review r3 M1)
+        String varnameRefusal = varnameBareWordRefusal(rule, levels.values());
+        if (varnameRefusal != null)
+        {
+            rule.setLoadError(varnameRefusal);
+            return;
         }
         // Wave 0 (PLAN-binding-expressions R24 / R9): the compiled bindings get the SAME
         // canonicalisation and their derived domain, before stage A types them with the Check's
@@ -2716,7 +2797,7 @@ public class RulePackageLoader
             // member, a name-list binding read outside a splice slot — are the loader's here, over
             // every tree stage A did not finish: each binding (against the name lists authored
             // before it), every Check level and the Precondition (against all of them)
-            java.util.Set<String> nameLists = new java.util.HashSet<>();
+            Map<String, net.cumba.corej.core.expr.ast.Expr> nameLists = new LinkedHashMap<>();
             if (compiled != null)
             {
                 for (net.cumba.corej.core.model.CompiledBinding b : compiled)
@@ -2725,7 +2806,7 @@ public class RulePackageLoader
                             false);
                     if (net.cumba.corej.core.expr.eval.NameListBinding.isNameList(b.expression()))
                     {
-                        nameLists.add(b.name());
+                        nameLists.put(b.name(), b.expression());
                     }
                 }
             }
@@ -3037,7 +3118,8 @@ public class RulePackageLoader
      *             for the first refusal
      */
     private static void rejectUnjudgedLevels(net.cumba.corej.core.expr.ast.Expr tree, Rule rule,
-            java.util.Set<String> nameLists, String where, boolean conditionRoot)
+            Map<String, net.cumba.corej.core.expr.ast.Expr> nameLists, String where,
+            boolean conditionRoot)
     {
         rejectPerRowPerCallOperands(tree, rule, where);
         rejectNonConditionBindings(tree, rule, conditionRoot);
@@ -6456,10 +6538,9 @@ public class RulePackageLoader
             {
                 // PLAN-elementwise-list-functions D1-A (W1a E2, coordinator decision 9): a list
                 // of column names is not a reported value
-                appendLoadError(rule,
-                        "[" + ruleId(rule) + "] Outcome.Output_Variables: " + name
-                                + " is reported, but "
-                                + net.cumba.corej.core.expr.eval.NameListBinding.hint(name));
+                appendLoadError(rule, "[" + ruleId(rule) + "] Outcome.Output_Variables: " + name
+                        + " is reported, but " + net.cumba.corej.core.expr.eval.NameListBinding
+                                .hint(name, binding.expression()));
                 return;
             }
         }

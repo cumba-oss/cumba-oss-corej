@@ -2353,10 +2353,39 @@ public final class StageAChecker
             ExprType fixed = walked == null ? Unknown.UNKNOWN : walked.type();
             if (fixed instanceof Primitive && fixed != Primitive.COLUMN_REFERENCE)
             {
-                find(StageAErrorKind.PARAMETER_TYPE, c.name() + "'s " + param.name()
-                        + " operand must be a list, not " + fixed.describe() + at(c));
+                find(StageAErrorKind.PARAMETER_TYPE,
+                        c.name() + "'s " + param.name() + " operand must be a list, not "
+                                + fixed.describe() + boundQuotedValueHint(arg) + at(c));
             }
         }
+    }
+
+
+    /**
+     * Unit BW, review r3 L2: a {@code $}-binding holding one quoted value ({@code $q: "Q"}) at a
+     * slot that takes a list names the list spelling, as the inline {@code "Q"}'s refusal does
+     * ({@code ExprCompiler.quotedValueListHint}: write the list {@code ["Q"]}) — or {@code ""}.
+     */
+    private String boundQuotedValueHint(Expr arg)
+    {
+        List<CompiledBinding> compiled = rule.getCompiledBindings();
+        if (!(arg instanceof Expr.Ref ref)
+                || ref.kind() != net.cumba.corej.core.expr.OperandKind.OPERATION_REF
+                || compiled == null)
+        {
+            return "";
+        }
+        for (CompiledBinding binding : compiled)
+        {
+            if (binding.name().equals(ref.name()) && binding.expression() instanceof Expr.Lit lit
+                    && lit.kind() == Expr.LitKind.STRING)
+            {
+                return " — the binding " + ref.name() + " holds a quoted value, which is no list:"
+                        + " write the binding as ["
+                        + net.cumba.corej.core.expr.ExpressionPrinter.print(lit) + "]";
+            }
+        }
+        return "";
     }
 
 
@@ -3047,7 +3076,9 @@ public final class StageAChecker
             }
             Expr.Ref ref = (Expr.Ref) read.getKey();
             findings.add(new StageAFinding(StageAErrorKind.PARAMETER_TYPE,
-                    read.getValue() + ": " + NameListBinding.hint(ref.name()) + at(ref)));
+                    read.getValue() + ": "
+                            + NameListBinding.hint(ref.name(), nameListBindings.get(ref.name()))
+                            + at(ref)));
         }
     }
 

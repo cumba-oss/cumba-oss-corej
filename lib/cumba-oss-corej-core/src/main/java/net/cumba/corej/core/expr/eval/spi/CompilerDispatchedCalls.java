@@ -515,7 +515,10 @@ public final class CompilerDispatchedCalls implements FunctionProvider
     }
 
 
-    /** {@code keys=[…]} of values (set operators; raised array members arrive as references). */
+    /**
+     * {@code keys=[…]} of values (set operators): quoted values — a bare member is a load error
+     * since unit BW (owner 2026-10-21: "A bare word should never be treated as text").
+     */
     private static Parameter valueKeys()
     {
         return Parameter.optional("keys", new ListOf(Unknown.UNKNOWN));

@@ -217,17 +217,24 @@ public final class NameListBinding
 
 
     /**
-     * The refusal of a name-list binding read anywhere but a splice slot (decision 9's hint).
+     * The refusal of a name-list binding read anywhere but a splice slot (decision 9's hint). Unit
+     * BW, review r3 L2: the text alternative names the quoted list the binding would hold, as the
+     * inline list's refusal does ({@link BareWordAdvice#quoteAdvice}).
      *
      * @param binding
      *            the binding's name, {@code $} included
+     * @param held
+     *            the binding's expression (the name list), or {@code null} when unknown
      * @return the sentence
      */
-    public static String hint(String binding)
+    public static String hint(String binding, @Nullable Expr held)
     {
         return "the binding " + binding + " holds column names: use it in a name slot (group="
                 + binding + ") or read its values with values(" + binding
-                + "); to compare names as text, write a string list";
+                + "); to compare the names as text, bind the quoted list"
+                + (BareWordAdvice.holdsBareWord(held) ? " ("
+                        + BareWordAdvice.quoteAdvice(java.util.Objects.requireNonNull(held), "")
+                        + ")" : "");
     }
 
 
@@ -338,19 +345,20 @@ public final class NameListBinding
      * @param tree
      *            the expression
      * @param nameLists
-     *            the names of the rule's name-list bindings visible to {@code tree}
+     *            the rule's name-list bindings visible to {@code tree}, name → expression
      * @param where
      *            what the tree is, for the message ("the binding $m")
      * @return the refusal, or {@code null}
      */
-    public static @Nullable String firstValueRead(Expr tree, Set<String> nameLists, String where)
+    public static @Nullable String firstValueRead(Expr tree, Map<String, Expr> nameLists,
+            String where)
     {
         if (nameLists.isEmpty())
         {
             return null;
         }
-        String read = firstRead(tree, nameLists);
-        return read == null ? null : where + ": " + hint(read);
+        String read = firstRead(tree, nameLists.keySet());
+        return read == null ? null : where + ": " + hint(read, nameLists.get(read));
     }
 
 

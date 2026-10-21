@@ -72,8 +72,9 @@ public final class OutputVariableDeriver
 
     /**
      * D2c — functions whose trailing positional operands / {@code keys=[…]} list are COLUMN
-     * references (grouping keys). Everywhere else a bare token in a value-list position is a
-     * literal enumeration value (R-9.8): {@code contains_all(TSPARMCD, keys=[ADDON, …])} lists
+     * references (grouping keys). Everywhere else a {@code keys=[…]} list holds values, written
+     * quoted (a bare word there is a load error since unit BW, owner 2026-10-21: "A bare word
+     * should never be treated as text"): {@code contains_all(TSPARMCD, keys=["ADDON", …])} lists
      * required TS parameter <em>codes</em>, which {@code ExprCompiler#compileNotContainsAll} reads
      * as required values even though the same {@code keys=[…]} surface on {@code is_unique_set} is
      * a grouping-column list. The {@code within=[…]} / {@code by=[…]} kwargs are always

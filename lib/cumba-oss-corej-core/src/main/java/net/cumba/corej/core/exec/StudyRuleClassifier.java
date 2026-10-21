@@ -250,8 +250,9 @@ public final class StudyRuleClassifier
     {
         return switch (expr)
         {
-        // A list literal's elements come from the operand parser, so a list can legitimately hold
-        // column / operation refs (e.g. `"Y" in [DTHFL, "N"]`) — walk them.
+        // A list literal's elements come from the operand parser, so a list can hold column /
+        // operation refs — a name list read through values([DTHFL]), a group=[…] slot (a bare
+        // member of a membership list is a load error since unit BW) — walk them.
         case Expr.Lit lit -> lit.value() instanceof List<?> elements
                 && anyElementReadsPrimaryDataset(elements, rule);
         case Expr.Ref ref -> refReadsPrimaryDataset(ref, rule);

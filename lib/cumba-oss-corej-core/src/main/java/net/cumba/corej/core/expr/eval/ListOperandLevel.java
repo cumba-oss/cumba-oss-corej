@@ -229,8 +229,7 @@ public final class ListOperandLevel
         return "the list function " + function + "(…) in " + where
                 + " cannot read the per-row or per-variable operand `"
                 + ExpressionPrinter.print(operand) + "` — " + setOperation(function)
-                + " reads only dataset-level lists"
-                + ExprCompiler.bareWordListAdvice(operand, false);
+                + " reads only dataset-level lists" + BareWordAdvice.listAdvice(operand, false);
     }
 
 
@@ -257,7 +256,7 @@ public final class ListOperandLevel
                 + ExpressionPrinter.print(operand) + "` — a set operator reads its " + slot
                 + " once per run (a dataset-level or per-variable list), bound or inline; a"
                 + " per-row list is judged per record only as the required operand of"
-                + " contains_all" + ExprCompiler.bareWordListAdvice(operand, false);
+                + " contains_all" + BareWordAdvice.listAdvice(operand, false);
     }
 
 
