@@ -46,6 +46,7 @@ class ExprNestingTest
         case Expr.And a -> indexed("and", a.parts());
         case Expr.Or o -> indexed("or", o.parts());
         case Expr.Binary b -> List.of(Map.entry("left", b.left()), Map.entry("right", b.right()));
+        case Expr.Call c -> callChildren(c);
         case Expr.Lit l when l.kind() == Expr.LitKind.LIST -> indexed("item",
                 ((List<?>) l.value()).stream().map(Expr.class::cast).toList());
         default -> List.of();
@@ -60,6 +61,19 @@ class ExprNestingTest
             path.removeLast();
         }
         return false;
+    }
+
+
+    /** A call's arguments as {@code arg0, arg1, …} and its keyword arguments as {@code kwarg:k}. */
+    private static List<Map.Entry<String, Expr>> callChildren(Expr.Call c)
+    {
+        List<Map.Entry<String, Expr>> out = new ArrayList<>();
+        for (int i = 0; i < c.args().size(); i++)
+        {
+            out.add(Map.entry("arg" + i, c.args().get(i)));
+        }
+        c.kwargs().forEach((k, v) -> out.add(Map.entry("kwarg:" + k, v)));
+        return out;
     }
 
 
@@ -118,6 +132,22 @@ class ExprNestingTest
         operandPath.forEach((o, op) -> conditionPath
                 .forEach((c, cp) -> expected.put(o + "/" + c, cp.isEmpty() ? op : cp + "/" + op)));
         assertEquals(expected, paths(ExprNesting.operand("$v", "AETERM", NEUTRAL), hit));
+    }
+
+
+    @Test
+    void eachCallPlacementPutsTheHitWhereItsNameSays()
+    {
+        Expr hit = CheckExpressionParser.parse("$v");
+        assertEquals(Map.of("call-arg", "left/arg0", "call-arg-last", "left/arg1", "call-kwarg",
+                "left/kwarg:k"), paths(ExprNesting.call("$v", "AETERM"), hit));
+        // operandAndCall is operand() followed by call(), nothing dropped and nothing added
+        List<String> names = ExprNesting.operandAndCall("$v", "AETERM", NEUTRAL)
+                .map(ExprNesting.Placed::position).toList();
+        List<String> expected = new ArrayList<>(ExprNesting.operand("$v", "AETERM", NEUTRAL)
+                .stream().map(ExprNesting.Placed::position).toList());
+        expected.addAll(List.of("call-arg", "call-arg-last", "call-kwarg"));
+        assertEquals(expected, names);
     }
 
 

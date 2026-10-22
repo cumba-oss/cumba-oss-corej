@@ -133,15 +133,14 @@ class ProviderNeedsTest
 
     static Stream<ExprNesting.Placed> libraryCallPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("domain_is_custom()", "\"x\"",
+        return ExprNesting.operandAndCall("domain_is_custom()", "\"x\"",
                 NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 
     static Stream<ExprNesting.Placed> typelessCallPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition(TYPELESS_HIT, "\"x\"",
-                NoCheckAssertions.NEUTRAL_CHECK);
+        return ExprNesting.operandAndCall(TYPELESS_HIT, "\"x\"", NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 

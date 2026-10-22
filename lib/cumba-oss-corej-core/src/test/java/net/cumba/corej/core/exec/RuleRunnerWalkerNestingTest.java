@@ -70,8 +70,8 @@ class RuleRunnerWalkerNestingTest
     private static Stream<ExprNesting.Placed> treeAndExpression(String hit, String partner)
     {
         return Stream.concat(
-                CallArgumentNesting
-                        .everyOperandPosition(hit, partner, NoCheckAssertions.NEUTRAL_CHECK)
+                ExprNesting
+                        .operandAndCall(hit, partner, NoCheckAssertions.NEUTRAL_CHECK)
                         .map(p -> new ExprNesting.Placed("expression/" + p.position(),
                                 ExprNesting.expression(p.text()))),
                 ExprNesting.checkTree(hit + " == " + partner, NoCheckAssertions.NEUTRAL_CHECK)
@@ -88,14 +88,14 @@ class RuleRunnerWalkerNestingTest
 
     static Stream<ExprNesting.Placed> carryOverPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("library_variable_label_values", "\"x\"",
+        return ExprNesting.operandAndCall("library_variable_label_values", "\"x\"",
                 NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 
     static Stream<ExprNesting.Placed> columnPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("ZZHIT", "\"x\"", NO_COLUMN);
+        return ExprNesting.operandAndCall("ZZHIT", "\"x\"", NO_COLUMN);
     }
 
 

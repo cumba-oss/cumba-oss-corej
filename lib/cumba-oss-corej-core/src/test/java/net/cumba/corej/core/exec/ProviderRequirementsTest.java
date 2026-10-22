@@ -293,9 +293,8 @@ class ProviderRequirementsTest
         // The list-item positions are left out: surface 3 (like the loader's collectGateTerms it
         // mirrors) does not walk a list literal's items, where ProviderNeeds.collect does — a
         // suspected main-code gap reported to the coordinator (CJ-2 W1 lane C), not pinned here.
-        return CallArgumentNesting
-                .everyOperandPosition("domain_is_custom()", "\"x\"",
-                        NoCheckAssertions.NEUTRAL_CHECK)
+        return ExprNesting
+                .operandAndCall("domain_is_custom()", "\"x\"", NoCheckAssertions.NEUTRAL_CHECK)
                 .filter(p -> !p.position().startsWith("list-"));
     }
 

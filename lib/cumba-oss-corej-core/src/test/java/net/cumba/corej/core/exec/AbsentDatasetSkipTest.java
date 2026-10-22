@@ -680,8 +680,7 @@ class AbsentDatasetSkipTest
 
     static Stream<ExprNesting.Placed> dottedReadPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("DM.ARMCD", "\"x\"",
-                NoCheckAssertions.NEUTRAL_CHECK);
+        return ExprNesting.operandAndCall("DM.ARMCD", "\"x\"", NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 

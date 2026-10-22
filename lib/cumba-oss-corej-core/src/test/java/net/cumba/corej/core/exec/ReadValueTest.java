@@ -481,8 +481,7 @@ class ReadValueTest
 
     static Stream<ExprNesting.Placed> foreignFilterRefPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("--PARMCD", "\"SPECIES\"",
-                "TSPARMCD == \"x\"");
+        return ExprNesting.operandAndCall("--PARMCD", "\"SPECIES\"", "TSPARMCD == \"x\"");
     }
 
 

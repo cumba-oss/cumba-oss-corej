@@ -775,8 +775,7 @@ class OutputVariableDeriverTest
 
     static Stream<ExprNesting.Placed> keywordAccessorPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition(KEYWORD_ACCESSOR, "4",
-                NoCheckAssertions.NEUTRAL_CHECK);
+        return ExprNesting.operandAndCall(KEYWORD_ACCESSOR, "4", NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 
@@ -789,7 +788,7 @@ class OutputVariableDeriverTest
     static Stream<ExprNesting.Placed> bindingTargetPlacements()
     {
         return Stream.concat(ExprNesting.operand("AESTDY", "\"x\"", "1 == 1").stream(),
-                Stream.of(CallArgumentNesting.callPositions("AESTDY", "\"x\"").get(0)));
+                Stream.of(ExprNesting.call("AESTDY", "\"x\"").get(0)));
     }
 
 

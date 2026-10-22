@@ -1065,22 +1065,19 @@ class GroupedAggregateFunctionsTest
 
     static Stream<ExprNesting.Placed> foreignQualifiedPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("AE.AETERM", "\"x\"",
-                NoCheckAssertions.NEUTRAL_CHECK);
+        return ExprNesting.operandAndCall("AE.AETERM", "\"x\"", NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 
     static Stream<ExprNesting.Placed> ownQualifiedPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("DM.ARMCD", "\"x\"",
-                NoCheckAssertions.NEUTRAL_CHECK);
+        return ExprNesting.operandAndCall("DM.ARMCD", "\"x\"", NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 
     static Stream<ExprNesting.Placed> bindingPlacements()
     {
-        return CallArgumentNesting.everyOperandPosition("$b", "\"x\"",
-                NoCheckAssertions.NEUTRAL_CHECK);
+        return ExprNesting.operandAndCall("$b", "\"x\"", NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 

@@ -1,6 +1,7 @@
 package net.cumba.corej.core;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Places one sub-expression — the <em>hit</em> a walker looks for — at every composite position of
@@ -17,11 +18,12 @@ import java.util.List;
  * </p>
  *
  * <p>
- * Two layers, because the language has two: {@link #condition} and {@link #operand} nest inside one
- * expression's text, {@link #checkTree} nests an expression inside the {@code Check} tree's
- * {@code all} / {@code any} / {@code not} composites (the JSON the loader reads). The neutral parts
- * the placements add are the caller's: they must load cleanly in the caller's rule and carry no hit
- * of their own ({@link NoCheckAssertions#NEUTRAL_CHECK} is the usual neutral condition).
+ * Two layers, because the language has two: {@link #condition}, {@link #operand} and {@link #call}
+ * nest inside one expression's text, {@link #checkTree} nests an expression inside the
+ * {@code Check} tree's {@code all} / {@code any} / {@code not} composites (the JSON the loader
+ * reads). The neutral parts the placements add are the caller's: they must load cleanly in the
+ * caller's rule and carry no hit of their own ({@link NoCheckAssertions#NEUTRAL_CHECK} is the usual
+ * neutral condition).
  * </p>
  */
 public final class ExprNesting
@@ -97,6 +99,54 @@ public final class ExprNesting
                 .flatMap(o -> condition(o.text(), neutral).stream()
                         .map(c -> new Placed(o.position() + "/" + c.position(), c.text())))
                 .toList();
+    }
+
+
+    /**
+     * A value operand placed as a call's argument — the first positional argument
+     * ({@code upper(H) == partner}), the last positional argument ({@code coalesce("c", H) ==
+     * partner}) and a keyword argument ({@code upper("c", k=H) == partner}) — for the walkers that
+     * descend into {@code Expr.Call}.
+     *
+     * <p>
+     * ⚠ <b>Parse-only carriers:</b> the outer calls are chosen for their shape, not their meaning
+     * ({@code upper} takes no {@code k=}), so these texts are meant for walkers called on the
+     * parsed {@code Expr}; they never go through the loader, which would refuse them. A walker that
+     * is judged at load or at run time needs a carrier the loader accepts (e.g.
+     * {@code record_count(filter=(H)) > 0} for a keyword argument).
+     * </p>
+     *
+     * @param hit
+     *            the operand the walker looks for, as expression text
+     * @param partner
+     *            the operand the call is compared with
+     * @return the three placements: {@code call-arg}, {@code call-arg-last}, {@code call-kwarg}
+     */
+    public static List<Placed> call(String hit, String partner)
+    {
+        String h = "(" + hit + ")";
+        return List.of(new Placed("call-arg", "upper(" + h + ") == " + partner),
+                new Placed("call-arg-last", "coalesce(\"c\", " + h + ") == " + partner),
+                new Placed("call-kwarg", "upper(\"c\", k=" + h + ") == " + partner));
+    }
+
+
+    /**
+     * {@link #operand} followed by {@link #call}: every operand position of a comparison and a list
+     * literal under every condition position, then every call-argument position. The call-argument
+     * texts are parse-only carriers (see {@link #call}).
+     *
+     * @param hit
+     *            the operand the walker looks for, as expression text
+     * @param partner
+     *            the operand it is compared with
+     * @param neutral
+     *            a condition with no hit of its own, for the composite parts
+     * @return every placement
+     */
+    public static Stream<Placed> operandAndCall(String hit, String partner, String neutral)
+    {
+        return Stream.concat(operand(hit, partner, neutral).stream(), call(hit, partner).stream());
     }
 
 
