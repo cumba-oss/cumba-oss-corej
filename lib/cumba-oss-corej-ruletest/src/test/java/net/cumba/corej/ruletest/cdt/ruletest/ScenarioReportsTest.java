@@ -3,9 +3,11 @@ package net.cumba.corej.ruletest.cdt.ruletest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
@@ -58,5 +60,46 @@ class ScenarioReportsTest
         assertTrue(rendered.contains("a mild serious event") || rendered.contains("AESEV"),
                 rendered);
         assertEquals(1, run.results().size());
+    }
+
+
+    /** CJ-2 ruletest: the conformance standard / version and the dataset row, from each source. */
+    @Test
+    void theConformanceAndDatasetSectionsComeFromTheScenario() throws IOException
+    {
+        Rule rule = RulePackageLoader.loadFromString(PACKAGE).getRules().get("CDISC-XX0001");
+        RuleTestScenario inline = RuleTestCdt.parse(SCENARIO, "inline.cdt", null);
+        ReportSections fromInline = ScenarioReports.sections(rule, inline, List.of(), "test");
+        assertEquals("SDTMIG", fromInline.conformanceDetails().get("Standard"));
+        assertEquals("V3.4", fromInline.conformanceDetails().get("Version"));
+        Map<String, Object> dataset = fromInline.datasetDetails().get(0);
+        assertEquals("inline.cdt", dataset.get("filename"));
+        assertEquals("Adverse Events", dataset.get("label"));
+        assertEquals(2L, dataset.get("length"));
+        assertEquals(4, dataset.get("columns"));
+        assertEquals("AE", dataset.get("domain"));
+
+        RuleTestScenario ref = RuleTestCdt
+                .parse(SCENARIO.replace("#library standard=sdtmig" + " version=3-4",
+                        "#library-ref standard=sendig version=3-1-1"), "ref.cdt", null);
+        ReportSections fromRef = ScenarioReports.sections(rule, ref, List.of(), "test");
+        assertEquals("SENDIG", fromRef.conformanceDetails().get("Standard"));
+        assertEquals("V3.1.1", fromRef.conformanceDetails().get("Version"));
+
+        RuleTestScenario neither = RuleTestCdt.parse(
+                SCENARIO.replace("#library standard=sdtmig" + " version=3-4\n", ""), "none.cdt",
+                null);
+        ReportSections fromNeither = ScenarioReports.sections(rule, neither, List.of(), "test");
+        assertFalse(fromNeither.conformanceDetails().containsKey("Standard"));
+        assertFalse(fromNeither.conformanceDetails().containsKey("Version"));
+
+        // A scenario whose domain names none of its datasets has no primary to describe.
+        ReportSections noPrimary = ScenarioReports.sections(rule,
+                neither.toBuilder().domain("LB").build(), List.of(), "test");
+        Map<String, Object> empty = noPrimary.datasetDetails().get(0);
+        assertNull(empty.get("label"));
+        assertEquals(0L, empty.get("length"));
+        assertEquals(0, empty.get("columns"));
+        assertEquals("LB", empty.get("domain"));
     }
 }

@@ -328,4 +328,143 @@ class ScenarioLocationBackfillTest
         }
         return n;
     }
+
+    // ---- CJ-2 ruletest: the flag, the report lines, and the insertion point ------------------
+
+    private static final Violation FIRST_ROW = new Violation(0, Map.of(), "001", "1", Map.of(),
+            null, null);
+
+    /** Runs {@code aRun} with {@code System.out} captured, and returns what it printed. */
+    private static String stdout(IoRun aRun) throws IOException
+    {
+        java.io.PrintStream original = System.out;
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        try (java.io.PrintStream capture = new java.io.PrintStream(buffer, true,
+                java.nio.charset.StandardCharsets.UTF_8))
+        {
+            System.setOut(capture);
+            aRun.run();
+        }
+        finally
+        {
+            System.setOut(original);
+        }
+        return buffer.toString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @FunctionalInterface
+    private interface IoRun
+    {
+
+        void run() throws IOException;
+    }
+
+    @Test
+    void isEnabledFollowsTheFlag()
+    {
+        String old = System.getProperty(ScenarioLocationBackfill.FLAG);
+        try
+        {
+            System.setProperty(ScenarioLocationBackfill.FLAG, "true");
+            assertTrue(ScenarioLocationBackfill.isEnabled());
+            System.clearProperty(ScenarioLocationBackfill.FLAG);
+            assertFalse(ScenarioLocationBackfill.isEnabled());
+        }
+        finally
+        {
+            if (old == null)
+            {
+                System.clearProperty(ScenarioLocationBackfill.FLAG);
+            }
+            else
+            {
+                System.setProperty(ScenarioLocationBackfill.FLAG, old);
+            }
+        }
+    }
+
+
+    @Test
+    void eachOutcomeIsReportedOnStdout(@TempDir Path dir) throws IOException
+    {
+        Path f = write(dir, VIOLATION);
+        RuleTestScenario s = RuleTestCdt.parse(VIOLATION, f.toString(), null);
+        String nl = System.lineSeparator();
+
+        assertEquals("backfill SKIP (zero fires but expect=violation): " + f + nl,
+                stdout(() -> ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true)));
+
+        String oldDry = System.getProperty(ScenarioLocationBackfill.DRY_RUN);
+        try
+        {
+            System.setProperty(ScenarioLocationBackfill.DRY_RUN, "true");
+            assertEquals("backfill DRY " + f + " -> count=1 ats=1" + nl, stdout(
+                    () -> ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true)));
+            assertEquals(VIOLATION, Files.readString(f), "a dry run writes nothing");
+        }
+        finally
+        {
+            if (oldDry == null)
+            {
+                System.clearProperty(ScenarioLocationBackfill.DRY_RUN);
+            }
+            else
+            {
+                System.setProperty(ScenarioLocationBackfill.DRY_RUN, oldDry);
+            }
+        }
+
+        assertEquals("backfill WROTE " + f + " -> count=1 ats=1" + nl, stdout(
+                () -> ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true)));
+        assertTrue(Files.readString(f).contains("#expectViolationCount 1"));
+    }
+
+
+    @Test
+    void directivesGoRightBeforeTheFirstLibraryLine(@TempDir Path dir) throws IOException
+    {
+        String withLibrary = VIOLATION.replace("#note \"a note\"\n",
+                "#note \"a note\"\n#library standard=sdtmig version=3-4\n");
+        Path f = write(dir, withLibrary);
+        RuleTestScenario s = RuleTestCdt.parse(withLibrary, f.toString(), null);
+
+        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true);
+
+        assertEquals(
+                withLibrary.replace("#library",
+                        "#expectViolationCount 1\n"
+                                + "#expectViolationAt row=1 AESEQ=1 USUBJID=001\n#library"),
+                Files.readString(f));
+    }
+
+
+    @Test
+    void aFileWithoutADatasetLineGetsTheDirectivesAtTheEnd(@TempDir Path dir) throws IOException
+    {
+        // The text is edited as text: a file holding only the prelude (the scenario itself was
+        // parsed elsewhere) has no dataset line to insert before.
+        String prelude = "#!RuleTest\n#test CORE-1 expect=violation domain=AE\n# just comments";
+        Path f = write(dir, prelude);
+        RuleTestScenario s = RuleTestCdt.parse(VIOLATION, f.toString(), null);
+
+        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true);
+
+        assertEquals(prelude + "\n#expectViolationCount 1\n#expectViolationAt row=1 AESEQ=1"
+                + " USUBJID=001", Files.readString(f));
+    }
+
+
+    @Test
+    void aCrlfFileStartingWithABlankLineStaysCrlf(@TempDir Path dir) throws IOException
+    {
+        String crlf = ("\n" + VIOLATION).replace("\n", "\r\n");
+        Path f = write(dir, crlf);
+        RuleTestScenario s = RuleTestCdt.parse(crlf, f.toString(), null);
+
+        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true);
+
+        String out = Files.readString(f);
+        assertTrue(out.contains("#expectViolationCount 1\r\n"), out);
+        assertFalse(out.replace("\r\n", "").contains("\n"), "found a bare LF: " + out);
+    }
 }

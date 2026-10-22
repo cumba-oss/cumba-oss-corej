@@ -520,4 +520,63 @@ class CdtLoaderTest
         assertEquals("UTF-8", t.getMetaData().getMetaData("Encoding"));
         assertEquals("FORMAT", t.getMetaData().getMetaData("EncodingSource"));
     }
+
+    // ---- CJ-2 ruletest: the classpath entry ----------------------------------------------------
+
+    private static final String SQ_FAMILY = "net/cumba/corej/ruletest/scope_fixtures/sq-family.cdt";
+
+    @Test
+    void loadResourceReadsTheFirstDatasetOfAClasspathFile() throws java.io.IOException
+    {
+        OverlayDataTable t = CdtLoader.loadResource(SQ_FAMILY);
+        assertEquals("SQLB", t.getMetaData().getName());
+        assertEquals("Associated Persons Supplemental Qualifiers for LB",
+                t.getMetaData().getLabel());
+    }
+
+
+    @Test
+    void loadResourceFallsBackToItsOwnLoaderWithoutAContextLoader() throws java.io.IOException
+    {
+        Thread thread = Thread.currentThread();
+        ClassLoader context = thread.getContextClassLoader();
+        thread.setContextClassLoader(null);
+        try
+        {
+            assertEquals("SQLB", CdtLoader.loadResource(SQ_FAMILY).getMetaData().getName());
+        }
+        finally
+        {
+            thread.setContextClassLoader(context);
+        }
+    }
+
+
+    @Test
+    void aMissingResourceIsNamed()
+    {
+        java.io.IOException e = assertThrows(java.io.IOException.class,
+                () -> CdtLoader.loadResource("no/such/fixture.cdt"));
+        assertEquals("CDT resource not found on classpath: no/such/fixture.cdt", e.getMessage());
+    }
+
+
+    @Test
+    void theSubclassAttributeIsStoredExpanded()
+    {
+        OverlayDataTable t = CdtLoader.parse("""
+                dataset ADTTE subclass=TTE
+                col USUBJID type=Char
+                ---
+                01
+                """, "s.cdt");
+        assertEquals("TIME-TO-EVENT", t.getMetaData().getMetaData("dataset_subclass"));
+        OverlayDataTable verbatim = CdtLoader.parse("""
+                dataset ADTTE subclass="SOMETHING ELSE"
+                col USUBJID type=Char
+                ---
+                01
+                """, "s.cdt");
+        assertEquals("SOMETHING ELSE", verbatim.getMetaData().getMetaData("dataset_subclass"));
+    }
 }

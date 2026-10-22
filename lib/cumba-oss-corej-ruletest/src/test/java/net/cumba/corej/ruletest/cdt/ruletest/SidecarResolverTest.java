@@ -427,4 +427,105 @@ class SidecarResolverTest
                     Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
         }
     }
+
+    // ---- CJ-2 ruletest: the re-check once open, the label fallback, toString ------------------
+
+
+    /**
+     * {@code open} checks the walk again once the stream is open: a sidecar swapped for a
+     * redirection after it resolved is refused (the time-of-check / time-of-use gap). The fake
+     * answers honestly for the resolve and redirects for the re-check.
+     */
+    @Test
+    void aSidecarRedirectedAfterItResolvedIsRefusedOnceOpen(@TempDir Path aRoot) throws IOException
+    {
+        Path scenario = tree(aRoot);
+        Path elsewhere = aRoot.resolve("secret.txt").toRealPath();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        SidecarResolver r = SidecarResolver.rootedAt(aRoot.resolve("suites"),
+                p -> "lib.yaml".equals(String.valueOf(p.getFileName()))
+                        && calls.incrementAndGet() > 1 ? elsewhere : p.toRealPath());
+        IOException e = assertThrows(IOException.class, () -> r.open(scenario, "lib.yaml"));
+        assertEquals("sidecar path must not pass through a symbolic link, junction or other"
+                + " redirection: lib.yaml (cdisc/CDISC-XX0001/lib.yaml)", e.getMessage());
+        assertEquals(2, calls.get(), "checked when resolved, and again once open");
+    }
+
+
+    /**
+     * The re-check's refusal closes the stream it had already opened. Measured as open file
+     * descriptors (Linux {@code /proc/self/fd}; skipped visibly elsewhere): fifty refused opens
+     * must not leave fifty handles behind. A warm-up refusal first, so class loading opens nothing
+     * inside the measured window.
+     */
+    @Test
+    void aRefusalAfterTheOpenLeavesNoFileHandleOpen(@TempDir Path aRoot) throws IOException
+    {
+        Path fds = Path.of("/proc/self/fd");
+        assumeTrue(Files.isDirectory(fds), "no /proc/self/fd on this platform");
+        Path scenario = tree(aRoot);
+        Path elsewhere = aRoot.resolve("secret.txt").toRealPath();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        // Odd calls answer honestly (the resolve), even calls redirect (the re-check once open).
+        SidecarResolver r = SidecarResolver.rootedAt(aRoot.resolve("suites"),
+                p -> "lib.yaml".equals(String.valueOf(p.getFileName()))
+                        && calls.incrementAndGet() % 2 == 0 ? elsewhere : p.toRealPath());
+        assertThrows(IOException.class, () -> r.open(scenario, "lib.yaml"));
+        long before = openDescriptors(fds);
+        for (int i = 0; i < 50; i++)
+        {
+            assertThrows(IOException.class, () -> r.open(scenario, "lib.yaml"));
+        }
+        long grown = openDescriptors(fds) - before;
+        assertTrue(grown < 25, "open file descriptors grew by " + grown);
+    }
+
+
+    private static long openDescriptors(Path aFds) throws IOException
+    {
+        try (java.util.stream.Stream<Path> list = Files.list(aFds))
+        {
+            return list.count();
+        }
+    }
+
+
+    /** A sidecar deleted between the resolve and the open is "not found", from its directory. */
+    @Test
+    void aSidecarThatVanishesBeforeTheOpenIsNotFoundFromItsDirectory(@TempDir Path aRoot)
+        throws IOException
+    {
+        Path scenario = tree(aRoot);
+        SidecarResolver r = SidecarResolver.rootedAt(aRoot.resolve("suites"), p ->
+        {
+            Path real = p.toRealPath();
+            if ("lib.yaml".equals(String.valueOf(p.getFileName())))
+            {
+                Files.delete(real);
+            }
+            return real;
+        });
+        IOException e = assertThrows(IOException.class, () -> r.open(scenario, "lib.yaml"));
+        assertEquals("sidecar not found: lib.yaml (from cdisc/CDISC-XX0001)", e.getMessage());
+    }
+
+
+    @Test
+    void aScenarioOutsideTheTreeIsLabelledByItsFileName(@TempDir Path aRoot) throws IOException
+    {
+        Path scenario = tree(aRoot);
+        SidecarResolver r = SidecarResolver.rootedAt(aRoot.resolve("suites"));
+        assertEquals("cdisc/CDISC-XX0001/scenario.cdt", r.label(scenario));
+        assertEquals("secret.txt", r.label(aRoot.resolve("secret.txt")));
+        assertEquals("ghost.cdt", r.label(aRoot.resolve("no-such-dir").resolve("ghost.cdt")));
+    }
+
+
+    @Test
+    void toStringNamesTheRoot(@TempDir Path aRoot) throws IOException
+    {
+        tree(aRoot);
+        assertEquals("SidecarResolver[" + aRoot.resolve("suites").toRealPath() + "]",
+                SidecarResolver.rootedAt(aRoot.resolve("suites")).toString());
+    }
 }

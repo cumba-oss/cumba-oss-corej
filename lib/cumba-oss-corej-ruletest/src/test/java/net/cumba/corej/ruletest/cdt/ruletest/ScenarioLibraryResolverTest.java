@@ -243,4 +243,138 @@ class ScenarioLibraryResolverTest
         assertTrue(ScenarioLibraryResolver.resolve(adamRef()).isEmpty(),
                 "an unreadable store must degrade to unavailable, preserving no-throw");
     }
+
+    // ---- CJ-2 ruletest: the CT precedence handed to the store, and the open-failure log --------
+
+
+    private static net.cumba.corej.core.metadata.store.StoredCtPackage ct(String aId, String aTerm)
+    {
+        return new net.cumba.corej.core.metadata.store.StoredCtPackage(aId,
+                List.of(new net.cumba.corej.core.metadata.store.StoredCodelist("NY", "C66742",
+                        "No Yes Response", null, null, null, Boolean.FALSE,
+                        List.of(new net.cumba.corej.core.metadata.store.StoredTerm(aTerm, null,
+                                aTerm, null, null)))));
+    }
+
+
+    private static StoredProduct ig(String aStandard, String aVersion)
+    {
+        StoredVariable usubjid = StoredVariable.builder().name("USUBJID").ordinal("1").core("Req")
+                .simpleDatatype("Char").build();
+        return StoredProduct.builder().key("standards/" + aStandard + "/" + aVersion)
+                .version(aVersion)
+                .classes(List.of(new net.cumba.corej.core.metadata.store.StoredClass(
+                        "SpecialPurpose", null, "1", List.of(),
+                        List.of(new net.cumba.corej.core.metadata.store.StoredDataset("DM",
+                                "Demographics", "1", null, List.of(usubjid), null, null)),
+                        null, List.of(), List.of(), List.of())))
+                .build();
+    }
+
+
+    /**
+     * Three packages each serving codelist NY with one distinguishing term, so the term a provider
+     * answers names the package at the head of the precedence it was handed.
+     */
+    private static StoreMetadataProviderFactory ctStore(Path aTemp) throws IOException
+    {
+        Path store = aTemp.resolve("ct-store.zip");
+        new MetadataStoreWriter().addProduct(ig("sdtmig", "3-4")).addProduct(ig("sendig", "3-1-1"))
+                .addCtPackage(ct("sdtmct-2023-12-15", "OLD"))
+                .addCtPackage(ct("sdtmct-2024-09-27", "NEW"))
+                .addCtPackage(ct("sendct-2024-06-28", "SEND"))
+                .publishedCtPackages(
+                        List.of("sdtmct-2023-12-15", "sdtmct-2024-09-27", "sendct-2024-06-28"))
+                .productCatalogue(List.of("standards/sdtmig/3-4", "standards/sendig/3-1-1"))
+                .write(store);
+        return StoreMetadataProviderFactory.open(store);
+    }
+
+
+    private static List<String> nyTerms(LibraryRef aRef, StoreMetadataProviderFactory aFactory)
+    {
+        return ScenarioLibraryResolver.resolve(aRef, aFactory).orElseThrow()
+                .getCodelistTerms("C66742");
+    }
+
+
+    @Test
+    void sdtmCtIsHandedOverNewestFirstAndOnlyByItsOwnPrefix(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = ctStore(aTemp);
+        LibraryRef both = LibraryRef.builder().standard("sdtmig").version("3-4")
+                .ctPackage("sdtmct-2023-12-15").ctPackage("sendct-2024-06-28")
+                .ctPackage("sdtmct-2024-09-27").build();
+        assertEquals(List.of("NEW"), nyTerms(both, factory),
+                "the newest sdtmct package heads the precedence; an SDTM ref ignores sendct");
+        LibraryRef old = LibraryRef.builder().standard("sdtmig").version("3-4")
+                .ctPackage("sdtmct-2023-12-15").build();
+        assertEquals(List.of("OLD"), nyTerms(old, factory));
+        LibraryRef none = LibraryRef.builder().standard("sdtmig").version("3-4")
+                .ctPackage("sendct-2024-06-28").build();
+        assertEquals(List.of(), nyTerms(none, factory), "no sdtmct id: no CT at all");
+    }
+
+
+    @Test
+    void aSendRefPutsItsOwnCtRootBeforeTheSdtmFallback(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = ctStore(aTemp);
+        LibraryRef send = LibraryRef.builder().standard("sendig").version("3-1-1")
+                .ctPackage("sdtmct-2024-09-27").ctPackage("sendct-2024-06-28").build();
+        assertEquals(List.of("SEND"), nyTerms(send, factory));
+        LibraryRef fallback = LibraryRef.builder().standard("sendig").version("3-1-1")
+                .ctPackage("sdtmct-2024-09-27").build();
+        assertEquals(List.of("NEW"), nyTerms(fallback, factory));
+    }
+
+
+    @Test
+    void anUnopenableStoreIsLoggedWithItsPathAndReason(@TempDir Path aTemp) throws IOException
+    {
+        Path bogus = aTemp.resolve("store.zip");
+        Files.writeString(bogus, "not a store");
+        System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, bogus.toString());
+        java.util.logging.Logger jul = java.util.logging.Logger
+                .getLogger(ScenarioLibraryResolver.class.getName());
+        List<java.util.logging.LogRecord> records = new java.util.ArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler()
+        {
+
+            @Override
+            public void publish(java.util.logging.LogRecord aRecord)
+            {
+                records.add(aRecord);
+            }
+
+
+            @Override
+            public void flush()
+            {
+                // nothing buffered
+            }
+
+
+            @Override
+            public void close()
+            {
+                // nothing held
+            }
+        };
+        jul.addHandler(handler);
+        try
+        {
+            assertTrue(ScenarioLibraryResolver.resolve(adamRef()).isEmpty());
+        }
+        finally
+        {
+            jul.removeHandler(handler);
+        }
+        assertEquals(1, records.size(), records.toString());
+        java.util.logging.LogRecord r = records.get(0);
+        assertEquals(java.util.logging.Level.WARNING, r.getLevel());
+        assertEquals("Configured metadata store {0} cannot be opened for a #library-ref scenario"
+                + " ({1}); the scenario will be skipped.", r.getMessage());
+        assertEquals(bogus, r.getParameters()[0]);
+    }
 }

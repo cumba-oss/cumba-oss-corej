@@ -10,10 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.exec.MetadataProvider.PublishedVariable;
 import net.cumba.corej.core.metadata.MetadataKeys;
+import net.cumba.corej.ruletest.cdt.CdtLoader;
 import net.cumba.datatable.metadata.ICodeList;
 import net.cumba.datatable.metadata.ICodelistEntry;
+import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -667,6 +672,147 @@ class MapBackedLibraryMetadataProviderTest
             assertEquals(List.of(), p.getCodelistsOfClass("Clinical Classification", "Category"));
             assertEquals(List.of(), MapBackedLibraryMetadataProvider.empty()
                     .getCodelistsOfClass("Clinical Classification", "Test Code"));
+        }
+    }
+
+
+    /**
+     * The engine-facing reads no other test here reaches (CJ-2 ruletest): the structure-keyed trio,
+     * the class-aware model order, the name-keyed carry-over lookup, the null-member class split,
+     * the materialised codelist view, and the builder methods whose fluent return no test chained
+     * through.
+     */
+    @Nested
+    class EngineFacingReads
+    {
+
+        @Test
+        void structureKeyedVariables_servedOnlyOnceDeclared()
+        {
+            assertFalse(MapBackedLibraryMetadataProvider.empty().supportsStructureKeyedVariables());
+
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .requiredVariablesForStructure("basic data structure", "PARAM", "PARAMCD")
+                    .requiredVariables("ADLB", "USUBJID").build();
+
+            assertTrue(p.supportsStructureKeyedVariables());
+            assertEquals(List.of("PARAM", "PARAMCD"),
+                    p.getRequiredVariablesForStructure("BASIC DATA STRUCTURE", List.of("X")));
+            assertEquals(List.of("PARAM", "PARAMCD"),
+                    p.getExpectedVariablesForStructure("Basic Data Structure", List.of()));
+            // Undeclared structure: null ("no such structure" => SKIP), not an empty list.
+            assertNull(p.getRequiredVariablesForStructure("OCCURRENCE DATA STRUCTURE", List.of()));
+            assertNull(p.getExpectedVariablesForStructure("OCCURRENCE DATA STRUCTURE", List.of()));
+        }
+
+
+        @Test
+        void standardModelVariables_followTheTablesDomain()
+        {
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .modelColumnOrder("ae", "STUDYID", "DOMAIN", "AETERM").modelColumnOrder("CM")
+                    .build();
+
+            assertEquals(List.of("STUDYID", "DOMAIN", "AETERM"),
+                    p.getStandardModelVariables(CdtLoader.parse("""
+                            dataset AE
+                            col STUDYID type=Char
+                            ---
+                            S1
+                            """, "ae.cdt"), null));
+            // Declared but empty, and undeclared: both null (library-not-available SKIP).
+            assertNull(p.getStandardModelVariables(CdtLoader.parse("""
+                    dataset CM
+                    col STUDYID type=Char
+                    ---
+                    S1
+                    """, "cm.cdt"), null));
+            assertNull(p.getStandardModelVariables(CdtLoader.parse("""
+                    dataset LB
+                    col STUDYID type=Char
+                    ---
+                    S1
+                    """, "lb.cdt"), null));
+        }
+
+
+        @Test
+        void publishedVariablesByName_scanEveryDeclaredDomain()
+        {
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .variableMetadata("AE", "AETERM",
+                            Map.of("label", "Reported Term", "simpleDatatype", "text"))
+                    .variableMetadata("LB", "LBTESTCD", Map.of("label", "Test Code")).build();
+
+            assertEquals(List.of(new PublishedVariable("Reported Term", "text")),
+                    p.getPublishedVariablesByName("aeterm"));
+            assertEquals(List.of(new PublishedVariable("Test Code", null)),
+                    p.getPublishedVariablesByName("LBTESTCD"));
+            assertEquals(List.of(), p.getPublishedVariablesByName("CMTRT"));
+            assertEquals(List.of(), p.getPublishedVariablesByName(""));
+            assertEquals(List.of(), p.getPublishedVariablesByName(null));
+        }
+
+
+        @Test
+        void datasetClass_answersOnlyTheNullMemberCall()
+        {
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .datasetClass("AE", "EVENTS").build();
+
+            assertEquals("EVENTS", p.getDatasetClass(null, "AE"));
+            assertEquals("EVENTS", p.getDatasetClass(null, "AE", Set.of("AETERM")));
+            assertNull(p.getDatasetClass("AE", "AE"));
+            assertNull(p.getDatasetClass("AE", "AE", Set.of("AETERM")));
+            assertNull(p.getDatasetClass(null, "LB"));
+        }
+
+
+        @Test
+        void codelist_materialisesTermsDecodesAndExtensibility()
+        {
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .codelistTerms("NY", "Y", "N").codelistTermMappings("NY", Map.of("Y", "Yes"))
+                    .codelistTermSynonyms("NY", "Y", List.of("YES", "TRUE"))
+                    .codelistExtensible("NY", true).codelistTerms("SEX", "M")
+                    .codelistExtensible("SEX", false).codelistTerms("RACE", "ASIAN").build();
+
+            ICodeList ny = p.getCodelist("ny").orElseThrow();
+            assertEquals(DataValueType.STRING, ny.getValueType());
+            assertEquals(true, ny.isExtensible());
+            assertEquals(Set.of(MetadataKeys.CODELIST_SUBMISSION_VALUE), ny.getMetaKeys());
+            assertEquals(List.of("Yes", ""),
+                    ny.getEntries().stream().map(ICodelistEntry::getDecodeValue).toList());
+            assertEquals(Optional.of(List.of("YES", "TRUE")),
+                    ny.getEntries().get(0).getMetaValue(MetadataKeys.TERM_SYNONYMS));
+
+            assertEquals(false, p.getCodelist("SEX").orElseThrow().isExtensible());
+            assertNull(p.getCodelist("RACE").orElseThrow().isExtensible());
+        }
+
+
+        @Test
+        void builderMethods_returnTheBuilderForChaining()
+        {
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .standardDatasetNames("DM", "AE").standardVariableNames("STUDYID")
+                    .codelistTerms("NY", "Y").codelistTermSynonyms("NY", "Y", List.of("YES"))
+                    .standard("SDTMIG").build();
+
+            assertEquals(List.of("DM", "AE"), p.getStandardDatasetNames());
+            assertEquals(List.of("STUDYID"), p.getStandardVariableNames());
+            assertEquals("SDTMIG", p.getStandard());
+            assertEquals(Map.of("NY", Map.of("Y", List.of("YES"))), p.getCodelistTermSynonymsMap());
+        }
+
+
+        @Test
+        void publishedCtPackages_varargsForm_replacesAnEarlierDeclaration()
+        {
+            MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                    .publishedCtPackages("OLD-1", "OLD-2").publishedCtPackages("NEW-1").build();
+
+            assertEquals(List.of("NEW-1"), p.getPublishedCtPackages());
         }
     }
 }
