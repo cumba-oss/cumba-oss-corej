@@ -366,6 +366,23 @@ class UnknownKeysGateTest
     }
 
 
+    /**
+     * CJ-2 W1 ({@code collectStray}'s present keys): a stray key is never hinted towards a key the
+     * node already carries — {@code Expression} beside {@code expression} is not "did you mean
+     * 'expression'?".
+     */
+    @Test
+    void aStrayKeyIsNotHintedTowardsAKeyAlreadyPresent() throws IOException
+    {
+        String error = errorOf("\"Core\":{\"Id\":\"T-UKG\"},\"Sensitivity\":\"Record\","
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"AESEQ\"]},"
+                + "\"Check\":{\"expression\":\"not empty(AESEQ)\",\"Expression\":\"x\"}");
+        assertTrue(error.contains("[T-UKG] unknown key 'Expression' under 'Check'"), error);
+        assertFalse(error.contains("did you mean 'expression'"), error);
+    }
+
+
     @Test
     void anExpressionBesideAllIsTheLostKey() throws IOException
     {

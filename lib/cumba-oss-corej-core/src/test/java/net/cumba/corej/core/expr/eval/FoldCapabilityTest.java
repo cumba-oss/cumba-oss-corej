@@ -12,10 +12,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.RuleSpecialiser;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionPrinter;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.typed.TypeExpectations;
 import net.cumba.corej.core.model.CheckConditionExpression;
@@ -23,6 +26,8 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@link FoldCapability} — {@code PLAN-message-folded-corpus-alignment} rows 1 and 6: the P2 load
@@ -472,5 +477,113 @@ class FoldCapabilityTest
         // constant would red one of the two.
         assertTrue(census(record("AEBDSYCD != \\\"X\\\"", "", "")).capable());
         assertFalse(census(record("AEBDSYCD == \\\"X\\\"", "", "")).capable());
+    }
+
+    // ---- CJ-2 W1: the walks descend into every composite position -------------------------
+
+    /** A condition that reads no column and holds no empty-family leaf. */
+    private static final String NO_COLUMN = "\"a\" == \"x\"";
+
+    /**
+     * Every placement of a VALUE hit the expression walks see: either comparison operand under
+     * every condition position, a call argument and a keyword argument (the last two ExprNesting
+     * does not place). The list-item positions are left out: neither {@code collectLeafNames} nor
+     * {@code collectReferences} descends into a list literal (a leaf there) — recorded for the
+     * coordinator's bug register, never pinned here.
+     */
+    private static Stream<ExprNesting.Placed> valuePlacements(String hit)
+    {
+        return Stream.concat(
+                ExprNesting.operand(hit, "\"x\"", NO_COLUMN).stream()
+                        .filter(p -> !p.position().startsWith("list-")),
+                Stream.of(new ExprNesting.Placed("call-arg", "upper(" + hit + ") == \"x\""),
+                        new ExprNesting.Placed("kwarg",
+                                "lpad(\"a\", 3, fill=" + hit + ") == \"x\"")));
+    }
+
+
+    static Stream<ExprNesting.Placed> emptyLeafPlacements()
+    {
+        return valuePlacements("empty(AETERM)");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("emptyLeafPlacements")
+    void anEmptyFamilyLeafIsCollectedWhereverItStands(ExprNesting.Placed placed)
+    {
+        assertEquals(Set.of("AETERM"),
+                FoldCapability.plainColumnLeafNames(CheckExpressionParser.parse(placed.text())),
+                placed.position());
+    }
+
+
+    static Stream<ExprNesting.Placed> columnReferencePlacements()
+    {
+        return valuePlacements("AETERM");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("columnReferencePlacements")
+    void aColumnReferenceIsReadWhereverItStands(ExprNesting.Placed placed)
+    {
+        Expr e = CheckExpressionParser.parse(placed.text());
+        assertEquals(Set.of("AETERM"), FoldCapability.referencedColumnNames(e), placed.position());
+        assertEquals(Set.of("AETERM"), FoldCapability.readColumnNames(e), placed.position());
+    }
+
+
+    static Stream<ExprNesting.Placed> checkTreePlacements()
+    {
+        return ExprNesting.checkTree("empty(AETERM)", "AESEQ == \"1\"").stream();
+    }
+
+
+    /** The authored leaves are collected under every all / any / not of the Check tree. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("checkTreePlacements")
+    void anAuthoredLeafIsCollectedUnderEveryCheckComposite(ExprNesting.Placed placed)
+        throws IOException
+    {
+        Rule rule = load("\"Sensitivity\":\"Record\",\"Check\":" + placed.text()
+                + ",\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}");
+        List<String> leaves = FoldCapability.authoredConditions(rule).stream()
+                .map(ce -> ExpressionPrinter.print(ce.expr())).toList();
+        assertTrue(leaves.contains("empty(AETERM)"), placed.position() + ": " + leaves);
+    }
+
+
+    static Stream<ExprNesting.Placed> presentOperandPlacements()
+    {
+        // the column reference as a list item of a member list (a list of column references is a
+        // load error inside a membership list — "a list of column names, never text" — so the
+        // member list of is_unique_set is where a column stands as a list item), first and last,
+        // under every condition position
+        return Stream.of("[AETERM, AEBDSYCD]", "[AEBDSYCD, AETERM]").flatMap(list -> ExprNesting
+                .condition("is_unique_set(" + list + ")", "AETERM == \"x\"").stream()
+                .map(p -> new ExprNesting.Placed(
+                        (list.startsWith("[AETERM") ? "list-first/" : "list-last/") + p.position(),
+                        p.text())));
+    }
+
+
+    /**
+     * A leaf reading the PRESENT column {@code AETERM} beside the absent {@code AEBDSYCD} is per
+     * row (undecided) wherever {@code AETERM} stands in its member list ({@code Census
+     * .readsPresentOrCursor}'s list arm): it is never enumerated, and never an absent-decided leaf.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("presentOperandPlacements")
+    void aPresentColumnReadMakesTheLeafUndecidedWhereverItStands(ExprNesting.Placed placed)
+        throws IOException
+    {
+        Rule rule = record(ExprNesting.json(placed.text()), "{\"All\":[\"AETERM\"]}", "");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        FoldCapability.AbsentFoldCensus c = census(rule);
+        assertEquals(Set.of(), c.absentLeafColumns(), placed.position());
+        assertEquals(0, c.enumeratedLeaves(), placed.position());
+        assertFalse(c.capable(), placed.position());
+        assertFalse(c.collapsibleByAbsence(), placed.position());
     }
 }

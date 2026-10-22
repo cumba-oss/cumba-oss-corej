@@ -7,13 +7,21 @@ import static net.cumba.corej.core.exec.QualifiedNameFixture.loadClean;
 import static net.cumba.corej.core.exec.QualifiedNameFixture.outcome;
 import static net.cumba.corej.core.exec.QualifiedNameFixture.ruleJson;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.eval.RealRowAggregates;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * OD-6 ({@code PLAN-merged-evaluation-table} §3.8, W3e; owner 2026-10-04): an aggregate or
@@ -312,5 +320,65 @@ class RealRowAggregatesTest
         RuleExecutionResult notLast = run(match("DS", "USUBJID", "left"),
                 "not is_last_in_group(by=SESEQ, group=[USUBJID])", se, ds, "SESEQ");
         assertEquals(List.of(Map.of("SESEQ", "1")), QualifiedNameFixture.values(notLast));
+    }
+
+
+    /**
+     * A COMPUTED {@code $} binding over a joined column counts the merged rows (CJ-2 W1,
+     * {@code namesAt}'s compiled-binding arm, which walks the binding's expression per evaluation).
+     * A column-shaped binding never gets there — the loader moves {@code $t: TM.TMRPT} into the
+     * member list as the column itself — so the binding computes: {@code upper(TM.TMRPT)} is N on
+     * both TM rows of the one ECHO record, and the tuple repeats over the merged rows. Were the
+     * binding's reads skipped, the call would count the one real row, where nothing repeats.
+     */
+    @Test
+    @DisplayName("a computed $ binding over a joined column counts the merged rows")
+    void aComputedJoinedBindingCountsTheMergedRows()
+    {
+        IDataTable one = RealTables.of("SM").str("USUBJID", "S1").str("MIDSTYPE", "ECHO").build();
+        RuleExecutionResult computed = runBound(match("TM", "MIDSTYPE", "inner"),
+                bindings("$u", "upper(TM.TMRPT)"), "not is_unique_set([MIDSTYPE, $u])", one, tm(),
+                "USUBJID");
+        assertEquals(1, computed.getViolationCount(),
+                "upper(TM.TMRPT) repeats N over the merged rows: "
+                        + QualifiedNameFixture.values(computed));
+        // the control: a computed binding over a PRIMARY column counts the one real row
+        RuleExecutionResult primary = runBound(match("TM", "MIDSTYPE", "inner"),
+                bindings("$u", "upper(MIDSTYPE)"), "not is_unique_set([USUBJID, $u])", one, tm(),
+                "USUBJID");
+        assertEquals(0, primary.getViolationCount(),
+                String.valueOf(QualifiedNameFixture.values(primary)));
+    }
+
+
+    static Stream<ExprNesting.Placed> qualifiedPlacements()
+    {
+        return ExprNesting.condition("DM.AGE == \"1\"", "AGE == \"1\"").stream();
+    }
+
+
+    /** The stage-A lint's view: a qualified read is unclassifiable under every composite. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("qualifiedPlacements")
+    void aQualifiedReadIsNotPrimaryWhereverItStands(ExprNesting.Placed placed)
+    {
+        assertFalse(RealRowAggregates.readsOnlyPrimaryColumns(
+                CheckExpressionParser.parse(placed.text()), id -> null), placed.position());
+    }
+
+
+    static Stream<ExprNesting.Placed> primaryPlacements()
+    {
+        return ExprNesting.condition("SEX == \"F\"", "AGE == \"1\"").stream();
+    }
+
+
+    /** The positive twin: every composite of plain primary reads is classifiable. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("primaryPlacements")
+    void plainReadsArePrimaryWhereverTheyStand(ExprNesting.Placed placed)
+    {
+        assertTrue(RealRowAggregates.readsOnlyPrimaryColumns(
+                CheckExpressionParser.parse(placed.text()), id -> null), placed.position());
     }
 }

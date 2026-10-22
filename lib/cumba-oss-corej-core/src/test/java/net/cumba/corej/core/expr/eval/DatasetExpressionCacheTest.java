@@ -11,22 +11,30 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.ExecCalls;
 import net.cumba.corej.core.exec.JoinLookup;
+import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ExpressionPrinter;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Unit tests for {@link DatasetExpressionCache} (Phase 1 of
  * {@code plans/done/PLAN-dataset-expression-cache.md}): the §3.4 purity classifier and the §3.2
  * cache key. The classifier is the correctness-critical gate — every excluded kind / cursor /
  * metadata function is asserted impure, every allow-list name is asserted pure, and the key's
- * instance-identity / canonical-text / domain-prefix components are exercised.
+ * instance-identity / canonical-text / domain-prefix components are exercised. Pack CJ-2 W1: the
+ * merged-read walk and the eval-time gate answer the same wherever their hit stands
+ * ({@link ExprNesting}).
  */
 class DatasetExpressionCacheTest
 {
@@ -531,5 +539,84 @@ class DatasetExpressionCacheTest
         // No domain prefix -> "--SEQ" stays unresolved -> not a local column.
         EvaluationContext noPrefix = gateCtx(Domain.ROW, Map.of(), Map.of(), null, "AESEQ");
         assertFalse(DatasetExpressionCache.cacheableAt(leaf, noPrefix));
+    }
+
+    // ------------------------------------------------------------------
+    // CJ-2 W1: the walks descend into every composite position
+    // ------------------------------------------------------------------
+
+    /** A neutral condition over a local column. */
+    private static final String LOCAL = "VAR1 == \"a\"";
+
+    static Stream<ExprNesting.Placed> mergedPlacements()
+    {
+        return ExprNesting.operand("DM.AGE", "VAR1", LOCAL).stream();
+    }
+
+
+    /** A qualified read is a merged read wherever it stands — a list literal's item included. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("mergedPlacements")
+    void aQualifiedReadIsMergedWhereverItStands(ExprNesting.Placed placed)
+    {
+        assertTrue(DatasetExpressionCache.readsMerged(CheckExpressionParser.parse(placed.text())),
+                placed.position());
+    }
+
+
+    static Stream<ExprNesting.Placed> unmergedPlacements()
+    {
+        return ExprNesting.operand("VAR2", "VAR1", LOCAL).stream();
+    }
+
+
+    /** The negative twin: the same shapes over local columns only read nothing merged. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unmergedPlacements")
+    void localReadsAreNotMergedWhereverTheyStand(ExprNesting.Placed placed)
+    {
+        assertFalse(DatasetExpressionCache.readsMerged(CheckExpressionParser.parse(placed.text())),
+                placed.position());
+    }
+
+
+    /** A ROW evaluation over AE carrying VAR1 and VAR2, unjoined, with no shadowing variable. */
+    private static EvaluationContext localCtx()
+    {
+        return EvaluationContext.builder()
+                .table(MockTable.of().name("AE").col("VAR1", "a").col("VAR2", "b").build())
+                .domainPrefix("AE").evaluationDomain(Domain.ROW).build();
+    }
+
+
+    static Stream<ExprNesting.Placed> absentPlacements()
+    {
+        return ExprNesting.condition("VAR9 == \"a\"", LOCAL).stream();
+    }
+
+
+    /** A leaf reading an absent column declines under every composite — an {@code or} too. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("absentPlacements")
+    void anAbsentColumnDeclinesWhereverItStands(ExprNesting.Placed placed)
+    {
+        assertFalse(DatasetExpressionCache.cacheableAt(CheckExpressionParser.parse(placed.text()),
+                localCtx()), placed.position());
+    }
+
+
+    static Stream<ExprNesting.Placed> localPlacements()
+    {
+        return ExprNesting.condition("VAR2 == \"b\"", LOCAL).stream();
+    }
+
+
+    /** The positive twin: every composite of local reads is cacheable — an {@code and} too. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("localPlacements")
+    void localReadsAreCacheableWhereverTheyStand(ExprNesting.Placed placed)
+    {
+        assertTrue(DatasetExpressionCache.cacheableAt(CheckExpressionParser.parse(placed.text()),
+                localCtx()), placed.position());
     }
 }

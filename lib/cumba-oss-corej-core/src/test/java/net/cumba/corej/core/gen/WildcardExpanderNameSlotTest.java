@@ -3,11 +3,16 @@ package net.cumba.corej.core.gen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ExpressionPrinter;
+import net.cumba.corej.core.model.CheckCondition;
 import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
@@ -16,6 +21,8 @@ import net.cumba.corej.core.model.Sensitivity;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Runbook W2 WX ({@code PLAN-wildcard-expander-name-slots} X1 / X3): the expander asks
@@ -111,5 +118,40 @@ class WildcardExpanderNameSlotTest
                 .stream().map(WildcardExpanderNameSlotTest::exprOf).toList();
         assertEquals(2, printed.size(), printed.toString());
         assertTrue(printed.stream().allMatch(p -> p.contains("domain=\"*\"")), printed.toString());
+    }
+
+
+    /**
+     * CJ-2 W1 ({@code nameSlotLiterals}' keyword arm): a quoted template given for a name slot BY
+     * KEYWORD is collected as the positional one is.
+     */
+    @Test
+    void aQuotedTemplateAtAKeywordNameSlotIsCollected()
+    {
+        assertEquals(Set.of("TRTxxPN"), WildcardExpander
+                .collectWildcardNames(nativeRule("max_value_length(name=\"TRTxxPN\") > 0")));
+        assertEquals(Set.of("TRTxxPN"), WildcardExpander
+                .collectWildcardNames(nativeRule("max_value_length(\"TRTxxPN\") > 0")));
+    }
+
+
+    static Stream<ExprNesting.Placed> checkTreePlacements()
+    {
+        return ExprNesting.checkTree("empty(TRTxxPN)", "USUBJID == \"x\"").stream();
+    }
+
+
+    /**
+     * CJ-2 W1 ({@code collectWildcardNamesRecursive}): a template inside the Check tree's
+     * {@code all} / {@code any} / {@code not} is collected as at the top.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("checkTreePlacements")
+    void aTemplateIsCollectedUnderEveryCheckComposite(ExprNesting.Placed placed) throws IOException
+    {
+        CheckCondition condition = new ObjectMapper().readValue(placed.text(),
+                CheckCondition.class);
+        assertEquals(Set.of("TRTxxPN"), WildcardExpander.collectWildcardNames(condition),
+                placed.position());
     }
 }

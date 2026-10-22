@@ -1,0 +1,123 @@
+package net.cumba.corej.core.expr.eval;
+
+import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.corej.core.model.Rule;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * {@link ListOperandLevel}'s two walks judge a per-row operand wherever it stands (Pack CJ-2 W1,
+ * the WALK survivors of {@code firstRefusal} and {@code filterReferences}): the loader's level seam
+ * ({@link ListOperandLevel#firstRefusal}) finds a per-row set-function operand under every
+ * composite and inside a list literal, and a {@code $}-reference inside a {@code filter=} is judged
+ * under every composite, as either operand of a comparison, as a list item, as a call argument and
+ * as a keyword argument. Each test asserts the SAME refusal for every placement
+ * ({@link ExprNesting}) as for the construct written alone.
+ */
+class ListOperandLevelTest
+{
+
+    private static final String WHERE = "the Check";
+
+    /** A per-row operand of a set function: {@code $p} reads {@code FLAG} per row. */
+    private static final String PER_ROW_MINUS = "minus($p, [\"A\"])";
+
+    /** The neutral condition inside a {@code filter=}: the target table's column, no {@code $}. */
+    private static final String FILTER_NEUTRAL = "TSVAL == \"x\"";
+
+    /**
+     * A rule whose binding {@code $p} is per row ({@code FLAG}); its Check reads none of the walked
+     * expressions — the walks are asked directly.
+     */
+    private static Rule rule() throws IOException
+    {
+        String json = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T-LOL\"},"
+                + "\"Bindings\":[{\"name\":\"$p\",\"expression\":\"FLAG\"}],"
+                + "\"Check\":{\"expression\":\"" + ExprNesting.json(NEUTRAL_CHECK) + "\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}}}";
+        Rule rule = RulePackageLoader.loadFromString(json).getRules().get("x");
+        assertNotNull(rule, "the fixture must bind");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        return rule;
+    }
+
+
+    private static Expr parse(String text)
+    {
+        return CheckExpressionParser.parse(text);
+    }
+
+
+    static Stream<ExprNesting.Placed> setOperandPlacements()
+    {
+        return ExprNesting.operand(PER_ROW_MINUS, "AETERM", NEUTRAL_CHECK).stream();
+    }
+
+
+    /**
+     * The control: written alone, the per-row operand is the set function's level refusal.
+     */
+    @Test
+    void aPerRowSetOperandAloneIsTheLevelRefusal() throws IOException
+    {
+        assertEquals(ListOperandLevel.refusal("minus", WHERE, parse("$p")),
+                ListOperandLevel.firstRefusal(parse(PER_ROW_MINUS), rule(), WHERE));
+    }
+
+
+    /**
+     * The loader's twin of stage A's walk descends into every composite and into a list literal's
+     * items ({@code firstRefusal}'s {@code LIST} arm).
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("setOperandPlacements")
+    void aPerRowSetOperandIsRefusedWhereverItStands(ExprNesting.Placed placed) throws IOException
+    {
+        Rule rule = rule();
+        assertEquals(ListOperandLevel.firstRefusal(parse(PER_ROW_MINUS), rule, WHERE),
+                ListOperandLevel.firstRefusal(parse(placed.text()), rule, WHERE),
+                placed.position());
+    }
+
+
+    static Stream<ExprNesting.Placed> filterPlacements()
+    {
+        List<ExprNesting.Placed> extra = List.of(
+                // a call argument and a keyword argument inside the filter (ExprNesting places
+                // neither)
+                new ExprNesting.Placed("call-arg", "upper($p) == TSVAL"),
+                new ExprNesting.Placed("kwarg", "lpad(TSVAL, 3, fill=$p) == \"x\""));
+        return Stream
+                .of(ExprNesting.condition("TSVAL == $p", FILTER_NEUTRAL).stream(),
+                        ExprNesting.operand("$p", "TSVAL", FILTER_NEUTRAL).stream(), extra.stream())
+                .flatMap(s -> s).map(p -> new ExprNesting.Placed(p.position(),
+                        "record_count(domain=TS, filter=(" + p.text() + ")) > 0"));
+    }
+
+
+    /**
+     * A per-row {@code $}-reference inside {@code filter=} is the filter refusal at every position
+     * of the filter expression ({@code filterReferences}).
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("filterPlacements")
+    void aPerRowReferenceInsideAFilterIsRefusedWhereverItStands(ExprNesting.Placed placed)
+        throws IOException
+    {
+        assertEquals(ListOperandLevel.filterRefusal("record_count", WHERE, parse("$p")),
+                ListOperandLevel.firstRefusal(parse(placed.text()), rule(), WHERE),
+                placed.position());
+    }
+}

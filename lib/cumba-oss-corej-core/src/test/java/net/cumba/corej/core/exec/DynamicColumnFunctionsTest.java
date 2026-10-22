@@ -19,6 +19,8 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * {@code PLAN-dynamic-column-functions} phase 2 — {@code str}, {@code num}, {@code printf},
@@ -621,5 +623,30 @@ class DynamicColumnFunctionsTest
         IDataTable t = RealTables.of("ADAE").str("USUBJID", "S1").str("NAMECOL", "ADSL._matched_")
                 .build();
         assertEquals(List.of(), firedOn(t, "colref(NAMECOL) != \"\"", true));
+    }
+
+
+    /**
+     * CJ-2 W1 ({@code ExprCompiler.rejectLiteralMatchFlag}'s list arm): a written flag as a MEMBER
+     * of colref's list literal — first or last — is the same compile-time refusal as the written
+     * string alone.
+     */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "colref([\"ADSL._matched_\", \"USUBJID\"]) != \"\"",
+            "colref([\"USUBJID\", \"ADSL._matched_\"]) != \"\""
+    })
+    void theMatchFlagIsNotAColumnAsAColrefListMember(String check)
+    {
+        net.cumba.corej.core.expr.RuleDefinitionException error = org.junit.jupiter.api.Assertions
+                .assertThrows(net.cumba.corej.core.expr.RuleDefinitionException.class,
+                        () -> net.cumba.corej.core.expr.eval.NativeExprEvaluator.evaluate(
+                                net.cumba.corej.core.expr.CheckExpressionParser.parse(check),
+                                EvaluationContext.builder()
+                                        .table(RealTables.of("ADAE").str("USUBJID").build())
+                                        .build()));
+        assertEquals("ADSL._matched_ is a boolean condition, not a value — write it bare (e.g."
+                + " `not ADSL._matched_`), never through colref", error.getMessage());
     }
 }
