@@ -243,7 +243,8 @@ class IdentitySafeJoinCachesTest
      */
     private static WeakReference<IDataTable> populateAll(JoinCache.SharedIndexCache aCache)
     {
-        // ⚠ A REAL table, not a MockTable: Mockito keeps the last mock invoked on a thread in its
+        // ⚠ A REAL table built here, not a MockTable. (History: MockTable was Mockito-backed
+        // until 2026-10, and Mockito keeps the last mock invoked on a thread in its
         // thread-local stubbing progress, so a mock read last (here getMetaData, since the
         // testkit's metas are real — T1 of PLAN-merged-evaluation-table) stays reachable from
         // the test thread and this lifetime check could never see it go.

@@ -46,10 +46,11 @@ import org.junit.jupiter.api.Timeout;
  * The fixtures are real {@code ColumnCachedDataTable}s over {@code CachedDataTableColumn}s
  * ({@link RealTables}), the shape every loaded dataset has, so the datatable's join-key reads take
  * their production fast path (the datatable's own differential covers every buffer class). Not
- * {@code MockTable} (PLAN-fast-gate-tests F3): its cells are Mockito mocks, and a shared mock
- * records every call from every worker under Mockito's own locking — measured 2026-09-28, ~95 % of
- * this class's run time (35–50 s → ~1 s), and that locking partly serialised the "concurrent"
- * workers, which can hide the very race this class exists to find.
+ * {@code MockTable} (PLAN-fast-gate-tests F3): its cells WERE Mockito mocks until 2026-10
+ * (PLAN-feature-mockito-free-mocktable), and a shared mock recorded every call from every worker
+ * under Mockito's own locking — measured 2026-09-28, ~95 % of this class's run time (35–50 s → ~1
+ * s), and that locking partly serialised the "concurrent" workers, which can hide the very race
+ * this class exists to find.
  * </p>
  */
 // Test awaits pool/executor termination explicitly; the per-task Future is intentionally ignored.

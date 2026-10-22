@@ -945,8 +945,9 @@ class StudyValidationServiceTest
         // orchestration thread (sequential mode) and is not swallowed by the validator, so the
         // CancelledException propagates out of validate().
         AtomicBoolean cancel = new AtomicBoolean();
-        // Build the mock table up front: MockTable.build() uses Mockito internally, so it must
-        // not run inside an unfinished when(...).thenReturn(...) on the manager.
+        // Build the table up front. (History: until 2026-10 MockTable.build() used Mockito
+        // internally and could not run inside an unfinished when(...).thenReturn(...) on the
+        // manager; it is a real table now, the order is kept for readability.)
         IDataTable table = dmTable();
         IMetadataLibrary meta = studyMeta();
         ILibraryMemberRef dm = member("DM", URI.create("file:///study/dm.csv"));
