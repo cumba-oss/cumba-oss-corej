@@ -733,15 +733,21 @@ class ViolationLocationCheckTest
     @Test
     void tableArm_anUnknownColumnOrARowPastTheEndMatchesNoValue()
     {
-        RuleTestScenario unknown = scn("#expectViolationAt NOSUCH=X");
-        assertFalse(verify(unknown, row(0)).pass());
-        RuleTestScenario marker = scn("#expectViolationAt NOSUCH=.");
-        assertFalse(verify(marker, row(0)).pass());
+        assertEquals(new ViolationLocationCheck.Result(false,
+                "CORE-1: violation locations differ — missing [{NOSUCH=X}], unexpected [row=1 vars={}]"),
+                verify(scn("#expectViolationAt NOSUCH=X"), row(0)));
+        assertEquals(new ViolationLocationCheck.Result(false,
+                "CORE-1: violation locations differ — missing [{NOSUCH=.}], unexpected [row=1 vars={}]"),
+                verify(scn("#expectViolationAt NOSUCH=."), row(0)));
         // A violation row equal to the row count is past the last row: no cell, no marker.
         RuleTestScenario pastEnd = scn("#expectViolationAt AESER=Maybe");
-        assertFalse(verify(pastEnd, new Violation(3, Map.of())).pass());
-        RuleTestScenario pastEndMarker = scn("#expectViolationAt AESEQ=.");
-        assertFalse(verify(pastEndMarker, new Violation(3, Map.of())).pass());
+        assertEquals(new ViolationLocationCheck.Result(false,
+                "CORE-1: violation locations differ — missing [{AESER=Maybe}], unexpected [row=4 vars={}]"),
+                verify(pastEnd, new Violation(3, Map.of())));
+        assertTrue(verify(pastEnd, row(2)).pass(), "control: the last row's cell matches");
+        assertEquals(new ViolationLocationCheck.Result(false,
+                "CORE-1: violation locations differ — missing [{AESEQ=.}], unexpected [row=4 vars={}]"),
+                verify(scn("#expectViolationAt AESEQ=."), new Violation(3, Map.of())));
     }
 
 
@@ -794,8 +800,14 @@ class ViolationLocationCheckTest
     @Test
     void tableArm_aNumericCellRejectsADifferentOrNonNumericPin()
     {
-        assertFalse(verify(scn("#expectViolationAt AESEQ=5"), row(2)).pass());
-        assertFalse(verify(scn("#expectViolationAt AESEQ=one"), row(2)).pass());
+        assertEquals(new ViolationLocationCheck.Result(false,
+                "CORE-1: violation locations differ — missing [{AESEQ=5}], unexpected [row=3 vars={}]"),
+                verify(scn("#expectViolationAt AESEQ=5"), row(2)));
+        assertEquals(new ViolationLocationCheck.Result(false,
+                "CORE-1: violation locations differ — missing [{AESEQ=one}], unexpected [row=3 vars={}]"),
+                verify(scn("#expectViolationAt AESEQ=one"), row(2)));
+        assertTrue(verify(scn("#expectViolationAt AESEQ=1"), row(2)).pass(),
+                "control: the cell's own value matches");
     }
 
 

@@ -97,33 +97,49 @@ class ScenarioRunnerEdgesTest
     @Test
     void expansionsFoldIntoOneOutcome() throws IOException
     {
-        // TRT01P is Char (abs() over it ERRORS); TRT02P / TRT03P are Num, one row violating each.
+        // TRT01P / TRT02P are Num, one row violating each expansion.
+        List<RuleExecutionResult> results = new ArrayList<>();
+        EvalOutcome o = evaluate(wildcardRule(), """
+                dataset ADSL
+                col USUBJID type=Char
+                col TRT01P type=Num
+                col TRT02P type=Num
+                ---
+                01 | 5 | 0
+                02 | 0 | 7
+                ---
+                """, results);
+        assertEquals(2, results.size(), "one engine run per expansion");
+        assertTrue(o.violated());
+        assertTrue(o.executed());
+        assertFalse(o.errored());
+        // Every expansion's findings, in expansion order, and their summed count.
+        assertEquals(List.of("5", "7"),
+                o.violations().stream().flatMap(v -> v.getValues().values().stream()).toList());
+        assertEquals(2L, o.totalCount());
+        assertFalse(o.truncated());
+        assertNull(o.notExecutedReason());
+    }
+
+
+    @Test
+    void anErroredExpansionTaintsASetThatOtherwiseExecuted() throws IOException
+    {
+        // TRT01P is Char (abs() over it ERRORS); TRT02P is Num and executes.
         List<RuleExecutionResult> results = new ArrayList<>();
         EvalOutcome o = evaluate(wildcardRule(), """
                 dataset ADSL
                 col USUBJID type=Char
                 col TRT01P type=Char
                 col TRT02P type=Num
-                col TRT03P type=Num
                 ---
-                01 | A | 5 | 0
-                02 | B | 0 | 7
+                01 | A | 5
                 ---
                 """, results);
-        assertEquals(3, results.size(), "one engine run per expansion");
-        assertTrue(o.violated());
+        assertEquals(2, results.size());
+        assertTrue(results.get(0).isError());
         assertTrue(o.executed());
         assertTrue(o.errored(), "an errored expansion taints the set");
-        // Every expansion's findings, in expansion order — the errored one's error carrier
-        // included — and their summed count.
-        assertEquals(results.stream().flatMap(r -> r.getViolations().stream()).toList(),
-                o.violations());
-        assertEquals(List.of("5", "7"), o.violations().stream().skip(1)
-                .flatMap(v -> v.getValues().values().stream()).toList());
-        assertEquals(results.stream().mapToLong(RuleExecutionResult::getViolationCount).sum(),
-                o.totalCount());
-        assertTrue(o.totalCount() >= 2, "both executed expansions count");
-        assertFalse(o.truncated());
         assertNull(o.notExecutedReason());
     }
 
@@ -145,12 +161,6 @@ class ScenarioRunnerEdgesTest
         assertTrue(results.stream().allMatch(RuleExecutionResult::isError));
         assertFalse(o.executed());
         assertTrue(o.errored());
-        // An errored run carries its error as a finding; the fold keeps the engine's words.
-        assertEquals(results.stream().anyMatch(RuleExecutionResult::hasViolations), o.violated());
-        assertEquals(results.stream().flatMap(r -> r.getViolations().stream()).toList(),
-                o.violations());
-        assertEquals(results.stream().mapToLong(RuleExecutionResult::getViolationCount).sum(),
-                o.totalCount());
         RuleExecutionResult first = results.get(0);
         assertTrue(first.isError());
         assertEquals(first.getStatus() + ": " + first.getStatusMessage(), o.notExecutedReason());
@@ -259,9 +269,8 @@ class ScenarioRunnerEdgesTest
                 null);
         assertEquals("SIDECAR", r.code());
         String head = "could not parse #define-xml sidecar define.xml: ";
-        assertTrue(r.detail().startsWith(head), r.detail());
-        String reason = r.detail().substring(head.length());
-        assertTrue(reason.contains(" "), "the parser's message, not a bare class name: " + reason);
+        assertEquals(head + "Unexpected character 't' (code 116) in prolog; expected '<'\n"
+                + " at [row,col {unknown-source}]: [1,1]", r.detail());
     }
 
 

@@ -60,7 +60,22 @@ class RuleTestCdtDirectiveEdgesTest
         CdtLoader.CdtParseException e = assertThrows(CdtLoader.CdtParseException.class,
                 () -> RuleTestCdt.parse("#!RuleTest\n#test CORE-1 expect=noViolation domain=AE\n",
                         "s.cdt", null));
-        assertTrue(e.getMessage().contains("s.cdt"), e.getMessage());
+        assertEquals("s.cdt:5: file is empty or contains only comments", e.getMessage());
+    }
+
+
+    /**
+     * The body keeps the file's line numbers: an unfenced dataset at the very end of a file with no
+     * trailing newline is reported at its own last line, not one past it.
+     */
+    @Test
+    void aBodyErrorOnTheLastLineKeepsTheFilesLineNumber()
+    {
+        CdtLoader.CdtParseException e = assertThrows(CdtLoader.CdtParseException.class,
+                () -> RuleTestCdt.parse("#!RuleTest\n#test CORE-1 expect=noViolation domain=AE\n"
+                        + "dataset AE\ncol USUBJID type=Char", "s.cdt", null));
+        assertEquals("s.cdt:5: missing fence line (e.g. '---') between metadata and data",
+                e.getMessage());
     }
 
     // ---- arity boundaries --------------------------------------------------------------

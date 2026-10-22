@@ -132,8 +132,27 @@ class ScenarioDeclaredScopeProviderTest
         {
             return aTable;
         }
-        // DatasetResolver: the decorator only passes it on.
-        return null;
+        if (aType.isInterface())
+        {
+            // DatasetResolver: a sentinel of its own, which the decorator may only pass on.
+            return Proxy.newProxyInstance(aType.getClassLoader(), new Class<?>[]
+            {
+                    aType
+            }, (proxy, method, args) ->
+            {
+                if (method.getDeclaringClass() == Object.class)
+                {
+                    return switch (method.getName())
+                    {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> "sentinel " + aType.getSimpleName() + aIndex;
+                    };
+                }
+                throw new AssertionError("the decorator called " + method);
+            });
+        }
+        throw new AssertionError("no argument for parameter type " + aType);
     }
 
 

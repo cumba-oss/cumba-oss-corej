@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -453,40 +454,60 @@ class SidecarResolverTest
 
 
     /**
-     * The re-check's refusal closes the stream it had already opened. Measured as open file
-     * descriptors (Linux {@code /proc/self/fd}; skipped visibly elsewhere): fifty refused opens
-     * must not leave fifty handles behind. A warm-up refusal first, so class loading opens nothing
-     * inside the measured window.
+     * The re-check's refusal closes the stream it had already opened: after each refusal no open
+     * file descriptor of this process (Linux {@code /proc/self/fd}; skipped visibly elsewhere)
+     * still points at the sidecar.
      */
     @Test
-    void aRefusalAfterTheOpenLeavesNoFileHandleOpen(@TempDir Path aRoot) throws IOException
+    void aRefusalAfterTheOpenLeavesNoFileHandleOnTheSidecar(@TempDir Path aRoot) throws IOException
     {
         Path fds = Path.of("/proc/self/fd");
         assumeTrue(Files.isDirectory(fds), "no /proc/self/fd on this platform");
         Path scenario = tree(aRoot);
+        Path sidecar = scenario.resolveSibling("lib.yaml").toRealPath();
         Path elsewhere = aRoot.resolve("secret.txt").toRealPath();
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         // Odd calls answer honestly (the resolve), even calls redirect (the re-check once open).
         SidecarResolver r = SidecarResolver.rootedAt(aRoot.resolve("suites"),
                 p -> "lib.yaml".equals(String.valueOf(p.getFileName()))
                         && calls.incrementAndGet() % 2 == 0 ? elsewhere : p.toRealPath());
-        assertThrows(IOException.class, () -> r.open(scenario, "lib.yaml"));
-        long before = openDescriptors(fds);
-        for (int i = 0; i < 50; i++)
+        for (int i = 0; i < 3; i++)
         {
             assertThrows(IOException.class, () -> r.open(scenario, "lib.yaml"));
+            assertEquals(List.of(), descriptorsOn(fds, sidecar), "refusal " + i);
         }
-        long grown = openDescriptors(fds) - before;
-        assertTrue(grown < 25, "open file descriptors grew by " + grown);
+        assertEquals(6, calls.get(), "every refusal came from the re-check once open");
+        // Control: an open that succeeds holds exactly such a descriptor until it is closed.
+        SidecarResolver honest = SidecarResolver.rootedAt(aRoot.resolve("suites"));
+        try (InputStream in = honest.open(scenario, "lib.yaml"))
+        {
+            assertEquals(1, descriptorsOn(fds, sidecar).size());
+        }
     }
 
 
-    private static long openDescriptors(Path aFds) throws IOException
+    /** The entries of {@code aFds} that link to {@code aTarget}. */
+    private static List<Path> descriptorsOn(Path aFds, Path aTarget) throws IOException
     {
+        List<Path> hits = new java.util.ArrayList<>();
         try (java.util.stream.Stream<Path> list = Files.list(aFds))
         {
-            return list.count();
+            for (Path fd : list.toList())
+            {
+                try
+                {
+                    if (aTarget.equals(Files.readSymbolicLink(fd)))
+                    {
+                        hits.add(fd);
+                    }
+                }
+                catch (IOException _)
+                {
+                    // closed while listing (the listing's own descriptor): not the sidecar
+                }
+            }
         }
+        return hits;
     }
 
 
