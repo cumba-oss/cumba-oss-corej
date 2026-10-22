@@ -8,11 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.SequencedMap;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.KeyedJoinFixtures;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ast.Expr;
@@ -28,6 +31,8 @@ import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.report.Severity;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The stage-A checker (spec §2, phase 2): the typed AST it builds, the checks it arms, and the
@@ -36,6 +41,9 @@ import org.junit.jupiter.api.Test;
  */
 class StageACheckerTest
 {
+
+    /** The neutral condition of the CJ-2 W1 walker placements (no hit of its own). */
+    private static final String NEUTRAL = NoCheckAssertions.NEUTRAL_CHECK;
 
     private static StageAReport check(String expression)
     {
@@ -251,7 +259,7 @@ class StageACheckerTest
         // dataset-level bindings (a derived domain, as the loader installs one): union's level
         // judgement is OPERATION_READS_CURSOR_BINDING's, not this test's subject
         Rule lists = new Rule();
-        List<CompiledBinding> bound = new java.util.ArrayList<>();
+        List<CompiledBinding> bound = new ArrayList<>();
         for (String[] b : new String[][]
         {
                 {
@@ -1412,7 +1420,7 @@ class StageACheckerTest
     @Test
     void theObserverSeesEveryCheckedRule()
     {
-        List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         java.util.function.BiConsumer<Rule, StageAReport> previous = StageAChecker
                 .setObserver((rule, report) -> seen.add(String.valueOf(report.findings())));
         try
@@ -1622,7 +1630,7 @@ class StageACheckerTest
     private static Rule withBindings(String... nameAndSource)
     {
         Rule rule = new Rule();
-        List<CompiledBinding> bindings = new java.util.ArrayList<>();
+        List<CompiledBinding> bindings = new ArrayList<>();
         for (int i = 0; i < nameAndSource.length; i += 2)
         {
             bindings.add(binding(nameAndSource[i], nameAndSource[i + 1]));
@@ -1927,7 +1935,7 @@ class StageACheckerTest
     {
         // the entry installEngineInternalPrecondition uses on an already-loaded rule
         Rule rule = new Rule();
-        List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         java.util.function.BiConsumer<Rule, StageAReport> previous = StageAChecker
                 .setObserver((r, report) -> seen.add("observed"));
         try
@@ -2938,5 +2946,270 @@ class StageACheckerTest
             }
         }
         assertTrue(visited > 150, "the registry was walked: " + visited);
+    }
+
+    // ------------------------------------------------------------------
+    // Pack CJ-2 W1: every walker finds its hit at every composite position (ExprNesting). The
+    // walkers were tested with the hit at the top level only, so a walker that skipped an `or`
+    // part, a comparison's right operand, a list item or a keyword argument passed every test.
+    // Each test below compares the walker's findings for each placement with the same hit written
+    // at the top level — the exact messages, not merely the kind.
+    // ------------------------------------------------------------------
+
+
+    /** The messages of {@code report}'s findings of {@code kind}, in report order. */
+    private static List<String> messagesOf(StageAReport report, StageAErrorKind kind)
+    {
+        return report.findings().stream().filter(f -> f.kind() == kind).map(StageAFinding::message)
+                .toList();
+    }
+
+
+    /**
+     * {@link ExprNesting#operand} plus the call positions it does not place: the hit as a call's
+     * positional argument ({@code non_empty(H)}) and inside a keyword argument
+     * ({@code record_count(filter=(H == P)) > 0}).
+     */
+    private static List<ExprNesting.Placed> operandAndCallPlacements(String hit, String partner)
+    {
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.operand(hit, partner, NEUTRAL));
+        placed.add(new ExprNesting.Placed("call-arg", "non_empty(" + hit + ")"));
+        placed.add(new ExprNesting.Placed("kwarg",
+                "record_count(filter=((" + hit + ") == " + partner + ")) > 0"));
+        return placed;
+    }
+
+
+    /** A per-row list bound as {@code $p}, read by {@code minus} as a dataset-level value. */
+    private static Rule cursorListBinding()
+    {
+        return withBindings("$p", "split_by(AETERM, \",\")");
+    }
+
+
+    static List<ExprNesting.Placed> cursorListOperandPlacements()
+    {
+        return ExprNesting.operand("minus($p, subtract=$p)", "AETERM", NEUTRAL);
+    }
+
+
+    /** {@code listFunctionReads}: the set function is found under and/or, right, list items. */
+    @ParameterizedTest
+    @MethodSource("cursorListOperandPlacements")
+    void aSetFunctionOverAPerRowBindingIsRefusedWhereverItStands(ExprNesting.Placed placed)
+    {
+        List<String> expected = messagesOf(
+                check(cursorListBinding(), "minus($p, subtract=$p) == AETERM"),
+                StageAErrorKind.OPERATION_READS_CURSOR_BINDING);
+        assertFalse(expected.isEmpty(), "the top-level control files the refusal");
+        assertEquals(expected, messagesOf(check(cursorListBinding(), placed.text()),
+                StageAErrorKind.OPERATION_READS_CURSOR_BINDING), placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> forwardBindingPlacements()
+    {
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.operand("$b", "AESEQ", NEUTRAL));
+        placed.add(new ExprNesting.Placed("kwarg", "record_count(filter=(($b) == AESEQ)) > 0"));
+        return placed;
+    }
+
+
+    /** {@code collectOperationRefs}: a forward reference anywhere in a binding's expression. */
+    @ParameterizedTest
+    @MethodSource("forwardBindingPlacements")
+    void aForwardBindingReferenceIsFoundWhereverTheBindingReadsIt(ExprNesting.Placed placed)
+    {
+        Rule rule = new Rule();
+        rule.setCompiledBindings(List.of(binding("$a", placed.text()),
+                binding("$b", "max(AESEQ, group=[USUBJID])")));
+        assertEquals(List.of("binding $a references $b, which is declared later"),
+                messagesOf(check(rule, NEUTRAL), StageAErrorKind.FORWARD_OR_CYCLIC_BINDING),
+                placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> repeatedRowAggregatePlacements()
+    {
+        return ExprNesting.operand("record_count(group=[USUBJID], filter=($flag == \"Y\"))", "1",
+                NEUTRAL);
+    }
+
+
+    /** {@code collectAggregatesOverRepeatedRows}: the counting operator under and/or and right. */
+    @ParameterizedTest
+    @MethodSource("repeatedRowAggregatePlacements")
+    void anAggregateOverARepeatingViewIsObservedWhereverItStands(ExprNesting.Placed placed)
+    {
+        Rule repeating = ruleJoining("CM", "left", "USUBJID");
+        List<String> expected = messagesOf(
+                check(repeating, "record_count(group=[USUBJID], filter=($flag == \"Y\")) == 1"),
+                StageAErrorKind.AGGREGATE_OVER_REPEATED_ROWS);
+        assertEquals(1, expected.size(), String.valueOf(expected));
+        assertEquals(expected, messagesOf(check(repeating, placed.text()),
+                StageAErrorKind.AGGREGATE_OVER_REPEATED_ROWS), placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> leftFilterReferencePlacements()
+    {
+        return operandAndCallPlacements("DM.ARM", "AEOUT");
+    }
+
+
+    /** {@code checkFilterRefs}: a left-side reference anywhere in a {@code Filter}. */
+    @ParameterizedTest
+    @MethodSource("leftFilterReferencePlacements")
+    void aLeftSideFilterReferenceIsRefusedWhereverItStands(ExprNesting.Placed placed)
+    {
+        List<String> expected = messagesOf(
+                check(ruleWithFilter("DM.ARM == AEOUT"), "not AE._matched_"),
+                StageAErrorKind.FILTER_LEFT_REFERENCE);
+        assertEquals(1, expected.size(), String.valueOf(expected));
+        assertEquals(expected, messagesOf(check(ruleWithFilter(placed.text()), "not AE._matched_"),
+                StageAErrorKind.FILTER_LEFT_REFERENCE), placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> undeclaredDottedPlacements()
+    {
+        // (no call-arg placement: a positional argument is the descent already killed, and the
+        // exists family's name read is exempt by design)
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.operand("DM.AGE", "AGE", NEUTRAL));
+        placed.add(new ExprNesting.Placed("kwarg", "record_count(filter=(DM.AGE == AGE)) > 0"));
+        return placed;
+    }
+
+
+    /** {@code collectDottedRefs}: an undeclared qualifier anywhere in the Check. */
+    @ParameterizedTest
+    @MethodSource("undeclaredDottedPlacements")
+    void anUndeclaredDottedRefIsFoundWhereverItStands(ExprNesting.Placed placed)
+    {
+        Rule rule = ruleJoining("AE", "left", "USUBJID");
+        List<String> expected = messagesOf(check(rule, "DM.AGE == AGE"),
+                StageAErrorKind.DOTTED_REF_UNDECLARED);
+        assertEquals(1, expected.size(), String.valueOf(expected));
+        assertEquals(expected,
+                messagesOf(check(rule, placed.text()), StageAErrorKind.DOTTED_REF_UNDECLARED),
+                placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> undeclaredColrefPlacements()
+    {
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.operand("colref(\"DM.AGE\")", "AGE", NEUTRAL));
+        placed.add(new ExprNesting.Placed("kwarg",
+                "record_count(filter=(colref(\"DM.AGE\") == AGE)) > 0"));
+        return placed;
+    }
+
+
+    /** {@code collectDynamicNames}: a statically qualified colref name anywhere in the Check. */
+    @ParameterizedTest
+    @MethodSource("undeclaredColrefPlacements")
+    void anUndeclaredColrefQualifierIsFoundWhereverItStands(ExprNesting.Placed placed)
+    {
+        Rule rule = ruleJoining("AE", "left", "USUBJID");
+        List<String> expected = messagesOf(check(rule, "colref(\"DM.AGE\") == AGE"),
+                StageAErrorKind.DOTTED_REF_UNDECLARED);
+        assertEquals(1, expected.size(), String.valueOf(expected));
+        assertEquals(expected,
+                messagesOf(check(rule, placed.text()), StageAErrorKind.DOTTED_REF_UNDECLARED),
+                placed.text());
+    }
+
+
+    /** {@code checkDottedRefs}: a compiled binding's colref name is judged like the Check's. */
+    @Test
+    void anUndeclaredColrefQualifierInABindingIsFoundLikeOneInTheCheck()
+    {
+        Rule inCheck = ruleJoining("AE", "left", "USUBJID");
+        List<String> expected = messagesOf(check(inCheck, "colref(\"DM.AGE\") == AGE"),
+                StageAErrorKind.DOTTED_REF_UNDECLARED);
+        assertEquals(1, expected.size(), String.valueOf(expected));
+        Rule inBinding = ruleJoining("AE", "left", "USUBJID");
+        inBinding.setCompiledBindings(List.of(binding("$v", "colref(\"DM.AGE\") == AGE")));
+        assertEquals(expected,
+                messagesOf(check(inBinding, NEUTRAL), StageAErrorKind.DOTTED_REF_UNDECLARED));
+    }
+
+
+    static List<ExprNesting.Placed> booleanFlagPlacements()
+    {
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.condition("AE._matched_", NEUTRAL));
+        // joined(<condition>) takes a boolean by declaration: its argument is a boolean position
+        placed.add(new ExprNesting.Placed("joined-arg", "any(joined(AE._matched_))"));
+        return placed;
+    }
+
+
+    /**
+     * {@code collectMatchedFlags}, boolean positions: the flag with no defining entry is found
+     * under not/and/or and as {@code joined}'s argument — and is no value-position misuse there.
+     */
+    @ParameterizedTest
+    @MethodSource("booleanFlagPlacements")
+    void aFlagInBooleanPositionIsJudgedWhereverItStands(ExprNesting.Placed placed)
+    {
+        Rule rule = ruleJoining("DM", "left", "USUBJID");
+        List<String> expected = messagesOf(check(rule, "not AE._matched_"),
+                StageAErrorKind.MATCHED_FLAG_INVALID);
+        assertEquals(1, expected.size(), String.valueOf(expected));
+        assertTrue(expected.get(0).contains("references no Match_Datasets entry named AE"),
+                expected.get(0));
+        assertEquals(expected,
+                messagesOf(check(rule, placed.text()), StageAErrorKind.MATCHED_FLAG_INVALID),
+                placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> valueFlagPlacements()
+    {
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.operand("AE._matched_", "\"Y\"", NEUTRAL));
+        placed.add(new ExprNesting.Placed("kwarg",
+                "record_count(filter=(AE._matched_ == \"Y\")) > 0"));
+        return placed;
+    }
+
+
+    /**
+     * {@code collectMatchedFlags}, value positions: a comparison operand (left or right), a list
+     * item or a keyword argument's comparison is a misuse wherever it is nested — and the flag is
+     * still judged for its entry.
+     */
+    @ParameterizedTest
+    @MethodSource("valueFlagPlacements")
+    void aFlagInValuePositionIsAMisuseWhereverItStands(ExprNesting.Placed placed)
+    {
+        Rule rule = ruleJoining("DM", "left", "USUBJID");
+        List<String> expected = messagesOf(check(rule, "AE._matched_ == \"Y\""),
+                StageAErrorKind.MATCHED_FLAG_INVALID);
+        assertEquals(2, expected.size(), String.valueOf(expected));
+        assertTrue(expected.get(0).contains("is a boolean condition, not a value"),
+                expected.get(0));
+        assertEquals(expected,
+                messagesOf(check(rule, placed.text()), StageAErrorKind.MATCHED_FLAG_INVALID),
+                placed.text());
+    }
+
+
+    /**
+     * {@code checkColumnReferenceList}: a literal element of a {@code list<column-reference>}
+     * argument is spelled in the finding, so the author sees which element is wrong.
+     */
+    @Test
+    void aLiteralElementOfAColumnReferenceListIsSpelledInTheFinding()
+    {
+        List<String> messages = messagesOf(check("max(AESEQ, group=[USUBJID, \"AESEQ\"]) == 1"),
+                StageAErrorKind.PARAMETER_TYPE);
+        assertEquals(1, messages.size(), String.valueOf(messages));
+        assertTrue(messages.get(0).contains("at element 2 (AESEQ)"), messages.get(0));
     }
 }

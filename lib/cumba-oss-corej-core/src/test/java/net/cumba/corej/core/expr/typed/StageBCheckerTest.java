@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.MatchDataset;
@@ -18,6 +20,8 @@ import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.testkit.SyntheticDataTable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The stage-B checker (spec §2, phase 4): per-(rule × dataset) findings named per binding (D41),
@@ -894,4 +898,109 @@ class StageBCheckerTest
         assertEquals(List.of(), report.skips());
     }
 
+    // ------------------------------------------------------------------
+    // Pack CJ-2 W1: every walker finds its hit at every composite position (ExprNesting) — the
+    // walkers were tested with the hit at the top level only.
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@link ExprNesting#operand} plus the hit inside a keyword argument
+     * ({@code record_count(filter=(H == P)) > 0}), a position it does not place.
+     */
+    private static List<ExprNesting.Placed> operandAndKwargPlacements(String hit, String partner,
+            String neutral)
+    {
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.operand(hit, partner, neutral));
+        placed.add(new ExprNesting.Placed("kwarg",
+                "record_count(filter=((" + hit + ") == " + partner + ")) > 0"));
+        return placed;
+    }
+
+
+    static List<ExprNesting.Placed> survivingWildcardPlacements()
+    {
+        return operandAndKwargPlacements("--OCCUR", "\"N\"", NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    /** {@code collectExprWildcards}: a surviving {@code --} anywhere in the Check. */
+    @ParameterizedTest
+    @MethodSource("survivingWildcardPlacements")
+    void aSurvivingWildcardIsCaughtWhereverItStands(ExprNesting.Placed placed)
+    {
+        IDataTable table = MockTable.of().col("USUBJID", "x").col("AEOCCUR", "N").build();
+        List<StageBFinding> wildcards = of(check(placed.text(), table),
+                StageBErrorKind.UNRESOLVED_WILDCARD);
+        assertEquals(List.of("--OCCUR"), wildcards.stream().map(StageBFinding::binding).toList(),
+                placed.text());
+    }
+
+
+    /** {@code addWildcards}: a {@code --} surviving in the Grouping / Output_Variables lists. */
+    @Test
+    void aSurvivingWildcardInTheVariableListsIsCaught()
+    {
+        IDataTable table = MockTable.of().col("USUBJID", "x").col("AESEQ", "1").build();
+        Rule rule = rule(NoCheckAssertions.NEUTRAL_CHECK);
+        rule.setGroupingVariables(List.of("USUBJID", "--GRPID"));
+        rule.setEffectiveOutputVariables(List.of("USUBJID", "--SEQ"));
+        assertEquals(List.of("--GRPID", "--SEQ"),
+                of(StageBChecker.check(rule, table, true, null, Set.of()),
+                        StageBErrorKind.UNRESOLVED_WILDCARD).stream().map(StageBFinding::binding)
+                                .toList());
+    }
+
+
+    static List<ExprNesting.Placed> unresolvableFilterColumnPlacements()
+    {
+        return operandAndKwargPlacements("AEOUT", "\"FATAL\"", "AESEQ == 1");
+    }
+
+
+    /** {@code collectPlainColumns}: an unresolvable filter column anywhere in the Filter. */
+    @ParameterizedTest
+    @MethodSource("unresolvableFilterColumnPlacements")
+    void anUnresolvableFilterColumnIsFoundWhereverItStands(ExprNesting.Placed placed)
+    {
+        Rule rule = ruleWithFilteredJoin("not AE._matched_", placed.text());
+        IDataTable primary = MockTable.of().col("USUBJID", "P1").build();
+        StageBReport report = StageBChecker.check(rule, primary, true,
+                ds -> "AE".equals(ds) ? Set.of("USUBJID", "AESEQ") : null, Set.of());
+        assertEquals(List.of("AE.AEOUT"), of(report, StageBErrorKind.FILTER_UNRESOLVABLE).stream()
+                .map(StageBFinding::binding).toList(), placed.text());
+    }
+
+
+    static List<ExprNesting.Placed> unresolvableFlagPlacements()
+    {
+        String neutral = NoCheckAssertions.NEUTRAL_CHECK;
+        List<ExprNesting.Placed> placed = new ArrayList<>(
+                ExprNesting.condition("AE._matched_", neutral));
+        placed.add(new ExprNesting.Placed("joined-arg", "any(joined(AE._matched_))"));
+        placed.add(new ExprNesting.Placed("kwarg", "record_count(filter=(AE._matched_)) > 0"));
+        // value positions are stage A's MATCHED_FLAG_INVALID at load; stage B still binds the
+        // flag wherever it reads it (the right operand, a list item)
+        placed.addAll(ExprNesting.operand("AE._matched_", "\"Y\"", neutral));
+        return placed;
+    }
+
+
+    /** {@code collectMatchedFlagRefs}: an unresolvable flag dataset wherever the flag stands. */
+    @ParameterizedTest
+    @MethodSource("unresolvableFlagPlacements")
+    void anUnresolvableFlagDatasetIsFoundWhereverTheFlagStands(ExprNesting.Placed placed)
+    {
+        Rule rule = rule(placed.text());
+        MatchDataset match = new MatchDataset();
+        match.setName("AE");
+        match.setKeys(List.of("USUBJID"));
+        match.setJoinType("left");
+        rule.setMatchDatasets(List.of(match));
+        IDataTable primary = MockTable.of().col("USUBJID", "P1").build();
+        StageBReport report = StageBChecker.check(rule, primary, true, ds -> null, Set.of());
+        assertEquals(List.of("AE._matched_"), of(report, StageBErrorKind.MATCHED_FLAG_UNRESOLVABLE)
+                .stream().map(StageBFinding::binding).toList(), placed.text());
+    }
 }

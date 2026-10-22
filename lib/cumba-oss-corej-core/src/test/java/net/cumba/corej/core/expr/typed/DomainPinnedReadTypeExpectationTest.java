@@ -128,4 +128,20 @@ class DomainPinnedReadTypeExpectationTest
                 .filter(f -> f.kind() == StageBErrorKind.ABSENT_COLUMN).count());
     }
 
+
+    /**
+     * The pinned target is walked with pinned semantics, not skipped: an expectation inside it
+     * stays recorded (its own evaluation reads it back for the absent default, as a pinned
+     * {@code filter=}'s does) while it joins no primary read.
+     */
+    @Test
+    void aPinnedTargetsOwnOperandKeepsItsExpectation()
+    {
+        TypeExpectations te = expectations(
+                "not empty(max(TPDY * 2, domain=\"TP\", group=[USUBJID]))");
+        assertEquals(Set.of(TypeExpectations.Expectation.NUMERIC), te.expectationsOf("TPDY"),
+                "the target's arithmetic operand is numeric-expected");
+        assertEquals(Set.of("USUBJID"), te.valueReadColumns(), "TPDY is TP's column");
+    }
+
 }
