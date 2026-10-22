@@ -3212,4 +3212,298 @@ class StageACheckerTest
         assertEquals(1, messages.size(), String.valueOf(messages));
         assertTrue(messages.get(0).contains("at element 2 (AESEQ)"), messages.get(0));
     }
+
+    // ------------------------------------------------------------------
+    // CJ-2 W3 (lane H): the gates' other side — the sibling kind, the left-out block, the
+    // refusal a removed validation call no longer files
+    // ------------------------------------------------------------------
+
+
+    /** The one typed child of {@code report}'s root at {@code index} — the operand under test. */
+    private static TypedExpr operand(StageAReport report, int index)
+    {
+        return root(report).children().get(index);
+    }
+
+
+    /**
+     * {@code runAndApplyPrecondition}: the precondition-only entry runs the rule-level
+     * {@code Match_Datasets} checks over the Precondition — a {@code _matched_} flag under an inner
+     * join read only there is the armed finding, parked; under a left join the same Precondition is
+     * clean.
+     */
+    @Test
+    void thePreconditionOnlyEntryRunsTheMatchDatasetsChecks()
+    {
+        Rule inner = ruleJoining("AE", "inner", "USUBJID");
+        StageAReport report = StageAChecker.runAndApplyPrecondition(inner, pre("not AE._matched_"));
+        assertEquals(List.of(StageAErrorKind.MATCHED_FLAG_INNER_JOIN), kinds(report));
+        assertEquals(
+                List.of("AE._matched_ with an inner join is constant-true (D88e): inner drops"
+                        + " the unmatched rows — declare Join_Type: \"left\" on the AE entry"),
+                messagesOf(report, StageAErrorKind.MATCHED_FLAG_INNER_JOIN));
+        assertNotNull(inner.getLoadError());
+        assertTrue(inner.getLoadError().startsWith("stage A: MATCHED_FLAG_INNER_JOIN"),
+                inner.getLoadError());
+
+        Rule left = ruleJoining("AE", "left", "USUBJID");
+        assertEquals(List.of(),
+                StageAChecker.runAndApplyPrecondition(left, pre("not AE._matched_")).findings());
+        assertNull(left.getLoadError());
+    }
+
+
+    /**
+     * {@code not} / {@code =~} / {@code !~}: a statically known operand of the wrong type is the
+     * PARAMETER_TYPE finding naming the position; an unknown-typed column and a condition pass.
+     */
+    @Test
+    void theOperandOfNotAndTheSubjectOfAMatchAreHeldToTheirTypes()
+    {
+        assertEquals(List
+                .of("Check (ERROR): the operand of 'not' must be boolean, not number" + " (not 5)"),
+                messagesOf(check("not 5"), StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(List.of(), check("not AESEQ").findings(), "a column's type is unknown");
+        assertEquals(List.of(), check("not (AESEQ > 1)").findings());
+
+        assertEquals(
+                List.of("Check (ERROR): the left operand of MATCH must be a string, not number"
+                        + " (5 =~ /x/)"),
+                messagesOf(check("5 =~ /x/"), StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(
+                List.of("Check (ERROR): the left operand of NMATCH must be a string, not"
+                        + " number ((AESEQ + 1) !~ /x/)"),
+                messagesOf(check("AESEQ + 1 !~ /x/"), StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(List.of(), check("AETERM =~ /x/").findings());
+        assertEquals(List.of(), check("\"abc\" !~ /x/").findings());
+    }
+
+
+    /**
+     * {@code builtinRef}: the level of every family of bare builtin operand — the cursor name, the
+     * two cell builtins and the {@code define_vlm_} facts per value, the three variable-metadata
+     * prefixes per variable, every other builtin a dataset fact.
+     */
+    @Test
+    void eachBuiltinOperandFamilyHasItsLevel()
+    {
+        Map<String, Level> expected = new LinkedHashMap<>();
+        expected.put("variable_name", Level.VARIABLE_METADATA);
+        expected.put("variable_value", Level.VARIABLE_VALUE);
+        expected.put("variable_value_length", Level.VARIABLE_VALUE);
+        expected.put("define_vlm_length", Level.VARIABLE_VALUE);
+        expected.put("variable_label", Level.VARIABLE_METADATA);
+        expected.put("library_variable_label", Level.VARIABLE_METADATA);
+        expected.put("define_variable_label", Level.VARIABLE_METADATA);
+        expected.put("dataset_name", Level.DATASET);
+        expected.put("library_dataset_name", Level.DATASET);
+        expected.put("record_count", Level.DATASET);
+        expected.forEach((name, level) ->
+        {
+            StageAReport report = check("empty(" + name + ")");
+            assertEquals(List.of(), report.findings(), name);
+            assertEquals(level, operand(report, 0).level(), name);
+        });
+    }
+
+
+    /**
+     * {@code num}: a bare-name list is the {@code values()} hint; a string-literal list is a value
+     * list (no hint) and a column is a cell.
+     */
+    @Test
+    void numOverABareNameListCarriesTheValuesHintAndOverAStringListDoesNot()
+    {
+        assertEquals(
+                List.of("Check (ERROR): [AESEV, AETERM] is a list of column names; to read"
+                        + " their values write values([AESEV, AETERM]) (num([AESEV, AETERM]))"),
+                messagesOf(check("empty(num([AESEV, AETERM]))"), StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(List.of(), check("empty(num([\"1\", \"2\"]))").findings());
+        assertEquals(List.of(), check("num(AESEV) == 1").findings());
+    }
+
+
+    /**
+     * The {@code varname}-anchored calls ({@code max_value_length}): no name argument and the
+     * current variable's name keep the call per variable; a named variable is a dataset fact.
+     */
+    @Test
+    void aVarnameAnchoredCallIsPerVariableUnlessItNamesAVariable()
+    {
+        for (String anchored : List.of("max_value_length()", "max_value_length(varname())",
+                "max_value_length(variable_name)"))
+        {
+            assertEquals(Level.VARIABLE_METADATA, operand(check(anchored + " > 5"), 0).level(),
+                    anchored);
+        }
+        assertEquals(Level.DATASET, operand(check("max_value_length(\"AESEV\") > 5"), 0).level());
+    }
+
+
+    /** {@code sequence}: grouped it is group(K), ungrouped one dataset-level list. */
+    @Test
+    void aSequenceIsGroupLevelOnlyWhenGrouped()
+    {
+        assertEquals(new Granularity.Group(java.util.Set.of("USUBJID")),
+                operand(check("empty(sequence(ETCD, group=[USUBJID], by=[asc(SESTDTC)]))"), 0)
+                        .level().granularity());
+        assertEquals(Level.DATASET,
+                operand(check("empty(sequence(ETCD, by=[asc(SESTDTC)]))"), 0).level());
+    }
+
+
+    /**
+     * {@code quantifiesJoined}: a quantifier over a call that is NOT {@code joined(…)} — an
+     * element-wise predicate over a dataset-level list — keeps its argument's level (P8), never the
+     * joined arm's record level; a quantifier with no argument is the arity finding pair, never a
+     * checker failure.
+     */
+    @Test
+    void aQuantifierOverANonJoinedCallKeepsItsArgumentsLevel()
+    {
+        Rule rule = withBindings("$l", "[\"2020-01-01\", \"x\"]");
+        StageAReport report = check(rule, "any(is_valid_date($l))");
+        assertEquals(List.of(), report.findings());
+        assertEquals(Level.STUDY, root(report).level());
+        assertEquals(Level.RECORD,
+                root(check(ruleJoiningSe(), "any(joined(EPOCH == SE.EPOCH))")).level());
+        assertEquals(List.of(StageAErrorKind.JOINED_QUANTIFIER, StageAErrorKind.ARITY),
+                kinds(check(ruleJoiningSe(), "none()")));
+    }
+
+
+    /**
+     * {@code presenceLevel}: a presence probe whose quoted name carries a {@code ${...}} driver
+     * template is per row; a plain quoted name and a bare name are one dataset fact.
+     */
+    @Test
+    void aTemplatedPresenceProbeIsPerRow()
+    {
+        assertEquals(Level.RECORD, root(check("var_exists(\"AP${APERIOD}SDT\")")).level());
+        assertEquals(Level.DATASET, root(check("var_exists(\"APSDT\")")).level());
+        assertEquals(Level.DATASET, root(check("var_exists(APSDT)")).level());
+    }
+
+
+    /**
+     * {@code accessorName} / {@code computedAccessorOperands}: a non-string literal name and
+     * {@code dataset=} are refused; a computed name or {@code dataset=} makes the accessor per row;
+     * a string literal keeps it a dataset fact.
+     */
+    @Test
+    void anAccessorsNameAndDatasetOperandsAreTypedAndLevelled()
+    {
+        assertEquals(
+                List.of("Check (ERROR): var_label name must be a string (a literal, or an"
+                        + " expression answering one), not number (var_label(5, \"DATA\"))"),
+                messagesOf(check("var_label(5, \"DATA\") == \"L\""),
+                        StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(
+                List.of("Check (ERROR): var_label dataset= must be a string (a literal, or an"
+                        + " expression answering one), not number (var_label(\"AESEV\", \"DATA\","
+                        + " dataset=5))"),
+                messagesOf(check("var_label(\"AESEV\", \"DATA\", dataset=5) == \"L\""),
+                        StageAErrorKind.PARAMETER_TYPE));
+
+        StageAReport computedName = check("var_label(upper(AESEV), \"DATA\") == \"L\"");
+        assertEquals(List.of(), computedName.findings());
+        assertEquals(Level.RECORD, operand(computedName, 0).level());
+        StageAReport computedDataset = check(
+                "var_label(\"AESEV\", \"DATA\", dataset=upper(DOMAIN)) == \"L\"");
+        assertEquals(List.of(), computedDataset.findings());
+        assertEquals(Level.RECORD, operand(computedDataset, 0).level());
+        StageAReport literal = check("var_label(\"AESEV\", \"DATA\", dataset=\"AE\") == \"L\"");
+        assertEquals(List.of(), literal.findings());
+        assertEquals(Level.DATASET, operand(literal, 0).level());
+    }
+
+
+    /**
+     * {@code registered}: only {@code referenced_key_is_unique} leaves its {@code keys=} out of its
+     * level (they name columns of the target); another call's third argument is a read of the row.
+     */
+    @Test
+    void onlyTheReferencedKeyCallLeavesItsKeysOutOfItsLevel()
+    {
+        StageAReport keys = check(
+                "referenced_key_is_unique(\"AE\", key_variable=\"AESEQ\", keys=[USUBJID])");
+        assertEquals(List.of(), keys.findings());
+        assertEquals(Level.STUDY, root(keys).level());
+        StageAReport third = check("substring(\"ABCDEF\", 1, AESEQ) == \"A\"");
+        assertEquals(List.of(), third.findings());
+        assertEquals(Level.RECORD, operand(third, 0).level());
+    }
+
+
+    /**
+     * {@code checkParameterBinding}: {@code key_variable=} of the two referenced-dataset calls
+     * takes the candidate names as strings — bare names are the finding for each, a string list is
+     * not.
+     */
+    @Test
+    void aBareNameKeyVariableIsRefusedForBothReferencedCalls()
+    {
+        for (String call : List.of("referenced_key_is_unique(RDOMAIN, ",
+                "referenced_record_count(RDOMAIN, IDVARVAL, "))
+        {
+            String name = call.substring(0, call.indexOf('('));
+            String bare = call + "key_variable=[IDVAR, AESEQ])";
+            assertEquals(List.of("Check (ERROR): argument 'key_variable' of '" + name
+                    + "' takes the candidate column names as strings resolved against the"
+                    + " referenced dataset — write key_variable=[\"--SEQ\", \"ASEQ\"], not the bare"
+                    + " names [IDVAR, AESEQ] (" + bare + ")"),
+                    messagesOf(check("not empty(" + bare + ")"), StageAErrorKind.PARAMETER_TYPE),
+                    bare);
+            String strings = call + "key_variable=[\"--SEQ\"])";
+            assertEquals(List.of(), check("not empty(" + strings + ")").findings(), strings);
+        }
+    }
+
+
+    /**
+     * {@code isDatasetSpelling}: only a bare COLUMN-kind name (or a quoted one) is a dataset
+     * reference; a builtin or a {@code $} reference is typed by what it holds.
+     */
+    @Test
+    void onlyAColumnShapedNameIsABareDatasetReference()
+    {
+        assertEquals(List.of(), check("record_count(domain=DM) > 0").findings());
+        assertEquals(
+                List.of("Check (ERROR): argument 'domain' of 'record_count' takes"
+                        + " dataset-reference, not string (record_count(domain=dataset_name))"),
+                messagesOf(check("record_count(domain=dataset_name) > 0"),
+                        StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(
+                List.of("Check (ERROR): argument 'domain' of 'record_count' takes"
+                        + " dataset-reference, not number (record_count(domain=$n))"),
+                messagesOf(check(withBindings("$n", "AESEQ + 1"), "record_count(domain=$n) > 0"),
+                        StageAErrorKind.PARAMETER_TYPE));
+    }
+
+
+    /** {@code groupKeys}: a sided group member keys the evaluated row by its left column. */
+    @Test
+    void aSidedGroupMemberKeysByItsLeftColumn()
+    {
+        StageAReport report = check("empty(max(AESEQ, group=[{left: USUBJID, right: RSUBJID}]))");
+        assertEquals(List.of(), report.findings());
+        assertEquals(new Granularity.Group(java.util.Set.of("USUBJID")),
+                operand(report, 0).level().granularity());
+    }
+
+
+    /**
+     * {@code isTypeSourceArgument}: a scalar literal of each kind is a {@code coalesce} type
+     * source; an unpinned metadata key is not.
+     */
+    @Test
+    void everyScalarLiteralKindIsACoalesceTypeSource()
+    {
+        Rule rule = withBindings("$b", "coalesce(extract_metadata(\"X\"), true)", "$s",
+                "coalesce(extract_metadata(\"X\"), \"s\")", "$n",
+                "coalesce(extract_metadata(\"X\"), 5)", "$c",
+                "coalesce(extract_metadata(\"X\"), extract_metadata(\"Y\"))");
+        assertEquals(java.util.Set.of("$b", "$s", "$n"),
+                StageAChecker.columnTypedBindings(rule.bindingOrder()));
+    }
 }
