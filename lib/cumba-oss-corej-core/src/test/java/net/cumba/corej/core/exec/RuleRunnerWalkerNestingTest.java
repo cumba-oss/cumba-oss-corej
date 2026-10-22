@@ -2,12 +2,15 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.NoCheckAssertions;
@@ -16,8 +19,10 @@ import net.cumba.corej.core.model.CheckCondition;
 import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.DataTableMeta;
+import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -157,5 +162,39 @@ class RuleRunnerWalkerNestingTest
         assertEquals(List.of("ZZHIT"),
                 List.copyOf(RuleRunner.collectCheckLeafColumns(checkOf(placed.text()), meta)),
                 placed.text());
+    }
+
+
+    /**
+     * {@code readsVariableCursor}'s per-variable-map probe ({@code containsPerVariableMapCall}) at
+     * a binding root that is a comparison operand or a list literal (review MED-2): a VAR-cursor
+     * binding with no per-variable map call anywhere is handed over against the COLUMN, whatever
+     * its root. The probe's FALSE path through the binary and list arms is reached by such a
+     * binding read in the Check; a probe that answered "map builder" there would hand the binding
+     * over against the row context, where {@code varname()} names no column. The AETERM cells name
+     * the variables AESEQ (row 1) and AETERM (row 3).
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value =
+    {
+            "call | upper(varname()) | $v == AETERM | 1,3",
+            "binary-subst | varname() ~ /^(.*)$/$1/ | $v == AETERM | 1,3",
+            "binary-membership | varname() in [\"AESEQ\", \"AETERM\"] | $v and AETERM == \"x\" | 2,2"
+    })
+    void aVariableCursorBindingIsHandedOverAgainstTheColumnWhateverItsRoot(String position,
+            String binding, String check, String expectedRows)
+    {
+        IDataTable t = MockTable.of().name("AE").col("USUBJID", "S1", "S2", "S3")
+                .col("AETERM", "AESEQ", "x", "AETERM").colLong("AESEQ", 1L, 2L, 3L).build();
+        Rule rule = NoCheckIsALoadErrorTest.load(check, List.of("USUBJID"), List.of("$v", binding));
+        assertNull(rule.getLoadError(), position + ": " + rule.getLoadError());
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, t);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getMessage());
+        // one finding per (row, variable): the membership binding is true for AESEQ and AETERM,
+        // so row 2 (AETERM "x") fires once for each
+        assertEquals(expectedRows, result.getViolations().stream()
+                .sorted(Comparator.comparingLong(Violation::getRowNumber))
+                .map(v -> String.valueOf(v.getRowNumber())).collect(Collectors.joining(",")),
+                position);
     }
 }

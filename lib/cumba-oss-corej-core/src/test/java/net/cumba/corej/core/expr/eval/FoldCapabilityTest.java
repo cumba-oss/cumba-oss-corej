@@ -550,7 +550,18 @@ class FoldCapabilityTest
                 + ",\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}");
         List<String> leaves = FoldCapability.authoredConditions(rule).stream()
                 .map(ce -> ExpressionPrinter.print(ce.expr())).toList();
-        assertTrue(leaves.contains("empty(AETERM)"), placed.position() + ": " + leaves);
+        // every leaf, in tree order: the hit and the neutral members where the placement put them
+        String hit = "empty(AETERM)";
+        String other = "AESEQ == \"1\"";
+        List<String> expected = switch (placed.position())
+        {
+        case "expression", "not" -> List.of(hit);
+        case "all-first", "any-first" -> List.of(hit, other);
+        case "all-last", "any-last" -> List.of(other, hit);
+        case "deep" -> List.of(other, other, hit);
+        default -> throw new IllegalArgumentException("unknown placement " + placed.position());
+        };
+        assertEquals(expected, leaves, placed.position());
     }
 
 

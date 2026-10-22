@@ -99,14 +99,25 @@ class ExprNestingTest
     void eachOperandPlacementPutsTheHitWhereItsNameSays()
     {
         Expr hit = CheckExpressionParser.parse("$v");
-        Map<String, String> paths = paths(ExprNesting.operand("$v", "AETERM", NEUTRAL), hit);
-        assertEquals(28, paths.size(), paths.toString());
-        assertEquals("left", paths.get("left/top"));
-        assertEquals("right", paths.get("right/top"));
-        assertEquals("right/item-first", paths.get("list-first/top"));
-        assertEquals("right/item-last", paths.get("list-last/top"));
-        assertEquals("not/or-last/and-last/right", paths.get("right/deep"));
-        assertEquals("or-first/right/item-last", paths.get("list-last/or-first"));
+        // the expected path of every one of the 4 x 7 placements, composed from two literal
+        // tables: where the operand sits inside its comparison, and where that comparison sits
+        Map<String, String> operandPath = new java.util.LinkedHashMap<>();
+        operandPath.put("left", "left");
+        operandPath.put("right", "right");
+        operandPath.put("list-first", "right/item-first");
+        operandPath.put("list-last", "right/item-last");
+        Map<String, String> conditionPath = new java.util.LinkedHashMap<>();
+        conditionPath.put("top", "");
+        conditionPath.put("not", "not");
+        conditionPath.put("and-first", "and-first");
+        conditionPath.put("and-last", "and-last");
+        conditionPath.put("or-first", "or-first");
+        conditionPath.put("or-last", "or-last");
+        conditionPath.put("deep", "not/or-last/and-last");
+        Map<String, String> expected = new java.util.LinkedHashMap<>();
+        operandPath.forEach((o, op) -> conditionPath
+                .forEach((c, cp) -> expected.put(o + "/" + c, cp.isEmpty() ? op : cp + "/" + op)));
+        assertEquals(expected, paths(ExprNesting.operand("$v", "AETERM", NEUTRAL), hit));
     }
 
 
