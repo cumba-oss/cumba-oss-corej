@@ -337,6 +337,8 @@ class ScenarioLocationBackfillTest
     /** Runs {@code aRun} with {@code System.out} captured, and returns what it printed. */
     private static String stdout(IoRun aRun) throws IOException
     {
+        // The JVM's own stdout, put back afterwards; this test must never close it.
+        @SuppressWarnings("PMD.CloseResource")
         java.io.PrintStream original = System.out;
         java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
         try (java.io.PrintStream capture = new java.io.PrintStream(buffer, true,

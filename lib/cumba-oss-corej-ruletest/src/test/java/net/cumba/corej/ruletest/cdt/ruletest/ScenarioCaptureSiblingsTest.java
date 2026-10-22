@@ -618,6 +618,8 @@ class ScenarioCaptureSiblingsTest
     @Test
     void CDISC_L530_valid() throws IOException
     {
+        // The JVM's own stdout, put back afterwards; this test must never close it.
+        @SuppressWarnings("PMD.CloseResource")
         PrintStream original = System.out;
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (PrintStream capture = new PrintStream(buffer, true, StandardCharsets.UTF_8))

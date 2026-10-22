@@ -84,7 +84,7 @@ class MapBackedLibraryMetadataProviderTest
         {
             // F-corej-ct-02: an unknown codelist is unresolvable — absent, never defaulted true.
             MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.empty();
-            assertEquals(java.util.Optional.empty(), p.isCodelistExtensible("UnknownCodelist"));
+            assertEquals(Optional.empty(), p.isCodelistExtensible("UnknownCodelist"));
         }
 
 
@@ -241,7 +241,7 @@ class MapBackedLibraryMetadataProviderTest
             assertTrue(p.isDomainCustom("XX"));
             assertTrue(p.isDomainCustom("xx"));
             assertFalse(p.isDomainCustom("AE"));
-            assertEquals(java.util.Set.of("XX"), p.getCustomDomainsSet());
+            assertEquals(Set.of("XX"), p.getCustomDomainsSet());
         }
     }
 
@@ -256,9 +256,9 @@ class MapBackedLibraryMetadataProviderTest
             MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
                     .codelistExtensible("ny", false).build();
 
-            assertEquals(java.util.Optional.of(Boolean.FALSE), p.isCodelistExtensible("NY"));
+            assertEquals(Optional.of(Boolean.FALSE), p.isCodelistExtensible("NY"));
             // unknown codelists are absent (F-corej-ct-02)
-            assertEquals(java.util.Optional.empty(), p.isCodelistExtensible("OTHER"));
+            assertEquals(Optional.empty(), p.isCodelistExtensible("OTHER"));
         }
 
 
