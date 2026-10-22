@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * {@link StoreTextNormaliser}: the three normalisation rules on the exact shapes the census found
@@ -143,4 +145,21 @@ class StoreTextNormaliserTest
                 "the valid entities around a bad one still decode, the last code point included");
         assertEquals(Set.of(StoreTextNormaliser.Kind.HTML_ENTITY), mixed.kinds());
     }
+
+
+    /**
+     * CJ-2 W2 (SCAN) — {@code numeric}: the surrogate range's first and last code point stay
+     * verbatim, its neighbours on either side decode.
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "&#xD800;, &#xD800;", "&#xDFFF;, &#xDFFF;", "&#55296;, &#55296;", "&#57343;, &#57343;",
+            "&#xD7FF;, \uD7FF", "&#xE000;, \uE000", "&#57344;, \uE000"
+    })
+    void theSurrogateRangeIsLeftVerbatimInclusiveOfBothEnds(String entity, String decoded)
+    {
+        assertEquals(decoded, StoreTextNormaliser.decodeEntities(entity), entity);
+    }
+
 }

@@ -404,6 +404,42 @@ class ReferencedRecordCountTest
 
 
     /**
+     * CJ-2 W2 (SCAN) — {@code mix}: every character of every component folds into the key hash, so
+     * at full width 120 distinct (key, pointer) texts that differ in one character are 120 index
+     * keys — and each probe still counts its one record. A fold that kept only some bits of a
+     * character would merge them into a handful.
+     */
+    @Test
+    void distinctKeysAreDistinctIndexKeysAtFullWidth()
+    {
+        int distinct = 120;
+        String[] subjects = new String[distinct];
+        String[] pointers = new String[distinct];
+        for (int i = 0; i < distinct; i++)
+        {
+            subjects[i] = "S" + (char) ('A' + i % 26) + (char) ('a' + i / 26);
+            pointers[i] = String.valueOf((char) ('1' + i % 3));
+        }
+        IDataTable target = RealTableFixture.of("DV").str("USUBJID", subjects)
+                .str("DVSPID", pointers).build();
+        int pointer = target.getMetaData().getColumnIndex("DVSPID");
+        int[] keys =
+        {
+                target.getMetaData().getColumnIndex("USUBJID")
+        };
+        net.cumba.datatable.impl.merge.KeyMatchIndex index = ReferencedRecordCount.index(target,
+                pointer, false, keys, ReferencedRecordCount.HASH_BITS);
+        assertEquals(distinct, index.keyCount());
+        ReferencedRecordCount.Probe probe = new ReferencedRecordCount.Probe(index, target, keys,
+                keys, pointer, false, ReferencedRecordCount.HASH_BITS);
+        for (int row = 0; row < distinct; row++)
+        {
+            assertEquals(1L, probe.count(target, row, pointers[row]), subjects[row]);
+        }
+    }
+
+
+    /**
      * {@code PLAN-key-match-index-identity-rekey}: the pointer index keys on each hash's canonical
      * {@code Double} key identity - no {@code KeyPart} wrapper per distinct key.
      */

@@ -874,6 +874,104 @@ class IsoDateBoundsTest
 
 
     @Nested
+    @DisplayName("CJ-2 W2 — the scanner boundaries: hour digits, interval halves, the core")
+    class ScanBoundaries
+    {
+
+        /**
+         * {@code isHourPrecision}: every hour 00..23 of an hour-precision value is determined — the
+         * first and last digit of each position included ({@code 0} and {@code 9} as either digit)
+         * — and hour 24 is no hour at all (the calendar check refuses it first).
+         */
+        @ParameterizedTest
+        @CsvSource(
+        {
+                "2012-06-15T00, true, 2012-06-15T00:00:00, 2012-06-15T00:59:59",
+                "2012-06-15T09, true, 2012-06-15T09:00:00, 2012-06-15T09:59:59",
+                "2012-06-15T10, true, 2012-06-15T10:00:00, 2012-06-15T10:59:59",
+                "2012-06-15T19, true, 2012-06-15T19:00:00, 2012-06-15T19:59:59",
+                "2012-06-15T20, true, 2012-06-15T20:00:00, 2012-06-15T20:59:59",
+                "2012-06-15T23, true, 2012-06-15T23:00:00, 2012-06-15T23:59:59"
+        })
+        void everyHourOfTheDayIsADeterminedHourPrecisionValue(String s, boolean determined,
+                String lower, String upper)
+        {
+            assertEquals(determined, IsoDateBounds.isDetermined(s), s);
+            assertEquals(new IsoDateBounds.Hull(lower, upper, determined), IsoDateBounds.hullOf(s),
+                    s);
+        }
+
+
+        @ParameterizedTest
+        @ValueSource(strings =
+        {
+                "2012-06-15T24", "2012-06-15T30", "2012-06-15T99", "2012-06-15T2", "2012-06-15Tab"
+        })
+        void anHourPastTheDayIsNeitherDeterminedNorPositioned(String s)
+        {
+            assertFalse(IsoDateBounds.isDetermined(s), s);
+            assertNull(IsoDateBounds.hullOf(s), s);
+        }
+
+
+        /** {@code core}: no text and blank text have no core — {@code null}, not an empty one. */
+        @ParameterizedTest
+        @ValueSource(strings =
+        {
+                "", " ", "\t "
+        })
+        void blankTextHasNoCore(String s)
+        {
+            assertNull(IsoDateBounds.core(s), "'" + s + "'");
+            assertNull(IsoDateBounds.core(null));
+        }
+
+
+        /**
+         * {@code intervalHalves}: exactly two non-empty halves around one solidus, trimmed as a
+         * whole; a solidus at either end or a second one anywhere — directly behind the first
+         * included — is no interval (D6, D8).
+         */
+        @ParameterizedTest
+        @CsvSource(value =
+        {
+                "2012/2013|2012|2013", " 2012-06/2012-07 |2012-06|2012-07", "a/b|a|b",
+                "2012//2013||", "2012/2013/||", "/2012||", "2012/||", "/||", "//||", "2012||"
+        }, delimiter = '|')
+        void anIntervalHasExactlyTwoNonEmptyHalves(String s, String left, String right)
+        {
+            String[] halves = IsoDateBounds.intervalHalves(s);
+            if (left == null)
+            {
+                assertNull(halves, s);
+            }
+            else
+            {
+                assertNotNull(halves, s);
+                assertEquals(List.of(left, right), List.of(halves), s);
+            }
+        }
+
+
+        /**
+         * {@code intervalBound} (D1): a forward interval whose left half starts at exactly the
+         * instant its right half ends is still forward — the hull is that one instant, not the
+         * widened union of a backwards pair (D3).
+         */
+        @Test
+        void anIntervalWhoseLeftStartIsItsRightEndIsForward()
+        {
+            String s = "2012-06-16/2012-06-16T00:00:00";
+            assertEquals("2012-06-16T00:00:00", IsoDateBounds.lower(s));
+            assertEquals("2012-06-16T00:00:00", IsoDateBounds.upper(s));
+            String end = "2012-06-16T23:59:59/2012-06-16";
+            assertEquals("2012-06-16T23:59:59", IsoDateBounds.lower(end));
+            assertEquals("2012-06-16T23:59:59", IsoDateBounds.upper(end));
+        }
+    }
+
+
+    @Nested
     @DisplayName("PLAN-date-extreme-precision-tie T10 — hullOf, one core for both bounds")
     class HullOf
     {

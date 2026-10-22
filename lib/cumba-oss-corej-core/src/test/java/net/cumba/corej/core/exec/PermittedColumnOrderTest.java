@@ -242,6 +242,26 @@ class PermittedColumnOrderTest
     }
 
 
+    /**
+     * CJ-2 W2 (SCAN) — {@code unionTable}: a later walk's name goes just after its nearest
+     * preceding name already in the union, the union's FIRST name included. {@code POOLID} comes
+     * from the second walk behind {@code STUDYID} (union position 0), so the union reads
+     * {@code STUDYID POOLID USUBJID}; the addition {@code STUDYID} is placed before the own anchor
+     * {@code POOLID}, and {@code USUBJID} after it.
+     */
+    @Test
+    void aLaterWalksNameFollowsItsPredecessorAtTheUnionsFirstPosition()
+    {
+        List<RoleRow> findings = rows("STUDYID:Identifier", "USUBJID:Identifier");
+        List<RoleRow> events = rows("STUDYID:Identifier", "POOLID:Identifier");
+        List<RoleRow> own = rows("POOLID:Identifier");
+        assertEquals(list("STUDYID POOLID"), place(own, List.of(findings, events), "STUDYID"));
+        assertEquals(list("POOLID USUBJID"), place(own, List.of(findings, events), "USUBJID"));
+        assertEquals(list("STUDYID POOLID USUBJID"),
+                place(own, List.of(findings, events), "USUBJID", "STUDYID"));
+    }
+
+
     @Test
     void anOwnVariableOutsideTheFourRanksIsNeitherAnchorNorBoundary()
     {

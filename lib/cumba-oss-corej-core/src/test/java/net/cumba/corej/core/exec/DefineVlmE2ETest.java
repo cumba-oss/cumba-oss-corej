@@ -21,6 +21,8 @@ import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * End-to-end tests for the {@code Value Check against Define XML VLM} rule type (Tier-1 rules
@@ -140,6 +142,27 @@ class DefineVlmE2ETest
                 .dbl("M", MissingValue.MIS.asDouble(), MissingValue.MIS.asDouble()).build();
         assertEquals(List.of(2L), firedRows(plain, "vlm_value_length(\"LBSTRESC\") == M"),
                 "the matched .A is not MIS; the unmatched row's computed MIS is");
+    }
+
+
+    /**
+     * CJ-2 W2 (SCAN) — SD1231's measured length of a {@code float} value (GLUC): the leading zeros
+     * stripped, then the decimal point dropped — an all-zero value strips to nothing, and only the
+     * LEADING zeros go.
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "007, 1", "000, 0", "0, 0", "0.50, 2", "00.0, 1", "100, 3", "1.0, 2", "12.5, 3",
+            "10.05, 4"
+    })
+    void valueLength_aFloatStripsItsLeadingZerosAndItsPoint(String value, long length)
+        throws IOException
+    {
+        IDataTable lb = RealTables.of("LB").str("LBTESTCD", "GLUC").str("LBSPEC", "")
+                .str("LBSTRESC", value).dbl("N", (double) length).build();
+        assertEquals(List.of(1L), firedRows(lb, "vlm_value_length(\"LBSTRESC\") == N"), value);
+        assertEquals(List.of(), firedRows(lb, "vlm_value_length(\"LBSTRESC\") != N"), value);
     }
 
 

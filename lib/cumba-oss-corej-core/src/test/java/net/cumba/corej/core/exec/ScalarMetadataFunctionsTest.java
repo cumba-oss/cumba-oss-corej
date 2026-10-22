@@ -378,6 +378,28 @@ class ScalarMetadataFunctionsTest
         assertEquals(false, series(co, null), "without min_length only gaps count");
     }
 
+
+    /**
+     * CJ-2 W2 (SCAN) — {@code trailingInteger}: a member whose whole name is its number reads that
+     * number, the scan running to the name's first character ({@code 1}, {@code 3}: the gap at 2
+     * fires; {@code 1}, {@code 2}: contiguous).
+     */
+    @Test
+    void aMemberNamedOnlyByItsNumberIsThatNumber()
+    {
+        assertEquals(true, numbered(realTable("CO", "1", "3")), "1, 3: the gap at 2 fires");
+        assertEquals(false, numbered(realTable("CO", "1", "2")), "1, 2 contiguous");
+        assertEquals(false, numbered(realTable("CO", "09", "10")), "9, 10 contiguous");
+        assertEquals(true, numbered(realTable("CO", "COVAL", "2")), "base 0 and 2: the gap at 1");
+    }
+
+
+    private static @Nullable Object numbered(IDataTable table)
+    {
+        return value(ScalarMetadataFunctions.columnSeriesMetadata(run(table, null),
+                args("COVAL", "^\\d+$", null)));
+    }
+
     // ============================================================ the compile seam (load errors)
 
 

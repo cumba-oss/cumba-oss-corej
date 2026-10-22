@@ -3,6 +3,8 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Covers {@link SplitDatasetUtil} — the shared helper for unsplit-name canonicalization (Fix #1
@@ -89,4 +91,22 @@ class SplitDatasetUtilTest
         assertEquals(null, SplitDatasetUtil.unsplitName(null));
         assertEquals("", SplitDatasetUtil.unsplitName(""));
     }
+
+
+    /**
+     * CJ-2 W2 (SCAN) — the trailing-digit scan runs to the name's first character: a name that is
+     * all digits has no letter base and is no split; a one-letter base or three digits are none
+     * either.
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "7, 7", "12, 12", "123, 123", "L1, L1", "LB123, LB123", "LB, LB", "LB01, LB",
+            "1LB2, 1LB2"
+    })
+    void aNameWithoutALetterBaseOfTwoIsNoDigitSplit(String name, String unsplit)
+    {
+        assertEquals(unsplit, SplitDatasetUtil.unsplitName(name));
+    }
+
 }

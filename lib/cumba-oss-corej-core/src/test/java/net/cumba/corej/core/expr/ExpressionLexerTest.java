@@ -8,7 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ExpressionLexerTest
 {
@@ -475,6 +479,93 @@ class ExpressionLexerTest
         assertEquals(TokenType.RBRACE, t.get(8).type());
         assertEquals(TokenType.EOF, t.get(9).type());
         assertTrue(ExpressionLexer.literalForms().contains("{left: X, right: Y}"));
+    }
+
+    // ---- CJ-2 W2 (SCAN): the quoted scanners' escapes, ends and reported positions ----
+
+
+    static Stream<Arguments> quotedReferences()
+    {
+        Token eof5 = new Token(TokenType.EOF, "", 5);
+        return Stream.of(Arguments.of("`A B`", List.of(new Token(TokenType.IDENT, "A B", 0), eof5)),
+                // an escaped backtick is part of the name, and the scan resumes behind it
+                Arguments.of("`a\\`b` == 1", List.of(new Token(TokenType.IDENT, "a`b", 0),
+                        new Token(TokenType.EQEQ, "==", 7), new Token(TokenType.NUMBER, "1", 10),
+                        new Token(TokenType.EOF, "", 11))),
+                Arguments.of("`a\\\\b`",
+                        List.of(new Token(TokenType.IDENT, "a\\b", 0),
+                                new Token(TokenType.EOF, "", 6))),
+                // any other backslash sequence stays verbatim
+                Arguments.of("`a\\xb`",
+                        List.of(new Token(TokenType.IDENT, "a\\xb", 0),
+                                new Token(TokenType.EOF, "", 6))),
+                Arguments.of("`\\``",
+                        List.of(new Token(TokenType.IDENT, "`", 0),
+                                new Token(TokenType.EOF, "", 4))),
+                Arguments.of("`\\\\`",
+                        List.of(new Token(TokenType.IDENT, "\\", 0),
+                                new Token(TokenType.EOF, "", 4))),
+                Arguments.of("X == `\\`` ", List.of(new Token(TokenType.IDENT, "X", 0),
+                        new Token(TokenType.EQEQ, "==", 2), new Token(TokenType.IDENT, "`", 5),
+                        new Token(TokenType.EOF, "", 10))));
+    }
+
+
+    /**
+     * {@code scanQuotedRef}: a back-quoted reference unquotes to its name — {@code \`} and
+     * {@code \\} decoded, every other backslash sequence verbatim — and the scan resumes right
+     * behind the closing backtick, every token at its own offset.
+     */
+    @ParameterizedTest
+    @MethodSource("quotedReferences")
+    void aQuotedReferenceDecodesItsEscapesAndEndsAtItsClosingBacktick(String source,
+            List<Token> expected)
+    {
+        assertEquals(expected, lex(source), source);
+    }
+
+
+    static Stream<Arguments> unterminatedLiterals()
+    {
+        String ref = "Unterminated `quoted reference`";
+        String str = "Unterminated string literal";
+        String regex = "Unterminated regex literal";
+        String subst = "Unterminated substitution literal (expected /pattern/replacement/)";
+        String template = "Unterminated '${...}' substitution template";
+        return Stream.of(Arguments.of("`abc", ref, 0),
+                // a backslash as the last character escapes nothing: the literal is unterminated
+                Arguments.of("`abc\\", ref, 0), Arguments.of("`a\\`", ref, 0),
+                Arguments.of("X == `a b", ref, 5), Arguments.of("\"abc", str, 0),
+                Arguments.of("\"abc\\", str, 0), Arguments.of("\"a\\\"", str, 0),
+                Arguments.of("X == \"a\\", str, 5), Arguments.of("/abc", regex, 0),
+                Arguments.of("/abc\\", regex, 0), Arguments.of("X =~ /a\\", regex, 5),
+                Arguments.of("X ~ /a/b\\", subst, 4), Arguments.of("X ~ /a\\", subst, 4),
+                Arguments.of("${abc", template, 0), Arguments.of("A${", template, 1),
+                Arguments.of("X == ${a", template, 5));
+    }
+
+
+    /**
+     * A literal the source ends inside — at every shape of its last character, a trailing backslash
+     * included — is the {@link ExpressionException} naming the literal's opening offset, in the
+     * message and as {@link ExpressionException#getPosition()}; offset 0 is named too.
+     */
+    @ParameterizedTest
+    @MethodSource("unterminatedLiterals")
+    void anUnterminatedLiteralNamesItsOpeningOffset(String source, String message, int position)
+    {
+        ExpressionException ex = assertThrows(ExpressionException.class, () -> lex(source), source);
+        assertEquals(message + " (at position " + position + ")", ex.getMessage(), source);
+        assertEquals(position, ex.getPosition(), source);
+    }
+
+
+    @Test
+    void anExceptionWithoutAPositionKeepsItsMessageAsWritten()
+    {
+        ExpressionException ex = new ExpressionException("Null expression");
+        assertEquals("Null expression", ex.getMessage());
+        assertEquals(-1, ex.getPosition());
     }
 
 }

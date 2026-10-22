@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import net.cumba.corej.core.model.StandardRef;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * {@link RunStandard} — what a run IS, derived from its packages' declared primaries now that
@@ -209,4 +211,38 @@ class RunStandardTest
         assertEquals("tig", rs.group());
         assertEquals("1-0", rs.version());
     }
+
+
+    /**
+     * CJ-2 W2 (SCAN) — {@code alphaPrefix} reads the version's leading letters to its end: an
+     * all-letter version ({@code dart}) is the whole product line, so it shares the line of
+     * {@code dart-1-1} (refused, two versions) but not of a bare {@code 3-1-1} (legal).
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "sendig/dart, sendig/3-1-1, true", "sendig/dart, sendig/dart-1-1, false",
+            "sendig/dart, sendig/dart, true", "sendig/dart, sendig/dartx, true",
+            "sendig/x, sendig/x1, false", "sendig/3-1-1, sendig/dart, true"
+    })
+    void anAllLetterOrEmptyVersionIsItsWholeProductLine(String first, String second, boolean legal)
+    {
+        List<StandardRef> declared = List.of(primary(first), primary(second));
+        if (legal)
+        {
+            RunStandard rs = RunStandard.from(declared);
+            assertNotNull(rs);
+            assertEquals(RunStandard.of(first), rs);
+        }
+        else
+        {
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> RunStandard.from(declared));
+            assertTrue(
+                    e.getMessage().contains(
+                            "two different versions — '" + first + "' and '" + second + "'"),
+                    e.getMessage());
+        }
+    }
+
 }

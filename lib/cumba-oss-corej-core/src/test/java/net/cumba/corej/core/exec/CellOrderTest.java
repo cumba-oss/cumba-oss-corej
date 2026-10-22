@@ -11,6 +11,8 @@ import java.util.Random;
 import net.cumba.corej.core.expr.eval.Primitives;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Runbook W1b RO, coordinator D11 / D19, owner O22: {@link CellOrder} — the ONE reusable ordering
@@ -316,4 +318,26 @@ class CellOrderTest
                 new Primitives.MissingMember(MissingValue.MIS),
                 new Primitives.MissingMember(MissingValue.NA), "1.0", "1", "-0", "0", "1e2")));
     }
+
+
+    /**
+     * CJ-2 W2 (SCAN) — {@code parse}: a text is a number when it starts with a digit, a sign or a
+     * point and ends with a digit or a point, and {@code Double.parseDouble} reads it as a finite
+     * number; the suffixes and words {@code parseDouble} also admits are text here. ⚠ {@code 0x1p3}
+     * is left out: it starts and ends with a digit, so it reads as 8.0 although the parser's
+     * comment excludes hex spellings — reported to the coordinator (CJ-2 W2 lane F).
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "5, true", "-5, true", "+5, true", ".5, true", "5., true", "-.5, true", "+0.5, true",
+            "1e3, true", "-1E-3, true", "0, true", "1d, false", "1f, false", "NaN, false",
+            "-Infinity, false", "Infinity, false", "e5, false", "-, false", "+, false", "., false",
+            "5e, false", "1e999, false", "a5, false", "5a, false", "'', false"
+    })
+    void aTextIsANumberOnlyInTheDigitsSignPointAndExponentSpelling(String text, boolean numeric)
+    {
+        assertEquals(numeric, CellOrder.isNumeric(text), "'" + text + "'");
+    }
+
 }

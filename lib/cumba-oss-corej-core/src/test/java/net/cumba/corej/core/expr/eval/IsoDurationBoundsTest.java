@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * {@link IsoDurationBounds} — the hull of an ISO 8601 duration in seconds ({@code
@@ -180,6 +182,42 @@ class IsoDurationBoundsTest
         assertNull(IsoDurationBounds.hull("P1D/P2D"), "a data cell spelled lower/upper");
         assertNull(IsoDurationBounds.lower("PT1H/PT2H"));
         assertNull(IsoDurationBounds.upper("PT1H/PT2H"));
+    }
+
+
+    /**
+     * CJ-2 W2 (SCAN): a negated zero duration is the positive zero hull, both bounds — the
+     * {@code + 0.0} of the negation — so {@code -P0D} positions and compares as {@code P0D} does.
+     */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "-P0D", "-PT0S", "-P0Y", "-P0W"
+    })
+    void aNegatedZeroIsThePositiveZeroHull(String s)
+    {
+        IsoDurationBounds.Hull h = hull(s);
+        assertEquals(new IsoDurationBounds.Hull(0.0, 0.0), h, s);
+        assertEquals(Double.doubleToRawLongBits(0.0), Double.doubleToRawLongBits(h.lower()), s);
+        assertEquals(Double.doubleToRawLongBits(0.0), Double.doubleToRawLongBits(h.upper()), s);
+        assertEquals(hull(s.substring(1)), h, s);
+    }
+
+
+    /**
+     * CJ-2 W2 (SCAN): the carrier's halves may be equal — written lower first is not strictly lower
+     * — and the hull is then that one point; a carrier needs a solidus between two halves.
+     */
+    @Test
+    void aCarrierOfTwoEqualHalvesIsThatPoint()
+    {
+        assertEquals(new IsoDurationBounds.Hull(DAY, DAY), IsoDurationBounds.hull("P1D/P1D", true));
+        assertEquals(new IsoDurationBounds.Hull(3600d, 3600d),
+                IsoDurationBounds.hull("PT1H/PT60M", true));
+        assertTrue(IsoDurationBounds.hull("PT1H/PT60M", true).isPoint());
+        assertNull(IsoDurationBounds.hull("/P1D", true));
+        assertNull(IsoDurationBounds.hull("/P1D"));
+        assertNull(IsoDurationBounds.hull("P1D/", true));
     }
 
 }
