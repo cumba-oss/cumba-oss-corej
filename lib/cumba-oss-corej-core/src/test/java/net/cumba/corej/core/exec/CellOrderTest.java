@@ -321,11 +321,13 @@ class CellOrderTest
 
 
     /**
-     * CJ-2 W2 (SCAN) — {@code parse}: a text is a number when it starts with a digit, a sign or a
-     * point and ends with a digit or a point, and {@code Double.parseDouble} reads it as a finite
-     * number; the suffixes and words {@code parseDouble} also admits are text here. ⚠ {@code 0x1p3}
-     * is left out: it starts and ends with a digit, so it reads as 8.0 although the parser's
-     * comment excludes hex spellings — reported to the coordinator (CJ-2 W2 lane F).
+     * CJ-2 W2 (SCAN) — {@code parse}: the intended contract, as the parser's own comment states it,
+     * is that a number here is digits, a sign, a point and an exponent, nothing else; every other
+     * spelling {@code Double.parseDouble} admits (a type suffix, {@code Infinity}, {@code NaN}, a
+     * hex float) is text. The rows below are the ones the contract and today's code agree on. ⚠
+     * {@code 0x1p3} is left out: the code only guards the first and last character (a digit, sign
+     * or point first; a digit or point last), so it reads as 8.0 against the contract —
+     * cj2-main-bugs.md C15, not pinned.
      */
     @ParameterizedTest
     @CsvSource(

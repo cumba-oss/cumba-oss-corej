@@ -886,19 +886,17 @@ class IsoDateBoundsTest
         @ParameterizedTest
         @CsvSource(
         {
-                "2012-06-15T00, true, 2012-06-15T00:00:00, 2012-06-15T00:59:59",
-                "2012-06-15T09, true, 2012-06-15T09:00:00, 2012-06-15T09:59:59",
-                "2012-06-15T10, true, 2012-06-15T10:00:00, 2012-06-15T10:59:59",
-                "2012-06-15T19, true, 2012-06-15T19:00:00, 2012-06-15T19:59:59",
-                "2012-06-15T20, true, 2012-06-15T20:00:00, 2012-06-15T20:59:59",
-                "2012-06-15T23, true, 2012-06-15T23:00:00, 2012-06-15T23:59:59"
+                "2012-06-15T00, 2012-06-15T00:00:00, 2012-06-15T00:59:59",
+                "2012-06-15T09, 2012-06-15T09:00:00, 2012-06-15T09:59:59",
+                "2012-06-15T10, 2012-06-15T10:00:00, 2012-06-15T10:59:59",
+                "2012-06-15T19, 2012-06-15T19:00:00, 2012-06-15T19:59:59",
+                "2012-06-15T20, 2012-06-15T20:00:00, 2012-06-15T20:59:59",
+                "2012-06-15T23, 2012-06-15T23:00:00, 2012-06-15T23:59:59"
         })
-        void everyHourOfTheDayIsADeterminedHourPrecisionValue(String s, boolean determined,
-                String lower, String upper)
+        void everyHourOfTheDayIsADeterminedHourPrecisionValue(String s, String lower, String upper)
         {
-            assertEquals(determined, IsoDateBounds.isDetermined(s), s);
-            assertEquals(new IsoDateBounds.Hull(lower, upper, determined), IsoDateBounds.hullOf(s),
-                    s);
+            assertTrue(IsoDateBounds.isDetermined(s), s);
+            assertEquals(new IsoDateBounds.Hull(lower, upper, true), IsoDateBounds.hullOf(s), s);
         }
 
 

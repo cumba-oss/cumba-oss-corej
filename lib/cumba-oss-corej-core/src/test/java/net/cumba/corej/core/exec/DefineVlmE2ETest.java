@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * End-to-end tests for the {@code Value Check against Define XML VLM} rule type (Tier-1 rules
@@ -147,14 +148,15 @@ class DefineVlmE2ETest
 
     /**
      * CJ-2 W2 (SCAN) — SD1231's measured length of a {@code float} value (GLUC): the leading zeros
-     * stripped, then the decimal point dropped — an all-zero value strips to nothing, and only the
-     * LEADING zeros go.
+     * stripped, then the decimal point dropped. Only values whose length no reading of Define-XML
+     * {@code Length} disputes are tabled; the all-zero value and a zero before the point are an
+     * open authority question (cj2-main-bugs.md C18) and are judged below only by what any answer
+     * must satisfy.
      */
     @ParameterizedTest
     @CsvSource(
     {
-            "007, 1", "000, 0", "0, 0", "0.50, 2", "00.0, 1", "100, 3", "1.0, 2", "12.5, 3",
-            "10.05, 4"
+            "007, 1", "100, 3", "1.0, 2", "12.5, 3", "10.05, 4"
     })
     void valueLength_aFloatStripsItsLeadingZerosAndItsPoint(String value, long length)
         throws IOException
@@ -163,6 +165,34 @@ class DefineVlmE2ETest
                 .str("LBSTRESC", value).dbl("N", (double) length).build();
         assertEquals(List.of(1L), firedRows(lb, "vlm_value_length(\"LBSTRESC\") == N"), value);
         assertEquals(List.of(), firedRows(lb, "vlm_value_length(\"LBSTRESC\") != N"), value);
+    }
+
+
+    /**
+     * An all-zero {@code float} value: whatever length the authority settles on (C18 — 0 today,
+     * from the retired parity javadoc; Define-XML {@code Length} may say 1), the measurement must
+     * not fail (the zero-strip runs to the end of the text) and must not exceed one digit. Review
+     * MED-1 of CJ-2 W2: the exact value is deliberately not asserted.
+     */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "000", "0"
+    })
+    void valueLength_anAllZeroFloatIsMeasuredWithoutFailingAndAtMostOneDigit(String value)
+        throws IOException
+    {
+        IDataTable lb = RealTables.of("LB").str("LBTESTCD", "GLUC").str("LBSPEC", "")
+                .str("LBSTRESC", value).build();
+        Rule atMostOne = rule("VL-ZERO",
+                "{\"expression\": \"vlm_value_length(\\\"LBSTRESC\\\") <= 1\"}", "\"LBTESTCD\"");
+        RuleExecutionResult result = run(atMostOne, lb, define, vlm);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(),
+                value + ": " + result.getStatusMessage());
+        assertEquals(List.of(1L),
+                result.getViolations().stream().map(Violation::getRowNumber).distinct().toList(),
+                value);
+        assertEquals(List.of(), firedRows(lb, "vlm_value_length(\"LBSTRESC\") > 1"), value);
     }
 
 

@@ -3,6 +3,8 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -10,9 +12,14 @@ import org.junit.jupiter.params.provider.CsvSource;
  * {@link IsoParts#pack} — the hand scanner behind {@link CellOrder}'s ISO class — read as a table
  * of input → exact packed parts. The expected value is built here from the layout the class javadoc
  * documents (each part {@code value + 1}, {@code 0} missing; month and day as themselves), never
- * from the class, so a row states the parts the text denotes: the precision read, the masked part
- * left missing, the offset applied (UTC-normalised, the calendar rolled across a day, month and
- * year boundary, leap-aware), or {@link IsoParts#NONE}.
+ * from the class's output, so a row states the parts the text denotes: the precision read, the
+ * masked part left missing, the offset applied (UTC-normalised, the calendar rolled across a day,
+ * month and year boundary, leap-aware), or {@link IsoParts#NONE}. Two row groups rest on a rule the
+ * class states only in its code, and say so where they stand: the minute a half-hour offset makes
+ * present ({@code IsoParts.java:244-245}) and the 0000-9999 range of a shifted year
+ * ({@code IsoParts.java:240}). Because every row pins the bit layout,
+ * {@link #chronologicalOrderIsPackedOrder} also states the contract at the level of order, so a
+ * layout change that keeps the order reds the tables but not that test.
  *
  * <p>
  * The tables cover every precision, every prefix of a full value (a truncated input at every
@@ -218,6 +225,7 @@ class IsoPartsTest
             2012-06-15T10:30-01:00        => 2012 6 15 11 30 _ _
             2012-06-15T10:30:45-00:30     => 2012 6 15 11 0 45 _
             # a half-hour offset makes a missing minute present, a whole-hour one keeps it missing
+            # (the class's own rule, IsoParts.java:244-245; no javadoc or ISO text states it)
             2012-06-15T10+05:30           => 2012 6 15 4 30 _ _
             2012-06-15T10-05:30           => 2012 6 15 15 30 _ _
             2012-06-15T10:30+05:30        => 2012 6 15 5 0 _ _
@@ -276,6 +284,7 @@ class IsoPartsTest
             2100-02-28T23:00-01:00        => 2100 3 1 0 0 _ _
             2000-02-28T23:00-01:00        => 2000 2 29 0 0 _ _
             # the shifted year must stay within 0000-9999
+            # (IsoParts.java:240: the four-digit YYYY shape and the 15-bit year field)
             0000-01-01T00:00+01:00        => NONE
             0000-01-01T00:00-01:00        => 0 1 1 1 0 _ _
             0000-06-15T10:00+01:00        => 0 6 15 9 0 _ _
@@ -364,5 +373,31 @@ class IsoPartsTest
     void intervals(String input, String expected)
     {
         assertPacked(input, expected);
+    }
+
+
+    /**
+     * The contract at the level of order (review LOW-2 of CJ-2 W2): values in chronological order
+     * pack ascending, a missing part below any present one (owner O24: part by part, a missing part
+     * lowest), and two spellings of one instant pack equal.
+     */
+    @Test
+    void chronologicalOrderIsPackedOrder()
+    {
+        List<String> ascending = List.of("2011-12-31T23:59:59.999", "2012", "2012-01", "2012-01-01",
+                "2012-01-01T00", "2012-01-01T00:00", "2012-01-01T00:00:00",
+                "2012-01-01T00:00:00.000", "2012-01-01T00:00:00.001", "2012-01-01T00:00:01",
+                "2012-01-01T00:01", "2012-01-01T01", "2012-01-02", "2012-02", "2013");
+        for (int i = 1; i < ascending.size(); i++)
+        {
+            long before = IsoParts.pack(ascending.get(i - 1));
+            long after = IsoParts.pack(ascending.get(i));
+            assertTrue(before != IsoParts.NONE && after != IsoParts.NONE,
+                    ascending.get(i - 1) + " / " + ascending.get(i));
+            assertTrue(before < after,
+                    ascending.get(i - 1) + " must pack below " + ascending.get(i));
+        }
+        assertEquals(IsoParts.pack("2012-06-15T09:30Z"), IsoParts.pack("2012-06-15T10:30+01:00"));
+        assertEquals(IsoParts.pack("2012-06-15T09:30"), IsoParts.pack("2012-06-15T10:30+01:00"));
     }
 }
