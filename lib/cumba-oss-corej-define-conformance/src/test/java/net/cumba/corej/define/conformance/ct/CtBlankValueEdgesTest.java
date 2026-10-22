@@ -42,6 +42,10 @@ class CtBlankValueEdgesTest
               <CodeList OID="CL.BLANKALIAS" Name="Unit" def:StandardOID="STD.CT">
                 <Alias Context="nci:ExtCodeID" Name=" "/>
               </CodeList>
+              <CodeList OID="CL.UNIT" Name="Unit" def:StandardOID="STD.CT">
+                <Alias Context="nci:ExtCodeID" Name="C71620"/>
+                <EnumeratedItem CodedValue=" "/>
+              </CodeList>
             </ODM>
             """;
 
@@ -94,7 +98,9 @@ class CtBlankValueEdgesTest
     @Test
     void aBlankCodedValueIsNotAnUnmarkedExtendedValue()
     {
-        // Unit (C71620) is the extensible codelist, so a non-member item there WOULD fire.
+        // CL.UNIT is aliased to C71620, the stub's EXTENSIBLE codelist, so a non-member item
+        // there WOULD fire as an unmarked extension: the blank one must not. (Sex is not
+        // extensible, so its blank item proves nothing here.)
         assertEquals(List.of(), values("EnumeratedItem", """
                 kind: "extended_value_marking"
                 mode: "required"

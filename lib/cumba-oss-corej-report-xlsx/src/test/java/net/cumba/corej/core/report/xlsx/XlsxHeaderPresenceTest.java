@@ -24,17 +24,23 @@ class XlsxHeaderPresenceTest
     {
     }
 
-    private static Appended appended(String aSheet, Function<XSSFWorkbook, Sheet> aMethod)
+    /** Where {@code aMethod} appends {@code aHeader} on a fresh sheet, found by its text. */
+    private static Appended appended(String aSheet, Function<XSSFWorkbook, Sheet> aMethod,
+            String aHeader)
         throws IOException
     {
         try (XSSFWorkbook wb = new XSSFWorkbook())
         {
             wb.createSheet(aSheet);
             Row header = aMethod.apply(wb).getRow(0);
-            int last = header.getLastCellNum() - 1;
-            // the rules sheet appends six headers, the details sheet one: find the first appended
-            int first = "Rules Report".equals(aSheet) ? last - 5 : last;
-            return new Appended(aSheet, first, header.getCell(first).getStringCellValue());
+            for (Cell cell : header)
+            {
+                if (aHeader.equals(cell.getStringCellValue()))
+                {
+                    return new Appended(aSheet, cell.getColumnIndex(), aHeader);
+                }
+            }
+            throw new AssertionError(aHeader + " was not appended to " + aSheet);
         }
     }
 
@@ -52,10 +58,10 @@ class XlsxHeaderPresenceTest
     }
 
 
-    private static void judge(String aSheet, Function<XSSFWorkbook, Sheet> aMethod)
+    private static void judge(String aSheet, Function<XSSFWorkbook, Sheet> aMethod, String aHeader)
         throws IOException
     {
-        Appended at = appended(aSheet, aMethod);
+        Appended at = appended(aSheet, aMethod, aHeader);
         assertTrue(at.column() > 0, at.toString());
         assertEquals(at.header(), headerAfter(at, aMethod, c -> c.setCellValue(1.0)),
                 "a numeric placeholder is overwritten");
@@ -69,17 +75,14 @@ class XlsxHeaderPresenceTest
     @Test
     void theRulesReportHeadersArePresentOnlyAsNonBlankText() throws IOException
     {
-        judge("Rules Report", XlsxReportWriter::rulesReportSheet);
-        assertEquals("Executed",
-                appended("Rules Report", XlsxReportWriter::rulesReportSheet).header());
+        judge("Rules Report", XlsxReportWriter::rulesReportSheet, "Executed");
     }
 
 
     @Test
     void theIssueDetailsHeaderIsPresentOnlyAsNonBlankText() throws IOException
     {
-        judge("Issue Details", XlsxReportWriter::issueDetailsSheet);
-        assertEquals(XlsxReportWriter.DETAIL_COLUMNS_HEADER,
-                appended("Issue Details", XlsxReportWriter::issueDetailsSheet).header());
+        judge("Issue Details", XlsxReportWriter::issueDetailsSheet,
+                XlsxReportWriter.DETAIL_COLUMNS_HEADER);
     }
 }

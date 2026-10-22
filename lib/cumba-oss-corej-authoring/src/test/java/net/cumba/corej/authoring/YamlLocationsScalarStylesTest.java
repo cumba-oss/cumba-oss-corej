@@ -96,13 +96,17 @@ class YamlLocationsScalarStylesTest
         }
 
 
-        /** A value on the document's first line, and one in column 1 of a flow sequence. */
+        /**
+         * Flow-sequence elements on a line of their own (line 3, indented past the key): each maps
+         * from its own column. Line 1 and column 1 are covered by the root-level value above and by
+         * the {@code ValueLocation}s built on line 1, column 1 below.
+         */
         @Test
-        void theFirstLineAndTheFirstColumnAreMapped()
+        void flowSequenceElementsOnTheirOwnLineAreMapped()
         {
-            String doc = "Check:\n  expression: [\nX, Y]\n";
-            assertEquals("0=3:1 1=3:2", offsets(doc, "Check/expression/0"));
-            assertEquals("0=3:4 1=3:5", offsets(doc, "Check/expression/1"));
+            String doc = "Check:\n  expression: [\n    X, Y]\n";
+            assertEquals("0=3:5 1=3:6", offsets(doc, "Check/expression/0"));
+            assertEquals("0=3:8 1=3:9", offsets(doc, "Check/expression/1"));
         }
 
 
@@ -276,7 +280,12 @@ class YamlLocationsScalarStylesTest
         }
 
 
-        /** More source than text before a quote closes: refused, not truncated. */
+        /**
+         * More source than text where the text runs out on a blank, a doubled quote, an escape or a
+         * fold: refused, not truncated. (Where the text ends after a non-blank character the scan
+         * stops there and maps the prefix: {@code raw("ab", "\"abc\"")} maps — cj2-main-bugs A3,
+         * deliberately not tested.)
+         */
         @Test
         void aQuotedSourceLongerThanTheTextIsRefused()
         {

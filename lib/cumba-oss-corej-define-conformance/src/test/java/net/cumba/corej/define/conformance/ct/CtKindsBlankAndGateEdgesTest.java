@@ -23,6 +23,11 @@ import org.junit.jupiter.api.Test;
  * blank CodedValue that carries a term alias, one in an EXTENSIBLE codelist, a blank CodeList Name
  * before a provider that knows every name, a blank CodedValue in a codelist that holds a blank term
  * — and a hand-built rule that skipped the {@code Requires: ct} gate.
+ *
+ * <p>
+ * ⚠ The answering fakes pin the EVALUATOR side of the provider SPI ("a blank key is never looked
+ * up"), not what any shipped provider answers: no shipped provider is known to answer a blank key.
+ * </p>
  */
 class CtKindsBlankAndGateEdgesTest
 {

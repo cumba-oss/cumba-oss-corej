@@ -75,6 +75,15 @@ class RuleInsightEdgesTest
     /**
      * Every expression shape the walk descends, on a hand-built rule: both sides of a binary, the
      * parts of an {@code or}, a keyword argument, and which string literals name a column.
+     *
+     * <p>
+     * ⚠ The column-argument cases read core's {@code FunctionRegistry} descriptors as they are at
+     * the base commit: {@code has_mixed_emptiness_within_group}'s parameter 0 typed
+     * {@code COLUMN_REFERENCE}, {@code is_last_in_group}'s parameter 0 a
+     * {@code list<column-reference>}, {@code is_unique_value}'s single untyped parameter, and no
+     * {@code no_such_function}. A signature change to one of those moves this test, not
+     * {@code RuleInsight}.
+     * </p>
      */
     @Test
     void theWalkDescendsEveryShapeAndNamesOnlyColumnArguments()
@@ -242,7 +251,10 @@ class RuleInsightEdgesTest
         {
             byKey.put(p.key(), p);
         }
-        return RuleInsight.scopeUniverse(aRule, new MapStore(byKey), List.of(aProducts[0].key()));
+        try (MapStore store = new MapStore(byKey))
+        {
+            return RuleInsight.scopeUniverse(aRule, store, List.of(aProducts[0].key()));
+        }
     }
 
 

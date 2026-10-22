@@ -23,6 +23,11 @@ import org.junit.jupiter.api.Test;
  * absent, never looked up; a value-level ItemRef is never a dataset binding; a CodeList without a
  * Name is reported by its OID; and a hand-built rule that skips the {@code Requires: library} gate
  * fails loudly rather than evaluating against no library.
+ *
+ * <p>
+ * ⚠ The answering fakes pin the EVALUATOR side of the provider SPI ("a blank key is never looked
+ * up"), not what any shipped provider answers: no shipped provider is known to answer a blank key.
+ * </p>
  */
 class LibraryBlankAndReachEdgesTest
 {

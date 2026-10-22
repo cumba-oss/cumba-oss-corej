@@ -2,6 +2,7 @@ package net.cumba.corej.define.conformance.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import net.cumba.corej.define.conformance.report.Category;
 import net.cumba.corej.define.conformance.report.ConformanceFinding;
 import net.cumba.corej.define.conformance.rule.ConformanceRule;
 import net.cumba.corej.define.conformance.rule.DefineRulePackageManifest;
@@ -88,26 +90,50 @@ class DefineConformanceEngineEdgesTest
 
 
     /**
-     * A well-formed document the DOM parser refuses (it disallows a DOCTYPE; the schema validator
-     * does not) reaches the unparseable report with no XSD finding of its own: the fallback is
-     * added, after any raw pre-pass finding. A document whose pre-pass already reports the fatal
-     * gets no second one.
+     * A document that is parsed by the schema validator but refused by the DOM parser (it disallows
+     * a DOCTYPE; the validator does not) reaches the unparseable report with no XSD finding of its
+     * own, and the report must still say the document was refused: an XSD-category finding is
+     * present, after any raw pre-pass finding, and no rule ran. A document whose pre-pass already
+     * reports the fatal gets nothing more.
+     *
+     * <p>
+     * ⚠ Deliberately not the fallback's rule id or text: how a DOCTYPE refusal is reported is an
+     * open defect (cj2-main-bugs D1, the "not well-formed" wording), so this asserts only what any
+     * fix keeps — the refusal is reported as an XSD finding and nothing is evaluated.
+     * </p>
      */
     @Test
-    void theXsdFallbackIsAddedOnlyWhenNothingReportsTheFailure(@TempDir Path aDir)
+    void aRefusedDocumentIsReportedAsAnXsdFindingAndNothingElseRuns(@TempDir Path aDir)
         throws IOException
     {
         DefineConformanceEngine engine = new DefineConformanceEngine(
-                List.of(exists("FileOID", "2.1")));
+                List.of(exists("NoSuchAttribute", "2.1")));
         String clean = fixture("xsd-clean-21.xml");
         String doctype = clean.replaceFirst("(<\\?xml[^>]*\\?>)", "$1\n<!DOCTYPE ODM [ ]>");
-        assertEquals(List.of("DEFINE-XML-XSD"),
-                ruleIds(engine, write(aDir, "doctype.xml", doctype)));
+        assertRefused(engine, write(aDir, "doctype.xml", doctype), List.of());
         String undeclared = "<!DOCTYPE ODM [ ]>\n" + clean.replaceFirst("<\\?xml[^>]*\\?>\\s*", "");
-        assertEquals(List.of("PMDA-OD0010", "DEFINE-XML-XSD"),
-                ruleIds(engine, write(aDir, "undeclared.xml", undeclared)));
+        assertRefused(engine, write(aDir, "undeclared.xml", undeclared), List.of("PMDA-OD0010"));
         assertEquals(List.of("PMDA-OD0001"),
                 ruleIds(engine, write(aDir, "broken.xml", fixture("xsd-not-well-formed-21.xml"))));
+    }
+
+
+    /**
+     * {@code aDefine} is refused: the raw pre-pass findings {@code aRaw} come first, then at least
+     * one XSD-category finding reports the refusal, and no rule was executed.
+     */
+    private static void assertRefused(DefineConformanceEngine aEngine, Path aDefine,
+            List<String> aRaw)
+    {
+        DefineConformanceReport report = aEngine.validate(
+                DefineConformanceInput.builder(aDefine).useDefaultSubmissionFolder(false).build());
+        List<ConformanceFinding> findings = report.findings();
+        assertEquals(aRaw,
+                findings.stream().limit(aRaw.size()).map(ConformanceFinding::getRuleId).toList(),
+                findings.toString());
+        assertTrue(findings.stream().skip(aRaw.size())
+                .anyMatch(f -> Category.XSD.equals(f.getCategory())), findings.toString());
+        assertEquals(List.of(), report.executions(), "a refused document runs no rule");
     }
 
 
