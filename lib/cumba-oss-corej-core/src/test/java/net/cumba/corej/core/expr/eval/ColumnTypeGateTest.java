@@ -169,6 +169,36 @@ class ColumnTypeGateTest
     }
 
 
+    /**
+     * Every numeric operand of {@code between} gates, not only {@code x}, and so does a per-row
+     * affix length (Pack CJ-2 W3: the hoisted gates of {@code between}'s {@code lo} / {@code hi}
+     * and of {@code Primitives.affixRegex}'s per-row length) — each refusal names the Char column
+     * and the position that reads it.
+     */
+    @Test
+    @DisplayName("between's lo / hi and a per-row affix length gate a raw Char column")
+    void betweenBoundsAndAPerRowAffixLengthGateChar()
+    {
+        EvaluationContext c = ctxOf(table());
+        String numericOperand = "column-type mismatch: DOSE is declared Char (STRING) but a numeric"
+                + " function operand expects a numeric value — author num(DOSE) if the rule means a"
+                + " numeric read of its content";
+        assertEquals(numericOperand, assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("between(AVAL, DOSE, 30)", c)).getMessage(), "lo");
+        assertEquals(numericOperand, assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("between(AVAL, 5, DOSE)", c)).getMessage(), "hi");
+        assertEquals(bits(0, 1), eval("between(AVAL, 5, num(DOSE))", c), "num() satisfies");
+        assertEquals(
+                "column-type mismatch: DOSE is declared Char (STRING) but an integer-length"
+                        + " operand expects a numeric value — author num(DOSE) if the rule means a"
+                        + " numeric read of its content",
+                assertThrows(ColumnTypeMismatchException.class,
+                        () -> eval("prefix_matches(DOSE, /1.*/, DOSE)", c)).getMessage());
+        assertEquals(bits(0), eval("prefix_matches(DOSE, /1.*/, BASE)", c),
+                "a Num length: the first BASE characters of DOSE");
+    }
+
+
     @Test
     @DisplayName("prefix/suffix n and substring start/length gate a Char column whatever the data")
     void lengthArgumentsGateCharEvenWhenEveryOtherOperandIsMissing()

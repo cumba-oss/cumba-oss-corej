@@ -63,6 +63,38 @@ class ExprCompilerDirectCompileSeamsTest
 
 
     /**
+     * {@code rejectKeepMissingsWithoutWithin} / {@code rejectIsSortedByWithinSize} on the compiler
+     * arms (Pack CJ-2 W3): the loader refuses the same calls first (its inline-call-shape pass), so
+     * only a direct compile reaches the compiler's twin — a {@code keep_missings=} with no
+     * {@code within=} on both grouped readers, and an {@code is_sorted_by} {@code within=} of two
+     * columns.
+     */
+    @Test
+    void keepMissingsWithoutWithinAndATwoColumnWithinAreRefusedByTheCompiler()
+    {
+        for (String[] pair : List.of(new String[]
+        {
+                "has_multiple_values_for(A, K, keep_missings=true)", "has_multiple_values_for"
+        }, new String[]
+        {
+                "not is_sorted_by(A, keep_missings=true)", "is_sorted_by"
+        }))
+        {
+            String error = compileError(pair[0]);
+            assertTrue(
+                    error.contains("`keep_missings` on " + pair[1]
+                            + " requires `within=`; with no grouping key it would have no effect"),
+                    error);
+        }
+        String within = compileError("not is_sorted_by(A, within=[B, C])");
+        assertTrue(
+                within.contains(
+                        "is_sorted_by's within= takes one column (or a one-element list), not "),
+                within);
+    }
+
+
+    /**
      * {@code rejectPositionalKeywordOnly}: the keyword spelling it names prints a literal as its
      * value and anything else — a list literal, a column — as written.
      */

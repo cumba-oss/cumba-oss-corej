@@ -137,4 +137,21 @@ class MetadataExprScanTest
                 "value with an argument is not the cursor");
         assertEquals(List.of(), List.copyOf(MetadataExprScan.providerLevelsUsed(parse(NEUTRAL))));
     }
+
+
+    /**
+     * {@code isPureMetadata}'s reference arm (Pack CJ-2 W3, the NC KIND row): the
+     * {@code variable_name} anchor and a {@code $}-reference are row-independent, any other
+     * reference (a bare column) is a per-row read.
+     */
+    @Test
+    void onlyTheAnchorAndADollarReferenceArePureReferences()
+    {
+        assertTrue(MetadataExprScan
+                .isPureMetadata(parse("var_label(variable_name, \"DEFINE\") == $expected")));
+        assertTrue(MetadataExprScan.isPureMetadata(parse("$expected == \"x\"")));
+        assertFalse(MetadataExprScan.isPureMetadata(parse("AETERM == \"x\"")));
+        assertFalse(MetadataExprScan
+                .isPureMetadata(parse("var_label(variable_name, \"DEFINE\") == AETERM")));
+    }
 }

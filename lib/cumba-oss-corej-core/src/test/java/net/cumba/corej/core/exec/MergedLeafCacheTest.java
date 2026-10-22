@@ -89,4 +89,38 @@ class MergedLeafCacheTest
         assertEquals(List.of(1L), QualifiedNameFixture.rows(r));
         assertEquals(0, cache.size(), "a per-rule view and its table are never a shared key");
     }
+
+
+    /** A left join of J on K, keyed as {@link #rule}, with {@code check} as its Check. */
+    private static Rule joinedRule(String id, String check)
+    {
+        return loadClean(ruleJson("Record", "\"Match_Datasets\":[{\"Name\":\"J\","
+                + "\"Keys\":[\"K\"],\"Join_Type\":\"left\"}]," + check(check) + "," + outcome("K"))
+                        .replace("T-QNU", id),
+                true);
+    }
+
+
+    /**
+     * Which merged reads the shared view caches (Pack CJ-2 W3,
+     * {@code DatasetExpressionCache.mergedRefOnSharedView}): a leaf over the matched flag of a
+     * served join is cached on the view, and a leaf that reads a column J lacks on every row is
+     * declined — only a merged reference whose column exists is a cacheable read.
+     */
+    @Test
+    @DisplayName("the matched flag is cached on the shared view, a column J lacks is not")
+    void theMatchedFlagIsCachedAndALackingColumnIsNot()
+    {
+        ExpressionResultCache flag = new ExpressionResultCache();
+        RuleExecutionResult matched = run(joinedRule("T-M", "not J._matched_"),
+                new JoinCache(new JoinCache.SharedIndexCache()), flag);
+        assertEquals(List.of(), QualifiedNameFixture.rows(matched),
+                "every P record matches J by K");
+        assertEquals(1, flag.size(), "the matched-flag leaf is cached on the shared view");
+        ExpressionResultCache lacking = new ExpressionResultCache();
+        RuleExecutionResult absent = run(joinedRule("T-N", "J.NOPE == J.S"),
+                new JoinCache(new JoinCache.SharedIndexCache()), lacking);
+        assertEquals(RuleExecutionStatus.EXECUTED, absent.getStatus(), absent.getStatusMessage());
+        assertEquals(0, lacking.size(), "J has no NOPE: the leaf is not a cacheable read");
+    }
 }

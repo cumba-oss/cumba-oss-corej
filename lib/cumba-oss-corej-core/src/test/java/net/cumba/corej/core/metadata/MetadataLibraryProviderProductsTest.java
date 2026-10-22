@@ -1083,4 +1083,28 @@ class MetadataLibraryProviderProductsTest
                 mkSdtmIgWithDm(), "sdtmig", "3-4");
         assertNull(withProduct.getStandardVariablesDetailed(null, null));
     }
+
+
+    /**
+     * With an SDTM product the required and expected variables are the product walk's, filtered by
+     * its {@code core} (Pack CJ-2 W3): {@code Req} is required and expected, {@code Exp} expected
+     * only, {@code Perm} neither.
+     */
+    @Test
+    void requiredAndExpectedVariablesFollowTheProductsCore()
+    {
+        List<Map<String, Object>> findingsVars = new ArrayList<>();
+        findingsVars.add(sdtmVar("STUDYID", "Study Identifier", "1", "Char", "Req"));
+        findingsVars.add(sdtmVar("--TEST", "Test Name", "2", "Char", "Exp"));
+        findingsVars.add(sdtmVar("--ORRES", "Result", "3", "Char", "Perm"));
+        Map<String, Object> product = new LinkedHashMap<>();
+        product.put("name", "SDTMIG");
+        product.put("version", "3-4");
+        product.put("classes", List.of(sdtmClass("Findings", findingsVars,
+                List.of(sdtmDataset("LB", "Laboratory Test Results", "One record per test")))));
+        MetadataLibraryProvider provider = ApiModelLibraries.provider(studyWith("LB"),
+                MapResource.of(product, SdtmProduct.class), "sdtmig", "3-4");
+        assertEquals(List.of("STUDYID"), provider.getRequiredVariables("LB"));
+        assertEquals(List.of("STUDYID", "LBTEST"), provider.getExpectedVariables("LB"));
+    }
 }

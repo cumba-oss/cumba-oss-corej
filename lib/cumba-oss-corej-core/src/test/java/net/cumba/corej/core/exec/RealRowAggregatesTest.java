@@ -73,6 +73,25 @@ class RealRowAggregatesTest
     }
 
 
+    /**
+     * The negative operator written as itself, not under {@code not} (Pack CJ-2 W3,
+     * {@code ExprCompiler.compileBoolCall}'s real-row arm): {@code is_not_unique_set} at the top of
+     * a Check counts each SM record once too, exactly as {@code not is_unique_set} does above.
+     */
+    @Test
+    @DisplayName("is_not_unique_set written positively counts each record once")
+    void isNotUniqueSetWrittenPositivelyCountsEachRecordOnce()
+    {
+        IDataTable sm = RealTables.of("SM").str("USUBJID", "S1", "S1")
+                .str("MIDSTYPE", "ECHO", "MRI").build();
+        RuleExecutionResult r = run(match("TM", "MIDSTYPE", "inner"),
+                "TM.TMRPT == \"N\" and is_not_unique_set([MIDSTYPE, USUBJID])", sm, tm(), "USUBJID",
+                "MIDSTYPE");
+        assertEquals(0, r.getViolationCount(),
+                "no SM record repeats (MIDSTYPE, USUBJID): " + QualifiedNameFixture.values(r));
+    }
+
+
     @Test
     @DisplayName("two distinct records equal in every operand stay a true duplicate")
     void twoDistinctRecordsStayDuplicates()

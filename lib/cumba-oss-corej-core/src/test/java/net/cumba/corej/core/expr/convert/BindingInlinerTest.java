@@ -1,0 +1,73 @@
+package net.cumba.corej.core.expr.convert;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.Map;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionPrinter;
+import net.cumba.corej.core.expr.ast.Expr;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link BindingInliner#inline(Expr, Map)} and {@link BindingInliner#inlineNameSlotBindings} on the
+ * shapes their node-kind gates select (Pack CJ-2 W3, the KIND survivors): a list literal whose
+ * member changes is rebuilt, and a condition binding compared to a boolean literal reads as the
+ * condition (or its negation) under {@code ==} / {@code !=} only — any other operator inlines the
+ * condition as an operand.
+ */
+class BindingInlinerTest
+{
+
+    private static final Map<String, Expr> COMPILED = Map.of("$b",
+            CheckExpressionParser.parse("AETERM == \"x\""), "$v",
+            CheckExpressionParser.parse("upper(AETERM)"));
+
+    private static String inlined(String text)
+    {
+        return ExpressionPrinter
+                .print(BindingInliner.inline(CheckExpressionParser.parse(text), COMPILED));
+    }
+
+
+    private static String printed(String text)
+    {
+        return ExpressionPrinter.print(CheckExpressionParser.parse(text));
+    }
+
+
+    @Test
+    void aListLiteralWhoseMemberIsABindingIsRebuiltInlined()
+    {
+        assertEquals(printed("AESEV in [upper(AETERM), \"b\"]"), inlined("AESEV in [$v, \"b\"]"));
+        assertEquals(printed("AESEV in [\"a\", \"b\"]"), inlined("AESEV in [\"a\", \"b\"]"),
+                "nothing to inline: the list as written");
+    }
+
+
+    @Test
+    void aConditionBindingAgainstABooleanLiteralReadsAsTheConditionUnderEqualityOnly()
+    {
+        String condition = printed("AETERM == \"x\"");
+        String negation = ExpressionPrinter
+                .print(new Expr.Not(CheckExpressionParser.parse("AETERM == \"x\"")));
+        assertEquals(condition, inlined("$b == true"), "== true");
+        assertEquals(condition, inlined("$b != false"), "!= false");
+        assertEquals(negation, inlined("$b == false"), "== false");
+        assertEquals(negation, inlined("true != $b"), "the literal on the left");
+        assertEquals(
+                ExpressionPrinter.print(new Expr.Binary(Expr.BinOp.LT,
+                        CheckExpressionParser.parse("AETERM == \"x\""),
+                        new Expr.Lit(Expr.LitKind.BOOL, true))),
+                inlined("$b < true"), "another operator: the condition is an operand");
+    }
+
+
+    @Test
+    void aNameSlotInsideAListLiteralTakesTheBoundName()
+    {
+        Map<String, Expr> bound = Map.of("$c", new Expr.Lit(Expr.LitKind.STRING, "AETERM"));
+        assertEquals(printed("AESEV in [colref(\"AETERM\"), \"y\"]"),
+                ExpressionPrinter.print(BindingInliner.inlineNameSlotBindings(
+                        CheckExpressionParser.parse("AESEV in [colref($c), \"y\"]"), bound)));
+    }
+}

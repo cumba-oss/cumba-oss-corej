@@ -286,4 +286,37 @@ class ElementwiseLiftTest
         assertEquals(texts(twin.value(0)), texts(lifted.value(0)),
                 "each element folded, as the bound twin's");
     }
+
+    // ------------------------------------------------------------------ NNL §1 at the lift
+
+
+    /**
+     * Register NNL §1 at the three places the lift reads a list it did not build (Pack CJ-2 W3): a
+     * broadcast constant list — for a VALUE kernel and for a predicate — and a per-row list. A
+     * {@code null} element is a producer defect and throws there, naming the lifted argument. The
+     * constant lists are built with the record constructor, which skips {@link ConstVector#of}'s
+     * own guard: the lift's guard is the one under test.
+     */
+    @Test
+    void aNullElementInTheListArgumentIsRefusedNamingTheLiftedArgument()
+    {
+        List<Object> defective = java.util.Arrays.asList("a", null);
+        String expected = "the list argument of %s produced a list with a null element at index 1"
+                + " — nothing is ever null (register NNL §1)";
+        ConstVector constant = new ConstVector(defective, DataValueType.STRING,
+                TypedValue.resolved(DataValueType.STRING, defective));
+        IllegalStateException value = assertThrows(IllegalStateException.class,
+                () -> apply(UPPER, 2, constant));
+        assertEquals(String.format(expected, "upper"), value.getMessage(),
+                "case 3, a VALUE kernel");
+        EvalFunction isNumeric = Objects.requireNonNull(
+                Objects.requireNonNull(FunctionRegistry.descriptor("is_numeric")).fn());
+        IllegalStateException predicate = assertThrows(IllegalStateException.class,
+                () -> isNumeric.apply(EvalRun.ofRowCount(2), List.of(constant)));
+        assertEquals(String.format(expected, "is_numeric"), predicate.getMessage(),
+                "case 3, a predicate");
+        IllegalStateException perRow = assertThrows(IllegalStateException.class,
+                () -> apply(UPPER, 2, rows("b", defective)));
+        assertEquals(String.format(expected, "upper"), perRow.getMessage(), "case 4, a row's list");
+    }
 }

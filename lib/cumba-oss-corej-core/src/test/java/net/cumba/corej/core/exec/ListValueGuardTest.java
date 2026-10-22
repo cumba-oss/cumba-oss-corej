@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -235,6 +236,31 @@ class ListValueGuardTest
                         .startsWith("list accessor var_codelist_coded_codes"
                                 + " produced a list with a null element at index 1"),
                 e.getMessage());
+    }
+
+
+    /**
+     * The same accessor with a COMPUTED name ({@code str(N)}, the per-row arm: each distinct name
+     * read through the provider channel once, Pack CJ-2 W3): its decoded list is a per-row list
+     * value born there, so the guard there names the accessor too.
+     */
+    @Test
+    void aListAccessorWithAComputedNameNamesTheAccessor() throws Exception
+    {
+        String json = "{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Record\",\"Check\":{\"all\":["
+                + "{\"expression\":\"var_codelist_coded_codes(str(N), \\\"DEFINE\\\")"
+                + " in [\\\"AE\\\"]\"}]},\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}";
+        net.cumba.corej.core.model.Rule rule = net.cumba.corej.core.RulePackageLoader
+                .loadFromString("{\"rules\":{\"R1\":" + json + "}}").getRules().get("R1");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        net.cumba.datatable.IDataTable ae = RealTables.of("AE").str("AEACN", "x").str("N", "AEACN")
+                .build();
+        MetadataProvider define = new StubMetadataProvider().variable("AE",
+                Map.of("name", "AEACN", "codelist_coded_codes", "[\"AE\",null]"));
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> RuleRunnerCalls.execute(rule, ae, _ -> null, "AE", null, null, define));
+        assertEquals("list accessor var_codelist_coded_codes produced a list with a null element"
+                + " at index 1 — nothing is ever null (register NNL §1)", e.getMessage());
     }
 
 

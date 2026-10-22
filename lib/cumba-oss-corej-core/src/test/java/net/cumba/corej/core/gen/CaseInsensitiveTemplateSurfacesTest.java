@@ -280,4 +280,22 @@ class CaseInsensitiveTemplateSurfacesTest
                 "the uppercase baseline");
         assertEquals(OperandKind.COLUMN, kindOf(upperRefs, "TRT01P"), "the uppercase baseline");
     }
+
+
+    /**
+     * A bound column that happens to spell a built-in ({@code variable_name}) is a COLUMN, never
+     * the built-in (Pack CJ-2 W3, {@code classifyConcrete}'s BUILTIN arm): the classifier's
+     * authoring reading of a lowercase name does not apply to a name the expansion bound to a real
+     * column. Its dotted twin is the dotted reference.
+     */
+    @Test
+    void aBoundColumnSpellingABuiltinIsAColumn()
+    {
+        List<Rule> expanded = expandAd0591(table("ADAE", "STUDYID", "USUBJID", "variable_name"),
+                table("ADSL", "STUDYID", "USUBJID", "VARIABLE_NAME"));
+        assertEquals(1, expanded.size(), ids(expanded).toString());
+        List<Expr.Ref> refs = refsOf(expanded.get(0));
+        assertEquals(OperandKind.COLUMN, kindOf(refs, "variable_name"), refs.toString());
+        assertEquals(OperandKind.DOTTED_REF, kindOf(refs, "ADSL.variable_name"), refs.toString());
+    }
 }

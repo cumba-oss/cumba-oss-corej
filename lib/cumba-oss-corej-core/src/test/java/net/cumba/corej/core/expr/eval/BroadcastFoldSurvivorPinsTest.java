@@ -468,4 +468,34 @@ class BroadcastFoldSurvivorPinsTest
         assertTrue(BroadcastFold.operationRefsSafe(vmr, vmrCtx, true));
     }
 
+
+    /**
+     * {@code absentColumnLeafLevel} over a list literal and over the cursor calls (Pack CJ-2 W3,
+     * the KIND survivors of {@code listLevel} and {@code callLevel}): a list of literals is a
+     * dataset fact, a list naming a present column is per row and one naming only an absent column
+     * folds; a synthetic list holding a non-expression is declined. The nullary {@code value()} and
+     * {@code varname()} read the cursor — per row — while any other nullary call is the join of no
+     * operands, a dataset fact.
+     */
+    @Test
+    void theLeafLevelOfAListLiteralAndOfTheCursorCalls()
+    {
+        assertEquals(BroadcastFold.AbsentLeafLevel.DATASET, BroadcastFold
+                .absentColumnLeafLevel(CheckExpressionParser.parse("[\"a\", \"b\"]"), ctx()));
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW, BroadcastFold.absentColumnLeafLevel(
+                new Expr.Lit(Expr.LitKind.LIST, List.of(LIT_A, col("AETERM"))), ctx()));
+        assertEquals(BroadcastFold.AbsentLeafLevel.DATASET_WITH_ABSENT,
+                BroadcastFold.absentColumnLeafLevel(
+                        new Expr.Lit(Expr.LitKind.LIST, List.of(LIT_A, col("AEXX"))), ctx()));
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW, BroadcastFold
+                .absentColumnLeafLevel(new Expr.Lit(Expr.LitKind.LIST, List.of("raw")), ctx()),
+                "a synthetic list of a non-expression is declined");
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW,
+                BroadcastFold.absentColumnLeafLevel(call("value"), ctx()));
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW,
+                BroadcastFold.absentColumnLeafLevel(call("varname"), ctx()));
+        assertEquals(BroadcastFold.AbsentLeafLevel.DATASET,
+                BroadcastFold.absentColumnLeafLevel(call("today"), ctx()),
+                "a nullary call that is no cursor reads nothing");
+    }
 }

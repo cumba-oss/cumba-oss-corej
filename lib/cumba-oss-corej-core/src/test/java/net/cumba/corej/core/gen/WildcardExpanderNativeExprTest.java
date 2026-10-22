@@ -108,6 +108,22 @@ class WildcardExpanderNativeExprTest
     }
 
 
+    /**
+     * A quoted template at a name slot given by KEYWORD is expanded as at a positional one (Pack
+     * CJ-2 W3, {@code substituteCall}'s keyword arm): {@code colref(x="TRTxxP")} names each
+     * matching column.
+     */
+    @Test
+    void aStringLiteralWildcardAtAKeywordNameSlotExpands()
+    {
+        IDataTable table = MockTable.withColumns("TRT01P", "TRT02P", "STUDYID");
+        List<Rule> expanded = WildcardExpander.expand(nativeRule("colref(x=\"TRTxxP\") == \"a\""),
+                table.getMetaData());
+        assertEquals(List.of("colref(x=\"TRT01P\") == \"a\"", "colref(x=\"TRT02P\") == \"a\""),
+                expanded.stream().map(WildcardExpanderNativeExprTest::exprOf).sorted().toList());
+    }
+
+
     @Test
     void stringLiteralWildcardExpands()
     {

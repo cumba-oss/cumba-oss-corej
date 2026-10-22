@@ -12,6 +12,7 @@ import net.cumba.corej.core.metadata.store.StoredDataset;
 import net.cumba.corej.core.metadata.store.StoredDomain;
 import net.cumba.corej.core.metadata.store.StoredField;
 import net.cumba.corej.core.metadata.store.StoredProduct;
+import net.cumba.corej.core.metadata.store.StoredScenario;
 import net.cumba.corej.core.metadata.store.StoredVariable;
 import net.cumba.corej.core.metadata.store.StoredVariableSet;
 import org.junit.jupiter.api.Test;
@@ -84,5 +85,47 @@ class LabelFootnoteScanTest
                 "standards/x/1-0/dataStructures[BDS]: 'Basic Data Structure²'",
                 "standards/x/1-0/dataStructures[BDS]/variableSets[Timing]: 'Timing Variables[a]'"),
                 hits);
+    }
+
+
+    /**
+     * The levels the test above leaves unmarked (Pack CJ-2 W3): a class variable's label, a
+     * product-level dataset and domain, a variable of a structure's variable set, and a field's own
+     * label — at a domain, a scenario and among the CDASH model fields.
+     */
+    @Test
+    void classVariablesStructureVariablesAndFieldLabelsAreScanned()
+    {
+        StoredVariable classVar = StoredVariable.builder().name("STUDYID").label("Study*").build();
+        StoredField domainField = StoredField.builder().name("AETERM").label("Term†").build();
+        StoredField scenarioField = StoredField.builder().name("VSORRES").label("Result‡").build();
+        StoredField cdashField = StoredField.builder().name("STUDYID").label("Study[ii]").build();
+        StoredClass events = new StoredClass("Events", "Events", "1", List.of(classVar), List.of(),
+                null,
+                List.of(new StoredDomain("AE", "Adverse Events", "1", null, List.of(domainField))),
+                List.of(new StoredScenario("S1", "VS", "Vital Signs", "1", List.of(scenarioField))),
+                List.of(cdashField));
+        StoredVariable setVar = StoredVariable.builder().name("PARAM").label("Parameter[b]")
+                .build();
+        StoredDataStructure bds = new StoredDataStructure("BDS", "Basic Data Structure", "1", null,
+                null, List.of(new StoredVariableSet("Parameter", "Parameter", "1", List.of(setVar),
+                        null)),
+                null);
+        StoredDataset dm = new StoredDataset("DM", "Demographics*", "1", null, List.of(), null,
+                null);
+        StoredProduct product = StoredProduct.builder().key("standards/x/1-0")
+                .classes(List.of(events)).datasets(List.of(dm)).dataStructures(List.of(bds))
+                .domains(List.of(new StoredDomain("LB", "Laboratory†", "1", null, List.of())))
+                .build();
+
+        assertEquals(List.of("standards/x/1-0/classes[Events]/classVariables[STUDYID]: 'Study*'",
+                "standards/x/1-0/classes[Events]/domains[AE]/fields[AETERM]: 'Term†'",
+                "standards/x/1-0/classes[Events]/scenarios[S1]/fields[VSORRES]: 'Result‡'",
+                "standards/x/1-0/classes[Events]/cdashModelFields[STUDYID]: 'Study[ii]'",
+                "standards/x/1-0/datasets[DM]: 'Demographics*'",
+                "standards/x/1-0/dataStructures[BDS]/variableSets[Parameter]/variables[PARAM]:"
+                        + " 'Parameter[b]'",
+                "standards/x/1-0/domains[LB]: 'Laboratory†'"),
+                LabelFootnoteScan.scan(Map.of(product.key(), product)));
     }
 }

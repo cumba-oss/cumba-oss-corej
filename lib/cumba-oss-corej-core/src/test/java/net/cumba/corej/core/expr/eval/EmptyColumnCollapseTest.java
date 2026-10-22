@@ -52,6 +52,30 @@ class EmptyColumnCollapseTest
         assertTrue(EmptyColumnCollapse.resolveKeepRowFindings(null, ctx).isEmpty());
     }
 
+
+    /**
+     * {@code absentLeafConstant} (Pack CJ-2 W3, the NC KIND row): over an ABSENT column
+     * {@code is_missing} reads MIS where the column is numeric-expected (TRUE) and {@code ""}
+     * elsewhere (FALSE); its sibling {@code non_empty} is FALSE whatever the expectation, and
+     * {@code empty} TRUE.
+     */
+    @Test
+    void anAbsentLeafsConstantFollowsItsFunctionAndTheNumericExpectation()
+    {
+        IDataTable t = MockTable.of().name("AE").col("AETERM", "x").build();
+        EvaluationContext numeric = EvaluationContext.builder().table(t)
+                .numericExpectedColumns(Set.of("AEDUR")).build();
+        EvaluationContext text = EvaluationContext.builder().table(t).build();
+        assertEquals(BroadcastFold.Verdict.TRUE,
+                EmptyColumnCollapse.absentLeafConstant("is_missing", "AEDUR", numeric));
+        assertEquals(BroadcastFold.Verdict.FALSE,
+                EmptyColumnCollapse.absentLeafConstant("is_missing", "AEDUR", text));
+        assertEquals(BroadcastFold.Verdict.FALSE,
+                EmptyColumnCollapse.absentLeafConstant("non_empty", "AEDUR", numeric));
+        assertEquals(BroadcastFold.Verdict.TRUE,
+                EmptyColumnCollapse.absentLeafConstant("empty", "AEDUR", text));
+    }
+
     // ---- the truth table ----------------------------------------------------------------------
 
 

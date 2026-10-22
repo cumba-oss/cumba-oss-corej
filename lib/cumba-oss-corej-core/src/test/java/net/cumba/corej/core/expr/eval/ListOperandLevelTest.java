@@ -120,4 +120,47 @@ class ListOperandLevelTest
                 ListOperandLevel.firstRefusal(parse(placed.text()), rule(), WHERE),
                 placed.position());
     }
+
+
+    /**
+     * {@code setOperation} names each set function's operation (Pack CJ-2 W3): the two broadcast
+     * set functions an intersection, {@code union} a union, any other (the difference
+     * {@code minus}) a difference.
+     */
+    @Test
+    void eachSetFunctionNamesItsOperation()
+    {
+        assertEquals("a set intersection", ListOperandLevel.setOperation("shares_elements_with"));
+        assertEquals("a set intersection",
+                ListOperandLevel.setOperation("shares_no_elements_with"));
+        assertEquals("a set union", ListOperandLevel.setOperation("union"));
+        assertEquals("a set difference", ListOperandLevel.setOperation("minus"));
+    }
+
+
+    /**
+     * {@code spliceRefusals}' name-list arm (Pack CJ-2 W3): a {@code $} name list holding a
+     * {@code --} member spliced into a {@code domain=} reader is the loader's refusal, asked
+     * directly of the seam (stage A files the same finding first on a walked Check); the same
+     * splice without {@code domain=}, and the member written as a column, are not.
+     */
+    @Test
+    void aDoubleDashNameListSplicedUnderDomainIsRefused() throws IOException
+    {
+        String json = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T-LOL\"},"
+                + "\"Bindings\":[{\"name\":\"$keys\",\"expression\":\"[USUBJID, --SEQ]\"}],"
+                + "\"Check\":{\"expression\":\"" + ExprNesting.json(NEUTRAL_CHECK) + "\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}}}";
+        Rule rule = RulePackageLoader.loadFromString(json).getRules().get("x");
+        assertNotNull(rule, "the fixture must bind");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        assertEquals(
+                WHERE + ": record_count does not resolve `--` (--SEQ, spliced from $keys)"
+                        + " under domain=: name the column of the dataset explicitly",
+                ListOperandLevel.firstRefusal(parse("record_count(domain=DM, group=$keys) > 0"),
+                        rule, WHERE));
+        assertNull(
+                ListOperandLevel.firstRefusal(parse("record_count(group=$keys) > 0"), rule, WHERE),
+                "without domain= the splice resolves against the evaluated dataset");
+    }
 }

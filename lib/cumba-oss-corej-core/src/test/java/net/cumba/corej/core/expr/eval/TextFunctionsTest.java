@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.List;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ast.Expr;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -109,5 +112,33 @@ class TextFunctionsTest
         assertTrue(ex.getMessage().startsWith(
                 "printf format \"" + format + "\": unsupported conversion " + conversion + " — "),
                 ex.getMessage());
+    }
+
+
+    /**
+     * {@link TextFunctions#validateLpadCall}'s fill judgement (Pack CJ-2 W3, the KIND row of the
+     * fill's literal kind): a STRING and a NUMBER fill are both judged by the text they pad with —
+     * one character passes, two are refused — and a fill of another literal kind is not this
+     * validator's to judge.
+     */
+    @Test
+    void anLpadFillOfEitherWrittenKindIsJudgedByItsText()
+    {
+        Expr x = CheckExpressionParser.parse("X");
+        Expr width = new Expr.Lit(Expr.LitKind.NUMBER, 3.0);
+        IllegalArgumentException text = assertThrows(IllegalArgumentException.class,
+                () -> TextFunctions.validateLpadCall(
+                        List.of(x, width, new Expr.Lit(Expr.LitKind.STRING, "ab"))));
+        assertEquals("argument 'fill' of 'lpad' takes exactly one character, not \"ab\"",
+                text.getMessage());
+        IllegalArgumentException number = assertThrows(IllegalArgumentException.class,
+                () -> TextFunctions.validateLpadCall(
+                        List.of(x, width, new Expr.Lit(Expr.LitKind.NUMBER, 12.0))));
+        assertEquals("argument 'fill' of 'lpad' takes exactly one character, not \"12\"",
+                number.getMessage());
+        // one character of either kind, and a boolean literal (stage A's PARAMETER_TYPE, not
+        // this validator's), pass: returning normally is the contract for each
+        TextFunctions.validateLpadCall(List.of(x, width, new Expr.Lit(Expr.LitKind.NUMBER, 0.0)));
+        TextFunctions.validateLpadCall(List.of(x, width, new Expr.Lit(Expr.LitKind.BOOL, true)));
     }
 }

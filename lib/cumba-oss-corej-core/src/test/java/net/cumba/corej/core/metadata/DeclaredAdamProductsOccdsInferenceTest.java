@@ -136,4 +136,22 @@ class DeclaredAdamProductsOccdsInferenceTest
                         List.of("standards/adam/adamig-7-7"),
                         DeclaredAdamProductsOccdsInferenceTest::fetch));
     }
+
+
+    /**
+     * §6b, the assembly's last step (Pack CJ-2 W3, {@code validateDeclaredStructures}): a declared
+     * product none of whose structures maps to an ADaM structure token is refused — declaring it
+     * would be a silent no-op — while the IG beside it assembles as before.
+     */
+    @Test
+    void aDeclaredProductWithNoAddressableStructureIsRefused() throws IOException
+    {
+        String foo = "standards/adam/adam-foo-1-0";
+        StoredProduct unmapped = product(foo, "FOO", "NOT A DATA STRUCTURE");
+        UnmappedMetadataProductException e = assertThrows(UnmappedMetadataProductException.class,
+                () -> DeclaredAdamProducts.assemble("adamig", "1-1", List.of(IG11, foo),
+                        key -> foo.equals(key) ? unmapped : fetch(key)));
+        assertEquals(new UnmappedMetadataProductException(foo, List.of("FOO")).getMessage(),
+                e.getMessage());
+    }
 }
