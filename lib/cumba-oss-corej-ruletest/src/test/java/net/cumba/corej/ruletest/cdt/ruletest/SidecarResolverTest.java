@@ -482,7 +482,9 @@ class SidecarResolverTest
         try (InputStream in = honest.open(scenario, "lib.yaml"))
         {
             assertEquals(1, descriptorsOn(fds, sidecar).size());
+            assertEquals('s', in.read(), "the descriptor is the sidecar's");
         }
+        assertEquals(List.of(), descriptorsOn(fds, sidecar), "closed again");
     }
 
 
@@ -494,20 +496,29 @@ class SidecarResolverTest
         {
             for (Path fd : list.toList())
             {
-                try
+                if (aTarget.equals(linkOrNull(fd)))
                 {
-                    if (aTarget.equals(Files.readSymbolicLink(fd)))
-                    {
-                        hits.add(fd);
-                    }
-                }
-                catch (IOException _)
-                {
-                    // closed while listing (the listing's own descriptor): not the sidecar
+                    hits.add(fd);
                 }
             }
         }
         return hits;
+    }
+
+
+    /**
+     * The descriptor's target, or {@code null} for one closed while listing (the listing's own).
+     */
+    private static Path linkOrNull(Path aFd)
+    {
+        try
+        {
+            return Files.readSymbolicLink(aFd);
+        }
+        catch (IOException _)
+        {
+            return null;
+        }
     }
 
 
