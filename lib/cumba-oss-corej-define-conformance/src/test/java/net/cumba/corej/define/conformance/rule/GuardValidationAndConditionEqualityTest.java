@@ -82,6 +82,12 @@ class GuardValidationAndConditionEqualityTest
                     """, """
                     kind: "library_ct_alias_required"
                     level: "codelist"
+                    """, """
+                    kind: "cardinality_at_most"
+                    target: "Description"
+                    max: 1
+                    """, """
+                    kind: "library_codelist_ccode_matches"
                     """
     })
     void aKindWithItsOwnValidateStillRejectsAMalformedGuard(String aCheckBody)
@@ -168,6 +174,17 @@ class GuardValidationAndConditionEqualityTest
                   equals: "DM"
                 """).hashCode());
         assertEquals(leaf, leaf);
+        // the hash reads the fields: unequal conditions do not all share one bucket
+        assertNotEquals(leaf.hashCode(), guard("""
+                when:
+                  path: "@Name"
+                  equals: "AE"
+                """).hashCode());
+        assertNotEquals(leaf.hashCode(), guard("""
+                when:
+                  path: "@Domain"
+                  equals: "DM"
+                """).hashCode());
         assertNotEquals(leaf, null);
         assertNotEquals(leaf, "@Name");
         // Each field on its own makes two conditions unequal.

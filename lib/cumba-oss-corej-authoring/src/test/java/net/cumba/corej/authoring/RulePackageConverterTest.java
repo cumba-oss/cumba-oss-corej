@@ -3,6 +3,9 @@ package net.cumba.corej.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -142,4 +145,29 @@ class RulePackageConverterTest
         assertTrue(report.toString().contains("total="));
     }
 
+
+    /** Nothing to carry: a null Check stays null, a JSON null stays that node, uncounted. */
+    @Test
+    void anAbsentCheckIsCarriedAsItIs() throws IOException
+    {
+        ConversionReport report = new ConversionReport();
+        assertNull(RulePackageConverter.convertCheck(null, report));
+        JsonNode jsonNull = MAPPER.readTree("null");
+        assertSame(jsonNull, RulePackageConverter.convertCheck(jsonNull, report));
+        assertEquals(0, report.getTotalLeaves());
+    }
+
+
+    /** A package node that is no object is copied, a null one stays null. */
+    @Test
+    void aPackageThatIsNoObjectIsCopied() throws IOException
+    {
+        ConversionReport report = new ConversionReport();
+        assertNull(RulePackageConverter.convertPackageNode(null, report));
+        JsonNode array = RulePackageConverter.readPackage("[1, {\"a\": 2}]");
+        assertEquals(MAPPER.readTree("[1, {\"a\": 2}]"), array);
+        JsonNode copy = RulePackageConverter.convertPackageNode(array, report);
+        assertEquals(array, copy);
+        assertNotSame(array, copy);
+    }
 }

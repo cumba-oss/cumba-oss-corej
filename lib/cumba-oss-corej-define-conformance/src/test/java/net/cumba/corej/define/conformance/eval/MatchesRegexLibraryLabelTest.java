@@ -444,4 +444,60 @@ class MatchesRegexLibraryLabelTest
             return stub.qualifierVariableLabel(aStandardName, aStandardVersion, aFragment);
         }
     }
+
+    /** Every TranslatedText scoped, so a text outside an ItemDef description reaches the walk. */
+    private static final String ALL_TEXTS_RULE = UNGUARDED_RULE
+            .replace("Element: \"Description/TranslatedText\"", "Element: \"TranslatedText\"");
+
+    /**
+     * T8's fixed walk, step by step: an ItemDef's QUESTION text is not its description, so it is
+     * never exempted as the variable's label even when it equals it.
+     */
+    @Test
+    void aQuestionTextIsNotTheItemDefsOwnDescription()
+    {
+        String xml = define21("3.1",
+                group("BW", "STD.IG", "IT.BW.BWDTC")
+                        + "<ItemDef OID=\"IT.BW.BWDTC\" Name=\"BWDTC\" DataType=\"datetime\">"
+                        + "<Description><TranslatedText xml:lang=\"en\">Date/Time Animal Weighed"
+                        + "</TranslatedText></Description>"
+                        + "<Question><TranslatedText xml:lang=\"en\">Date/Time Animal Weighed"
+                        + "</TranslatedText></Question></ItemDef>");
+        assertEquals(List.of("/ItemDef[@OID='IT.BW.BWDTC']/Question/TranslatedText"),
+                firing(run(ALL_TEXTS_RULE, xml, "2.1", new StubLibraryProvider())));
+    }
+
+
+    /**
+     * LL6 (a) by the walk itself: a CommentDef description has no own ItemDef, even when the
+     * comment's OID is also an ItemDef's (a synthetic collision the walk must not follow).
+     */
+    @Test
+    void aCommentDescriptionHasNoOwnItemDefWhateverItsOid()
+    {
+        String xml = define21("3.1", group("BW", "STD.IG", "IT.BW.BWDTC")
+                + item("IT.BW.BWDTC", "BWDTC", "Date/Time Animal Weighed")
+                + "<def:CommentDef OID=\"IT.BW.BWDTC\"><Description>"
+                + "<TranslatedText xml:lang=\"en\">Date/Time Animal Weighed</TranslatedText>"
+                + "</Description></def:CommentDef>");
+        assertEquals(List.of("/CommentDef[@OID='IT.BW.BWDTC']/Description/TranslatedText"),
+                firing(run(UNGUARDED_RULE, xml, "2.1", new StubLibraryProvider())));
+    }
+
+
+    /**
+     * T2: a value-level ItemRef is no ItemGroupDef binding — not even under a ValueListDef that
+     * (schema-invalidly) carries a dataset's Name, Domain and standard.
+     */
+    @Test
+    void aValueLevelReferenceNeverLendsItsItemDefALabel()
+    {
+        String xml = define21("3.1",
+                "<def:ValueListDef OID=\"VL.BW\" Name=\"BW\" Domain=\"BW\""
+                        + " def:StandardOID=\"STD.IG\"><ItemRef ItemOID=\"IT.BW.BWDTC\""
+                        + " Mandatory=\"No\"/></def:ValueListDef>"
+                        + item("IT.BW.BWDTC", "BWDTC", "Date/Time Animal Weighed"));
+        assertEquals(List.of(at("IT.BW.BWDTC")),
+                firing(run(UNGUARDED_RULE, xml, "2.1", new StubLibraryProvider())));
+    }
 }

@@ -135,4 +135,15 @@ class JsonReportWriterTest
         return MAPPER.readTree(out.toFile());
     }
 
+
+    @Test
+    void aFindingsAttributeIsWrittenWhenItHasOne(@TempDir Path dir) throws IOException
+    {
+        ConformanceFinding named = ConformanceFinding.builder().ruleId("DEFINE-XML-0010")
+                .element("ItemDef").attribute("Name").message("bad name")
+                .category(Category.SPECIFICATION).severity(Severity.ERROR).build();
+        JsonNode root = written(new DefineConformanceReport("/tmp/define.xml", "2.1",
+                Instant.parse("2026-07-03T12:00:00Z"), List.of(named), List.of()), dir);
+        assertEquals("Name", root.get("findings").get(0).get("attribute").asText());
+    }
 }

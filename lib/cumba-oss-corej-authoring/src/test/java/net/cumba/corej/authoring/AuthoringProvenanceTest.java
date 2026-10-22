@@ -192,4 +192,77 @@ class AuthoringProvenanceTest
             }
         }
     }
+
+
+    /** The abbreviation is exactly twelve characters, marked when the tree was dirty. */
+    @Test
+    void describeIsTheTwelveCharacterIdWithTheDirtyMark()
+    {
+        Properties own = AuthoringProvenance.gitPropertiesOf(AuthoringProvenance.class);
+        String id = own.getProperty("git.commit.id").strip();
+        boolean dirty = Boolean.parseBoolean(own.getProperty("git.dirty").strip());
+        assertEquals(dirty, AuthoringProvenance.dirty());
+        assertEquals(id.substring(0, 12) + (dirty ? "-dirty" : ""), AuthoringProvenance.describe());
+    }
+
+
+    @Test
+    void aSevenCharacterPrefixIsTheShortestAccepted()
+    {
+        assertDoesNotThrow(
+                () -> AuthoringProvenance.check(ID.substring(0, 7), "j", props(ID, "false")));
+        IllegalStateException shortId = assertThrows(IllegalStateException.class,
+                () -> AuthoringProvenance.check(ID.substring(0, 6), "j", props(ID, "false")));
+        assertEquals(
+                "expected commit '012345' is too short to identify a commit (at least 7 characters)",
+                shortId.getMessage());
+    }
+
+
+    /**
+     * Both jars are checked, the authoring one first. Whether the core jar agrees with this tree's
+     * commit depends on how it was installed (a reactor build: the same commit; a module build over
+     * an installed core: maybe another), so the expectation is computed from both jars' own
+     * {@code git.properties}.
+     */
+    @Test
+    void requireCommitChecksTheAuthoringJarThenTheCoreJar()
+    {
+        IllegalStateException other = assertThrows(IllegalStateException.class,
+                () -> AuthoringProvenance.requireCommit("0000000deadbeef"));
+        assertTrue(other.getMessage().startsWith("the engine's authoring jar"), other.getMessage());
+        Properties own = AuthoringProvenance.gitPropertiesOf(AuthoringProvenance.class);
+        Properties core = AuthoringProvenance.gitPropertiesOf(CheckLevelNodes.class);
+        String ownId = own.getProperty("git.commit.id").strip();
+        String coreId = core.getProperty("git.commit.id", "").strip();
+        boolean ownClean = !Boolean.parseBoolean(own.getProperty("git.dirty").strip());
+        boolean coreAgrees = !coreId.isEmpty()
+                && (coreId.startsWith(ownId) || ownId.startsWith(coreId))
+                && !Boolean.parseBoolean(core.getProperty("git.dirty", "").strip());
+        if (!ownClean)
+        {
+            IllegalStateException dirty = assertThrows(IllegalStateException.class,
+                    () -> AuthoringProvenance.requireCommit(ownId));
+            assertTrue(dirty.getMessage().startsWith("the engine's authoring jar"),
+                    dirty.getMessage());
+        }
+        else if (coreAgrees)
+        {
+            assertDoesNotThrow(() -> AuthoringProvenance.requireCommit(ownId));
+        }
+        else
+        {
+            IllegalStateException stale = assertThrows(IllegalStateException.class,
+                    () -> AuthoringProvenance.requireCommit(ownId));
+            assertTrue(stale.getMessage().startsWith("the engine's core jar"), stale.getMessage());
+        }
+    }
+
+
+    @Test
+    void aCodeSourceThatIsNoFileCarriesNoProvenance(@TempDir Path aDir) throws IOException
+    {
+        Class<?> probe = new CodeSourceLoader().probeAt(aDir.resolve("absent.jar").toUri().toURL());
+        assertEquals(new Properties(), AuthoringProvenance.gitPropertiesOf(probe));
+    }
 }

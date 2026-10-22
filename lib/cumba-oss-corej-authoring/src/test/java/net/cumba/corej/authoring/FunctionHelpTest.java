@@ -113,4 +113,32 @@ class FunctionHelpTest
     {
         assertEquals(0, FunctionHelp.parse("# nothing here\n").entries().size());
     }
+
+
+    /**
+     * A row is read as written: the closing pipe is optional, missing cells are empty, and a
+     * backslash that is not followed by a pipe is kept.
+     */
+    @Test
+    void aShortOrUnclosedRowKeepsWhatItHas()
+    {
+        Entry f = FunctionHelp.parse("""
+                ### f
+
+                `f(a, b, c, d)` → **value**
+
+                The summary.
+
+                | parameter | type | required | description |
+                |---|---|---|---|
+                | `a` | text | yes | ends with a backslash \\
+                | `b`
+                | `c` | number
+                | `d` | any | no
+                """).entry("f");
+        assertNotNull(f);
+        assertEquals(List.of(new Parameter("a", "text", true, "ends with a backslash \\"),
+                new Parameter("b", "", false, ""), new Parameter("c", "number", false, ""),
+                new Parameter("d", "any", false, "")), f.parameters());
+    }
 }

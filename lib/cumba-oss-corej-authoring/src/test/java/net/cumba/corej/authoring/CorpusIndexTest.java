@@ -151,4 +151,20 @@ class CorpusIndexTest
         assertEquals(List.of(), index.referencesOf("Y"));
         assertEquals(List.of(), RuleInsight.related("Y", List.of(), index));
     }
+
+
+    /**
+     * A row needs child, parent and kind; its reason is the last column, whatever comes between.
+     */
+    @Test
+    void aParentageRowNeedsThreeColumnsAndItsReasonIsTheLast()
+    {
+        CorpusIndex index = CorpusIndex.of(Map.of())
+                .withParentage("A\tB\tkind\nC\tD\nE\tF\tk2\tref\twhy\n");
+        assertEquals(List.of(new CorpusIndex.Parentage("A", "B", "kind", "kind")),
+                List.copyOf(index.parentageOf("A")));
+        assertEquals(List.of(), List.copyOf(index.parentageOf("C")), "two columns are no row");
+        assertEquals(List.of(new CorpusIndex.Parentage("E", "F", "k2", "why")),
+                List.copyOf(index.parentageOf("F")));
+    }
 }

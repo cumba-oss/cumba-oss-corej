@@ -394,4 +394,24 @@ class UnreachedKindsAndBranchesTest
         assertSame(ExecutionStatus.EXECUTED, result.status());
     }
 
+
+    /** file-basename on a root-level path and on a name that is all extension. */
+    @Test
+    void fileBasenameStripsALeadingSlashAndKeepsADotFile()
+    {
+        String body = """
+                <ItemGroupDef OID="IG.1" Name="DM" SASDatasetName="DM">
+                  <def:leaf ID="LF.1" xlink:href="/DM.xpt"/>
+                </ItemGroupDef>
+                <ItemGroupDef OID="IG.2" Name="X" SASDatasetName=".xpt">
+                  <def:leaf ID="LF.2" xlink:href=".xpt"/>
+                </ItemGroupDef>
+                """;
+        assertEquals(List.of(), values(evaluate(rule("ItemGroupDef", """
+                kind: "compare"
+                left: "@SASDatasetName"
+                right: "leaf/@href"
+                rightTransform: "file-basename"
+                """, ""), context(body))));
+    }
 }
