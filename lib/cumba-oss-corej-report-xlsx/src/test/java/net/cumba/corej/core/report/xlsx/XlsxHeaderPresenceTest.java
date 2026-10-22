@@ -58,7 +58,8 @@ class XlsxHeaderPresenceTest
     }
 
 
-    private static void judge(String aSheet, Function<XSSFWorkbook, Sheet> aMethod, String aHeader)
+    private static Appended judge(String aSheet, Function<XSSFWorkbook, Sheet> aMethod,
+            String aHeader)
         throws IOException
     {
         Appended at = appended(aSheet, aMethod, aHeader);
@@ -69,20 +70,24 @@ class XlsxHeaderPresenceTest
                 "a blank-text placeholder is overwritten");
         assertEquals("Custom", headerAfter(at, aMethod, c -> c.setCellValue("Custom")),
                 "a template's own header is kept");
+        return at;
     }
 
 
     @Test
     void theRulesReportHeadersArePresentOnlyAsNonBlankText() throws IOException
     {
-        judge("Rules Report", XlsxReportWriter::rulesReportSheet, "Executed");
+        // the six appended headers start right after the six template columns
+        assertEquals(6,
+                judge("Rules Report", XlsxReportWriter::rulesReportSheet, "Executed").column());
     }
 
 
     @Test
     void theIssueDetailsHeaderIsPresentOnlyAsNonBlankText() throws IOException
     {
-        judge("Issue Details", XlsxReportWriter::issueDetailsSheet,
+        Appended at = judge("Issue Details", XlsxReportWriter::issueDetailsSheet,
                 XlsxReportWriter.DETAIL_COLUMNS_HEADER);
+        assertEquals(XlsxReportWriter.DETAIL_COLUMNS_HEADER, at.header());
     }
 }
