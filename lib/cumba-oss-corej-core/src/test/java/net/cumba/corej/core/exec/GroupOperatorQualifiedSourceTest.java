@@ -102,6 +102,25 @@ class GroupOperatorQualifiedSourceTest
     }
 
 
+    /**
+     * Pack CJ-2 W1: a qualified operand in a group operator's KEYWORD argument (not only its
+     * positional one) is judged — named as that function's operand.
+     */
+    @Test
+    void anUndeclaredQualifierInAKeywordOperandIsALoadError()
+    {
+        for (String shape : List.of("has_multiple_values_for(name=Q.S, key=K)",
+                "present_on_multiple_rows_within(name=S, within=[Q.K])"))
+        {
+            String error = rule(match("J", "inner"), shape).getLoadError();
+            assertNotNull(error, shape);
+            assertTrue(error.contains(" names no Match_Datasets entry Q"), shape + ": " + error);
+            assertTrue(error.contains("operand of " + shape.substring(0, shape.indexOf('('))),
+                    shape + ": " + error);
+        }
+    }
+
+
     /** The roster the gate judges names registered functions only — it cannot rot. */
     @Test
     void theGroupOperatorRosterNamesRegisteredFunctions()

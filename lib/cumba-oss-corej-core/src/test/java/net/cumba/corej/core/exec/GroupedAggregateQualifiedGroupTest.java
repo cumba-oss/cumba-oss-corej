@@ -7,11 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * C2 of {@code PLAN-rprfdy-offset-tp-join}: a <b>qualified</b> member of a grouped function's
@@ -552,6 +557,47 @@ class GroupedAggregateQualifiedGroupTest
                 + "\"expression\":\"not empty(USUBJID)\"},\"WARNING\":{\"expression\":\""
                 + (READ_MAX + " == 1").replace("\"", "\\\"") + "\"}},\"Outcome\":{"
                 + "\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}").getLoadError());
+    }
+
+    /** The undeclared-qualifier read of {@link #aQualifiedMemberInAWeakerCheckLevelIsJudgedToo}. */
+    private static final String READ_UNDECLARED = "read_value(RPRFDY, domain=\"TP\","
+            + " group=[EX.RPATHCD, RPHASE], mode=\"MAX\")";
+
+    static Stream<ExprNesting.Placed> undeclaredQualifierPlacements()
+    {
+        Stream<ExprNesting.Placed> tree = ExprNesting
+                .checkTree(READ_UNDECLARED + " == 1", NoCheckAssertions.NEUTRAL_CHECK).stream()
+                .map(p -> new ExprNesting.Placed("check/" + p.position(), p.text()));
+        List<ExprNesting.Placed> expressions = new ArrayList<>(
+                ExprNesting.operand(READ_UNDECLARED, "1", NoCheckAssertions.NEUTRAL_CHECK));
+        // a call's positional argument and another call's keyword argument
+        expressions.add(new ExprNesting.Placed("call-arg", "not empty(" + READ_UNDECLARED + ")"));
+        expressions.add(new ExprNesting.Placed("kwarg",
+                "record_count(filter=(" + READ_UNDECLARED + " == 1)) > 0"));
+        return Stream.concat(tree,
+                expressions.stream().map(p -> new ExprNesting.Placed("expr/" + p.position(),
+                        ExprNesting.expression(p.text()))));
+    }
+
+
+    /**
+     * Pack CJ-2 W1: the D-SRC gate finds a grouped call's qualified {@code group=} member wherever
+     * the call stands — under the Check tree's {@code all} / {@code any} / {@code not}, an
+     * expression's composites, either comparison operand, a list item, a call argument and a
+     * keyword argument — and names it as a {@code group=} member.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("undeclaredQualifierPlacements")
+    void anUndeclaredQualifierIsALoadErrorWhereverTheGroupedCallStands(ExprNesting.Placed placed)
+    {
+        String error = load("{\"rules\":{\"T\":{\"Core\":{\"Id\":\"T-QG\"},"
+                + "\"Sensitivity\":\"Record\",\"Requirements\":{\"Variables\":" + DM_REQUIREMENTS
+                + "},\"Match_Datasets\":" + DM_ENTRY + ",\"Check\":" + placed.text()
+                + ",\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}")
+                        .getLoadError();
+        assertNotNull(error, placed.position());
+        assertTrue(error.contains("group= member EX.RPATHCD names no Match_Datasets entry EX"),
+                placed.position() + ": " + error);
     }
 
 
