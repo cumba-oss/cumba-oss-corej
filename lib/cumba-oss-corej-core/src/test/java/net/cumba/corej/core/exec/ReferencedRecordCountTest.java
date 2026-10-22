@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -13,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.model.Rule;
@@ -443,5 +446,30 @@ class ReferencedRecordCountTest
         assertTrue(perRow.getLoadError().contains("per-row"), perRow.getLoadError());
         Rule missingValue = load("", "referenced_record_count(RDOMAIN) != 1", "SUPPSEQ");
         assertNotNull(missingValue.getLoadError(), "value and key_variable are required");
+    }
+
+
+    /**
+     * CJ-2 W1: the loader's seam ({@link ReferencedRecordCount#checkKeys}) itself reads the
+     * {@code keys=} list — first and last member, positional and keyword spelling — and refuses a
+     * qualified member with the one sentence. Observed at the seam: through the loader the compiler
+     * raises the same sentence, so a seam that stopped reading the list would hide behind it.
+     */
+    @Test
+    void theSeamRefusesAQualifiedKeyAtEveryMemberOfTheList()
+    {
+        String refusal = ReferencedRecordCount.qualifiedKeyRefusal(ReferencedRecordCount.NAME,
+                "DM.USUBJID");
+        for (String keys : List.of("keys=[DM.USUBJID]", "keys=[STUDYID, DM.USUBJID]",
+                "keys=[DM.USUBJID, STUDYID]"))
+        {
+            Expr.Call call = (Expr.Call) CheckExpressionParser.parse(
+                    "referenced_record_count(RDOMAIN, IDVARVAL, key_variable=IDVAR, " + keys + ")");
+            assertEquals(refusal, assertThrows(ExpressionException.class,
+                    () -> ReferencedRecordCount.checkKeys(call), keys).getMessage(), keys);
+        }
+        ReferencedRecordCount.checkKeys((Expr.Call) CheckExpressionParser
+                .parse("referenced_record_count(RDOMAIN, IDVARVAL, key_variable=IDVAR,"
+                        + " keys=[STUDYID, USUBJID])"));
     }
 }

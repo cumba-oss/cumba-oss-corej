@@ -10,12 +10,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.KeyedJoinFixtures;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@code Fix #222} — step 3 of {@code plans/done/PLAN-absent-required-dataset-skip.md}: an absent
@@ -669,4 +675,32 @@ class AbsentDatasetSkipTest
         return out;
     }
 
+    // ------------------------------------------------- CJ-2 W1: the walkers at every position
+
+
+    static Stream<ExprNesting.Placed> dottedReadPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition("DM.ARMCD", "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    /**
+     * CJ-2 W1: both walkers of the absent-dataset decision descend into every composite position —
+     * the candidate collector ({@code referencedDatasets}) finds the dotted read of DM wherever it
+     * stands, and the reader test ({@code readsAny}) answers that it reads DM and does not read LB.
+     * The second half is what an {@code and} / {@code or} part that answered "reads" for every part
+     * would get wrong.
+     */
+    @ParameterizedTest
+    @MethodSource("dottedReadPlacements")
+    void aNestedDottedReadIsSeenAtEveryPosition(ExprNesting.Placed placed)
+    {
+        Rule rule = new Rule();
+        net.cumba.corej.core.expr.ast.Expr check = CheckExpressionParser.parse(placed.text());
+        assertEquals(Set.of("DM"), AbsentDatasetSkip.referencedDatasets(rule, check),
+                placed.text());
+        assertTrue(AbsentDatasetSkip.readsAny(check, rule, Set.of("DM")), placed.text());
+        assertFalse(AbsentDatasetSkip.readsAny(check, rule, Set.of("LB")), placed.text());
+    }
 }

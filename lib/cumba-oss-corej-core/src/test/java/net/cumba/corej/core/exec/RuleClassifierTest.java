@@ -546,6 +546,13 @@ class RuleClassifierTest
                             "var_exists(TAETORD) and not is_unique_set(TAETORD, keys=[ARMCD])",
                             "var_exists(TAETORD) and not is_unique_set([TAETORD, ARMCD])"
                     },
+                    {
+                            // CJ-2 W1: a leading $ member — the LIST arm reads the members as
+                            // the positionals were read (operand 0 a usage, no name); a reading
+                            // through the declared column parameters would name USUBJID instead
+                            "not is_unique_set($natural_key, USUBJID)",
+                            "not is_unique_set([$natural_key, USUBJID])"
+                    },
             };
             for (String[] pair : pairs)
             {
@@ -639,6 +646,24 @@ class RuleClassifierTest
                             + "\"is_last_in_group(by=ORD, group=[G]) == true\"}}"));
             assertEquals(Sensitivity.RECORD, s.value(), s.rationale());
             assertTrue(s.rationale().contains("ORD is a per-record column"), s.rationale());
+        }
+
+
+        /**
+         * CJ-2 W1: a sort-key descriptor at a column parameter names the column it wraps (W1b SK),
+         * so {@code by=[desc(ORD)]} classifies exactly as {@code by=[ORD]} — verdict and rationale.
+         */
+        @Test
+        void aSortKeyDescriptorReadsTheColumnItWraps()
+        {
+            RuleClassifier.Derived<Sensitivity> bare = RuleClassifier.deriveSensitivity(rule(
+                    "{\"Check\":{\"expression\":\"is_last_in_group(by=[ORD], group=[G]) == true\"}}"));
+            RuleClassifier.Derived<Sensitivity> wrapped = RuleClassifier
+                    .deriveSensitivity(rule("{\"Check\":{\"expression\":"
+                            + "\"is_last_in_group(by=[desc(ORD)], group=[G]) == true\"}}"));
+            assertTrue(bare.rationale().contains("ORD is a per-record column"), bare.rationale());
+            assertEquals(bare.value(), wrapped.value(), wrapped.rationale());
+            assertEquals(bare.rationale(), wrapped.rationale());
         }
 
 

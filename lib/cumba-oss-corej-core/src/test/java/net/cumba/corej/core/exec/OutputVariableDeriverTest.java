@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.model.CheckConditionAll;
@@ -16,6 +19,8 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Scope;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@link OutputVariableDeriver} — one test per decision of PLAN-auto-output-variables §4.
@@ -762,5 +767,60 @@ class OutputVariableDeriverTest
         wildcard.setCompiledBindings(List.of(new CompiledBinding("$probe",
                 call("var_exists", str("--TRTEM")), List.of(), null)));
         assertEquals(List.of("$probe", "--TRTEM"), OutputVariableDeriver.derive(wildcard));
+    }
+
+    // ------------------------------------------------- CJ-2 W1: the walkers at every position
+
+    private static final String KEYWORD_ACCESSOR = "max_value_length(variable_name, unit=\"bytes\")";
+
+    static Stream<ExprNesting.Placed> keywordAccessorPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition(KEYWORD_ACCESSOR, "4",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    /**
+     * The target column as a binding's value at every operand position, and as a call's first
+     * positional argument (its target). A call's other arguments are parameters and derive nothing
+     * (contributeTarget's javadoc), so the last-argument and keyword placements are left out. The
+     * neutral parts read no column: a column there would be a target of its own.
+     */
+    static Stream<ExprNesting.Placed> bindingTargetPlacements()
+    {
+        return Stream.concat(ExprNesting.operand("AESTDY", "\"x\"", "1 == 1").stream(),
+                Stream.of(CallArgumentNesting.callPositions("AESTDY", "\"x\"").get(0)));
+    }
+
+
+    /**
+     * CJ-2 W1: the keyword-bearing accessor form is recorded wherever it stands in the Check — a
+     * comparison's right operand, a list item, a call's positional or keyword argument, under
+     * {@code not} / {@code and} / {@code or}.
+     */
+    @ParameterizedTest
+    @MethodSource("keywordAccessorPlacements")
+    void aKeywordAccessorFormIsRecordedAtEveryPosition(ExprNesting.Placed placed)
+    {
+        Rule r = rule(net.cumba.corej.core.expr.CheckExpressionParser.parse(placed.text()));
+        assertEquals(
+                Map.of("variable_max_size",
+                        net.cumba.corej.core.expr.CheckExpressionParser.parse(KEYWORD_ACCESSOR)),
+                OutputVariableDeriver.operandFormsOf(r), placed.text());
+    }
+
+
+    /**
+     * CJ-2 W1: D4b reads a compiled binding's target column wherever it stands in the binding's
+     * expression — the right operand, a list item, under {@code not} / {@code and} / {@code or}.
+     */
+    @ParameterizedTest
+    @MethodSource("bindingTargetPlacements")
+    void aBindingTargetIsDerivedAtEveryPosition(ExprNesting.Placed placed)
+    {
+        Rule r = rule(eq(opRef("$b"), str("x")));
+        r.setCompiledBindings(List.of(binding("$b",
+                net.cumba.corej.core.expr.CheckExpressionParser.parse(placed.text()))));
+        assertEquals(List.of("$b", "AESTDY"), OutputVariableDeriver.derive(r), placed.text());
     }
 }

@@ -7,13 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.corej.core.model.Sensitivity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@link StudyRuleClassifier} — the gate deciding whether a study rule may run once against the
@@ -727,4 +732,62 @@ class StudyRuleClassifierTest
         assertNull(r.getLoadError(), "and the rule loads cleanly: " + r.getLoadError());
     }
 
+    // ------------------------------------------------- CJ-2 W1: the walkers at every position
+
+    /** A study-safe condition: a presence question reads no row of the dataset under evaluation. */
+    private static final String STUDY_SAFE = "ds_exists(\"DM\")";
+
+    /**
+     * The operand positions only. A call outside the allowlist reads the primary whatever its
+     * arguments ({@code callReadsPrimaryDataset}'s last arm), so a call placement could not tell a
+     * walker that descends from one that does not — the call-argument placements are left out.
+     */
+    static Stream<ExprNesting.Placed> operandPlacements()
+    {
+        return ExprNesting.operand("HIT", "\"x\"", STUDY_SAFE).stream();
+    }
+
+
+    private static Rule nativeCheck(String expression)
+    {
+        Rule r = new Rule();
+        r.setSensitivity(Sensitivity.STUDY);
+        r.setCheckExpr(CheckExpressionParser.parse(expression));
+        return r;
+    }
+
+
+    /**
+     * CJ-2 W1: the primary-read walk descends into every operand position — a list item included —
+     * so a bare column there reads the dataset under evaluation, and a literal in its place does
+     * not (the half a list walk that answered "reads" for every member would get wrong).
+     */
+    @ParameterizedTest
+    @MethodSource("operandPlacements")
+    void aPrimaryReadIsSeenAtEveryOperandPosition(ExprNesting.Placed placed)
+    {
+        String reads = placed.text().replace("HIT", "AETERM");
+        assertTrue(StudyRuleClassifier.readsPrimaryDataset(nativeCheck(reads)), reads);
+        String readsNothing = placed.text().replace("HIT", "\"y\"");
+        assertFalse(StudyRuleClassifier.readsPrimaryDataset(nativeCheck(readsNothing)),
+                readsNothing);
+    }
+
+
+    /**
+     * CJ-2 W1: inside a domain-pinned call's {@code filter=} a bare column is the pinned dataset's,
+     * and a dotted reference is a per-primary-row lookup — at every operand position of the filter,
+     * a list item included.
+     */
+    @ParameterizedTest
+    @MethodSource("operandPlacements")
+    void aPinnedFilterIsWalkedWithPinnedSemanticsAtEveryOperandPosition(ExprNesting.Placed placed)
+    {
+        String dotted = "record_count(domain=\"DS\", filter=("
+                + placed.text().replace("HIT", "DM.DTHFL") + ")) > 0";
+        assertTrue(StudyRuleClassifier.readsPrimaryDataset(nativeCheck(dotted)), dotted);
+        String bare = "record_count(domain=\"DS\", filter=("
+                + placed.text().replace("HIT", "DSDECOD") + ")) > 0";
+        assertFalse(StudyRuleClassifier.readsPrimaryDataset(nativeCheck(bare)), bare);
+    }
 }

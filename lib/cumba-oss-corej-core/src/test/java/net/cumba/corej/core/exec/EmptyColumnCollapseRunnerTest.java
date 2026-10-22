@@ -6,8 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.CheckCondition;
@@ -569,5 +575,64 @@ class EmptyColumnCollapseRunnerTest
         assertSame(Violation.Unit.DATASET_FOLDED, v.getUnit(), "a collapse is a FOLDED unit (Q6)");
         assertEquals(Severity.ERROR, v.getLevel(), "first claim: the strictest level's");
         assertEquals(FOLDED, r.getMessage(), "every contributor folded: the merged message");
+    }
+
+    // ---- the collapse is visible ---------------------------------------------------------------
+
+
+    /**
+     * CJ-2 W1: a collapse is recorded on the context and drained into ONE INFO line per (rule,
+     * dataset) by {@code RuleRunner.logAbsentColumnFolds}, naming the collapsed column and the
+     * dataset — the second reason of the EC-43 channel ({@code PLAN-present-empty-column-fold} row
+     * 21). Without the record the collapse happens silently.
+     */
+    @Test
+    @DisplayName("a collapse is logged once, naming the column and the dataset")
+    void aCollapseIsLoggedOnceNamingTheColumnAndTheDataset()
+    {
+        List<String> lines = new ArrayList<>();
+        Handler handler = new Handler()
+        {
+
+            @Override
+            public void publish(LogRecord logRecord)
+            {
+                lines.add(MessageFormat.format(logRecord.getMessage(), logRecord.getParameters()));
+            }
+
+
+            @Override
+            public void flush()
+            {
+                // nothing buffered
+            }
+
+
+            @Override
+            public void close()
+            {
+                // nothing held
+            }
+        };
+        handler.setLevel(Level.ALL);
+        Logger juli = Logger.getLogger(RuleRunner.class.getName());
+        Level previous = juli.getLevel();
+        juli.addHandler(handler);
+        juli.setLevel(Level.ALL);
+        try
+        {
+            assertCollapsed(run(optedIn("empty(AEBDSYCD)"), aeAllBlank()), 0L);
+        }
+        finally
+        {
+            juli.removeHandler(handler);
+            juli.setLevel(previous);
+        }
+        assertEquals(
+                List.of("[C7-IN] column(s) [AEBDSYCD] present but empty on every row of dataset"
+                        + " AE — the rule's row findings collapsed to one dataset finding"
+                        + " (Outcome.Message_Folded)"),
+                lines.stream().filter(l -> l.contains("present but empty")).toList(),
+                lines::toString);
     }
 }

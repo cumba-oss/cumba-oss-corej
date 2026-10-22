@@ -4,12 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.Vector;
@@ -17,6 +23,8 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@code max} / {@code max_date} / {@code min_date} — and {@code read_value}'s {@code group=} —
@@ -1050,5 +1058,75 @@ class GroupedAggregateFunctionsTest
         expectError("min_date(DSSTDTC, DS, group=[USUBJID])", "ties=");
         assertNull(load("min_date(DSSTDTC, domain=DS, group=[USUBJID], ties=\\\"hull\\\")",
                 "empty($v)").getLoadError());
+    }
+
+    // ------------------------------------------------- CJ-2 W1: the walkers at every position
+
+
+    static Stream<ExprNesting.Placed> foreignQualifiedPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition("AE.AETERM", "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    static Stream<ExprNesting.Placed> ownQualifiedPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition("DM.ARMCD", "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    static Stream<ExprNesting.Placed> bindingPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition("$b", "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    /**
+     * CJ-2 W1: {@code filter=}'s reference check ({@code checkRefs}) descends into every composite
+     * position, so a reference to another dataset's column nested anywhere under {@code domain=DM}
+     * is the same refusal it is at the top.
+     */
+    @ParameterizedTest
+    @MethodSource("foreignQualifiedPlacements")
+    void aForeignQualifiedFilterReferenceIsRefusedAtEveryPosition(ExprNesting.Placed placed)
+    {
+        ExpressionException refused = assertThrows(ExpressionException.class, () -> GroupedAggregate
+                .readFilter(GroupedAggregate.MAX, CheckExpressionParser.parse(placed.text()), "DM"),
+                placed.text());
+        assertEquals(
+                "argument 'filter' of 'max' names AE.AETERM under domain=DM, which reads the"
+                        + " columns of DM only — write it bare (AETERM) or qualified by DM",
+                refused.getMessage(), placed.text());
+    }
+
+
+    /**
+     * CJ-2 W1: under {@code domain=DM} every {@code DM.X} is rewritten to the bare {@code X},
+     * wherever it stands — a keyword argument and a list item included.
+     */
+    @ParameterizedTest
+    @MethodSource("ownQualifiedPlacements")
+    void theOwnQualifierIsStrippedAtEveryPosition(ExprNesting.Placed placed)
+    {
+        assertEquals(CheckExpressionParser.parse(placed.text().replace("DM.ARMCD", "ARMCD")),
+                GroupedAggregate.stripQualifier(CheckExpressionParser.parse(placed.text()), "DM"),
+                placed.text());
+    }
+
+
+    /**
+     * CJ-2 W1: the {@code $}-bindings a filter reads are resolved wherever they stand — a list item
+     * included — and handed over by name.
+     */
+    @ParameterizedTest
+    @MethodSource("bindingPlacements")
+    void aBindingReadByTheFilterIsHandedOverAtEveryPosition(ExprNesting.Placed placed)
+    {
+        EvaluationContext ctx = EvaluationContext.builder().variables(Map.of("$b", "v")).build();
+        assertEquals(Map.of("$b", "v"), GroupedAggregate.broadcastBindings(ctx,
+                List.of(CheckExpressionParser.parse(placed.text()))), placed.text());
     }
 }

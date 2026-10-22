@@ -6,10 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.Rule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@link ProviderRequirements} — the DERIVED {@code Library} / {@code Define} / {@code Dictionary}
@@ -278,6 +285,36 @@ class ProviderRequirementsTest
     {
         assertEquals(new ProviderRequirements(false, false, false),
                 ProviderRequirements.of(new Rule()));
+    }
+
+
+    static Stream<ExprNesting.Placed> inlineLibraryCallPlacements()
+    {
+        // The list-item positions are left out: surface 3 (like the loader's collectGateTerms it
+        // mirrors) does not walk a list literal's items, where ProviderNeeds.collect does — a
+        // suspected main-code gap reported to the coordinator (CJ-2 W1 lane C), not pinned here.
+        return CallArgumentNesting
+                .everyOperandPosition("domain_is_custom()", "\"x\"",
+                        NoCheckAssertions.NEUTRAL_CHECK)
+                .filter(p -> !p.position().startsWith("list-"));
+    }
+
+
+    /**
+     * CJ-2 W1: surface 3 walks every composite position, a call's positional and keyword arguments
+     * included — an inline LIBRARY call nested anywhere in the Check needs the Library. Built
+     * without the loader (the outer calls are syntactic carriers, not compiled), so no other
+     * surface (an injected gate, a binding) can answer for the walk.
+     */
+    @ParameterizedTest
+    @MethodSource("inlineLibraryCallPlacements")
+    void anInlinedCallIsSeenAtEveryPosition(ExprNesting.Placed placed)
+    {
+        Rule rule = new Rule();
+        rule.setCheck(new CheckConditionExpression(CheckExpressionParser.parse(placed.text()),
+                placed.text()));
+        assertEquals(new ProviderRequirements(true, false, false), ProviderRequirements.of(rule),
+                placed.text());
     }
 
 }

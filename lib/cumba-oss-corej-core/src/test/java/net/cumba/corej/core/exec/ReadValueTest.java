@@ -4,11 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.Vector;
@@ -16,6 +21,8 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@code read_value(X, domain=D, filter=(…), mode="…")} through the loader and {@link RuleRunner}
@@ -320,9 +327,8 @@ class ReadValueTest
     @Test
     void theSpecRecordsWhatWasAuthored()
     {
-        ReadValue.Spec spec = ReadValue
-                .spec((net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser.parse(
-                        "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SPECIES\"), mode=\"MAX\")"));
+        ReadValue.Spec spec = ReadValue.spec((Expr.Call) CheckExpressionParser.parse(
+                "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SPECIES\"), mode=\"MAX\")"));
         assertEquals("TSVAL", spec.column());
         assertEquals("TS", spec.dataset());
         assertEquals(ReadValue.Mode.MAX, spec.mode());
@@ -470,5 +476,31 @@ class ReadValueTest
                     result.getStatusMessage());
             assertEquals(2, result.getViolations().size(), filter);
         }
+    }
+
+
+    static Stream<ExprNesting.Placed> foreignFilterRefPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition("--PARMCD", "\"SPECIES\"",
+                "TSPARMCD == \"x\"");
+    }
+
+
+    /**
+     * CJ-2 W1: {@code filter=}'s reference check descends into every composite position — a
+     * comparison's right operand, a list item, a call's positional and keyword arguments, under
+     * {@code not} / {@code and} / {@code or} — so a {@code --} reference nested anywhere is the
+     * same load error it is at the top.
+     */
+    @ParameterizedTest
+    @MethodSource("foreignFilterRefPlacements")
+    void aForeignFilterReferenceIsRefusedAtEveryPosition(ExprNesting.Placed placed)
+    {
+        String call = "read_value(TSVAL, domain=TS, filter=(" + placed.text()
+                + "), mode=\"FIRST\")";
+        ExpressionException refused = assertThrows(ExpressionException.class,
+                () -> ReadValue.spec((Expr.Call) CheckExpressionParser.parse(call)), call);
+        assertEquals("read_value's filter= reads the columns of domain only; --PARMCD is not a bare"
+                + " column of it (no dotted or -- reference)", refused.getMessage(), call);
     }
 }

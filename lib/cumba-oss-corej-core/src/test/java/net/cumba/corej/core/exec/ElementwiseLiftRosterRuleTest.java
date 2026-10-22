@@ -480,4 +480,20 @@ class ElementwiseLiftRosterRuleTest
         assertEquals(List.of(1L, 3L),
                 fired("time(values([T1, T2])) in [time(\"09:15:00\"), time(\"06:45\")]"));
     }
+
+
+    /**
+     * CJ-2 W1: the run keeps an alias chain's type source too, not only the load gate — the runner
+     * resolves {@code $v: $b, $b: $a, $a: date($u)} through the bindings' expressions to
+     * {@code date}'s declared row, so the reported {@code $v} renders as {@code date($u)} does
+     * where {@code $u} (an {@code extract_metadata} key no table carries) answers no value.
+     */
+    @Test
+    void anAliasChainKeepsItsTypeSourceAtRunTime()
+    {
+        List<String> direct = rendered("date($u)", "$u", "extract_metadata(\"foo\")");
+        assertEquals(direct,
+                rendered("$b", "$u", "extract_metadata(\"foo\")", "$a", "date($u)", "$b", "$a"));
+        assertEquals(List.of("", "", ""), direct, "no value: the char default of a date");
+    }
 }

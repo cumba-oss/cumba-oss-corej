@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
+import net.cumba.corej.core.ExprNesting;
+import net.cumba.corej.core.NoCheckAssertions;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.FunctionDescriptor;
@@ -16,6 +19,8 @@ import net.cumba.corej.core.expr.eval.RegistryTestSeam;
 import net.cumba.corej.core.expr.typed.ExprType;
 import net.cumba.corej.core.expr.typed.ExprType.Primitive;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The provider capability's ONE reader ({@code PLAN-binding-expressions} §5.2, M2) on the arms wave
@@ -121,6 +126,57 @@ class ProviderNeedsTest
                 () -> new ProviderNeed(ProviderNeed.Kind.LIBRARY, "t"));
         assertThrows(IllegalArgumentException.class,
                 () -> new ProviderNeed(ProviderNeed.Kind.DICTIONARY, null));
+    }
+
+    /** The typeless dictionary probe of the nesting tests: binds, names no type. */
+    private static final String TYPELESS_HIT = "__w1_dict__(AETERM)";
+
+    static Stream<ExprNesting.Placed> libraryCallPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition("domain_is_custom()", "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    static Stream<ExprNesting.Placed> typelessCallPlacements()
+    {
+        return CallArgumentNesting.everyOperandPosition(TYPELESS_HIT, "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
+    }
+
+
+    /**
+     * CJ-2 W1: the needs reader descends into every composite position — a comparison's right
+     * operand, a list item, a call's positional and keyword arguments — so a LIBRARY call nested
+     * anywhere needs the Library exactly as it does at the top.
+     */
+    @ParameterizedTest
+    @MethodSource("libraryCallPlacements")
+    void aNestedProviderCallIsNeededAtEveryPosition(ExprNesting.Placed placed)
+    {
+        ProviderNeeds needs = needsOf(placed.text());
+        assertEquals(new ProviderNeeds(true, false, false, new java.util.LinkedHashSet<>()), needs,
+                placed.text());
+    }
+
+
+    /**
+     * CJ-2 W1: the typeless-dictionary view walks the same positions, so a typeless call nested
+     * anywhere is found once, as itself — the loader's D-W1-3 load error must not depend on where
+     * the call stands.
+     */
+    @ParameterizedTest
+    @MethodSource("typelessCallPlacements")
+    void aNestedTypelessDictionaryCallIsFoundAtEveryPosition(ExprNesting.Placed placed)
+    {
+        try (var _ = RegistryTestSeam.register(
+                probe("__w1_dict__", ProviderNeed.dictionary("external_dictionary_type"))))
+        {
+            assertEquals(
+                    List.of(CheckExpressionParser.parse(TYPELESS_HIT)), ProviderNeeds
+                            .typelessDictionaryCalls(CheckExpressionParser.parse(placed.text())),
+                    placed.text());
+        }
     }
 
 }
