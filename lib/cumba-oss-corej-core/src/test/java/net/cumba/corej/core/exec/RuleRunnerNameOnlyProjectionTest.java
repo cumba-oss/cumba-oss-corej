@@ -360,7 +360,9 @@ class RuleRunnerNameOnlyProjectionTest
 
         // Control — the same binding on a record finding prints its row's value.
         assertEquals("S2", record.getUsubjid(), describe(record));
-        assertEquals("30.0", record.getValues().get("$end"), describe(record));
+        // "30": the product's rendering of a numeric 30 (DataValueDouble.getValueAsString is the
+        // canonical clean text); the Mockito-era fixture rendered raw.toString() = "30.0".
+        assertEquals("30", record.getValues().get("$end"), describe(record));
         assertEquals("2", record.getValues().get("$n"), describe(record));
         assertSame(List.of(), record.getNamedColumns(), describe(record));
     }
