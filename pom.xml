@@ -754,6 +754,16 @@
                                      passed as if it met it. -->
                                 <thresholdPrecision>2</thresholdPrecision>
                                 <!--
+                                    The enum-switch filter (feature FESWITCH) is OFF (owner ruling 2026-10-22).
+                                    On a javac-lowered enum switch it drops every mutant in the switch's default
+                                    target. For a switch without a `default` arm that target is the code AFTER the
+                                    switch, so real logic went unmutated and its missing tests stayed invisible.
+                                    `-NAME` is pitest's syntax for disabling a feature that is on by default.
+                                -->
+                                <features>
+                                    <feature>-FESWITCH</feature>
+                                </features>
+                                <!--
                                     Mirror Surefire's projectBasedir / repoRoot system
                                     properties into the pitest minion JVMs. Pitest forks
                                     its own JVMs separately from Surefire and does NOT
