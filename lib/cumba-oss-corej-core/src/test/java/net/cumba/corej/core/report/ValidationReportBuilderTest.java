@@ -3,6 +3,7 @@ package net.cumba.corej.core.report;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -266,6 +267,36 @@ class ValidationReportBuilderTest
         int[] rows = finding.rowIndices().toArray();
         assertEquals(2, rows[0]);
         assertEquals(5, rows[1]);
+    }
+
+
+    /**
+     * A single-level violation carries no claiming level, so the finding's severity is the one the
+     * result carries ({@code RuleRunner} stamps the authored one there), not the rule object's
+     * default.
+     */
+    @Test
+    void aResultSeverityIsTheFindingsSeverityWhenTheViolationClaimsNoLevel()
+    {
+        RuleExecutionResult result = withViolations("CORE-001", "USUBJID must not be null",
+                List.of(v(2, "USUBJID", ""))).toBuilder().severity(Severity.WARNING).build();
+        ValidationReport report = new ValidationReportBuilder()
+                .add("DM", "dm.xpt", rule("CORE-001"), result).build();
+
+        assertEquals(Severity.WARNING,
+                report.getMembers().get(0).getFindings().get(0).getSeverity());
+    }
+
+
+    /** The define parse error is a fluent builder step: it answers the builder it was called on. */
+    @Test
+    void defineParseErrorAnswersItsBuilder()
+    {
+        ValidationReportBuilder builder = new ValidationReportBuilder();
+        assertSame(builder, builder.defineParseError("STUDY", "define.xml did not parse"));
+        ValidationFinding f = builder.build().getMembers().get(0).getFindings().get(0);
+        assertEquals(ValidationReportBuilder.DEFINE_PARSE_ERROR_RULE_ID, f.getRuleId());
+        assertEquals("define.xml did not parse", f.getMessage());
     }
 
 

@@ -125,6 +125,22 @@ class TrialSummaryCtTest
                 "an SDTM run never reads SNDCTVER");
     }
 
+
+    /**
+     * A TS carrying TSVCDREF but no TSVCDVER is not a reference family: a missing column is
+     * {@code -1}, never column 0 (here STUDYID), so the CDISC CT row is neither taken nor listed as
+     * an ignored statement.
+     */
+    @Test
+    void aTsWithTheReferenceButWithoutTheVersionColumnNamesNothing()
+    {
+        IDataTable ts = TsTestSupport.table("TS", false,
+                List.of("STUDYID", "TSPARMCD", "TSVAL", "TSVCDREF"),
+                List.of(row("2023-12-15", "A", "x", "CDISC CT")));
+
+        assertEquals(CtSelection.TrialSummaryEvidence.EMPTY, TrialSummaryCt.read(ts, "sdtmct"));
+    }
+
     // ------------------------------------------------------------------
     // SEND: SNDCTVER (CQ1 (a)), and sponsor-added TSVCDREF rows
     // ------------------------------------------------------------------

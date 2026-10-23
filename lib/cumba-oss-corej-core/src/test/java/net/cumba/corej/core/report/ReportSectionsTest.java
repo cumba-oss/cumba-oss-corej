@@ -86,6 +86,25 @@ class ReportSectionsTest
     }
 
 
+    /**
+     * The frozen v1 projection strips only what is v2-only: conformance details without the
+     * tolerance key and Rules_Report rows without any v2-only key pass through whole.
+     */
+    @Test
+    void theV1ProjectionKeepsSectionsThatCarryNoV2OnlyKey()
+    {
+        Map<String, Object> conformance = Map.of("Standard", "SDTMIG");
+        List<Map<String, Object>> rules = List.of(Map.of("core_id", "CORE-1", "status", "SUCCESS"));
+        ReportSections s = new ReportSections(new java.util.LinkedHashMap<>(conformance), List.of(),
+                List.of(), List.of(), rules, List.of(), List.of());
+
+        Map<String, Object> v1 = s.toExportDocument();
+
+        assertEquals(conformance, v1.get("Conformance_Details"));
+        assertEquals(rules, v1.get("Rules_Report"));
+    }
+
+
     @Test
     void fromExportDocumentToleratesMissingOrWrongTypedSections()
     {

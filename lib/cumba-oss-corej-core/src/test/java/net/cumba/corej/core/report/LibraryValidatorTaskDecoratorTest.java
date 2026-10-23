@@ -2,7 +2,9 @@ package net.cumba.corej.core.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -205,6 +207,11 @@ class LibraryValidatorTaskDecoratorTest
                     "sequential=" + sequential);
             assertTrue(ex.getMessage().contains("never run"),
                     "sequential=" + sequential + ": " + ex.getMessage());
+            // The join's own CompletionException travels as the suppressed one, so the joining
+            // stack is not lost behind the rethrown cause.
+            assertEquals(1, ex.getSuppressed().length, "sequential=" + sequential);
+            assertSame(ex, assertInstanceOf(java.util.concurrent.CompletionException.class,
+                    ex.getSuppressed()[0]).getCause(), "sequential=" + sequential);
         }
     }
 

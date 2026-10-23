@@ -1,5 +1,6 @@
 package net.cumba.corej.core.run;
 
+import static net.cumba.corej.core.run.ProxyFakes.fake;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -8,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -702,69 +701,5 @@ class StudyValidationServiceLogTest
             return MockTable.of().name(String.valueOf(aName)).col("USUBJID", "SUBJ-001", "SUBJ-002")
                     .build();
         }
-    }
-
-
-    /** What a fake answers for one call; {@code null} falls back to the type's empty answer. */
-    @FunctionalInterface
-    interface Answer
-    {
-
-        @Nullable
-        Object answer(Method aMethod, Object[] aArgs);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> T fake(Class<T> aType, Answer aAnswer)
-    {
-        return (T) Proxy.newProxyInstance(StudyValidationServiceLogTest.class.getClassLoader(),
-                new Class<?>[]
-                {
-                        aType
-                }, (proxy, method, args) ->
-                {
-                    Object[] a = args == null ? new Object[0] : args;
-                    Object answer = switch (method.getName())
-                    {
-                    case "equals" -> proxy == a[0];
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    default -> aAnswer.answer(method, a);
-                    };
-                    if (answer == null && "toString".equals(method.getName()))
-                    {
-                        return aType.getSimpleName() + "@fake";
-                    }
-                    return answer != null ? answer : emptyAnswer(method.getReturnType());
-                });
-    }
-
-
-    private static @Nullable Object emptyAnswer(Class<?> aType)
-    {
-        if (aType == boolean.class)
-        {
-            return false;
-        }
-        if (aType == int.class)
-        {
-            return 0;
-        }
-        if (aType == long.class)
-        {
-            return 0L;
-        }
-        if (aType == Optional.class)
-        {
-            return Optional.empty();
-        }
-        if (aType == Stream.class)
-        {
-            return Stream.empty();
-        }
-        if (aType == List.class)
-        {
-            return List.of();
-        }
-        return null;
     }
 }

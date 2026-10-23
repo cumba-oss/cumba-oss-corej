@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
@@ -236,5 +237,28 @@ class StudyValidationParamsTest
         assertSame(pl, p.progressListener());
         assertSame(cancel, p.cancellation());
         assertFalse(p.cancellation().getAsBoolean());
+    }
+
+
+    /**
+     * The three run options the D6 dictionary selection and the Plan C severity threshold read:
+     * each accessor answers exactly what its setter stored, and the unset defaults are the
+     * documented ones ({@code null}, {@code null}, empty).
+     */
+    @Test
+    void runOptionAccessorsReturnConfiguredValues()
+    {
+        StudyValidationParams p = base().severityThreshold(net.cumba.datatable.report.Severity.INFO)
+                .dictionariesDir("/dictionaries").dictionaryVersions(Map.of("meddra", "27.0"))
+                .build();
+
+        assertEquals(net.cumba.datatable.report.Severity.INFO, p.severityThreshold());
+        assertEquals("/dictionaries", p.dictionariesDir());
+        assertEquals(Map.of("meddra", "27.0"), p.dictionaryVersions());
+
+        StudyValidationParams unset = base().build();
+        assertNull(unset.severityThreshold(), "null means the engine default");
+        assertNull(unset.dictionariesDir());
+        assertEquals(Map.of(), unset.dictionaryVersions());
     }
 }

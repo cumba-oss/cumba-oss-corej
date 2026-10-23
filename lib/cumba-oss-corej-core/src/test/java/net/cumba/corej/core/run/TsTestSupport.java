@@ -1,14 +1,11 @@
 package net.cumba.corej.core.run;
 
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
+import static net.cumba.corej.core.run.ProxyFakes.fake;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
@@ -148,64 +145,5 @@ final class TsTestSupport
         case "getMetadataLibrary" -> aMetadata;
         default -> null;
         });
-    }
-
-    /** What a fake answers for one call; {@code null} falls back to the type's empty answer. */
-    @FunctionalInterface
-    interface Answer
-    {
-
-        @Nullable
-        Object answer(Method aMethod, @Nullable Object[] aArgs);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> T fake(Class<T> aType, Answer aAnswer)
-    {
-        InvocationHandler handler = (proxy, method, args) ->
-        {
-            Object answer = switch (method.getName())
-            {
-            case "equals" -> proxy == args[0];
-            case "hashCode" -> System.identityHashCode(proxy);
-            case "toString" -> aType.getSimpleName() + "@fake";
-            default -> aAnswer.answer(method, args);
-            };
-            return answer != null ? answer : emptyAnswer(method.getReturnType());
-        };
-        return (T) Proxy.newProxyInstance(TsTestSupport.class.getClassLoader(), new Class<?>[]
-        {
-                aType
-        }, handler);
-    }
-
-
-    private static @Nullable Object emptyAnswer(Class<?> aType)
-    {
-        if (aType == boolean.class)
-        {
-            return false;
-        }
-        if (aType == int.class)
-        {
-            return 0;
-        }
-        if (aType == long.class)
-        {
-            return 0L;
-        }
-        if (aType == Optional.class)
-        {
-            return Optional.empty();
-        }
-        if (aType == Stream.class)
-        {
-            return Stream.empty();
-        }
-        if (aType == List.class)
-        {
-            return List.of();
-        }
-        return null;
     }
 }

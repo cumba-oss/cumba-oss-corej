@@ -17,6 +17,7 @@ import java.util.logging.LogRecord;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.StoreFormatException;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
+import net.cumba.corej.core.metadata.store.StoreProvenance;
 import net.cumba.corej.core.metadata.store.StoredCodelist;
 import net.cumba.corej.core.metadata.store.StoredCtPackage;
 import net.cumba.corej.core.metadata.store.StoredTerm;
@@ -157,6 +158,55 @@ class DefineStoreBindingTest
             assertTrue(b.libraryProvider().isPresent(),
                     "T1-7 a: the library half binds whenever the store opens");
             assertTrue(b.libraryBasis().startsWith("Library basis: store "), b.libraryBasis());
+        }
+    }
+
+
+    /**
+     * D-14: a product the library half asked for and the store does not hold is named by
+     * {@link DefineStoreBinding#missedProducts()} and on the library basis line, beside the store's
+     * seeded provenance — the exact line a report prints.
+     */
+    @Test
+    void aProductTheStoreLacksIsNamedAfterTheEngineAskedForIt() throws IOException
+    {
+        Path file = tempDir.resolve("seeded.zip");
+        new MetadataStoreWriter().addCtPackage(pkg(SDTM_NEW, "Sex", "C66731"))
+                .publishedCtPackages(List.of(SDTM_NEW)).productCatalogue(List.of())
+                .addProvenance(new StoreProvenance("cdisc-library", "api", "2026-01-01"))
+                .addProvenance(new StoreProvenance("supplement", "", "")).write(file);
+        try (DefineStoreBinding b = DefineStoreBinding.resolve(define("d.xml", DEFINE_20),
+                List.of(), file))
+        {
+            assertEquals(List.of(), b.missedProducts(), "nothing asked of the library yet");
+            assertEquals(
+                    "Library basis: store " + file
+                            + " (seeded cdisc-library api 2026-01-01; supplement).",
+                    b.libraryBasis());
+
+            assertTrue(
+                    b.libraryProvider().orElseThrow().datasetLabel("SDTMIG", "3.4", "AE").isEmpty(),
+                    "the store holds no SDTMIG 3.4");
+
+            assertEquals(List.of("standards/sdtmig/3-4"), b.missedProducts());
+            assertEquals("Library basis: store " + file
+                    + " (seeded cdisc-library api 2026-01-01; supplement); products not held:"
+                    + " standards/sdtmig/3-4 - the library rules answered empty for them, so this"
+                    + " report under-reports.", b.libraryBasis());
+        }
+    }
+
+
+    /** A store seeded without provenance lines says so instead of printing an empty bracket. */
+    @Test
+    void aStoreWithoutProvenanceIsSeededFromUnknownProvenance() throws IOException
+    {
+        Path store = store();
+        try (DefineStoreBinding b = DefineStoreBinding.resolve(define("d.xml", DEFINE_20),
+                List.of(), store))
+        {
+            assertEquals("Library basis: store " + store + " (seeded unknown provenance).",
+                    b.libraryBasis());
         }
     }
 
