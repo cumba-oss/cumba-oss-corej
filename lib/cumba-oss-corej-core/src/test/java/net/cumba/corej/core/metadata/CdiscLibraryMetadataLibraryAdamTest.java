@@ -368,4 +368,32 @@ class CdiscLibraryMetadataLibraryAdamTest
         assertFalse(provider.isDomainCustom("ADSL"));
     }
 
+
+    /**
+     * CJ-2 W5 (SIDEFX / RETVAL): the {@code MODEL_VARIABLES} maps of an ADaM data structure carry
+     * name, label, simpleDatatype and core of every flattened variable (no role: the ADaM sources
+     * publish none) with a re-numbered {@code ordinal}, in ordinal order across the variable sets.
+     */
+    @Test
+    void modelVariablesCarryEveryAttributeInOrdinalOrder()
+    {
+        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
+                adamCtFixture(), null);
+
+        assertEquals(
+                List.of(Map.of("name", "STUDYID", "label", "Study Identifier", "simpleDatatype",
+                        "Char", "core", "Req", "ordinal", "0"),
+                        Map.of("name", "USUBJID", "label", "Unique Subject Identifier",
+                                "simpleDatatype", "Char", "core", "Req", "ordinal", "1"),
+                        Map.of("name", "SUBJID", "label", "Subject Identifier for the Study",
+                                "simpleDatatype", "Char", "core", "Req", "ordinal", "2"),
+                        Map.of("name", "AGE", "label", "Age", "simpleDatatype", "Num", "core",
+                                "Perm", "ordinal", "3"),
+                        Map.of("name", "SEX", "label", "Sex", "simpleDatatype", "Char", "core",
+                                "Req", "ordinal", "4"),
+                        Map.of("name", "RACE", "label", "Race", "simpleDatatype", "Char", "core",
+                                "Perm", "ordinal", "5")),
+                lib.getDataTable("ADSL").orElseThrow().getMetaValue(MetadataKeys.MODEL_VARIABLES)
+                        .orElseThrow());
+    }
 }

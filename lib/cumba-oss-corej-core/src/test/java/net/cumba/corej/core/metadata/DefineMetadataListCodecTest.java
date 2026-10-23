@@ -81,4 +81,16 @@ class DefineMetadataListCodecTest
         assertEquals(List.of("AE"), DefineMetadataListCodec.decode("AE"));
     }
 
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/RETVAL): a value that starts like a JSON array but is not one decodes to
+     * the singleton of the ORIGINAL value, unstripped — the tolerant scalar fallback, never an
+     * empty list.
+     */
+    @Test
+    void malformedJsonArrayDecodesToTheSingletonOfTheValue()
+    {
+        assertEquals(List.of(" [AE, CM"), DefineMetadataListCodec.decode(" [AE, CM"));
+        assertEquals(List.of("[\"AE\""), DefineMetadataListCodec.decode("[\"AE\""));
+    }
 }

@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.datatable.IDataTable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * EC-14 layer (ii) — {@link CompanionDomainsProvider} surfaces the companion's standard dataset
@@ -134,9 +137,9 @@ class CompanionDomainsProviderTest
 
 
         @Override
-        public java.util.Optional<Boolean> isCodelistExtensible(String codelistName)
+        public Optional<Boolean> isCodelistExtensible(String codelistName)
         {
-            return java.util.Optional.of(true);
+            return Optional.of(true);
         }
 
 
@@ -180,7 +183,7 @@ class CompanionDomainsProviderTest
         assertEquals(Map.of("who", "BASE"), p.getVariableMetadata("AE", "AETERM"));
         assertEquals(List.of(Map.of("who", "BASE")), p.getDomainVariables("AE"));
         assertEquals(Map.of("who", "BASE"), p.getDatasetMetadata("AE"));
-        assertEquals(java.util.Optional.of(Boolean.TRUE), p.isCodelistExtensible("C1"));
+        assertEquals(Optional.of(Boolean.TRUE), p.isCodelistExtensible("C1"));
         assertEquals("BASE-STD", p.getStandard());
         assertEquals("BASE-CLASS", p.getDatasetClass("AE"));
         // The two/three-arg getDatasetClass overloads delegate to the single-arg default.
@@ -241,5 +244,120 @@ class CompanionDomainsProviderTest
         MetadataProvider companion = new StubProvider("COMP", null);
         CompanionDomainsProvider p = new CompanionDomainsProvider(base, companion);
         assertNull(p.getStandardDatasetNames());
+    }
+
+    /** A base whose three boolean facts all answer {@code flag}; everything else is inert. */
+    private static final class FlagProvider implements MetadataProvider
+    {
+
+        private final boolean flag;
+
+        FlagProvider(boolean aFlag)
+        {
+            flag = aFlag;
+        }
+
+
+        @Override
+        public boolean supportsStructureKeyedVariables()
+        {
+            return flag;
+        }
+
+
+        @Override
+        public boolean isLibraryUnavailable()
+        {
+            return flag;
+        }
+
+
+        @Override
+        public boolean isDomainCustom(String domain)
+        {
+            return flag;
+        }
+
+
+        @Override
+        public List<String> getRequiredVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getExpectedVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getColumnOrder(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getCodelistTerms(String codelistCode)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public Map<String, String> getVariableMetadata(String domain, String variable)
+        {
+            return Map.of();
+        }
+
+
+        @Override
+        public List<Map<String, String>> getDomainVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public Map<String, String> getDatasetMetadata(String domain)
+        {
+            return Map.of();
+        }
+
+
+        @Override
+        public Optional<Boolean> isCodelistExtensible(String codelistName)
+        {
+            return Optional.empty();
+        }
+
+
+        @Override
+        public String getStandard()
+        {
+            return "FLAG";
+        }
+    }
+
+    /**
+     * CJ-2 W5 (BOOLRET): the three boolean facts are the BASE provider's, both ways — the companion
+     * (which answers the opposite) never decides them, and neither does the interface default.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans =
+    {
+            true, false
+    })
+    void booleanFactsAreTheBaseProvidersBothWays(boolean aBase)
+    {
+        CompanionDomainsProvider p = new CompanionDomainsProvider(new FlagProvider(aBase),
+                new FlagProvider(!aBase));
+
+        assertEquals(aBase, p.supportsStructureKeyedVariables(), "supportsStructureKeyedVariables");
+        assertEquals(aBase, p.isLibraryUnavailable(), "isLibraryUnavailable");
+        assertEquals(aBase, p.isDomainCustom("AE"), "isDomainCustom");
     }
 }

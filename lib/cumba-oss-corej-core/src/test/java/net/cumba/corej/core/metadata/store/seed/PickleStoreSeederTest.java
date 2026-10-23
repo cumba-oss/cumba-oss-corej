@@ -312,4 +312,144 @@ class PickleStoreSeederTest
             assertEquals(List.of(target), files.toList(), "no temp files may be left behind");
         }
     }
+
+
+    /**
+     * The one warning of {@code aReport} starting with {@code aPrefix}; fails when not exactly one.
+     */
+    private static String warningStartingWith(StoreSeedReport aReport, String aPrefix)
+    {
+        List<String> matching = aReport.warnings().stream().filter(w -> w.startsWith(aPrefix))
+                .toList();
+        assertEquals(1, matching.size(), aPrefix + " in " + aReport.warnings());
+        return matching.get(0);
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): a CT package the source fails to deliver is a WARNING naming it — not only
+     * a missed id.
+     */
+    @Test
+    void aPackageTheSourceFailsToDeliverIsWarnedAbout() throws IOException
+    {
+        Files.write(pickleDir.resolve(SeedFixtures.PKG_1 + ".pkl"),
+                "no longer a pickle".getBytes(StandardCharsets.UTF_8));
+
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        assertEquals(List.of(SeedFixtures.PKG_1), report.ctPackagesMissed());
+        String warning = warningStartingWith(report,
+                SeedFixtures.PKG_1 + ": source failed delivering the CT package (");
+        assertTrue(warning.endsWith(") - the store will answer ABSENT for it"), warning);
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): a package the directory enumerates but whose pickle holds nothing
+     * is warned about as published but not obtainable.
+     */
+    @Test
+    void anEnumeratedButEmptyPackageIsWarnedAboutAsNotObtainable() throws IOException
+    {
+        SeedFixtures.writePickle(pickleDir.resolve("sdtmct-2025-01-01.pkl"), java.util.Map.of());
+
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        assertEquals(List.of("sdtmct-2025-01-01"), report.ctPackagesMissed());
+        assertEquals(
+                "sdtmct-2025-01-01: published but not obtainable from this source"
+                        + " - the store will answer ABSENT for it",
+                warningStartingWith(report, "sdtmct-2025-01-01: "));
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): a label ending in a footnote marker is a WARNING of the seed,
+     * naming the site and the label (owner rule 2026-10-03).
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aLabelEndingInAFootnoteMarkerIsWarnedAbout() throws IOException
+    {
+        java.util.Map<String, Object> ig = SeedFixtures.igDoc();
+        java.util.Map<String, Object> clazz = (java.util.Map<String, Object>) ((List<Object>) ig
+                .get("classes")).get(0);
+        java.util.Map<String, Object> dm = (java.util.Map<String, Object>) ((List<Object>) clazz
+                .get("datasets")).get(0);
+        dm.put("label", "Demographics*");
+        java.util.Map<String, Object> standards = new java.util.LinkedHashMap<>();
+        standards.put(SeedFixtures.IG_KEY, ig);
+        standards.put(SeedFixtures.TIG_KEY, SeedFixtures.tigDoc());
+        standards.put(SeedFixtures.ADAM_KEY, SeedFixtures.adamDoc());
+        SeedFixtures.writePickle(pickleDir.resolve("standards_details.pkl"), standards);
+
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        assertEquals(List.of("label or prompt ends in a footnote marker (owner rule 2026-10-03): "
+                + SeedFixtures.IG_KEY + "/classes[SpecialPurpose]/datasets[DM]:"
+                + " 'Demographics*'"), report.warnings());
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): an enumerated standards key that cannot be read (its pickle is
+     * corrupt) and one that resolves to nothing (a key of no known family) are each skipped with a
+     * warning naming the key.
+     */
+    @Test
+    void unreadableAndUnresolvableEnumeratedKeysAreWarnedAndSkipped() throws IOException
+    {
+        java.util.Map<String, Object> standards = new java.util.LinkedHashMap<>();
+        standards.put(SeedFixtures.IG_KEY, SeedFixtures.igDoc());
+        standards.put(SeedFixtures.TIG_KEY, SeedFixtures.tigDoc());
+        standards.put(SeedFixtures.ADAM_KEY, SeedFixtures.adamDoc());
+        standards.put("library_variables_metadata/sdtmig/3-4", java.util.Map.of("name", "x"));
+        standards.put("rules/sdtmig/3-4", java.util.Map.of("name", "x"));
+        SeedFixtures.writePickle(pickleDir.resolve("standards_details.pkl"), standards);
+        Files.write(pickleDir.resolve("variables_metadata.pkl"),
+                "no longer a pickle".getBytes(StandardCharsets.UTF_8));
+
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        String unreadable = warningStartingWith(report,
+                "library_variables_metadata/sdtmig/3-4: unreadable pickle entry (");
+        assertTrue(unreadable.endsWith(") - skipped"), unreadable);
+        assertEquals("rules/sdtmig/3-4: key enumerated but not resolvable - skipped",
+                warningStartingWith(report, "rules/sdtmig/3-4: "));
+        assertEquals(5, report.productsSeeded(), "the three IGs and two models, nothing else");
+    }
+
+
+    /** CJ-2 W5 (RETVAL): the report's store size is the written file's size. */
+    @Test
+    void theReportedStoreSizeIsTheWrittenFilesSize() throws IOException
+    {
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        assertEquals(Files.size(target), report.storeBytes());
+        assertTrue(report.storeBytes() > 0, "a populated store");
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): a target file that is no store at all is replaced by a full seed,
+     * with a warning naming it.
+     */
+    @Test
+    void anUnreadableTargetIsReseededInFullWithAWarning() throws IOException
+    {
+        Files.createDirectories(target.getParent());
+        Files.write(target, "not a zip".getBytes(StandardCharsets.UTF_8));
+
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        String warning = warningStartingWith(report, target + ": existing store is unreadable (");
+        assertTrue(warning.endsWith(") - re-acquiring everything from the source"), warning);
+        assertEquals(0, report.ctPackagesCarried());
+        try (MetadataStore store = MetadataStore.open(target))
+        {
+            assertEquals(Presence.PRESENT, store.presence(SeedFixtures.PKG_1));
+        }
+    }
 }

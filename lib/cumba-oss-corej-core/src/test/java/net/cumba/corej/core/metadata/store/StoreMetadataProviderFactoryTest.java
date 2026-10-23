@@ -240,4 +240,47 @@ class StoreMetadataProviderFactoryTest
             System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, aPrevious);
         }
     }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): an SDTM CT fallback package the store holds is exposed to the
+     * ADaM provider (an ADaM variable bound to SDTM terminology, e.g. {@code SEX}); one the store
+     * lacks is dropped, never substituted. (Here, not in StoreMetadataProviderFactoryAdamTest,
+     * which pitest excludes as a killer; this store is written directly, no seed pass.)
+     */
+    @Test
+    void theSdtmCtFallbackPackageTheStoreHoldsIsExposed() throws IOException
+    {
+        StoredVariable usubjid = StoredVariable.builder().name("USUBJID").ordinal("1").core("Req")
+                .simpleDatatype("Char").build();
+        StoredProduct adsl = StoredProduct.builder().key("standards/adam/adamig-9-9").name("adamig")
+                .version("9-9")
+                .dataStructures(List.of(new StoredDataStructure("ADSL", "ADSL", "1",
+                        net.cumba.corej.core.metadata.AdamDataStructureDetector.ADSL, null,
+                        List.of(new StoredVariableSet("Variables", "Variables", "1",
+                                List.of(usubjid), null)),
+                        null)))
+                .build();
+        StoredCodelist sex = new StoredCodelist("SEX", "C66731", "Sex", "Sex", null, null,
+                Boolean.FALSE, List.of(new StoredTerm("F", "C16576", "Female", null, null),
+                        new StoredTerm("M", "C20197", "Male", null, null)));
+        StoredCodelist paramcd = new StoredCodelist("PARAMCD", "C1", "Parameter Code",
+                "Parameter Code", null, null, Boolean.TRUE,
+                List.of(new StoredTerm("TEMP", "C2", "Temperature", null, null)));
+        Path file = temp.resolve("adam-sdtm-fallback.zip");
+        new MetadataStoreWriter().addProduct(adsl)
+                .addCtPackage(new StoredCtPackage("adamct-9999-01-01", List.of(paramcd)))
+                .addCtPackage(new StoredCtPackage("sdtmct-9999-01-01", List.of(sex)))
+                .publishedCtPackages(List.of("adamct-9999-01-01", "sdtmct-9999-01-01"))
+                .productCatalogue(List.of("standards/adam/adamig-9-9")).write(file);
+
+        MetadataProvider p = StoreMetadataProviderFactory.open(file)
+                .forAdam("adamig", "9-9", List.of("standards/adam/adamig-9-9"),
+                        List.of("adamct-9999-01-01"),
+                        List.of("sdtmct-0000-01-01", "sdtmct-9999-01-01"))
+                .orElseThrow();
+
+        assertEquals(List.of("F", "M"), p.getCodelistTerms("SEX"), "the SDTM fallback");
+        assertEquals(List.of("TEMP"), p.getCodelistTerms("PARAMCD"), "the ADaM CT itself");
+    }
 }

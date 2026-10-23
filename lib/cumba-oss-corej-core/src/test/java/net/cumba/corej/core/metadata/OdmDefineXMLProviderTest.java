@@ -249,4 +249,118 @@ class OdmDefineXMLProviderTest
         assertEquals("{}", byName.get("AGE").get("codelist_code_decode"));
     }
 
+
+    /**
+     * CJ-2 W5 (SIDEFX): the complete variable map of a codelisted ItemDef — every ItemRef attribute
+     * (role, Mandatory, OrderNumber), the bound codelist's OID, and the coded codes read from the
+     * Aliases of its CodeListItems.
+     */
+    @Test
+    void variables_aCodelistedItemDefCarriesItsCompleteMap() throws IOException
+    {
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <ODM xmlns:def="http://www.cdisc.org/ns/def/v2.1" ODMVersion="1.3.2"
+                     FileType="Snapshot" FileOID="DEF.FULL" CreationDateTime="2026-01-01T00:00:00">
+                  <Study OID="S1">
+                    <MetaDataVersion OID="MDV.1" Name="Full map" DefineVersion="2.1.0"
+                                     StandardName="SDTM-IG" StandardVersion="3.4">
+                      <ItemGroupDef OID="IG.DM" Name="DM" Domain="DM" Repeating="No"
+                                    Purpose="Tabulation" SASDatasetName="DM">
+                        <ItemRef ItemOID="IT.DM.SEX" OrderNumber="2" Mandatory="Yes"
+                                 Role="Record Qualifier"/>
+                      </ItemGroupDef>
+                      <ItemDef OID="IT.DM.SEX" Name="SEX" DataType="text" Length="1">
+                        <Description><TranslatedText xml:lang="en">Sex</TranslatedText></Description>
+                        <CodeListRef CodeListOID="CL.SEX"/>
+                        <def:Origin Type="Collected"/>
+                      </ItemDef>
+                      <CodeList OID="CL.SEX" Name="Sex" DataType="text">
+                        <CodeListItem CodedValue="F">
+                          <Decode><TranslatedText xml:lang="en">Female</TranslatedText></Decode>
+                          <Alias Context="nci:ExtCodeID" Name="C16576"/>
+                        </CodeListItem>
+                        <CodeListItem CodedValue="M">
+                          <Decode><TranslatedText xml:lang="en">Male</TranslatedText></Decode>
+                          <Alias Context="nci:ExtCodeID" Name="C20197"/>
+                        </CodeListItem>
+                        <Alias Context="nci:ExtCodeID" Name="C66731"/>
+                      </CodeList>
+                    </MetaDataVersion>
+                  </Study>
+                </ODM>
+                """;
+        ODM odm;
+        try (InputStream in = new java.io.ByteArrayInputStream(
+                xml.strip().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        {
+            odm = new DefineXmlParser().parse(in);
+        }
+
+        assertEquals(
+                List.of(Map.ofEntries(Map.entry("name", "SEX"), Map.entry("label", "Sex"),
+                        Map.entry("dataType", "text"), Map.entry("role", "Record Qualifier"),
+                        Map.entry("mandatory", "Yes"), Map.entry("orderNumber", "2"),
+                        Map.entry("codelist", "CL.SEX"), Map.entry("ccode", "C66731"),
+                        Map.entry("codelist_coded_codes", "[\"C16576\",\"C20197\"]"),
+                        Map.entry("has_codelist", "true"),
+                        Map.entry("codelist_coded_values", "[\"F\",\"M\"]"),
+                        Map.entry("codelist_extended_values", "[]"),
+                        Map.entry("codelist_code_decode", "{\"F\":\"Female\",\"M\":\"Male\"}"),
+                        Map.entry("origin_type", "Collected"), Map.entry("has_comment", "false"),
+                        Map.entry("has_method", "false"), Map.entry("has_value_list", "false"),
+                        Map.entry("vlm_has_method", "false"), Map.entry("vlm_has_comment", "false"),
+                        Map.entry("vlm_has_origin", "false"), Map.entry("vlm_origin_types", "[]"),
+                        Map.entry("vlm_origin_types_without_method", "[]"),
+                        Map.entry("external_dictionary", ""),
+                        Map.entry("external_dictionary_version", ""))),
+                new OdmDefineXMLProvider(odm).getVariables("DM"));
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): an EnumeratedItem codelist's coded codes are its items' Alias names, in
+     * document order.
+     */
+    @Test
+    void variables_enumeratedItemAliasesAreTheCodedCodes() throws IOException
+    {
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <ODM xmlns:def="http://www.cdisc.org/ns/def/v2.1" ODMVersion="1.3.2"
+                     FileType="Snapshot" FileOID="DEF.ENUM" CreationDateTime="2026-01-01T00:00:00">
+                  <Study OID="S1">
+                    <MetaDataVersion OID="MDV.1" Name="Enumerated" DefineVersion="2.1.0">
+                      <ItemGroupDef OID="IG.LB" Name="LB" Domain="LB" Repeating="Yes"
+                                    Purpose="Tabulation" SASDatasetName="LB">
+                        <ItemRef ItemOID="IT.LB.LBTEST" OrderNumber="1" Mandatory="Yes"/>
+                      </ItemGroupDef>
+                      <ItemDef OID="IT.LB.LBTEST" Name="LBTEST" DataType="text" Length="40">
+                        <CodeListRef CodeListOID="CL.LBTEST"/>
+                      </ItemDef>
+                      <CodeList OID="CL.LBTEST" Name="Lab Test" DataType="text">
+                        <EnumeratedItem CodedValue="Albumin">
+                          <Alias Context="nci:ExtCodeID" Name="C64431"/>
+                        </EnumeratedItem>
+                        <EnumeratedItem CodedValue="Bilirubin">
+                          <Alias Context="nci:ExtCodeID" Name="C38037"/>
+                        </EnumeratedItem>
+                      </CodeList>
+                    </MetaDataVersion>
+                  </Study>
+                </ODM>
+                """;
+        ODM odm;
+        try (InputStream in = new java.io.ByteArrayInputStream(
+                xml.strip().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        {
+            odm = new DefineXmlParser().parse(in);
+        }
+
+        Map<String, String> lbtest = new OdmDefineXMLProvider(odm).getVariables("LB").get(0);
+        assertEquals(List.of("C64431", "C38037"),
+                DefineMetadataListCodec.decode(lbtest.get("codelist_coded_codes")));
+        assertEquals(List.of("Albumin", "Bilirubin"),
+                DefineMetadataListCodec.decode(lbtest.get("codelist_coded_values")));
+    }
 }

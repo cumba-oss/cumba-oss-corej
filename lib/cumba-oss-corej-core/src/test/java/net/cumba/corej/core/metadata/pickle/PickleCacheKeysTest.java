@@ -105,6 +105,25 @@ class PickleCacheKeysTest
     }
 
 
+    /**
+     * CJ-2 W5 (NC-BRANCH/RETVAL): a {@code library_variables_metadata/...} key is looked up in
+     * {@code variables_metadata.pkl}; a key of no known family resolves to nothing.
+     */
+    @Test
+    void aLibraryVariablesKeyIsReadFromTheVariablesFile(@TempDir Path dir) throws IOException
+    {
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put("library_variables_metadata/sdtmig/3-4", selfLinked("/mdr/sdtmig/3-4"));
+        writePickle(dir, "variables_metadata", variables);
+
+        PickleCache cache = PickleCache.open(dir);
+
+        assertEquals(java.util.Optional.of(selfLinked("/mdr/sdtmig/3-4")),
+                cache.get("library_variables_metadata/sdtmig/3-4"));
+        assertEquals(java.util.Optional.empty(), cache.get("rules/sdtmig/3-4"));
+    }
+
+
     /** The returned sets are unmodifiable — callers cannot corrupt the memoised file map. */
     @Test
     void keySetsAreUnmodifiable(@TempDir Path dir) throws IOException

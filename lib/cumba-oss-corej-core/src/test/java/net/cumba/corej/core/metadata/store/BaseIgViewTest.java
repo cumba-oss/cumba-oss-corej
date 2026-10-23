@@ -150,6 +150,24 @@ class BaseIgViewTest
         assertNull(BaseIgView.baseKeyFor(null));
     }
 
+
+    /**
+     * CJ-2 W5 (SIDEFX / RETVAL): within one base class the missing datasets come in BASE ORDINAL
+     * order, not in the order the class lists them.
+     */
+    @Test
+    void datasetsOfOneBaseClassAreAddedInTheirOrdinalOrderNotTheirListOrder()
+    {
+        StoredProduct base = product(BASE_KEY, "/mdr/sdtm/1-5",
+                List.of(klass("Relationship", "7", dataset("SUPPQUAL", "7", "QNAM"),
+                        dataset("RELREC", "6", "RELID"), dataset("RELSUB", "8", "RSUBJID"))));
+
+        BaseIgView.Composition view = BaseIgView.compose(arLikeIg(), base);
+
+        assertEquals(List.of("RELREC", "SUPPQUAL", "RELSUB"), view.addedDatasets());
+        assertEquals(Map.of("RELREC", "5", "SUPPQUAL", "6", "RELSUB", "7"), addedOrdinals(view));
+    }
+
     // ------------------------------------------------------------------ fixtures
 
 

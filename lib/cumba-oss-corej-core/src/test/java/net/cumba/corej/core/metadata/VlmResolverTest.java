@@ -14,6 +14,7 @@ import net.cumba.cdisc.define.CheckValue;
 import net.cumba.cdisc.define.CodeList;
 import net.cumba.cdisc.define.CodeListItem;
 import net.cumba.cdisc.define.CodeListRef;
+import net.cumba.cdisc.define.EnumeratedItem;
 import net.cumba.cdisc.define.ItemDef;
 import net.cumba.cdisc.define.ItemGroupDef;
 import net.cumba.cdisc.define.ItemRef;
@@ -424,4 +425,71 @@ class VlmResolverTest
                 "no origin on a matched entry is the empty string, as var_origin_type (D14)");
     }
 
+
+    /**
+     * CJ-2 W5 (SIDEFX / RETVAL / NC-BRANCH/BOOLRET): a value list resolves under BOTH the dataset
+     * NAME and its DOMAIN; a value-level ItemRef without a where-clause, and one whose where-clause
+     * is not defined, never match (they come first by OrderNumber and must be passed over); the
+     * match's coded codes are the Alias names of every CodeListItem AND EnumeratedItem, in order.
+     */
+    @Test
+    void nameAndDomainKeysUnmatchableRefsSkippedAndCodedCodesFromBothItemKinds()
+    {
+        ItemDef t = ItemDef.builder().oid("IT.T").name("LBTESTCD").dataType("text").build();
+        ItemDef parent = ItemDef.builder().oid("IT.P").name("LBSTRESC").dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL.P").build()).build();
+        ItemDef noClause = ItemDef.builder().oid("IT.NOWC").name("NOWC").dataType("integer")
+                .build();
+        ItemDef dangling = ItemDef.builder().oid("IT.DANGLE").name("DANGLE").dataType("datetime")
+                .build();
+        CodeList cl = CodeList.builder().oid("CL.G")
+                .codeListItems(List.of(CodeListItem.builder().codedValue("mg/dL")
+                        .aliases(List
+                                .of(Alias.builder().context("nci:ExtCodeID").name("C1").build()))
+                        .build()))
+                .enumeratedItems(List.of(
+                        EnumeratedItem.builder().codedValue("mmol/L")
+                                .aliases(List.of(Alias.builder().context("nci:ExtCodeID").name("C2")
+                                        .build()))
+                                .build(),
+                        // name no term: skipped by the coded-values read (register NNL §1)
+                        EnumeratedItem.builder().codedValue(" ").build(),
+                        EnumeratedItem.builder().build()))
+                .build();
+        ItemDef gluc = ItemDef.builder().oid("IT.GLUC").name("GLUC").dataType("float")
+                .codeListRef(CodeListRef.builder().codeListOID("CL.G").build()).build();
+        WhereClauseDef wc = WhereClauseDef.builder().oid("WC.GLUC")
+                .rangeChecks(List.of(RangeCheck.builder().comparator("EQ").itemOID("IT.T")
+                        .checkValues(List.of(cv("GLUC"))).build()))
+                .build();
+        ValueListDef vl = ValueListDef.builder().oid("VL.P").itemRefs(List.of(
+                ItemRef.builder().itemOID("IT.NOWC").orderNumber(1).build(),
+                ItemRef.builder().itemOID("IT.DANGLE").orderNumber(2)
+                        .whereClauseRefs(List.of(
+                                WhereClauseRef.builder().whereClauseOID("WC.UNDEFINED").build()))
+                        .build(),
+                ItemRef.builder().itemOID("IT.GLUC").orderNumber(3)
+                        .whereClauseRefs(
+                                List.of(WhereClauseRef.builder().whereClauseOID("WC.GLUC").build()))
+                        .build()))
+                .build();
+        ItemGroupDef ig = ItemGroupDef.builder().oid("IG.LB").name("LBCH").domain("LB")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.P").build(),
+                        ItemRef.builder().itemOID("IT.T").build()))
+                .build();
+        VlmResolver r = VlmResolver.from(MetaDataVersion.builder().itemGroupDefs(List.of(ig))
+                .itemDefs(List.of(parent, t, noClause, dangling, gluc)).valueListDefs(List.of(vl))
+                .whereClauseDefs(List.of(wc)).codeLists(List.of(cl)).build());
+        assertNotNull(r);
+
+        for (String key : List.of("LBCH", "LB"))
+        {
+            VlmResolver.VlmMatch m = r.resolve(key, "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")));
+            assertNotNull(m, key);
+            assertEquals("float", m.dataType(),
+                    key + ": the where-clause-less and dangling refs" + " never match");
+            assertEquals(List.of("C1", "C2"), m.codedCodes(), key);
+            assertEquals(List.of("mg/dL", "mmol/L"), m.codedValues(), key);
+        }
+    }
 }

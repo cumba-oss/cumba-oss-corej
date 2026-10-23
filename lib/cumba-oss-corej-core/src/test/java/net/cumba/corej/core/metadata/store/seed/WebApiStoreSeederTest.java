@@ -201,6 +201,50 @@ class WebApiStoreSeederTest
     }
 
 
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): the three per-product warnings — an IG the source cannot deliver,
+     * an IG that projects empty (the unexpanded document), and an IG whose model link is not
+     * {@code /mdr/<standard>/<version>} — each name the product and the reason, and none fails the
+     * seed.
+     */
+    @Test
+    void undeliverableEmptyAndBadlyLinkedProductsAreEachWarnedAbout() throws IOException
+    {
+        List<Map<String, Object>> igs = Stream
+                .of("/mdr/sdtmig/3-4", "/mdr/sdtmig/7-7", "/mdr/sdtmig/8-8", "/mdr/sdtmig/9-9")
+                .map(href -> Map.<String, Object> of("href", href, "title", href, "type",
+                        "Implementation Guide"))
+                .toList();
+        Map<String, Object> products = Map.of("_links",
+                Map.of("data-tabulation", Map.of("_links", Map.of("sdtmig", igs))));
+        GzipFileApiCache cache = new GzipFileApiCache(cacheDir.toAbsolutePath(), ".json");
+        cache.write("/api/mdr/products",
+                MAPPER.writeValueAsString(products).getBytes(StandardCharsets.UTF_8));
+        cache.write("/api/mdr/sdtmig/8-8?expand=true", "{}".getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> badlyLinked = Map.of("name", "SDTMIG v7.7", "version", "7-7", "classes",
+                List.of(Map.of("name", "Events", "datasets",
+                        List.of(Map.of("name", "AE", "datasetVariables", List.of())))),
+                "_links", Map.of("model", Map.of("href", "/mdr/sdtm")));
+        cache.write("/api/mdr/sdtmig/7-7?expand=true",
+                MAPPER.writeValueAsString(badlyLinked).getBytes(StandardCharsets.UTF_8));
+
+        StoreSeedReport report = seeder().seed(StoreSeedOptions.of(target));
+
+        List<String> warnings = report.warnings();
+        assertEquals(3, warnings.size(), warnings.toString());
+        assertTrue(warnings.contains("standards/sdtmig/8-8: /mdr/sdtmig/8-8 projected with no"
+                + " classes, datasets or data structures - the source may not have served the"
+                + " expanded document"), warnings.toString());
+        assertTrue(warnings.contains(
+                "/mdr/sdtm: model link does not look like /mdr/<standard>/<version> - skipped"),
+                warnings.toString());
+        String failed = warnings.stream().filter(
+                w -> w.startsWith("standards/sdtmig/9-9: fetching /mdr/sdtmig/9-9 failed ("))
+                .findFirst().orElseThrow(() -> new AssertionError(warnings.toString()));
+        assertTrue(failed.endsWith(") - skipped"), failed);
+    }
+
+
     /** Rewrites the recorded {@code /mdr/ct/packages} enumeration. */
     private void writeIndex(String... aIds) throws IOException
     {

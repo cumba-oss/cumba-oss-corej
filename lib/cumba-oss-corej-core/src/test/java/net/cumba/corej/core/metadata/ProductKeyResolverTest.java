@@ -160,6 +160,41 @@ class ProductKeyResolverTest
 
 
     /**
+     * CJ-2 W5 (RETVAL): the one-argument form resolves against the AMBIENT store's catalogue and
+     * answers every resolved key, in token order.
+     */
+    @Test
+    void resolveAllConfiguredResolvesAgainstTheAmbientStore(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path aTmp)
+        throws java.io.IOException
+    {
+        java.nio.file.Path ambient = aTmp.resolve("ambient.zip");
+        new net.cumba.corej.core.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
+                .productCatalogue(List.of("standards/sdtmig/3-4", "standards/adam/adamig-1-3"))
+                .write(ambient);
+        String property = net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_PROPERTY;
+        String saved = System.getProperty(property);
+        System.setProperty(property, ambient.toString());
+        try
+        {
+            assertEquals(List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4"),
+                    ProductKeyResolver.resolveAllConfigured(List.of("adamig-1-3", "3-4")));
+        }
+        finally
+        {
+            if (saved == null)
+            {
+                System.clearProperty(property);
+            }
+            else
+            {
+                System.setProperty(property, saved);
+            }
+        }
+    }
+
+
+    /**
      * Review round 2 (M-MP): the run's EXPLICIT store outranks the ambient configuration for token
      * resolution exactly as it does for the run — an ambient old-format store must not veto a token
      * the explicit store resolves, and a short-form token resolves against the explicit store's

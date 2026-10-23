@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
@@ -181,5 +182,51 @@ class UsageRestrictionsTest
             assertEquals(Level.WARNING, log.records().get(0).getLevel());
             assertEquals(List.of(text, first), List.of(log.parametersOf(0)));
         }
+    }
+
+    /**
+     * The parse cache is process-wide, so a text any earlier test in this JVM parsed never reaches
+     * the parser again; {@link #freshDomains} draws domain codes no other text uses, from a counter
+     * seeded once per JVM.
+     */
+    private static final AtomicLong FRESH = new AtomicLong(System.nanoTime());
+
+    private static List<String> freshDomains()
+    {
+        long base = Math.floorMod(FRESH.getAndIncrement(), 676L * 676L) * 3;
+        return List.of(code(base), code(base + 1), code(base + 2));
+    }
+
+
+    private static String code(long aValue)
+    {
+        int v = (int) Math.floorMod(aValue, 676L);
+        return String.valueOf(new char[]
+        {
+                (char) ('A' + v / 26), (char) ('A' + v % 26)
+        });
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX / RETVAL): a text the cache has never seen is parsed clause by clause into
+     * its exact domain set — never the NONE form, never an empty set, never {@code null}.
+     */
+    @Test
+    void aFreshTextIsParsedIntoItsExactDomains()
+    {
+        List<String> only = freshDomains();
+        UsageRestrictions r = UsageRestrictions.parse(only.get(0).toLowerCase(java.util.Locale.ROOT)
+                + ", " + only.get(1) + " and " + only.get(2) + " domains only");
+        assertEquals(List.of(UsageRestrictions.Form.DOMAINS_ONLY), r.forms());
+        assertEquals(List.of(only.get(0), only.get(1), only.get(2)), List.copyOf(r.onlyDomains()),
+                "upper-cased, in text order");
+
+        List<String> not = freshDomains();
+        UsageRestrictions n = UsageRestrictions
+                .parse("Not in " + not.get(0) + " and " + not.get(1) + " domains; ; SDTM IG only");
+        assertEquals(List.of(UsageRestrictions.Form.NOT_IN_DOMAINS, UsageRestrictions.Form.IG_ONLY),
+                n.forms(), "the empty clause is skipped, every other clause parsed");
+        assertEquals(Set.of(not.get(0), not.get(1)), n.notDomains());
     }
 }

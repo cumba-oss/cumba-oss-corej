@@ -508,4 +508,155 @@ class DefineXmlMetadataProviderTest
                 provider.getColumnOrderForStructures(List.of("BDS"), List.of(), "DM"),
                 "the ODM's declared order wins");
     }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): one ItemDef carrying every scalar attribute maps to EXACTLY these provider
+     * keys — each present attribute under its channel name, the list/map attributes defaulted.
+     */
+    @Test
+    void variableMetadata_mapsEveryScalarAttributeToItsChannelKey()
+    {
+        Map<String, String> itemDef = Map.ofEntries(Map.entry("name", "AESEV"),
+                Map.entry("label", "Severity"), Map.entry("dataType", "text"),
+                Map.entry("length", "8"), Map.entry("role", "Record Qualifier"),
+                Map.entry("codelist", "CL.AESEV"), Map.entry("mandatory", "No"),
+                Map.entry("orderNumber", "6"), Map.entry("ccode", "C66769"));
+        Map<String, String> expected = Map.ofEntries(Map.entry("name", "AESEV"),
+                Map.entry("label", "Severity"), Map.entry("simpleDatatype", "text"),
+                Map.entry("length", "8"), Map.entry("role", "Record Qualifier"),
+                Map.entry("codelist", "CL.AESEV"), Map.entry("mandatory", "No"),
+                Map.entry("ordinal", "6"), Map.entry("ccode", "C66769"),
+                Map.entry("codelist_coded_codes", "[]"), Map.entry("codelist_coded_values", "[]"),
+                Map.entry("codelist_extended_values", "[]"),
+                Map.entry("codelist_code_decode", "{}"));
+        DefineXmlMetadataProvider provider = new DefineXmlMetadataProvider(oneVariable(itemDef),
+                null);
+
+        assertEquals(expected, provider.getDomainVariables("AE").get(0));
+        assertEquals(expected, provider.getVariableMetadata("AE", "AESEV"));
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/RETVAL): with no fallback, the structure-keyed variable read answers the
+     * ODM's own declaration — the domain-keyed read — not an empty map.
+     */
+    @Test
+    void structureKeyedVariableRead_withoutFallbackIsTheOdmDeclaration()
+    {
+        DefineXmlMetadataProvider provider = new DefineXmlMetadataProvider(stub(), null);
+        net.cumba.datatable.IDataTable dm = net.cumba.datatable.testkit.MockTable.of()
+                .col("DOMAIN", "DM").name("DM").build();
+
+        assertEquals(provider.getVariableMetadata("DM", "DOMAIN"),
+                provider.getVariableMetadata(dm, List.of("BDS"), List.of(), "DM", "DOMAIN"));
+        assertEquals("Identifier", provider
+                .getVariableMetadata(dm, List.of("BDS"), List.of(), "DM", "DOMAIN").get("role"));
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/RETVAL): an ODM that declares no column order, no dataset, no key and no
+     * term defers each of the four list reads to the fallback's exact answer.
+     */
+    @Test
+    void emptyOdmListReadsDeferToTheFallbacksAnswer()
+    {
+        DefineXmlMetadataProvider provider = new DefineXmlMetadataProvider(emptyDefine(),
+                new ListsFallback());
+
+        assertEquals(List.of("FB-COL-AE"), provider.getColumnOrder("AE"));
+        assertEquals(List.of("FB-DS"), provider.getDatasetNames());
+        assertEquals(List.of("FB-KEY-AE"), provider.getKeyVariables("AE"));
+        assertEquals(List.of("FB-TERM-CL.X"), provider.getCodelistTerms("CL.X"));
+    }
+
+    /** A fallback answering four tagged lists, inert otherwise. */
+    private static final class ListsFallback implements net.cumba.corej.core.exec.MetadataProvider
+    {
+
+        @Override
+        public List<String> getColumnOrder(String domain)
+        {
+            return List.of("FB-COL-" + domain);
+        }
+
+
+        @Override
+        public List<String> getDatasetNames()
+        {
+            return List.of("FB-DS");
+        }
+
+
+        @Override
+        public List<String> getKeyVariables(String domain)
+        {
+            return List.of("FB-KEY-" + domain);
+        }
+
+
+        @Override
+        public List<String> getCodelistTerms(String codelistCode)
+        {
+            return List.of("FB-TERM-" + codelistCode);
+        }
+
+
+        @Override
+        public List<String> getRequiredVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getExpectedVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public boolean isDomainCustom(String domain)
+        {
+            return false;
+        }
+
+
+        @Override
+        public Map<String, String> getVariableMetadata(String domain, String variable)
+        {
+            return Map.of();
+        }
+
+
+        @Override
+        public List<Map<String, String>> getDomainVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public Map<String, String> getDatasetMetadata(String domain)
+        {
+            return Map.of();
+        }
+
+
+        @Override
+        public java.util.Optional<Boolean> isCodelistExtensible(String codelistName)
+        {
+            return java.util.Optional.empty();
+        }
+
+
+        @Override
+        public String getStandard()
+        {
+            return "FB";
+        }
+    }
 }

@@ -74,6 +74,24 @@ class MetadataStoreCorruptionTest
     }
 
 
+    /**
+     * CJ-2 W5 (SIDEFX): a binary CT part with bytes after its last record — the manifest hash
+     * matching — is refused, naming the part.
+     */
+    @Test
+    void aBinaryCtPartWithTrailingBytesRefusesToOpen() throws IOException
+    {
+        for (String part : List.of(StoreFormat.ENTRY_CT_TERMS, StoreFormat.ENTRY_CT_CODELISTS_BIN))
+        {
+            Path damaged = CorruptStores.withTrailingByte(intact,
+                    tempDir.resolve(part.replace('/', '-') + "-trailing.zip"), part);
+            IOException failure = assertThrows(IOException.class,
+                    () -> MetadataStore.open(damaged).close());
+            assertEquals(part + " has trailing bytes; the store is corrupt", failure.getMessage());
+        }
+    }
+
+
     @Test
     void undeclaredExtraEntryRefusesToOpen() throws IOException
     {

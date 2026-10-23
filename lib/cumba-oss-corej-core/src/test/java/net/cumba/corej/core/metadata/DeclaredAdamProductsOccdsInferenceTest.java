@@ -111,6 +111,21 @@ class DeclaredAdamProductsOccdsInferenceTest
     }
 
 
+    /**
+     * CJ-2 W5 (BOOLRET): the inference source is the first declared ADaMIG, not the first declared
+     * ADaM product — a non-occurrence supplement declared ahead of ADaMIG 1.1 neither names a
+     * generation nor suppresses the inference.
+     */
+    @Test
+    void theInferenceSourceIsTheFirstAdamigNotTheFirstAdamProduct() throws IOException
+    {
+        String tte = "standards/adam/adam-tte-1-0";
+        StoredProduct tteProduct = product(tte, "ADTTE", "BDS");
+        assertEquals(List.of(tte, IG11, OCCDS10), keys(DeclaredAdamProducts.assemble("adamig",
+                "1-1", List.of(tte, IG11), key -> tte.equals(key) ? tteProduct : fetch(key))));
+    }
+
+
     @Test
     void nothingIsInferredForAdamig10OrATigLeg() throws IOException
     {

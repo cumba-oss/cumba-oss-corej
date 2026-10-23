@@ -403,6 +403,61 @@ class StoreErrataTest
     }
 
 
+    /**
+     * CJ-2 W5 (NC-BRANCH/RETVAL): a set order reassigns the existing ordinals in NUMERIC order, and
+     * a non-numeric ordinal sorts last — it goes to the last set of the corrected order.
+     */
+    @Test
+    void setOrderSortsANonNumericOrdinalLast()
+    {
+        StoredVariableSet a = new StoredVariableSet("A", "A", "2", List.of(), null);
+        StoredVariableSet b = new StoredVariableSet("B", "B", "x", List.of(), null);
+        StoredVariableSet c = new StoredVariableSet("C", "C", "10", List.of(), null);
+        StoredProduct product = StoredProduct.builder().key("standards/adam/adamig-1-3")
+                .dataStructures(List.of(new StoredDataStructure("BDS", "Basic Data Structure", "2",
+                        "BDS", null, List.of(a, b, c), null)))
+                .build();
+        StoreErrata errata = register(
+                """
+                        {"id":"o.7","issue":"#283.28","product":"standards/adam/adamig-1-3","kind":"set-order",
+                         "where":{"structure":"BDS"},"expected":["A","B","C"],"corrected":["C","A","B"]}
+                        """);
+
+        StoreErrata.Outcome out = errata.apply(Map.of("standards/adam/adamig-1-3", product),
+                Set.of(), PICKLE);
+
+        assertEquals(List.of("o.7"), out.applied(), out.stale().toString());
+        List<StoredVariableSet> sets = out.products().get("standards/adam/adamig-1-3")
+                .dataStructures().get(0).variableSets();
+        assertEquals(List.of("C:2", "A:10", "B:x"),
+                sets.stream().map(v -> v.name() + ":" + v.ordinal()).toList());
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/RETVAL): an add-field entry that names no domain locates none — it is
+     * stale, never applied to the class's first domain.
+     */
+    @Test
+    void anAddFieldNamingNoDomainIsStale()
+    {
+        StoreErrata.Outcome out = register(
+                """
+                        {"id":"f.2","issue":"#283.11","product":"standards/cdashig/1-1-1","kind":"add-field",
+                         "where":{"class":"Events"},"field":{"name":"VISENDAT","ordinal":"304"}}
+                        """)
+                        .apply(all(), Set.of(), PICKLE);
+
+        assertEquals(List.of(), out.applied());
+        assertEquals(1, out.stale().size(), out.stale().toString());
+        assertTrue(out.stale().get(0).contains("domain null not in class Events"),
+                out.stale().get(0));
+        assertEquals(List.of("AETERM", "VISDAT"),
+                classOf(out.products().get("standards/cdashig/1-1-1"), "Events").domains().get(0)
+                        .fields().stream().map(StoredField::name).toList());
+    }
+
+
     @Test
     void setOrderIsStaleWhenTheCurrentOrderMovedOrTheCorrectionIsNoPermutation()
     {

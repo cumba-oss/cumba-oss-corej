@@ -60,6 +60,27 @@ public final class CorruptStores
     }
 
 
+    /**
+     * Copies {@code aSource} to {@code aTarget} with one zero byte appended to the part
+     * {@code aEntry}, the manifest re-hashed so the integrity check accepts it — what is left is a
+     * parser that must notice the trailing byte.
+     */
+    public static Path withTrailingByte(Path aSource, Path aTarget, String aEntry)
+        throws IOException
+    {
+        return rewriteRehashed(aSource, aTarget, entries ->
+        {
+            byte[] bytes = entries.get(aEntry);
+            if (bytes == null)
+            {
+                throw new IllegalArgumentException("no entry " + aEntry + " in " + aSource);
+            }
+            entries.put(aEntry, java.util.Arrays.copyOf(bytes, bytes.length + 1));
+            return entries;
+        });
+    }
+
+
     /** Rewrites the manifest's {@code formatVersion} in place; fails if nothing changed. */
     public static void relabelFormatVersion(Path aStore, int aVersion) throws IOException
     {

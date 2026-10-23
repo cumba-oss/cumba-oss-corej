@@ -46,4 +46,13 @@ class StoreSeedReportTest
                 report(List.of(), List.of(), List.of(), List.of("F")).details(),
                 "a footnote alone is a detail line");
     }
+
+
+    /** CJ-2 W5 (RETVAL): the normalisation total is the sum of its three counters. */
+    @Test
+    void theNormalisationTotalSumsTheThreeKinds()
+    {
+        assertEquals(7, new StoreSeedReport.Normalisations(1, 2, 4).total());
+        assertEquals(0, StoreSeedReport.Normalisations.NONE.total());
+    }
 }

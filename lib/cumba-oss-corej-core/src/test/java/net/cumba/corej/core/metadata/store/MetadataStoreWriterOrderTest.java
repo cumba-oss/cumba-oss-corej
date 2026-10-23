@@ -186,6 +186,73 @@ class MetadataStoreWriterOrderTest
         assertTrue(checked >= 5, "expected the populated fixture's entries, saw " + checked);
     }
 
+
+    /**
+     * CJ-2 W5 (RETVAL): the term table is in CONTENT order, which a codelist's read-back term list
+     * shows (ids ascend): terms differing only in their synonyms sort by the list — an absent list
+     * first, then element by element, a prefix before its extension — whatever the input order.
+     */
+    @Test
+    void termsDifferingOnlyInSynonymsReadBackInContentOrder() throws IOException
+    {
+        List<List<String>> scrambled = new java.util.ArrayList<>();
+        scrambled.add(List.of("b"));
+        scrambled.add(List.of("a", "c"));
+        scrambled.add(List.of("a", "b", "c"));
+        scrambled.add(null);
+        scrambled.add(List.of("a"));
+        scrambled.add(List.of("a", "b"));
+        List<StoredTerm> terms = new java.util.ArrayList<>();
+        for (List<String> synonyms : scrambled)
+        {
+            terms.add(new StoredTerm("X", "C1", "X", "d", synonyms));
+        }
+
+        List<StoredTerm> readBack = readBackTerms(new StoredCtPackage("sdtmct-2020-02-02", List
+                .of(new StoredCodelist("CL", "C0", "CL", "CL", null, null, Boolean.TRUE, terms))));
+
+        List<List<String>> expected = new java.util.ArrayList<>();
+        expected.add(null);
+        expected.add(List.of("a"));
+        expected.add(List.of("a", "b"));
+        expected.add(List.of("a", "b", "c"));
+        expected.add(List.of("a", "c"));
+        expected.add(List.of("b"));
+        assertEquals(expected, readBack.stream().map(StoredTerm::synonyms).toList());
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): the codelist-version table is in CONTENT order: versions differing only in
+     * {@code extensible} sort absent, false, true; versions differing only in their term lists sort
+     * a prefix before its extension — whatever the input order.
+     */
+    @Test
+    void codelistVersionsDifferingOnlyInExtensibilityOrTermsAreWrittenInContentOrder()
+        throws IOException
+    {
+        StoredTerm a = new StoredTerm("A", "C-A", "A", null, null);
+        StoredTerm b = new StoredTerm("B", "C-B", "B", null, null);
+        java.util.function.BiFunction<Boolean, List<StoredTerm>, StoredCodelist> cl = (ext,
+                members) -> new StoredCodelist("NY", "C66742", "NY", "NY", null, null, ext,
+                        members);
+        Path file = tempDir.resolve("version-order.zip");
+        new MetadataStoreWriter().addCtPackage(new StoredCtPackage("sdtmct-2022-01-01",
+                List.of(cl.apply(Boolean.TRUE, List.of(a, b)), cl.apply(Boolean.TRUE, List.of(a)),
+                        cl.apply(Boolean.FALSE, List.of(a)), cl.apply(null, List.of(a)))))
+                .publishedCtPackages(List.of("sdtmct-2022-01-01")).write(file);
+
+        StoreFormat.CodelistsFile headers;
+        try (ZipFile zip = new ZipFile(file.toFile()))
+        {
+            headers = StoreFormat.mapper()
+                    .readValue(zip.getInputStream(zip.getEntry(StoreFormat.ENTRY_CT_CODELISTS_JSON))
+                            .readAllBytes(), StoreFormat.CodelistsFile.class);
+        }
+        assertEquals(List.of("null/1", "false/1", "true/1", "true/2"), headers.codelists().stream()
+                .map(h -> h.extensible() + "/" + h.termCount()).toList());
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------

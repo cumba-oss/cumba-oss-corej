@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
@@ -222,7 +223,7 @@ class HttpArchivePickleSourceTest
     {
         Map<String, Object> ct = new LinkedHashMap<>();
         ct.put("package", "sdtmct-2024-09-27");
-        ct.put("codelists", java.util.List.of());
+        ct.put("codelists", List.of());
         archive = tarGz(
                 new Entry(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", pickle(ct), false));
 
@@ -290,7 +291,7 @@ class HttpArchivePickleSourceTest
                 + " HEAD\0symref=HEAD:refs/heads/trunk\n").getBytes(StandardCharsets.UTF_8);
         Map<String, Object> ct = new LinkedHashMap<>();
         ct.put("package", "sdtmct-2024-09-27");
-        ct.put("codelists", java.util.List.of());
+        ct.put("codelists", List.of());
         archive = tarGz(
                 new Entry(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", pickle(ct), false));
 
@@ -319,7 +320,7 @@ class HttpArchivePickleSourceTest
     {
         Map<String, Object> ct = new LinkedHashMap<>();
         ct.put("package", "sdtmct-2024-09-27");
-        ct.put("codelists", java.util.List.of());
+        ct.put("codelists", List.of());
         archive = tarGz(
                 new Entry(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", pickle(ct), false));
 
@@ -343,7 +344,7 @@ class HttpArchivePickleSourceTest
         Path pkl = Files.createDirectories(work.resolve("pkl"));
         Map<String, Object> ct = new LinkedHashMap<>();
         ct.put("package", "sdtmct-2024-09-27");
-        ct.put("codelists", java.util.List.of());
+        ct.put("codelists", List.of());
         Files.write(pkl.resolve("sdtmct-2024-09-27.pkl"), pickle(ct));
 
         SeedReport report;
@@ -716,5 +717,103 @@ class HttpArchivePickleSourceTest
                 () -> new HttpArchivePickleSource(baseUri, "main", "../escape", null, null));
         assertThrows(IllegalArgumentException.class,
                 () -> new HttpArchivePickleSource(baseUri, "main", "  ", null, null));
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/BOOLRET): under the repository path, an entry in a sub-directory and an
+     * entry that is no pickle are skipped even when their name looks like a CT package.
+     */
+    @Test
+    void nestedAndNonPickleEntriesUnderTheRepoPathAreSkipped(@TempDir Path work) throws IOException
+    {
+        archive = tarGz(pkl(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", "package"),
+                pkl(TOP + "/resources/cache/old/sdtmct-2023-12-15.pkl", "package"),
+                new Entry(TOP + "/resources/cache/sdtmct-notes.txt",
+                        "notes".getBytes(StandardCharsets.UTF_8), false));
+
+        Path dir;
+        try (HttpArchivePickleSource s = source(work.resolve("out")))
+        {
+            dir = s.resolve();
+        }
+
+        assertTrue(Files.exists(dir.resolve("sdtmct-2024-09-27.pkl")));
+        try (Stream<Path> all = Files.walk(dir))
+        {
+            assertEquals(List.of(dir.resolve("sdtmct-2024-09-27.pkl")),
+                    all.filter(Files::isRegularFile).toList(),
+                    "neither the nested pickle nor the .txt entry is extracted");
+        }
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): an interrupted fetch fails as an IOException naming the URI and
+     * leaves the thread's interrupt flag SET for the caller.
+     */
+    @Test
+    void anInterruptedFetchFailsAndRestoresTheInterruptFlag(@TempDir Path work) throws IOException
+    {
+        archive = tarGz(pkl(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", "package"));
+
+        try (HttpArchivePickleSource s = source(work.resolve("out")))
+        {
+            Thread.currentThread().interrupt();
+            IOException e;
+            boolean flagged;
+            try
+            {
+                e = assertThrows(IOException.class, s::resolve);
+            }
+            finally
+            {
+                flagged = Thread.interrupted(); // clears the flag for the rest of the run
+            }
+            assertTrue(e.getMessage().startsWith("interrupted while fetching "), e.getMessage());
+            assertTrue(flagged, "the interrupt must be re-asserted, not swallowed");
+        }
+    }
+
+
+    /**
+     * CJ-2 W5 (NC-BRANCH/SIDEFX): when the temporary work directory cannot be removed, close fails
+     * with the checked cause, and the walk's unchecked wrapper travels along as its suppressed
+     * exception.
+     */
+    @Test
+    void anUndeletableTemporaryDirectoryFailsCloseWithTheWrapperSuppressed() throws IOException
+    {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.FileSystems.getDefault()
+                .supportedFileAttributeViews().contains("posix"), "needs POSIX permissions");
+        archive = tarGz(pkl(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", "package"));
+        try (HttpArchivePickleSource s = new HttpArchivePickleSource(baseUri, "main",
+                "resources/cache", null, null))
+        {
+            Path temp = s.resolve();
+            Files.setPosixFilePermissions(temp,
+                    java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+            try
+            {
+                org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(temp),
+                        "a superuser can delete from a read-only directory");
+                IOException e = assertThrows(IOException.class, s::close);
+                assertEquals(1, e.getSuppressed().length, e.toString());
+                assertTrue(e.getSuppressed()[0] instanceof java.io.UncheckedIOException,
+                        e.getSuppressed()[0].toString());
+            }
+            finally
+            {
+                Files.setPosixFilePermissions(temp,
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+                try (Stream<Path> walk = Files.walk(temp))
+                {
+                    for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList())
+                    {
+                        Files.deleteIfExists(p);
+                    }
+                }
+            }
+        }
     }
 }

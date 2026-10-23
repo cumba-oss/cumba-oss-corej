@@ -492,4 +492,84 @@ class CdiscLibraryMetadataLibrarySdtmTest
         assertEquals(List.of("sdtmct-2024-03-29"),
                 lib.getMetaValue(MetadataKeys.CT_VERSION).orElse(null));
     }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX / RETVAL): the class-level {@code MODEL_VARIABLES} maps served to
+     * {@code get_model_filtered_variables} carry every published attribute of every class variable
+     * — name, label, simpleDatatype, core, role — and a re-numbered {@code ordinal}, in ordinal
+     * order. A numeric ordinal sorts by its value (2 after 1, not as input), and an absent, empty
+     * or non-numeric ordinal sorts LAST, keeping input order among themselves.
+     */
+    @Test
+    void modelVariablesCarryEveryAttributeInOrdinalOrder()
+    {
+        List<Map<String, Object>> classVars = new ArrayList<>();
+        classVars.add(mkVariable("AETERM", "Reported Term", "2", "Char", "Req", "Topic", null));
+        classVars.add(mkVariable("AENOORD", "No Ordinal", null, "Char", "Perm", "Timing", null));
+        classVars.add(mkVariable("AEBADORD", "Bad Ordinal", "x", "Num", "Exp", "Timing", null));
+        classVars
+                .add(mkVariable("AESEQ", "Sequence Number", "1", "Num", "Req", "Identifier", null));
+        classVars.add(mkVariable("AEEMPORD", "Empty Ordinal", "", "Char", "Perm",
+                "Record Qualifier", null));
+        Map<String, Object> ae = mkDataset("AE", "Adverse Events", "One record per event",
+                List.of(mkVariable("AETERM", "Reported Term", "1", "Char", "Req", "Topic", null)));
+        SdtmProduct product = mkProduct("SDTMIG", "3-4",
+                List.of(mkClass("Events", "Events", classVars, List.of(ae))));
+
+        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromSdtm("sdtmig", "3-4", product,
+                sdtmCtFixture());
+
+        assertEquals(List.of(
+                Map.of("name", "AESEQ", "label", "Sequence Number", "simpleDatatype", "Num", "core",
+                        "Req", "role", "Identifier", "ordinal", "0"),
+                Map.of("name", "AETERM", "label", "Reported Term", "simpleDatatype", "Char", "core",
+                        "Req", "role", "Topic", "ordinal", "1"),
+                Map.of("name", "AENOORD", "label", "No Ordinal", "simpleDatatype", "Char", "core",
+                        "Perm", "role", "Timing", "ordinal", "2"),
+                Map.of("name", "AEBADORD", "label", "Bad Ordinal", "simpleDatatype", "Num", "core",
+                        "Exp", "role", "Timing", "ordinal", "3"),
+                Map.of("name", "AEEMPORD", "label", "Empty Ordinal", "simpleDatatype", "Char",
+                        "core", "Perm", "role", "Record Qualifier", "ordinal", "4")),
+                lib.getDataTable("AE").orElseThrow().getMetaValue(MetadataKeys.MODEL_VARIABLES)
+                        .orElseThrow());
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a variable without a {@code simpleDatatype} is typed {@code OTHER}, never a
+     * {@code null} type.
+     */
+    @Test
+    void variableWithoutSimpleDatatypeIsTypedOther()
+    {
+        Map<String, Object> ae = mkDataset("AE", "Adverse Events", "One record per event",
+                List.of(mkVariable("AEXTRA", "Untyped", "1", null, "Perm", "Timing", null)));
+        SdtmProduct product = mkProduct("SDTMIG", "3-4",
+                List.of(mkClass("Events", "Events", List.of(), List.of(ae))));
+
+        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromSdtm("sdtmig", "3-4", product,
+                sdtmCtFixture());
+
+        assertEquals(DataValueType.OTHER,
+                lib.getDataTable("AE").orElseThrow().getColumn("AEXTRA").orElseThrow().getType());
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): an extensible codelist answers {@code TRUE}, a non-extensible one
+     * {@code FALSE}.
+     */
+    @Test
+    void codelistExtensibilityIsServedBothWays()
+    {
+        Map<String, Object> open = mkCodelist("C66770", "UNIT", true, List.of(mkTerm("mg", "mg")));
+        Map<String, Object> closed = mkCodelist("C66742", "NY", false,
+                List.of(mkTerm("N", "No"), mkTerm("Y", "Yes")));
+        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromSdtm("sdtmig", "3-4", sdtmFixture(),
+                mkCtPackage("sdtmct-2024-03-29", "SDTM CT 2024-03-29", List.of(open, closed)));
+
+        assertTrue(lib.getCodelist("UNIT").orElseThrow().isExtensible());
+        assertFalse(lib.getCodelist("NY").orElseThrow().isExtensible());
+    }
 }
