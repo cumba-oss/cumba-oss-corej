@@ -627,4 +627,54 @@ class RuleRunnerOutputProjectionHelpersTest
                 List.copyOf(RuleRunner.collectCheckLeafColumns(notCheck, meta)));
     }
 
+
+    /**
+     * CJ-2 W3: the record-level projection reads a real row at every value channel — a per-row
+     * binding, a joined column and a SUPP-delivered qualifier each refuse a row beyond the table as
+     * the programming error it is (PLAN-finding-values-record-level-only V1: a finding with no row
+     * takes the name-only projection), never reading a value for a record that is not there. Each
+     * channel answers at row 0 (the control).
+     */
+    @Test
+    void everyRecordLevelValueChannelRefusesARowBeyondTheTable()
+    {
+        IDataTable t = MockTable.of().name("AE").col("AETERM", "x").build();
+        EvaluationContext perRow = EvaluationContext.builder().table(t)
+                .variables(Map.of("$b", net.cumba.corej.core.expr.eval.ConstVector.of("v")))
+                .build();
+        EvaluationContext joined = EvaluationContext.builder().table(t)
+                .mergedView(
+                        ExecCalls.joinsView(Map.of("DM", lookupReturning("ARM", "PLACEBO", true))))
+                .build();
+        assertEquals(Map.of("$b", "v"), extract(t, perRow, List.of("$b"), 0));
+        assertEquals(Map.of("DM.ARM", "PLACEBO"), extract(t, joined, List.of("DM.ARM"), 0));
+        assertBeyondTheTable("$b", () -> extract(t, perRow, List.of("$b"), 1));
+        assertBeyondTheTable("DM.ARM", () -> extract(t, joined, List.of("DM.ARM"), 1));
+
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "S1").lng("AESEQ", 1L).build();
+        IDataTable supp = RealTables.of("SUPPAE").str("USUBJID", "S1").str("RDOMAIN", "AE")
+                .str("IDVAR", "AESEQ").str("IDVARVAL", "1").str("QNAM", "AETRTEM").str("QVAL", "Y")
+                .build();
+        DatasetResolver resolver = d -> "SUPPAE".equals(d) ? supp : null;
+        MergedEvaluation.Built view = MergedEvaluation.build(new net.cumba.corej.core.model.Rule(),
+                ae, ae, resolver, null, "R", "AE");
+        assertTrue(view != null, "SUPPAE is merged");
+        EvaluationContext qualified = EvaluationContext.builder().table(view.table())
+                .datasetResolver(resolver).mergedView(view).build();
+        assertEquals(Map.of("AETRTEM", "Y"),
+                extract(view.table(), qualified, List.of("AETRTEM"), 0));
+        assertBeyondTheTable("AETRTEM",
+                () -> extract(view.table(), qualified, List.of("AETRTEM"), 1));
+    }
+
+
+    private static void assertBeyondTheTable(String varName,
+            org.junit.jupiter.api.function.Executable projection)
+    {
+        IllegalStateException refused = assertThrows(IllegalStateException.class, projection,
+                varName);
+        assertEquals("record-level projection of " + varName + " at row 1 of a 1-row table — a"
+                + " finding with no row takes the name-only projection"
+                + " (PLAN-finding-values-record-level-only V1)", refused.getMessage());
+    }
 }

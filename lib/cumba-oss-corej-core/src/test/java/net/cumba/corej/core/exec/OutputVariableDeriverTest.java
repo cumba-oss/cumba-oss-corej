@@ -822,4 +822,29 @@ class OutputVariableDeriverTest
                 net.cumba.corej.core.expr.CheckExpressionParser.parse(placed.text()))));
         assertEquals(List.of("$b", "AESTDY"), OutputVariableDeriver.derive(r), placed.text());
     }
+
+
+    /**
+     * CJ-2 W3: a binding's target derives a reported column for exactly the two reference kinds
+     * that name a column of the evaluation dataset — a bare column and a {@code --} / ADaM template
+     * (expanded per dataset later) — and for no sibling kind: a dotted column and a join-match flag
+     * are foreign, a {@code $} reference is another binding (its own D4a), a built-in is no column.
+     */
+    @Test
+    void aBindingTargetDerivesOnlyAColumnOrATemplateReference()
+    {
+        Map<Expr, List<String>> expected = new java.util.LinkedHashMap<>();
+        expected.put(col("AETERM"), List.of("$b", "AETERM"));
+        expected.put(new Expr.Ref("--TERM", OperandKind.WILDCARD_COLUMN), List.of("$b", "--TERM"));
+        expected.put(new Expr.Ref("DM.ARMCD", OperandKind.DOTTED_REF), List.of("$b"));
+        expected.put(new Expr.Ref("DM._matched_", OperandKind.MATCHED_FLAG), List.of("$b"));
+        expected.put(opRef("$a"), List.of("$b"));
+        expected.put(builtin("varname"), List.of("$b"));
+        expected.forEach((target, derived) ->
+        {
+            Rule r = rule(eq(opRef("$b"), str("x")));
+            r.setCompiledBindings(List.of(binding("$b", call("upper", target))));
+            assertEquals(derived, OutputVariableDeriver.derive(r), target.toString());
+        });
+    }
 }

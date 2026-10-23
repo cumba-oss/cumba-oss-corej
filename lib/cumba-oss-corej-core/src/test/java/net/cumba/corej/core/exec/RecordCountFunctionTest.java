@@ -443,6 +443,31 @@ class RecordCountFunctionTest
                 "$v == 2", dm(), ds()));
     }
 
+
+    /**
+     * CJ-2 W3: {@code regex=} takes a string literal or a regex literal — the {@code /…/} spelling
+     * keys exactly as the quoted one does — and any other literal kind (a number, a boolean, a
+     * list) is the reader's refusal, read straight off the call ({@code RecordCount.spec}).
+     */
+    @Test
+    void regexTakesAStringOrARegexLiteralAndNoOtherLiteralKind()
+    {
+        EvaluationContext ctx = EvaluationContext.builder().table(vs()).build();
+        assertEquals(List.of(3L, 3L, 3L, 1L, 2L, 2L),
+                values("record_count(group=[USUBJID, VSDTC], regex=/^\\d{4}-\\d{2}-\\d{2}/)", ctx));
+        for (String literal : List.of("5", "true", "[\"^x\"]"))
+        {
+            net.cumba.corej.core.expr.ExpressionException refused = assertThrows(
+                    net.cumba.corej.core.expr.ExpressionException.class,
+                    () -> RecordCount
+                            .spec((net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                                    .parse("record_count(group=[USUBJID], regex=" + literal + ")")),
+                    literal);
+            assertEquals("`regex` on `record_count` must be a string literal", refused.getMessage(),
+                    literal);
+        }
+    }
+
     // -----------------------------------------------------------------------
     // the strict reader (load time)
     // -----------------------------------------------------------------------

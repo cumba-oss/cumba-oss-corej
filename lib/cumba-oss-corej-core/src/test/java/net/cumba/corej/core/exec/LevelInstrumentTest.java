@@ -467,4 +467,27 @@ class LevelInstrumentTest
         assertEquals(BroadcastFold.Verdict.FALSE, fold.get().verdict());
     }
 
+
+    /**
+     * CJ-2 W3 (D39a, N24): the bind-time resolver refines exactly the two reference kinds that name
+     * a column — a bare one and a dotted one — to the dataset level when the column is absent (a
+     * dotted column no served join carries is as absent as a bare one), and leaves a present
+     * column, a {@code --} template, a {@code $} reference and a join-match flag at the stage-A
+     * default ({@code null}).
+     */
+    @Test
+    void theBindTimeResolverRefinesOnlyBareAndDottedColumns()
+    {
+        EvaluationContext ctx = EvaluationContext.builder()
+                .table(MockTable.of().name("AE").col("AETERM", "a").build()).build();
+        LevelInstrument.RecordingResolver resolver = new LevelInstrument.RecordingResolver(ctx);
+        assertEquals(net.cumba.corej.core.expr.typed.Level.DATASET,
+                resolver.resolve(new Expr.Ref("ZZABSENT", OperandKind.COLUMN)));
+        assertEquals(net.cumba.corej.core.expr.typed.Level.DATASET,
+                resolver.resolve(new Expr.Ref("DM.ARMCD", OperandKind.DOTTED_REF)));
+        assertNull(resolver.resolve(new Expr.Ref("AETERM", OperandKind.COLUMN)));
+        assertNull(resolver.resolve(new Expr.Ref("--TERM", OperandKind.WILDCARD_COLUMN)));
+        assertNull(resolver.resolve(new Expr.Ref("$b", OperandKind.OPERATION_REF)));
+        assertNull(resolver.resolve(new Expr.Ref("DM._matched_", OperandKind.MATCHED_FLAG)));
+    }
 }

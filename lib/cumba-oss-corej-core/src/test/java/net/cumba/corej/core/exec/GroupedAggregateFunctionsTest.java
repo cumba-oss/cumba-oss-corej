@@ -1101,6 +1101,26 @@ class GroupedAggregateFunctionsTest
 
 
     /**
+     * CJ-2 W3: a computed target's references are checked like a filter's — under {@code domain=DM}
+     * a reference qualified by another dataset is refused inside the expression as it is when it is
+     * the whole target, and one qualified by DM itself passes.
+     */
+    @Test
+    void aComputedTargetReadingAnotherDatasetIsRefusedUnderDomain()
+    {
+        ExpressionException refused = assertThrows(ExpressionException.class,
+                () -> GroupedAggregate.readTarget(GroupedAggregate.MAX,
+                        CheckExpressionParser.parse("AE.AESEQ + 1"), "DM"));
+        assertEquals(
+                "argument 'name' of 'max' names AE.AESEQ under domain=DM, which reads the"
+                        + " columns of DM only — write it bare (AESEQ) or qualified by DM",
+                refused.getMessage());
+        net.cumba.corej.core.expr.ast.Expr own = CheckExpressionParser.parse("DM.AGE + 1");
+        assertEquals(own, GroupedAggregate.readTarget(GroupedAggregate.MAX, own, "DM"));
+    }
+
+
+    /**
      * CJ-2 W1: under {@code domain=DM} every {@code DM.X} is rewritten to the bare {@code X},
      * wherever it stands — a keyword argument and a list item included.
      */

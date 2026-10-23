@@ -798,4 +798,167 @@ class RuleClassifierTest
                     "len(var_label(\\\"AETERM\\\", \\\"DATA\\\")) > 40");
         }
     }
+
+
+    /**
+     * CJ-2 W3: sibling tables for the classifier's gates — each gate's target beside its nearest
+     * siblings, asserting the whole derivation (value, confidence and rationale). The expressions
+     * are held natively, as authored, so the classifier reads exactly the shape written.
+     */
+    @Nested
+    class SiblingTables
+    {
+
+        private static final String VARIABLE_LEVEL = " is variable-level metadata, evaluated once"
+                + " per variable rather than yielding a single dataset verdict";
+
+        private static final String NAMED_PER_ROW = " — a column named per row (a computed"
+                + " var_exists name, or a colref over a list)";
+
+        private static void assertDerives(String expression, Sensitivity value,
+                RuleClassifier.Confidence confidence, String rationale)
+        {
+            Rule r = new Rule();
+            r.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
+                    net.cumba.corej.core.expr.CheckExpressionParser.parse(expression), expression));
+            RuleClassifier.Derived<Sensitivity> d = RuleClassifier.deriveSensitivity(r);
+            assertEquals(value, d.value(), expression + ": " + d.rationale());
+            assertEquals(confidence, d.confidence(), expression);
+            assertEquals(rationale, d.rationale(), expression);
+        }
+
+
+        private static void assertRecord(String expression, String rationale)
+        {
+            assertDerives(expression, Sensitivity.RECORD, RuleClassifier.Confidence.LIKELY,
+                    rationale);
+        }
+
+
+        private static void assertDataset(String expression, String leaves)
+        {
+            assertDerives(expression, Sensitivity.DATASET, RuleClassifier.Confidence.CERTAIN,
+                    "every Check leaf is a dataset-level fact (" + leaves
+                            + ") — one verdict per dataset");
+        }
+
+
+        /**
+         * A call's usage resolves per variable when its descriptor says its result is a
+         * per-variable map, per record when it groups by a key that varies within the dataset — a
+         * column or a quoted member by its name, a nested list by its own members — and once per
+         * dataset otherwise: no group, a dataset-constant key, or a member that names no key.
+         */
+        @Test
+        void anOperationResolvesAtTheScopeItsDescriptorAndGroupGiveIt()
+        {
+            assertRecord("cross_dataset_variable_metadata(\"label\", domain=\"DM\") == \"x\"",
+                    "equal_to(cross_dataset_variable_metadata()) — operation"
+                            + " cross_dataset_variable_metadata resolves per variable");
+            assertDataset("extract_metadata(\"dataset_size\") > 5",
+                    "greater_than(extract_metadata())");
+            String perRecord = "greater_than(max()) — operation max resolves per record";
+            assertRecord("max(AVAL, group=[USUBJID]) > 1", perRecord);
+            assertRecord("max(AVAL, group=[\"USUBJID\"]) > 1", perRecord);
+            assertRecord("max(AVAL, group=[[USUBJID]]) > 1", perRecord);
+            assertDataset("max(AVAL, group=[STUDYID]) > 1", "greater_than(max())");
+            assertDataset("max(AVAL, group=[\"STUDYID\"]) > 1", "greater_than(max())");
+            assertDataset("max(AVAL, group=[[STUDYID]]) > 1", "greater_than(max())");
+            assertDataset("max(AVAL, group=[5]) > 1", "greater_than(max())");
+        }
+
+
+        /**
+         * A metadata accessor names its operand by scope and level — standing alone as a predicate
+         * as well as compared, and when the call is not reversible to an authorable operand (a
+         * quoted target, a {@code dataset=} keyword), where the class is rebuilt from the scope and
+         * the level literal: {@code var_} / {@code ds_} stripped, {@code type} read as
+         * {@code data_type}.
+         */
+        @Test
+        void anAccessorNamesItsOperandByScopeAndLevel()
+        {
+            assertDataset("ds_label()", "dataset_label");
+            assertRecord("var_label()", "variable_label — variable_label" + VARIABLE_LEVEL);
+            assertRecord("var_label(\"AESEV\", \"DATA\") != \"x\"",
+                    "not_equal_to(variable_label) — variable_label" + VARIABLE_LEVEL);
+            assertRecord("var_type(\"AESEV\", \"LIBRARY\") != \"Char\"",
+                    "not_equal_to(library_variable_data_type) — library_variable_data_type"
+                            + VARIABLE_LEVEL);
+            assertRecord("var_label(\"AESEV\", \"DEFINE\") != \"x\"",
+                    "not_equal_to(define_variable_label) — define_variable_label" + VARIABLE_LEVEL);
+            assertDataset("ds_label(dataset=\"DM\") != \"x\"", "not_equal_to(dataset_label)");
+            assertDataset("ds_name(\"LIBRARY\", dataset=\"DM\") != \"x\"",
+                    "not_equal_to(library_dataset_name)");
+            assertDataset("ds_label(\"DEFINE\", dataset=\"DM\") != \"x\"",
+                    "not_equal_to(define_dataset_label)");
+        }
+
+
+        /**
+         * A reference standing alone as a predicate: a {@code $} name no binding inlined is an
+         * unresolved usage (worst case, per record), a column is an operand.
+         */
+        @Test
+        void aBareReferencePredicateIsAUsageOrAnOperandByItsKind()
+        {
+            assertRecord("$flag", "(unresolved)() — operation (unresolved) resolves per record");
+            assertRecord("AEFLAG", "AEFLAG — AEFLAG is a per-record column");
+        }
+
+
+        /** A {@code colref} over a list literal or a {@code $} list names its column per row. */
+        @Test
+        void aColrefOverAListFormArgumentNamesItsColumnPerRow()
+        {
+            assertRecord("colref([\"AESEV\", \"AETERM\"]) == \"x\"",
+                    "equal_to(colref())" + NAMED_PER_ROW);
+            assertRecord("colref($names) == \"x\"", "equal_to((unresolved)())" + NAMED_PER_ROW);
+        }
+
+
+        /** Each of the four arithmetic operators reads its operands. */
+        @Test
+        void everyArithmeticOperatorReadsItsOperand()
+        {
+            for (String op : List.of("+", "-", "*", "/"))
+            {
+                assertRecord("AVAL " + op + " 2 > 3",
+                        "greater_than(AVAL) — AVAL is a per-record column");
+            }
+        }
+
+
+        /**
+         * The declared column parameters of a call whose positionals name no column: a plain
+         * {@code column-reference} parameter and a {@code list<column-reference>} one each
+         * contribute their columns (the second one becoming the value when the positionals gave
+         * none), and a {@code $} reference there is ONE unresolved usage, never a column.
+         */
+        @Test
+        void theDeclaredColumnParametersSupplyTheOperands()
+        {
+            assertRecord("dy(1, reference=RFSTDTC) > 3",
+                    "greater_than(RFSTDTC) — RFSTDTC is a per-record column");
+            assertRecord("is_last_in_group(by=[DOMAIN], group=[G])",
+                    "is_last_in_group(DOMAIN) — G is a per-record column");
+            assertRecord("is_last_in_group(by=$x, group=[$y])",
+                    "is_last_in_group((unresolved)()) — operation (unresolved) resolves per record");
+        }
+
+
+        /**
+         * A comparison's value side is an operand when it is a reference — always for a
+         * column-valued operator ({@code is_unique_set}'s second member) — and never when it is a
+         * literal: {@code DOMAIN == "AE"} stays one verdict per dataset.
+         */
+        @Test
+        void aValueSideIsAnOperandOnlyWhenItIsAReference()
+        {
+            assertDataset("DOMAIN == \"AE\"", "equal_to(DOMAIN)");
+            assertRecord("DOMAIN == AETERM", "equal_to(DOMAIN) — AETERM is a per-record column");
+            assertRecord("is_unique_set([DOMAIN, USUBJID])",
+                    "is_unique_set(DOMAIN) — USUBJID is a per-record column");
+        }
+    }
 }

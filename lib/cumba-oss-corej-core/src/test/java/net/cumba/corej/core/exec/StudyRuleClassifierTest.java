@@ -245,6 +245,23 @@ class StudyRuleClassifierTest
 
 
     /**
+     * CJ-2 W3: on a domain-pinned call an EMPTY {@code group=} list groups nothing, so the call
+     * stays a fact about the pinned dataset — any member, even one, makes it resolve per primary
+     * row.
+     */
+    @Test
+    void anEmptyGroupListOnAPinnedCallGroupsNothing()
+    {
+        assertFalse(StudyRuleClassifier
+                .readsPrimaryDataset(nativeCheck("record_count(domain=\"TS\", group=[]) > 0")));
+        assertFalse(StudyRuleClassifier
+                .readsPrimaryDataset(nativeCheck("record_count(domain=\"TS\") > 0")));
+        assertTrue(StudyRuleClassifier.readsPrimaryDataset(
+                nativeCheck("record_count(domain=\"TS\", group=[USUBJID]) > 0")));
+    }
+
+
+    /**
      * An operator outside the allowlist must be assumed to read the record under evaluation.
      *
      * <p>

@@ -523,4 +523,31 @@ class MergedEvaluationTest
         assertNotNull(withSupp.suppColumn("AETRTEM"));
         assertNull(withSupp.suppColumn("AETERM"), "a primary column is never a qualifier");
     }
+
+
+    /**
+     * CJ-2 W3 (D3, {@code PLAN-split-supp-resolution} review L2, for a keyed PARTNER's family —
+     * MQ5): when a member of the partner's supplemental family cannot be loaded, the view is
+     * refused on every rule it feeds — MERGE_REFUSED naming the member — never built over the
+     * qualifiers that happened to load. The control: the same rule over a readable partner family
+     * executes.
+     */
+    @Test
+    void aKeyedPartnerWhoseSuppFamilyCannotBeLoadedRefusesTheView()
+    {
+        IDataTable ae = ae();
+        Map<String, IDataTable> tables = new java.util.LinkedHashMap<>();
+        tables.put("AE", ae);
+        tables.put("DM", dm());
+        RuleExecutionResult refused = RuleRunnerCalls.execute(keyedRule("AETERM == \\\"A\\\""), ae,
+                SplitSuppFamilyResolutionTest.throwing(tables, "SUPPDM"), "AE");
+        assertEquals(RuleExecutionStatus.ERROR, refused.getStatus());
+        assertEquals("merged evaluation table: the supplemental family SUPPDM of DM cannot be read"
+                + " as one — its member SUPPDM cannot be loaded: java.lang.IllegalStateException:"
+                + " corrupt file SUPPDM", refused.getStatusMessage());
+        RuleExecutionResult readable = RuleRunnerCalls.execute(keyedRule("AETERM == \\\"A\\\""), ae,
+                SplitSuppFamilyResolutionTest.throwing(tables), "AE");
+        assertEquals(RuleExecutionStatus.EXECUTED, readable.getStatus(),
+                readable.getStatusMessage());
+    }
 }

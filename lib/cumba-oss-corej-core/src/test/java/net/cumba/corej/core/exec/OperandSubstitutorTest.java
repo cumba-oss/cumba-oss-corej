@@ -207,6 +207,28 @@ class OperandSubstitutorTest
     }
 
 
+    /**
+     * CJ-2 W3: a malformed placeholder is refused wherever its literal run stands — in front of a
+     * well-formed driver (the run checked inside the match loop) as well as after the last one (the
+     * tail run), each naming the run it was found in. Control: the same text without the stray
+     * {@code ${}} parses.
+     */
+    @Test
+    void parse_rejects_aMalformedPlaceholderBeforeAndAfterAWellFormedDriver()
+    {
+        OperandParseException before = assertThrows(OperandParseException.class,
+                () -> OperandSubstitutor.parse("A${}B${VAR}"));
+        assertEquals("malformed placeholder in operand `A${}B${VAR}` near `A${}B`",
+                before.getMessage());
+        OperandParseException after = assertThrows(OperandParseException.class,
+                () -> OperandSubstitutor.parse("${VAR}A${}B"));
+        assertEquals("malformed placeholder in operand `${VAR}A${}B` near `A${}B`",
+                after.getMessage());
+        assertEquals(List.of("VAR"),
+                OperandSubstitutor.driverColumns(OperandSubstitutor.parse("AB${VAR}")));
+    }
+
+
     @Test
     void parse_rejects_formatOnWildcard()
     {

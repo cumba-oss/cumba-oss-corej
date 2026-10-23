@@ -932,7 +932,11 @@ class StudyValidationServiceTest
                 .dataLibrary(tempDir.toString()).rulesDir(rulesDir.toString())
                 .cancellation(() -> true).rulesPackages(List.of("custom-1-0"))
                 .metadataProducts(CUSTOM_PRODUCT).build();
-        assertThrows(CancelledException.class, () -> new StudyValidationService().validate(params));
+        CancelledException cancelled = assertThrows(CancelledException.class,
+                () -> new StudyValidationService().validate(params));
+        // CJ-2 W3: the run stops at its FIRST check, before any dataset is enumerated — a later
+        // checkpoint would name a later phase
+        assertEquals("study validation cancelled (before dataset load)", cancelled.getMessage());
     }
 
 
@@ -1481,6 +1485,33 @@ class StudyValidationServiceTest
 
 
     /**
+     * CJ-2 W3: the R12 mirror case on the run's own path — {@code selectRulePackages} validates the
+     * manifest against the disk before it selects anything, so a manifest entry naming an absent
+     * file refuses the run even when the selected package itself is present.
+     */
+    @Test
+    void selectingFromACorpusWhoseManifestNamesAnAbsentFile_isAnError() throws IOException
+    {
+        Path dir = writeUnmanifestedPackages("listed-1-0");
+        new net.cumba.corej.core.RulePackageManifest(List.of(
+                new net.cumba.corej.core.RulePackageManifest.Entry("rules-listed-1-0.json", "CDISC",
+                        "listed", "1-0", 1, List.of()),
+                new net.cumba.corej.core.RulePackageManifest.Entry("rules-ghost-1-0.json", "CDISC",
+                        "ghost", "1-0", 1, List.of()))).writeTo(dir);
+        StudyValidationParams params = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString()).rulesPackages(List.of("listed-1-0"))
+                .metadataProducts(CUSTOM_PRODUCT).build();
+
+        StudyValidationException ex = assertThrows(StudyValidationException.class,
+                () -> StudyValidationService.selectRulePackages(params));
+        assertEquals("packages.json names 1 package file(s) that are absent from "
+                + dir.toAbsolutePath() + ": rules-ghost-1-0.json. The rules corpus and its"
+                + " manifest disagree.", ex.getMessage());
+    }
+
+
+    /**
      * ⛔ R12 — a package on disk that the manifest omits STILL RUNS; it is only logged. ⚑ Also empty
      * in the shipped corpus, so it too would otherwise ship unexercised.
      */
@@ -1764,6 +1795,38 @@ class StudyValidationServiceTest
         // Naming a leg resolves it — R7 puts the user's product first, so that choice governs.
         StudyValidationService.requireDisambiguatedTigLeg(List.of("standards/tig/1-0/sdtm"),
                 fourLegs);
+    }
+
+
+    /**
+     * CJ-2 W3: the R-2 / V2 guard on the run's own path — a package declaring two TIG primary legs,
+     * run without {@code --metadata-products}, refuses the run instead of resolving every domain
+     * against whichever leg happens to be declared first.
+     */
+    @Test
+    void aRunOverAMultiLegTigPackageWithoutAMetadataProductIsRefused(@TempDir Path dir)
+        throws IOException
+    {
+        Files.writeString(dir.resolve("rules-tig-1-0.json"), """
+                {
+                  "standards": [
+                    { "id": "tig/1-0/adam", "role": "primary" },
+                    { "id": "tig/1-0/sdtm", "role": "primary" }
+                  ],
+                  "rules": {}
+                }
+                """);
+        StudyValidationParams params = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString()).rulesPackages(List.of("tig-1-0")).build();
+
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> new StudyValidationService("0.0.0-test").validate(params));
+        assertEquals("The selected rule package(s) declare more than one TIG leg [adam, sdtm], so"
+                + " the run cannot tell which standard to resolve metadata against. Name one with"
+                + " -mp / --metadata-products (for example 'tig/1-0/sdtm'). Choosing for you would"
+                + " silently decide the run's whole metadata family from the order the legs happen"
+                + " to be declared in.", e.getMessage());
     }
 
 

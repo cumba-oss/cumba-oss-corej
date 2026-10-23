@@ -4,11 +4,15 @@ import static net.cumba.corej.core.exec.SequenceFunctionTest.loadError;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.rows;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.se;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import net.cumba.corej.core.RuleLanguage;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.Test;
@@ -415,5 +419,41 @@ class SortKeysTest
         Rule loads = SequenceFunctionTest.load(
                 "count(sequence(ETCD, group=[USUBJID], by=[asc(SESTDTC)], keep_missings=false)) > 0");
         assertEquals(null, loads.getLoadError());
+    }
+
+
+    /**
+     * CJ-2 W3: both load-time seams refuse a {@code within=} of more than one column with the
+     * compiler arm's message, so a two-column list is the load error on every path —
+     * {@code checkSingleKeyCall} for {@code has_next_corresponding_record},
+     * {@code checkSortKeyCall} for {@code is_sorted_by} — and both pass a one-element list (the
+     * control).
+     */
+    @Test
+    void theLoadTimeSeamsRefuseAMultiColumnWithin()
+    {
+        ExpressionException single = assertThrows(ExpressionException.class,
+                () -> SortKeys.checkSingleKeyCall(call("has_next_corresponding_record(AEENDTC,"
+                        + " AESTDTC, within=[USUBJID, AESEQ], by=AESEQ)")));
+        assertEquals("has_next_corresponding_record requires a single within column",
+                single.getMessage());
+        SortKeys.checkSingleKeyCall(call(
+                "has_next_corresponding_record(AEENDTC, AESTDTC, within=[USUBJID], by=AESEQ)"));
+        ExpressionException sorted = assertThrows(ExpressionException.class,
+                () -> SortKeys.checkSortKeyCall(
+                        call("is_sorted_by(SESEQ, by=[SESTDTC], within=[USUBJID, SEGRPID])")));
+        String message = String.valueOf(sorted.getMessage());
+        assertTrue(
+                message.startsWith(
+                        "is_sorted_by's within= takes one column (or a one-element list), not "),
+                message);
+        assertTrue(message.contains("USUBJID") && message.contains("SEGRPID"), message);
+        SortKeys.checkSortKeyCall(call("is_sorted_by(SESEQ, by=[SESTDTC], within=[USUBJID])"));
+    }
+
+
+    private static Expr.Call call(String text)
+    {
+        return (Expr.Call) CheckExpressionParser.parse(text);
     }
 }

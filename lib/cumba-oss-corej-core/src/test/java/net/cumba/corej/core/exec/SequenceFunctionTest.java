@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -359,5 +360,44 @@ class SequenceFunctionTest
                 .contains("cannot splice the per-row member"), "a per-row sort key");
         assertEquals("null",
                 loadError("count(sequence(ETCD, group=[USUBJID], by=[asc(SESTDTC)])) > 0"));
+    }
+
+
+    /**
+     * CJ-2 W3: the target is {@code sequence}'s only positional argument — a second one would bind
+     * to {@code domain=} while every load-time reader reads the keywords only — so the reader
+     * refuses it naming the keyword spelling (read straight off the call: {@code Sequence.spec}).
+     */
+    @Test
+    void aSecondPositionalArgumentIsRefusedNamingTheKeywords()
+    {
+        net.cumba.corej.core.expr.ExpressionException refused = assertThrows(
+                net.cumba.corej.core.expr.ExpressionException.class,
+                () -> Sequence.spec((net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                        .parse("sequence(ETCD, \"SE\", group=[USUBJID], by=[asc(SESTDTC)])")));
+        assertEquals(
+                "sequence takes one positional argument, its target; got 2 — write the others"
+                        + " as keywords: domain=, filter=, group=, by= and keep_missings=",
+                refused.getMessage());
+    }
+
+
+    /**
+     * CJ-2 W3 (GKI Q2): under {@code domain=} a Char/Num key pair between the grouped table and the
+     * evaluated one ERRORs the rule instead of silently matching no row — as for {@code distinct}.
+     */
+    @Test
+    void aCharNumKeyPairBetweenTheTwoTablesErrorsTheRule()
+    {
+        IDataTable numericKey = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE")
+                .lng("USUBJID", 1L, 2L).build();
+        RuleExecutionResult result = run(numericKey, "count($s) > 0", "$s",
+                "sequence(ETCD, domain=\"SE\", group=[USUBJID], by=[asc(SESTDTC)])");
+        assertEquals(RuleExecutionStatus.ERROR, result.getStatus(), result.getStatusMessage());
+        assertEquals("Grouped lookup: key column USUBJID is Character in SE, where the function"
+                + " grouped, and Numeric in AE, where the result is read, so no record could find"
+                + " its group. Declare the type this rule REQUIRES on BOTH sides in"
+                + " Requirements.Variables.All so a study that does not meet it SKIPS instead.",
+                result.getStatusMessage());
     }
 }

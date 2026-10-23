@@ -702,4 +702,26 @@ class AbsentDatasetSkipTest
         assertTrue(AbsentDatasetSkip.readsAny(check, rule, Set.of("DM")), placed.text());
         assertFalse(AbsentDatasetSkip.readsAny(check, rule, Set.of("LB")), placed.text());
     }
+
+
+    /**
+     * CJ-2 W3: the candidate collector reads a dataset from exactly the two reference kinds that
+     * dereference one — a dotted column ({@code DM.ARMCD}) and the join-match flag
+     * ({@code DM._matched_}, D88: it reads the joined dataset as a dotted column does) — and from
+     * no sibling kind: a bare column, a {@code --} template and a {@code $} reference name no
+     * dataset.
+     */
+    @Test
+    void onlyADottedReadAndAMatchedFlagNameACandidateDataset()
+    {
+        Map<String, Set<String>> expected = new LinkedHashMap<>();
+        expected.put("DM.ARMCD == \"x\"", Set.of("DM"));
+        expected.put("not DM._matched_", Set.of("DM"));
+        expected.put("ARMCD == \"x\"", Set.of());
+        expected.put("--ARMCD == \"x\"", Set.of());
+        expected.put("$b == \"x\"", Set.of());
+        expected.forEach((text, datasets) -> assertEquals(datasets,
+                AbsentDatasetSkip.referencedDatasets(new Rule(), CheckExpressionParser.parse(text)),
+                text));
+    }
 }
