@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.RulePackageManifest;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
@@ -31,6 +33,7 @@ import net.cumba.corej.core.metadata.store.StoredVariable;
 import net.cumba.corej.core.run.StudyValidationService.StandardKind;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.manager.IDataTableManager;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -100,9 +103,21 @@ class TrialSummaryCtServiceTest
         configureStore("sdtmig", "3-4", "sdtmct-2023-12-15");
         // 5e review L1: the member is named as a file ("ts.xpt"), so the TS lookup must match it
         // the way the dataset filter does (extension stripped, upper-cased).
-        StudyValidationResult result = run("sdtmig", "3-4", null, List.of(), "ts.xpt",
-                () -> TsTestSupport
-                        .sdtmTs(List.of(row("S1", "TCNTRL", "PLACEBO", "CDISC CT", "2023-12-15"))));
+        StudyValidationResult result;
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            result = run("sdtmig", "3-4", null, List.of(), "ts.xpt", () -> TsTestSupport
+                    .sdtmTs(List.of(row("S1", "TCNTRL", "PLACEBO", "CDISC CT", "2023-12-15"))));
+            // The source the blank field fell back to is announced, with the set it took...
+            LogRecord taken = only(log, "using the Trial Summary''s CDISC CT version(s)");
+            assertEquals(Level.INFO, taken.getLevel());
+            assertEquals("sdtmct-2023-12-15", taken.getParameters()[0]);
+            // ...and the run-level note is warned as the report states it.
+            LogRecord note = only(log, "CT declaration mismatch");
+            assertEquals(Level.WARNING, note.getLevel());
+            assertEquals(result.conformance().ctDeclarationMismatch(), note.getParameters()[0]);
+            assertEquals(-1, log.indexOfMessageContaining("using the Define-XML''s declared CT"));
+        }
 
         assertEquals("sdtmct-2023-12-15", result.sections().conformanceDetails().get("CT_Version"));
         String note = result.conformance().ctDeclarationMismatch();
@@ -220,7 +235,14 @@ class TrialSummaryCtServiceTest
         run("sdtmig", "3-4", null, List.of("sdtmct-2024-09-27"), ts);
         assertEquals(0, loads.get(), "a user list takes the TS out of play");
 
-        run("sdtmig", "3-4", writeDefine("SDTM", "2024-09-27"), List.of(), ts);
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            run("sdtmig", "3-4", writeDefine("SDTM", "2024-09-27"), List.of(), ts);
+            LogRecord declared = only(log, "using the Define-XML''s declared CT set");
+            assertEquals(Level.INFO, declared.getLevel());
+            assertEquals("sdtmct-2024-09-27", declared.getParameters()[0]);
+            assertEquals(-1, log.indexOfMessageContaining("Trial Summary''s CDISC CT"));
+        }
         assertEquals(0, loads.get(), "a consumed-root declaration takes the TS out of play");
 
         // Sensitivity control: blank field, no define — the selection DOES read the TS (and its
@@ -239,10 +261,17 @@ class TrialSummaryCtServiceTest
         for (RuntimeException failure : List.of(new UncheckedIOException(new IOException("io")),
                 new IllegalStateException("codec")))
         {
-            StudyValidationResult result = run("sdtmig", "3-4", null, List.of(), () ->
+            StudyValidationResult result;
+            try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
             {
-                throw failure;
-            });
+                result = run("sdtmig", "3-4", null, List.of(), () ->
+                {
+                    throw failure;
+                });
+                LogRecord unreadable = only(log, "could not be read for the run''s CT selection");
+                assertEquals(Level.WARNING, unreadable.getLevel());
+                assertEquals(failure.getMessage(), unreadable.getParameters()[0]);
+            }
             assertEquals("", result.sections().conformanceDetails().get("CT_Version"),
                     failure.getClass().getSimpleName());
             assertNull(result.conformance().ctDeclarationMismatch(),
@@ -302,6 +331,15 @@ class TrialSummaryCtServiceTest
     // ------------------------------------------------------------------
     // Fixture plumbing
     // ------------------------------------------------------------------
+
+
+    private static LogRecord only(LoggerCapture aLog, String aFragment)
+    {
+        List<LogRecord> hits = aLog.records().stream()
+                .filter(r -> r.getMessage() != null && r.getMessage().contains(aFragment)).toList();
+        assertEquals(1, hits.size(), () -> aFragment + " in " + aLog.messages());
+        return hits.get(0);
+    }
 
 
     private StudyValidationResult run(String aStandard, String aVersion, @Nullable Path aDefine,

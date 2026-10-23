@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
@@ -24,6 +26,7 @@ import net.cumba.corej.core.metadata.store.StoredVariable;
 import net.cumba.corej.core.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.run.StudyValidationService.StandardKind;
 import net.cumba.datatable.manager.IDataTableManager;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -100,9 +103,16 @@ class StudyValidationServiceStoreProviderTest
     @Test
     void aStoreLackingTheProductAnswersNullSoTheRunDegrades() throws IOException
     {
-        configureStore();
-        assertNull(tryStore(params(), StandardKind.SDTM, List.of(),
-                RunStandard.of("standards/sdtmig/9-9")));
+        Path file = configureStore();
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            assertNull(tryStore(params(), StandardKind.SDTM, List.of(),
+                    RunStandard.of("standards/sdtmig/9-9")));
+            Object[] warned = warning(log, "has no product for").getParameters();
+            assertEquals(file.toString(), String.valueOf(warned[0]));
+            assertEquals("sdtmig", warned[1]);
+            assertEquals("9-9", warned[2]);
+        }
     }
 
 
@@ -112,8 +122,24 @@ class StudyValidationServiceStoreProviderTest
         Path bogus = temp.resolve("bogus.zip");
         Files.writeString(bogus, "this is not a metadata store");
         System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, bogus.toString());
-        assertNull(tryStore(params(), StandardKind.SDTM, List.of(),
-                RunStandard.of("standards/sdtmig/3-4")));
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            assertNull(tryStore(params(), StandardKind.SDTM, List.of(),
+                    RunStandard.of("standards/sdtmig/3-4")));
+            Object[] warned = warning(log, "cannot be opened ({1}); the run degrades")
+                    .getParameters();
+            assertEquals(bogus.toString(), String.valueOf(warned[0]));
+            assertNotNull(warned[1], "the open failure's message");
+
+            // The companion path over the same store degrades the same way, loudly.
+            log.clear();
+            assertNull(StudyValidationService.companionFromStore(
+                    new CompanionSdtmDefaults.Companion("sdtmig", "3-4", "SDTMIG 3.4"), null));
+            Object[] companion = warning(log, "cannot be opened for the companion SDTM product")
+                    .getParameters();
+            assertEquals(bogus.toString(), String.valueOf(companion[0]));
+            assertNotNull(companion[1], "the open failure's message");
+        }
     }
 
 
@@ -164,10 +190,33 @@ class StudyValidationServiceStoreProviderTest
                 intact, temp.resolve("damaged.zip"), "standards/sdtmig/3-4");
         System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, damaged.toString());
 
-        assertNull(tryStore(params(), StandardKind.SDTM, List.of("standards/sdtmig/3-4"),
-                new RunStandard("sdtmig", "sdtmig", "3-4")), "degrade, never throw");
-        assertNull(StudyValidationService.companionFromStore(
-                new CompanionSdtmDefaults.Companion("sdtmig", "3-4", "SDTMIG 3.4"), null));
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            assertNull(tryStore(params(), StandardKind.SDTM, List.of("standards/sdtmig/3-4"),
+                    new RunStandard("sdtmig", "sdtmig", "3-4")), "degrade, never throw");
+            Object[] run = warning(log, "holds a corrupt product entry").getParameters();
+            assertEquals(damaged.toString(), String.valueOf(run[0]));
+            assertNotNull(run[1], "the binding failure's message");
+
+            log.clear();
+            assertNull(StudyValidationService.companionFromStore(
+                    new CompanionSdtmDefaults.Companion("sdtmig", "3-4", "SDTMIG 3.4"), null));
+            Object[] companion = warning(log, "holds a corrupt companion product entry")
+                    .getParameters();
+            assertEquals(damaged.toString(), String.valueOf(companion[0]));
+            assertNotNull(companion[1], "the binding failure's message");
+        }
+    }
+
+
+    /** The one WARNING record whose message contains the fragment. */
+    private static LogRecord warning(LoggerCapture aLog, String aFragment)
+    {
+        List<LogRecord> hits = aLog.records().stream()
+                .filter(r -> r.getMessage() != null && r.getMessage().contains(aFragment)).toList();
+        assertEquals(1, hits.size(), () -> aFragment + " in " + aLog.messages());
+        assertEquals(Level.WARNING, hits.get(0).getLevel());
+        return hits.get(0);
     }
 
 
@@ -215,11 +264,12 @@ class StudyValidationServiceStoreProviderTest
     }
 
 
-    private void configureStore() throws IOException
+    private Path configureStore() throws IOException
     {
         Path file = temp.resolve("store.zip");
         writeStore(file);
         System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, file.toString());
+        return file;
     }
 
 

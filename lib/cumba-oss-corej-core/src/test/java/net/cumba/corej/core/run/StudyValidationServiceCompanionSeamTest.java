@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.CompanionDomainsProvider;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
@@ -20,6 +22,7 @@ import net.cumba.corej.core.metadata.store.StoredProduct;
 import net.cumba.corej.core.metadata.store.StoredVariable;
 import net.cumba.corej.core.run.StudyValidationService.StandardKind;
 import net.cumba.datatable.manager.IDataTableManager;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -81,10 +84,17 @@ class StudyValidationServiceCompanionSeamTest
                 .build();
         MetadataProvider runProvider = mock(MetadataProvider.class);
 
-        assertSame(
-                runProvider, StudyValidationService.maybeWrapCompanion(runProvider, params,
-                        StandardKind.ADAM, params.metadataProducts()),
-                "no companion must degrade, not fail");
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            assertSame(runProvider,
+                    StudyValidationService.maybeWrapCompanion(runProvider, params,
+                            StandardKind.ADAM, params.metadataProducts()),
+                    "no companion must degrade, not fail");
+            // ...and loudly (R10): the user is told how to declare one.
+            assertEquals(Level.WARNING,
+                    only(log, "No companion SDTM product is declared or requested; "
+                            + "standard_domains rules will SKIP.").getLevel());
+        }
     }
 
 
@@ -196,13 +206,55 @@ class StudyValidationServiceCompanionSeamTest
         List<String> effective = List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4");
         MetadataProvider runProvider = mock(MetadataProvider.class);
 
-        MetadataProvider wrapped = StudyValidationService.maybeWrapCompanion(runProvider, params,
-                StandardKind.ADAM, effective);
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            MetadataProvider wrapped = StudyValidationService.maybeWrapCompanion(runProvider,
+                    params, StandardKind.ADAM, effective);
 
-        CompanionDomainsProvider companion = assertInstanceOf(CompanionDomainsProvider.class,
-                wrapped, "the store serves the declared companion, so an ADaM run is wrapped");
-        assertEquals(List.of("DM"), companion.getStandardDatasetNames(),
-                "the companion's domains come from the store");
+            CompanionDomainsProvider companion = assertInstanceOf(CompanionDomainsProvider.class,
+                    wrapped, "the store serves the declared companion, so an ADaM run is wrapped");
+            assertEquals(List.of("DM"), companion.getStandardDatasetNames(),
+                    "the companion's domains come from the store");
+            // Q-12g: the effective companion is named (one INFO line, no warning).
+            LogRecord named = only(log, "Companion SDTM domains for standard_domains");
+            assertEquals(Level.INFO, named.getLevel());
+            assertEquals(CompanionSdtmDefaults.resolve(effective).display(),
+                    named.getParameters()[0]);
+            assertEquals(1, log.records().size(), () -> String.valueOf(log.messages()));
+        }
+    }
+
+
+    /**
+     * A declared companion the store does not hold leaves the run unwrapped — and says so, naming
+     * the companion asked for.
+     */
+    @Test
+    void aDeclaredCompanionTheStoreLacksIsWarnedAndNotWrapped(@TempDir Path dir) throws IOException
+    {
+        StudyValidationParams params = withCompanionStore(dir);
+        List<String> effective = List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-1-1");
+        MetadataProvider runProvider = new net.cumba.corej.core.metadata.MetadataLibraryProvider(
+                net.cumba.datatable.testkit.TestMetadataFixtures.lib("study").build());
+
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            assertSame(runProvider, StudyValidationService.maybeWrapCompanion(runProvider, params,
+                    StandardKind.ADAM, effective), "the store holds sdtmig/3-4 only");
+            LogRecord warned = only(log, "unavailable; standard_domains rules will SKIP.");
+            assertEquals(Level.WARNING, warned.getLevel());
+            assertEquals(CompanionSdtmDefaults.resolve(effective).display(),
+                    warned.getParameters()[0]);
+        }
+    }
+
+
+    private static LogRecord only(LoggerCapture aLog, String aFragment)
+    {
+        List<LogRecord> hits = aLog.records().stream()
+                .filter(r -> r.getMessage() != null && r.getMessage().contains(aFragment)).toList();
+        assertEquals(1, hits.size(), () -> aFragment + " in " + aLog.messages());
+        return hits.get(0);
     }
 
 

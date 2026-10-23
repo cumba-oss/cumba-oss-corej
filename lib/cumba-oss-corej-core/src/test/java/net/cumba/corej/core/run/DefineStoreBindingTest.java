@@ -12,12 +12,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.StoreFormatException;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
 import net.cumba.corej.core.metadata.store.StoredCodelist;
 import net.cumba.corej.core.metadata.store.StoredCtPackage;
 import net.cumba.corej.core.metadata.store.StoredTerm;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -180,13 +183,20 @@ class DefineStoreBindingTest
     void aStoreThatIsNotAZipLeavesBothHalvesUnboundWithTheReason() throws IOException
     {
         Path bogus = Files.writeString(tempDir.resolve("bogus.zip"), "not a store");
-        try (DefineStoreBinding b = DefineStoreBinding.resolve(define("d.xml", DECLARES_BOTH),
-                List.of(), bogus))
+        try (LoggerCapture log = LoggerCapture.attach(DefineStoreBinding.class.getName());
+                DefineStoreBinding b = DefineStoreBinding.resolve(define("d.xml", DECLARES_BOTH),
+                        List.of(), bogus))
         {
             assertTrue(b.ctProvider().isEmpty());
             assertTrue(b.libraryProvider().isEmpty());
             assertTrue(b.basis().contains("cannot be opened"), b.basis());
             assertTrue(b.basis().contains(bogus.toString()), b.basis());
+            // The degraded run is announced once, as a WARNING naming the store (R2).
+            LogRecord warning = onlyRecord(log);
+            assertEquals(Level.WARNING, warning.getLevel());
+            assertTrue(warning.getMessage().contains("cannot be opened for the Define-XML run"),
+                    warning.getMessage());
+            assertEquals(bogus, warning.getParameters()[0]);
         }
     }
 
@@ -307,11 +317,27 @@ class DefineStoreBindingTest
     void anUnparseableDefineDeclaresNothingAndDoesNotThrow() throws IOException
     {
         Path broken = define("broken.xml", "<ODM><unclosed>");
-        try (DefineStoreBinding b = DefineStoreBinding.resolve(broken, List.of(), store()))
+        Path theStore = store();
+        try (LoggerCapture log = LoggerCapture.attach(DefineStoreBinding.class.getName());
+                DefineStoreBinding b = DefineStoreBinding.resolve(broken, List.of(), theStore))
         {
             assertEquals(CtSelection.Source.NONE, b.selection().source(), "D-8");
             assertFalse(b.ctProvider().isPresent());
             assertTrue(b.libraryProvider().isPresent());
+            // ...but the fallback to "declares nothing" is announced, naming the document.
+            LogRecord warning = onlyRecord(log);
+            assertEquals(Level.WARNING, warning.getLevel());
+            assertTrue(warning.getMessage().contains("could not be parsed for its def:Standards"),
+                    warning.getMessage());
+            assertEquals(broken, warning.getParameters()[0]);
         }
+    }
+
+
+    private static LogRecord onlyRecord(LoggerCapture aLog)
+    {
+        List<LogRecord> records = aLog.records();
+        assertEquals(1, records.size(), () -> String.valueOf(aLog.messages()));
+        return records.get(0);
     }
 }

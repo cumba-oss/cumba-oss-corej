@@ -595,6 +595,85 @@ class LibraryValidatorTest
 
 
     /**
+     * The synthetic {@code STUDY} execution-summary row accounts for each collapsed study rule by
+     * its status: an EXECUTED rule counts as executed, an ERROR rule is listed among the row's
+     * errors (and is not executed), a SKIPPED rule is neither. The row's runtime is the sum of the
+     * rules' own execution times — the failing rule works for a measurable while before it throws,
+     * so the sum is strictly positive and at least that long.
+     */
+    @Test
+    void studySummaryRow_countsExecutedListsErrorsAndSumsRuntime() throws java.io.IOException
+    {
+        String json = """
+                {
+                  "rules": {
+                    "STUDY-TS": {
+                      "Core": { "Id": "STUDY-TS" }, "Sensitivity": "Study",
+                      "Scope": { "Domains": { "Include": ["ALL"] } },
+                      "Check": { "expression": "not ds_exists(\\"TS\\")" },
+                      "Outcome": { "Message": "TS missing" }
+                    },
+                    "STUDY-DM": {
+                      "Core": { "Id": "STUDY-DM" }, "Sensitivity": "Study",
+                      "Scope": { "Domains": { "Include": ["ALL"] } },
+                      "Check": { "expression": "not ds_exists(\\"DM\\")" },
+                      "Outcome": { "Message": "DM missing" }
+                    },
+                    "STUDY-SKIP": {
+                      "Core": { "Id": "STUDY-SKIP" }, "Sensitivity": "Study",
+                      "Scope": { "Domains": { "Include": ["ALL"] } },
+                      "Bindings": [{"name": "$defined", "expression": "define_dataset_names()"}],
+                      "Check": { "expression": "\\"DM\\" not in $defined" },
+                      "Outcome": { "Message": "DM not defined" }
+                    },
+                    "STUDY-ERR": {
+                      "Core": { "Id": "STUDY-ERR" }, "Sensitivity": "Study",
+                      "Scope": { "Domains": { "Include": ["ALL"] } },
+                      "Bindings": [{"name": "$codelist_dates",
+                                    "expression": "valid_codelist_dates()"}],
+                      "Check": { "expression": "\\"2024\\" in $codelist_dates" },
+                      "Outcome": { "Message": "boom rule" }
+                    }
+                  }
+                }
+                """;
+        List<Rule> rules = List.copyOf(
+                net.cumba.corej.core.RulePackageLoader.loadFromString(json).getRules().values());
+        rules.forEach(r -> assertNull(r.getLoadError(), r.getLoadError()));
+        long delay = 30L;
+        IMetadataLibrary lib = TestMetadataFixtures.lib("study")
+                .meta(net.cumba.corej.core.metadata.MetadataKeys.STANDARD_NAME, "sdtmig")
+                .meta(net.cumba.corej.core.metadata.MetadataKeys.STANDARD_VERSION, "3-4")
+                .table(TestMetadataFixtures.table("DM").label("Demographics")
+                        .className("Special-Purpose").structure("One record per subject")
+                        .column(TestMetadataFixtures.column("USUBJID", 0, DataValueType.STRING)
+                                .label("Unique Subject Identifier").core("Req").role("Identifier")
+                                .build())
+                        .build())
+                .build();
+        LibraryValidator validator = LibraryValidator.builder()
+                .provider(new ThrowingPublishedCtProvider(new MetadataLibraryProvider(lib), delay))
+                .rules(rules).targetDataset("DM", "dm.xpt", dmTableWithAllColumns()).build();
+        validator.validate();
+
+        DatasetExecutionSummary study = validator.getExecutionSummaries().stream()
+                .filter(s -> "STUDY".equals(s.domain())).findFirst().orElseThrow();
+        java.util.Map<String, String> statuses = new java.util.TreeMap<>();
+        study.ruleExecutions().forEach(rx -> statuses.put(rx.coreId(), rx.status()));
+        assertEquals(java.util.Map.of("STUDY-DM", "EXECUTED", "STUDY-ERR", "ERROR", "STUDY-SKIP",
+                "SKIPPED", "STUDY-TS", "EXECUTED"), statuses);
+        assertEquals(2, study.rulesExecuted(), "the two EXECUTED rules, nothing else");
+        assertEquals(List.of("STUDY-ERR"),
+                study.errors().stream().map(DatasetExecutionSummary.RuleError::ruleId).toList());
+        assertEquals("IllegalStateException: rule run failure boom",
+                study.errors().get(0).message());
+        assertTrue(study.runtimeMillis() >= delay - 5,
+                "the row sums the rules' runtimes, the failing rule's " + delay + "ms included: "
+                        + study.runtimeMillis());
+    }
+
+
+    /**
      * A {@link MetadataProvider} that delegates DM metadata to a real
      * {@link MetadataLibraryProvider} but throws from
      * {@link MetadataProvider#getPublishedCtPackages()} — the probe the
@@ -615,7 +694,7 @@ class LibraryValidatorTest
                                 .label("date").core("Perm").role("Timing").build())
                         .build())
                 .build();
-        return new ThrowingPublishedCtProvider(new MetadataLibraryProvider(lib));
+        return new ThrowingPublishedCtProvider(new MetadataLibraryProvider(lib), 0L);
     }
 
     private static final class ThrowingPublishedCtProvider implements MetadataProvider
@@ -623,9 +702,13 @@ class LibraryValidatorTest
 
         private final MetadataProvider delegate;
 
-        ThrowingPublishedCtProvider(MetadataProvider aDelegate)
+        /** How long the probe works before it throws, so the failing rule has a real runtime. */
+        private final long delayMillis;
+
+        ThrowingPublishedCtProvider(MetadataProvider aDelegate, long aDelayMillis)
         {
             this.delegate = aDelegate;
+            this.delayMillis = aDelayMillis;
         }
 
 
@@ -702,6 +785,17 @@ class LibraryValidatorTest
         @Override
         public List<String> getPublishedCtPackages()
         {
+            if (delayMillis > 0)
+            {
+                try
+                {
+                    Thread.sleep(delayMillis);
+                }
+                catch (InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+                }
+            }
             throw new IllegalStateException("rule run failure boom");
         }
     }
