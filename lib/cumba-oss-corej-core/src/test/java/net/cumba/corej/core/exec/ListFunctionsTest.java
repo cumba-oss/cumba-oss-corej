@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.RuleDefinitionException;
@@ -39,6 +41,7 @@ import net.cumba.corej.core.expr.typed.ExprType;
 import net.cumba.corej.core.metadata.LibraryVariableAttributes;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.MissingValue;
@@ -546,6 +549,141 @@ class ListFunctionsTest
                             List.of(ConstVector.of("DM"))));
         }
         assertEquals(0, degraded.asked, "a degraded Library that cannot answer is never asked");
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG): every LIBRARY walk that SKIPs says so at INFO before it signals — the rule id,
+     * the function and what it resolved, so a skipped rule can be traced to its empty answer.
+     */
+    @Test
+    void everyLibraryWalkSkipLogsTheRuleTheFunctionAndWhatItResolved()
+    {
+        Library lib = new Library();
+        lib.columnOrder = List.of();
+        assertEquals(List.of("W4-FN", LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, "DM"),
+                libraryListsSkip(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY,
+                        () -> LibraryLists.columnOrderFromLibrary(run(dm(), lib), List.of())));
+        IDataTable xyz = table("XYZ", "X", "1");
+        assertEquals(
+                List.of("W4-FN", LibraryLists.GET_MODEL_COLUMN_ORDER,
+                        "null (no product / degraded mode)", "XYZ"),
+                libraryListsSkip(LibraryLists.GET_MODEL_COLUMN_ORDER,
+                        () -> LibraryLists.modelColumnOrder(run(xyz, lib), List.of())));
+        assertEquals(List.of("W4-FN", LibraryLists.GET_PERMITTED_COLUMN_ORDER, "XYZ"),
+                libraryListsSkip(LibraryLists.GET_PERMITTED_COLUMN_ORDER,
+                        () -> LibraryLists.permittedColumnOrder(run(xyz, lib), List.of())));
+        lib.modelColumnOrder.put("XYZ", List.of());
+        assertEquals(List.of("W4-FN", LibraryLists.GET_MODEL_COLUMN_ORDER, "empty", "XYZ"),
+                libraryListsSkip(LibraryLists.GET_MODEL_COLUMN_ORDER,
+                        () -> LibraryLists.modelColumnOrder(run(xyz, lib), List.of())));
+        assertEquals(List.of("W4-FN", LibraryLists.VARIABLE_NAMES),
+                libraryListsSkip(LibraryLists.VARIABLE_NAMES,
+                        () -> LibraryLists.variableNames(run(dm(), lib), List.of())));
+        assertEquals(List.of("W4-FN", LibraryLists.STANDARD_DOMAINS),
+                libraryListsSkip(LibraryLists.STANDARD_DOMAINS,
+                        () -> LibraryLists.standardDomains(run(dm(), lib), List.of())));
+        IDataTable bw = table("BW", "DOMAIN", "BW");
+        lib.modelVariablesForClass = List.of();
+        assertEquals(List.of("W4-FN", LibraryLists.GET_MODEL_FILTERED_VARIABLES, "EVENTS"),
+                libraryListsSkip(LibraryLists.GET_MODEL_FILTERED_VARIABLES, () -> LibraryLists
+                        .modelFilteredVariables(run(bw, lib), args(null, null, "EVENTS"))));
+        assertEquals(List.of("W4-FN", LibraryLists.CODELIST_TERMS, List.of("NOSUCH")),
+                libraryListsSkip(LibraryLists.CODELIST_TERMS,
+                        () -> LibraryLists.codelistTerms(run(dm(), lib),
+                                codelists(List.of("NOSUCH"), "term", "value"))));
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG): a structure-keyed walk no token resolves logs the run's declared products —
+     * {@code <unknown>} when it declares none — the dataset, and the tokens and subclasses tried.
+     */
+    @Test
+    void aStructureKeyedSkipLogsTheDeclaredProductsOrUnknown()
+    {
+        StructureLibrary lib = new StructureLibrary();
+        IDataTable adsl = MockTable.of().col("STUDYID", "S").col("USUBJID", "1").name("ADSL")
+                .build();
+        List<Object> declared = libraryListsSkip(LibraryLists.REQUIRED_VARIABLES,
+                () -> LibraryLists.requiredVariables(run(adsl, lib), List.of()));
+        assertEquals(
+                List.of("W4-FN", LibraryLists.REQUIRED_VARIABLES, List.of("adamig-1-3"), "ADSL"),
+                declared.subList(0, 4));
+        assertEquals(6, declared.size(), "the tokens and the subclasses tried close the record");
+        lib.declaredProducts = List.of();
+        assertEquals(List.of("W4-FN", LibraryLists.EXPECTED_VARIABLES, "<unknown>", "ADSL"),
+                libraryListsSkip(LibraryLists.EXPECTED_VARIABLES,
+                        () -> LibraryLists.expectedVariables(run(adsl, lib), List.of())).subList(0,
+                                4));
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG): the shared provider gate ({@code ListFunctionSupport.library}) logs which of
+     * its SKIP conditions applied — no provider; a Library that could not be consulted, worded
+     * apart for a run that asked for the Define-XML fallback but has no define — and condition 3
+     * ({@code degradedAnswer}) logs the empty answer of an engaged fallback.
+     */
+    @Test
+    void theProviderGateLogsWhichSkipConditionApplied()
+    {
+        IDataTable dm = dm();
+        LogRecord none = supportSkip(LibraryLists.VARIABLE_NAMES,
+                () -> LibraryLists.variableNames(run(dm, null), List.of()));
+        assertTrue(none.getMessage().contains("Library provider not available"), none.getMessage());
+        Library degraded = new Library();
+        degraded.unavailable = true;
+        LogRecord unconsulted = supportSkip(LibraryLists.VARIABLE_NAMES,
+                () -> LibraryLists.variableNames(run(dm, degraded), List.of()));
+        assertTrue(unconsulted.getMessage().contains("the CDISC Library could not be consulted"),
+                unconsulted.getMessage());
+        System.setProperty(LibraryAnswerability.DEGRADED_DEFINE_FALLBACK_PROPERTY, "true");
+        try
+        {
+            LogRecord requested = supportSkip(LibraryLists.VARIABLE_NAMES,
+                    () -> LibraryLists.variableNames(run(dm, degraded), List.of()));
+            assertTrue(requested.getMessage().contains("define fallback requested"),
+                    requested.getMessage());
+        }
+        finally
+        {
+            System.clearProperty(LibraryAnswerability.DEGRADED_DEFINE_FALLBACK_PROPERTY);
+        }
+        LogRecord engaged = supportSkip("fn", () -> ListFunctionSupport.degradedAnswer(degraded,
+                run(dm, degraded), "fn", List.of()));
+        assertTrue(engaged.getMessage().contains("define fallback engaged"), engaged.getMessage());
+        assertEquals(List.of("W4-FN", "fn"), Arrays.asList(engaged.getParameters()));
+    }
+
+
+    /** The one INFO record a LIBRARY walk's SKIP logged, as its parameters. */
+    private static List<Object> libraryListsSkip(String function, Runnable body)
+    {
+        try (LoggerCapture log = LoggerCapture.attach(LibraryLists.class.getName()))
+        {
+            assertUnusable(function, ProviderNeed.Kind.LIBRARY, body);
+            List<LogRecord> records = log.records();
+            assertEquals(1, records.size(), () -> function + ": " + log.messages());
+            assertEquals(Level.INFO, records.get(0).getLevel(), function);
+            return Arrays.asList(records.get(0).getParameters());
+        }
+    }
+
+
+    /** The one INFO record the provider gate logged for a SKIP, its parameters checked. */
+    private static LogRecord supportSkip(String function, Runnable body)
+    {
+        try (LoggerCapture log = LoggerCapture.attach(ListFunctionSupport.class.getName()))
+        {
+            assertUnusable(function, ProviderNeed.Kind.LIBRARY, body);
+            List<LogRecord> records = log.records();
+            assertEquals(1, records.size(), () -> function + ": " + log.messages());
+            assertEquals(Level.INFO, records.get(0).getLevel(), function);
+            assertEquals(List.of("W4-FN", function), Arrays.asList(records.get(0).getParameters()),
+                    function);
+            return records.get(0);
+        }
     }
 
     // ============================================================ the parent walk (per row, D2)
@@ -1561,6 +1699,9 @@ class ListFunctionsTest
 
         final Map<String, List<String>> published = new LinkedHashMap<>();
 
+        /** The run's declared structure-keyed products. */
+        List<String> declaredProducts = List.of("adamig-1-3");
+
         /** The published attributes by name (R2-1: the description's source token). */
         final Map<String, Map<String, String>> attributes = new LinkedHashMap<>();
 
@@ -1614,7 +1755,7 @@ class ListFunctionsTest
         @Override
         public List<String> declaredStructureKeyedProducts()
         {
-            return List.of("adamig-1-3");
+            return declaredProducts;
         }
     }
 

@@ -4,7 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
@@ -207,6 +212,42 @@ class NumericToleranceTest
         assertEquals(12, ScalarSemantics.parseToleranceDigits("18"), "above the range");
         assertEquals(12, ScalarSemantics.parseToleranceDigits(""), "blank");
         assertEquals(12, ScalarSemantics.parseToleranceDigits(null), "unset");
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG): the F6 WARNING — "you set it wrong" said apart from "you did not set it" —
+     * names the property, the value as given and the default used; a valid or unset value warns
+     * nothing.
+     */
+    @Test
+    void anUnusableToleranceSettingWarnsWithThePropertyTheValueAndTheDefault()
+    {
+        String property = ScalarSemantics.TOLERANCE_DIGITS_PROPERTY;
+        Integer fallback = ScalarSemantics.DEFAULT_TOLERANCE_DIGITS;
+        assertEquals(List.of(property, "l2", fallback), warned("l2"), "not an integer");
+        assertEquals(List.of(property, 0, fallback), warned("0"), "below the range");
+        assertEquals(List.of(property, 18, fallback), warned(" 18 "), "above, the parsed value");
+        try (LoggerCapture log = LoggerCapture.attach(ScalarSemantics.class.getName()))
+        {
+            ScalarSemantics.parseToleranceDigits("15");
+            ScalarSemantics.parseToleranceDigits(null);
+            assertEquals(List.of(), log.messages());
+        }
+    }
+
+
+    private static List<Object> warned(String raw)
+    {
+        try (LoggerCapture log = LoggerCapture.attach(ScalarSemantics.class.getName()))
+        {
+            assertEquals(ScalarSemantics.DEFAULT_TOLERANCE_DIGITS,
+                    ScalarSemantics.parseToleranceDigits(raw));
+            List<LogRecord> records = log.records();
+            assertEquals(1, records.size(), () -> raw + ": " + log.messages());
+            assertEquals(Level.WARNING, records.get(0).getLevel());
+            return Arrays.asList(records.get(0).getParameters());
+        }
     }
 
 

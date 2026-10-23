@@ -203,6 +203,34 @@ class ChildMergedViewTest
     }
 
 
+    /**
+     * CJ-2 W4 (MSG): a row whose {@code RDOMAIN} or {@code IDVAR} is missing names no parent, so no
+     * parent is looked up for it — never one named by an empty text.
+     */
+    @Test
+    void aMissingPointerCellNamesNoParentToLookUp()
+    {
+        IDataTable parent = RealTableFixture.of("XX").str("USUBJID", "01").lng("XXREF", 1L).build();
+        IDataTable pointer = RealTableFixture.of("CO").str("RDOMAIN", "XX", null, "XX")
+                .str("USUBJID", "01", "01", "01").str("IDVAR", "XXREF", "XXREF", null)
+                .str("IDVARVAL", "1.0", "1.0", "1.0").build();
+        ChildMergeSpec spec = java.util.Objects.requireNonNull(ChildEntries
+                .spec(rule("CO", KEYS, REFERENCED_RECORD, null).getMatchDatasets(), pointer));
+        List<String> asked = new java.util.ArrayList<>();
+        IDataTable tokens = ChildEntries.withPointerTokens(pointer, spec, name ->
+        {
+            asked.add(name);
+            return "XX".equals(name) ? parent : null;
+        });
+        int idvarval = tokens.getMetaData().getColumnIndex("IDVARVAL");
+        assertEquals("1", tokens.getDataValue(0, idvarval).getValueAsString(),
+                "premise: the resolvable row reads its join token");
+        assertEquals("1.0", tokens.getDataValue(1, idvarval).getValueAsString());
+        assertEquals("1.0", tokens.getDataValue(2, idvarval).getValueAsString());
+        assertEquals(List.of("XX"), asked, "only the named parent is looked up");
+    }
+
+
     @Test
     void thePointerTokenIsTheIdvarvalTheRuleCompares()
     {

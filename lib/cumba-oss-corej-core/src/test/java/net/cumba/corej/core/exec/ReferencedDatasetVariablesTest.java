@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -134,6 +135,41 @@ class ReferencedDatasetVariablesTest
         assertEquals(List.of(), lists.get(3), "a blank value names no dataset");
         assertEquals(List.of(), lists.get(4), "a missing value names no dataset");
         assertEquals(List.of(), lists.get(5), "an unknown dataset has no variables");
+    }
+
+
+    /**
+     * CJ-2 W4 (MSG): a missing or blank value names no dataset, so nothing is looked up for it —
+     * the inventory is asked for the names the populated rows carry only, never for an empty one.
+     */
+    @Test
+    void aMissingValueIsNeverLookedUpAsADatasetName()
+    {
+        Inventory inventory = new Inventory(dm(), lbch(), lbhe());
+        List<String> asked = new ArrayList<>();
+        DatasetResolver.WithInventory recording = new DatasetResolver.WithInventory()
+        {
+
+            @Override
+            public @Nullable IDataTable resolve(String name)
+            {
+                asked.add(name);
+                return inventory.resolve(name);
+            }
+
+
+            @Override
+            public Set<String> availableDatasets()
+            {
+                return inventory.availableDatasets();
+            }
+        };
+        EvaluationContext ctx = EvaluationContext.builder().table(co()).datasetResolver(recording)
+                .build();
+        List<List<?>> lists = rows("referenced_dataset_variables(RDOMAIN)", ctx);
+        assertEquals(List.of(), lists.get(4), "a missing value names no dataset");
+        assertFalse(asked.isEmpty(), "premise: the populated rows are looked up");
+        assertFalse(asked.contains(""), () -> "an empty name was looked up: " + asked);
     }
 
 

@@ -13,10 +13,13 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.exec.RecordKeyResolver.KeySource;
 import net.cumba.corej.core.exec.RecordKeyResolver.RowKeySpec;
 import net.cumba.corej.core.metadata.CustomDomainWalkFixture;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +56,34 @@ class RecordKeyResolverTest
         lenient().when(p.getKeyVariables(anyString())).thenReturn(List.of());
         lenient().when(p.getKeyVariables(aDataset)).thenReturn(aKeys);
         return p;
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG), D7: the key is emitted however wide, but never silently — one INFO record
+     * naming the rule ({@code ?} without one), the tier, the dataset and the key columns.
+     */
+    @Test
+    void aResolvedKeyIsLoggedWithItsRuleTierDatasetAndColumns()
+    {
+        IDataTable table = MockTable.of().col("USUBJID", "S1").col("VISITNUM", "1")
+                .col("LBTESTCD", "GLUC").col("LBSEQ", "3").name("LB").build();
+        MetadataProvider define = defineWithKeys("LB", List.of("USUBJID", "LBTESTCD", "VISITNUM"));
+        for (String ruleId : java.util.Arrays.asList("R1", null))
+        {
+            try (LoggerCapture log = LoggerCapture.attach(RecordKeyResolver.class.getName()))
+            {
+                RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, define, null,
+                        NO_RESOLVER, ruleId);
+                List<LogRecord> records = log.records();
+                assertEquals(1, records.size(), () -> String.valueOf(log.messages()));
+                assertEquals(Level.INFO, records.get(0).getLevel());
+                assertEquals(
+                        java.util.Arrays.asList(ruleId == null ? "?" : ruleId, KeySource.DEFINE_KEY,
+                                "LB", List.of("LBTESTCD", "VISITNUM")),
+                        java.util.Arrays.asList(records.get(0).getParameters()));
+            }
+        }
     }
 
 

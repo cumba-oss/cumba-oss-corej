@@ -321,6 +321,30 @@ class CellOrderTest
 
 
     /**
+     * CJ-2 W4 (MSG) — {@link CellOrder#compareText}'s missing arm, as its contract states it: a
+     * missing after every text, two missings by their marker's declared order (a {@code null}
+     * before every marker). ⚠ Reached through the public API only: its one production caller,
+     * {@code OrderedLists.isIncreasing}, answers before comparing when any element is missing.
+     */
+    @Test
+    void compareTextPutsAMissingAfterEveryTextAndOrdersTwoMissingsByMarker()
+    {
+        Object mis = new Primitives.MissingMember(MissingValue.MIS);
+        assertEquals(1, CellOrder.compareText(mis, "a"), "a missing after a text");
+        assertEquals(-1, CellOrder.compareText("a", mis), "a text before a missing");
+        assertEquals(1, CellOrder.compareText(null, "a"), "null is a missing too");
+        assertEquals(0, CellOrder.compareText(mis, new Primitives.MissingMember(MissingValue.MIS)),
+                "two equal markers tie");
+        assertEquals(-1, CellOrder.compareText(null, mis), "a null before every marker");
+        assertEquals(1, CellOrder.compareText(mis, null));
+        assertEquals(Integer.signum(MissingValue.MIS.compareTo(MissingValue.NA)),
+                Integer.signum(
+                        CellOrder.compareText(mis, new Primitives.MissingMember(MissingValue.NA))),
+                "two markers by their declared order");
+    }
+
+
+    /**
      * CJ-2 W2 (SCAN) — {@code parse}: the intended contract, as the parser's own comment states it,
      * is that a number here is digits, a sign, a point and an exponent, nothing else; every other
      * spelling {@code Double.parseDouble} admits (a type suffix, {@code Infinity}, {@code NaN}, a

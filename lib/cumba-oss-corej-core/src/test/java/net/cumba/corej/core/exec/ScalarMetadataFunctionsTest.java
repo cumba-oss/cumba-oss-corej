@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.eval.ConstVector;
@@ -29,6 +31,7 @@ import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -108,6 +111,43 @@ class ScalarMetadataFunctionsTest
         assertTrue(LibraryAnswerability.libraryAnswerable(degraded), "the opt-in is answerable");
         assertUnusable(ScalarMetadataFunctions.DOMAIN_IS_CUSTOM,
                 () -> ScalarMetadataFunctions.domainIsCustom(run(xx, degraded), List.of()));
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG): under the engaged Define-XML fallback both Library scalars that cannot be
+     * answered from a define say so at INFO, naming the rule and the function, before they SKIP.
+     */
+    @Test
+    void anEngagedFallbackThatCannotAnswerLogsTheRuleAndTheFunction()
+    {
+        System.setProperty(LibraryAnswerability.DEGRADED_DEFINE_FALLBACK_PROPERTY, "true");
+        Library degraded = new Library();
+        degraded.unavailable = true;
+        degraded.defineVersion = "2.1";
+        assertTrue(LibraryAnswerability.libraryAnswerable(degraded), "premise: the opt-in answers");
+        assertEquals(List.of("W4b-FN", ScalarMetadataFunctions.DOMAIN_IS_CUSTOM),
+                engagedSkip(ScalarMetadataFunctions.DOMAIN_IS_CUSTOM, () -> ScalarMetadataFunctions
+                        .domainIsCustom(run(table("XX", "DOMAIN", "XX"), degraded), List.of())));
+        assertEquals(List.of("W4b-FN", ScalarMetadataFunctions.DATASET_CLASS_FROM_LIBRARY),
+                engagedSkip(ScalarMetadataFunctions.DATASET_CLASS_FROM_LIBRARY,
+                        () -> ScalarMetadataFunctions.datasetClassFromLibrary(
+                                run(table("ADLBC", "STUDYID", "S"), degraded), List.of())));
+    }
+
+
+    private static List<Object> engagedSkip(String function, Runnable body)
+    {
+        try (LoggerCapture log = LoggerCapture.attach(ScalarMetadataFunctions.class.getName()))
+        {
+            assertUnusable(function, body);
+            List<LogRecord> records = log.records();
+            assertEquals(1, records.size(), () -> function + ": " + log.messages());
+            assertEquals(Level.INFO, records.get(0).getLevel(), function);
+            assertTrue(records.get(0).getMessage().contains("define fallback engaged"),
+                    records.get(0).getMessage());
+            return Arrays.asList(records.get(0).getParameters());
+        }
     }
 
 

@@ -137,6 +137,21 @@ class ReferencedRecordCountTest
     }
 
 
+    /**
+     * CJ-2 W4 (MSG): the shared reading of a value that names a dataset or a column — a missing or
+     * blank cell names nothing ({@code null}, never an empty name), a populated one its stripped
+     * text.
+     */
+    @Test
+    void theNameReadingOfACellIsItsStrippedTextOrNothing()
+    {
+        IDataTable t = RealTableFixture.of("T").str("X", " LB ", "   ", null).build();
+        assertEquals("LB", ReferencedRecordCount.text(t.getColumn(0).getDataValue(0)));
+        assertNull(ReferencedRecordCount.text(t.getColumn(0).getDataValue(1)), "blank");
+        assertNull(ReferencedRecordCount.text(t.getColumn(0).getDataValue(2)), "missing");
+    }
+
+
     @Test
     void everyMatchingRecordCountsAndTheAbsentShapesAnswerAsRuled()
     {

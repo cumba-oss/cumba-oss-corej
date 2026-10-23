@@ -504,6 +504,13 @@ class DistinctFunctionTest
         // P-Q8's first silent drop, closed: the operation ignored the group. RED before the port
         // (the binding loaded and the tuple dispatch ran first).
         expectError("distinct([ARMCD, ARM], domain=TA, group=[USUBJID])", "takes no group=");
+        // CJ-2 W4 (MSG): the sentence names the table the tuples are read from
+        String tail = " and takes no group=: collect one column per group, or add the group"
+                + " columns to the list";
+        expectError("distinct([ARMCD, ARM], domain=TA, group=[USUBJID])",
+                "distinct([…]) answers the distinct row tuples of the whole domain" + tail);
+        expectError("distinct([ARMCD, ARM], group=[USUBJID])",
+                "distinct([…]) answers the distinct row tuples of the whole dataset" + tail);
         // the well-formed controls
         assertNull(load("distinct([ARMCD, ARM], domain=TA)", "tuple(ARMCD, ARM) not in $v")
                 .getLoadError());

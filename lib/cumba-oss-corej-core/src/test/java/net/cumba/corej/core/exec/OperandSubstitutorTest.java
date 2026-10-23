@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.IllegalFormatException;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.OperandSubstitutor.Driver;
 import net.cumba.corej.core.exec.OperandSubstitutor.Literal;
@@ -21,6 +24,7 @@ import net.cumba.corej.core.exec.OperandSubstitutor.Scalar;
 import net.cumba.corej.core.exec.OperandSubstitutor.SubstitutionException;
 import net.cumba.corej.core.exec.OperandSubstitutor.Wildcard;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 
@@ -384,6 +388,47 @@ class OperandSubstitutorTest
         Scalar s = (Scalar) OperandSubstitutor.parse("AP${APERIOD:%02d}SDT");
         assertThrows(SubstitutionException.class,
                 () -> OperandSubstitutor.substituteScalar(s, ctx, 0));
+    }
+
+
+    /**
+     * CJ-2 W4 (MSG): a character driver goes through its format spec as text — the spec is applied,
+     * not the raw value passed through.
+     */
+    @Test
+    void substituteScalar_stringValueThroughATextFormat()
+    {
+        IDataTable table = MockTable.of().col("USUBJID", "S1").col("ARMCD", "A").name("DM").build();
+        EvaluationContext ctx = EvaluationContext.builder().table(table).build();
+        Scalar s = (Scalar) OperandSubstitutor.parse("X${ARMCD:%3s}Y");
+        assertEquals("X  AY", OperandSubstitutor.substituteScalar(s, ctx, 0));
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG): a format spec neither sample satisfies is refused, and each rejected probe is
+     * traced with the formatter's own exception — the numeric sample first, then the string one.
+     */
+    @Test
+    void parse_aFormatSpecNeitherSampleTakesIsRefusedAndBothProbesAreTraced()
+    {
+        try (LoggerCapture log = LoggerCapture.attach(OperandSubstitutor.class.getName()))
+        {
+            OperandParseException ex = assertThrows(OperandParseException.class,
+                    () -> OperandSubstitutor.parse("X${VAR:%f}Y"));
+            assertEquals("invalid format spec `%f` in operand `X${VAR:%f}Y`", ex.getMessage());
+            List<LogRecord> records = log.records();
+            assertEquals(2, records.size(), () -> String.valueOf(log.messages()));
+            for (LogRecord r : records)
+            {
+                assertEquals(Level.FINER, r.getLevel(), "TRACE");
+                assertInstanceOf(IllegalFormatException.class, r.getThrown());
+            }
+            assertTrue(records.get(0).getMessage().contains("numeric sample"),
+                    records.get(0).getMessage());
+            assertTrue(records.get(1).getMessage().contains("string sample"),
+                    records.get(1).getMessage());
+        }
     }
 
 

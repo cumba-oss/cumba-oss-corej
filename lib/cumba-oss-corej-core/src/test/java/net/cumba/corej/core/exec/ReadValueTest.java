@@ -286,6 +286,21 @@ class ReadValueTest
     }
 
 
+    /**
+     * CJ-2 W4 (MSG): a filter reference that is neither a bare column nor a {@code $}-binding (a
+     * {@code --} wildcard) is refused naming it — and no "write it bare" hint, which belongs to a
+     * dotted reference (one that names the domain's own column loads, read bare).
+     */
+    @Test
+    void aWildcardFilterReferenceIsRefusedNamingIt()
+    {
+        String error = loadError(
+                "read_value(TSVAL, domain=TS, filter=(--PARMCD == \\\"SPECIES\\\"), mode=\\\"FIRST\\\")");
+        assertEquals("read_value's filter= reads the columns of domain only; --PARMCD is not a bare"
+                + " column of it (no dotted or -- reference)", error);
+    }
+
+
     @Test
     void theStrictReadersRefuseEveryShapeThePlanCannotMean()
     {

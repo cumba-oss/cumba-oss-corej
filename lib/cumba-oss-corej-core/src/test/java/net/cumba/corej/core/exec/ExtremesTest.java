@@ -263,6 +263,10 @@ class ExtremesTest
                 "2020-01-01T08:00:00.9");
         // the trimmed length: a leading blank is not "more explicit"
         assertMinInBothOrders("2020-01-01T08:00Z", " 2020-01-01T08:00", "2020-01-01T08:00Z");
+        // the raw text last (CJ-2 W4): an equal trimmed text spelt with a leading blank ranks by
+        // its raw code points, the blank first — ascending for a min, descending for a max
+        assertMinInBothOrders(" 2020-01-01", "2020-01-01", " 2020-01-01");
+        assertMaxInBothOrders("2020-01-01", "2020-01-01", " 2020-01-01");
         // the one instant across midnight in two offsets (the date_diff_days shape, T7 (ii))
         assertMinInBothOrders("2020-01-01T23:30-01:00", "2020-01-02T00:30Z",
                 "2020-01-01T23:30-01:00");

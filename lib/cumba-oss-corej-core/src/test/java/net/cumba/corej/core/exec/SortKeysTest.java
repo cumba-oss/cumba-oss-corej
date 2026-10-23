@@ -146,6 +146,23 @@ class SortKeysTest
     }
 
 
+    /**
+     * CJ-2 W4 (MSG): the one refusal sentence of stage A (no place) and the loader's seam pass (the
+     * binding it is written in).
+     */
+    @Test
+    void theDescriptorRefusalNamesTheSlotTheFunctionAndWhereItIsWritten()
+    {
+        Expr asc = CheckExpressionParser.parse("asc(USUBJID)");
+        String tail = " takes column names, not the sort-key descriptor asc(USUBJID) — asc() /"
+                + " desc() order a by= list only; write the column bare";
+        assertEquals("argument 'group' of 'distinct'" + tail,
+                SortKeys.descriptorOutsideSortKey("distinct", "group", null, asc));
+        assertEquals("argument 'group' of 'distinct' in $v" + tail,
+                SortKeys.descriptorOutsideSortKey("distinct", "group", "$v", asc));
+    }
+
+
     @Test
     void aSortKeyDescriptorOutsideASortKeySlotIsTheLoadersRefusalWhereStageADoesNotWalk()
     {

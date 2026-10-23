@@ -331,11 +331,31 @@ class ScopeMatcherQualifiedTest
                 "fixture precondition: the Check side resolves it via the SUPP pivot");
         assertNull(check(include("AE.AETRTEM"), src),
                 "the scope gate must agree, not report AE unavailable");
-        assertNotNull(check(exclude("AE.AETRTEM"), src), "Exclude must reject symmetrically");
+        assertEquals(
+                "Requirements.Variables.None variable AE.AETRTEM present as a supplemental"
+                        + " qualifier of AE",
+                check(exclude("AE.AETRTEM"), src), "Exclude must reject symmetrically");
         // A column the SUPP partner does not deliver still reports the dataset as unavailable.
         String reason = check(include("AE.AESEV"), src);
         assertNotNull(reason);
         assertTrue(reason.contains("dataset AE not available"), reason);
+    }
+
+
+    /**
+     * CJ-2 W4 (MSG), ruling D9 with the parent absent (review H2): the SUPP pivot's QVAL type
+     * decides a typed entry — a character QVAL contradicts {@code :N} and the reason says where the
+     * variable comes from; {@code :C} is satisfied.
+     */
+    @Test
+    void suppPivotTypeDecidesATypedEntryWhenTheParentDatasetIsAbsent()
+    {
+        IDataTable suppae = RealTables.of("SUPPAE").str("QNAM", "AETRTEM").str("QVAL", "Y").build();
+        ScopeVariableSource src = sourceOf(map("SUPPAE", suppae));
+        assertEquals("Requirements.Variables.All variable AE.AETRTEM:N is required to be Numeric"
+                + " but is delivered as a supplemental qualifier of AE, whose QVAL is Character",
+                check(include("AE.AETRTEM:N"), src));
+        assertNull(check(include("AE.AETRTEM:C"), src));
     }
 
 

@@ -960,5 +960,32 @@ class RuleClassifierTest
             assertRecord("is_unique_set([DOMAIN, USUBJID])",
                     "is_unique_set(DOMAIN) — USUBJID is a per-record column");
         }
+
+
+        /**
+         * CJ-2 W4 (MSG): a call whose own name is a classified operand names itself — it is never
+         * read through its first positional, which would name the operand that call takes
+         * ({@code varname()}'s {@code variable_name}) instead of the define fact it answers.
+         */
+        @Test
+        void aCallNamedAsAClassifiedOperandNamesItselfNotItsPositional()
+        {
+            assertRecord("define_variable_decode_matches(varname()) == false",
+                    "equal_to(define_variable_decode_matches) — define_variable_decode_matches"
+                            + VARIABLE_LEVEL);
+        }
+
+
+        /**
+         * CJ-2 W4 (MSG), SO-X1: a contains-family call whose required operand reads the row is
+         * judged per record, and the rationale says why.
+         */
+        @Test
+        void aPerRowRequiredOperandOfTheContainsFamilyIsJudgedPerRecord()
+        {
+            assertRecord("contains_all([\"A\", \"B\"], split_by(AETERM, \";\"))",
+                    "contains_all(split_by()) — the required operand reads the row (a per-row"
+                            + " token list is judged per record)");
+        }
     }
 }

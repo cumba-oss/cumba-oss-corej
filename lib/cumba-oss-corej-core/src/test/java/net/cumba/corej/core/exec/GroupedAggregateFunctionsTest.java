@@ -573,6 +573,44 @@ class GroupedAggregateFunctionsTest
     // -----------------------------------------------------------------------
 
 
+    /**
+     * CJ-2 W4 (MSG): the retired {@code filter(K="v")} call form is refused naming the table the
+     * filter reads — the dataset under evaluation, or under {@code domain=} the domain.
+     */
+    @Test
+    void theRetiredFilterCallFormNamesTheTableTheFilterReads()
+    {
+        String tail = "'s columns, written filter=(COLUMN == \"value\"), not"
+                + " filter(COLUMN=\"value\")";
+        String dataset = String.valueOf(
+                load("max(AVAL, group=[USUBJID], filter=filter(ABLFL=\\\"Y\\\"))", "empty($v)")
+                        .getLoadError());
+        assertTrue(
+                dataset.contains("max's filter= is a boolean expression over the dataset" + tail),
+                dataset);
+        String domain = String.valueOf(
+                load("max(AVAL, domain=ADSL, group=[USUBJID], filter=filter(ABLFL=\\\"Y\\\"))",
+                        "empty($v)").getLoadError());
+        assertTrue(domain.contains("max's filter= is a boolean expression over the domain" + tail),
+                domain);
+    }
+
+
+    /**
+     * CJ-2 W4 (MSG): the EC-44 log context of a grouping ({@code IndexHelper.groupByPresent}'s
+     * prefix) is the rule id and the function, {@code ?} for a context without a rule id.
+     */
+    @Test
+    void theGroupingLogContextIsTheRuleIdAndTheFunction()
+    {
+        IDataTable t = RealTables.of("DM").str("USUBJID", "S1").build();
+        assertEquals("R-1 max", GroupedAggregate
+                .logContext(EvaluationContext.builder().table(t).ruleId("R-1").build(), "max"));
+        assertEquals("? max",
+                GroupedAggregate.logContext(EvaluationContext.builder().table(t).build(), "max"));
+    }
+
+
     @Test
     void theStrictReaderRefusesEveryShapeThePlanCannotMean()
     {

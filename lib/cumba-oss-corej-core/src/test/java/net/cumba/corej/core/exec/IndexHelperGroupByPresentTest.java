@@ -4,13 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.stream.Collectors;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.GroupKey;
 import net.cumba.datatable.values.MissingValue;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -79,6 +84,42 @@ class IndexHelperGroupByPresentTest
     // -----------------------------------------------------------------------
     // IndexHelper.groupByPresent — the partition itself
     // -----------------------------------------------------------------------
+
+
+    /** The one record a grouping logged, at INFO, as its parameters. */
+    private static List<Object> loggedDrop(List<String> groupCols, @Nullable String context)
+    {
+        IDataTable t = MockTable.of().col("USUBJID", "S1", "S1", "S2").build();
+        try (LoggerCapture log = LoggerCapture.attach(IndexHelper.class.getName()))
+        {
+            assertNotNull(ExecCalls.groupByPresent(t, groupCols, context));
+            List<LogRecord> records = log.records();
+            assertEquals(1, records.size(), () -> groupCols + ": " + log.messages());
+            assertEquals(Level.INFO, records.get(0).getLevel());
+            return Arrays.asList(records.get(0).getParameters());
+        }
+    }
+
+
+    /**
+     * CJ-2 W4 (LOG), fix #133: a dropped group column is never silent — the INFO record names the
+     * context ({@code ?} without one), the dropped columns and what the grouping falls back to; a
+     * grouping that keeps every column says nothing.
+     */
+    @Test
+    void anAbsentGroupColumnIsLoggedWithItsContextAndTheFallback()
+    {
+        assertEquals(List.of("ctx", List.of("EPOCH"), List.of("USUBJID")),
+                loggedDrop(List.of("USUBJID", "EPOCH"), "ctx"));
+        assertEquals(List.of("?", List.of("TSGRPID"), "the whole dataset (one group)"),
+                loggedDrop(List.of("TSGRPID"), null));
+        try (LoggerCapture log = LoggerCapture.attach(IndexHelper.class.getName()))
+        {
+            assertNotNull(ExecCalls.groupByPresent(MockTable.of().col("USUBJID", "S1").build(),
+                    List.of("USUBJID"), "ctx"));
+            assertEquals(List.of(), log.messages(), "nothing dropped, nothing said");
+        }
+    }
 
 
     @Test
