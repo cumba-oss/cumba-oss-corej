@@ -471,4 +471,19 @@ class ExprPrefixResolverTest
                                 net.cumba.corej.core.expr.OperandKind.WILDCARD_COLUMN),
                         "AE", "AE"));
     }
+
+
+    /**
+     * CJ-2 W6 (LOGIC): {@code key_variable=} keeps its template for the two value-addressed readers
+     * that resolve it against the target dataset — and for no other call.
+     */
+    @Test
+    void onlyTheValueAddressedReadersKeepTheirKeyVariableTemplate()
+    {
+        String keyVariable = ReferencedRecordCount.KEY_VARIABLE_PARAMETER;
+        assertTrue(ExprPrefixResolver.keepsTemplate(ReferencedRecordCount.NAME, keyVariable));
+        assertTrue(ExprPrefixResolver.keepsTemplate(ReferencedKeyUniqueness.NAME, keyVariable));
+        org.junit.jupiter.api.Assertions
+                .assertFalse(ExprPrefixResolver.keepsTemplate("record_count", keyVariable));
+    }
 }

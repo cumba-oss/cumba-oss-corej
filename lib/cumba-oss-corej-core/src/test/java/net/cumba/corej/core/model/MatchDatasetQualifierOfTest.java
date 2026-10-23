@@ -3,6 +3,9 @@ package net.cumba.corej.core.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -28,5 +31,20 @@ class MatchDatasetQualifierOfTest
         assertNull(MatchDataset.qualifierOf("DM."), "no text after the dot");
         assertNull(MatchDataset.qualifierOf("."), "a dot alone");
         assertNull(MatchDataset.qualifierOf("DM.SUPP.QVAL"), "a second dot");
+    }
+
+
+    /**
+     * {@link MatchDataset#keyQualifiers}: index-aligned with the declared keys — a sided element
+     * holds its position with a {@code null}, so the qualifier after it stays at its own index.
+     */
+    @Test
+    void theQualifiersStayIndexAlignedAcrossASidedElement() throws IOException
+    {
+        MatchDataset md = new ObjectMapper().readValue(
+                "{\"Name\":\"DM\",\"Keys\":[\"DM.USUBJID\","
+                        + "{\"left\":\"AESEQ\",\"right\":\"DMSEQ\"},\"STUDYID\",\"DM.RPATHCD\"]}",
+                MatchDataset.class);
+        assertEquals(Arrays.asList("DM", null, null, "DM"), md.keyQualifiers());
     }
 }

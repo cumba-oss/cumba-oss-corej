@@ -523,4 +523,67 @@ class SuppMergeSourcesTest
         assertEquals(List.of("supplbch", "supplbxx"), chosen(inv, lbch));
     }
 
+    // ---------------------------------------------------------------- CJ-2 W6
+
+
+    /**
+     * CJ-2 W6 (LOGIC / NULL, {@code suppMergeSources}): a split member is fed its own
+     * {@code SUPP<dataset>} FIRST — the IG's most specific name (P-7) — then the family's
+     * domain-level member, whatever their names' sort order ({@code SUPPLB} sorts before
+     * {@code supplbch}).
+     */
+    @Test
+    void aSplitMembersOwnSuppIsFedBeforeTheDomainLevelMember()
+    {
+        IDataTable lbch = lb("lbch", new String[]
+        {
+                "U1"
+        }, new long[]
+        {
+                1
+        });
+        DatasetResolver.WithInventory inv = inventory(
+                List.of(lbch, supp("SUPPLB", "LB", "USUBJID", "U1", "LBSEQ", "1", "LBX", "a"),
+                        supp("supplbch", "LB", "USUBJID", "U1", "LBSEQ", "1", "LBCHX", "b")));
+        assertEquals(List.of("supplbch", "SUPPLB"), chosen(inv, lbch));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code walkSuppFamily}): the exactly-named family member is found under a
+     * spelling neither canonical lookup tries ({@code SuppLb}) — the inventory walk reads it as the
+     * exact member.
+     */
+    @Test
+    void anExactMemberSpelledInMixedCaseIsStillAMember()
+    {
+        IDataTable lbch = lb("lbch", new String[]
+        {
+                "U1"
+        }, new long[]
+        {
+                1
+        });
+        IDataTable mixed = supp("SuppLb", "LB", "USUBJID", "U1", "LBSEQ", "1", "LBX", "a");
+        java.util.Map<String, IDataTable> byName = new java.util.LinkedHashMap<>();
+        byName.put("lbch", lbch);
+        byName.put("SuppLb", mixed);
+        DatasetResolver.WithInventory inv = new DatasetResolver.WithInventory()
+        {
+
+            @Override
+            public @org.jspecify.annotations.Nullable IDataTable resolve(String name)
+            {
+                return byName.get(name);
+            }
+
+
+            @Override
+            public Set<String> availableDatasets()
+            {
+                return byName.keySet();
+            }
+        };
+        assertEquals(List.of("SuppLb"), chosen(inv, lbch));
+    }
 }

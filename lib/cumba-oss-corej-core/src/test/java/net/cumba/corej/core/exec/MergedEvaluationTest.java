@@ -550,4 +550,102 @@ class MergedEvaluationTest
         assertEquals(RuleExecutionStatus.EXECUTED, readable.getStatus(),
                 readable.getStatusMessage());
     }
+
+    // ------------------------------------------------------------------ CJ-2 W6
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code build}): with the SUPP merge off no domain is derived from the dataset,
+     * so the RELREC pairing compares {@code RDOMAIN} with the dataset's domain code as the run
+     * hands it — for a split member without a {@code DOMAIN} column, {@code QS}, never the member
+     * name {@code QSCG}.
+     */
+    @Test
+    void aRelrecPairingOfASplitMemberWithoutDomainUsesTheRunsDomainCode()
+    {
+        IDataTable qscg = RealTableFixture.of("QSCG").str("STUDYID", "S1").str("USUBJID", "01")
+                .lng("QSSEQ", 1L).str("QSTESTCD", "Q1").build();
+        IDataTable cm = RealTableFixture.of("CM").str("STUDYID", "S1").str("DOMAIN", "CM")
+                .str("USUBJID", "01").lng("CMSEQ", 1L).str("CMTRT", "ASPIRIN").build();
+        IDataTable relrec = RealTableFixture.of("RELREC").str("STUDYID", "S1", "S1")
+                .str("RDOMAIN", "QS", "CM").str("USUBJID", "01", "01")
+                .str("IDVAR", "QSSEQ", "CMSEQ").str("IDVARVAL", "1", "1").str("RELID", "R1", "R1")
+                .build();
+        Rule rule = load("{\"Core\":{\"Id\":\"X-1\"},\"Supp_Merge\":false,"
+                + "\"Match_Datasets\":[{\"Name\":\"RELREC\",\"Keys\":[]}],"
+                + "\"Check\":{\"expression\":\"QSTESTCD == \\\"Q1\\\"\"},"
+                + "\"Outcome\":{\"Message\":\"m\"}}");
+        MergedEvaluation.Built built = MergedEvaluation.build(rule, qscg, qscg,
+                resolver(qscg, cm, relrec), null, "X-1", "QS");
+        assertNotNull(built);
+        JoinLookup cmPart = built.lookups().get("CM");
+        assertNotNull(cmPart, "CM is related to the QS record: " + built.lookups().keySet());
+        assertEquals(1, built.table().getRowCount());
+        assertEquals("ASPIRIN", cmPart.lookup(built.table(), 0, "CMTRT"));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code refuseSuppQualifierKey}): a key the primary carries is never refused,
+     * whatever column it is — also the first ({@code STUDYID} at index 0) when a SUPP of the
+     * primary happens to carry a qualifier of that name.
+     */
+    @Test
+    void aKeyThePrimaryCarriesAsItsFirstColumnIsNeverRefusedAsAQualifier()
+    {
+        IDataTable ae = ae();
+        assertEquals(0, ae.getMetaData().getColumnIndex("STUDYID"));
+        IDataTable suppae = RealTableFixture.of("SUPPAE").str("STUDYID", "S1").str("RDOMAIN", "AE")
+                .str("USUBJID", "01").str("IDVAR", "AESEQ").str("IDVARVAL", "1")
+                .str("QNAM", "STUDYID").str("QVAL", "S9").build();
+        RuleExecutionResult result = RuleRunnerCalls.execute(keyedRule("DM.AGE > 60"), ae,
+                resolver(ae, dm(), suppae), "AE");
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        assertEquals(java.util.List.of(2L), rows(result), "02 is 61; 01's two records are 54");
+    }
+
+
+    /**
+     * CJ-2 W6 (NC-METHOD, {@code ViewColumn.getRowCount}): a SUPP qualifier read as a column of the
+     * evaluation table answers its row count, so the column-type gate sees its content — a filled
+     * character qualifier in a numeric position is the gate's ERROR, never exempt as an all-empty
+     * column.
+     */
+    @Test
+    void aFilledCharacterQualifierInANumericPositionIsGated()
+    {
+        IDataTable ae = ae();
+        RuleExecutionResult result = RuleRunnerCalls.execute(suppRule("AETRTEM > 1", ""), ae,
+                resolver(ae, suppAe("S1|01|AESEQ|1|Y", "S1|02|AESEQ|1|N")));
+        assertEquals(RuleExecutionStatus.ERROR, result.getStatus(), String.valueOf(result));
+        assertTrue(result.getStatusMessage().contains("column-type mismatch: AETRTEM"),
+                result.getStatusMessage());
+    }
+
+
+    /**
+     * CJ-2 W6 (NC-BRANCH, {@code ChosenSupp.add}): a split member keyed to a sibling of its own
+     * domain shares the family's domain-level {@code SUPPQS} — the one table chosen twice is one
+     * member, never "two supplemental datasets named SUPPQS".
+     */
+    @Test
+    void aFamilyMemberChosenForThePrimaryAndASiblingPartnerIsOneMember()
+    {
+        IDataTable qscg = RealTableFixture.of("QSCG").str("STUDYID", "S1").str("DOMAIN", "QS")
+                .str("USUBJID", "01").lng("QSSEQ", 1L).str("QSTESTCD", "Q1").build();
+        IDataTable qsms = RealTableFixture.of("QSMS").str("STUDYID", "S1").str("DOMAIN", "QS")
+                .str("USUBJID", "01").lng("QSSEQ", 2L).str("QSTESTCD", "Q2").build();
+        IDataTable suppqs = RealTableFixture.of("SUPPQS").str("STUDYID", "S1").str("RDOMAIN", "QS")
+                .str("USUBJID", "01").str("IDVAR", "QSSEQ").str("IDVARVAL", "1").str("QNAM", "QSX")
+                .str("QVAL", "y").build();
+        Rule rule = load(net.cumba.corej.core.KeyedJoinFixtures
+                .declared("{\"Core\":{\"Id\":\"X-1\"},\"Match_Datasets\":[{\"Name\":\"QSMS\","
+                        + "\"Keys\":[\"STUDYID\",\"USUBJID\"],\"Join_Type\":\"left\"}],"
+                        + "\"Check\":{\"expression\":\"QSMS.QSTESTCD == \\\"Q2\\\"\"},"
+                        + "\"Outcome\":{\"Message\":\"m\"}}"));
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, qscg,
+                resolver(qscg, qsms, suppqs), "QS");
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        assertEquals(java.util.List.of(0L), rows(result));
+    }
 }

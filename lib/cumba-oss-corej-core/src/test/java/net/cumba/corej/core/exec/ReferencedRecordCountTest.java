@@ -167,6 +167,23 @@ class ReferencedRecordCountTest
     }
 
 
+    /**
+     * CJ-2 W6 (NC-LAMBDA, {@code probesOf}): with the run's shared index cache the pointer index is
+     * built through the cache — once, and the counts are the uncached ones.
+     */
+    @Test
+    void theSharedIndexCacheServesThePointerIndexWithTheSameCounts()
+    {
+        EvaluationContext plain = ctx(suppdv(), dv());
+        EvaluationContext cached = plain.toBuilder()
+                .sharedIndexCache(new JoinCache.SharedIndexCache()).build();
+        List<@Nullable Object> expected = rows(CALL, plain);
+        assertEquals(expected, rows(CALL, cached));
+        assertEquals(expected, rows(CALL, cached), "a second read through the warm cache");
+        assertEquals(2L, expected.get(0));
+    }
+
+
     @Test
     void theKeysMustAgreeToo()
     {

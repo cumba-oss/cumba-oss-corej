@@ -15,6 +15,7 @@ import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.ConstVector;
+import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.ReadValueAmbiguityException;
 import net.cumba.corej.core.expr.eval.Vector;
@@ -351,6 +352,28 @@ class ReadValueTest
         assertNotNull(spec.filter());
         assertEquals(List.of("FIRST", "ONLY", "MIN", "MAX"),
                 java.util.Arrays.stream(ReadValue.Mode.values()).map(Enum::name).toList());
+    }
+
+
+    /**
+     * CJ-2 W6 (NC-METHOD): the call-site-free {@code Spec.evaluate(run)} — live API, read by the
+     * corpus repo's ambiguity reachability test — answers what the compiled read answers: the
+     * selected cell, and for an absent column the untyped default {@code ""}.
+     */
+    @Test
+    void aSpecReadWithoutACallSiteAnswersTheSelectedCellOrTheUntypedDefault()
+    {
+        EvaluationContext study = EvaluationContext.builder().table(dm())
+                .datasetResolver(resolver(dm(), ts())).build();
+        ReadValue.Spec spec = ReadValue.spec((Expr.Call) CheckExpressionParser.parse(
+                "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SPECIES\"), mode=\"FIRST\")"));
+        Vector selected = spec.evaluate(EvalRun.fullRange(study));
+        assertEquals("RAT", selected.value(0).resolved());
+        Vector absent = ReadValue
+                .spec((Expr.Call) CheckExpressionParser
+                        .parse("read_value(TSVALX, domain=TS, mode=\"FIRST\")"))
+                .evaluate(EvalRun.fullRange(study));
+        assertEquals("", absent.value(0).resolved());
     }
 
     // -----------------------------------------------------------------------

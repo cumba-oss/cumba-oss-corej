@@ -244,6 +244,36 @@ class ElementwiseLiftTest
     }
 
 
+    /**
+     * The row-expanded other argument reads each element's own row whatever order the consumer
+     * reads the rows in (Pack CJ-2 W6, the LOGIC rows of {@code Flat.rowOf}'s two cursor fast paths
+     * and of {@code Flat.of}'s layout before the first list row): a backward read from the second
+     * and from the last row, a forward read that skips a row, and a scalar row before the first
+     * list row, which is one element wide.
+     */
+    @Test
+    void theOtherArgumentReadsTheElementsOwnRowInAnyReadOrder()
+    {
+        EvalFunction join = ElementwiseLift.lift("join", JOIN);
+        Vector backFromLast = apply(join, 3, rows(List.of("a", "b"), "s", List.of("c")),
+                rows("1", "2", "3"));
+        assertEquals(List.of("c/3"), texts(backFromLast.value(2)));
+        assertEquals(List.of("a/1", "b/1"), texts(backFromLast.value(0)));
+        Vector backFromSecond = apply(join, 3, rows(List.of("a", "b"), "s", List.of("c")),
+                rows("1", "2", "3"));
+        assertEquals("s/2", backFromSecond.value(1).resolved());
+        assertEquals(List.of("a/1", "b/1"), texts(backFromSecond.value(0)));
+        Vector skipping = apply(join, 3, rows(List.of("a", "b"), "s", List.of("c")),
+                rows("1", "2", "3"));
+        assertEquals(List.of("a/1", "b/1"), texts(skipping.value(0)));
+        assertEquals(List.of("c/3"), texts(skipping.value(2)));
+        assertEquals("s/2", skipping.value(1).resolved());
+        Vector scalarFirst = apply(join, 2, rows("s", List.of("a", "b")), rows("1", "2"));
+        assertEquals("s/1", scalarFirst.value(0).resolved());
+        assertEquals(List.of("a/2", "b/2"), texts(scalarFirst.value(1)));
+    }
+
+
     @Test
     void aPerRowVectorWithoutAnyListRowIsTheUnchangedKernelCall()
     {

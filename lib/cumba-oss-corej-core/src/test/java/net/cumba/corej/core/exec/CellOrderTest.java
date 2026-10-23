@@ -400,4 +400,19 @@ class CellOrderTest
                 Integer.signum(key.compare(1, 0)));
         assertEquals(0, key.compare(0, 2), "one marker ties");
     }
+
+
+    /**
+     * CJ-2 W6 (LOGIC): a numeric cell's comparable value is its number — a {@code LONG} and a
+     * {@code DOUBLE} cell alike — and a character cell's is its text.
+     */
+    @Test
+    void aNumericCellComparesAsItsNumber()
+    {
+        net.cumba.datatable.IDataTable t = RealTables.of("T").lng("N", 5L).dbl("D", 2.5)
+                .str("S", "5").build();
+        assertEquals(5L, CellOrder.valueOf(t.getDataValue(0, 0)));
+        assertEquals(2.5, CellOrder.valueOf(t.getDataValue(0, 1)));
+        assertEquals("5", CellOrder.valueOf(t.getDataValue(0, 2)));
+    }
 }

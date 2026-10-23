@@ -112,6 +112,54 @@ class ProviderNeedsTest
     }
 
 
+    /**
+     * CJ-2 W6 (LOGIC, {@code union}): the union carries each capability whichever side holds it —
+     * the full truth table over the three flags, both orders.
+     */
+    @Test
+    void aUnionCarriesEachCapabilityFromEitherSide()
+    {
+        List<ProviderNeeds> singles = List.of(needs(true, false, false), needs(false, true, false),
+                needs(false, false, true));
+        for (ProviderNeeds a : singles)
+        {
+            for (ProviderNeeds b : singles)
+            {
+                ProviderNeeds u = a.union(b);
+                String pair = a + " | " + b;
+                assertEquals(a.library() || b.library(), u.library(), pair);
+                assertEquals(a.define() || b.define(), u.define(), pair);
+                assertEquals(a.dictionary() || b.dictionary(), u.dictionary(), pair);
+            }
+        }
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code ofConditions}): an {@code all} / {@code any} block needs what its
+     * conditions need.
+     */
+    @Test
+    void aCompositeConditionNeedsWhatItsConditionsNeed()
+    {
+        String source = "not domain_is_custom()";
+        net.cumba.corej.core.model.CheckCondition leaf = new net.cumba.corej.core.model.CheckConditionExpression(
+                CheckExpressionParser.parse(source), source);
+        assertTrue(ProviderNeeds
+                .ofCondition(new net.cumba.corej.core.model.CheckConditionAll(List.of(leaf)))
+                .library());
+        assertTrue(ProviderNeeds
+                .ofCondition(new net.cumba.corej.core.model.CheckConditionAny(List.of(leaf)))
+                .library());
+    }
+
+
+    private static ProviderNeeds needs(boolean library, boolean define, boolean dictionary)
+    {
+        return new ProviderNeeds(library, define, dictionary, new java.util.LinkedHashSet<>());
+    }
+
+
     @Test
     void aFunctionCallNeedsItsDescriptorsCapability()
     {

@@ -62,4 +62,22 @@ class RulePackageManifestTest
         assertEquals("sendig-dart", RulePackageManifest.enc("SENDIG-DART"));
         assertEquals("sdtm-and-sdtmig", RulePackageManifest.enc("SDTM AND SDTMIG"));
     }
+
+
+    /**
+     * The compact constructor canonicalises an absent provenance to {@code ""} and keeps a written
+     * one verbatim, also through the reader (a manifest written without {@code generatedFrom}).
+     */
+    @Test
+    void generatedFrom_absentIsEmpty_writtenIsKept(@TempDir Path dir) throws IOException
+    {
+        assertEquals("", new RulePackageManifest(null, List.of()).generatedFrom());
+        assertEquals("rules-src", sample().generatedFrom());
+        assertEquals("custom", new RulePackageManifest("custom", null).generatedFrom());
+        java.nio.file.Files.writeString(dir.resolve(RulePackageManifest.FILE_NAME),
+                "{\"packages\":[]}");
+        assertEquals("", RulePackageManifest.load(dir).generatedFrom());
+        sample().writeTo(dir);
+        assertEquals("rules-src", RulePackageManifest.load(dir).generatedFrom());
+    }
 }

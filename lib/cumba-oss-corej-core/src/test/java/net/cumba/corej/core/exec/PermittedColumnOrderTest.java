@@ -393,6 +393,15 @@ class PermittedColumnOrderTest
         @Nullable
         List<Map<String, String>> modelRows;
 
+        List<Map<String, String>> legacyModelRows = List.of();
+
+        @Override
+        public List<Map<String, String>> getModelVariables(String aDomain)
+        {
+            return legacyModelRows;
+        }
+
+
         @Override
         public @Nullable List<Map<String, String>> getStandardModelVariablesDetailed(
                 IDataTable aTable, DatasetResolver aResolver)
@@ -555,6 +564,50 @@ class PermittedColumnOrderTest
             + " VISITDY EPOCH SVSTDTC SVENDTC SVSTDY SVENDY SVUPDES");
 
     private static final DatasetResolver NO_RESOLVER = _ -> null;
+
+    /**
+     * CJ-2 W6 (NULL / LOGIC, {@code walk} / {@code roleRows}): a class walk served only by the
+     * legacy class-keyed map has its {@code --} names substituted with the dataset's prefix, so
+     * {@code --TPT} is the addition {@code SVTPT}; the resolver's walk is taken as it comes.
+     */
+    @Test
+    void aLegacyClassWalkIsSubstitutedWithTheDatasetsPrefix()
+    {
+        Provider p = new Provider();
+        p.modelOrder = List.of("STUDYID", "DOMAIN", "USUBJID");
+        p.productClass = "Special-Purpose";
+        p.ig = maps(rows("STUDYID:Identifier", "DOMAIN:Identifier", "USUBJID:Identifier"));
+        p.legacyClassWalks.put("FINDINGS",
+                maps(rows("STUDYID:Identifier", "USUBJID:Identifier", "--TPT:Timing")));
+        assertEquals(List.of("STUDYID", "DOMAIN", "USUBJID", "SVTPT"), PermittedColumnOrder
+                .resolve(p, sv("STUDYID", "DOMAIN", "USUBJID", "SVTPT"), NO_RESOLVER));
+        p.classWalks.put("FINDINGS",
+                maps(rows("STUDYID:Identifier", "USUBJID:Identifier", "SVTPT:Timing")));
+        p.legacyClassWalks.clear();
+        assertEquals(List.of("STUDYID", "DOMAIN", "USUBJID", "SVTPT"), PermittedColumnOrder
+                .resolve(p, sv("STUDYID", "DOMAIN", "USUBJID", "SVTPT"), NO_RESOLVER));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL / LOGIC, {@code ownRoles}): an own variable whose role only the legacy model
+     * map serves ({@code --STDTC}, substituted to {@code SVSTDTC}) keeps it — so a Timing addition
+     * no table orders is placed after it, the last own variable of a rank at most its own.
+     */
+    @Test
+    void anOwnVariablesLegacyModelRoleIsReadUnderTheDatasetsPrefix()
+    {
+        Provider p = new Provider();
+        p.modelOrder = List.of("STUDYID", "USUBJID", "SVSTDTC");
+        p.productClass = "Special-Purpose";
+        p.legacyModelRows = maps(
+                rows("STUDYID:Identifier", "USUBJID:Identifier", "--STDTC:Timing"));
+        p.classWalks.put("FINDINGS",
+                maps(rows("STUDYID:Identifier", "USUBJID:Identifier", "SVTPT:Timing")));
+        assertEquals(List.of("STUDYID", "USUBJID", "SVSTDTC", "SVTPT"), PermittedColumnOrder
+                .resolve(p, sv("STUDYID", "USUBJID", "SVSTDTC", "SVTPT"), NO_RESOLVER));
+    }
+
 
     @Test
     void aSpecialPurposeDatasetGetsItsAdditionsPlaced()

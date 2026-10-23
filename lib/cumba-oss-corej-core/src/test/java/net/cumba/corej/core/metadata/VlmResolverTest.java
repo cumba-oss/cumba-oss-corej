@@ -244,6 +244,80 @@ class VlmResolverTest
     }
 
 
+    /**
+     * CJ-2 W6 (NULL rows of {@code numericAware} / {@code parseDouble}): an ordering comparator
+     * compares NUMERICALLY when both sides parse ({@code 10 > 9}, where the lexical order says
+     * {@code "10" < "9"}), and a blank cell is no number — it never satisfies {@code GT -5} as if
+     * it were zero.
+     */
+    @Test
+    void orderingComparatorsCompareNumbersNumericallyAndABlankIsNoNumber()
+    {
+        assertMatch("GT", "10", List.of("9"), true);
+        assertMatch("LT", "9", List.of("10"), true);
+        assertMatch("LT", "10", List.of("9"), false);
+        assertMatch("GT", "", List.of("-5"), false);
+    }
+
+
+    /**
+     * CJ-2 W6 (NULLEMPTY rows of {@code extCodeId}): a value-level codelist's C-code is its
+     * {@code nci:ExtCodeID} alias; a codelist with no alias, or with only another context's alias,
+     * has none — {@code null}, which {@code vlm_codelist_extensible} reads as "unknown,
+     * extensible", never {@code ""}, which it would send to the library as a code.
+     */
+    @Test
+    void aCodelistWithoutAnNciAliasHasNoCcode()
+    {
+        assertNull(cCodeOf(CodeList.builder().oid("CL.U")
+                .codeListItems(List.of(CodeListItem.builder().codedValue("mg/dL").build()))
+                .build()));
+        assertNull(cCodeOf(CodeList.builder().oid("CL.U")
+                .codeListItems(List.of(CodeListItem.builder().codedValue("mg/dL").build()))
+                .aliases(List.of(Alias.builder().context("SponsorAlias").name("UNITS").build()))
+                .build()));
+        assertEquals("C67", cCodeOf(CodeList.builder().oid("CL.U")
+                .codeListItems(List.of(CodeListItem.builder().codedValue("mg/dL").build()))
+                .aliases(List.of(Alias.builder().context("SponsorAlias").name("UNITS").build(),
+                        Alias.builder().context("nci:ExtCodeID").name("C67").build()))
+                .build()));
+    }
+
+
+    /**
+     * The C-code of the one value-level entry of {@code P} whose ItemDef binds {@code aCodelist}.
+     */
+    private static String cCodeOf(CodeList aCodelist)
+    {
+        WhereClauseDef wc = WhereClauseDef.builder().oid("WC").rangeChecks(List.of(RangeCheck
+                .builder().comparator("EQ").itemOID("IT.T").checkValues(List.of(cv("X"))).build()))
+                .build();
+        ItemDef t = ItemDef.builder().oid("IT.T").name("T").dataType("text").build();
+        ItemDef parent = ItemDef.builder().oid("IT.P").name("P").dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL.P").build()).build();
+        ItemDef v = ItemDef.builder().oid("IT.V").name("V").dataType("text")
+                .codeListRef(CodeListRef.builder().codeListOID(aCodelist.getOid()).build()).build();
+        ValueListDef vl = ValueListDef.builder().oid("VL.P")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.V").orderNumber(1)
+                        .whereClauseRefs(
+                                List.of(WhereClauseRef.builder().whereClauseOID("WC").build()))
+                        .build()))
+                .build();
+        ItemGroupDef ig = ItemGroupDef.builder().oid("IG.D").name("D").domain("D")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.P").build(),
+                        ItemRef.builder().itemOID("IT.T").build()))
+                .build();
+        MetaDataVersion mdv = MetaDataVersion.builder().itemGroupDefs(List.of(ig))
+                .itemDefs(List.of(parent, t, v)).valueListDefs(List.of(vl))
+                .whereClauseDefs(List.of(wc)).codeLists(List.of(aCodelist)).build();
+        VlmResolver r = VlmResolver.from(mdv);
+        assertNotNull(r);
+        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", "X")));
+        assertNotNull(m);
+        return m.codelistCCode();
+    }
+
+
     /** Builds a one-condition ValueListDef using {@code comparator} and asserts match/no-match. */
     private static void assertMatch(String comparator, String actual, List<String> bounds,
             boolean expectMatch)

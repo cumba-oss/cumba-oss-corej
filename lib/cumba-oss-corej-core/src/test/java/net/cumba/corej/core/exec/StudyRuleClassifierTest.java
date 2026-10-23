@@ -731,6 +731,26 @@ class StudyRuleClassifierTest
 
 
     /**
+     * CJ-2 W6 (NC-BRANCH): an {@code Exclude}-only Classes, Data_Structures or Subclasses facet
+     * restricts the scope as an {@code Include} does — each can keep the rule off a dataset.
+     */
+    @Test
+    void anExcludeOnlyClassStructureOrSubclassFacetRestrictsTheScope() throws Exception
+    {
+        for (String facet : List.of("\"Classes\": {\"Exclude\": [\"EVENTS\"]}",
+                "\"Data_Structures\": {\"Exclude\": [\"BASIC DATA STRUCTURE\"]}",
+                "\"Subclasses\": {\"Exclude\": [\"TIME-TO-EVENT\"]}"))
+        {
+            Rule r = rule("\"Sensitivity\": \"Study\","
+                    + " \"Scope\": {\"Domains\": {\"Include\": [\"ALL\"]}, " + facet + "},"
+                    + " \"Check\": {\"expression\": \"not ds_exists(\\\"DM\\\")\"},"
+                    + " \"Outcome\": {\"Message\": \"m\"}");
+            assertFalse(StudyRuleClassifier.hasUnrestrictedScope(r), facet);
+        }
+    }
+
+
+    /**
      * The control for the two tests above: an <em>empty</em> block of either kind restricts
      * nothing, so the predicate must not answer "restricted" merely because the key is present.
      * Without this a gate that rejected every rule carrying the block at all would pass them.

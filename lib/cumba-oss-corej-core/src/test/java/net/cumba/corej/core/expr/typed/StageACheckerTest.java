@@ -3522,4 +3522,19 @@ class StageACheckerTest
         assertEquals(java.util.Set.of("$b", "$s", "$n"),
                 StageAChecker.columnTypedBindings(rule.bindingOrder()));
     }
+
+
+    /**
+     * {@code num(x)} types through its own value arm only in its one-argument form: a second
+     * positional or a keyword argument takes the registry's arity check like any call (CJ-2 W6).
+     */
+    @Test
+    void numOutsideItsOneArgumentFormIsAnArityError()
+    {
+        assertEquals(List.of(), check("num(AGE) > 1").findings());
+        assertEquals(List.of(StageAErrorKind.ARITY), kinds(check("num(AGE, AGE) > 1")),
+                String.valueOf(check("num(AGE, AGE) > 1").findings()));
+        assertEquals(List.of(StageAErrorKind.ARITY), kinds(check("num(AGE, base=2) > 1")),
+                String.valueOf(check("num(AGE, base=2) > 1").findings()));
+    }
 }

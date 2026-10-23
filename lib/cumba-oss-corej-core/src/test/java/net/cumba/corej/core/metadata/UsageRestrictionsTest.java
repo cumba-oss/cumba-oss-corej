@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -136,8 +137,13 @@ class UsageRestrictionsTest
      * bound still parses correctly.
      */
     @Test
-    void aRepeatedTextIsParsedOnceAndShared()
+    void aRepeatedTextIsParsedOnceAndShared() throws ReflectiveOperationException
     {
+        // The cache is process-wide and bounded: clear it first, so the identity below does not
+        // depend on what ran earlier in this JVM (CJ-2 W6 review L6).
+        java.lang.reflect.Field cache = UsageRestrictions.class.getDeclaredField("CACHE");
+        cache.setAccessible(true);
+        ((Map<?, ?>) cache.get(null)).clear();
         UsageRestrictions first = UsageRestrictions.parse("EX domain only");
         assertSame(first, UsageRestrictions.parse("EX domain only"));
         assertSame(first, UsageRestrictions.parse(String.join(" ", "EX", "domain", "only")),

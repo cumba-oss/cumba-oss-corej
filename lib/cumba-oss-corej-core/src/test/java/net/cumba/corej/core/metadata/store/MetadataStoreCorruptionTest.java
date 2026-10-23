@@ -92,6 +92,45 @@ class MetadataStoreCorruptionTest
     }
 
 
+    /**
+     * CJ-2 W6 (lane V): a CT package referencing the codelist version one past the last — the index
+     * equal to the count — is refused at open with the store's own message, never an index error
+     * from the decoder.
+     */
+    @Test
+    void aCtPackageReferencingOnePastTheLastCodelistRefusesToOpen() throws IOException
+    {
+        Path damaged = rewriteRehashed("ref-past-end.zip", entries ->
+        {
+            try
+            {
+                int count = StoreFormat.mapper()
+                        .readValue(entries.get(StoreFormat.ENTRY_CT_CODELISTS_JSON),
+                                StoreFormat.CodelistsFile.class)
+                        .codelists().size();
+                StoreFormat.PackagesFile packages = StoreFormat.mapper().readValue(
+                        entries.get(StoreFormat.ENTRY_CT_PACKAGES), StoreFormat.PackagesFile.class);
+                Map<String, List<Integer>> damagedRefs = new LinkedHashMap<>();
+                String first = packages.packages().keySet().iterator().next();
+                damagedRefs.put(first, List.of(count));
+                entries.put(StoreFormat.ENTRY_CT_PACKAGES, StoreFormat.mapper()
+                        .writeValueAsBytes(new StoreFormat.PackagesFile(damagedRefs)));
+                return entries;
+            }
+            catch (IOException e)
+            {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        IOException failure = assertThrows(IOException.class,
+                () -> MetadataStore.open(damaged).close());
+        assertTrue(
+                failure.getMessage()
+                        .matches("CT package \\S+ references codelist version (\\d+) of \\1"),
+                failure.getMessage());
+    }
+
+
     @Test
     void undeclaredExtraEntryRefusesToOpen() throws IOException
     {

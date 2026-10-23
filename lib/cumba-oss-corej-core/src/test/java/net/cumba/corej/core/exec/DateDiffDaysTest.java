@@ -350,4 +350,16 @@ class DateDiffDaysTest
         assertTrue(quoted.contains("a quoted name is a string, never a column"), quoted);
     }
 
+
+    /**
+     * CJ-2 W6 (NULLEMPTY, W0 recipe): a ten-character text that is no calendar date has no day
+     * count — {@code null}, which the caller answers as the computed missing, never {@code 0}.
+     */
+    @Test
+    void anImpossibleDateHasNoDayCount()
+    {
+        assertNull(DateDiffDays.daysBetween("2020-01-01", "2020-02-30"));
+        assertEquals(31L, DateDiffDays.daysBetween("2020-01-01", "2020-02-01"),
+                "the control: two real dates");
+    }
 }

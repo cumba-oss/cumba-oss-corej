@@ -341,6 +341,11 @@ class RulePackageLoaderGateScenarioTest
                 "var_external_dictionary"));
         rows.add(Arguments.of("ccode-library", "var_ccode(\"LIBRARY\") == \"C1\"", null));
         rows.add(Arguments.of("label-define", "var_label(\"DEFINE\") == \"x\"", null));
+        // a composite holding no define-item-only accessor names none (CJ-2 W6)
+        rows.add(Arguments.of("and-without-accessor",
+                VAR_NEUTRAL + " and var_label(\"DEFINE\") == \"x\"", null));
+        rows.add(Arguments.of("or-without-accessor",
+                VAR_NEUTRAL + " or var_ccode(\"LIBRARY\") == \"C1\"", null));
         return rows.stream();
     }
 

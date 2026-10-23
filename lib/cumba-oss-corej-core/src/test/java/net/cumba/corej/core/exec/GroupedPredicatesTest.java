@@ -545,4 +545,38 @@ class GroupedPredicatesTest
                         net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS, null),
                 "the control: the resolvable group is mixed");
     }
+
+
+    /**
+     * CJ-2 W6 (LOGIC): two {@code LONG} cells order by their exact value — past 2^53, where their
+     * doubles are equal.
+     */
+    @Test
+    void longsOrderExactlyPastTheDoublePrecision()
+    {
+        IDataTable t = RealTables.of("T").lng("N", 9007199254740993L, 9007199254740992L).build();
+        assertTrue(
+                GroupedPredicates.compareOrdering(t.getDataValue(0, 0), t.getDataValue(1, 0)) > 0);
+        assertTrue(
+                GroupedPredicates.compareOrdering(t.getDataValue(1, 0), t.getDataValue(0, 0)) < 0);
+    }
+
+
+    /**
+     * CJ-2 W6 (EMPTY): a present number is populated and a missing one is not — so a group holding
+     * both is mixed; a group of present numbers only is not.
+     */
+    @Test
+    void aGroupMixingAPresentAndAMissingNumberIsMixed()
+    {
+        IDataTable t = RealTables.of("LB").str("USUBJID", "S1", "S1", "S2", "S2")
+                .lng("LBSTRESN", 5L, null, 6L, 7L).build();
+        java.util.BitSet mixed = GroupedPredicates.hasMixedEmptiness(t, "LBSTRESN",
+                List.of("USUBJID"), List.of(),
+                net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS, null);
+        assertEquals(java.util.BitSet.valueOf(new long[]
+        {
+                0b0011L
+        }), mixed);
+    }
 }

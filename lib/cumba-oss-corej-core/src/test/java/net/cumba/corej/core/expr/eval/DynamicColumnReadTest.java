@@ -174,4 +174,26 @@ class DynamicColumnReadTest
         assertEquals(DynamicColumnRead.MAX_UNBOUNDED_NAMES + 1, resolver.memoSize(),
                 "the Primary target is memoised beyond the cap");
     }
+
+
+    /**
+     * A present CELL in a list first hop names a column only as a character cell (Pack CJ-2 W6, the
+     * NC row of {@code Resolver.member}): a STRING cell is the name it holds, read like the plain
+     * string; a numeric cell names no column and is the computed missing (Q7), never the column its
+     * digits would spell.
+     */
+    @Test
+    void aListMembersCellNamesAColumnOnlyAsText()
+    {
+        EvaluationContext c = ctx(Set.of());
+        DynamicColumnRead.Resolver resolver = new DynamicColumnRead.Resolver(c, false, false);
+        List<?> cells = (List<?>) resolver.resolve(
+                ConstVector.of(List.of(DataValues.of("USUBJID"), DataValues.of(5L))).value(0), 0);
+        assertEquals(DynamicColumnRead.cell(c, "USUBJID", 0, false).getValueAsString(),
+                ((IDataValue) cells.get(0)).getValueAsString(), "the text cell is the name");
+        assertEquals(DynamicColumnRead.cell(c, "USUBJID", 0, false).isMissingOrInvalid(),
+                ((IDataValue) cells.get(0)).isMissingOrInvalid(), "the column's own cell state");
+        assertSame(MissingValue.MIS, ((IDataValue) cells.get(1)).getValue(),
+                "a number names no column");
+    }
 }

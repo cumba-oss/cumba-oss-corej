@@ -133,4 +133,20 @@ class DatasetIdentityTest
         assertEquals("AESEQ", DatasetIdentity.resolveTemplate("--SEQ", t));
     }
 
+
+    /**
+     * CJ-2 W6 (NULLEMPTY): a dataset that is no supplemental names no family, and a row-0 value
+     * that is missing is no value — both {@code null}, never a blank name.
+     */
+    @Test
+    void noFamilyAndNoRowZeroValueAreNull()
+    {
+        IDataTable ae = RealTables.of("AE").str("RDOMAIN", "AE").build();
+        assertNull(DatasetIdentity.suppFamilyKey(ae));
+        IDataTable missing = RealTables.of("SUPPAE").lng("N", (Long) null).str("RDOMAIN", "AE")
+                .build();
+        assertNull(DatasetIdentity.firstRowValue(missing, "N"));
+        assertEquals("SUPPAE", DatasetIdentity.suppFamilyKey(missing),
+                "the control: a supplemental with an RDOMAIN keys its family");
+    }
 }

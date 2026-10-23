@@ -110,6 +110,27 @@ class MetadataOperandMappingTest
 
 
     /**
+     * The level argument must be a STRING literal naming a level: a non-literal level and a string
+     * that names no level have no operand, so the answer is {@code null} (never a blank operand
+     * name, which {@code RuleClassifier.accessorOperand} would take as a hit).
+     */
+    @Test
+    void reverseRejectsANonLiteralOrUnknownLevel()
+    {
+        assertNull(MetadataOperandMapping
+                .reverseToOperand(CheckExpressionParser.parse("ds_label(DOMAIN)")));
+        assertNull(MetadataOperandMapping
+                .reverseToOperand(CheckExpressionParser.parse("var_label(varname(), 1)")));
+        assertNull(
+                MetadataOperandMapping
+                        .reverseToOperand(CheckExpressionParser.parse("var_label(\"AETERM\")")),
+                "a one-argument var_* reads its argument as the level, and AETERM is none");
+        assertNull(MetadataOperandMapping
+                .reverseToOperand(CheckExpressionParser.parse("ds_label(\"NOPE\")")));
+    }
+
+
+    /**
      * Unit BW (owner 2026-10-21: <i>"A bare word should never be treated as text. A text literal
      * should always be in quotation marks."</i>): the canonicaliser no longer raises a bare name
      * beside {@code varname()} to its text (PLAN-dead-code-followups F-5 / review round 1 L3 did,

@@ -501,4 +501,64 @@ class BroadcastFoldSurvivorPinsTest
                 BroadcastFold.absentColumnLeafLevel(call("today"), ctx()),
                 "a nullary call that is no cursor reads nothing");
     }
+
+    // ------------------------------------------------------------------ CJ-2 W6
+
+
+    /**
+     * A {@code $}-reference's leaf level is its RUNTIME value's (Pack CJ-2 W6, the LOGIC rows of
+     * {@code refLevel}): a text, a number and a boolean scalar are each a dataset fact; a per-row
+     * binding and a per-variable one read per row, whatever they would resolve to.
+     */
+    @Test
+    void aDollarReferenceIsADatasetFactOnlyAsARuntimeScalar()
+    {
+        BindingValue perVariable = new BindingValue(new CompiledBinding("$v",
+                CheckExpressionParser.parse("variable_label"), List.of(), Domain.VARIABLE));
+        EvaluationContext c = ctx(
+                Map.of("$s", "x", "$n", 3L, "$b", true, "$g", perRowBinding(), "$v", perVariable));
+        for (String scalar : List.of("$s", "$n", "$b"))
+        {
+            assertEquals(BroadcastFold.AbsentLeafLevel.DATASET, BroadcastFold.absentColumnLeafLevel(
+                    new Expr.Ref(scalar, OperandKind.OPERATION_REF), c), scalar);
+        }
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW, BroadcastFold
+                .absentColumnLeafLevel(new Expr.Ref("$g", OperandKind.OPERATION_REF), c));
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW, BroadcastFold
+                .absentColumnLeafLevel(new Expr.Ref("$v", OperandKind.OPERATION_REF), c));
+    }
+
+
+    /**
+     * A dataset-level VALUE function read from its descriptor (Pack CJ-2 W6, the LOGIC / NULL rows
+     * of {@code isRowIndependentOperation}): an aggregate over dataset facts — positional and
+     * keyword — is a dataset fact, one reading a column in either position is not; an ungrouped
+     * {@code read_value} under {@code domain=} is one value for the run, without {@code domain=} or
+     * with {@code group=} it is per row; a predicate, a per-row VALUE function and an unknown name
+     * are never.
+     */
+    @Test
+    void aDescriptorReadValueFunctionIsADatasetFactOnlyOverDatasetFacts()
+    {
+        Expr.Lit label = new Expr.Lit(Expr.LitKind.STRING, "label");
+        Expr.Lit adsl = new Expr.Lit(Expr.LitKind.STRING, "ADSL");
+        assertTrue(BroadcastFold.isDatasetFactOperand(new Expr.Call(
+                "cross_dataset_variable_metadata", List.of(label), Map.of("domain", adsl))));
+        assertFalse(
+                BroadcastFold.isDatasetFactOperand(new Expr.Call("cross_dataset_variable_metadata",
+                        List.of(label), Map.of("domain", col("RDOMAIN")))),
+                "a keyword reading a column");
+        assertFalse(
+                BroadcastFold.isDatasetFactOperand(new Expr.Call("cross_dataset_variable_metadata",
+                        List.of(col("AETERM")), Map.of("domain", adsl))),
+                "a positional reading a column");
+        assertTrue(BroadcastFold.isDatasetFactOperand(
+                new Expr.Call("read_value", List.of(col("AGE")), Map.of("domain", adsl))));
+        assertFalse(BroadcastFold
+                .isDatasetFactOperand(new Expr.Call("read_value", List.of(col("AGE")), Map.of())));
+        assertFalse(BroadcastFold.isDatasetFactOperand(new Expr.Call("read_value",
+                List.of(col("AGE")), Map.of("domain", adsl, "group", col("USUBJID")))));
+        assertFalse(BroadcastFold.isDatasetFactOperand(call("is_numeric", LIT_A)), "a predicate");
+        assertFalse(BroadcastFold.isDatasetFactOperand(call("no_such_function", LIT_A)));
+    }
 }

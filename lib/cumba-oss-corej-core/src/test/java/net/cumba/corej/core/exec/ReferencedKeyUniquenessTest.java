@@ -200,4 +200,39 @@ class ReferencedKeyUniquenessTest
                 .withoutKeys(keyword, List.of("dataset", "key_variable", "keys")));
     }
 
+
+    /**
+     * CJ-2 W6 (LOGIC, {@code withoutKeys}): a {@code key_variable} written as a keyword is a read
+     * of the row like any argument — only the {@code keys} slot is dropped.
+     */
+    @Test
+    void withoutKeysKeepsAKeywordKeyVariable()
+    {
+        net.cumba.corej.core.expr.ast.Expr.Call call = (net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                .parse("referenced_key_is_unique(RDOMAIN, key_variable=IDVAR, keys=[USUBJID])");
+        assertEquals(List.of("dataset", "key_variable"), ReferencedKeyUniqueness.withoutKeys(call,
+                List.of("dataset", "key_variable", "keys")));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code verdict}): the candidate form of {@code key_variable} resolves its
+     * template against the referenced dataset ({@code --SEQ} is {@code AESEQ} on AE), and that
+     * column joins the tuple — subject A's two records are unique by their sequence.
+     */
+    @Test
+    void aCandidateKeyVariableIsResolvedAgainstTheReferencedDataset()
+    {
+        IDataTable ae = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "A", "A", "B").lng("AESEQ", 1L, 2L, 1L).build();
+        IDataTable pointer = RealTableFixture.of("RELREC").str("RDOMAIN", "AE").str("USUBJID", "")
+                .build();
+        assertEquals(List.of(true),
+                rows("referenced_key_is_unique(RDOMAIN, key_variable=[\"--SEQ\"], keys=[USUBJID])",
+                        pointer, ae));
+        assertEquals(List.of(false),
+                rows("referenced_key_is_unique(RDOMAIN, key_variable=[\"--NOPE\"], keys=[USUBJID])",
+                        pointer, ae),
+                "no candidate carried: USUBJID alone repeats");
+    }
 }

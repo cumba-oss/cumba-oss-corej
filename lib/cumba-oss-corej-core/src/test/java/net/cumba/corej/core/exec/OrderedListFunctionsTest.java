@@ -131,6 +131,24 @@ class OrderedListFunctionsTest
     }
 
 
+    /**
+     * CJ-2 W6 (NC-BRANCH, {@code listAt}): a missing LIST (the split of a missing cell) makes
+     * {@code is_prefix_of} and {@code is_not_prefix_of} false, as {@code contains_any} answers —
+     * never the empty list, which is a prefix of every list. The present row's one date is no
+     * prefix of [].
+     */
+    @Test
+    void aMissingListIsNoPrefixNotTheEmptyList()
+    {
+        net.cumba.datatable.IDataTable dates = RealTableFixture.of("SE").str("DOMAIN", "SE", "SE")
+                .str("USUBJID", "S1", "S2").str("SESTDTC", "2020-01-01", null).build();
+        assertEquals(List.of(),
+                fired(dates, "is_prefix_of(split_by(SESTDTC, \";\"), $e)", "$e", EMPTY));
+        assertEquals(List.of(1L),
+                fired(dates, "is_not_prefix_of(split_by(SESTDTC, \";\"), $e)", "$e", EMPTY));
+    }
+
+
     @Test
     void collapseRunsCollapsesAdjacentDuplicatesOnly()
     {

@@ -447,4 +447,21 @@ class PrimitivesSurvivorPinsTest
         assertEquals(bits(0), Primitives.contains(codes, ConstVector.of("C"), 1, true));
         assertEquals(bits(), Primitives.contains(codes, ConstVector.of("B"), 1, true));
     }
+
+
+    /**
+     * A genuine missing cell on the left of a duration comparison takes the missing order, never
+     * the blank short-circuit (Pack CJ-2 W6, the NULL row of {@code durationComparison}'s
+     * blank-left arm): two computed missings compare equal, so {@code ==} fires and {@code !=} does
+     * not — a blank left operand ({@code ""}) answers {@code negate} instead.
+     */
+    @Test
+    void aMissingCellOnTheLeftTakesTheMissingOrderNotTheBlankShortCircuit()
+    {
+        IDataValue missing = ScalarSemantics.computedMissing();
+        assertEquals(bits(0), Primitives.durationComparison(rows(missing, ""),
+                rows(ScalarSemantics.computedMissing(), "P1D"), 2, 0, true, false, false, false));
+        assertEquals(bits(1), Primitives.durationComparison(rows(missing, ""),
+                rows(ScalarSemantics.computedMissing(), "P1D"), 2, 0, true, true, false, false));
+    }
 }

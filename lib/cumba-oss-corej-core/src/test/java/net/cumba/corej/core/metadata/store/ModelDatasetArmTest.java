@@ -79,6 +79,20 @@ class ModelDatasetArmTest
     }
 
 
+    /**
+     * CJ-2 W6 (NULL / LOGIC rows of {@code modelDatasetAttributes}): an AP-- dataset the model does
+     * not define under its own name falls back to its canonical domain's model definition when the
+     * IG lacks that domain — APDI reads the model's DI.
+     */
+    @Test
+    void anApDatasetWithoutItsOwnModelDefinitionReadsItsCanonicalDomains()
+    {
+        IDataTable apdi = dataset("APDI", null, "STUDYID", "APID", "DIPARMCD", "DIVAL");
+        assertEquals(Map.of("name", "DIPARMCD", "simpleDatatype", "Char", "role", "Topic"),
+                read(apdi, "DIPARMCD"));
+    }
+
+
     @Test
     void onlyNameTypeAndRoleAreServedAndAnAbsentRoleIsOmitted()
     {

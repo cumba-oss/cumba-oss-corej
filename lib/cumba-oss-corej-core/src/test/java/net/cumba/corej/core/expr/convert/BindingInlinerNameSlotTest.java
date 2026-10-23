@@ -40,4 +40,17 @@ class BindingInlinerNameSlotTest
         assertEquals("colref($c) == \"x\"",
                 inlined("colref($c) == \"x\"", CheckExpressionParser.parse("[AETERM, AEDECOD]")));
     }
+
+
+    /**
+     * A name-slot binding read only inside a keyword argument's call moves too: the outer call is
+     * rebuilt although its positional arguments are unchanged (CJ-2 W6).
+     */
+    @Test
+    void aNameSlotBindingUnderAKeywordArgumentMoves()
+    {
+        assertEquals("is_unique(AETERM, by=colref([\"AETERM\", \"AEDECOD\"]))",
+                inlined("is_unique(AETERM, by=colref($c))",
+                        CheckExpressionParser.parse("[\"AETERM\", \"AEDECOD\"]")));
+    }
 }

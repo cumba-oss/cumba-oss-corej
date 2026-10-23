@@ -112,6 +112,25 @@ class CoreLibraryAccessTest
     }
 
 
+    /**
+     * A null or blank key opens anonymous access (the {@code "dummy"} key): the client builder
+     * refuses both a null and a blank key, so without the substitution neither would open. An
+     * explicit cache directory keeps the test off the developer's configured cache.
+     */
+    @Test
+    void open_nullOrBlankKeyOpensAnonymousAccess(@TempDir Path cacheDir)
+    {
+        CoreLibraryAccess anonymous = CoreLibraryAccess.open(null, "https://example.test/api",
+                cacheDir);
+        assertEquals("https://example.test/api",
+                ((CoreLibraryAccessImpl) anonymous).client().baseUrl());
+        CoreLibraryAccess blank = CoreLibraryAccess.open("   ", "https://example.test/api",
+                cacheDir);
+        assertEquals("https://example.test/api",
+                ((CoreLibraryAccessImpl) blank).client().baseUrl());
+    }
+
+
     @Test
     void open_explicitCacheDirIsAccepted(@TempDir Path cacheDir)
     {

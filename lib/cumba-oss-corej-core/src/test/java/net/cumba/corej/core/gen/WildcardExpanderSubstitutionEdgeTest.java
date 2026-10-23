@@ -240,4 +240,26 @@ class WildcardExpanderSubstitutionEdgeTest
                         + "literal column name");
     }
 
+
+    /**
+     * The cross-join fallback with a SHARED group: two partial patterns that both capture
+     * {@code xx} join only where their {@code xx} digits agree — a pairing whose shared group
+     * disagrees is no tuple at all (CJ-2 W6).
+     */
+    @Test
+    @DisplayName("the cross-join fallback joins partial patterns only on agreeing shared groups")
+    void theCrossJoinFallbackJoinsOnlyAgreeingSharedGroups()
+    {
+        DataTableMeta meta = MockTable.of().name("LB").col("A01B1", "1").col("A02B2", "2")
+                .col("C01D5", "3").col("C03D6", "4").build().getMetaData();
+
+        Rule expanded = expandOnce(
+                template("WC-SUB-7",
+                        new CheckConditionAll(
+                                List.of(leaf("AxxBy", "non_empty"), leaf("CxxDw", "non_empty")))),
+                meta);
+
+        assertEquals("not empty(A01B1) and not empty(C01D5)", rendered(expanded),
+                "xx=01 is the only value both patterns capture");
+    }
 }

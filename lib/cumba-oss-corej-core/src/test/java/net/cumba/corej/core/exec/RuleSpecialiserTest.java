@@ -530,4 +530,108 @@ class RuleSpecialiserTest
         assertSame(join, joins.get(0));
     }
 
+    // ---- CJ-2 W6: identity when nothing resolves, every field read ----
+
+
+    private static Rule loaded(String ruleBody)
+    {
+        try
+        {
+            Rule rule = net.cumba.corej.core.RulePackageLoader
+                    .loadFromString(
+                            "{\"rules\":{\"X-1\":{\"Core\":{\"Id\":\"X-1\"}," + ruleBody + "}}}")
+                    .getRules().get("X-1");
+            assertNull(rule.getLoadError(), rule.getLoadError());
+            return rule;
+        }
+        catch (java.io.IOException e)
+        {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+
+    /**
+     * CJ-2 W6 (LOGIC, the level map and the excluded outputs): a concrete multi-level rule, and a
+     * concrete rule that excludes an output, come back as the very same instance — an unchanged
+     * level condition or excluded name is no change.
+     */
+    @Test
+    void aConcreteLevelMapAndAConcreteExclusionAreNoChange()
+    {
+        Rule levels = loaded("\"Sensitivity\":\"Record\",\"Check\":{"
+                + "\"ERROR\":{\"expression\":\"AESTDTC == \\\"X\\\"\"},"
+                + "\"INFO\":{\"expression\":\"AESTDTC == \\\"Y\\\"\",\"Message\":\"w\"}},"
+                + "\"Outcome\":{\"Message\":\"m\"}");
+        assertSame(levels, RuleSpecialiser.specialise(levels, ae(), "AE"));
+        Rule excluding = loaded("\"Sensitivity\":\"Record\"," + "\"Check\":{\"expression\":"
+                + "\"AESTDTC == \\\"X\\\" and AELNKGRP == \\\"G1\\\"\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"!AELNKGRP\"]}}");
+        assertEquals(java.util.Set.of("AELNKGRP"), excluding.getExcludedOutputVariables());
+        assertSame(excluding, RuleSpecialiser.specialise(excluding, ae(), "AE"));
+    }
+
+
+    /**
+     * CJ-2 W6 (LOGIC, {@code resolveTree}): a concrete {@code any} / {@code not} Check tree is kept
+     * by identity; one holding a {@code --} name is rebuilt with the name resolved.
+     */
+    @Test
+    void anyAndNotTreesAreKeptWhenConcreteAndRebuiltWhenResolved()
+    {
+        for (boolean wildcard : new boolean[]
+        {
+                false, true
+        })
+        {
+            String name = wildcard ? "--STDTC" : "AESTDTC";
+            String text = name + " == \"X\"";
+            CheckConditionExpression leaf = new CheckConditionExpression(
+                    CheckExpressionParser.parse(text), text);
+            for (net.cumba.corej.core.model.CheckCondition tree : List.of(
+                    new net.cumba.corej.core.model.CheckConditionAny(List.of(leaf)),
+                    new net.cumba.corej.core.model.CheckConditionNot(leaf)))
+            {
+                Rule rule = exprRule("TEST-TREE", text);
+                rule.setCheck(tree);
+                Rule specialised = Objects
+                        .requireNonNull(RuleSpecialiser.specialise(rule, ae(), "AE"));
+                if (wildcard)
+                {
+                    assertNotSame(tree, specialised.getCheck());
+                    assertTrue(String.valueOf(specialised.getCheck()).contains("AESTDTC"),
+                            String.valueOf(specialised.getCheck()));
+                    assertFalse(String.valueOf(specialised.getCheck()).contains("--STDTC"),
+                            String.valueOf(specialised.getCheck()));
+                }
+                else
+                {
+                    assertSame(rule, specialised, tree.getClass().getSimpleName());
+                }
+            }
+        }
+    }
+
+
+    /**
+     * CJ-2 W6 (LOGIC, {@code inlineSplicedNames}): a bound {@code --} name at a splice member is
+     * inlined wherever the splicing call stands — also as the RIGHT operand of a comparison.
+     */
+    @Test
+    void aSpliceMemberOnTheRightOfAComparisonIsInlined()
+    {
+        IDataTable ae = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "A", "A", "B").lng("AESEQ", 1L, 1L, 2L).build();
+        assertEquals(List.of(1L, 2L), SequenceFunctionTest.fired(ae,
+                "1 < record_count(group=[USUBJID, $k])", "$k", "\"--SEQ\""));
+        // the specialised Check itself holds the concrete name (D77: the declared tree IS the
+        // concrete tree), not only the run-time splice
+        Rule rule = SequenceFunctionTest.load("1 < record_count(group=[USUBJID, $k])", "$k",
+                "\"--SEQ\"");
+        Rule specialised = Objects.requireNonNull(RuleSpecialiser.specialise(rule, ae, "AE"));
+        String printed = ExpressionPrinter
+                .print(Objects.requireNonNull(specialised.getCheckExpr()));
+        assertTrue(printed.contains("AESEQ"), printed);
+        assertFalse(printed.contains("$k"), printed);
+    }
 }

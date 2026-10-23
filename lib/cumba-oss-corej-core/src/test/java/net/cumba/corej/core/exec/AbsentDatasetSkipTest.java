@@ -910,4 +910,72 @@ class AbsentDatasetSkipTest
                 "both levels' datasets are named: " + reason);
     }
 
+
+    /** A hand-built rule of unrestricted scope whose Check is {@code check}. */
+    private static Rule checking(String check)
+    {
+        Rule rule = new Rule();
+        rule.setCheckExpr(CheckExpressionParser.parse(check));
+        return rule;
+    }
+
+
+    /**
+     * CJ-2 W6 (NC-BRANCH / NULLEMPTY): a rule declaring a level map is no bare presence rule, and a
+     * non-presence Check names no dataset — both answer {@code null}, never a blank name; an EMPTY
+     * level map is no level map, so the plain presence Check still names its dataset.
+     */
+    @Test
+    void onlyAPlainPresenceCheckNamesADataset() throws Exception
+    {
+        assertEquals("TA", AbsentDatasetSkip.barePresenceDataset(checking("not ds_exists(\"TA\")")),
+                "premise: the bare shape names its dataset");
+        Rule emptyLevels = checking("not ds_exists(\"TA\")");
+        emptyLevels.setCheckLevels(new LinkedHashMap<>());
+        assertEquals("TA", AbsentDatasetSkip.barePresenceDataset(emptyLevels));
+        Rule leveled = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Study\","
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"ALL\"]}},"
+                + "\"Check\":{\"ERROR\":{\"expression\":\"not ds_exists(\\\"TA\\\")\"}},"
+                + "\"Outcome\":{\"Message\":\"TA is not present\"}}");
+        assertNull(AbsentDatasetSkip.barePresenceDataset(leveled));
+        assertNull(AbsentDatasetSkip.barePresenceDataset(checking("empty(AETERM)")));
+        assertEquals(Set.of(),
+                AbsentDatasetSkip.reportedDatasets(List.of(leveled, checking("empty(AETERM)"))));
+    }
+
+
+    /**
+     * CJ-2 W6 (LOGIC): an {@code and} whose part was rewritten (not collapsed) keeps EVERY part —
+     * the rewrite replaces the one part, never the conjunction.
+     */
+    @Test
+    void anAndKeepsAllItsPartsWhenOneIsRewritten()
+    {
+        assertEquals(CheckExpressionParser.parse("empty(AETERM) and empty(AESEV)"),
+                AbsentDatasetSkip.suppress(
+                        CheckExpressionParser
+                                .parse("(empty(LB.LBORRES) or empty(AETERM)) and empty(AESEV)"),
+                        new Rule(), Set.of("LB")));
+    }
+
+
+    /**
+     * CJ-2 W6 (EMPTY / LOGIC): only a name-argument call reads the dataset its quoted first
+     * argument names, and only that dataset — a quoted dotted text in any other call is a value,
+     * never a read.
+     */
+    @Test
+    void aQuotedNameReadsItsDatasetOnlyInANameSlot()
+    {
+        Rule rule = new Rule();
+        assertTrue(AbsentDatasetSkip.readsAny(
+                CheckExpressionParser.parse("var_exists(\"AE.AESMIE\")"), rule, Set.of("AE")));
+        assertFalse(
+                AbsentDatasetSkip.readsAny(CheckExpressionParser.parse("var_exists(\"AE.AESMIE\")"),
+                        rule, Set.of("LB")),
+                "another dataset is not read");
+        assertFalse(AbsentDatasetSkip.readsAny(
+                CheckExpressionParser.parse("upper(\"AE.AESMIE\") == \"x\""), rule, Set.of("AE")),
+                "a value argument names no dataset");
+    }
 }

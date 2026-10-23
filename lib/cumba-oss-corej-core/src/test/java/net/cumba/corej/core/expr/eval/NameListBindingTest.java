@@ -86,4 +86,36 @@ class NameListBindingTest
         assertEquals(WHERE + ": " + NameListBinding.hint("$m", NAME_LISTS.get("$m")),
                 firstValueRead("max(AESEQ, group=[upper($m), USUBJID]) > 0"));
     }
+
+
+    /**
+     * A tree that reads no name-list binding is no refusal, its composites included (Pack CJ-2 W6,
+     * the NULLEMPTY row of {@code firstReadOf}): an {@code and} / {@code or} none of whose parts
+     * reads {@code $m} answers nothing.
+     */
+    @Test
+    void aCompositeThatReadsNoNameListIsNoRefusal()
+    {
+        assertNull(firstValueRead("USUBJID == \"x\" and AETERM == \"y\""));
+        assertNull(firstValueRead("USUBJID == \"x\" or AETERM == \"y\""));
+    }
+
+
+    /**
+     * The qualified {@code --} member's refusal names the place only when given one (Pack CJ-2 W6,
+     * the NULL row of {@code domainPrefixRefusal}'s second sentence).
+     */
+    @Test
+    void theQualifiedDoubleDashRefusalNamesThePlaceOnlyWhenGivenOne()
+    {
+        Expr held = CheckExpressionParser.parse("[USUBJID, DM.--SEQ]");
+        Expr.Call grouped = (Expr.Call) ((Expr.Binary) CheckExpressionParser
+                .parse("record_count(domain=DM, group=$keys) > 0")).left();
+        String sentence = "record_count splices DM.--SEQ (from $keys) under domain= — a `--` inside"
+                + " a qualified name resolves against different datasets on the two sides; name the"
+                + " column explicitly";
+        assertEquals(sentence, NameListBinding.domainPrefixRefusal(grouped, "$keys", held, null));
+        assertEquals("the Check: " + sentence,
+                NameListBinding.domainPrefixRefusal(grouped, "$keys", held, "the Check"));
+    }
 }

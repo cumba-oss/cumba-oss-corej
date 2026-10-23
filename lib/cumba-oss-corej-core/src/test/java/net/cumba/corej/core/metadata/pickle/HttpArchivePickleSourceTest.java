@@ -590,6 +590,56 @@ class HttpArchivePickleSourceTest
 
 
     /**
+     * CJ-2 W6 review M1: an entry whose DECLARED size would take the run past the total cap is
+     * refused on its header, before a byte of it is written — not discovered mid-copy, where a
+     * compressible entry would first trip the ratio guard and be refused for the wrong reason.
+     */
+    @Test
+    void anEntryDeclaredPastTheTotalCapIsRefusedOnItsHeader(@TempDir Path work) throws IOException
+    {
+        byte[] incompressible = new byte[10_000];
+        new java.util.Random(42).nextBytes(incompressible);
+        archive = tarGz(
+                new Entry(TOP + "/resources/cache/sdtmct-2024-01-01.pkl", incompressible, false),
+                new Entry(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", new byte[200_000],
+                        false));
+
+        Path out = work.resolve("out");
+        try (HttpArchivePickleSource s = source(out,
+                new ExtractionLimits(Long.MAX_VALUE, 100_000, 2, 1024)))
+        {
+            IOException e = assertThrows(IOException.class, s::resolve);
+            assertEquals("archive extraction would exceed 100000 bytes", e.getMessage());
+        }
+        assertEquals(10_000, Files.size(out.resolve("sdtmct-2024-01-01.pkl")));
+        assertFalse(Files.exists(out.resolve("sdtmct-2024-09-27.pkl")),
+                "the over-cap entry must not be written at all");
+    }
+
+
+    /**
+     * CJ-2 W6 (lane V): the ratio guard has a grace — an extraction that stays within the grace
+     * bytes is never refused for its ratio, however compressible (the bomb fixture's ratio of
+     * roughly 1000:1 against a limit of 10:1).
+     */
+    @Test
+    void anExtractionWithinTheGraceIsNotRefusedForItsRatio(@TempDir Path work) throws IOException
+    {
+        archive = tarGz(new Entry(TOP + "/resources/cache/sdtmct-2024-09-27.pkl",
+                new byte[1024 * 1024], false));
+
+        Path dir;
+        try (HttpArchivePickleSource s = source(work.resolve("out"),
+                new ExtractionLimits(Long.MAX_VALUE, Long.MAX_VALUE, 10, 2 * 1024 * 1024)))
+        {
+            dir = s.resolve();
+        }
+
+        assertEquals(1024 * 1024, Files.size(dir.resolve("sdtmct-2024-09-27.pkl")));
+    }
+
+
+    /**
      * The ratio allowance must saturate rather than wrap.
      *
      * <p>

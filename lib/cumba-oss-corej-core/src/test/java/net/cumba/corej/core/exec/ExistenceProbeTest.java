@@ -152,6 +152,24 @@ class ExistenceProbeTest
     }
 
 
+    /**
+     * CJ-2 W6 (NULL, {@code existsAsDottedDatasetColumn}): the SUPP pivot of a split member
+     * ({@code LBCH}, its {@code DOMAIN} {@code LB}) reads the domain-level {@code SUPPLB} too — the
+     * family is chosen by the member's domain code, never by its member name.
+     */
+    @Test
+    void aSplitMembersSuppPivotReadsTheDomainLevelSupp()
+    {
+        IDataTable lbch = RealTables.of("LBCH").str("DOMAIN", "LB").str("USUBJID", "S1").build();
+        IDataTable supplb = RealTables.of("SUPPLB").str("RDOMAIN", "LB").str("QNAM", "LBX")
+                .str("QVAL", "Y").build();
+        EvaluationContext c = ctx(primary(), map("LBCH", lbch, "SUPPLB", supplb));
+        assertTrue(OperatorRegistry.existsAsVariable(c, "LBCH.LBX"),
+                "SUPPLB qualifies LBCH's records through the LB family");
+        assertFalse(OperatorRegistry.existsAsVariable(c, "LBCH.NOSUCH"));
+    }
+
+
     @Test
     void aSuppDomainIsNotScannedAgainstItself()
     {

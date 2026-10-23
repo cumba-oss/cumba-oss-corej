@@ -96,4 +96,32 @@ class EngineLimitsTest
         assertEquals(Integer.MAX_VALUE, EngineLimits.resolve(-1));
     }
 
+
+    /**
+     * CJ-2 W6 (NULL): the expansion cap's {@code <= 0 ⇒ unlimited} rule — a cap of {@code 0} means
+     * "unset", never "expand nothing".
+     */
+    @Test
+    void aZeroExpansionCapMeansUnlimited()
+    {
+        String savedCap = System.getProperty(EngineLimits.EXPANSIONS_PROP);
+        try
+        {
+            System.setProperty(EngineLimits.EXPANSIONS_PROP, "0");
+            assertEquals(Integer.MAX_VALUE, EngineLimits.maxExpansionsPerRule());
+            System.setProperty(EngineLimits.EXPANSIONS_PROP, "1");
+            assertEquals(1, EngineLimits.maxExpansionsPerRule(), "the control: 1 is a cap");
+        }
+        finally
+        {
+            if (savedCap == null)
+            {
+                System.clearProperty(EngineLimits.EXPANSIONS_PROP);
+            }
+            else
+            {
+                System.setProperty(EngineLimits.EXPANSIONS_PROP, savedCap);
+            }
+        }
+    }
 }

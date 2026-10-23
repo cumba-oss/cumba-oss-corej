@@ -597,4 +597,90 @@ class FoldCapabilityTest
         assertFalse(c.capable(), placed.position());
         assertFalse(c.collapsibleByAbsence(), placed.position());
     }
+
+    // ---- CJ-2 W6 -----------------------------------------------------------------------------
+
+
+    /**
+     * The columns an ENUMERATED leaf reads beside a {@code $}-reference are absent-decided columns
+     * too (Pack CJ-2 W6, the LOGIC row of {@code absentTrueCapable}'s column collection):
+     * {@code AEBDSYCD != $expected} is enumerated (the binding may be a scalar) and still names its
+     * absent column.
+     */
+    @Test
+    void anEnumeratedLeafBesideABindingNamesItsAbsentColumn() throws IOException
+    {
+        FoldCapability.AbsentFoldCensus binding = census(
+                record("AEBDSYCD != $expected", "", ",\"Operations\":[]"));
+        assertEquals(1, binding.enumeratedLeaves());
+        assertEquals(Set.of("AEBDSYCD"), binding.absentLeafColumns());
+    }
+
+
+    /**
+     * Which leaves the census leaves undecided (Pack CJ-2 W6, the LOGIC / EMPTY rows of
+     * {@code Census.readsPresentOrCursor}): the NULLARY cursor calls read per row; a keyword
+     * argument reading a present column makes a call per row even when its positional arguments
+     * read only absent columns; a member list whose every member is absent reads nothing per row —
+     * that leaf is enumerated, not undecided.
+     */
+    @Test
+    void theCensusLeavesOnlyAPerRowReadUndecided() throws IOException
+    {
+        for (String cursor : List.of("len(value()) > 1", "len(varname()) > 1"))
+        {
+            FoldCapability.AbsentFoldCensus c = census(record(cursor, "", ""));
+            assertEquals(0, c.enumeratedLeaves(), cursor);
+            assertFalse(c.capable(), cursor);
+        }
+        FoldCapability.AbsentFoldCensus keyword = census(record(
+                "lpad(AEBDSYCD, 3, fill=AETERM) == \\\"x\\\"", "{\"All\":[\"AETERM\"]}", ""));
+        assertEquals(0, keyword.enumeratedLeaves(), "fill= reads the present AETERM per row");
+        assertEquals(Set.of(), keyword.absentLeafColumns());
+        Rule members = record("is_unique_set([AEBDSYCD, $k])", "", ",\"Operations\":[]");
+        FoldCapability.AbsentFoldCensus absentMembers = census(members);
+        assertEquals(1, absentMembers.enumeratedLeaves(),
+                () -> "no member is read per row: the leaf is enumerated; load error "
+                        + members.getLoadError() + ", columns "
+                        + absentMembers.absentLeafColumns());
+    }
+
+
+    /**
+     * The trigger fold's {@code or} (Pack CJ-2 W6, the LOGIC row of {@code foldWith}): a blank
+     * column whose {@code empty} leaf is the FIRST part of an {@code or} beside a per-row part
+     * decides the Check TRUE on every record — no residual; an {@code or} none of whose parts the
+     * blank column decides stays UNKNOWN.
+     */
+    @Test
+    void aBlankLeafFirstInAnOrDecidesItTrue() throws IOException
+    {
+        assertEquals(Map.of("AEBDSYCD", BroadcastFold.Verdict.TRUE), triggers(
+                record("empty(AEBDSYCD) or AETERM == \\\"x\\\"", "{\"All\":[\"AETERM\"]}", ""))
+                        .blank());
+        assertEquals(Map.of("AEBDSYCD", BroadcastFold.Verdict.TRUE), triggers(
+                record("AETERM == \\\"x\\\" or empty(AEBDSYCD)", "{\"All\":[\"AETERM\"]}", ""))
+                        .blank());
+        assertEquals(Map.of("AEBDSYCD", BroadcastFold.Verdict.UNKNOWN),
+                triggers(record("empty(AEBDSYCD) and (AETERM == \\\"x\\\" or AESEV == \\\"y\\\")",
+                        "{\"All\":[\"AETERM\",\"AESEV\"]}", "")).blank(),
+                "an or of per-row parts stays UNKNOWN: a residual some record must meet");
+    }
+
+
+    /**
+     * A presence fact over a pattern name is no gated fact, wherever the {@code *} stands (Pack
+     * CJ-2 W6, the NULL row of {@code gatedPresenceFact}): the branch it guards stays live, in
+     * either polarity.
+     */
+    @Test
+    void aPresenceFactOverAPatternNeverKillsABranch() throws IOException
+    {
+        for (String fact : List.of("var_exists(\\\"*TERM\\\")", "not var_exists(\\\"*TERM\\\")",
+                "var_exists(\\\"AE*\\\")", "not var_exists(\\\"AE*\\\")"))
+        {
+            Rule rule = record(fact + " and empty(AEBDSYCD)", "{\"All\":[\"AETERM\"]}", "");
+            assertEquals(Set.of("AEBDSYCD"), triggers(rule).blank().keySet(), fact);
+        }
+    }
 }

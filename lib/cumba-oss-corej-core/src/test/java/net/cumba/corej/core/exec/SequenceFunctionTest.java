@@ -460,4 +460,53 @@ class SequenceFunctionTest
                 rows("sequence(SEDY, group=[USUBJID], by=[asc(SESEQ)])", se));
     }
 
+
+    /**
+     * CJ-2 W6 (EMPTY, {@code memoKey}): the derived contexts of one execution share the aggregate
+     * memo, and a bound sort key ({@code asc($c)}) may resolve differently in each — so the memo
+     * key carries the resolved keys, and each context reads its own order.
+     */
+    @Test
+    void derivedContextsSortingByDifferentBoundKeysReadTheirOwnOrder()
+    {
+        java.util.Map<String, Object> date = new java.util.LinkedHashMap<>();
+        date.put("$c", "SESTDTC");
+        java.util.Map<String, Object> seq = new java.util.LinkedHashMap<>();
+        seq.put("$c", "SESEQ");
+        EvaluationContext byDate = EvaluationContext.builder().table(se()).variables(date).build();
+        EvaluationContext bySeq = byDate.toBuilder().variables(seq).build();
+        net.cumba.corej.core.expr.ast.Expr call = CheckExpressionParser
+                .parse("sequence(ETCD, group=[USUBJID], by=[asc($c)])");
+        Vector first = ExprCompiler.evaluateValueExpression(call, byDate);
+        Vector second = ExprCompiler.evaluateValueExpression(call, bySeq);
+        assertNotNull(first);
+        assertNotNull(second);
+        assertEquals(List.of("SCRN", "TRT", "FU"), first.value(3).resolved(), "S2 by date");
+        assertEquals(List.of("SCRN", "FU", "TRT"), second.value(3).resolved(), "S2 by SESEQ");
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code evaluate}): a call over the dataset under evaluation (no
+     * {@code domain=}) evaluates a computed target in the rule's own context, its SUPP qualifiers
+     * included — a {@code domain=} call reads its dataset's columns only.
+     */
+    @Test
+    void aPrimaryCallsComputedTargetReadsTheRecordsSuppQualifier()
+    {
+        IDataTable ae = RealTableFixture.of("AE").str("STUDYID", "S1", "S1", "S1")
+                .str("DOMAIN", "AE", "AE", "AE").str("USUBJID", "01", "01", "02")
+                .lng("AESEQ", 1L, 2L, 1L).str("AETERM", "A", "B", "C").build();
+        IDataTable suppae = RealTableFixture.of("SUPPAE").str("STUDYID", "S1").str("RDOMAIN", "AE")
+                .str("USUBJID", "01").str("IDVAR", "AESEQ").str("IDVARVAL", "1")
+                .str("QNAM", "AETRTEM").str("QVAL", "y").build();
+        Rule r = load("\"Y\" in $s", "$s", "sequence(upper(AETRTEM), group=[USUBJID])");
+        assertNull(r.getLoadError(), r.getLoadError());
+        RuleExecutionResult result = RuleRunnerCalls.execute(r, ae,
+                RealTables.inventoryOf(ae, suppae), "AE", null);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        List<Long> rows = new ArrayList<>();
+        result.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        assertEquals(List.of(1L, 2L), rows, "subject 01's sequence holds its qualified Y");
+    }
 }

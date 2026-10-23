@@ -97,4 +97,21 @@ class BindingInlinerTest
                 ExpressionPrinter.print(BindingInliner.inlineNameSlotBindings(
                         CheckExpressionParser.parse("AESEV in [colref($c), \"y\"]"), bound)));
     }
+
+
+    /**
+     * A binding read ONLY under a keyword argument is inlined too: the call is rebuilt although
+     * none of its positional arguments changed; a call whose keyword arguments read no binding is
+     * kept as it was (CJ-2 W6).
+     */
+    @Test
+    void aBindingUnderAKeywordArgumentOnlyIsInlined()
+    {
+        assertEquals(printed("record_count(group=[USUBJID], filter=(upper(AETERM) == \"X\")) > 1"),
+                inlined("record_count(group=[USUBJID], filter=($v == \"X\")) > 1"));
+        assertEquals(printed("is_unique(AETERM, by=upper(AETERM))"),
+                inlined("is_unique(AETERM, by=$v)"));
+        assertEquals(printed("is_unique(AETERM, by=AESEV)"),
+                inlined("is_unique(AETERM, by=AESEV)"));
+    }
 }

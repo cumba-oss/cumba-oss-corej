@@ -307,6 +307,22 @@ class PerRowFunctionsTest
     }
 
 
+    /**
+     * CJ-2 W6 (NULL): the matched set's one numeric type is decided over every matched column — two
+     * LONG columns stay LONG, a DOUBLE beside a LONG is DOUBLE whichever comes last.
+     */
+    @Test
+    void rowMaxDeclaresTheMatchedSetsOneNumericType()
+    {
+        IDataTable twoLong = RealTables.of("TR").lng("TR01N", 1L, 2L).lng("TR02N", 3L, 1L).build();
+        assertEquals(DataValueType.LONG, rowMax(twoLong, "^TR\\d+N$").declaredType());
+        IDataTable mixed = RealTables.of("TR").dbl("TR01N", 1.5, 2.0).lng("TR02N", 3L, 1L).build();
+        Vector max = rowMax(mixed, "^TR\\d+N$");
+        assertEquals(DataValueType.DOUBLE, max.declaredType(), "a DOUBLE and a LONG column");
+        assertEquals(2.0, max.value(1).cell().getValue());
+    }
+
+
     @Test
     void rowMaxRanksACharValueAsTextNeverAsANumber()
     {

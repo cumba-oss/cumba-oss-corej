@@ -801,4 +801,99 @@ class RuleCheckLevelsExecutionTest
                 "ERROR on B; INFO re-derives B (claimed) and adds C: " + r.getViolations());
     }
 
+    // ------------------------------------------------------------------ CJ-2 W6: unit stamps
+
+
+    /**
+     * CJ-2 W6 (NC-LAMBDA, the in-level stamps): under a level plan every producer stamps its
+     * finding's unit — a Dataset rule's row-by-row verdict and a dataset verdict are the DATASET
+     * unit, a per-variable finding its (column, row).
+     */
+    @Test
+    void everyInLevelProducerStampsItsUnit() throws IOException
+    {
+        Rule dataset = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      A == "a"
+                  INFO:
+                    expression: >-
+                      A == "b"
+                """);
+        dataset.setSensitivity(Sensitivity.DATASET);
+        RuleExecutionResult d = run(dataset, Severity.INFO);
+        assertEquals(List.of(Violation.Unit.DATASET),
+                d.getViolations().stream().map(Violation::getUnit).distinct().toList(),
+                d.getViolations()::toString);
+
+        Rule broadcast = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      var_not_exists(B)
+                  INFO:
+                    expression: >-
+                      var_not_exists(C)
+                """);
+        RuleExecutionResult b = run(broadcast, RealTables.of("AE").str("A", "a").build(),
+                Severity.INFO);
+        assertEquals(List.of(Violation.Unit.DATASET),
+                b.getViolations().stream().map(Violation::getUnit).distinct().toList(),
+                b.getViolations()::toString);
+
+        Rule metadataVerdict = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      ds_label("DATA") != "zz"
+                  INFO:
+                    expression: >-
+                      ds_label("DATA") != "yy"
+                """);
+        RuleExecutionResult mv = run(metadataVerdict, RealTables.of("AE").str("A", "a").build(),
+                Severity.INFO);
+        assertEquals(List.of(Violation.Unit.DATASET),
+                mv.getViolations().stream().map(Violation::getUnit).distinct().toList(),
+                mv.getViolations()::toString);
+
+        Rule perVariable = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      value() == "x"
+                  INFO:
+                    expression: >-
+                      value() == "y"
+                """);
+        RuleExecutionResult v = run(perVariable,
+                RealTables.of("AE").str("A", "a").str("B", "x").str("C", "y").build(),
+                Severity.INFO);
+        assertEquals(List.of("B", "C"),
+                v.getViolations().stream().map(
+                        f -> ((Violation.Unit.Column) java.util.Objects.requireNonNull(f.getUnit()))
+                                .column())
+                        .toList(),
+                v.getViolations()::toString);
+
+        Rule metadata = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      var_label("DATA") == "B"
+                  INFO:
+                    expression: >-
+                      var_label("DATA") == "C"
+                """);
+        metadata.setSensitivity(Sensitivity.DATASET);
+        RuleExecutionResult m = run(metadata,
+                RealTables.of("AE").str("A", "a").str("B", "x").str("C", "x").build(),
+                Severity.INFO);
+        assertEquals(List.of("B", "C"),
+                m.getViolations().stream().map(
+                        f -> ((Violation.Unit.Column) java.util.Objects.requireNonNull(f.getUnit()))
+                                .column())
+                        .toList(),
+                m.getViolations()::toString);
+    }
 }

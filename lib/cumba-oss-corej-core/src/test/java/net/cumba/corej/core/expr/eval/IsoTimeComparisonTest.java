@@ -133,4 +133,55 @@ class IsoTimeComparisonTest
         }
     }
 
+
+    /**
+     * The hull rule's order operators keep {@code >} apart from {@code >=} and {@code <} apart from
+     * {@code <=} on the boundary candidate (Pack CJ-2 W6, the {@code orEqual} survivors of
+     * {@code fires}): {@code T10}'s earliest candidate 10:00 equals a 10:00 operand, its latest
+     * 10:59 equals a 10:59 operand.
+     */
+    @Test
+    void theHullRuleSeparatesTheStrictFromTheInclusiveOrderAtTheBoundary()
+    {
+        assertTrue(ge("10", "10:00"), "every candidate of T10 is at or after 10:00");
+        assertFalse(gt("10", "10:00"), "10:00 itself is a candidate of T10");
+        assertTrue(le("10", "10:59"), "every candidate of T10 is at or before 10:59");
+        assertFalse(lt("10", "10:59"), "10:59 itself is a candidate of T10");
+        assertTrue(le("10:00", "10"));
+        assertFalse(lt("10:00", "10"));
+        assertTrue(ge("10:59", "10"));
+        assertFalse(gt("10:59", "10"));
+    }
+
+
+    /**
+     * The clip precision is the finer of the two operands' tiers, the complete operand's own tier
+     * included (Pack CJ-2 W6, the {@code Side.precision} survivor): 10:59:30 against {@code T10} is
+     * compared at the second, where the candidate 10:59:45 lies after it — at the minute both would
+     * read 10:59 and {@code >=} would hold.
+     */
+    @Test
+    void aCompleteOperandKeepsItsOwnPrecisionAgainstAnHourPartial()
+    {
+        assertFalse(ge("10:59:30", "10"), "T10 holds candidates after 10:59:30");
+        assertTrue(ge("11:00:00", "10"));
+        assertFalse(le("10:00:30", "10"), "T10 holds candidates before 10:00:30");
+        assertTrue(le("09:59:59", "10"));
+    }
+
+
+    /**
+     * An hour partial is never equal to a point, in either operand order (Pack CJ-2 W6, the
+     * {@code samePoint} survivors): its candidates span the hour, the point is only one of them —
+     * the hour's first minute included.
+     */
+    @Test
+    void anHourPartialIsNeverEqualToOneOfItsCandidates()
+    {
+        assertFalse(eq("10", "10:00"));
+        assertFalse(eq("10:00", "10"));
+        assertFalse(eq("10", "10:00:00"));
+        assertFalse(eq("10:00:00", "10"));
+        assertFalse(ne("10", "10:00"), "nor definitely different from it");
+    }
 }

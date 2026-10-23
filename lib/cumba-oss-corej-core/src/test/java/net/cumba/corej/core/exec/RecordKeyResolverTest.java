@@ -529,4 +529,159 @@ class RecordKeyResolverTest
         assertNotEquals(row1, row0);
     }
 
+    // ------------------------------------------------------------------ CJ-2 W6
+
+
+    /**
+     * CJ-2 W6 (LOGIC, {@code structuralKey}): a dataset that merely carries the pointer columns is
+     * not keyed structurally — only {@code SUPP--} / {@code SQ--}, {@code RELREC} and {@code CO}
+     * are; and a {@code CO} dataset is recognised by its {@code DOMAIN} as well as by its name.
+     */
+    @Test
+    void structuralTier_isDecidedByTheDatasetNotByItsPointerColumns()
+    {
+        IDataTable sponsor = MockTable.of().col("DOMAIN", "XR").col("RDOMAIN", "AE")
+                .col("IDVAR", "AESEQ").col("IDVARVAL", "3").name("XR").build();
+        RowKeySpec none = RecordKeyResolver.resolve(sponsor, "XR", FindingKeyMode.DEFINE, null,
+                null, NO_RESOLVER, "R1");
+        assertEquals(KeySource.NONE, none.source());
+        assertEquals(List.of(), names(none));
+        IDataTable renamed = MockTable.of().col("DOMAIN", "CO").col("RDOMAIN", "AE")
+                .col("IDVAR", "AESEQ").col("IDVARVAL", "3").name("COX").build();
+        RowKeySpec co = RecordKeyResolver.resolve(renamed, "CO", FindingKeyMode.DEFINE, null, null,
+                NO_RESOLVER, "R1");
+        assertEquals(KeySource.STRUCTURAL, co.source());
+        assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL"), names(co));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code structuralKey}): a table with no name, or an empty one, is classified
+     * by its {@code DOMAIN} — never by the missing name.
+     */
+    @Test
+    void structuralTier_aNamelessTableIsClassifiedByItsDomain()
+    {
+        for (String name : new String[]
+        {
+                null, ""
+        })
+        {
+            MockTable t = MockTable.of().col("DOMAIN", "CO").col("RDOMAIN", "AE")
+                    .col("IDVAR", "AESEQ").col("IDVARVAL", "3");
+            IDataTable table = (name == null ? t : t.name(name)).build();
+            RowKeySpec spec = RecordKeyResolver.resolve(table, "CO", FindingKeyMode.DEFINE, null,
+                    null, NO_RESOLVER, "R1");
+            assertEquals(KeySource.STRUCTURAL, spec.source(), String.valueOf(name));
+            assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL"), names(spec));
+        }
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code resolve}): the NATURAL tier hands the run's resolver to the Library
+     * provider (a class-aware walk may read another dataset through it); only an absent resolver is
+     * replaced by one that resolves nothing.
+     */
+    @Test
+    void naturalTier_handsTheRunsResolverToTheLibrary()
+    {
+        IDataTable xx = MockTable.of().col("XXTESTCD", "T1").col("XXSEQ", "1").name("XX").build();
+        IDataTable parent = MockTable.of().col("USUBJID", "S1").name("DM").build();
+        MetadataProvider library = new ResolverReadingLibrary();
+        RowKeySpec spec = RecordKeyResolver.resolve(xx, "XX", FindingKeyMode.FULL, null, library,
+                name -> "DM".equals(name) ? parent : null, "R1");
+        assertEquals(KeySource.NATURAL, spec.source());
+        assertEquals(List.of("XXTESTCD"), names(spec));
+        RowKeySpec without = RecordKeyResolver.resolve(xx, "XX", FindingKeyMode.FULL, null, library,
+                null, "R1");
+        assertEquals(List.of(), names(without), "no resolver: the walk sees no DM");
+    }
+
+    /**
+     * Serves its class-aware walk only when the resolver it is handed resolves {@code DM} (local W6
+     * fake; no Mockito).
+     */
+    private static final class ResolverReadingLibrary implements MetadataProvider
+    {
+
+        @Override
+        public @org.jspecify.annotations.Nullable List<Map<String, String>> getStandardVariablesDetailed(
+                IDataTable aTable, DatasetResolver aResolver)
+        {
+            return aResolver.resolve("DM") != null
+                    ? List.of(Map.of("name", "XXTESTCD", "role", "Topic"))
+                    : null;
+        }
+
+
+        @Override
+        public List<String> getRequiredVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getExpectedVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getColumnOrder(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public boolean isDomainCustom(String domain)
+        {
+            return false;
+        }
+
+
+        @Override
+        public List<String> getCodelistTerms(String codelist)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public Map<String, String> getVariableMetadata(String domain, String variable)
+        {
+            return Map.of();
+        }
+
+
+        @Override
+        public List<Map<String, String>> getDomainVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public Map<String, String> getDatasetMetadata(String domain)
+        {
+            return Map.of();
+        }
+
+
+        @Override
+        public java.util.Optional<Boolean> isCodelistExtensible(String codelist)
+        {
+            return java.util.Optional.empty();
+        }
+
+
+        @Override
+        public @org.jspecify.annotations.Nullable String getStandard()
+        {
+            return null;
+        }
+    }
 }

@@ -4,6 +4,7 @@ import static net.cumba.corej.core.expr.eval.VectorLayerTest.col;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1247,4 +1248,59 @@ class BuiltinFunctionsTest
         assertTrue(v2.isMissing(0), "absent column ⇒ missing value");
     }
 
+
+    /**
+     * The site-less registry body of {@code values(names)} (CJ-2 W6): each row reads the column the
+     * row's name names, through the one dynamic column read.
+     */
+    @Test
+    void valuesReadsTheColumnEachRowNames()
+    {
+        IDataTable t = MockTable.of().col("IDVAR", "AETERM", "AESEV").col("AETERM", "HEADACHE", "x")
+                .col("AESEV", "y", "MILD").build();
+        Vector r = valueOn("values", t, 2, col(t, "IDVAR"));
+        assertEquals("HEADACHE", r.asString(0));
+        assertEquals("MILD", r.asString(1));
+    }
+
+
+    /** The registry body of the {@code duration(x)} marker is the identity on its operand. */
+    @Test
+    void theDurationMarkerBodyIsTheIdentity()
+    {
+        Vector x = ConstVector.of("P1D");
+        Vector r = value("duration", 1, x);
+        assertSame(x, r);
+        assertEquals("P1D", r.asString(0));
+    }
+
+
+    /**
+     * {@code invalid_duration}'s bound {@code negative=} flag: {@code false} refuses the signed
+     * grammar, {@code true} accepts it, and a non-boolean value keeps the default (accept).
+     */
+    @Test
+    void invalidDurationReadsABoundNegativeFlag()
+    {
+        IDataTable s = MockTable.of().col("X", "-P1D", "--P1Y", "P2M").build();
+        assertEquals(bits(0, 1), bool("invalid_duration", 3, col(s, "X"), ConstVector.of(false)));
+        assertEquals(bits(1), bool("invalid_duration", 3, col(s, "X"), ConstVector.of(true)));
+        assertEquals(bits(1), bool("invalid_duration", 3, col(s, "X"), ConstVector.of("yes")));
+    }
+
+
+    /**
+     * A dataset-level list function carries its provider need exactly when it declares one: the
+     * LIBRARY and DEFINE walks need theirs, the inventory and set functions none.
+     */
+    @Test
+    void aListFunctionCarriesExactlyTheProviderItDeclares()
+    {
+        assertEquals(ProviderNeed.LIBRARY,
+                FunctionRegistry.descriptor("required_variables").provider());
+        assertEquals(ProviderNeed.DEFINE,
+                FunctionRegistry.descriptor("define_variable_names").provider());
+        assertNull(FunctionRegistry.descriptor("dataset_names").provider());
+        assertNull(FunctionRegistry.descriptor("minus").provider());
+    }
 }

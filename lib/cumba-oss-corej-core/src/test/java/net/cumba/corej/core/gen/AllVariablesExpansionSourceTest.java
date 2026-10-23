@@ -20,6 +20,7 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.DataTableMeta;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Test;
 
@@ -578,4 +579,59 @@ class AllVariablesExpansionSourceTest
         assertEquals(2048, expanded.rules().size());
     }
 
+    // ------------------------------------------------------------------
+    // The fold's drop reason and the NoMatch audit text (CJ-2 W6)
+    // ------------------------------------------------------------------
+
+
+    private static DataTableMeta table(DataTableColumnMeta... columns)
+    {
+        return DataTableMeta.builder().name("AE").label("Adverse Events").rowCount(0)
+                .totalRowCount(0).columns(columns).build();
+    }
+
+
+    /**
+     * The type-filtered source names the columns it skipped as a drop reason — logged once, as a
+     * WARNING, when candidates survive — and states nothing when it skipped none.
+     */
+    @Test
+    void theFoldNamesTheSkippedColumnsAndIsSilentWhenItSkipsNone()
+    {
+        try (LoggerCapture log = LoggerCapture.attach(TokenExpander.class.getName()))
+        {
+            assertEquals(List.of("CDISC-SEND-0049-USUBJID", "CDISC-SEND-0049-AETERM"),
+                    expandedIds(ExpansionSource.ALL_CHARACTER_VARIABLES));
+            assertEquals(List.of("Expansion of CDISC-SEND-0049 dropped some candidates: 5"
+                    + " column(s) are not Char at the DATA level"), log.messages());
+        }
+        try (LoggerCapture log = LoggerCapture.attach(TokenExpander.class.getName()))
+        {
+            WildcardExpander.ExpansionResult result = TokenExpander.tryExpand(
+                    template(ExpansionSource.ALL_CHARACTER_VARIABLES),
+                    table(col(0, "USUBJID", DataValueType.STRING),
+                            col(1, "AETERM", DataValueType.STRING)),
+                    new TokenExpander.Context(null, null, "AE"));
+            assertEquals(2, assertInstanceOf(WildcardExpander.ExpansionResult.Expanded.class,
+                    result, result::toString).rules().size());
+            assertEquals(List.of(), log.messages(), "no column skipped, nothing to state");
+        }
+    }
+
+
+    /** The SKIPPED audit reason names the source as the author wrote it. */
+    @Test
+    void aSourceWithNoCandidateNamesItselfInTheAuditReason()
+    {
+        WildcardExpander.ExpansionResult result = TokenExpander.tryExpand(
+                template(ExpansionSource.ALL_CHARACTER_VARIABLES),
+                table(col(0, "AESEQ", DataValueType.LONG)),
+                new TokenExpander.Context(null, null, "AE"));
+        String reason = assertInstanceOf(WildcardExpander.ExpansionResult.NoMatch.class, result,
+                result::toString).reason();
+        assertTrue(
+                reason.startsWith("Expansion of CDISC-SEND-0049 over 'all_character_variables'"
+                        + " yielded no binding (1 column(s) are not Char at the DATA level)"),
+                reason);
+    }
 }

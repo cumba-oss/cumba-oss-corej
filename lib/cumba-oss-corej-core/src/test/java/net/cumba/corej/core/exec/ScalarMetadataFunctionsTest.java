@@ -420,6 +420,25 @@ class ScalarMetadataFunctionsTest
 
 
     /**
+     * CJ-2 W6 (NULLEMPTY, {@code trailingInteger}): a matched member with no trailing number, or
+     * one too long for an {@code int}, takes no place in the series — never suffix 0, the
+     * un-numbered base's place. Each fixture is one numbered member ({@code COVAL2}) beside it, so
+     * the series has one member and cannot be incomplete.
+     */
+    @Test
+    void aMemberWithoutAUsableTrailingNumberIsNoSeriesMember()
+    {
+        assertEquals(false,
+                value(ScalarMetadataFunctions.columnSeriesMetadata(
+                        run(realTable("CO", "COVALX", "COVAL2"), null),
+                        args("NOBASE", "^COVAL.*$", null))),
+                "COVALX has no trailing number");
+        assertEquals(false, series(realTable("CO", "COVAL99999999999", "COVAL2"), null),
+                "a trailing run beyond an int is no number");
+    }
+
+
+    /**
      * CJ-2 W2 (SCAN) — {@code trailingInteger}: a member whose whole name is its number reads that
      * number, the scan running to the name's first character ({@code 1}, {@code 3}: the gap at 2
      * fires; {@code 1}, {@code 2}: contiguous).

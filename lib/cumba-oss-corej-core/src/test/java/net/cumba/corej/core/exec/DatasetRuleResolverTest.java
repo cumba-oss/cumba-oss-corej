@@ -1178,4 +1178,84 @@ class DatasetRuleResolverTest
         assertEquals("derived: AEDTC", java.util.Objects
                 .requireNonNull(delivered.getDerivationRationale()).get("Output_Variables"));
     }
+
+
+    /**
+     * CJ-2 W6 (NULL): with no domain name set, the dataset's own name is the domain the audit names
+     * — never a blank one.
+     */
+    @Test
+    void withoutADomainNameTheDatasetsNameIsTheDomain()
+    {
+        Rule template = wildcardScopedTemplate();
+        template.setRequirements(null);
+        DatasetRuleResolver gen = new DatasetRuleResolver(new AdamMockLibraryProvider());
+        gen.setClassName("BASIC DATA STRUCTURE");
+        gen.setStaticRules(List.of(template));
+        GeneratedRulePackage pkg = gen.generate(
+                MockTable.of().name("ADLBC").col("STUDYID", "S1").col("AVAL", "1").build());
+        assertEquals(List.of("Template did not match any columns in dataset ADLBC"),
+                pkg.getSkippedSourceRules().stream()
+                        .filter(skip -> "TEST-WCSCOPE".equals(skip.rule().getCore().getId()))
+                        .map(SkippedSourceRule::reason).toList());
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL): the declared Define-XML class is read for the dataset's MEMBER name, not the
+     * domain name the run set — a declaration under the member's name is seen (and an unknown one
+     * warned) even when the domain differs.
+     */
+    @Test
+    void theDeclaredClassIsReadUnderTheMemberName()
+    {
+        String datasetClass = "Dataset {0}: unrecognised Define-XML Class declaration \"{1}\""
+                + " ignored for data-structure detection";
+        DatasetRuleResolver bogus = new DatasetRuleResolver(
+                new StubMetadataProvider().declares("ADXX", "BOGUS CLASS"));
+        bogus.setStaticRules(List.of());
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(bogus, MockTable.of().name("ADXX").col("STUDYID", "S1").build(), "ADYY", null);
+            assertEquals(List.of(List.of("ADXX", "BOGUS CLASS")),
+                    logged(log, Level.WARNING, datasetClass), log.messages()::toString);
+        }
+    }
+
+
+    /**
+     * CJ-2 W6 (NC-BRANCH): a template whose every expansion the post-filters drop is audited as
+     * skipped, naming why — never silently absent.
+     */
+    @Test
+    void aTemplateWhoseEveryExpansionIsFilteredOutIsAudited()
+    {
+        generator.setStaticRules(List.of(wildcardTemplate("TEST-WCEXPAND", "*DTC")));
+        IDataTable ae = MockTable.of().name("AE").col("USUBJID", "S1").col("AEDTC", "").build();
+        GeneratedRulePackage pkg = gen(ae, "AE", "EVENTS");
+        assertEquals(List.of("Template expansions all filtered out by per-rule constraints"),
+                pkg.getSkippedSourceRules().stream()
+                        .filter(skip -> "TEST-WCEXPAND".equals(skip.rule().getCore().getId()))
+                        .map(SkippedSourceRule::reason).toList());
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL): with no class-scoped rule skipped, no class warning is logged — not even one
+     * counting zero rules.
+     */
+    @Test
+    void noClassScopedSkipLogsNoClassWarning()
+    {
+        generator.setStaticRules(List.of());
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(MockTable.of().name("LBHE").col("STUDYID", "S1").build(), "LB", null);
+            assertEquals(List.of(), logged(log, Level.WARNING,
+                    "Dataset {0}: {1} class-scoped rule(s) skipped because the domain class for "
+                            + "{2} could not be determined. See SKIPPED entries in the runtime "
+                            + "report for the full list."),
+                    log.messages()::toString);
+        }
+    }
 }

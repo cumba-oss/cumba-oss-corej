@@ -48,4 +48,24 @@ class SubstitutionReplacementTest
                 + " a literal dollar)", SubstitutionReplacement.problem(named, "$x"));
         assertNull(SubstitutionReplacement.problem(named, "\\$${y}"));
     }
+
+
+    /**
+     * A group number extends over the DIGITS that follow it only: the character after the number is
+     * scanned on its own, so a bare {@code $} or a dangling backslash right behind a group
+     * reference is still named — also behind a pattern with enough groups that the character's code
+     * would read as a valid wider group number.
+     */
+    @Test
+    void theCharacterAfterAGroupNumberIsStillScanned()
+    {
+        assertEquals("the replacement has a bare '$' (write \\$ for a literal dollar)",
+                SubstitutionReplacement.problem(Pattern.compile("(a)"), "$1$"));
+        Pattern sixty = Pattern.compile("(a)".repeat(60));
+        assertEquals("the replacement ends with a dangling backslash",
+                SubstitutionReplacement.problem(sixty, "$1\\"));
+        assertNull(SubstitutionReplacement.problem(sixty, "$12x$1"), "two digits read as group 12");
+        assertNull(SubstitutionReplacement.problem(Pattern.compile("(a)"), "$12"),
+                "group 1 followed by a literal 2");
+    }
 }

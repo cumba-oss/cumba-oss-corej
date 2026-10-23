@@ -1,0 +1,1006 @@
+package net.cumba.corej.core.expr.eval;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import net.cumba.cdisc.define.DefineXmlParser;
+import net.cumba.cdisc.define.ODM;
+import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.EvaluationContext;
+import net.cumba.corej.core.exec.ExecCalls;
+import net.cumba.corej.core.exec.ExpressionResultCache;
+import net.cumba.corej.core.exec.JoinLookup;
+import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.exec.RealTables;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.RuleDefinitionException;
+import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
+import net.cumba.corej.core.metadata.VlmResolver;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.DataValueType;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The REACH of {@link ExprCompiler}'s arms no earlier test entered, and the other side of its null
+ * guards and domain conditions (Pack CJ-2 W6, the NC-* / NULL / LOGIC survivors): each test takes
+ * the arm and asserts what it answers — a verdict, a value, a refusal's exact text — never a bare
+ * call. Compiled directly ({@link NativeExprEvaluator#evaluate},
+ * {@link ExprCompiler#evaluateValueExpression}) or through the package-private seams.
+ */
+class ExprCompilerReachTest
+{
+
+    private static Expr parse(String text)
+    {
+        return CheckExpressionParser.parse(text);
+    }
+
+
+    private static BitSet eval(String text, EvaluationContext ctx)
+    {
+        return NativeExprEvaluator.evaluate(parse(text), ctx);
+    }
+
+
+    private static @Nullable Vector value(String text, EvaluationContext ctx)
+    {
+        return ExprCompiler.evaluateValueExpression(parse(text), ctx);
+    }
+
+
+    private static BitSet rows(int... set)
+    {
+        BitSet out = new BitSet();
+        for (int r : set)
+        {
+            out.set(r);
+        }
+        return out;
+    }
+
+
+    private static EvaluationContext ctx(IDataTable table, Map<String, Object> variables)
+    {
+        return EvaluationContext.builder().table(table).domainName(table.getMetaData().getName())
+                .variables(variables).build();
+    }
+
+
+    /** Three AE rows; {@code Xab} is never a foldable column name (mixed case). */
+    private static IDataTable ae()
+    {
+        return RealTables.of("AE").str("USUBJID", "S1", "S1", "S2").str("X", "A", "", "b")
+                .str("Y", "a", "", "c").str("D", "2020-01-01", "2020-01-02", "2020-01-03").build();
+    }
+
+    // ------------------------------------------------------------------
+    // Condition-position reads and refusals
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@code boundConditionPlan}: a {@code $} binding read as the condition sets every row on
+     * {@code TRUE}, none on {@code FALSE} or a missing value, and a value of another type is the
+     * rule's ERROR naming the type and the row.
+     */
+    @Test
+    void aBindingReadAsAConditionIsItsBooleanOrTheRulesError()
+    {
+        assertEquals(rows(0, 1, 2), eval("$b", ctx(ae(), Map.of("$b", true))));
+        assertEquals(new BitSet(), eval("$b", ctx(ae(), Map.of("$b", false))));
+        Map<String, Object> missing = new HashMap<>();
+        missing.put("$b", null);
+        assertEquals(new BitSet(), eval("$b", ctx(ae(), missing)));
+        ExpressionException error = assertThrows(ExpressionException.class,
+                () -> eval("$b", ctx(ae(), Map.of("$b", "yes"))));
+        assertEquals("the binding $b is read as a boolean condition but holds String at row 1",
+                error.getMessage());
+    }
+
+
+    /**
+     * {@code isCaseInsensitiveEqualityCall}: {@code not equalsIgnoreCase(X, Y)} is the negated
+     * case-insensitive equality, never a flip of the positive: an operand that resolves to no
+     * vector decides NO row in either polarity (a flip would fire on every row).
+     */
+    @Test
+    void theNegatedCaseInsensitiveEqualityIsNotAFlip()
+    {
+        IDataTable t = RealTables.of("AE").str("X", "A", "", "b", "A", "")
+                .str("Y", "a", "", "c", "", "q").build();
+        assertEquals(rows(0, 1), eval("equalsIgnoreCase(X, Y)", ctx(t, Map.of())),
+                "A/a equal; two blanks equal");
+        assertEquals(rows(2, 3, 4), eval("not equalsIgnoreCase(X, Y)", ctx(t, Map.of())));
+        assertEquals(new BitSet(), eval("equalsIgnoreCase($absent, \"x\")", ctx(t, Map.of())));
+        assertEquals(new BitSet(), eval("not equalsIgnoreCase($absent, \"x\")", ctx(t, Map.of())));
+    }
+
+
+    /** {@code compileBinary}: a value-shaped root is refused with the shape's own sentence. */
+    @Test
+    void aValueRootIsNoConditionAndSaysWhichValue()
+    {
+        ExpressionException arith = assertThrows(ExpressionException.class,
+                () -> eval("X + 1", ctx(ae(), Map.of())));
+        assertTrue(arith.getMessage().contains("arithmetic is a value, not a boolean condition"),
+                arith.getMessage());
+        ExpressionException subst = assertThrows(ExpressionException.class,
+                () -> eval("X ~ /a/b/", ctx(ae(), Map.of())));
+        assertTrue(
+                subst.getMessage()
+                        .contains("a substitution (~) is a value, not a boolean" + " condition"),
+                subst.getMessage());
+    }
+
+
+    /**
+     * {@code varnameBareWordRefusal}: the refusal is found wherever the comparison sits — in the
+     * left operand of an enclosing comparison, at a positional argument after a clean one, and at a
+     * keyword argument.
+     */
+    @Test
+    void theVarnameBareWordRefusalIsFoundAtEveryNestingPosition()
+    {
+        String own = ExprCompiler.varnameBareWordRefusal(parse("varname() == AETERM"));
+        assertNotNull(own, "premise: the bare comparison is refused");
+        assertTrue(own.endsWith("write varname() == \"AETERM\""), own);
+        assertEquals(own,
+                ExprCompiler.varnameBareWordRefusal(parse("(varname() == AETERM) == \"a\"")));
+        assertEquals(own,
+                ExprCompiler.varnameBareWordRefusal(parse("coalesce(X, (varname() == AETERM))")));
+        assertEquals(own, ExprCompiler
+                .varnameBareWordRefusal(parse("contains(X, value=(varname() == AETERM))")));
+        assertNull(ExprCompiler.varnameBareWordRefusal(parse("coalesce(X, Y) == \"a\"")));
+    }
+
+    // ------------------------------------------------------------------
+    // Membership arms
+    // ------------------------------------------------------------------
+
+
+    /**
+     * A value probe the per-row decision evaluates: a planted element-wise function that throws
+     * (the probe's evaluation fails before the shared slot holds anything).
+     */
+    private static FunctionDescriptor throwingProbe()
+    {
+        return new FunctionDescriptor("w6_throwing_probe",
+                List.of(Parameter.required("x",
+                        net.cumba.corej.core.expr.typed.ExprType.Unknown.UNKNOWN)),
+                FunctionKind.VALUE, (run, args) ->
+                {
+                    throw new ExpressionException("w6 probe failed");
+                }).liftingElementwise();
+    }
+
+
+    /**
+     * {@code RunShared.release}: a dynamic probe whose evaluation throws releases nothing — the
+     * probe's own error reaches the caller, never a failure of the release.
+     */
+    @Test
+    void aFailingDynamicProbeKeepsItsOwnError()
+    {
+        try (RegistryTestSeam.Registration _ = RegistryTestSeam.register(throwingProbe()))
+        {
+            ExpressionException error = assertThrows(ExpressionException.class,
+                    () -> eval("w6_throwing_probe($v) in [\"A\"]",
+                            ctx(ae(), Map.of("$v", List.of("A")))));
+            assertEquals("w6 probe failed", error.getMessage());
+        }
+    }
+
+
+    /**
+     * {@code toTupleKey}: a tuple cell is a list of key components; a value that is not a list is
+     * no tuple ({@code null}), never an empty tuple.
+     */
+    @Test
+    void aNonListIsNoTuple()
+    {
+        assertNull(ExprCompiler.toTupleKey("x"));
+        assertNull(ExprCompiler.toTupleKey(null));
+        assertEquals(List.of("a", "b"), ExprCompiler.toTupleKey(List.of("a", "b")));
+    }
+
+
+    /**
+     * {@code temporalListMembership}, the {@code $}-name member source with no compiled binding:
+     * the context variable's list is the member set.
+     */
+    @Test
+    void aListProbeAgainstAContextListReadsTheVariable()
+    {
+        EvaluationContext c = ctx(ae(), Map.of("$s", List.of("2020-01-02", "2020-01-03")));
+        assertEquals(rows(1, 2), eval("date(values([D])) in $s", c));
+        assertEquals(rows(0), eval("date(values([D])) not in $s", c));
+    }
+
+
+    /**
+     * {@code wildcardMembershipPlan}: a driver-bearing {@code ${*}} pattern is derived per row from
+     * the row's driver cell — never compiled once without a context.
+     */
+    @Test
+    void aDriverBearingWildcardIsDerivedPerRow()
+    {
+        IDataTable t = RealTables.of("AE").str("K", "A", "B", "A").str("X", "a1", "b1", "zz")
+                .str("EA1", "a1", "x", "y").str("EA2", "a2", "x", "y").str("EB1", "q", "b1", "y")
+                .build();
+        assertEquals(rows(0, 1), eval("X in E${K}${*}", ctx(t, Map.of())));
+        assertEquals(rows(2), eval("X not in E${K}${*}", ctx(t, Map.of())));
+    }
+
+
+    /**
+     * {@code compileMembershipAsWritten}: a LIST probe against a list-valued accessor is compared
+     * element-wise (any element a member, D81d) — never the scalar accessor arm, which would
+     * compare the list as one value.
+     */
+    @Test
+    void aListProbeAgainstAListAccessorIsElementWise()
+    {
+        FakeProvider define = new FakeProvider();
+        define.vars.put("LB|LBTESTCD", Map.of("codelist_coded_values", "[\"GLUC\",\"HGB\"]"));
+        IDataTable lb = RealTables.of("LB").str("LBTESTCD", "GLUC", "ZZZ", "ZZZ")
+                .str("ALT", "ZZZ", "HGB", "YYY").build();
+        EvaluationContext c = EvaluationContext.builder().table(lb).domainName("LB")
+                .defineProvider(define).variables(Map.of("variable_name", "LBTESTCD")).build();
+        assertEquals(rows(0, 1),
+                eval("values([LBTESTCD, ALT]) in var_codelist_coded_values(\"DEFINE\")", c));
+        assertEquals(rows(0), eval("LBTESTCD in var_codelist_coded_values(\"DEFINE\")", c));
+    }
+
+
+    /**
+     * {@code sharedTemporalMemberMarker}: an unmarked probe against a list whose members are ALL
+     * {@code date("…")} (or all {@code time("…")}) takes that family, as the marked probe does; a
+     * list mixing {@code date} with {@code time} states no family and stays textual, in either
+     * order.
+     */
+    @Test
+    void anAllDateMemberListMakesTheProbeADate()
+    {
+        IDataTable t = RealTables.of("AE")
+                .str("D", "2020-01-01T10:00", "10:00:00", "10:00", "2020-01-01").build();
+        EvaluationContext c = ctx(t, Map.of());
+        assertEquals(rows(3), eval("D in [\"2020-01-01\", \"2020-01-02\"]", c),
+                "premise: the textual reading");
+        assertEquals(rows(0, 3), eval("D in [date(\"2020-01-01\"), date(\"2020-01-02\")]", c));
+        assertEquals(rows(0, 3),
+                eval("date(D) in [date(\"2020-01-01\"), date(\"2020-01-02\")]", c));
+        assertEquals(rows(1, 2), eval("D in [time(\"10:00\"), time(\"11:00\")]", c));
+        assertEquals(rows(2), eval("D in [\"10:00\", \"11:00\"]", c), "premise: textual");
+        assertEquals(rows(2, 3), eval("D in [date(\"2020-01-01\"), time(\"10:00\")]", c));
+        assertEquals(rows(2, 3), eval("D in [time(\"10:00\"), date(\"2020-01-01\")]", c));
+        assertEquals(rows(2, 3), eval("D in [\"2020-01-01\", \"10:00\"]", c),
+                "the mixed lists read as the textual one");
+    }
+
+    // ------------------------------------------------------------------
+    // Registry tail, quantifiers, group operators
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@code registryAnswerPlan}: a provider-declared BOOLEAN predicate whose value parameter is
+     * optional and absent reaches the registry tail without a value operand — the defect is named.
+     */
+    @Test
+    void aPredicateWithoutItsValueOperandIsANamedDefect()
+    {
+        FunctionDescriptor optionalFirst = new FunctionDescriptor("w6_optional_first",
+                List.of(Parameter.optional("x",
+                        net.cumba.corej.core.expr.typed.ExprType.Unknown.UNKNOWN)),
+                FunctionKind.BOOLEAN, (run, args) -> new BitSet());
+        try (RegistryTestSeam.Registration _ = RegistryTestSeam.register(optionalFirst))
+        {
+            NullPointerException error = assertThrows(NullPointerException.class,
+                    () -> eval("w6_optional_first()", ctx(ae(), Map.of())));
+            assertEquals("'w6_optional_first' reached the registry tail without a value operand",
+                    error.getMessage());
+        }
+    }
+
+
+    /**
+     * {@code nestedQuantifier}: a quantifier nested at a call's positional argument after a clean
+     * one, or at a keyword argument, inside {@code joined(…)} is named in the refusal.
+     */
+    @Test
+    void aQuantifierNestedInACallArgumentIsNamed()
+    {
+        for (String[] probe : List.of(new String[]
+        {
+                "any(joined(contains(X, none(joined(Y == \"b\")))))", "any", "none"
+        }, new String[]
+        {
+                "all(joined(contains(X, value=any(joined(Y == \"b\")))))", "all", "any"
+        }))
+        {
+            ExpressionException error = assertThrows(ExpressionException.class,
+                    () -> eval(probe[0], ctx(ae(), Map.of())), probe[0]);
+            assertTrue(error.getMessage()
+                    .endsWith("a quantifier cannot nest inside joined(…): " + probe[1]
+                            + "(joined(… " + probe[2] + "(…) …)) — one quantifier folds the"
+                            + " record's rows, write the inner condition without " + probe[2]),
+                    error.getMessage());
+        }
+    }
+
+
+    /**
+     * {@code spliceComponents}: a spliced {@code within=$w} of two names is two key components (as
+     * the written {@code within=[A, B]}), never one EC-24 coalesce group.
+     */
+    @Test
+    void aSplicedWithinOfTwoNamesIsTwoComponents()
+    {
+        IDataTable t = RealTables.of("AE").str("USUBJID", "S1", "S1", "S2", "S2")
+                .str("GRP", "g1", "g2", "g1", "g1").str("K", "k", "k", "k", "k")
+                .str("N", "n1", "n2", "n3", "n4").build();
+        EvaluationContext c = ctx(t, Map.of("$w", List.of("USUBJID", "GRP")));
+        BitSet written = eval("has_multiple_values_for(N, K, within=[USUBJID, GRP])", c);
+        assertEquals(rows(2, 3), written, "premise: (S2, g1) holds n3 and n4");
+        assertEquals(rows(0, 1, 2, 3),
+                eval("has_multiple_values_for(N, K, within=[[USUBJID, GRP]])", c),
+                "premise: the coalesce group reads USUBJID");
+        assertEquals(written, eval("has_multiple_values_for(N, K, within=$w)", c));
+    }
+
+
+    /**
+     * {@code positionalBindingKey}: past the name, a positional {@code $} at a declared slot names
+     * the parameter it binds; one past the declared slots is "positional argument n" taking a
+     * column.
+     */
+    @Test
+    void aPositionalBindingKeyNamesTheSlotItBinds()
+    {
+        assertEquals(
+                "positional argument 3 of 'is_inconsistent_across_dataset' is keys — a"
+                        + " binding of column names is spliced through keys=[$k]",
+                ExprCompiler.positionalBindingKey(
+                        (Expr.Call) parse("is_inconsistent_across_dataset(X, K, $k)")));
+        assertEquals(
+                "positional argument 4 of 'is_unique_relationship' takes a column, not the"
+                        + " binding $k — a binding of column names is spliced through keys=[$k]",
+                ExprCompiler.positionalBindingKey(
+                        (Expr.Call) parse("is_unique_relationship(X, Y, Z, $k)")));
+        assertEquals(
+                "argument 'value' of 'is_unique_relationship' takes a column, not the"
+                        + " binding $k — a binding of column names is spliced through keys=[$k]",
+                ExprCompiler
+                        .positionalBindingKey((Expr.Call) parse("is_unique_relationship(X, $k)")));
+    }
+
+
+    /**
+     * {@code compileExists}: {@code var_exists(variable_name)} tests the CURSOR variable's
+     * presence, never a column literally named {@code variable_name}.
+     */
+    @Test
+    void varExistsOverTheCursorOperandTestsTheCursorVariable()
+    {
+        assertEquals(rows(0, 1, 2),
+                eval("var_exists(variable_name)", ctx(ae(), Map.of("variable_name", "X"))));
+        assertEquals(new BitSet(),
+                eval("var_exists(variable_name)", ctx(ae(), Map.of("variable_name", "NOPE"))));
+        assertEquals(rows(0, 1, 2),
+                eval("var_not_exists(variable_name)", ctx(ae(), Map.of("variable_name", "NOPE"))));
+    }
+
+
+    /**
+     * {@code joinedColumnOf}: a name whose only dot leads it is no qualified name — it reads the
+     * primary's column of that name.
+     */
+    @Test
+    void aLeadingDotIsNoQualifier()
+    {
+        IDataTable t = RealTables.of("AE").str(".X", "abcd", "a").build();
+        Vector v = value("max_value_length(\".X\")", ctx(t, Map.of()));
+        assertNotNull(v);
+        assertEquals("4", v.value(0).resolved());
+    }
+
+    // ------------------------------------------------------------------
+    // Value reads
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@code substitutedScalarCell}: a {@code ${V}} read of a NUMERIC column hands its cell through
+     * (a number), a character column's text as a string.
+     */
+    @Test
+    void aSubstitutedNumericReadIsTheNumericCell()
+    {
+        IDataTable t = RealTables.of("AE").str("V", "NL", "NL").str("W", "ND", "ND")
+                .str("U", "S", "S").lng("NL", 9L, 12L).dbl("ND", 9.5, 12.0).str("S", "9", "x")
+                .build();
+        EvaluationContext c = ctx(t, Map.of());
+        Vector longs = value("${V}", c);
+        assertNotNull(longs);
+        assertEquals(DataValueType.LONG, longs.value(0).cell().getType());
+        assertEquals(9.0, longs.value(0).cell().getValueAsDouble());
+        Vector doubles = value("${W}", c);
+        assertNotNull(doubles);
+        assertEquals(DataValueType.DOUBLE, doubles.value(1).cell().getType());
+        assertEquals(12.0, doubles.value(1).cell().getValueAsDouble());
+        Vector strings = value("${U}", c);
+        assertNotNull(strings);
+        assertEquals(DataValueType.STRING, strings.value(0).cell().getType());
+        assertEquals(rows(0), eval("${V} < 10", c), "a numeric compare: 9 < 10, 12 is not");
+    }
+
+
+    /**
+     * {@code valueRefPlan} / {@code nameRefPlan}: a context list holding a {@code null} element is
+     * refused at its birth site, naming the variable.
+     */
+    @Test
+    void aContextListWithANullElementIsRefusedNamingTheVariable()
+    {
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("$l", Arrays.asList("a", null));
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> eval("$l", ctx(ae(), vars)));
+        assertTrue(
+                error.getMessage()
+                        .startsWith("variable $l produced a list with a null element at index 1"),
+                error.getMessage());
+    }
+
+
+    /**
+     * {@code valueCallPlan}: an all-literal byte count whose {@code encoding} is omitted reads the
+     * evaluated table's Encoding — a context read, never constant-folded.
+     */
+    @Test
+    void aLiteralByteCountReadsTheTablesEncoding()
+    {
+        IDataTable cp = MockTable.of().col("X", "a").metaValue("Encoding", "windows-1252").build();
+        IDataTable utf8 = MockTable.of().col("X", "a").metaValue("Encoding", "UTF-8").build();
+        assertEquals(rows(0), eval("len(\"é\", \"bytes\") == 1", ctx(cp, Map.of())));
+        assertEquals(rows(0), eval("len(\"é\", \"bytes\") == 2", ctx(utf8, Map.of())));
+    }
+
+
+    /**
+     * {@code isStaticallyScalar}: a lifted call written with its value as a keyword argument is
+     * still a lifted call over that value.
+     */
+    @Test
+    void aKeywordValueArgumentIsStillTheLiftedValue()
+    {
+        assertEquals(rows(0), eval("lower(upper(x=X)) == \"a\"", ctx(ae(), Map.of())));
+    }
+
+
+    /**
+     * {@code materialised}: the binding-hoist memo publishes what the value plan answers — no
+     * vector for an unresolved operand, a broadcast vector as it is.
+     */
+    @Test
+    void theBindingHoistPublishesNoVectorAndBroadcastVectorsAlike()
+    {
+        ExpressionResultCache hoist = new ExpressionResultCache();
+        EvaluationContext c = EvaluationContext.builder().table(ae()).bindingHoist(hoist).build();
+        assertNull(value("upper(Xab)", c), "an unresolved operand answers no vector");
+        assertEquals(new BitSet(), eval("upper(Xab) == \"A\"", c));
+        Vector folded = value("upper(lower(\"Ab\"))", c);
+        assertNotNull(folded);
+        assertEquals("AB", folded.value(2).resolved());
+    }
+
+    // ------------------------------------------------------------------
+    // Metadata accessors
+    // ------------------------------------------------------------------
+
+    /**
+     * A {@link MetadataProvider} fake keyed by {@code "domain|variable"} (variable metadata and
+     * codelist code maps) and by domain (dataset metadata); everything else is empty.
+     */
+    private static final class FakeProvider implements MetadataProvider
+    {
+
+        final Map<String, Map<String, String>> vars = new HashMap<>();
+
+        final Map<String, Map<String, String>> codeMaps = new HashMap<>();
+
+        final Map<String, Map<String, String>> datasets = new HashMap<>();
+
+        @Override
+        public List<String> getCodelistTerms(String codelistCode)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getRequiredVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getExpectedVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public List<String> getColumnOrder(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public boolean isDomainCustom(String domain)
+        {
+            return false;
+        }
+
+
+        @Override
+        public Map<String, String> getVariableMetadata(String domain, String variable)
+        {
+            return vars.getOrDefault(domain + "|" + variable, Map.of());
+        }
+
+
+        @Override
+        public List<Map<String, String>> getDomainVariables(String domain)
+        {
+            return List.of();
+        }
+
+
+        @Override
+        public Map<String, String> getDatasetMetadata(String domain)
+        {
+            return datasets.getOrDefault(domain, Map.of());
+        }
+
+
+        @Override
+        public Optional<Boolean> isCodelistExtensible(String codelistName)
+        {
+            return Optional.empty();
+        }
+
+
+        @Override
+        public String getStandard()
+        {
+            return "sdtmig";
+        }
+
+
+        @Override
+        public Map<String, String> getCodelistCodeMap(String domain, String variable)
+        {
+            return codeMaps.getOrDefault(domain + "|" + variable, Map.of());
+        }
+    }
+
+    /** P (the primary) joined to J over ID; the resolver knows P, and J only when asked to. */
+    private static EvaluationContext joined(@Nullable MetadataProvider define,
+            @Nullable MetadataProvider library, boolean resolverKnowsJ)
+    {
+        IDataTable p = RealTables.of("P").str("ID", "1", "2").str("V", "a", "b").build();
+        IDataTable j = RealTables.of("J").str("ID", "1", "3").str("X", "x", "y").build();
+        Map<String, IDataTable> byName = new LinkedHashMap<>();
+        byName.put("P", p);
+        if (resolverKnowsJ)
+        {
+            byName.put("J", j);
+        }
+        DatasetResolver resolver = byName::get;
+        Map<String, JoinLookup> joins = Map.of("J", ExecCalls.viewLookup(p, "J", j, List.of("ID")));
+        return EvaluationContext.builder().table(p).datasetResolver(resolver)
+                .mergedView(ExecCalls.joinsView(joins)).ruleId("W6").domainName("P")
+                .defineProvider(define).libraryProvider(library).build();
+    }
+
+
+    private static FakeProvider labels(String label)
+    {
+        FakeProvider f = new FakeProvider();
+        f.vars.put("J|X", Map.of("label", label));
+        return f;
+    }
+
+
+    /**
+     * {@code readJoinedMetadata} / {@code readProviderLevel}: a qualified {@code "J.X"} reads the
+     * JOINED dataset's published metadata at the level asked — DEFINE from the define provider
+     * (whether or not the study inventory resolves J), LIBRARY from the library, keyed on J's own
+     * table, which must resolve.
+     */
+    @Test
+    void aQualifiedAccessorReadsTheJoinedDatasetsMetadataAtItsLevel()
+    {
+        FakeProvider define = labels("Define X");
+        FakeProvider library = labels("Library X");
+        Vector d = value("var_label(\"J.X\", \"DEFINE\")", joined(define, library, false));
+        assertNotNull(d);
+        assertEquals("Define X", d.value(0).resolved());
+        Vector l = value("var_label(\"J.X\", \"LIBRARY\")", joined(define, library, true));
+        assertNotNull(l);
+        assertEquals("Library X", l.value(0).resolved());
+        Vector unresolved = value("var_label(\"J.X\", \"LIBRARY\")",
+                joined(define, library, false));
+        assertNotNull(unresolved);
+        assertTrue(unresolved.value(0).isMissing(), "J not in the study: missing (D4)");
+    }
+
+
+    /**
+     * The list accessors' birth-site guard: a provider list with a {@code null} element is refused
+     * naming the accessor — on the qualified read and on the computed-name read alike.
+     */
+    @Test
+    void aProviderListWithANullElementIsRefusedNamingTheAccessor()
+    {
+        FakeProvider define = new FakeProvider();
+        define.vars.put("J|X", Map.of("codelist_coded_values", "[\"A\",null]"));
+        IllegalStateException qualified = assertThrows(IllegalStateException.class,
+                () -> value("var_codelist_coded_values(\"J.X\", \"DEFINE\")",
+                        joined(define, null, true)));
+        assertTrue(
+                qualified.getMessage()
+                        .startsWith("list accessor var_codelist_coded_values"
+                                + " produced a list with a null element at index 1"),
+                qualified.getMessage());
+        FakeProvider plain = new FakeProvider();
+        plain.vars.put("LB|LBTESTCD", Map.of("codelist_coded_values", "[\"A\",null]"));
+        EvaluationContext c = EvaluationContext.builder()
+                .table(RealTables.of("LB").str("LBTESTCD", "A").build()).domainName("LB")
+                .defineProvider(plain).variables(Map.of("$n", "LBTESTCD")).build();
+        IllegalStateException computed = assertThrows(IllegalStateException.class,
+                () -> value("var_codelist_coded_values($n, \"DEFINE\")", c));
+        assertTrue(
+                computed.getMessage()
+                        .startsWith("list accessor var_codelist_coded_values"
+                                + " produced a list with a null element at index 1"),
+                computed.getMessage());
+    }
+
+
+    /**
+     * {@code metadataPlan}: {@code var_label(variable_name, …)} names the CURSOR variable; without
+     * a cursor it answers a present missing, never no vector.
+     */
+    @Test
+    void anAccessorOverTheCursorOperandReadsTheCursor()
+    {
+        Vector named = value("var_label(variable_name, \"DATA\")",
+                ctx(ae(), Map.of("variable_name", "X")));
+        assertNotNull(named);
+        assertEquals("X", named.value(0).resolved());
+        Vector none = value("var_label(variable_name, \"DATA\")", ctx(ae(), Map.of()));
+        assertNotNull(none, "no cursor: a present missing");
+        assertTrue(none.value(0).isMissing());
+    }
+
+
+    /**
+     * {@code computedMetadataPlan}: a computed name or dataset that answers no vector answers no
+     * vector; a present one is read; the cursor beside a computed dataset is read per run, and its
+     * absence is a present missing.
+     */
+    @Test
+    void aComputedAccessorReadsItsNameAndDatasetPerRow()
+    {
+        IDataTable dm = RealTables.of("DM").str("AGE", "30").build();
+        DatasetResolver resolver = name -> "DM".equals(name) ? dm : null;
+        EvaluationContext c = EvaluationContext.builder().table(ae()).domainName("AE")
+                .datasetResolver(resolver)
+                .variables(Map.of("$n", "X", "$d", "DM", "variable_name", "AGE")).build();
+        assertNull(value("var_label($absent, \"DATA\")", c), "an unresolved name: no vector");
+        assertNull(value("var_label(\"AGE\", \"DATA\", dataset=$absent)", c),
+                "an unresolved dataset: no vector");
+        Vector byName = value("var_label($n, \"DATA\")", c);
+        assertNotNull(byName);
+        assertEquals("X", byName.value(0).resolved());
+        Vector byDataset = value("var_label(\"AGE\", \"DATA\", dataset=$d)", c);
+        assertNotNull(byDataset);
+        assertEquals("AGE", byDataset.value(1).resolved());
+        Vector cursor = value("var_label(varname(), \"DATA\", dataset=$d)", c);
+        assertNotNull(cursor);
+        assertEquals("AGE", cursor.value(0).resolved());
+        EvaluationContext noCursor = EvaluationContext.builder().table(ae()).domainName("AE")
+                .datasetResolver(resolver).variables(Map.of("$d", "DM")).build();
+        Vector missing = value("var_label(varname(), \"DATA\", dataset=$d)", noCursor);
+        assertNotNull(missing);
+        assertTrue(missing.value(0).isMissing());
+    }
+
+
+    /** {@code isStemName}: a {@code *} root followed by at least one character. */
+    @Test
+    void aStemIsAStarAndAtLeastOneCharacter()
+    {
+        assertTrue(ExprCompiler.isStemName("*X"));
+        assertTrue(ExprCompiler.isStemName("*TEST"));
+        assertFalse(ExprCompiler.isStemName("*"));
+        assertFalse(ExprCompiler.isStemName("X*"));
+        assertFalse(ExprCompiler.isStemName(null));
+    }
+
+
+    /**
+     * {@code withoutTemplates}: a Library dataset answer with a {@code null} value is read as it
+     * is; a templated value is dropped beside it.
+     */
+    @Test
+    void aLibraryDatasetAnswerWithANullValueKeepsItsOtherKeys()
+    {
+        FakeProvider library = new FakeProvider();
+        Map<String, String> meta = new HashMap<>();
+        meta.put("label", null);
+        meta.put("className", "EVENTS");
+        library.datasets.put("AE", meta);
+        EvaluationContext c = EvaluationContext.builder().table(ae()).domainName("AE")
+                .libraryProvider(library).build();
+        Vector cls = value("ds_class(\"LIBRARY\")", c);
+        assertNotNull(cls);
+        assertEquals("EVENTS", cls.value(0).resolved());
+        Map<String, String> templated = new HashMap<>(meta);
+        templated.put("label", "Supplemental Qualifiers for [domain name]");
+        templated.put("datasetStructure", null);
+        library.datasets.put("AE", templated);
+        Vector label = value("ds_label(\"LIBRARY\")", c);
+        assertNotNull(label);
+        assertTrue(label.value(0).isMissing(), "a template is never a value");
+        Vector kept = value("ds_class(\"LIBRARY\")", c);
+        assertNotNull(kept);
+        assertEquals("EVENTS", kept.value(0).resolved());
+        // an answer whose ONLY value is templated: the template is still dropped
+        library.datasets.put("AE", Map.of("label", "Supplemental Qualifiers for [domain name]"));
+        Vector onlyTemplate = value("ds_label(\"LIBRARY\")", c);
+        assertNotNull(onlyTemplate);
+        assertTrue(onlyTemplate.value(0).isMissing(), "a template is never a value");
+    }
+
+    // ------------------------------------------------------------------
+    // Code / decode pairs
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@code compileDefineVariableDecodeMatches} / {@code compileLibraryCodePairMatches}: the name
+     * slot takes {@code varname()} or nothing — any other operand is refused at compile.
+     */
+    @Test
+    void theCodePairAccessorsTakeTheCursorOrNothing()
+    {
+        for (String fn : List.of(ExprCompiler.DEFINE_VARIABLE_DECODE_MATCHES,
+                ExprCompiler.LIBRARY_CODE_PAIR_MATCHES))
+        {
+            ExpressionException error = assertThrows(ExpressionException.class,
+                    () -> value(fn + "(\"LBTESTCD\")", ctx(ae(), Map.of())));
+            assertTrue(error.getMessage().contains(fn + " expects varname() or no argument"),
+                    error.getMessage());
+            Vector none = value(fn + "()", ctx(ae(), Map.of()));
+            assertNotNull(none, fn);
+            assertTrue(none.value(0).isMissing(), fn + ": no provider, a present missing");
+            Vector cursor = value(fn + "(varname())", ctx(ae(), Map.of()));
+            assertNotNull(cursor, fn);
+            assertTrue(cursor.value(0).isMissing(), fn);
+        }
+    }
+
+
+    /**
+     * {@code compileLibraryCodePairMatches}: a split member (domain {@code LB1}, its rows'
+     * {@code DOMAIN} {@code LB}) the Library does not publish is read by its CDISC domain.
+     */
+    @Test
+    void aSplitMemberCodePairIsReadByItsDomain()
+    {
+        FakeProvider library = new FakeProvider();
+        library.codeMaps.put("LB|LBTESTCD", Map.of("GLUC", "C1", "HGB", "C2"));
+        library.codeMaps.put("LB|LBTEST", Map.of("Glucose", "C1", "Hemoglobin", "C2"));
+        IDataTable lb1 = RealTables.of("LB1").str("DOMAIN", "LB", "LB")
+                .str("LBTESTCD", "GLUC", "HGB").str("LBTEST", "Glucose", "Glucose").build();
+        EvaluationContext c = EvaluationContext.builder().table(lb1).domainName("LB1")
+                .libraryProvider(library).variables(Map.of("variable_name", "LBTESTCD")).build();
+        Vector v = value(ExprCompiler.LIBRARY_CODE_PAIR_MATCHES + "()", c);
+        assertNotNull(v);
+        assertEquals(List.of(true, false), List.of(v.value(0).resolved(), v.value(1).resolved()));
+        FakeProvider direct = new FakeProvider();
+        direct.codeMaps.put("LB1|LBTESTCD", Map.of("GLUC", "C1", "HGB", "C2"));
+        direct.codeMaps.put("LB1|LBTEST", Map.of("Glucose", "C1", "Hemoglobin", "C2"));
+        Vector byMember = value(ExprCompiler.LIBRARY_CODE_PAIR_MATCHES + "()",
+                EvaluationContext.builder().table(lb1).domainName("LB1").libraryProvider(direct)
+                        .variables(Map.of("variable_name", "LBTESTCD")).build());
+        assertNotNull(byMember);
+        assertEquals(List.of(true, false),
+                List.of(byMember.value(0).resolved(), byMember.value(1).resolved()),
+                "the member's own answer wins");
+    }
+
+
+    /**
+     * {@code resolvePartner}: with no suffix partner, exactly one CONFIRMED candidate is the
+     * partner; two are ambiguous — no partner, never a guess.
+     */
+    @Test
+    void twoConfirmedPartnersAreAmbiguous()
+    {
+        var meta = RealTables.of("QS").str("QSVAL", "x").str("A", "x").str("B", "x").build()
+                .getMetaData();
+        assertNull(ExprCompiler.resolvePartner("QSVAL", meta,
+                candidate -> ExprCompiler.PartnerVerdict.CONFIRMED));
+        assertEquals("B",
+                ExprCompiler.resolvePartner("QSVAL", meta,
+                        candidate -> "B".equals(candidate) ? ExprCompiler.PartnerVerdict.CONFIRMED
+                                : ExprCompiler.PartnerVerdict.UNKNOWN));
+    }
+
+    // ------------------------------------------------------------------
+    // The load-time seam
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@code validateRegistryCall}: a literal at a {@code list<column-reference>} collector is
+     * refused; a bare-name list at a lifted parameter is refused on the paths stage A does not
+     * walk, and left to stage A where it does; a non-lifted function's list is not this seam's
+     * concern.
+     */
+    @Test
+    void theLoaderSeamRefusesWhatStageADoesNotSee()
+    {
+        ExpressionException literal = assertThrows(ExpressionException.class, () -> ExprCompiler
+                .validateRegistryCall((Expr.Call) parse("tuple(A, B, \"C\")"), false));
+        assertTrue(literal.getMessage().contains(
+                "argument 'columns' of 'tuple' takes a column" + " reference, not the literal C"),
+                literal.getMessage());
+        RuleDefinitionException names = assertThrows(RuleDefinitionException.class,
+                () -> ExprCompiler.validateRegistryCall((Expr.Call) parse("upper([X, Y])"), false));
+        assertEquals("[X, Y] is a list of column names; to read their values write values([X, Y])",
+                names.getMessage());
+        ExprCompiler.validateRegistryCall((Expr.Call) parse("upper([X, Y])"), true);
+        ExprCompiler.validateRegistryCall((Expr.Call) parse("concat([X, Y], \"a\")"), false);
+        ExprCompiler.validateRegistryCall((Expr.Call) parse("tuple(A, B, C)"), false);
+    }
+
+    // ------------------------------------------------------------------
+    // Value-level (VLM) accessors over variants of the define-vlm-method fixture
+    // ------------------------------------------------------------------
+
+
+    private static String fixture() throws IOException
+    {
+        try (InputStream in = ExprCompilerReachTest.class
+                .getResourceAsStream("/define/define-vlm-method.xml"))
+        {
+            assertNotNull(in, "fixture");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+
+    private static VlmResolver vlm(String xml) throws IOException
+    {
+        ODM odm = new DefineXmlParser()
+                .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        VlmResolver r = VlmResolver.from(new OdmDefineXMLProvider(odm).metaDataVersion());
+        assertNotNull(r, "the fixture carries value-level metadata");
+        return r;
+    }
+
+
+    private static EvaluationContext vlmCtx(IDataTable t, VlmResolver r)
+    {
+        return EvaluationContext.builder().table(t).datasetResolver(_ -> null).domainName("LB")
+                .vlmResolver(r).variables(Map.of("variable_name", "LBSTRESC")).build();
+    }
+
+
+    private static IDataTable lb()
+    {
+        return MockTable.of().name("LB").col("LBTESTCD", "GLUC", "HGB", "SODIUM", "XXX")
+                .col("LBSTRESC", "5.1", "14", "140", "1").build();
+    }
+
+
+    private static @Nullable Object at(String text, EvaluationContext c, int row)
+    {
+        Vector v = value(text, c);
+        assertNotNull(v, text);
+        return v.value(row).resolved();
+    }
+
+
+    /** {@code compileVlmAccessor}: every accessor answers the matched entry's fact (GLUC). */
+    @Test
+    void everyVlmAccessorAnswersTheMatchedEntry() throws IOException
+    {
+        EvaluationContext c = vlmCtx(lb(), vlm(fixture()));
+        assertEquals("float", at("vlm_data_type(varname())", c, 0));
+        assertEquals(5L, at("vlm_length(varname())", c, 0));
+        assertEquals("No", at("vlm_mandatory(varname())", c, 0));
+        assertEquals(List.of(), at("vlm_codelist_coded_values(varname())", c, 0));
+        assertEquals(List.of(), at("vlm_codelist_coded_codes(varname())", c, 0));
+        assertEquals(false, at("vlm_has_codelist(varname())", c, 0));
+        assertEquals(true, at("vlm_type_conforms(varname())", c, 0));
+        assertEquals(true, at("vlm_codelist_extensible(varname())", c, 0));
+        assertEquals(2L, at("vlm_value_length(varname())", c, 0));
+        assertEquals(true, at("vlm_has_method(varname())", c, 0));
+        assertEquals(false, at("vlm_has_comment(varname())", c, 0));
+        assertEquals("Derived", at("vlm_origin_type(varname())", c, 0));
+        assertEquals("float", at("vlm_data_type(varname())", c, 2), "SODIUM");
+    }
+
+
+    /**
+     * {@code cellString}: an absent where-clause column is NO value — it satisfies no range check,
+     * not even a {@code NE} one (a blank would).
+     */
+    @Test
+    void anAbsentWhereClauseColumnSatisfiesNoRangeCheck() throws IOException
+    {
+        String ne = fixture().replace(
+                "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"EQ\">\n"
+                        + "          <CheckValue>SODIUM",
+                "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"NE\">\n"
+                        + "          <CheckValue>SODIUM");
+        VlmResolver r = vlm(ne);
+        EvaluationContext withCode = vlmCtx(lb(), r);
+        assertEquals("float", at("vlm_data_type(varname())", withCode, 3),
+                "premise: XXX is NE SODIUM, so the SODIUM entry matches it");
+        IDataTable noCode = MockTable.of().name("LB").col("LBSTRESC", "5.1", "14").build();
+        EvaluationContext c = vlmCtx(noCode, r);
+        Vector v = value("vlm_data_type(varname())", c);
+        assertNotNull(v);
+        assertTrue(v.value(0).isMissing() && v.value(1).isMissing(),
+                "no LBTESTCD column: no entry matches");
+    }
+
+
+    /**
+     * {@code vlmValueLength}: a matched entry whose ItemDef is not declared has no data type, so
+     * its length is not measured — the computed missing, never 0.
+     */
+    @Test
+    void aMatchedEntryWithoutADataTypeHasNoLength() throws IOException
+    {
+        String undeclared = fixture().replace(
+                "<ItemRef ItemOID=\"IT.LB.LBSTRESC.SODIUM\" OrderNumber=\"3\"",
+                "<ItemRef ItemOID=\"IT.LB.LBSTRESC.NOPE\" OrderNumber=\"3\"");
+        EvaluationContext c = vlmCtx(lb(), vlm(undeclared));
+        assertEquals(false, at("vlm_has_method(varname())", c, 2),
+                "premise: the SODIUM row matches the undeclared entry");
+        Vector v = value("vlm_value_length(varname())", c);
+        assertNotNull(v);
+        assertTrue(v.value(2).isMissing(), "no data type: the length is not measured");
+        assertEquals(new BitSet(), eval("vlm_value_length(varname()) == 0", c));
+    }
+}

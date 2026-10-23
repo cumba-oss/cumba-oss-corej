@@ -132,4 +132,29 @@ class BuiltinFunctionsMissingAnswerTest
         assertSame(MissingValue.MIS, missingOf(out, 0));
         assertEquals(5.0, out.asDouble(1));
     }
+
+
+    /**
+     * An instant that cannot be placed on the calendar (present, non-blank, unreadable) answers the
+     * computed missing — a real MIS cell, never a present empty text (CJ-2 W6).
+     */
+    @Test
+    void aDurationBetweenAnUnpositionableInstantIsTheComputedMissing()
+    {
+        Vector between = call("duration_between", 3, cells("2020-XX", "2020-01-01", "2020-01-01"),
+                cells("2020-01-02", "UNK", "2020-01-02"));
+        assertSame(MissingValue.MIS, missingOf(between, 0));
+        assertSame(MissingValue.MIS, missingOf(between, 1));
+        assertEquals("PT1S/P1DT23H59M59S", between.asString(2));
+    }
+
+
+    /** A present empty text under a numeric function is the computed missing, never 0. */
+    @Test
+    void aNumericFunctionOfAPresentEmptyTextIsTheComputedMissing()
+    {
+        Vector out = call("abs", 2, cells("", -3.0));
+        assertSame(MissingValue.MIS, missingOf(out, 0));
+        assertEquals(3.0, out.asDouble(1));
+    }
 }

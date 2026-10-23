@@ -78,4 +78,26 @@ class GroupSpliceMemberTest
         Expr group = call.kwargs().get("group");
         assertEquals(List.of(members, group), GroupSplice.spliceLists(call));
     }
+
+
+    /**
+     * CJ-2 W6 (NULL): the {@code --} and qualified-name refusals are {@code domain=} refusals only
+     * — without {@code domain=} a spliced {@code DM.--SEQ} passes through, and under
+     * {@code domain=} a sort key's advice refuses a QUALIFIED name, never a bare one.
+     */
+    @Test
+    void theSpliceRefusalsApplyUnderDomainOnly()
+    {
+        List<GroupSplice.Member> keys = List.of(new GroupSplice.Bound("$k"));
+        assertEquals(List.of("DM.--SEQ"), GroupSplice.splice("is_sorted_by", "by=", keys,
+                ctx(Map.of("$k", List.of("DM.--SEQ"))), false, null));
+        assertEquals(List.of("AESEQ"), GroupSplice.splice("is_sorted_by", "by=", keys,
+                ctx(Map.of("$k", List.of("AESEQ"))), true, "name the column bare"));
+        GroupSplice.GroupSpliceException refused = org.junit.jupiter.api.Assertions
+                .assertThrows(GroupSplice.GroupSpliceException.class,
+                        () -> GroupSplice.splice("is_sorted_by", "by=", keys,
+                                ctx(Map.of("$k", List.of("DM.AESEQ"))), true,
+                                "name the column bare"));
+        assertTrue(refused.getMessage().contains("name the column bare"), refused.getMessage());
+    }
 }

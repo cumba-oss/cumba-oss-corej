@@ -248,4 +248,62 @@ class TextFunctionsTest
         assertSame(MissingValue.MIS, missingOf(out, 0));
         assertEquals("n=4", out.asString(1));
     }
+
+
+    /**
+     * {@code lpad}'s width limits are inclusive and a width it cannot read is no width (Pack CJ-2
+     * W6, the NULL / NULLEMPTY rows of {@code lpad} and {@code integral}): a width of 0 leaves the
+     * text as it is, a width of exactly {@link TextFunctions#MAX_WIDTH} pads to it, one above is
+     * the computed missing, and a missing width is the computed missing too — never "no padding".
+     */
+    @Test
+    void lpadTakesTheWidthBoundsInclusivelyAndAMissingWidthIsMissing()
+    {
+        Vector out = TextFunctions.lpad(4, cells("ab", "ab", "ab", "ab"),
+                cells(0L, (long) TextFunctions.MAX_WIDTH, TextFunctions.MAX_WIDTH + 1L,
+                        DataValues.of(MissingValue.MIS_A)),
+                null);
+        assertEquals("ab", out.asString(0));
+        assertEquals(TextFunctions.MAX_WIDTH, out.asString(1).length());
+        assertTrue(out.asString(1).endsWith(" ab"), "padded on the left");
+        assertSame(MissingValue.MIS, missingOf(out, 2), "above the widest result");
+        assertSame(MissingValue.MIS, missingOf(out, 3), "a missing width");
+    }
+
+
+    /**
+     * A per-row {@code fill} that is not exactly one character is the row's computed missing (Pack
+     * CJ-2 W6, the NULLEMPTY row of {@code oneChar}) — never an empty fill that leaves the text
+     * unpadded; one character pads.
+     */
+    @Test
+    void aPerRowFillOfOtherThanOneCharacterIsTheComputedMissing()
+    {
+        Vector out = TextFunctions.lpad(4, cells("ab", "ab", "ab", "ab"), ConstVector.of(4L),
+                cells("xy", "", "0", DataValues.of(MissingValue.MIS_A)));
+        assertSame(MissingValue.MIS, missingOf(out, 0), "two characters");
+        assertSame(MissingValue.MIS, missingOf(out, 1), "no character");
+        assertEquals("00ab", out.asString(2));
+        assertSame(MissingValue.MIS, missingOf(out, 3), "a missing fill is no character");
+    }
+
+
+    /**
+     * The numeric conversions read a value by its TYPE (Pack CJ-2 W6, the rows of {@code argument}
+     * and {@code number}): {@code %x} of 0 is "0" (only a negative is refused), {@code %f} of a
+     * LONG cell is its number, and a character cell is the computed missing even when its text
+     * reads as a number.
+     */
+    @Test
+    void theNumericConversionsReadAValueByItsType()
+    {
+        Vector hex = TextFunctions.printf(2, ConstVector.of("%x"), List.of(cells(0L, -1L)));
+        assertEquals("0", hex.asString(0));
+        assertSame(MissingValue.MIS, missingOf(hex, 1), "a negative %x");
+        Vector fixed = TextFunctions.printf(2, ConstVector.of("%.1f"),
+                List.of(cells(DataValues.of(3L), DataValues.of("2.5"))));
+        assertEquals("3.0", fixed.asString(0));
+        assertSame(MissingValue.MIS, missingOf(fixed, 1),
+                "a character cell, though its text reads as a number");
+    }
 }

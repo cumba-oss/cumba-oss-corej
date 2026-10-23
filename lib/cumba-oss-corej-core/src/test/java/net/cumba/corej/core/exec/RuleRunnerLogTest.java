@@ -130,6 +130,35 @@ class RuleRunnerLogTest
 
 
     /**
+     * CJ-2 W6 (NULL): every catch's result keeps the rule's Outcome message and the dataset's row
+     * count — the SKIPPED / ERROR result is a result OF this rule over THIS dataset, never one with
+     * the message dropped or zero rows.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("catchSites")
+    void everyCatchKeepsTheRulesMessageAndTheDatasetsRowCount(String aSite,
+            Supplier<RuntimeException> aThrown, RuleExecutionStatus aStatus, Level aLevel)
+        throws IOException
+    {
+        String function = "__w6_shape_" + aSite.replace(' ', '_') + "__";
+        FunctionDescriptor thrower = new FunctionDescriptor(function, List.of(), FunctionKind.VALUE,
+                (run, args) ->
+                {
+                    throw aThrown.get();
+                });
+        IDataTable two = RealTables.of("TS").str("TSPARMCD", "TRT", "AGE")
+                .str("TSVAL", "ASPIRIN", "5").build();
+        try (var _ = RegistryTestSeam.register(thrower))
+        {
+            RuleExecutionResult result = RuleRunnerCalls.execute(ruleCalling(function), two);
+            assertEquals(aStatus, result.getStatus(), result.getStatusMessage());
+            assertEquals("m", result.getMessage(), aSite);
+            assertEquals(2L, result.getTotalRows(), aSite);
+        }
+    }
+
+
+    /**
      * A qualified {@code Requirements.Variables} entry under a resolver that cannot enumerate the
      * other datasets cannot be decided — and the rule's DEBUG line says why, naming the rule. With
      * an inventory the entry is decided and the line stays away.

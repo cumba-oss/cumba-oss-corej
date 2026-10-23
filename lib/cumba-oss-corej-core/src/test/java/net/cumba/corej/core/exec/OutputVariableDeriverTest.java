@@ -692,6 +692,41 @@ class OutputVariableDeriverTest
         assertTrue(OutputVariableDeriver.isLocationVariable(null, "--SEQ"));
     }
 
+
+    /**
+     * CJ-2 W6 (LOGIC): a pinned domain longer than its two-character prefix ({@code LBCH}) still
+     * resolves {@code --SEQ} to the prefix the expansion substitutes ({@code LBSEQ}) as well as to
+     * the full code ({@code LBCHSEQ}).
+     */
+    @Test
+    void aLongerPinnedDomainResolvesTheWildcardMemberByItsTwoCharacterPrefix()
+    {
+        Rule pinned = new Rule();
+        pinned.setScope(domains("LBCH"));
+        assertTrue(OutputVariableDeriver.isLocationVariable(pinned, "LBSEQ"));
+        assertTrue(OutputVariableDeriver.isLocationVariable(pinned, "LBCHSEQ"));
+        assertFalse(OutputVariableDeriver.isLocationVariable(pinned, "LBCSEQ"));
+        assertFalse(OutputVariableDeriver.isLocationVariable(pinned, "AESEQ"));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL, {@code targetArgument}): a registered call whose target is passed by keyword
+     * is read under the descriptor's own first parameter name — never under {@code name}, which
+     * only an unregistered inline operation uses.
+     */
+    @Test
+    void aKeywordTargetIsReadUnderTheDescriptorsFirstParameterName()
+    {
+        String first = net.cumba.corej.core.expr.eval.FunctionRegistry.descriptor("upper")
+                .parameters().get(0).name();
+        assertFalse("name".equals(first), "the fixture needs a first parameter not named name");
+        Rule r = rule(List.of("$u"), eq(opRef("$u"), str("X")));
+        r.setCompiledBindings(
+                List.of(binding("$u", callKw("upper", List.of(), first, col("AETERM")))));
+        assertEquals(List.of("$u", "AETERM"), OutputVariableDeriver.derive(r));
+    }
+
     // ------------------------------------------------------------- inline aggregates (W5/W6 M3)
 
 

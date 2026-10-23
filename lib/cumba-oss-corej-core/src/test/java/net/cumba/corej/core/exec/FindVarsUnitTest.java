@@ -237,4 +237,114 @@ class FindVarsUnitTest
         assertFalse(FindVars.isOutputVariablePattern(fresh("ZQLITERAL")), "a literal name");
         assertTrue(FindVars.isOutputVariablePattern(fresh("ZQ") + "xxP"), "a template");
     }
+
+
+    /**
+     * CJ-2 W6 (null vs MIS): the computed missing a non-text entry answers is a real
+     * {@code DataValueMissing} cell on both channels — per row, and broadcast for a constant entry
+     * — never an anonymous wrapper of {@code null} that only the identity channel reads as MIS.
+     */
+    @Test
+    void aNonTextEntryAnswersARealMissingCellPerRowAndBroadcast()
+    {
+        EvaluationContext ctx = EvaluationContext.builder().table(primary()).build();
+        EvalRun run = EvalRun.fullRange(ctx);
+        Vector perRow = FindVars.evaluate(run,
+                new ComputedVector(3, DataValueType.STRING, row -> row == 1 ? 5L : "TRTxxP"),
+                false);
+        assertTrue(perRow.value(1).cell() instanceof net.cumba.datatable.values.DataValueMissing,
+                () -> "per row: " + perRow.value(1).cell().getClass());
+        assertEquals(net.cumba.datatable.values.MissingValue.MIS, perRow.value(1).missing());
+        Vector broadcast = FindVars.evaluate(run, ConstVector.of(5L), true);
+        for (int row = 0; row < 3; row++)
+        {
+            int r = row;
+            assertTrue(
+                    broadcast.value(row)
+                            .cell() instanceof net.cumba.datatable.values.DataValueMissing,
+                    () -> "broadcast row " + r + ": " + broadcast.value(r).cell().getClass());
+            assertEquals(net.cumba.datatable.values.MissingValue.MIS,
+                    broadcast.value(row).missing());
+        }
+    }
+
+
+    /**
+     * CJ-2 W6 (LOGIC): a {@code --} entry with a stem before the marker reads the stem first and
+     * the variable prefix where the {@code --} stands — never a prefix in front of the stem.
+     */
+    @Test
+    void aStemBeforeTheWildcardIsMatchedInPlace()
+    {
+        String tail = fresh("T");
+        String entry = "ZQ--" + tail;
+        assertTrue(FindVars.entryNames(entry, "ZQAE" + tail));
+        assertTrue(FindVars.entryNames(entry, "ZQ" + tail), "an empty prefix");
+        assertFalse(FindVars.entryNames(entry, "AEZQ" + tail), "the prefix stands at the --");
+    }
+
+
+    /** A joined dataset listing {@code columns}, lacking every other column on every row. */
+    private static JoinLookup joinOf(String name, String... columns)
+    {
+        List<String> names = List.of(columns);
+        return new JoinLookup()
+        {
+
+            @Override
+            public String lookup(IDataTable primaryTable, long row, String columnName)
+            {
+                return "";
+            }
+
+
+            @Override
+            public String getDatasetName()
+            {
+                return name;
+            }
+
+
+            @Override
+            public boolean lacksColumnOnEveryRow(String columnName)
+            {
+                return !names.contains(columnName);
+            }
+
+
+            @Override
+            public List<net.cumba.datatable.DataTableColumnMeta> columns()
+            {
+                List<net.cumba.datatable.DataTableColumnMeta> out = new java.util.ArrayList<>();
+                for (String c : names)
+                {
+                    out.add(net.cumba.datatable.DataTableColumnMeta.builder().index(out.size())
+                            .name(c).label(c).type(DataValueType.STRING).build());
+                }
+                return out;
+            }
+        };
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL): a qualified pattern entry that is also a column of its joined dataset is that
+     * column, kept verbatim; one the join lacks is expanded to the join's matching columns.
+     */
+    @Test
+    void aQualifiedPatternNamingAJoinedColumnIsKept()
+    {
+        IDataTable t = RealTables.of("AE").str("USUBJID", "S1").build();
+        EvaluationContext named = EvaluationContext.builder().table(t)
+                .mergedView(ExecCalls
+                        .joinsView(java.util.Map.of("ADSL", joinOf("ADSL", "TRTxxA", "TRT01A"))))
+                .build();
+        assertEquals(List.of("ADSL.TRTxxA"),
+                FindVars.expandOutputVariables(List.of("ADSL.TRTxxA"), named));
+        EvaluationContext lacking = EvaluationContext.builder().table(t)
+                .mergedView(ExecCalls.joinsView(java.util.Map.of("ADSL", joinOf("ADSL", "TRT01A"))))
+                .build();
+        assertEquals(List.of("ADSL.TRT01A"),
+                FindVars.expandOutputVariables(List.of("ADSL.TRTxxA"), lacking));
+    }
 }

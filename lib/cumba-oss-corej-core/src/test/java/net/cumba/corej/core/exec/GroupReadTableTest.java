@@ -144,4 +144,137 @@ class GroupReadTableTest
         EvaluationContext ctx = suppContext();
         assertSame(ctx.getTable(), GroupReadTable.ofEnumerated(ctx, null));
     }
+
+
+    /** A joined dataset {@code name} carrying {@code columns} (each cell its column name). */
+    private static JoinLookup joinCarrying(String name, String... columns)
+    {
+        List<String> carried = List.of(columns);
+        return new JoinLookup()
+        {
+
+            @Override
+            public String lookup(IDataTable primaryTable, long row, String columnName)
+            {
+                return carried.contains(columnName) ? columnName + row : null;
+            }
+
+
+            @Override
+            public String getDatasetName()
+            {
+                return name;
+            }
+
+
+            @Override
+            public boolean lacksColumnOnEveryRow(String columnName)
+            {
+                return !carried.contains(columnName);
+            }
+        };
+    }
+
+
+    private static EvaluationContext joined(IDataTable primary, JoinLookup dm)
+    {
+        return EvaluationContext.builder().table(primary)
+                .mergedView(ExecCalls.joinsView(java.util.Map.of("DM", dm))).build();
+    }
+
+
+    private static List<String> columnNames(IDataTable t)
+    {
+        List<String> out = new java.util.ArrayList<>();
+        for (int c = 0; c < t.getMetaData().getColumnCount(); c++)
+        {
+            out.add(t.getMetaData().getColumn(c).getName());
+        }
+        return out;
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL / LOGIC): every distinct merged name is added once, in order — two of them
+     * both, a repeated one once; a name the table carries itself (its FIRST column included) is the
+     * table's own, never re-read through the join; and a merged column spans the primary's rows.
+     */
+    @Test
+    void everyMergedNameIsAddedOnceAndAnOwnColumnStaysOwn()
+    {
+        IDataTable ae = RealTables.of("AE").str("DM.ARM", "own0", "own1").str("USUBJID", "S1", "S2")
+                .build();
+        EvaluationContext ctx = joined(ae, joinCarrying("DM", "ARM", "AGE", "SEX"));
+        IDataTable read = GroupReadTable.of(ctx, "DM.AGE", "DM.SEX", "DM.AGE", "DM.ARM");
+        assertEquals(List.of("DM.ARM", "USUBJID", "DM.AGE", "DM.SEX"), columnNames(read));
+        assertEquals("AGE1", read.getDataValue(1, 2).getValueAsString());
+        assertEquals("SEX0", read.getDataValue(0, 3).getValueAsString());
+        assertEquals(2L, read.getColumn(2).getRowCount());
+        assertEquals("AGE0", read.getColumn(2).getValue(0));
+        assertSame(ae, GroupReadTable.of(ctx, "DM.ARM"), "the table's own first column");
+        assertTrue(GroupReadTable.readsOnlyItsOwnColumns(ctx, List.of("DM.ARM", "USUBJID")));
+        assertFalse(GroupReadTable.readsOnlyItsOwnColumns(ctx, List.of("DM.ARM", "DM.AGE")));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL / LOGIC): an enumerated family {@code DM.X, DM.X1, …} reads the base and every
+     * consecutive member the table or the join carries — the table's own member (at its first
+     * column) passes the walk on — and stops at the first gap.
+     */
+    @Test
+    void anEnumeratedFamilyStopsAtItsFirstGap()
+    {
+        IDataTable ae = RealTables.of("AE").str("DM.X1", "own").str("USUBJID", "S1").build();
+        EvaluationContext ctx = joined(ae, joinCarrying("DM", "X", "X2", "X4"));
+        assertEquals(List.of("DM.X1", "USUBJID", "DM.X", "DM.X2"),
+                columnNames(GroupReadTable.ofEnumerated(ctx, "DM.X")));
+    }
+
+
+    /**
+     * CJ-2 W6 (LOGIC / NC-METHOD): a value column takes its vector's declared type — a {@code LONG}
+     * stays {@code LONG}, an untyped ({@code MISSING}) vector is read as {@code STRING} — and spans
+     * the base table's rows.
+     */
+    @Test
+    void aValueColumnTakesItsVectorsType()
+    {
+        IDataTable t = RealTables.of("AE").str("AETERM", "a", "b").build();
+        String first = GroupReadTable.valueColumnName(t, 0);
+        String second = GroupReadTable.valueColumnName(t, 1);
+        IDataTable grown = GroupReadTable.withValues(t, List.of(first, second),
+                List.of(new ComputedVector(2, DataValueType.LONG, row -> (long) row),
+                        new ComputedVector(2, DataValueType.MISSING, row -> "v" + row)),
+                List.of(false, false));
+        assertEquals(DataValueType.LONG,
+                grown.getMetaData().getColumn(grown.getMetaData().getColumnIndex(first)).getType());
+        assertEquals(DataValueType.STRING, grown.getMetaData()
+                .getColumn(grown.getMetaData().getColumnIndex(second)).getType());
+        net.cumba.datatable.IDataTableColumn value = grown
+                .getColumn(grown.getMetaData().getColumnIndex(second));
+        assertEquals(2L, value.getRowCount());
+        assertEquals("v1", value.getValue(1));
+    }
+
+
+    /**
+     * CJ-2 W6 (NULL): a SUPP qualifier keeps the type its view column declares — the source
+     * {@code QVAL}'s, here a numeric one — rather than being read as text.
+     */
+    @Test
+    void aSuppQualifierKeepsItsViewColumnsType()
+    {
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "S1").str("AESEQ", "1").build();
+        IDataTable suppae = RealTables.of("SUPPAE").str("RDOMAIN", "AE").str("USUBJID", "S1")
+                .str("IDVAR", "AESEQ").str("IDVARVAL", "1").str("QNAM", "AEDOSE").lng("QVAL", 5L)
+                .build();
+        EvaluationContext ctx = ExecCalls.viewContext(new net.cumba.corej.core.model.Rule(), ae,
+                name -> "SUPPAE".equalsIgnoreCase(name) ? suppae
+                        : "AE".equalsIgnoreCase(name) ? ae : null,
+                "AE").build();
+        IDataTable read = GroupReadTable.of(ctx, List.of("AEDOSE"));
+        int col = read.getMetaData().getColumnIndex("AEDOSE");
+        assertEquals(DataValueType.LONG, read.getMetaData().getColumn(col).getType());
+    }
 }

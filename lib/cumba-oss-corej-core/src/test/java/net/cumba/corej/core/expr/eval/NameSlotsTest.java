@@ -59,4 +59,23 @@ class NameSlotsTest
         assertFalse(StrictColumnSlots.isListSlot(sorted, "no_such_parameter"));
         assertFalse(StrictColumnSlots.isListSlot(call("no_such_function(by=[X])"), "by"));
     }
+
+
+    /**
+     * The parameter a positional binds to (Pack CJ-2 W6, the W0-undecided row of
+     * {@code parameterAt}): an excess positional belongs to a trailing collector, and to no
+     * parameter of a descriptor without one — never to its last parameter.
+     */
+    @Test
+    void anExcessPositionalBindsToACollectorOnly()
+    {
+        FunctionDescriptor printf = java.util.Objects
+                .requireNonNull(FunctionRegistry.descriptor("printf"));
+        assertEquals("args",
+                java.util.Objects.requireNonNull(NameSlots.parameterAt(printf, 3)).name());
+        FunctionDescriptor upper = java.util.Objects
+                .requireNonNull(FunctionRegistry.descriptor("upper"));
+        assertEquals("x", java.util.Objects.requireNonNull(NameSlots.parameterAt(upper, 0)).name());
+        org.junit.jupiter.api.Assertions.assertNull(NameSlots.parameterAt(upper, 1));
+    }
 }
