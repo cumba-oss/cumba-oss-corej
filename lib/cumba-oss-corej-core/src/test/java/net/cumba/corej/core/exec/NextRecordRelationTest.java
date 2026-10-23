@@ -323,6 +323,43 @@ class NextRecordRelationTest
                 "missing vs value fires (D-3)");
     }
 
+
+    /**
+     * Pack CJ-2 W5 ({@code numericCorresponds}): on a Num/Num pair a MISSING current or next cell
+     * never corresponds under a comparing relation (D-3) — the row fires as on the identity arm.
+     */
+    @Test
+    void aMissingNumericNeighbourNeverCorrespondsUnderAComparingRelation()
+    {
+        IDataTable missingEnd = MockTable.of().name("SJ").col("USUBJID", "R-001", "R-001")
+                .col("SJSEQ", "1", "2").colLong("SJSTDTC", 1L, 7L).colLong("SJENDTC", null, 99L)
+                .build();
+        assertEquals(Set.of(1L), firedRows(rule(", relation=\"<=\""), missingEnd),
+                "a missing end against 7 fires");
+        IDataTable missingStart = MockTable.of().name("SJ").col("USUBJID", "R-001", "R-001")
+                .col("SJSEQ", "1", "2").colLong("SJSTDTC", 1L, null).colLong("SJENDTC", 5L, 99L)
+                .build();
+        assertEquals(Set.of(1L), firedRows(rule(", relation=\"<=\""), missingStart),
+                "5 against a missing next start fires");
+    }
+
+
+    /**
+     * Pack CJ-2 W5 ({@code neighbourRelation}): when BOTH operand columns are all-blank and
+     * declared of different kinds, neither takes part in the kind decision (T5), so the relation is
+     * the identity arm — the rule executes and answers as without {@code relation=}.
+     */
+    @Test
+    void twoAllBlankOperandsOfDifferentKindsTakeTheIdentityArm()
+    {
+        IDataTable blank = MockTable.of().name("SJ").col("USUBJID", "R-001", "R-001")
+                .col("SJSEQ", "1", "2").col("SJSTDTC", "", "").colLong("SJENDTC", null, null)
+                .build();
+        RuleExecutionResult res = result(rule(", relation=\"<=\""), blank);
+        assertEquals(RuleExecutionStatus.EXECUTED, res.getStatus(), res.getStatusMessage());
+        assertEquals(firedRows(rule(""), blank), firedRows(rule(", relation=\"<=\""), blank));
+    }
+
     // ---------------------------------------------------------------- GroupSemantics level
 
 

@@ -127,6 +127,25 @@ class RuleRunnerSuppMergeTest
     }
 
 
+    /**
+     * Pack CJ-2 W5 ({@code valueRefPlan}'s qualifier arm): the merged qualifier is read in VALUE
+     * position too — the right-hand side of a comparison — as the record's own column: only S1 /
+     * PCSEQ=1, whose QVAL is 0.5, equals it.
+     */
+    @Test
+    void theMergedQualifierIsReadInValuePosition()
+    {
+        Rule rule = load(pcRule("PCSTRESC == PCCALCN", ""));
+        IDataTable pc = RealTableFixture.of("PC").str("DOMAIN", "PC", "PC", "PC")
+                .str("USUBJID", "S1", "S1", "S2").lng("PCSEQ", 1L, 2L, 1L)
+                .str("PCSTRESC", "0.5", "0.5", "BLQ").build();
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, pc, inventory(pc, suppPc()));
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        assertEquals(List.of(1L),
+                result.getViolations().stream().map(Violation::getRowNumber).toList());
+    }
+
+
     @Test
     void suppMergeFalseEvaluatesTheRawDataset()
     {

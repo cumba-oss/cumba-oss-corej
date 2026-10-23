@@ -2,6 +2,7 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -253,5 +254,59 @@ class VlmMethodAccessorTest
                 surface.contains(
                         "\nvar_has_value_list scope=variable levels=DEFINE result=boolean\n"),
                 surface);
+    }
+
+
+    /**
+     * Pack CJ-2 W5 ({@code vlmTypeConforms}): a matched entry's BLANK value conforms —
+     * populated-ness is SD1229's concern, not the type check's — while a populated value is held to
+     * the entry's {@code float} data type.
+     */
+    @Test
+    void aBlankValueConformsToTheValueLevelType()
+    {
+        IDataTable blank = MockTable.of().name("LB").col("LBTESTCD", "GLUC", "GLUC")
+                .col("LBSTRESC", "", "x").build();
+        BitSet conforms = eval("vlm_type_conforms(varname()) == true",
+                ctx(blank, vlm, define, "LBSTRESC"));
+        assertTrue(conforms.get(0), "a blank value conforms");
+        assertFalse(conforms.get(1), "x is no float");
+    }
+
+
+    /**
+     * Pack CJ-2 W5 ({@code vlmExtensible}): with no CDISC Library (or no codelist C-code on the
+     * matched entry) the value-level codelist counts as EXTENSIBLE, so a non-extensible check never
+     * false-fires without a library; an unmatched record stays missing.
+     */
+    @Test
+    void aValueLevelCodelistIsExtensibleWithoutALibrary()
+    {
+        BitSet extensible = eval("vlm_codelist_extensible(varname()) == true",
+                ctx(lb(), vlm, define, "LBSTRESC"));
+        assertEquals(3, extensible.cardinality(), extensible.toString());
+        assertFalse(extensible.get(3), "unmatched: missing, and missing == true is false");
+    }
+
+
+    /**
+     * Pack CJ-2 W5 ({@code vlmValueLengthCell}): a matched record whose target column the dataset
+     * does not carry answers the COMPUTED missing ({@code ScalarSemantics.computedMissing()}, a
+     * cell-backed {@code MIS}), exactly as an unmatched record (row 1) does.
+     */
+    @Test
+    void anAbsentTargetColumnHasTheComputedMissingLength()
+    {
+        IDataTable noTarget = MockTable.of().name("LB").col("LBTESTCD", "GLUC", "XXX").build();
+        EvaluationContext c = ctx(noTarget, vlm, define, "LBSTRESC");
+        Vector v = ExprCompiler.evaluateValueExpression(parse("vlm_value_length(varname())"), c);
+        assertNotNull(v);
+        for (int row = 0; row < 2; row++)
+        {
+            // the cell-backed computed MIS (a DataValueMissing), never a re-minted null payload
+            assertInstanceOf(net.cumba.datatable.values.DataValueMissing.class, v.value(row).cell(),
+                    "row " + row);
+            assertEquals(net.cumba.datatable.values.MissingValue.MIS, v.value(row).missing());
+        }
     }
 }
