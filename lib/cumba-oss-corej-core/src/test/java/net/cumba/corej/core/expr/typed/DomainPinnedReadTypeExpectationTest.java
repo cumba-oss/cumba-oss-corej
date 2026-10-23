@@ -66,6 +66,22 @@ class DomainPinnedReadTypeExpectationTest
     }
 
 
+    /**
+     * The pinned walk is scoped to its call (Pack CJ-2 W7, the pinned-depth counter): a primary
+     * read AFTER a pinned call is a primary read again — its value probe and its equality pair are
+     * recorded as if the pinned call were not there.
+     */
+    @Test
+    void aReadAfterAPinnedCallIsAPrimaryReadAgain()
+    {
+        TypeExpectations te = expectations(
+                "record_count(domain=\"SJ\", filter=(SJSEQ > 3)) > 0" + " and AESEQ == AEDUR");
+        assertEquals(Set.of("AESEQ", "AEDUR"), te.valueReadColumns());
+        assertEquals(List.of(new TypeExpectations.EqualityPair("AESEQ", "AEDUR")),
+                te.equalityPairs());
+    }
+
+
     @Test
     void theBareDomainSpellingPinsAndIsNoColumnRead()
     {

@@ -283,6 +283,10 @@ class AdamSubclassSupertypeTest
      */
     private static List<String> captureWarnings(Runnable aBody)
     {
+        // CJ-2 W7: the once-per-(dataset, token) latch is JVM-global — re-arm it, or an earlier
+        // test (or, under Pitest, an earlier mutant's run of this very test in the same minion)
+        // has already consumed the warning this test expects.
+        AdamSubclassDetector.resetDeclarationWarnings();
         Logger logger = Logger.getLogger(AdamSubclassDetector.class.getName());
         CapturingHandler handler = new CapturingHandler();
         handler.setLevel(Level.ALL);

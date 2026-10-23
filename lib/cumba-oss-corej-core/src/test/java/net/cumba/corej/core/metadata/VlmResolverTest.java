@@ -241,6 +241,10 @@ class VlmResolverTest
         assertMatch("GT", "5", List.of("7"), false);
         // lexical fallback for non-numeric operands
         assertMatch("GT", "B", List.of("A"), true);
+        // CJ-2 W7 (lane F): an equal value is no strict GT / LT; LE / GE fail past the bound
+        assertMatch("GT", "5", List.of("5"), false);
+        assertMatch("LE", "7", List.of("5"), false);
+        assertMatch("GE", "3", List.of("5"), false);
     }
 
 

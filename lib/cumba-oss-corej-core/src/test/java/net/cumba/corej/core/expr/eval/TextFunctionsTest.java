@@ -306,4 +306,52 @@ class TextFunctionsTest
         assertSame(MissingValue.MIS, missingOf(fixed, 1),
                 "a character cell, though its text reads as a number");
     }
+
+
+    /**
+     * A literal {@code lpad} width is judged on the closed range {@code [0, MAX_WIDTH]} (Pack CJ-2
+     * W7, the BOUND row of {@link TextFunctions#validateLpadCall}): both ends load, one past either
+     * end is the load error naming the width.
+     */
+    @Test
+    void aLiteralLpadWidthIsJudgedOnTheClosedRange()
+    {
+        Expr x = CheckExpressionParser.parse("X");
+        TextFunctions
+                .validateLpadCall(Arrays.asList(x, new Expr.Lit(Expr.LitKind.NUMBER, 0.0), null));
+        TextFunctions.validateLpadCall(Arrays.asList(x,
+                new Expr.Lit(Expr.LitKind.NUMBER, (double) TextFunctions.MAX_WIDTH), null));
+        for (double width : new double[]
+        {
+                -1.0, TextFunctions.MAX_WIDTH + 1.0
+        })
+        {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> TextFunctions.validateLpadCall(
+                            Arrays.asList(x, new Expr.Lit(Expr.LitKind.NUMBER, width), null)),
+                    String.valueOf(width));
+            assertEquals("argument 'width' of 'lpad' takes an integral number from 0 to "
+                    + TextFunctions.MAX_WIDTH + ", not " + width, ex.getMessage());
+        }
+    }
+
+
+    /**
+     * {@code %d} takes a DOUBLE cell exactly where its whole value is a {@code long} (Pack CJ-2 W7,
+     * the BOUND rows of {@code integral}): {@code -2^63} is {@link Long#MIN_VALUE} and prints,
+     * while {@code 2^63} is one past {@link Long#MAX_VALUE} and is the computed missing — never the
+     * saturated maximum.
+     */
+    @Test
+    void aWholeDoubleIsIntegralExactlyWithinTheLongRange()
+    {
+        Vector out = TextFunctions.printf(2, ConstVector.of("%d"),
+                List.of(cells(DataValues.of(-0x1p63), DataValues.of(0x1p63))));
+        assertEquals(String.valueOf(Long.MIN_VALUE), out.asString(0));
+        assertSame(MissingValue.MIS, missingOf(out, 1), "2^63 is no long");
+        Long lowest = TextFunctions.integral(TypedValue.resolved(DataValueType.DOUBLE, -0x1p63));
+        assertNotNull(lowest, "-2^63 is a long");
+        assertEquals(Long.MIN_VALUE, lowest.longValue());
+        assertNull(TextFunctions.integral(TypedValue.resolved(DataValueType.DOUBLE, 0x1p63)));
+    }
 }

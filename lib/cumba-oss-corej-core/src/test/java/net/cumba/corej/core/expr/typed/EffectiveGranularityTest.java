@@ -120,6 +120,21 @@ class EffectiveGranularityTest
     }
 
 
+    /**
+     * A derived group at the declared rank is the DERIVED group, keys included (Pack CJ-2 W7, the
+     * equal-rank bound): the fold that lands on {@code group(USUBJID)} under a rule declared
+     * {@code group(USUBJID, PARAMCD)} reports the key the expressions give, never the declared one
+     * — the declaration stands in only for a derivation finer than it (record).
+     */
+    @Test
+    void aGroupDerivationUnderAGroupRuleKeepsTheDerivedKeys()
+    {
+        EffectiveGranularity eff = EffectiveGranularity.of(Sensitivity.GROUP,
+                Set.of("USUBJID", "PARAMCD"), group("USUBJID"));
+        assertEquals(new Granularity.Group(Set.of("USUBJID")), eff.granularity());
+    }
+
+
     @Test
     void aKeylessGroupDeclarationDegradesToDatasetDefensively()
     {

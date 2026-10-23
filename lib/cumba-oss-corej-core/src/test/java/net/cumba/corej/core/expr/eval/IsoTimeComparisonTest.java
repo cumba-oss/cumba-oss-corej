@@ -184,4 +184,20 @@ class IsoTimeComparisonTest
         assertFalse(eq("10:00:00", "10"));
         assertFalse(ne("10", "10:00"), "nor definitely different from it");
     }
+
+
+    /**
+     * {@code !=} under the hull rule needs disjoint candidate sets, and touching sets are not
+     * disjoint (Pack CJ-2 W7, the BOUND row of {@code disjoint}): {@code T10}'s latest candidate
+     * 10:59 equals a 10:59 operand and its earliest 10:00 a 10:00 operand, in either order.
+     */
+    @Test
+    void touchingHullsAreNotDefinitelyDifferent()
+    {
+        assertFalse(ne("10", "10:59"), "10:59 is a candidate of T10");
+        assertFalse(ne("10:59", "10"));
+        assertFalse(ne("10:00", "10"));
+        assertTrue(ne("10", "11:00"), "one minute past the hull");
+        assertTrue(ne("09:59", "10"));
+    }
 }

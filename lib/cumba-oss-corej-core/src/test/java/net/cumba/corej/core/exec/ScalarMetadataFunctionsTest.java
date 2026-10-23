@@ -420,6 +420,23 @@ class ScalarMetadataFunctionsTest
 
 
     /**
+     * CJ-2 W7 (BOUND): a non-terminal member whose length EQUALS min_length reaches it — the series
+     * is complete; one character short fires.
+     */
+    @Test
+    void columnSeriesMetadataANonTerminalMemberAtMinLengthReachesIt()
+    {
+        OverlayDataTable co = OverlayDataTable.empty("CO", "CO", 1);
+        co.addColumn("COVAL", DataValueType.STRING, "Comment");
+        co.addColumn("COVAL1", DataValueType.STRING, "Comment 1");
+        co.setColumnLength("COVAL", 200);
+        co.setColumnLength("COVAL1", 40);
+        assertEquals(false, series(co, 200), "COVAL is exactly 200 long: it reaches min_length");
+        assertEquals(true, series(co, 201), "one character short of min_length fires");
+    }
+
+
+    /**
      * CJ-2 W6 (NULLEMPTY, {@code trailingInteger}): a matched member with no trailing number, or
      * one too long for an {@code int}, takes no place in the series — never suffix 0, the
      * un-numbered base's place. Each fixture is one numbered member ({@code COVAL2}) beside it, so

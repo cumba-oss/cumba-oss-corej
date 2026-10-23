@@ -424,5 +424,7 @@ class StoreSupplementsTest
         assertEquals(Set.of(DART_12),
                 StoreSupplements.appliedKeys("sha256:other applied:" + DART_12),
                 "the applied keys are read under any digest");
+        assertEquals(Set.of(DART_12), StoreSupplements.appliedKeys(" applied:" + DART_12),
+                "an applied part at the very start of the ref (no digest at all) is still read");
     }
 }

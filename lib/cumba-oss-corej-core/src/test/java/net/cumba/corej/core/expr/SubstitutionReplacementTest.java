@@ -2,7 +2,9 @@ package net.cumba.corej.core.expr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -67,5 +69,37 @@ class SubstitutionReplacementTest
         assertNull(SubstitutionReplacement.problem(sixty, "$12x$1"), "two digits read as group 12");
         assertNull(SubstitutionReplacement.problem(Pattern.compile("(a)"), "$12"),
                 "group 1 followed by a literal 2");
+    }
+
+
+    /**
+     * Both ends of the digit range start a group reference (Pack CJ-2 W7, the {@code '0'} / {@code
+     * '9'} bounds): {@code $0} is the whole match, which every pattern defines, and {@code $9}
+     * resolves under a pattern of nine groups — neither is the "starts no group reference" refusal.
+     */
+    @Test
+    void groupZeroAndGroupNineAreReferences()
+    {
+        assertNull(SubstitutionReplacement.problem(Pattern.compile("abc"), "$0"));
+        assertNull(SubstitutionReplacement.problem(Pattern.compile("(a)".repeat(9)), "x$9y"));
+        assertEquals("the replacement refers to $9 but the pattern defines 8 groups",
+                SubstitutionReplacement.problem(Pattern.compile("(a)".repeat(8)), "$9"));
+    }
+
+
+    /**
+     * A group number widened over several digits ends the scan behind its last digit (Pack CJ-2 W7,
+     * the scan's progress): under a pattern of 120 groups {@code $111} is one reference — the scan
+     * terminates and finds nothing wrong, with a bare {@code $} after it still named.
+     */
+    @Test
+    void aThreeDigitGroupNumberIsScannedOnce()
+    {
+        Pattern many = Pattern.compile("(a)".repeat(120));
+        assertNull(assertTimeoutPreemptively(Duration.ofSeconds(3),
+                () -> SubstitutionReplacement.problem(many, "$111")));
+        assertEquals("the replacement has a bare '$' (write \\$ for a literal dollar)",
+                assertTimeoutPreemptively(Duration.ofSeconds(3),
+                        () -> SubstitutionReplacement.problem(many, "$111$")));
     }
 }

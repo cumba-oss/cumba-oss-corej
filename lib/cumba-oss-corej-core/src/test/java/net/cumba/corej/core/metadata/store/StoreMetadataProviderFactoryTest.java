@@ -154,6 +154,37 @@ class StoreMetadataProviderFactoryTest
     }
 
 
+    /**
+     * CJ-2 W7 (lane F): a model href whose version repeats the standard
+     * ({@code /mdr/sdtm/sdtm-2-0}) resolves to the same model key ({@code models/sdtm/2-0}): the IG
+     * below publishes no DM, so DM answers non-custom only through the model.
+     */
+    @Test
+    void aModelHrefWhoseVersionRepeatsTheStandardResolvesTheSameModel() throws IOException
+    {
+        StoredVariable lbtestcd = StoredVariable.builder().name("LBTESTCD").ordinal("1").core("Req")
+                .simpleDatatype("Char").build();
+        StoredProduct ig = StoredProduct.builder().key("standards/sdtmig/9-9").name("SDTMIG v9.9")
+                .version("9-9").modelHref("/mdr/sdtm/sdtm-2-0")
+                .classes(List.of(new StoredClass("Findings", "Findings", "1", List.of(),
+                        List.of(new StoredDataset("LB", "Laboratory Test Results", "1", null,
+                                List.of(lbtestcd), null, null)),
+                        null, List.of(), List.of(), List.of())))
+                .build();
+        Path file = temp.resolve("prefixed-model-href.zip");
+        new MetadataStoreWriter().addProduct(ig).addProduct(MetadataStoreFixtures.modelProduct())
+                .publishedCtPackages(List.of()).productCatalogue(List.of("standards/sdtmig/9-9"))
+                .write(file);
+
+        MetadataProvider provider = StoreMetadataProviderFactory.open(file)
+                .forSdtm("sdtmig", "9-9", List.of()).orElseThrow();
+
+        assertFalse(provider.isDomainCustom("LB"), "the IG's own domain");
+        assertFalse(provider.isDomainCustom("DM"), "the model's DM, reached through the href");
+        assertTrue(provider.isDomainCustom("XX"));
+    }
+
+
     @Test
     void noConfiguredStoreResolvesToNull()
     {

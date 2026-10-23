@@ -337,6 +337,29 @@ class AllVariablesExpansionSourceTest
 
 
     /**
+     * A cap EQUAL to the projection is not exceeded (Pack CJ-2 W7, the cap's bound): seven columns
+     * under a cap of 7 mint all seven rules.
+     */
+    @Test
+    void aCapEqualToTheProjectionExpandsInFull()
+    {
+        System.setProperty("corej.maxExpansionsPerRule", "7");
+        try
+        {
+            WildcardExpander.ExpansionResult result = expandAgainst(fixture());
+            WildcardExpander.ExpansionResult.Expanded expanded = assertInstanceOf(
+                    WildcardExpander.ExpansionResult.Expanded.class, result,
+                    () -> "a projection at the cap must expand, got " + result);
+            assertEquals(7, expanded.rules().size());
+        }
+        finally
+        {
+            System.clearProperty("corej.maxExpansionsPerRule");
+        }
+    }
+
+
+    /**
      * ⛔⛔ Review round 1: the cap was applied AFTER {@code crossProduct} had built every tuple, so
      * it could not bound the explosion it exists for.
      *

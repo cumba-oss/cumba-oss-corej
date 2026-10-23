@@ -30,4 +30,15 @@ class GroupKeyIdentityAllBlankTest
                 "no member carries it: nothing to be blank");
         assertFalse(GroupKeyIdentity.allBlank(List.of(), "LBORRES"));
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): the column is judged wherever it stands — at a member's first position too.
+     */
+    @Test
+    void aColumnAtAMembersFirstPositionIsJudged()
+    {
+        IDataTable first = RealTables.of("LBCH").str("LBORRES", "").str("USUBJID", "01").build();
+        assertTrue(GroupKeyIdentity.allBlank(List.of(first), "LBORRES"));
+    }
 }

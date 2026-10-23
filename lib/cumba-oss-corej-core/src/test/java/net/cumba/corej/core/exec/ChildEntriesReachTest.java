@@ -104,4 +104,58 @@ class ChildEntriesReachTest
             assertEquals(DataValueType.STRING, tokens.getMetaData().getColumn(col).getType());
         }
     }
+
+
+    /**
+     * CJ-2 W7 (BOUND): the parent's pointer column decides the token kind wherever it stands — at
+     * the parent's first position too, a numeric {@code AESEQ} reads {@code "1.0"} as {@code "1"}.
+     */
+    @Test
+    void aParentPointerColumnAtItsFirstPositionStillDecidesTheTokenKind()
+    {
+        IDataTable parent = RealTables.of("AE").lng("AESEQ", 1L).str("USUBJID", "01").build();
+        IDataTable co = RealTables.of("CO").str("USUBJID", "01").str("IDVAR", "AESEQ")
+                .str("IDVARVAL", "1.0").str("RDOMAIN", "AE").build();
+        ChildMergeSpec spec = java.util.Objects.requireNonNull(
+                ChildEntries.spec(List.of(child("CO", "USUBJID", "IDVAR", "IDVARVAL")), co));
+        IDataTable tokens = ChildEntries.withPointerTokens(co, spec,
+                name -> "AE".equalsIgnoreCase(name) ? parent : null);
+        int col = tokens.getMetaData().getColumnIndex("IDVARVAL");
+        assertEquals("1", tokens.getColumn(col).getValue(0));
+    }
+
+
+    /**
+     * CJ-2 W7 (MATH): the replaced rows grow past their first allocation — the ninth replaced row
+     * and every one after it still read their token.
+     */
+    @Test
+    void everyReplacedRowPastTheFirstEightReadsItsToken()
+    {
+        int n = 20;
+        IDataTable parent = RealTables.of("AE").str("USUBJID", "01").lng("AESEQ", 1L).build();
+        String[] subject = new String[n];
+        String[] idvar = new String[n];
+        String[] value = new String[n];
+        String[] domain = new String[n];
+        for (int i = 0; i < n; i++)
+        {
+            subject[i] = "01";
+            idvar[i] = "AESEQ";
+            value[i] = (i + 1) + ".0";
+            domain[i] = "AE";
+        }
+        IDataTable co = RealTables.of("CO").str("USUBJID", subject).str("IDVAR", idvar)
+                .str("IDVARVAL", value).str("RDOMAIN", domain).build();
+        ChildMergeSpec spec = java.util.Objects.requireNonNull(
+                ChildEntries.spec(List.of(child("CO", "USUBJID", "IDVAR", "IDVARVAL")), co));
+        IDataTable tokens = ChildEntries.withPointerTokens(co, spec,
+                name -> "AE".equalsIgnoreCase(name) ? parent : null);
+        net.cumba.datatable.IDataTableColumn column = tokens
+                .getColumn(tokens.getMetaData().getColumnIndex("IDVARVAL"));
+        for (int i = 0; i < n; i++)
+        {
+            assertEquals(String.valueOf(i + 1), column.getValue(i), "row " + i);
+        }
+    }
 }

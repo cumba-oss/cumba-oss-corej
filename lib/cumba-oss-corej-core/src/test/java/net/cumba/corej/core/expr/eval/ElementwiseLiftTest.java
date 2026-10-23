@@ -386,4 +386,22 @@ class ElementwiseLiftTest
                 () -> apply(UPPER, 2, rows("b", defective)));
         assertEquals(String.format(expected, "upper"), perRow.getMessage(), "case 4, a row's list");
     }
+
+
+    /**
+     * A row whose list is EMPTY between two list rows owns no element, so the element after it
+     * belongs to the next row (Pack CJ-2 W7, written for {@code Flat.rowOf}'s second cursor fast
+     * path, whose surviving boundary proved equivalent): the other argument is read from row 2 for
+     * {@code c}, never from the empty row 1.
+     */
+    @Test
+    void anEmptyListRowOwnsNoElementAndTheNextElementReadsTheNextRow()
+    {
+        EvalFunction join = ElementwiseLift.lift("join", JOIN);
+        Vector out = apply(join, 3, rows(List.of("a"), List.of(), List.of("c")),
+                rows("1", "2", "3"));
+        assertEquals(List.of("a/1"), texts(out.value(0)));
+        assertEquals(List.of(), texts(out.value(1)), "an empty list stays empty");
+        assertEquals(List.of("c/3"), texts(out.value(2)));
+    }
 }

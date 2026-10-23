@@ -109,4 +109,20 @@ class SplitDatasetUtilTest
         assertEquals(unsplit, SplitDatasetUtil.unsplitName(name));
     }
 
+
+    /**
+     * CJ-2 W7 (BOUND): the letter-split shapes at their upper length bounds — an 11-character SUPP
+     * name and a 7-character AP name are splits, one character more is none — and {@code Z} is an
+     * uppercase letter of a split name.
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "SUPPABCDEFX, SUPPABCDEF", "SUPPABCDEFGX, SUPPABCDEFGX", "APFACMX, APFACM",
+            "APFACMXY, APFACMXY", "SUPPAEZ, SUPPAE", "APZZ1, APZZ"
+    })
+    void theLetterSplitLengthBoundsAndTheLetterZ(String name, String unsplit)
+    {
+        assertEquals(unsplit, SplitDatasetUtil.unsplitName(name));
+    }
 }

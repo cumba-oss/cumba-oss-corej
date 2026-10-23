@@ -572,4 +572,35 @@ class CdiscLibraryMetadataLibrarySdtmTest
         assertTrue(lib.getCodelist("UNIT").orElseThrow().isExtensible());
         assertFalse(lib.getCodelist("NY").orElseThrow().isExtensible());
     }
+
+
+    /** CJ-2 W7 (lane F): {@code CT_VERSION} of a store-shaped library over empty packages. */
+    private static Object ctVersionOf(String... aPackageIds)
+    {
+        List<net.cumba.corej.core.metadata.store.StoredCtPackage> packages = new ArrayList<>();
+        for (String id : aPackageIds)
+        {
+            packages.add(new net.cumba.corej.core.metadata.store.StoredCtPackage(id, List.of()));
+        }
+        return CdiscLibraryMetadataLibrary
+                .fromStoredSdtm("sdtmig", "3-4",
+                        net.cumba.corej.core.metadata.store.StoredProduct.builder()
+                                .key("standards/sdtmig/3-4").build(),
+                        packages, List.of())
+                .getMetaValue(MetadataKeys.CT_VERSION).orElse(null);
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): a package's CT root is its id up to and including the first {@code ct} of
+     * {@code ct-} — the whole root, so two roots sharing their first letters stay two roots, and an
+     * id that starts with {@code ct-} has the root {@code ct}. The first id of each root wins.
+     */
+    @Test
+    void theCtVersionWinnerIsKeyedByTheWholeRoot()
+    {
+        assertEquals(List.of("sdtmct-2024-03-29", "sdqqct-2023-01-01"),
+                ctVersionOf("sdtmct-2024-03-29", "sdqqct-2023-01-01", "sdtmct-2023-12-15"));
+        assertEquals(List.of("ct-2024-01-01"), ctVersionOf("ct-2024-01-01", "ct-2023-01-01"));
+    }
 }

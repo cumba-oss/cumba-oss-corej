@@ -1258,4 +1258,25 @@ class DatasetRuleResolverTest
                     log.messages()::toString);
         }
     }
+
+
+    /**
+     * CJ-2 W7 (BOUND): with no rule run on an undecided qualified {@code Any} entry, no Fix #124
+     * warning is logged — not even one counting zero rules.
+     */
+    @Test
+    void noUndecidedQualifiedAnyEntryLogsNoAnyWarning()
+    {
+        generator.setStaticRules(List.of());
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(MockTable.of().name("AE1").col("STUDYID", "S1").build(), "AE", null);
+            assertEquals(List.of(), logged(log, Level.WARNING,
+                    "Dataset {0}: {1} rule(s) ran with a qualified Requirements.Variables.Any entry "
+                            + "that could not be decided — the dataset resolver cannot enumerate "
+                            + "other datasets, and an unqualified sibling satisfied the leg, so the "
+                            + "cross-dataset gate did not apply."),
+                    log.messages()::toString);
+        }
+    }
 }

@@ -140,4 +140,21 @@ class IsoDurationComparisonTest
         }
     }
 
+
+    /**
+     * {@code !=} over a range needs disjoint hulls, and touching hulls are not disjoint (Pack CJ-2
+     * W7, the BOUND rows of {@code fires}' equality arm): {@code P1M} spans 28 to 31 days, so
+     * neither its shortest nor its longest candidate is definitely different from it, in either
+     * operand order; one day beyond either end is.
+     */
+    @Test
+    void touchingHullsAreNotDefinitelyDifferent()
+    {
+        assertFalse(ne("P1M", "P31D"), "31 days is the longest month");
+        assertFalse(ne("P31D", "P1M"));
+        assertFalse(ne("P1M", "P28D"), "28 days is the shortest month");
+        assertFalse(ne("P28D", "P1M"));
+        assertTrue(ne("P1M", "P27D"));
+        assertTrue(ne("P32D", "P1M"));
+    }
 }

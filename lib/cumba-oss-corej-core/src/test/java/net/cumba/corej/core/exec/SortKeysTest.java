@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.loadError;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.rows;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.se;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -486,4 +487,31 @@ class SortKeysTest
         assertEquals(List.of(), SortKeys.columns(List.of()));
     }
 
+
+    /**
+     * CJ-2 W7 (IDX): a key whose column is the table's FIRST column (index 0) orders the rows — the
+     * column lookup's "found" test includes position 0; an absent key column orders nothing.
+     */
+    @Test
+    void aKeyOnTheFirstColumnOrdersTheRows()
+    {
+        IDataTable table = RealTableFixture.of("XX").str("XXKEY", "C", "A", "B")
+                .str("DOMAIN", "XX", "XX", "XX").build();
+        assertArrayEquals(new int[]
+        {
+                1, 2, 0
+        }, SortKeys.sortRowsPlacingNulls(table,
+                List.of(new SortKeys.ResolvedKey("XXKEY", false, null)), new int[]
+                {
+                        0, 1, 2
+                }), "the key in column 0 orders the rows");
+        assertArrayEquals(new int[]
+        {
+                0, 1, 2
+        }, SortKeys.sortRowsPlacingNulls(table,
+                List.of(new SortKeys.ResolvedKey("XXNONE", false, null)), new int[]
+                {
+                        0, 1, 2
+                }), "control: an absent key column keeps the order given");
+    }
 }

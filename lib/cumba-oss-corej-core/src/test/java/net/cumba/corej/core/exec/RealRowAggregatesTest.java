@@ -10,15 +10,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.corej.core.expr.eval.NativeExprEvaluator;
 import net.cumba.corej.core.expr.eval.RealRowAggregates;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.impl.databuffer.DataBufferFactory;
+import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -497,5 +501,34 @@ class RealRowAggregatesTest
     {
         assertTrue(RealRowAggregates.readsOnlyPrimaryColumns(
                 CheckExpressionParser.parse(placed.text()), id -> null), placed.position());
+    }
+
+
+    /**
+     * The real-row form answers exactly the table's rows (Pack CJ-2 W7, the BOUND row of
+     * {@code bool}'s per-row loop; the W1-L7 twin item): on a row-mapped table whose four rows
+     * repeat two SE records, {@code is_last_in_group} is TRUE on the two copies of the last record
+     * and on no other index — the answer has no bit at or past the row count. The first record is
+     * the last of its group, so a loop running one row too far would read a representative past the
+     * real-row buffer.
+     */
+    @Test
+    void theRealRowFormAnswersExactlyTheTablesRows()
+    {
+        IDataTable se = RealTables.of("SE").str("USUBJID", "S1", "S1").lng("SESEQ", 2L, 1L).build();
+        IDataBufferNumeric rowMap = DataBufferFactory.get().createForRange(0, 1);
+        for (long base : new long[]
+        {
+                0, 0, 1, 1
+        })
+        {
+            rowMap.addValue(base);
+        }
+        EvaluationContext ctx = EvaluationContext.builder().table(new RowMappedTable(se, rowMap))
+                .build();
+        BitSet expected = new BitSet();
+        expected.set(0, 2);
+        assertEquals(expected, NativeExprEvaluator.evaluate(
+                CheckExpressionParser.parse("is_last_in_group(by=SESEQ, group=[USUBJID])"), ctx));
     }
 }

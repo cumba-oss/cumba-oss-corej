@@ -131,6 +131,49 @@ class MetadataStoreCorruptionTest
     }
 
 
+    /**
+     * CJ-2 W7 (lane F): a codelist version whose first term id is one past the last term — the id
+     * equal to the term count — is refused at open with the store's own message, never an index
+     * error from the decoder.
+     */
+    @Test
+    void aCodelistReferencingOnePastTheLastTermRefusesToOpen() throws IOException
+    {
+        int[] termCount = new int[1];
+        Path damaged = rewriteRehashed("term-past-end.zip", entries ->
+        {
+            try
+            {
+                termCount[0] = Varint.readCount(
+                        new java.io.ByteArrayInputStream(entries.get(StoreFormat.ENTRY_CT_TERMS)),
+                        "term count");
+                java.io.ByteArrayInputStream in = new java.io.ByteArrayInputStream(
+                        entries.get(StoreFormat.ENTRY_CT_CODELISTS_BIN));
+                int versions = Varint.readCount(in, "codelist version count");
+                int firstTerms = Varint.readCount(in, "codelist term count");
+                assertTrue(versions > 0 && firstTerms > 0,
+                        "the fixture's first codelist has terms");
+                Varint.readUnsigned(in);
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                Varint.writeUnsigned(out, versions);
+                Varint.writeUnsigned(out, firstTerms);
+                Varint.writeUnsigned(out, termCount[0]);
+                out.write(in.readAllBytes());
+                entries.put(StoreFormat.ENTRY_CT_CODELISTS_BIN, out.toByteArray());
+                return entries;
+            }
+            catch (IOException e)
+            {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        IOException failure = assertThrows(IOException.class,
+                () -> MetadataStore.open(damaged).close());
+        assertEquals("codelist version 0 references term " + termCount[0] + " of " + termCount[0],
+                failure.getMessage());
+    }
+
+
     @Test
     void undeclaredExtraEntryRefusesToOpen() throws IOException
     {

@@ -155,6 +155,32 @@ class StageBCheckerTest
     }
 
 
+    /**
+     * The column-vs-column pair is judged with either side in the table's FIRST column (Pack CJ-2
+     * W7, the found-at-index-0 bound): the testkit table puts its character columns first, so
+     * {@code AVALC} is column 0 and the two spellings of the comparison put it on the left and on
+     * the right. The pair is named in its authored order, the character side in the hint.
+     */
+    @Test
+    void aColumnPairIsJudgedWithEitherSideInTheFirstColumn()
+    {
+        IDataTable table = MockTable.of().colDouble("AVAL", 1.0).col("AVALC", "1").build();
+        assertEquals(0, table.getColumnIndex("AVALC"), "the fixture's premise");
+        assertEquals(
+                List.of("AVALC and AVAL compare with disagreeing declared kinds — author"
+                        + " num(AVALC) if the rule means a numeric comparison"),
+                of(check("AVALC == AVAL", table), StageBErrorKind.COLUMN_TYPE_MISMATCH).stream()
+                        .map(StageBFinding::message).toList());
+        List<StageBFinding> right = of(check("AVAL == AVALC", table),
+                StageBErrorKind.COLUMN_TYPE_MISMATCH);
+        assertEquals(
+                List.of("AVAL and AVALC compare with disagreeing declared kinds — author"
+                        + " num(AVALC) if the rule means a numeric comparison"),
+                right.stream().map(StageBFinding::message).toList());
+        assertEquals("AVAL", right.get(0).binding());
+    }
+
+
     @Test
     void membershipProbesFollowTheListLiteralKind()
     {

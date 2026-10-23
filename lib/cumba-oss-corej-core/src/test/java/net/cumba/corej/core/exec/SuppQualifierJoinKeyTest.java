@@ -134,4 +134,23 @@ class SuppQualifierJoinKeyTest
                     "X-1", "AE") != null, supp.getMetaData().getColumnCount() + " columns");
         }
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): the SUPP's {@code QNAM} column is found wherever it stands — as the SUPP's
+     * FIRST column (index 0) the qualifier key is refused all the same.
+     */
+    @Test
+    void aSuppWhoseFirstColumnIsQnamRefusesTheQualifierKey()
+    {
+        IDataTable ae = ae();
+        IDataTable suppae = RealTableFixture.of("SUPPAE").str("QNAM", "AETRTEM", "AETRTEM")
+                .str("STUDYID", "S1", "S1").str("RDOMAIN", "AE", "AE").str("USUBJID", "01", "01")
+                .str("IDVAR", "AESEQ", "AESEQ").str("IDVARVAL", "1", "2").str("QVAL", "Y", "N")
+                .build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule(true), ae, resolver(ae, suppae, xx()));
+        assertEquals(RuleExecutionStatus.ERROR, r.getStatus(), String.valueOf(r));
+        String msg = String.valueOf(r.getStatusMessage());
+        assertTrue(msg.contains("supplemental qualifier (QNAM) of SUPPAE"), msg);
+    }
 }

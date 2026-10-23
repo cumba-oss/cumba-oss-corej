@@ -415,4 +415,22 @@ class CellOrderTest
         assertEquals(2.5, CellOrder.valueOf(t.getDataValue(0, 1)));
         assertEquals("5", CellOrder.valueOf(t.getDataValue(0, 2)));
     }
+
+
+    /**
+     * CJ-2 W7 (MATH): two missings of a key tie on their class and are ordered by their marker's
+     * declared order, which their text order does not follow — {@code ._} precedes {@code .}, while
+     * the text {@code "."} precedes {@code "._"}.
+     */
+    @Test
+    void twoMissingsOrderByTheirMarkerNotTheirText()
+    {
+        Object underscore = new Primitives.MissingMember(MissingValue.MIS__);
+        Object dot = new Primitives.MissingMember(MissingValue.MIS);
+        assertTrue(underscore.toString().compareTo(dot.toString()) > 0,
+                "premise: the text order is the reverse");
+        CellOrder.Key key = CellOrder.key(List.of(underscore, dot));
+        assertTrue(key.compare(0, 1) < 0, "._ precedes .");
+        assertTrue(key.compare(1, 0) > 0);
+    }
 }

@@ -540,4 +540,36 @@ class ReferencedRecordCountTest
                 .parse("referenced_record_count(RDOMAIN, IDVARVAL, key_variable=IDVAR,"
                         + " keys=[STUDYID, USUBJID])"));
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): every column is found at index 0 too — a key that is the FIRST column of both
+     * the pointer table and the target still narrows the match, a pointer column that is the
+     * target's first column is read, and a candidate template resolving to the target's first
+     * column wins.
+     */
+    @Test
+    void theFirstColumnOfEitherTableIsFoundLikeAnyOther()
+    {
+        IDataTable supp = RealTableFixture.of("SUPPDV").str("USUBJID", "B").str("RDOMAIN", "DV")
+                .str("IDVAR", "DVSPID").str("IDVARVAL", "1").build();
+        IDataTable dvKeyFirst = RealTableFixture.of("DV").str("USUBJID", "A", "A", "B")
+                .str("DOMAIN", "DV", "DV", "DV").str("DVSPID", "1", "1", "2").build();
+        assertEquals(List.of(0L), rows(CALL, ctx(supp, dvKeyFirst)),
+                "B's pointer 1 names A's records only: the key in column 0 narrows the match");
+        IDataTable dvPointerFirst = RealTableFixture.of("DV").str("DVSPID", "1", "1", "2")
+                .str("DOMAIN", "DV", "DV", "DV").str("USUBJID", "A", "A", "B").build();
+        IDataTable suppA = RealTableFixture.of("SUPPDV").str("RDOMAIN", "DV").str("USUBJID", "A")
+                .str("IDVAR", "DVSPID").str("IDVARVAL", "1").build();
+        assertEquals(List.of(2L), rows(CALL, ctx(suppA, dvPointerFirst)),
+                "the pointer column DVSPID is column 0 of DV");
+        IDataTable ae = RealTableFixture.of("AE").lng("AESEQ", 1L, 2L).str("DOMAIN", "AE", "AE")
+                .str("USUBJID", "A", "A").build();
+        IDataTable adae = RealTableFixture.of("ADAE").str("USUBJID", "A", "A")
+                .str("SRCDOM", "AE", "AE").str("SRCSEQ", "2", "3").build();
+        assertEquals(List.of(1L, 0L),
+                rows("referenced_record_count(SRCDOM, SRCSEQ,"
+                        + " key_variable=[\"--SEQ\"], keys=[USUBJID])", ctx(adae, ae)),
+                "--SEQ resolves to AESEQ, column 0 of AE");
+    }
 }

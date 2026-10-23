@@ -91,4 +91,27 @@ class LibraryValidatorReachTest
         assertEquals(1, study.stream().filter(f -> "STUDY-DM".equals(f.getRuleId())).count(),
                 "the duplicated id reports once");
     }
+
+
+    /**
+     * CJ-2 W7 (lane F): without a duplicated id the anchor pass keeps the caller's order exactly —
+     * an identity-less result ahead of an identified one stays ahead.
+     */
+    @Test
+    void withoutADuplicateTheResultsKeepTheirOrder() throws Exception
+    {
+        Rule anonymous = identityLess();
+        anonymous.getOutcome().setMessage("no identity");
+        List<Rule> rules = new ArrayList<>(List.of(anonymous, studyDm()));
+
+        ValidationReport report = LibraryValidator.builder().provider(provider()).rules(rules)
+                .targetDataset("AE", "ae.json",
+                        MockTable.of().name("AE").col("STUDYID", "S1").build())
+                .validate();
+
+        assertEquals(List.of("no identity", "DM missing"),
+                report.getMembers().stream().filter(m -> "STUDY".equals(m.getDomain()))
+                        .flatMap(m -> m.getFindings().stream()).map(ValidationFinding::getMessage)
+                        .toList());
+    }
 }

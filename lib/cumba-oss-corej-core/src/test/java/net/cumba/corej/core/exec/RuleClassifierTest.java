@@ -917,6 +917,48 @@ class RuleClassifierTest
         }
 
 
+        /**
+         * CJ-2 W7 (MATH, the {@code |=} folds): a column named per row inside ANY argument or
+         * keyword value of an enclosing call still names it per row — under a wrapper's positional
+         * and under a keyword the positionals do not share.
+         */
+        @Test
+        void aColumnNamedPerRowInsideAnArgumentOrAKeywordIsSeen()
+        {
+            assertRecord("upper(colref([\"AESEV\", \"AETERM\"])) == \"x\"",
+                    "equal_to(colref())" + NAMED_PER_ROW);
+            assertRecord("lpad(AESEV, 3, fill=colref([\"A\", \"B\"])) == \"x\"",
+                    "equal_to(AESEV)" + NAMED_PER_ROW);
+        }
+
+
+        /**
+         * CJ-2 W7 (BOUND): the declared column parameters of a COLLECTOR call are read only as far
+         * as the call binds them — {@code tuple} with exactly its two leading arguments has no
+         * collector element to read, and with more elements than parameters the walk stops at the
+         * collector, never past the descriptor.
+         */
+        @Test
+        void aCollectorCallsDeclaredColumnsAreReadWithinTheBinding()
+        {
+            RuleClassifier.Derived<Sensitivity> none = RuleClassifier
+                    .deriveSensitivity(nativeCheck("tuple(1, 2) == \"x\""));
+            assertNull(none.value(), none.rationale());
+            assertEquals("the Check reads no column and uses no operation — nothing to attach a"
+                    + " sensitivity to; the field must be authored", none.rationale());
+            assertRecord("tuple(1, 2, C, D) == \"x\"", "equal_to(C) — C is a per-record column");
+        }
+
+
+        private static Rule nativeCheck(String expression)
+        {
+            Rule r = new Rule();
+            r.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
+                    net.cumba.corej.core.expr.CheckExpressionParser.parse(expression), expression));
+            return r;
+        }
+
+
         /** Each of the four arithmetic operators reads its operands. */
         @Test
         void everyArithmeticOperatorReadsItsOperand()

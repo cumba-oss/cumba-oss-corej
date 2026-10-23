@@ -349,4 +349,29 @@ class ListOperandLevelTest
         assertEquals(installed, ListOperandLevel
                 .firstRefusal(parse("record_count(group=[USUBJID, $p]) > 0"), rule, WHERE));
     }
+
+
+    /**
+     * A positional argument beyond the function's parameters is the binder's arity error, not this
+     * seam's (Pack CJ-2 W7, the BOUND rows of {@code refusals}' two parameter loops): the set
+     * operator's and the per-call parameter's refusals are those of the call without the extra
+     * argument — nothing past the last parameter is judged.
+     */
+    @Test
+    void aPositionalPastTheLastParameterIsNotJudged() throws IOException
+    {
+        Rule rule = rule();
+        List<String> set = ListOperandLevel.refusals(
+                (Expr.Call) parse("is_ordered_subset_of(split_by(FLAG, \",\"), [\"a\"], [\"b\"])"),
+                rule, WHERE);
+        assertEquals(1, set.size(), set::toString);
+        assertEquals(ListOperandLevel.refusals(
+                (Expr.Call) parse("is_ordered_subset_of(split_by(FLAG, \",\"), [\"a\"])"), rule,
+                WHERE), set);
+        List<String> perCall = ListOperandLevel
+                .refusals((Expr.Call) parse("variable_count($p, \"x\", \"y\")"), rule, WHERE);
+        assertEquals(1, perCall.size(), perCall::toString);
+        assertEquals(ListOperandLevel.refusals((Expr.Call) parse("variable_count($p, \"x\")"), rule,
+                WHERE), perCall);
+    }
 }

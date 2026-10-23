@@ -29,6 +29,8 @@ class MetadataProductKeysTest
                 "the TIG ADaM leg has no /mdr/adam id — it is ADaM-family but not id-addressable");
         assertNull(MetadataProductKeys.adamProductIdOf("standards/adam/"));
         assertNull(MetadataProductKeys.adamProductIdOf("standards/adam/x/y"));
+        assertNull(MetadataProductKeys.adamProductIdOf("standards/adam//adamig-1-3"),
+                "CJ-2 W7: a slash right after the family is another shape too");
     }
 
 

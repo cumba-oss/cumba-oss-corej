@@ -331,4 +331,24 @@ class LibraryTemplatesTest
                 .stemsOf(List.of(e("ASTDT", "x"), e("*SDT", "{Start Date}"), e("*sdt", "dup")))
                 .stream().map(Entry::name).toList());
     }
+
+
+    /**
+     * CJ-2 W7 (lane F): a stem's root binds at least one character, and a one-character suffix is a
+     * stem like any other. Fresh {@link Candidates}: the shared fixtures memoise their answers per
+     * instance, which a later run of the same JVM would read instead of resolving again.
+     */
+    @Test
+    void aOneCharacterStemGovernsAndTheRootBindsAtLeastOneCharacter()
+    {
+        Candidates oneLetter = new Candidates(List.of(), List.of(),
+                List.of(e("*N", "{Number}"), e("*DT", "{Date}")));
+        assertEquals(Map.of("name", "*N", LT, "{Number}", "label_template:*N", "{Number}"),
+                LibraryTemplates.resolve("AGEN", oneLetter));
+        assertEquals(Map.of(), LibraryTemplates.resolve("N", oneLetter),
+                "the suffix alone is no column of the stem");
+        assertEquals(Map.of(), LibraryTemplates.resolve("DT", oneLetter),
+                "the suffix alone is no column of the stem");
+        assertEquals("*DT", LibraryTemplates.resolve("ADT", oneLetter).get("name"));
+    }
 }

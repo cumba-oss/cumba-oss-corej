@@ -509,4 +509,17 @@ class SequenceFunctionTest
         result.getViolations().forEach(v -> rows.add(v.getRowNumber()));
         assertEquals(List.of(1L, 2L), rows, "subject 01's sequence holds its qualified Y");
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): a target that is the table's FIRST column (index 0) is read like any other
+     * column — never the computed missing of an absent one.
+     */
+    @Test
+    void aTargetInTheFirstColumnIsRead()
+    {
+        assertEquals(List.of("SE", "SE", "SE"),
+                rows("sequence(DOMAIN, group=[USUBJID], by=[SESTDTC])", se()).get(0),
+                "DOMAIN is column 0 of SE");
+    }
 }

@@ -503,4 +503,49 @@ class NextRecordRelationTest
         assertFalse(atMost().corresponds(new DataValueDouble(5.0), str("2020-01-15")));
         assertFalse(atMost().corresponds(str("2020-01-15"), new DataValueDouble(5.0)));
     }
+
+
+    /**
+     * The compared columns are found at ANY index, the first included (Pack CJ-2 W7, the BOUND rows
+     * of {@code compileNextCorrespondingRecord}'s column lookup): the three-row table of
+     * {@link #findingLandsOnTheCurrentRow} fires the same row whether the value, the order or the
+     * name column stands first.
+     */
+    @Test
+    void theComparedColumnsMayStandFirstInTheTable()
+    {
+        String[] subject =
+        {
+                "USUBJID", "R-001", "R-001", "R-001"
+        };
+        String[] seq =
+        {
+                "SJSEQ", "1", "2", "3"
+        };
+        String[] start =
+        {
+                "SJSTDTC", "2020-01-01", "2020-01-15", "2020-01-25"
+        };
+        String[] end =
+        {
+                "SJENDTC", "2020-01-20", "2020-01-25", "2020-02-01"
+        };
+        Set<Long> expected = firedRows(rule(""), table(subject, seq, start, end));
+        assertEquals(Set.of(1L), expected);
+        assertEquals(expected, firedRows(rule(""), table(start, subject, seq, end)), "value first");
+        assertEquals(expected, firedRows(rule(""), table(seq, subject, start, end)), "order first");
+        assertEquals(expected, firedRows(rule(""), table(end, subject, seq, start)), "name first");
+    }
+
+
+    /** An SJ table of the given columns, each given as its name followed by its cells. */
+    private static IDataTable table(String[]... columns)
+    {
+        MockTable t = MockTable.of().name("SJ");
+        for (String[] column : columns)
+        {
+            t.col(column[0], java.util.Arrays.copyOfRange(column, 1, column.length));
+        }
+        return t.build();
+    }
 }

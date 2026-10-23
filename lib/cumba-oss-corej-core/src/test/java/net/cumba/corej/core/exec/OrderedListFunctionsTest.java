@@ -5,6 +5,7 @@ import static net.cumba.corej.core.exec.SequenceFunctionTest.rows;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.se;
 import static net.cumba.corej.core.exec.SequenceFunctionTest.ta;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -184,5 +185,19 @@ class OrderedListFunctionsTest
                         () -> SequenceFunctionTest.run(se(), "is_increasing(SESEQ)"));
         assertTrue(String.valueOf(scalar.getMessage()).contains("takes a list"),
                 scalar.getMessage());
+    }
+
+
+    /**
+     * CJ-2 W7 (MATH, the {@code &=} fold): ONE non-numeric element makes the whole list text, also
+     * when the numeric reading would answer the other way — {@code ["9", "10x"]} is not increasing
+     * as text ({@code "9" > "10x"}), where a numeric reading would rank the unparsable 10x last.
+     */
+    @Test
+    void oneNonNumericElementMakesTheOrderTextual()
+    {
+        assertFalse(OrderedLists.isIncreasing(List.of("9", "10x")));
+        assertTrue(OrderedLists.isIncreasing(List.of("10x", "9")), "text: 1 < 9");
+        assertTrue(OrderedLists.isIncreasing(List.of("9", "10")), "control: numeric");
     }
 }

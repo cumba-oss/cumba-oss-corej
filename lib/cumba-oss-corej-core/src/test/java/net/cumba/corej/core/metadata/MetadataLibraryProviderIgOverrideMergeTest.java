@@ -285,4 +285,60 @@ class MetadataLibraryProviderIgOverrideMergeTest
                 "the surviving STUDYID must be the IG row, not the Model copy");
     }
 
+
+    /**
+     * CJ-2 W7 (lane F): an Events model with more Timing variables than identifiers, class
+     * variables and IG rows together, and the AE IG rows given.
+     */
+    private static SdtmProduct timingHeavyProduct(List<Map<String, Object>> aeIgVars)
+    {
+        Map<String, Object> genObs = sdtmClass("General Observations",
+                List.of(var("STUDYID", "Study Identifier", "1", "Identifier", null),
+                        var("--DTC", "Date/Time of Collection", "2", "Timing", null),
+                        var("--STDTC", "Start Date/Time", "3", "Timing", null),
+                        var("--ENDTC", "End Date/Time", "4", "Timing", null),
+                        var("--DY", "Study Day", "5", "Timing", null)),
+                List.of());
+        Map<String, Object> events = sdtmClass("Events",
+                List.of(var("--TERM", "Reported Term", "3", "Topic", null)),
+                List.of(dataset("AE", aeIgVars)));
+        Map<String, Object> product = new LinkedHashMap<>();
+        product.put("name", "SDTMIG");
+        product.put("version", "3-4");
+        product.put("classes", List.of(genObs, events));
+        return MapResource.of(product, SdtmProduct.class);
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): the merge of a domain whose model carries more Timing variables than
+     * identifiers, class variables and IG rows together answers the whole merged list.
+     */
+    @Test
+    void aTimingHeavyModelMergesItsSingleIgRow()
+    {
+        MetadataLibraryProvider provider = provider(
+                timingHeavyProduct(List.of(var("AETERM", "Reported Term", "3", "Topic", "Req"))));
+
+        assertEquals(List.of("STUDYID", "AETERM", "AEDTC", "AESTDTC", "AEENDTC", "AEDY"),
+                provider.getColumnOrder("AE"));
+        assertEquals(List.of("AETERM"), provider.getRequiredVariables("AE"));
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): an IG-only Timing variable goes to the end and joins the timing section, so
+     * an IG-only qualifier processed after it still lands BEFORE the whole timing section.
+     */
+    @Test
+    void anIgOnlyQualifierAfterAnIgOnlyTimingVariableLandsBeforeTheTimingSection()
+    {
+        MetadataLibraryProvider provider = provider(
+                timingHeavyProduct(List.of(var("AENEWTM", "Sponsor Timing", "1", "Timing", "Perm"),
+                        var("AENEWQ", "Sponsor Qualifier", "2", "Record Qualifier", "Perm"),
+                        var("AETERM", "Reported Term", "3", "Topic", "Req"))));
+
+        assertEquals(List.of("STUDYID", "AETERM", "AENEWQ", "AEDTC", "AESTDTC", "AEENDTC", "AEDY",
+                "AENEWTM"), provider.getColumnOrder("AE"));
+    }
 }

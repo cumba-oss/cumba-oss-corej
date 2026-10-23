@@ -391,6 +391,21 @@ class ScopeMatcherTypeRequirementTest
 
 
         /**
+         * CJ-2 W7 (IDX): a pattern entry's wrong-kind message names the kind of the matching column
+         * even when that column is the dataset's FIRST column (index 0).
+         */
+        @Test
+        void aPatternHitInTheFirstColumnIsNamedWithItsKind()
+        {
+            IDataTable qs = MockTable.of().name("QS").col("QSORRES", "POS").col("DOMAIN", "QS")
+                    .build();
+            String reason = describeWith(ruleAll("QS./^QSORRES$/:N"), map("QS", qs));
+            assertNotNull(reason);
+            assertTrue(reason.contains("QSORRES matches the name but is Character"), reason);
+        }
+
+
+        /**
          * ⭐ Ruling D8, the agreeing half: a split domain whose members declare the column
          * identically is decided by that type — the same answer {@code UnionDataTable} would give.
          */

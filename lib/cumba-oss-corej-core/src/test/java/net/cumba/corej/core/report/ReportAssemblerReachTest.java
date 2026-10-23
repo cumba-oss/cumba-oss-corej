@@ -160,4 +160,51 @@ class ReportAssemblerReachTest
         assertEquals("evaluation failed", findings.get(1).get("message"));
         assertNull(findings.get(2).get("message"));
     }
+
+    // ------------------------------------------------------------------
+    // CJ-2 W7 (lane F): the row number and the interleave tie
+    // ------------------------------------------------------------------
+
+
+    /**
+     * A slab row with no data row (row index {@code -1}, e.g. a column-level site) prints an empty
+     * {@code row} in v1 and v2; the first data row (index 0) prints row 1.
+     */
+    @Test
+    void aRowlessSlabRowPrintsAnEmptyRowAndTheFirstDataRowPrintsOne()
+    {
+        List<String> names = List.of("AETERM");
+        ValidationFinding rowless = ValidationFinding.builder().source("cumba.core")
+                .ruleId("CORE-001").severity(Severity.ERROR).kind(FindingKind.RULE_VIOLATION)
+                .message("m").variableNames(names)
+                .rows(RowFindingSlab.builder(1).addRow(-1, new String[]
+                {
+                        "x"
+                }).build()).build();
+        ValidationFinding first = ValidationFinding.builder().source("cumba.core")
+                .ruleId("CORE-002").severity(Severity.ERROR).kind(FindingKind.RULE_VIOLATION)
+                .message("m").variableNames(names)
+                .rows(RowFindingSlab.builder(1).addRow(0, new String[]
+                {
+                        "y"
+                }).build()).build();
+
+        ReportSections s = sections(member("AE", rowless, first));
+
+        assertEquals(List.of("CORE-001/", "CORE-002/1"),
+                s.issueDetails().stream().map(d -> d.get("core_id") + "/" + d.get("row")).toList());
+        assertEquals(List.of("", 1),
+                s.combinedFindings().stream().map(f -> firstRow(f).get("row")).toList());
+    }
+
+
+    /** Two elements at the same entry position: the first list's element goes first. */
+    @Test
+    void onAnEqualEntryPositionTheFirstListWins()
+    {
+        assertEquals(List.of("AEDTC", "LBDTC"), ReportAssembler
+                .interleaveByEntryOrder(List.of("AEDTC"), List.of("LBDTC"), List.of("--DTC")));
+        assertEquals(List.of("LBDTC", "AEDTC"), ReportAssembler
+                .interleaveByEntryOrder(List.of("LBDTC"), List.of("AEDTC"), List.of("--DTC")));
+    }
 }

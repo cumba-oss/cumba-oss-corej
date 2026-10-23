@@ -246,4 +246,18 @@ class RuleLanguageSurfaceTest
                 () -> RuleLanguage.headerLevel("functions:\n"));
         assertEquals(3, RuleLanguage.headerLevel("LEVEL=3\nfunctions:\n"));
     }
+
+
+    /**
+     * The header is the FIRST line: a file that opens with an empty line has no level, even when
+     * the level line follows it (Pack CJ-2 W7, the end-of-line index at position 0).
+     */
+    @Test
+    void anEmptyFirstLineIsNoHeaderEvenBeforeALevelLine()
+    {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> RuleLanguage.headerLevel("\nLEVEL=3\nfunctions:\n"));
+        assertEquals("language-surface golden does not start with LEVEL=<n>: ''", e.getMessage());
+        assertEquals(3, RuleLanguage.headerLevel("LEVEL=3"), "a header without a line end");
+    }
 }

@@ -221,4 +221,29 @@ class TrialSummaryCtTest
         assertEquals(List.of("sendct-2023-12-15"), ids(TrialSummaryCt.read(ts, "sendct")));
         assertEquals(List.of(), ids(TrialSummaryCt.read(ts, "sdtmct")));
     }
+
+
+    /**
+     * CJ-2 W7 (lane F): a TS column found at index 0 is found — each of the four CT columns read as
+     * the table's FIRST column.
+     */
+    @Test
+    void aCtColumnInFirstPositionIsRead()
+    {
+        IDataTable refFirst = TsTestSupport.table("TS", true,
+                List.of("TSVCDREF", "TSVCDVER", "TSPARMCD"),
+                List.of(row("CDISC CT", "2023-12-15", "AGEU")));
+        IDataTable verFirst = TsTestSupport.table("TS", true,
+                List.of("TSVCDVER", "TSVCDREF", "TSPARMCD"),
+                List.of(row("2024-03-29", "CDISC CT", "AGEU")));
+        assertEquals(List.of("sdtmct-2023-12-15"), ids(TrialSummaryCt.read(refFirst, "sdtmct")));
+        assertEquals(List.of("sdtmct-2024-03-29"), ids(TrialSummaryCt.read(verFirst, "sdtmct")));
+
+        IDataTable parmcdFirst = TsTestSupport.table("TS", true, List.of("TSPARMCD", "TSVAL"),
+                List.of(row("SNDCTVER", "SEND CT 2024-09-27")));
+        IDataTable tsvalFirst = TsTestSupport.table("TS", true, List.of("TSVAL", "TSPARMCD"),
+                List.of(row("SEND CT 2023-12-15", "SNDCTVER")));
+        assertEquals(List.of("sendct-2024-09-27"), ids(TrialSummaryCt.read(parmcdFirst, "sendct")));
+        assertEquals(List.of("sendct-2023-12-15"), ids(TrialSummaryCt.read(tsvalFirst, "sendct")));
+    }
 }

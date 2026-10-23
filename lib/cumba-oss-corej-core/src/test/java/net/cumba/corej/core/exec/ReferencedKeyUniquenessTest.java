@@ -235,4 +235,21 @@ class ReferencedKeyUniquenessTest
                         pointer, ae),
                 "no candidate carried: USUBJID alone repeats");
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): the parts index advances by one per keyword whatever its name — with
+     * {@code keys=} written BEFORE {@code key_variable=}, the kept keyword value is the third part,
+     * never an earlier one.
+     */
+    @Test
+    void withoutKeysAdvancesPastAKeysKeywordWrittenFirst()
+    {
+        net.cumba.corej.core.expr.ast.Expr.Call call = (net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                .parse("referenced_key_is_unique(RDOMAIN, keys=[USUBJID], key_variable=IDVAR)");
+        assertEquals(List.of("keys", "key_variable"), List.copyOf(call.kwargs().keySet()),
+                "premise: the keywords in the written order");
+        assertEquals(List.of("dataset", "key_variable"), ReferencedKeyUniqueness.withoutKeys(call,
+                List.of("dataset", "keys", "key_variable")));
+    }
 }

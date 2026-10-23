@@ -486,6 +486,24 @@ class MetadataLibraryProviderCrossProductSpecificityTest
     }
 
 
+    /**
+     * CJ-2 W7 (lane F): the tie-break line is for two or more products at one specificity. A level
+     * that one product alone supplies — here the base and the NCA level, one product each — is no
+     * tie and logs none.
+     */
+    @Test
+    void aLevelOneProductSuppliesIsNoTieBreak()
+    {
+        List<String> logged = new ArrayList<>();
+        assertEquals(List.of("AFRLT", "AVISIT", "USUBJID", "PARAM"),
+                captureInto(logged, () -> provider(igBds(), ncaSupplement())
+                        .getRequiredVariablesForStructure(BDS_TOKEN, List.of(NCA))));
+
+        assertTrue(logged.stream().noneMatch(m -> m.contains("declaration order")),
+                () -> "no level was supplied by two products; got " + logged);
+    }
+
+
     @Test
     void expectedMirrorsRequiredAcrossProductsToo()
     {

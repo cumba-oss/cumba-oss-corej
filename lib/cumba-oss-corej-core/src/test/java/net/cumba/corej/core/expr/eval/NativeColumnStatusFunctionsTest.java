@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
@@ -171,5 +172,28 @@ class NativeColumnStatusFunctionsTest
         }
         throw new AssertionError(
                 "var_is_null must be a load error with a hint (D10), not an alias");
+    }
+
+
+    /**
+     * The zero-row verdicts themselves, read through the broadcast fold, which evaluates one
+     * synthetic row over the empty table (Pack CJ-2 W7, the BOUND rows of {@code ColumnStatus}'s
+     * {@code SINGLE_VALUE} arms): with no row there is no single value, for a present and for an
+     * absent column alike; the vacuous empty verdict is TRUE.
+     */
+    @Test
+    void zeroRowsHaveNoSingleValueUnderTheBroadcastFold()
+    {
+        EvaluationContext c = ctx(MockTable.of().name("AE").col("E").build());
+        assertFalse(
+                NativeExprEvaluator.evaluateBroadcast(
+                        CheckExpressionParser.parse("var_is_single_value(E)"), c),
+                "a present column");
+        assertFalse(
+                NativeExprEvaluator.evaluateBroadcast(
+                        CheckExpressionParser.parse("var_is_single_value(ZZ)"), c),
+                "an absent column");
+        assertTrue(NativeExprEvaluator.evaluateBroadcast(
+                CheckExpressionParser.parse("var_is_empty(E)"), c), "the control");
     }
 }

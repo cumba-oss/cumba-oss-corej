@@ -100,4 +100,27 @@ class GroupSpliceMemberTest
                                 "name the column bare"));
         assertTrue(refused.getMessage().contains("name the column bare"), refused.getMessage());
     }
+
+
+    /**
+     * CJ-2 W7 (MATH): under {@code domain=} a spliced qualified name whose column half is a
+     * {@code --} name is refused by its own sentence — even where the slot passes a qualified name
+     * through (no advice).
+     */
+    @Test
+    void aSplicedQualifiedDoubleDashNameIsRefusedUnderDomain()
+    {
+        List<GroupSplice.Member> keys = List.of(new GroupSplice.Bound("$k"));
+        GroupSplice.GroupSpliceException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                GroupSplice.GroupSpliceException.class, () -> GroupSplice.splice("record_count",
+                        "group= member", keys, ctx(Map.of("$k", List.of("DM.--SEQ"))), true, null));
+        assertTrue(
+                refused.getMessage().contains("splices DM.--SEQ under domain= — a `--` inside a"
+                        + " qualified name resolves against different datasets on the two sides"),
+                refused.getMessage());
+        assertEquals(List.of("DM.AESEQ"),
+                GroupSplice.splice("record_count", "group= member", keys,
+                        ctx(Map.of("$k", List.of("DM.AESEQ"))), true, null),
+                "the control: a named column passes through");
+    }
 }

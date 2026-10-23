@@ -206,4 +206,19 @@ class ByteLengthTest
         assertTrue(surface.contains("\nmax_value_length.encoding: literal\n"), surface);
         assertEquals(1, surface.split("\nlen\\.unit: ", -1).length - 1, "listed once");
     }
+
+
+    /**
+     * The positional spelling binds as the keyword one (Pack CJ-2 W7, the BOUND row of
+     * {@code operandPlan}'s three-argument gate): {@code max_value_length(X, "bytes", "UTF-8")} is
+     * name, unit and encoding, and measures the six UTF-8 bytes.
+     */
+    @Test
+    void maxValueLengthTakesItsThreeArgumentsPositionally()
+    {
+        IDataTable t = MockTable.of().col("X", SMILEY + "ab", E_ACUTE + E_ACUTE, "")
+                .metaValue("Encoding", "UTF-8").build();
+        assertTrue(eval("max_value_length(X, \"bytes\", \"UTF-8\") == 6", t).get(0));
+        assertTrue(eval("max_value_length(X, \"chars\", \"UTF-8\") == 3", t).get(0));
+    }
 }

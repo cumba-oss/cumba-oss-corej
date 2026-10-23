@@ -109,6 +109,19 @@ class ProductKeyResolverTest
     }
 
 
+    /**
+     * CJ-2 W7 (lane F): the full-key test is "contains a {@code /}" (class javadoc), wherever the
+     * slash stands — a leading one included: with no catalogue the token is taken verbatim, and it
+     * is no short form.
+     */
+    @Test
+    void aSlashInFirstPositionMakesAFullKeyToo()
+    {
+        assertEquals("standards//adamig-1-3", resolved("/adamig-1-3", Set.of()));
+        assertFalse(ProductKeyResolver.isShortForm("/adamig-1-3"));
+    }
+
+
     @Test
     void blankTokenIsNotFound()
     {

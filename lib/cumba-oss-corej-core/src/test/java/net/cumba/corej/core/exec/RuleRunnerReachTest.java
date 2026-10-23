@@ -10,7 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.model.CheckConditionExpression;
+import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
+import net.cumba.corej.core.model.Sensitivity;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -332,7 +336,52 @@ class RuleRunnerReachTest
 
     private static net.cumba.corej.core.model.CheckCondition condition(String source)
     {
-        return new net.cumba.corej.core.model.CheckConditionExpression(
-                net.cumba.corej.core.expr.CheckExpressionParser.parse(source), source);
+        return new CheckConditionExpression(CheckExpressionParser.parse(source), source);
+    }
+
+
+    /**
+     * CJ-2 W7 (IDX): the per-(variable, row) metadata default reads the cell of the table's FIRST
+     * column (index 0) like any other — its {@code variable_value} is reported, never dropped.
+     */
+    @Test
+    void aPerRecordFindingOnTheFirstColumnReportsItsValue() throws IOException
+    {
+        Rule rule = load("\"Sensitivity\":\"Record\",\"Check\":{\"expression\":"
+                + "\"AETERM == \\\"x\\\" and varname() == \\\"AEDECOD\\\"\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"!AETERM\",\"!variable_name\"]}");
+        IDataTable ae = MockTable.of().col("AEDECOD", "q", "x").col("AETERM", "x", "a").name("AE")
+                .colMeta("AEDECOD", "Decod", 0, null).build();
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, ae, _ -> null, "AE");
+        assertEquals(List.of(Map.of("variable_label", "Decod", "variable_value", "q")),
+                result.getViolations().stream().map(Violation::getValues).toList());
+    }
+
+
+    /**
+     * CJ-2 W7 (IDX): a group finding's output entry that is the table's FIRST column takes D94c's
+     * distinct set over the block's flagged rows like any other column — never the anchor row's
+     * value alone.
+     */
+    @Test
+    void aGroupFindingsFirstColumnOutputIsTheDistinctSet()
+    {
+        Rule rule = new Rule();
+        rule.setId("TEST-W7-G");
+        rule.setSensitivity(Sensitivity.GROUP);
+        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setCheckExpr(CheckExpressionParser.parse("AEOUT == \"FATAL\""));
+        rule.setCheck(new CheckConditionExpression(
+                CheckExpressionParser.parse("AEOUT == \"FATAL\""), "AEOUT == \"FATAL\""));
+        Outcome outcome = new Outcome();
+        outcome.setOutputVariables(List.of("AEDECOD"));
+        rule.setOutcome(outcome);
+        IDataTable ae = MockTable.of().col("AEDECOD", "HEADACHE", "NAUSEA", "X")
+                .col("USUBJID", "A", "A", "A").col("AEOUT", "FATAL", "FATAL", "OTHER").name("AE")
+                .build();
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, ae);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        assertEquals(List.of("[HEADACHE, NAUSEA]"),
+                result.getViolations().stream().map(v -> v.getValues().get("AEDECOD")).toList());
     }
 }

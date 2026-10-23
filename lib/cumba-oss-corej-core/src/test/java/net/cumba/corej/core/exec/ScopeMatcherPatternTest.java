@@ -624,4 +624,36 @@ class ScopeMatcherPatternTest
                 "name-only base SUPPLBH is 7 characters — strict SUPP-- misses it");
         assertNotNull(ScopeMatcherCalls.describeDomainMismatch(rule, "LB"));
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): a glob whose FIRST character is {@code ?} is a pattern, never a literal.
+     */
+    @Test
+    void aGlobStartingWithAQuestionMarkIsAPattern()
+    {
+        java.util.regex.Pattern glob = java.util.Objects
+                .requireNonNull(ScopeMatcher.scopePattern("?E"));
+        assertTrue(glob.matcher("AE").matches());
+        assertNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("?E"), "AE"));
+        assertNotNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("?E"), "AEX"));
+    }
+
+
+    /**
+     * CJ-2 W7 (BOUND): literal normalisation keeps the range ends {@code Z}, {@code z}, {@code 0}
+     * and {@code 9} — an entry differing from the dataset name only in one of them does not match,
+     * and the case-folded pair does.
+     */
+    @Test
+    void literalNormalisationKeepsTheRangeEnds()
+    {
+        assertNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("XZ"), "xz"),
+                "upper Z and lower z fold to the same name");
+        assertNotNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("XZ"), "X"));
+        assertNotNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("X"), "xz"));
+        assertNotNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("LB0"), "LB"));
+        assertNotNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("LB9"), "LB"));
+        assertNull(ScopeMatcherCalls.describeDomainMismatch(domainInclude("LB0"), "lb0"));
+    }
 }

@@ -73,4 +73,40 @@ class BindingValueReachTest
         assertEquals("", datasetLevel("$s", "ARM")
                 .reportedHandOver(EvaluationContext.builder().table(str).build()));
     }
+
+
+    /**
+     * CJ-2 W7 (MATH): a binding that reads itself — a cyclic reference stage A refuses at load —
+     * fails loud on its re-entry, naming the binding, instead of recursing until the stack runs
+     * out.
+     */
+    @Test
+    void aBindingReadingItselfFailsLoudOnItsReEntry()
+    {
+        IDataTable t = RealTables.of("AE").str("AETERM", "a", "a").build();
+        BindingValue cyclic = datasetLevel("$t", "$t");
+        EvaluationContext ctx = EvaluationContext.builder().table(t)
+                .variables(java.util.Map.of("$t", cyclic)).build();
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> cyclic.vector(EvalRun.fullRange(ctx)));
+        assertTrue(refused.getMessage().contains("binding $t reads itself"), refused.getMessage());
+    }
+
+
+    /**
+     * CJ-2 W7 (BOUND): over an empty table a dataset-level column binding has no first cell to
+     * read, so its reported value is the column type's default — {@code MIS} for a number,
+     * {@code ""} for a character column.
+     */
+    @Test
+    void anEmptyTableReportsTheColumnTypesDefault()
+    {
+        IDataTable dbl = RealTables.of("ADSL").dbl("AGE").build();
+        assertEquals(0L, dbl.getRowCount(), "premise: no row");
+        assertEquals(MissingValue.MIS, datasetLevel("$a", "AGE")
+                .reportedHandOver(EvaluationContext.builder().table(dbl).build()));
+        IDataTable str = RealTables.of("ADSL").str("ARM").build();
+        assertEquals("", datasetLevel("$s", "ARM")
+                .reportedHandOver(EvaluationContext.builder().table(str).build()));
+    }
 }

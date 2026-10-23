@@ -316,4 +316,17 @@ class ProviderRequirementsTest
                 placed.text());
     }
 
+
+    /**
+     * CJ-2 W7 (MATH, the {@code |=} folds of surface 3): a capability once seen stays — an inline
+     * Define-reading call followed by a call that needs nothing still derives {@code define}.
+     */
+    @Test
+    void anInlineDefineNeedSurvivesALaterCallThatNeedsNothing() throws IOException
+    {
+        ProviderRequirements derived = of("\"Check\":{\"expression\":"
+                + "\"not empty(define_variable_names()) and record_count() == 0\"}");
+        assertTrue(derived.define(), "define_variable_names() reads the sponsor Define-XML");
+        assertFalse(derived.library());
+    }
 }

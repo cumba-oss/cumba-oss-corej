@@ -409,20 +409,6 @@ class ExprCompilerReachTest
                 eval("var_not_exists(variable_name)", ctx(ae(), Map.of("variable_name", "NOPE"))));
     }
 
-
-    /**
-     * {@code joinedColumnOf}: a name whose only dot leads it is no qualified name — it reads the
-     * primary's column of that name.
-     */
-    @Test
-    void aLeadingDotIsNoQualifier()
-    {
-        IDataTable t = RealTables.of("AE").str(".X", "abcd", "a").build();
-        Vector v = value("max_value_length(\".X\")", ctx(t, Map.of()));
-        assertNotNull(v);
-        assertEquals("4", v.value(0).resolved());
-    }
-
     // ------------------------------------------------------------------
     // Value reads
     // ------------------------------------------------------------------
@@ -1002,5 +988,122 @@ class ExprCompilerReachTest
         assertNotNull(v);
         assertTrue(v.value(2).isMissing(), "no data type: the length is not measured");
         assertEquals(new BitSet(), eval("vlm_value_length(varname()) == 0", c));
+    }
+
+    // ------------------------------------------------------------------
+    // CJ-2 W7: boundaries — a first column, a zero, an SPI-shaped descriptor
+    // ------------------------------------------------------------------
+
+
+    /**
+     * The VLM target column is found at ANY index, the first included (Pack CJ-2 W7, the BOUND row
+     * of {@code vlmValueLengthCell}): with LBSTRESC as column 0, GLUC's float {@code 5.1} measures
+     * 2, exactly as with LBSTRESC second.
+     */
+    @Test
+    void theVlmTargetColumnMayBeTheFirstColumn() throws IOException
+    {
+        IDataTable first = MockTable.of().name("LB").col("LBSTRESC", "5.1", "14", "140", "1")
+                .col("LBTESTCD", "GLUC", "HGB", "SODIUM", "XXX").build();
+        Object second = at("vlm_value_length(varname())", vlmCtx(lb(), vlm(fixture())), 0);
+        assertEquals(2L, second);
+        assertEquals(second, at("vlm_value_length(varname())", vlmCtx(first, vlm(fixture())), 0));
+    }
+
+
+    /**
+     * {@code column_series_metadata}'s {@code min_length} is a NON-NEGATIVE integer literal: 0
+     * loads, -1 is the load error (Pack CJ-2 W7, the BOUND row of
+     * {@code rejectScalarFunctionArguments}).
+     */
+    @Test
+    void aZeroMinLengthLoads()
+    {
+        ExprCompiler.validateRegistryCall((Expr.Call) parse(
+                "column_series_metadata(\"COVAL\", name_pattern=\"^COVAL\\\\d+$\", min_length=0)"),
+                false);
+        ExpressionException e = assertThrows(ExpressionException.class,
+                () -> ExprCompiler.validateRegistryCall((Expr.Call) parse(
+                        "column_series_metadata(\"COVAL\", name_pattern=\"^COVAL\\\\d+$\","
+                                + " min_length=-1)"),
+                        false));
+        assertTrue(e.getMessage().contains("takes a non-negative integer literal"), e.getMessage());
+    }
+
+    /** A planted level-scoped function: records the levels it is bound to, answers every row. */
+    private record LevelRecording(
+            List<String> seen) implements net.cumba.corej.core.exec.DictionaryFunctions.LevelScoped
+    {
+
+        @Override
+        public Object apply(EvalRun run, List<Vector> args)
+        {
+            return atLevels(null, null).apply(run, args);
+        }
+
+
+        @Override
+        public EvalFunction atLevels(@Nullable String childLevel, @Nullable String parentLevel)
+        {
+            return (run, _) ->
+            {
+                seen.add(childLevel + ">" + parentLevel);
+                BitSet all = new BitSet();
+                all.set(0, run.rowCount());
+                return all;
+            };
+        }
+    }
+
+    /**
+     * Two columns are enough to bind a level-scoped function's levels (Pack CJ-2 W7, the BOUND row
+     * of {@code hierarchyLevelsBound}; reachable through the public {@code FunctionProvider} SPI,
+     * as W6's {@code registryAnswerPlan} row): a planted two-parameter level-scoped predicate is
+     * bound to the levels of its two columns.
+     */
+    @Test
+    void aTwoColumnLevelScopedFunctionIsBoundToItsLevels()
+    {
+        FunctionDescriptor hierarchy = FunctionRegistry
+                .descriptor(net.cumba.corej.core.exec.DictionaryFunctions.HIERARCHY);
+        assertNotNull(hierarchy);
+        List<String> seen = new java.util.ArrayList<>();
+        FunctionDescriptor probe = new FunctionDescriptor("w7d_two_level_probe",
+                hierarchy.parameters().subList(0, 2), FunctionKind.BOOLEAN,
+                new LevelRecording(seen));
+        try (var _ = RegistryTestSeam.register(probe))
+        {
+            IDataTable t = MockTable.of().name("QQ").col("QQHLT", "H", "I").col("QQSOC", "S", "T")
+                    .build();
+            BitSet answered = ExprCompiler.compile(parse("w7d_two_level_probe(QQHLT, QQSOC)"))
+                    .evaluate(EvalRun.fullRange(EvaluationContext.builder().table(t)
+                            .evaluationDomain(Domain.ROW).build()));
+            assertEquals(2, answered.cardinality());
+            assertEquals(List.of("HLT>SOC"), seen, "bound to the levels of its columns");
+        }
+    }
+
+
+    /**
+     * A list literal past a BOOLEAN predicate's declared parameters is no list-typed parameter's
+     * literal (Pack CJ-2 W7, the BOUND row of {@code isListLiteralAtListParameter}; reachable
+     * through the SPI with a collector predicate): it keeps the scalar refusal of a list literal.
+     */
+    @Test
+    void aListLiteralPastACollectorPredicatesParametersKeepsTheScalarRefusal()
+    {
+        FunctionDescriptor probe = new FunctionDescriptor("w7d_collector_probe", List.of(
+                Parameter.required("x", net.cumba.corej.core.expr.typed.ExprType.Unknown.UNKNOWN),
+                Parameter.collector("more",
+                        new net.cumba.corej.core.expr.typed.ExprType.ListOf(
+                                net.cumba.corej.core.expr.typed.ExprType.Unknown.UNKNOWN))),
+                FunctionKind.BOOLEAN, (run, args) -> new BitSet());
+        try (var _ = RegistryTestSeam.register(probe))
+        {
+            ExpressionException e = assertThrows(ExpressionException.class,
+                    () -> eval("w7d_collector_probe(X, \"b\", [\"a\"])", ctx(ae(), Map.of())));
+            assertTrue(e.getMessage().endsWith("a list literal is not a scalar operand"),
+                    e.getMessage());
+        }
     }
 }

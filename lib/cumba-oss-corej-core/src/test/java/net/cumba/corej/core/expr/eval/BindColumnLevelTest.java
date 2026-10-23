@@ -167,5 +167,4 @@ class BindColumnLevelTest
         assertEquals(BindColumnLevel.ROW, BroadcastFold.bindColumnLevel("AETERM", joined),
                 "and a name the primary DOES have is still a row read, join or no join");
     }
-
 }

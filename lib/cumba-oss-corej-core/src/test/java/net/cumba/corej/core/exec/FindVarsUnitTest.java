@@ -347,4 +347,17 @@ class FindVarsUnitTest
         assertEquals(List.of("ADSL.TRT01A"),
                 FindVars.expandOutputVariables(List.of("ADSL.TRTxxA"), lacking));
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): a pattern-shaped output variable naming the table's FIRST column is that
+     * column too — kept verbatim, not expanded to the members it would match.
+     */
+    @Test
+    void anOutputVariableNamingTheFirstColumnIsKept()
+    {
+        IDataTable t = RealTables.of("ADSL").str("TRTxxP", "Placebo").str("TRT01P", "A").build();
+        EvaluationContext ctx = EvaluationContext.builder().table(t).build();
+        assertEquals(List.of("TRTxxP"), FindVars.expandOutputVariables(List.of("TRTxxP"), ctx));
+    }
 }

@@ -683,4 +683,68 @@ class FoldCapabilityTest
             assertEquals(Set.of("AEBDSYCD"), triggers(rule).blank().keySet(), fact);
         }
     }
+
+    // ---- CJ-2 W7 -----------------------------------------------------------------------------
+
+
+    /**
+     * The cap is exceeded only ABOVE {@link FoldCapability#ENUMERATION_CAP} (Pack CJ-2 W7, the
+     * BOUND row of {@code absentTrueCapable}): exactly the cap's enumerated leaves are still
+     * enumerated, so a Check FALSE on the absent column under every assignment is not capable.
+     */
+    @Test
+    void atExactlyTheCapTheCensusStillEnumerates() throws IOException
+    {
+        StringBuilder check = new StringBuilder("AEBDSYCD == \\\"X\\\"");
+        for (int i = 0; i < FoldCapability.ENUMERATION_CAP; i++)
+        {
+            check.append(" and var_exists(C").append(i).append(")");
+        }
+        FoldCapability.AbsentFoldCensus c = census(record(check.toString(), "", ""));
+        assertEquals(FoldCapability.ENUMERATION_CAP, c.enumeratedLeaves());
+        assertFalse(c.capped());
+        assertFalse(c.capable(), "== on the absent column is FALSE under every assignment");
+    }
+
+
+    /**
+     * A capped census still reports an {@code empty}-family leaf over an absent column as
+     * collapsible (Pack CJ-2 W7, the MATH row of the capped arm's {@code collapsible |=}): above
+     * the cap both verdicts are policy, and the collapse has a leaf to report.
+     */
+    @Test
+    void aCappedCensusOfAnEmptyLeafIsCollapsible() throws IOException
+    {
+        StringBuilder check = new StringBuilder("empty(AEBDSYCD)");
+        for (int i = 0; i <= FoldCapability.ENUMERATION_CAP; i++)
+        {
+            check.append(" and var_exists(C").append(i).append(")");
+        }
+        FoldCapability.AbsentFoldCensus c = census(record(check.toString(), "", ""));
+        assertTrue(c.capped());
+        assertTrue(c.capable());
+        assertTrue(c.collapsibleByAbsence(), "an empty leaf over the absent AEBDSYCD");
+    }
+
+
+    /**
+     * An enumerated leaf over an absent column reads its OWN bit of the assignment, wherever it
+     * stands among the enumerated leaves (Pack CJ-2 W7, the MATH rows of {@code Census.fold}'s
+     * {@code ENUMERATED_ABSENT} arm): {@code AEBDSYCD == $expected} next to a presence fact is TRUE
+     * under the assignment that sets both, and absent-blind that assignment is UNKNOWN — so the
+     * rule is capable whether the absent leaf is the first or the second bit.
+     */
+    @Test
+    void anAbsentEnumeratedLeafReadsItsOwnBitInEitherPosition() throws IOException
+    {
+        FoldCapability.AbsentFoldCensus first = census(
+                record("AEBDSYCD == $expected and var_exists(AESEV)", "", ",\"Operations\":[]"));
+        assertEquals(2, first.enumeratedLeaves());
+        assertEquals(Set.of("AEBDSYCD"), first.absentLeafColumns());
+        assertTrue(first.capable(), "the absent leaf as bit 0");
+        FoldCapability.AbsentFoldCensus second = census(
+                record("var_exists(AESEV) and AEBDSYCD == $expected", "", ",\"Operations\":[]"));
+        assertEquals(2, second.enumeratedLeaves());
+        assertTrue(second.capable(), "the absent leaf as bit 1");
+    }
 }

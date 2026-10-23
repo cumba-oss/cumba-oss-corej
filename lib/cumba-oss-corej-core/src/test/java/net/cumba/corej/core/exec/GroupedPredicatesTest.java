@@ -579,4 +579,44 @@ class GroupedPredicatesTest
                 0b0011L
         }), mixed);
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): the ordering column at the table's first position is read like any other — the
+     * group's last row is found.
+     */
+    @Test
+    void anOrderingColumnAtTheFirstPositionIsRead()
+    {
+        IDataTable t = RealTables.of("AE").str("AESEQ", "1", "2").str("USUBJID", "01", "01")
+                .build();
+        java.util.BitSet last = new java.util.BitSet();
+        last.set(1);
+        assertEquals(last, GroupedPredicates.isLastInGroup(t, List.of("USUBJID"), "AESEQ",
+                net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS));
+    }
+
+
+    /**
+     * CJ-2 W7 (IDX): a subject or qualifier column at the table's first position is read like any
+     * other — a group whose qualifying rows mix a populated and a blank subject is mixed.
+     */
+    @Test
+    void aSubjectOrQualifierColumnAtTheFirstPositionIsRead()
+    {
+        java.util.BitSet both = new java.util.BitSet();
+        both.set(0, 2);
+        IDataTable subjectFirst = RealTables.of("AE").str("AETERM", "a", "")
+                .str("USUBJID", "01", "01").build();
+        assertEquals(both,
+                GroupedPredicates.hasMixedEmptiness(subjectFirst, "AETERM", List.of("USUBJID"),
+                        List.of(), net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS,
+                        null));
+        IDataTable qualifierFirst = RealTables.of("AE").str("AEDECOD", "Q", "Q")
+                .str("USUBJID", "01", "01").str("AETERM", "a", "").build();
+        assertEquals(both,
+                GroupedPredicates.hasMixedEmptiness(qualifierFirst, "AETERM", List.of("USUBJID"),
+                        List.of("AEDECOD"),
+                        net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS, null));
+    }
 }

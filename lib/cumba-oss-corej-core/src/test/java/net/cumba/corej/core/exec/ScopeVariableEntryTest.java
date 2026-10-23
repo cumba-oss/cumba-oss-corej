@@ -307,4 +307,19 @@ class ScopeVariableEntryTest
                 "⛔ D5 again: the UNTAGGED twin keeps its spacing, as it always did");
     }
 
+
+    /**
+     * CJ-2 W7 (IDX): an entry that STARTS with its colon ({@code ":N"}) has no column in front of
+     * the tag, so the tag is no tag: it demands nothing and the entry is reported as malformed.
+     */
+    @Test
+    void aColonAtTheStartIsNoTagAndIsReported()
+    {
+        for (String raw : List.of(":N", ":C", ":X"))
+        {
+            assertNotNull(ScopeVariableEntry.malformedTypeSuffix(raw), raw + " must be reported");
+            assertNull(ScopeVariableEntry.parse(raw).requiredKind(), raw + " demands nothing");
+            assertEquals(raw, ScopeVariableEntry.parse(raw).variable());
+        }
+    }
 }

@@ -245,4 +245,16 @@ class RunStandardTest
         }
     }
 
+
+    /**
+     * CJ-2 W7 (lane F): the library group is the FIRST segment after any {@code standards/} — for a
+     * key whose first segment is empty (a doubled slash), that empty segment.
+     */
+    @Test
+    void theGroupIsTheFirstSegmentEvenWhenItIsEmpty()
+    {
+        assertEquals("sdtmig", RunStandard.groupOf("standards/sdtmig/3-4"));
+        assertEquals("sdtmig", RunStandard.groupOf("sdtmig"));
+        assertEquals("", RunStandard.groupOf("standards//sdtmig/3-4"));
+    }
 }

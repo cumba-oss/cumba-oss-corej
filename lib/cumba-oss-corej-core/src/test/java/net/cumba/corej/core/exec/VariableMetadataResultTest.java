@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Map;
+import net.cumba.datatable.DataTableColumnMeta;
+import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.impl.CachedDataTableColumn;
+import net.cumba.datatable.impl.ColumnCachedDataTable;
 import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Test;
 
@@ -96,4 +100,35 @@ class VariableMetadataResultTest
                 "the control: the concrete name resolves");
     }
 
+
+    /**
+     * CJ-2 W7 (BOUND): a declared length is answered as its text, and a length of 0 (none declared)
+     * is no answer at all — never the text {@code "0"}.
+     */
+    @Test
+    void aZeroLengthIsNoLength()
+    {
+        CachedDataTableColumn term = new CachedDataTableColumn(0, DataValueType.STRING);
+        term.addElement("x");
+        term.complete();
+        CachedDataTableColumn decod = new CachedDataTableColumn(1, DataValueType.STRING);
+        decod.addElement("y");
+        decod.complete();
+        DataTableColumnMeta[] metas =
+        {
+                DataTableColumnMeta.builder().index(0).name("AETERM").label("AETERM")
+                        .type(DataValueType.STRING).length(8).build(),
+                DataTableColumnMeta.builder().index(1).name("AEDECOD").label("AEDECOD")
+                        .type(DataValueType.STRING).length(0).build()
+        };
+        IDataTable ae = new ColumnCachedDataTable(DataTableMeta.builder().name("AE").label("AE")
+                .columns(metas).rowCount(1).totalRowCount(1).build(), new CachedDataTableColumn[]
+        {
+                term, decod
+        });
+        VariableMetadataResult lengths = VariableMetadataResult.build(RealTables.inventoryOf(ae),
+                "AE", "length", null);
+        assertEquals("8", lengths.getForVariable("AETERM"));
+        assertNull(lengths.getForVariable("AEDECOD"), "a zero length is none");
+    }
 }

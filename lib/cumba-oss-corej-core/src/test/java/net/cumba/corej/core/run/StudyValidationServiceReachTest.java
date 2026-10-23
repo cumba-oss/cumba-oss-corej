@@ -157,6 +157,36 @@ class StudyValidationServiceReachTest
         assertNull(b.filename());
     }
 
+
+    /**
+     * CJ-2 W7 (lane F): a member file directly under the filesystem root ({@code file:///dm.csv},
+     * its only slash in first position) is named by what follows that slash.
+     */
+    @Test
+    void aMemberAtTheFilesystemRootIsNamedWithoutTheSlash() throws IOException
+    {
+        IDataTableManager atRoot = StudyValidationServiceLogTest.Fake.manager(Map.of(),
+                "DM=file:///dm.csv");
+
+        ReportAssembler.DatasetInfo dm = run(customRun(atRoot, customRules()).build()).datasets()
+                .get(0);
+
+        assertEquals("DM", dm.domain());
+        assertEquals("dm.csv", dm.filename());
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): the filter key of a name that is only an extension ({@code .xpt}) is empty
+     * — the part before the last dot, as {@code FolderMember} names such a file.
+     */
+    @Test
+    void anExtensionOnlyNameHasAnEmptyFilterKey()
+    {
+        assertEquals("", StudyValidationService.stripExtUpper(".xpt"));
+        assertEquals("DM", StudyValidationService.stripExtUpper("dm."));
+    }
+
     // ------------------------------------------------------------------
     // tigLegOfLoose: a blank metadata product names no leg
     // ------------------------------------------------------------------

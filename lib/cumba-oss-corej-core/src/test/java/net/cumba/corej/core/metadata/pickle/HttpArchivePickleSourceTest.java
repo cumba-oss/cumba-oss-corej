@@ -640,6 +640,124 @@ class HttpArchivePickleSourceTest
 
 
     /**
+     * CJ-2 W7 (lane F): with the total cap switched off ({@code Long.MAX_VALUE}) a second entry is
+     * extracted — the header check subtracts the running total from the cap, so the comparison
+     * cannot wrap negative and refuse it.
+     */
+    @Test
+    void aSwitchedOffTotalCapNeverRefusesALaterEntry(@TempDir Path work) throws IOException
+    {
+        archive = tarGz(filler(TOP + "/resources/cache/sdtmct-2024-01-01.pkl", 1000),
+                filler(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", 1000));
+
+        Path dir;
+        try (HttpArchivePickleSource s = source(work.resolve("out"), entryCap(Long.MAX_VALUE)))
+        {
+            dir = s.resolve();
+        }
+
+        assertEquals(1000, Files.size(dir.resolve("sdtmct-2024-01-01.pkl")));
+        assertEquals(1000, Files.size(dir.resolve("sdtmct-2024-09-27.pkl")));
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): the grace is inclusive — an extraction of EXACTLY the grace bytes is never
+     * refused for its ratio (the bomb fixture, roughly 1000:1 against a limit of 10:1).
+     */
+    @Test
+    void anExtractionOfExactlyTheGraceIsNotRefusedForItsRatio(@TempDir Path work) throws IOException
+    {
+        archive = tarGz(new Entry(TOP + "/resources/cache/sdtmct-2024-09-27.pkl",
+                new byte[1024 * 1024], false));
+
+        Path dir;
+        try (HttpArchivePickleSource s = source(work.resolve("out"),
+                new ExtractionLimits(Long.MAX_VALUE, Long.MAX_VALUE, 10, 1024 * 1024)))
+        {
+            dir = s.resolve();
+        }
+
+        assertEquals(1024 * 1024, Files.size(dir.resolve("sdtmct-2024-09-27.pkl")));
+    }
+
+
+    /**
+     * Copies the single entry of a {@code .tar.gz} through the private {@code copyGuarded} with a
+     * FIXED compressed-bytes count: over HTTP the count is whatever the wire delivered when the
+     * check ran, so an exact ratio boundary cannot be reached deterministically end to end.
+     */
+    private static long copyWithCompressedCount(ExtractionLimits aLimits, byte[] aContent,
+            long aCompressed, Path aOut)
+        throws Exception
+    {
+        java.lang.reflect.Method copy = HttpArchivePickleSource.class.getDeclaredMethod(
+                "copyGuarded",
+                org.apache.commons.compress.archivers.tar.TarArchiveInputStream.class, Path.class,
+                String.class, long.class, java.util.function.LongSupplier.class);
+        copy.setAccessible(true);
+        try (HttpArchivePickleSource s = new HttpArchivePickleSource("http://unused.invalid/repo",
+                "main", "resources/cache", null, aOut.getParent(), aLimits);
+                org.apache.commons.compress.archivers.tar.TarArchiveInputStream tar = new org.apache.commons.compress.archivers.tar.TarArchiveInputStream(
+                        new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(
+                                tarGz(new Entry(TOP + "/x.pkl", aContent, false))))))
+        {
+            assertEquals(TOP + "/x.pkl", tar.getNextEntry().getName());
+            try
+            {
+                return (long) copy.invoke(s, tar, aOut, "x.pkl", 0L,
+                        (java.util.function.LongSupplier) () -> aCompressed);
+            }
+            catch (java.lang.reflect.InvocationTargetException e)
+            {
+                throw (Exception) e.getCause();
+            }
+        }
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): the ratio is inclusive like the size caps — exactly {@code ratio} times the
+     * compressed bytes read is allowed, one byte more is refused and its partial file removed.
+     */
+    @Test
+    void anExpansionOfExactlyTheRatioIsAllowedAndOneByteMoreIsRefused(@TempDir Path work)
+        throws Exception
+    {
+        ExtractionLimits limits = new ExtractionLimits(Long.MAX_VALUE, Long.MAX_VALUE, 10, 1);
+
+        Path exact = work.resolve("exact.pkl");
+        assertEquals(10_000L, copyWithCompressedCount(limits, new byte[10_000], 1000, exact));
+        assertEquals(10_000, Files.size(exact));
+
+        Path over = work.resolve("over.pkl");
+        IOException e = assertThrows(IOException.class,
+                () -> copyWithCompressedCount(limits, new byte[10_001], 1000, over));
+        assertEquals("archive expands more than 10:1 (10001 bytes from 1000 read) — refusing x.pkl",
+                e.getMessage());
+        assertFalse(Files.exists(over));
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): a repository URI and path given with trailing slashes are normalised — the
+     * provenance names the URI without them and the archive under the path is still found.
+     */
+    @Test
+    void trailingSlashesOnTheRepositoryUriAndPathAreStripped(@TempDir Path work) throws IOException
+    {
+        archive = tarGz(pkl(TOP + "/resources/cache/sdtmct-2024-09-27.pkl", "package"));
+
+        try (HttpArchivePickleSource s = new HttpArchivePickleSource(baseUri + "//", "main",
+                "resources/cache/", null, work.resolve("out")))
+        {
+            assertTrue(Files.exists(s.resolve().resolve("sdtmct-2024-09-27.pkl")));
+            assertEquals(baseUri + "@main", s.provenance().orElseThrow());
+        }
+    }
+
+
+    /**
      * The ratio allowance must saturate rather than wrap.
      *
      * <p>

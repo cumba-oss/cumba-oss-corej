@@ -2,6 +2,7 @@ package net.cumba.corej.core.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -236,5 +237,61 @@ class LibraryValidatorResultContentTest
         assertEquals(1, report.getMembers().get(0).getFindings().size());
         assertEquals(List.of("DMDTC", "USUBJID"), finding.getVariableNames());
         assertEquals(List.of(1), finding.rowIndices().boxed().toList());
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): the expanded variable is the segment after the LAST dash — when that dash
+     * is the id's first character the rest is the variable; when it is the last there is none.
+     */
+    @Test
+    void theExpandedVariableIsTheNonEmptySegmentAfterTheLastDash()
+    {
+        LibraryValidator validator = LibraryValidator.builder().provider(provider())
+                .rules(packageOf(firing("-AGE", "Generated"), firing("CG0003-", "Generated")))
+                .targetDataset("DM", "dm.xpt", dm()).build();
+
+        validator.validate();
+
+        Map<String, DatasetExecutionSummary.RuleExecution> byId = validator.getExecutionSummaries()
+                .get(0).ruleExecutions().stream()
+                .collect(Collectors.toMap(DatasetExecutionSummary.RuleExecution::coreId, e -> e));
+        assertEquals("AGE", byId.get("-AGE").expandedFor());
+        assertNull(byId.get("CG0003-").expandedFor());
+        assertEquals(Set.of("-AGE"), validator.getGeneratedRules().keySet());
+    }
+
+
+    /**
+     * CJ-2 W7 (lane F): rule threads are documented as "1 = every rule on the calling thread" and
+     * "&gt; 1 = platform worker threads"; a dataset with a single rule has nothing to fan out.
+     */
+    @Test
+    void ruleThreadsDecideWhereTheRulesRun()
+    {
+        String caller = Thread.currentThread().getName();
+
+        assertEquals(List.of(caller, caller),
+                ruleThreadNames(1, firing("CORE-1", null), firing("CORE-2", null)),
+                "one rule thread: the calling thread");
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                Runtime.getRuntime().availableProcessors() >= 2,
+                "two rule threads need two processors (the builder clamps)");
+        assertEquals(List.of(caller), ruleThreadNames(2, firing("CORE-1", null)),
+                "a single rule is not fanned out");
+        List<String> fanned = ruleThreadNames(2, firing("CORE-1", null), firing("CORE-2", null));
+        assertEquals(2, fanned.size());
+        assertTrue(fanned.stream().allMatch(t -> t.startsWith("cdisc-rule-DM")), fanned::toString);
+    }
+
+
+    private static List<String> ruleThreadNames(int aThreads, Rule... aRules)
+    {
+        List<String> threads = new CopyOnWriteArrayList<>();
+        LibraryValidator.builder().provider(provider()).rules(packageOf(aRules))
+                .targetDataset("DM", "dm.xpt", dm()).sequential(true).ruleThreads(aThreads)
+                .runtimeListener(e -> threads.add(Thread.currentThread().getName())).build()
+                .validate();
+        return List.copyOf(threads);
     }
 }

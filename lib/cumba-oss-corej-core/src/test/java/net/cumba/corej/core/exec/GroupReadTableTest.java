@@ -277,4 +277,81 @@ class GroupReadTableTest
         int col = read.getMetaData().getColumnIndex("AEDOSE");
         assertEquals(DataValueType.LONG, read.getMetaData().getColumn(col).getType());
     }
+
+
+    /**
+     * CJ-2 W7 (IDX): a value column's reserved name is padded past a column the table already
+     * carries under it — at the table's first position too.
+     */
+    @Test
+    void aReservedNameTakenByTheFirstColumnIsPadded()
+    {
+        IDataTable free = RealTables.of("AE").str("AETERM", "a").build();
+        String name = GroupReadTable.valueColumnName(free, 1);
+        IDataTable taken = RealTables.of("AE").str(name, "a").str("AETERM", "b").build();
+        assertEquals(name + "#", GroupReadTable.valueColumnName(taken, 1));
+    }
+
+
+    /**
+     * CJ-2 W7 (IDX): a value column named like one of the table's own columns is refused — the
+     * table's first column included.
+     */
+    @Test
+    void aValueColumnCollidingWithTheFirstColumnIsRefused()
+    {
+        IDataTable t = RealTables.of("AE").str("AETERM", "a").str("AESEQ", "1").build();
+        GroupSplice.GroupSpliceException refused = assertThrows(
+                GroupSplice.GroupSpliceException.class,
+                () -> GroupReadTable.withValues(t, List.of("AETERM"),
+                        List.of(new ComputedVector(1, DataValueType.STRING, row -> "v")),
+                        List.of(false)));
+        assertEquals("the value key column AETERM collides with a column of the table — a reserved"
+                + " name must be free", refused.getMessage());
+    }
+
+
+    /**
+     * CJ-2 W7 (BOUND): an enumerated family reads up to its 99th member, {@code DM.X99} included.
+     */
+    @Test
+    void anEnumeratedFamilyReadsItsNinetyNinthMember()
+    {
+        String[] carried = new String[100];
+        carried[0] = "X";
+        for (int num = 1; num <= 99; num++)
+        {
+            carried[num] = "X" + num;
+        }
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "S1").build();
+        EvaluationContext ctx = joined(ae, joinCarrying("DM", carried));
+        List<String> names = columnNames(GroupReadTable.ofEnumerated(ctx, "DM.X"));
+        assertEquals(101, names.size(), names::toString);
+        assertEquals("DM.X99", names.get(100));
+    }
+
+
+    /**
+     * CJ-2 W7 (BOUND): a value column is supplied on every row, whatever the base answers — the
+     * first value column of a base whose row is unsupplied on every column included.
+     */
+    @Test
+    void aValueColumnIsSuppliedOnARowTheBaseLeavesUnsupplied()
+    {
+        IDataTable base = new net.cumba.datatable.impl.support.OverlayDataTable(
+                RealTables.of("AE").str("AETERM", "a", "b").build())
+        {
+
+            @Override
+            public boolean isSupplied(long aRow, int aColumn)
+            {
+                return aRow != 1;
+            }
+        };
+        IDataTable grown = grownByOneValue(base);
+        int value = grown.getMetaData().getColumnCount() - 1;
+        assertEquals(1, value, "premise: the value column is the first past the base's");
+        assertFalse(grown.isSupplied(1, 0), "the base's marker");
+        assertTrue(grown.isSupplied(1, value));
+    }
 }

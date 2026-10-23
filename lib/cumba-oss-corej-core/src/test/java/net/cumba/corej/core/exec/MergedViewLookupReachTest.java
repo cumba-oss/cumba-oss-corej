@@ -1,12 +1,16 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
 import net.cumba.corej.core.KeyedJoinFixtures;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.merge.MergeKind;
@@ -86,6 +90,33 @@ class MergedViewLookupReachTest
         assertEquals(List.of(0L, 1L), rows(RuleRunnerCalls.execute(rule, ae, r)));
         MergedEvaluation.plantForTests(MergeKind.KEYED);
         assertEquals(List.of(0L, 2L), rows(RuleRunnerCalls.execute(rule, ae, r)));
+    }
+
+
+    /**
+     * CJ-2 W7 (IDX): the partner's FIRST column (index 0 of the source table) is judged like any
+     * other — an all-blank one is blank — and a column the partner lacks reads {@code null} through
+     * {@code lookup}, never the flagged-column error (only a code below -1 is flagged).
+     */
+    @Test
+    void thePartnersFirstColumnIsJudgedAndAnAbsentColumnLooksUpNull()
+    {
+        IDataTable lb = RealTables.of("LB").str("USUBJID", "P1", "P2").build();
+        IDataTable dm = RealTables.of("DM").str("ARM", "", "").str("USUBJID", "P1", "P3")
+                .str("SEX", "F", "M").build();
+        MatchDataset md = new MatchDataset();
+        md.setName("DM");
+        md.setKeys(List.of("USUBJID"));
+        md.setJoinType("left");
+        MergedEvaluation.Built built = ExecCalls.expand(lb, List.of(md),
+                name -> "DM".equals(name) ? dm : null, "R");
+        assertNotNull(built);
+        JoinLookup lookup = built.lookups().get("DM");
+        assertNotNull(lookup);
+        assertTrue(lookup.sourceColumnIsBlank("ARM"), "the all-blank column 0 of the partner");
+        assertFalse(lookup.sourceColumnIsBlank("SEX"));
+        assertNull(lookup.lookup(lb, 0, "NOPE"), "a column DM lacks");
+        assertEquals("F", lookup.lookup(lb, 0, "SEX"), "control: a matched cell");
     }
 
     // ------------------------------------------------------------------ fixtures

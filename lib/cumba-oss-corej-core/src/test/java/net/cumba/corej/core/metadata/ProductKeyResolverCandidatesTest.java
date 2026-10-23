@@ -75,4 +75,19 @@ class ProductKeyResolverCandidatesTest
         assertEquals(expected, candidates("adamig-9-9", catalogue));
         assertEquals(Set.copyOf(expected).size(), expected.size());
     }
+
+
+    /**
+     * CJ-2 W7 (lane F): a token of exactly three characters probes with all three — the four-
+     * character probe is only cut from a longer token.
+     */
+    @Test
+    void aThreeCharacterTokenProbesWithItsWholeSelf()
+    {
+        List<String> catalogue = new ArrayList<>(OTHERS);
+        catalogue.add("standards/adam/adamig-1-3");
+
+        assertEquals(List.of("standards/adam/adamig-1-3", OTHERS.get(0), OTHERS.get(1)),
+                candidates("ada", catalogue));
+    }
 }

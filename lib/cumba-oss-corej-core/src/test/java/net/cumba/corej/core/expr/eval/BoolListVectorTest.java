@@ -138,4 +138,19 @@ class BoolListVectorTest
         assertTrue(e.getMessage().contains("cannot answer a run of 2 rows"), e.getMessage());
         assertEquals(3, v.rowCount());
     }
+
+
+    /**
+     * A broadcast of the EMPTY list is still the broadcast form (Pack CJ-2 W7, the BOUND row of
+     * {@code isBroadcast}): a dataset-level {@code []} answers a reader's run of any length with
+     * the empty conventions, where a per-row form would refuse the mismatched run.
+     */
+    @Test
+    void anEmptyBroadcastIsStillTheBroadcastForm()
+    {
+        BoolListVector empty = BoolListVector.broadcast(2, 0, bits());
+        assertTrue(empty.isBroadcast());
+        assertEquals(bits(0, 1, 2, 3, 4), empty.reduce(Quantifier.ALL, 5), "all([]) is true");
+        assertEquals(bits(), empty.reduce(Quantifier.ANY, 5), "any([]) is false");
+    }
 }

@@ -464,4 +464,28 @@ class PrimitivesSurvivorPinsTest
         assertEquals(bits(1), Primitives.durationComparison(rows(missing, ""),
                 rows(ScalarSemantics.computedMissing(), "P1D"), 2, 0, true, true, false, false));
     }
+
+
+    /**
+     * A numeric datetime's time part is its seconds within its own day, whatever the day (Pack CJ-2
+     * W7, the MATH rows of {@code datePartCode}): 90 000 s (day one, 01:00) has the time part 3
+     * 600, and -3 600 s (the hour before the epoch, 23:00) has the time part 82 800 — the
+     * floor-modulo keeps a negative instant on its own clock.
+     */
+    @Test
+    void numericTimePartIsTheSecondsWithinTheValuesOwnDay()
+    {
+        assertEquals(bits(0), Primitives.datePartComparison(ConstVector.of(90_000.0),
+                ConstVector.of(3_600.0), 1, true, false), "day one, 01:00");
+        assertEquals(
+                bits(), Primitives.datePartComparison(ConstVector.of(90_000.0),
+                        ConstVector.of(90_000.0), 1, true, false),
+                "the time part, not the instant");
+        assertEquals(bits(0), Primitives.datePartComparison(ConstVector.of(-3_600.0),
+                ConstVector.of(82_800.0), 1, true, false), "before the epoch: 23:00");
+        assertEquals(
+                bits(0), Primitives.datePartComparison(ConstVector.of(90_000.0),
+                        ConstVector.of(7_200.0), 1, true, true),
+                "a different time part is not equal");
+    }
 }

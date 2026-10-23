@@ -39,6 +39,21 @@ class LabelTemplateMatchTest
     }
 
 
+    /**
+     * CJ-2 W7 (lane F): only the whitespace BESIDE an ellipsis is optional. The template's outer
+     * ends are fixed text like any other, so a leading space before the first part and a trailing
+     * space after the last part are compared exactly.
+     */
+    @Test
+    void theOuterWhitespaceOfATemplateWithAnEllipsisIsFixedText()
+    {
+        assertTrue(LibraryTemplates.matches(" Analysis Category 1", " Analysis Category ..."));
+        assertFalse(LibraryTemplates.matches("Analysis Category 1", " Analysis Category ..."));
+        assertTrue(LibraryTemplates.matches("Primary Flag ", "... Flag "));
+        assertFalse(LibraryTemplates.matches("Primary Flag", "... Flag "));
+    }
+
+
     @Test
     void anEllipsisIsAnyTextIncludingNoneWithOptionalWhitespace()
     {

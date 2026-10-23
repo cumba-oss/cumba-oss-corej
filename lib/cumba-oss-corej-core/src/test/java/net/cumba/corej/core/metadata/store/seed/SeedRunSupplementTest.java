@@ -385,6 +385,40 @@ class SeedRunSupplementTest
     }
 
 
+    /**
+     * CJ-2 W7: the family is the supplement's key up to AND including its last {@code /}. An IG
+     * whose key merely extends the family's name ({@code standards/sdtmigx/}) is another family, so
+     * a source serving only it and the models stays silent about an SDTMIG supplement's model.
+     */
+    @Test
+    void anIgOfALongerNamedFamilyIsNotTheSupplementsFamily() throws IOException
+    {
+        String sdtmigKey = "standards/sdtmig/9-9";
+        ObjectNode product = MAPPER.createObjectNode().put("name", "SDTMIG v9.9").put("version",
+                "9.9");
+        product.putObject("_links").putObject("model").put("href", "/mdr/sdtm/9-9");
+        product.putArray("classes").addObject().put("name", "Findings").putArray("datasets")
+                .addObject().put("name", "LB").putArray("datasetVariables").addObject()
+                .put("name", "LBTESTCD");
+        ObjectNode entry = MAPPER.createObjectNode().put("key", sdtmigKey).put("approval", "test");
+        entry.set("product", product);
+        ObjectNode document = MAPPER.createObjectNode();
+        document.putArray("supplements").add(entry);
+        StoreSupplements register = StoreSupplements.parse(document);
+
+        String otherFamily = "standards/sdtmigx/1-0";
+        StoreProjection projection = new StoreProjection();
+        StoredProduct other = projection.product(otherFamily,
+                MAPPER.valueToTree(SeedFixtures.igDoc()));
+        StoredProduct model = projection.product(SeedFixtures.SDTM_MODEL_KEY,
+                MAPPER.valueToTree(SeedFixtures.sdtmModelDoc()));
+
+        assertEquals(List.of(), mergeWarnings(register,
+                Map.of(otherFamily, other, SeedFixtures.SDTM_MODEL_KEY, model), "sdtmigx.zip"),
+                "models and an IG of the family standards/sdtmigx/ only - silent");
+    }
+
+
     private List<String> mergeWarnings(StoreSupplements aRegister,
             Map<String, StoredProduct> aFromSource, String aStore)
         throws IOException

@@ -105,6 +105,9 @@ class OperandClassifierTest
         assertThrows(ExpressionException.class, () -> kind("foo"));
         // Underscore-containing, not registered.
         assertThrows(ExpressionException.class, () -> kind("not_a_real_builtin"));
+        // the last lowercase letter leads a built-in shape too (Pack CJ-2 W7, the 'z' bound)
+        assertThrows(ExpressionException.class, () -> kind("zeta"));
+        assertSame(OperandKind.COLUMN, kind("ZETA"));
     }
 
 

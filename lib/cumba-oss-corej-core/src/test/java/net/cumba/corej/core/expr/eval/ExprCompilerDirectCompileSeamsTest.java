@@ -219,4 +219,18 @@ class ExprCompilerDirectCompileSeamsTest
         assertEquals("[?" + tail, withoutId.getMessage());
         assertEquals("AETERM", ExprCompiler.resolveDomainPrefixForName("AETERM", noRows()));
     }
+
+
+    /**
+     * A dotted {@code SUPP--.X} with a column half is the unresolved {@code --} name (D77b). The
+     * trailing-dot spelling {@code SUPP--.} is deliberately not asserted: no ruling decides it yet
+     * (CJ-2 W7 review H2), so the MATH row of {@code isDottedDomainPrefixReference} stays LEFT.
+     */
+    @Test
+    void aDottedDomainPrefixWithAColumnHalfIsTheUnresolvedName()
+    {
+        assertThrows(ExpressionException.class,
+                () -> ExprCompiler.resolveDomainPrefixForName("SUPP--.QVAL", noRows()),
+                "the D77b shape");
+    }
 }

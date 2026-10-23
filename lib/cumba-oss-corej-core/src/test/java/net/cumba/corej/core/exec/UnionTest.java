@@ -135,4 +135,20 @@ class UnionTest
                 "A"
         }, List.of("B")), "an array is not a list value (NNL §1)");
     }
+
+
+    /**
+     * CJ-2 W7 (BOUND): Q6's one shape holds at arity 0 too — an empty tuple does not mix with a
+     * tuple of another arity, nor with a text.
+     */
+    @Test
+    void anEmptyTupleIsATupleOfArityZero()
+    {
+        assertThrows(RuleDefinitionException.class,
+                () -> union(List.of(List.of()), List.of(List.of("A"))), "arity 0 vs 1");
+        assertThrows(RuleDefinitionException.class, () -> union(List.of(List.of()), List.of("A")),
+                "arity 0 vs a text");
+        assertEquals(List.of(List.of()), union(List.of(List.of()), List.of(List.of())),
+                "control: one shape, one member");
+    }
 }
