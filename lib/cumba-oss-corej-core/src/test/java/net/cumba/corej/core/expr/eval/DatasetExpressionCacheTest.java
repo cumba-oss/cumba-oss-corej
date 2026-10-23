@@ -605,6 +605,20 @@ class DatasetExpressionCacheTest
     }
 
 
+    /**
+     * A list literal's items are read like any other operand (Pack CJ-2 W5, the BOOLRET survivors
+     * of {@code literalRefsResolveLocally}): an absent column as a list item declines the leaf.
+     */
+    @Test
+    void aListItemReadingAnAbsentColumnDeclines()
+    {
+        assertFalse(DatasetExpressionCache
+                .cacheableAt(CheckExpressionParser.parse("VAR1 in [\"a\", VAR9]"), localCtx()));
+        assertTrue(DatasetExpressionCache
+                .cacheableAt(CheckExpressionParser.parse("VAR1 in [\"a\", VAR2]"), localCtx()));
+    }
+
+
     static Stream<ExprNesting.Placed> localPlacements()
     {
         return ExprNesting.condition("VAR2 == \"b\"", LOCAL).stream();

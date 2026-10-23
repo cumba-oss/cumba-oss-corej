@@ -544,6 +544,8 @@ class NativeExprEvaluatorTest
     {
         // a bare reference is not a boolean condition
         assertFalse(NativeExprEvaluator.isSupported(ref("X")));
+        // and no expression at all compiles to nothing (Pack CJ-2 W5, the NC BOOLRET row)
+        assertFalse(NativeExprEvaluator.isSupported(null));
         assertThrows(ExpressionException.class, () -> NativeExprEvaluator.evaluate(ref("X"),
                 ctx(MockTable.of().col("X", "a").build())));
     }

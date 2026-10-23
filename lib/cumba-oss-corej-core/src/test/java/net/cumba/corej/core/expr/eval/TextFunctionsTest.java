@@ -192,6 +192,54 @@ class TextFunctionsTest
     }
 
 
+    /**
+     * A flag Java refuses only for a NUMBER is judged with a number (Pack CJ-2 W5, the RETVAL row
+     * of {@code sample}): {@code %+x} and {@code % x} are refused at load, because the scanner
+     * probes {@code %x} with a long — a {@code null} probe would format {@code "null"} and pass.
+     */
+    @ParameterizedTest
+    @CsvSource(value =
+    {
+            "%+x|%+x", "a % x|% x"
+    }, delimiter = '|')
+    void aFlagRefusedOnlyForANumberIsProbedWithANumber(String format, String conversion)
+    {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> TextFunctions.parse(format), format);
+        assertTrue(ex.getMessage().startsWith("printf format \"" + format + "\": the conversion "
+                + conversion + " is not valid ("), ex.getMessage());
+    }
+
+
+    /**
+     * {@code lpad}'s per-row answers (Pack CJ-2 W5, the RETVAL rows of {@code lpad} and
+     * {@code integral}): a missing text is that missing, identity kept; a width it cannot use
+     * (negative) is the computed missing — both real missing cells, never null; and a width given
+     * as a plain long pads to that width.
+     */
+    @Test
+    void lpadKeepsAMissingTextAndAnswersAnUnusableWidthWithTheComputedMissing()
+    {
+        Vector out = TextFunctions.lpad(3, cells(DataValues.of(MissingValue.MIS_A), "ab", "ab"),
+                cells(5L, -1L, 5L), null);
+        assertSame(MissingValue.MIS_A, missingOf(out, 0), "the text's own missing");
+        assertSame(MissingValue.MIS, missingOf(out, 1), "a negative width");
+        assertEquals("   ab", out.asString(2));
+        assertEquals("   ab",
+                TextFunctions.lpad(1, ConstVector.of("ab"), ConstVector.of(5L), null).asString(0),
+                "a constant long width");
+    }
+
+
+    @Test
+    void aMissingFormatIsTheComputedMissingOnEveryRow()
+    {
+        Vector out = TextFunctions.printf(2, ConstVector.of(null), List.of());
+        assertSame(MissingValue.MIS, missingOf(out, 0));
+        assertSame(MissingValue.MIS, missingOf(out, 1));
+    }
+
+
     @Test
     void aValueANumericConversionCannotTakeIsTheComputedMissing()
     {

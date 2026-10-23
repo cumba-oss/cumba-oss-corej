@@ -50,6 +50,31 @@ class NameListBindingTest
 
 
     /**
+     * Under {@code domain=} a qualified name-list member is refused only as a {@code by=} sort key
+     * (Pack CJ-2 W5, the NC BOOLRET row of {@code splicedAsSortKey}): a call without {@code by=},
+     * or whose {@code by=} does not hold the binding, splices it through.
+     */
+    @Test
+    void aQualifiedMemberIsRefusedUnderDomainOnlyAsASortKey()
+    {
+        Expr held = CheckExpressionParser.parse("[USUBJID, DM.USUBJID]");
+        Expr.Call grouped = (Expr.Call) ((Expr.Binary) CheckExpressionParser
+                .parse("record_count(domain=DM, group=$keys) > 0")).left();
+        assertNull(NameListBinding.domainPrefixRefusal(grouped, "$keys", held, null));
+        Expr.Call otherKeys = (Expr.Call) CheckExpressionParser
+                .parse("sequence(AESEQ, domain=DM, group=$keys, by=[AESEQ])");
+        assertNull(NameListBinding.domainPrefixRefusal(otherKeys, "$keys", held, null),
+                "by= sorts on other keys: the binding is spliced at group= only");
+        Expr.Call sorted = (Expr.Call) CheckExpressionParser
+                .parse("sequence(AESEQ, domain=DM, by=$keys)");
+        assertEquals("the Check: sequence splices the qualified name DM.USUBJID (from $keys) into"
+                + " its by= sort keys under domain= — a sort key is a column of the ordered table,"
+                + " written bare",
+                NameListBinding.domainPrefixRefusal(sorted, "$keys", held, "the Check"));
+    }
+
+
+    /**
      * At a splice slot the reference is the admitted read — written alone and as a member of the
      * slot's list literal — while a computed member of that list is still walked.
      */

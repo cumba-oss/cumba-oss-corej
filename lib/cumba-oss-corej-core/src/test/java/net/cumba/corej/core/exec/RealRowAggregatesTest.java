@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.RealRowAggregates;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
@@ -196,6 +197,77 @@ class RealRowAggregatesTest
     }
 
 
+    /**
+     * The ungrouped count is one answer for the whole table (Pack CJ-2 W5, the RETVAL row of
+     * {@code value}'s constant arm): {@code record_count()} is P's three records on every merged
+     * row, so {@code record_count() == 3} fires for each record.
+     */
+    @Test
+    @DisplayName("an ungrouped record_count() is the one count of the records on every row")
+    void anUngroupedRecordCountIsTheOneCountOnEveryRow()
+    {
+        RuleExecutionResult r = run(match("J", "K", "left"), "record_count() == 3", p(), j(), "K");
+        assertEquals(List.of(Map.of("record_count", "3")), QualifiedNameFixture.values(r),
+                "one dataset-level finding, the count of P's records");
+    }
+
+
+    /** DS: two records of S1; its SUPPDS qualifies record 1 with DSSCAT A, record 2 with B. */
+    private static IDataTable ds()
+    {
+        return RealTables.of("DS").str("STUDYID", "S", "S").str("DOMAIN", "DS", "DS")
+                .str("USUBJID", "S1", "S1").lng("DSSEQ", 1L, 2L).build();
+    }
+
+
+    private static IDataTable suppds()
+    {
+        return RealTables.of("SUPPDS").str("STUDYID", "S", "S").str("RDOMAIN", "DS", "DS")
+                .str("USUBJID", "S1", "S1").str("IDVAR", "DSSEQ", "DSSEQ").str("IDVARVAL", "1", "2")
+                .str("QNAM", "DSSCAT", "DSSCAT").str("QLABEL", "Subcategory", "Subcategory")
+                .str("QVAL", "A", "B").build();
+    }
+
+
+    /** JD repeats record 1: the merge expands it to two rows. */
+    private static IDataTable jd()
+    {
+        return RealTables.of("JD").str("USUBJID", "S1", "S1", "S1").lng("DSSEQ", 1L, 1L, 2L)
+                .str("S", "a", "b", "c").build();
+    }
+
+
+    private static List<Long> seqs(String bindingsJson, String expression)
+    {
+        Rule r = loadClean(ruleJson("Record",
+                "\"Match_Datasets\":[{\"Name\":\"JD\",\"Keys\":[\"USUBJID\",\"DSSEQ\"],"
+                        + "\"Join_Type\":\"inner\"}]," + bindingsJson + check(expression) + ","
+                        + outcome("DSSEQ")),
+                true);
+        RuleExecutionResult result = executed(r, ds(), exactInventory(ds(), suppds(), jd()));
+        return QualifiedNameFixture.values(result).stream()
+                .map(m -> Long.valueOf(String.valueOf(m.get("DSSEQ")))).toList();
+    }
+
+
+    /**
+     * A bare name the merge's SUPP part delivers is no column of the primary (Pack CJ-2 W5, the
+     * RETVAL rows of {@code namesAt}): an operator reading it — written bare or through a computed
+     * binding — sees every merged row, so S1's two merged rows qualified A count 2 and repeat the
+     * tuple (S1, A).
+     */
+    @Test
+    @DisplayName("an operator reading a SUPP qualifier counts the merged rows")
+    void anOperatorReadingASuppQualifierCountsTheMergedRows()
+    {
+        assertEquals(List.of(1L, 2L),
+                seqs("", "record_count(group=[USUBJID], filter=(DSSCAT == \"A\")) == 2"));
+        assertEquals(List.of(1L), seqs("", "not is_unique_set([USUBJID, DSSCAT])"));
+        assertEquals(List.of(1L),
+                seqs(bindings("$s", "upper(DSSCAT)") + ",", "not is_unique_set([USUBJID, $s])"));
+    }
+
+
     private static List<String> keys(RuleExecutionResult r)
     {
         return QualifiedNameFixture.values(r).stream().map(m -> m.get("K")).toList();
@@ -367,6 +439,32 @@ class RealRowAggregatesTest
                 "USUBJID");
         assertEquals(0, primary.getViolationCount(),
                 String.valueOf(QualifiedNameFixture.values(primary)));
+    }
+
+
+    /**
+     * The stage-A lint's view through {@code $} bindings (Pack CJ-2 W5, the BOOLRET rows of
+     * {@code readsOnlyPrimaryColumns} / {@code collectLiteral}): a binding over a primary column,
+     * through a chain too, is classifiable; an unknown binding or one over a qualified column is
+     * not; a synthetic LIST literal whose value is no list reads nothing.
+     */
+    @Test
+    void aBindingIsClassifiedByTheExpressionItHolds()
+    {
+        Map<String, Expr> bound = Map.of("$p", CheckExpressionParser.parse("AGE"), "$q",
+                CheckExpressionParser.parse("DM.AGE"), "$c", CheckExpressionParser.parse("$p"));
+        assertTrue(RealRowAggregates.readsOnlyPrimaryColumns(
+                CheckExpressionParser.parse("$c == \"1\""), bound::get), "through a chain");
+        assertFalse(
+                RealRowAggregates.readsOnlyPrimaryColumns(
+                        CheckExpressionParser.parse("$q == \"1\""), bound::get),
+                "a qualified binding");
+        assertFalse(
+                RealRowAggregates.readsOnlyPrimaryColumns(
+                        CheckExpressionParser.parse("$u == \"1\""), bound::get),
+                "an unknown binding");
+        assertTrue(RealRowAggregates.readsOnlyPrimaryColumns(new Expr.Lit(Expr.LitKind.LIST, "raw"),
+                bound::get));
     }
 
 

@@ -7,6 +7,8 @@ import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -139,6 +141,28 @@ class TemporalPredicatesTest
         // The hour contains its minute (0) and its second (2), not the reverse (1), not a
         // different hour (3); junk contains nothing (4).
         assertEquals(bits(0, 2), eval("time_contains(O, I)", c));
+    }
+
+
+    private static Vector rows(Object... values)
+    {
+        return new ComputedVector(values.length, DataValueType.STRING, row -> values[row]);
+    }
+
+
+    /**
+     * A genuine missing on either side of a containment answers false (Pack CJ-2 W5, the BOOLRET
+     * rows of {@code dateContains} / {@code timeContains}): a missing outer never contains, and a
+     * missing inner is never contained — only the present pair (row 2) holds.
+     */
+    @Test
+    void aMissingOuterOrInnerIsNeverAContainment()
+    {
+        IDataValue missing = DataValues.of(null);
+        assertEquals(bits(2), TemporalPredicates.dateContains(rows(missing, "2012-06", "2012-06"),
+                rows("2012-06-15", missing, "2012-06-15"), 3));
+        assertEquals(bits(2), TemporalPredicates.timeContains(rows(missing, "10", "10"),
+                rows("10:30", missing, "10:30"), 3));
     }
 
 

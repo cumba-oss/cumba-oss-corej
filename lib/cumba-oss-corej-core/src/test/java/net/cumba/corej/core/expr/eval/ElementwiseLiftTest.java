@@ -126,6 +126,33 @@ class ElementwiseLiftTest
         assertTrue(nested.getMessage().contains("one list level only"), nested.getMessage());
     }
 
+
+    /**
+     * The element representations the readers see (Pack CJ-2 W5, the RETVAL rows of the element
+     * adapter, the per-row reader and the result): a nested list is handed to the membership and
+     * {@code contains_any} readers as its rendering; a per-row list that is no {@link List} (a set)
+     * is read in its own order; and a kernel answering a typed cell is carried in the list as that
+     * very cell.
+     */
+    @Test
+    void theElementRepresentationsAreTheRenderingTheIterationOrderAndTheKernelsCell()
+    {
+        TypedValue nested = ElementwiseLift.element(List.of("a", "b"), DataValueType.STRING);
+        assertEquals("[a, b]", nested.resolved());
+        Vector out = apply(UPPER, 2,
+                rows(new java.util.LinkedHashSet<>(List.of("yes", "n")), "scalar"));
+        assertEquals(List.of("YES", "N"), out.value(0).resolved());
+        assertEquals("SCALAR", out.value(1).resolved());
+        IDataValue cell = DataValues.of("X");
+        EvalFunction typed = ElementwiseLift.lift("upper", (run,
+                args) -> new ComputedVector(run.rowCount(), DataValueType.STRING, row -> cell));
+        List<?> folded = (List<?>) Objects.requireNonNull(
+                ((ConstVector) apply(typed, 0, ConstVector.of(List.of("a", "b")))).value());
+        assertEquals(2, folded.size());
+        assertSame(cell, folded.get(0), "the kernel's typed cell, carried as it is");
+        assertSame(cell, folded.get(1));
+    }
+
     // ------------------------------------------------------------------ Q4: other parameters
 
 

@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -393,8 +394,19 @@ class QuantifierTest
                 .isPredicate());
         assertTrue(ExprCompiler.compileBinding(CheckExpressionParser.parse("is_valid_date($l)"))
                 .isPredicate());
+        // and each program is the one kind only (Pack CJ-2 W5, BOOLRET)
+        assertFalse(ExprCompiler.compileBinding(CheckExpressionParser.parse("is_valid_date(A)"))
+                .isPredicate());
+        assertFalse(ExprCompiler.compileBinding(CheckExpressionParser.parse("is_valid_date($l)"))
+                .isCondition());
+        assertFalse(
+                ExprCompiler.compileBinding(CheckExpressionParser.parse("upper(A)")).isCondition(),
+                "a value binding is no condition");
         // and it answers as before: the condition binding's rows, quantified or compared
         assertEquals(List.of(1L), fired("any($b)", "$b", "is_valid_date(A)"));
         assertEquals(List.of(2L, 3L, 4L), fired("$b == false", "$b", "is_valid_date(A)"));
+        // the predicate arm over a scalar operand answers what the condition binding answers
+        assertEquals(List.of(2L, 3L, 4L),
+                fired("$b == false", "$l", "A", "$b", "is_valid_date($l)"));
     }
 }

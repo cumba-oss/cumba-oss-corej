@@ -62,6 +62,33 @@ class BindingInlinerTest
     }
 
 
+    /**
+     * A sort descriptor at a strict column slot (Pack CJ-2 W5, the RETVAL survivors of
+     * {@code boundColumn} / {@code boundSortKey}): {@code asc($c)} / {@code desc($c)} with a column
+     * binding takes the bound column as its key — written alone or as a list member — and a
+     * descriptor over a computed binding is left as written.
+     */
+    @Test
+    void aSortDescriptorAtAStrictSlotTakesTheBoundColumn()
+    {
+        Map<String, Expr> bound = Map.of("$c", CheckExpressionParser.parse("SESTDTC"), "$u",
+                CheckExpressionParser.parse("upper(SESTDTC)"));
+        assertEquals(printed("not is_sorted_by(SESEQ, by=[asc(SESTDTC)], within=USUBJID)"),
+                ExpressionPrinter.print(BindingInliner.inlineNameSlotBindings(CheckExpressionParser
+                        .parse("not is_sorted_by(SESEQ, by=[asc($c)], within=USUBJID)"), bound)));
+        assertEquals(printed("not is_sorted_by(SESEQ, by=desc(SESTDTC), within=USUBJID)"),
+                ExpressionPrinter.print(BindingInliner.inlineNameSlotBindings(CheckExpressionParser
+                        .parse("not is_sorted_by(SESEQ, by=desc($c), within=USUBJID)"), bound)));
+        assertEquals(printed("not is_sorted_by(SESEQ, by=desc($u), within=USUBJID)"),
+                ExpressionPrinter
+                        .print(BindingInliner.inlineNameSlotBindings(
+                                CheckExpressionParser.parse(
+                                        "not is_sorted_by(SESEQ, by=desc($u), within=USUBJID)"),
+                                bound)),
+                "a computed binding is not moved");
+    }
+
+
     @Test
     void aNameSlotInsideAListLiteralTakesTheBoundName()
     {

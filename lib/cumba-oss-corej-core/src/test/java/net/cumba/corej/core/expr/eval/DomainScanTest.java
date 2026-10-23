@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.List;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.model.Rule;
 import org.junit.jupiter.api.Test;
@@ -142,6 +143,32 @@ class DomainScanTest
         assertEquals(Domain.ROW, infer("date(SEENDTC) > DS.DSSTDTC"));
         assertEquals(Domain.ROW,
                 infer("tuple(VISIT, VISITNUM) not in distinct([VISIT, VISITNUM], domain=\"TV\")"));
+    }
+
+
+    /**
+     * A bare builtin operand that survived canonicalisation (Pack CJ-2 W5, the NC RETVAL row of
+     * {@code builtin}): the anchor is the variable cursor, the value pair and a VLM operand the
+     * cell, a variable-metadata operand the variable, and any other builtin a dataset fact.
+     */
+    @Test
+    void aBareBuiltinOperandTakesItsFamilysDomain()
+    {
+        assertEquals(Domain.VARIABLE, builtin("variable_name"));
+        assertEquals(Domain.CELL, builtin("variable_value"));
+        assertEquals(Domain.CELL, builtin("define_vlm_length"));
+        assertEquals(Domain.VARIABLE, builtin("library_variable_role"));
+        assertEquals(Domain.DATASET, builtin("dataset_name"));
+        assertEquals(Domain.DATASET,
+                DomainScan.infer(new Expr.Binary(Expr.BinOp.GT,
+                        new Expr.Ref("record_count", OperandKind.BUILTIN),
+                        new Expr.Lit(Expr.LitKind.NUMBER, 0L)), BindingDomains.NONE));
+    }
+
+
+    private static Domain builtin(String name)
+    {
+        return DomainScan.infer(new Expr.Ref(name, OperandKind.BUILTIN), BindingDomains.NONE);
     }
 
 

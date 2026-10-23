@@ -491,6 +491,9 @@ class BroadcastFoldSurvivorPinsTest
                 .absentColumnLeafLevel(new Expr.Lit(Expr.LitKind.LIST, List.of("raw")), ctx()),
                 "a synthetic list of a non-expression is declined");
         assertEquals(BroadcastFold.AbsentLeafLevel.ROW,
+                BroadcastFold.absentColumnLeafLevel(new Expr.Lit(Expr.LitKind.LIST, "raw"), ctx()),
+                "a synthetic LIST literal whose value is no list is declined (Pack CJ-2 W5)");
+        assertEquals(BroadcastFold.AbsentLeafLevel.ROW,
                 BroadcastFold.absentColumnLeafLevel(call("value"), ctx()));
         assertEquals(BroadcastFold.AbsentLeafLevel.ROW,
                 BroadcastFold.absentColumnLeafLevel(call("varname"), ctx()));

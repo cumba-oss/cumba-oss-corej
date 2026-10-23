@@ -26,6 +26,28 @@ class ParameterContractTest
     }
 
 
+    /**
+     * A name slot admits only a string or an untyped parameter, or a list of either (Pack CJ-2 W5,
+     * the BOOLRET row of {@code admitsNameSlot}).
+     */
+    @Test
+    void aNameSlotMustBeTypedStringOrUnknown()
+    {
+        assertEquals("n", new Parameter("n", Primitive.STRING, true, false, true).name());
+        assertEquals("n", new Parameter("n", Unknown.UNKNOWN, true, false, true).name());
+        assertEquals("n",
+                new Parameter("n", new ListOf(Primitive.STRING), true, false, true).name());
+        IllegalArgumentException number = assertThrows(IllegalArgumentException.class,
+                () -> new Parameter("n", Primitive.NUMBER, true, false, true));
+        assertEquals(
+                "name-slot parameter 'n' must be typed unknown or string (a dataset-reference"
+                        + " is a name slot by its type; a column-reference refuses a quoted name)",
+                number.getMessage());
+        assertThrows(IllegalArgumentException.class,
+                () -> new Parameter("n", new ListOf(Primitive.NUMBER), true, false, true));
+    }
+
+
     @Test
     void descriptorRejectsAnEmptyNameANullKindAndANonTrailingCollector()
     {

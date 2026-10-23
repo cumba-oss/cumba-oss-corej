@@ -11,6 +11,9 @@ import java.util.Set;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -186,6 +189,80 @@ class PrimitivesSurvivorPinsTest
                 Primitives.compareCells(DataValues.of("2024-01-01"), null, 0, false, true, true));
         assertFalse(
                 Primitives.compareCells(DataValues.of("2024-01-01"), null, 0, false, false, true));
+    }
+
+
+    /**
+     * A missing left operand answers {@code negate} before the right one is read (Pack CJ-2 W5, the
+     * BOOLRET rows of {@code compareCells} / {@code compareTimeCells}): the negated operator fires
+     * on it, the plain one does not; the time twin answers a null right operand the same.
+     */
+    @Test
+    void aMissingLeftOrANullRightAnswersNegateForTheDateAndTheTimeVerdict()
+    {
+        IDataValue missing = DataValues.of(null);
+        assertTrue(Primitives.compareCells(missing, "2024-01-01", 0, true, true, true));
+        assertFalse(Primitives.compareCells(missing, "2024-01-01", 0, true, false, true));
+        assertTrue(Primitives.compareTimeCells(missing, "10:30", 0, true, true, true));
+        assertFalse(Primitives.compareTimeCells(missing, "10:30", 0, true, false, true));
+        assertTrue(Primitives.compareTimeCells(DataValues.of("10:30"), null, 0, true, true, true));
+        assertFalse(
+                Primitives.compareTimeCells(DataValues.of("10:30"), null, 0, true, false, true));
+    }
+
+
+    private static Vector rows(Object... values)
+    {
+        return new ComputedVector(values.length, DataValueType.STRING, row -> values[row]);
+    }
+
+
+    /**
+     * A genuine missing in a duration comparison takes the missing total order (Pack CJ-2 W5, the
+     * BOOLRET row of {@code durationComparison}'s missing arm): two equal missings are equal, a
+     * missing and a present duration are not.
+     */
+    @Test
+    void aMissingDurationTakesTheMissingOrder()
+    {
+        IDataValue missing = DataValues.of(MissingValue.MIS);
+        assertEquals(bits(0), Primitives.durationComparison(rows(missing, missing),
+                rows(missing, "P1D"), 2, 0, true, false, false, false));
+        assertEquals(bits(1), Primitives.durationComparison(rows(missing, missing),
+                rows(missing, "P1D"), 2, 0, true, true, false, false));
+    }
+
+
+    /**
+     * The D13 regex limb of the per-row-length {@code affixRegex} (Pack CJ-2 W5, NC BOOLRET): a
+     * genuine missing answers {@code negate} before any cut or match, in both polarities.
+     */
+    @Test
+    void aMissingCellAnswersNegateInThePerRowLengthAffixRegex()
+    {
+        java.util.regex.Pattern any = java.util.regex.Pattern.compile(".*");
+        Vector x = rows(DataValues.of(MissingValue.MIS_A), "ABC");
+        assertEquals(bits(1), Primitives.affixRegex(x, any, 2, true, ConstVector.of(1L), false));
+        assertEquals(bits(0), Primitives.affixRegex(x, any, 2, true, ConstVector.of(1L), true));
+    }
+
+
+    /**
+     * {@code is_numeric} / {@code is_integer} over non-finite values (Pack CJ-2 W5, the BOOLRET
+     * rows of {@code isNumericCell} / {@code isIntegerCell} / {@code isParsableNumber}): a numeric
+     * infinity is no numeric value and no integer, a fraction no integer, and text whose parse is
+     * not finite ({@code NaN}, {@code Infinity}, {@code 1e400}) is not numeric.
+     */
+    @Test
+    void aNonFiniteValueIsNeitherNumericNorAnInteger()
+    {
+        IDataTable numbers = MockTable.of()
+                .colDouble("N", 1.0, Double.POSITIVE_INFINITY, 2.5, Double.NEGATIVE_INFINITY)
+                .build();
+        assertEquals(bits(0, 2), Primitives.isNumeric(col(numbers, "N"), 4, false));
+        assertEquals(bits(0), Primitives.isInteger(col(numbers, "N"), 4, false));
+        IDataTable texts = MockTable.of().col("T", "5", "NaN", "Infinity", "1e400", "x").build();
+        assertEquals(bits(0), Primitives.isNumeric(col(texts, "T"), 5, false));
     }
 
     // -------------------------------------------------------------------------

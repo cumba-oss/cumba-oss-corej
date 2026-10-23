@@ -46,6 +46,26 @@ class MetadataOperandMappingTest
     }
 
 
+    /**
+     * The explicitly mapped operands without a {@code var_*} cousin (Pack CJ-2 W5): a VLM operand,
+     * the library code/decode pair match and the define variable decode match each lower to the
+     * {@code variable_name}-anchored call of the mapped name.
+     */
+    @Test
+    void forwardMapsTheExplicitlyMappedOperandsToTheirAnchoredCalls()
+    {
+        assertEquals(CheckExpressionParser.parse("vlm_value_length(variable_name)"),
+                MetadataOperandMapping.forwardOperand("variable_value_length"));
+        assertEquals(CheckExpressionParser.parse("vlm_codelist_coded_codes(variable_name)"),
+                MetadataOperandMapping.forwardOperand("define_vlm_codelist_coded_codes"));
+        assertEquals(
+                CheckExpressionParser.parse("library_variable_code_pair_matches(variable_name)"),
+                MetadataOperandMapping.forwardOperand("library_variable_code_pair_matches"));
+        assertEquals(CheckExpressionParser.parse("define_variable_decode_matches(variable_name)"),
+                MetadataOperandMapping.forwardOperand("define_variable_decode_matches"));
+    }
+
+
     @Test
     void reverseIsTheInverseForAnchoredForms()
     {

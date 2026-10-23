@@ -103,6 +103,33 @@ class DynamicColumnReadTest
 
 
     /**
+     * The first hop's other shapes (Pack CJ-2 W5, the RETVAL rows of the resolver): a present
+     * number names no column and reads a computed missing, a missing element of a list first hop
+     * stays in the list as that very cell, and a name the evaluation table lacks reads its absent
+     * default and is noted as an absent-column fold on the context.
+     */
+    @Test
+    void aNumberNamesNoColumnAMissingMemberIsKeptAndAnAbsentNameIsNoted()
+    {
+        EvaluationContext c = ctx(Set.of());
+        DynamicColumnRead.Resolver resolver = new DynamicColumnRead.Resolver(c, false, false);
+        IDataValue number = (IDataValue) resolver.resolve(ConstVector.of(5L).value(0), 0);
+        assertSame(MissingValue.MIS, number.getValue(), "a number names no column (Q7)");
+        IDataValue dashed = (IDataValue) resolver.resolve(ConstVector.of("--SEQ").value(0), 0);
+        assertEquals("", dashed.getValueAsString(),
+                "a DATA-derived -- name names no column: the absent default, no assertion");
+        IDataValue missing = DataValues.of(MissingValue.MIS_A);
+        List<?> cells = (List<?>) resolver
+                .resolve(ConstVector.of(List.of(missing, "USUBJID")).value(0), 0);
+        assertSame(missing, cells.get(0), "Q4: a missing name stays in the list as that missing");
+        assertEquals(Set.of(), c.getAbsentColumnFolds());
+        assertEquals("", DynamicColumnRead.cell(c, "AETERM", 0, false).getValueAsString());
+        assertEquals(Set.of("AETERM"), c.getAbsentColumnFolds(),
+                "the absent column is noted for the run's fold instrument");
+    }
+
+
+    /**
      * Review rounds 2-3 (engine 4): names that read no evaluation-table column are memoised only up
      * to a cap, so per-row unique data values cannot grow the evaluation's memo per row — and every
      * row still answers its absent default, before and after the cap. The memo's SIZE is asserted,

@@ -53,6 +53,26 @@ class BareWordAdviceTest
     }
 
 
+    /**
+     * {@code quoteAdvice} without a quoted spelling (Pack CJ-2 W5, the BOOLRET survivors of
+     * {@code holdsTemplate}): only a list holding a wildcard name with no single spelling earns the
+     * wildcard sentence; a list whose other member is a call, and an operand that is no list, get
+     * the bare advice.
+     */
+    @Test
+    void theWildcardSentenceIsAddedOnlyForAListHoldingATemplate()
+    {
+        String bare = "quote each member as the text it stands for";
+        assertEquals(
+                bare + " — a quoted value is never prefix-resolved or expanded, so a wildcard"
+                        + " name (--X, *X, xx) is quoted as the full column name",
+                BareWordAdvice.quoteAdvice(list("[--TERM, \"x\"]"), ""));
+        assertEquals(bare, BareWordAdvice.quoteAdvice(list("[A, upper(B)]"), ""),
+                "a call has no quoted spelling, but no member is a template");
+        assertEquals(bare, BareWordAdvice.quoteAdvice(ref("A"), "keys="), "no list, no template");
+    }
+
+
     @Test
     void aDomainPrefixMemberIsQuotedAsItsNameInTheRulesDomain()
     {

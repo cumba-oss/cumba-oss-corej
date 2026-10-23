@@ -66,6 +66,9 @@ class ExpansionTokensTest
     {
         assertEquals(1, ExpansionTokens.scan("COL&&&A&").adjacencies().size());
         assertEquals(1, ExpansionTokens.scan(")&&&A&").adjacencies().size());
+        // the violation names the token where it starts and quotes the operator with it
+        assertEquals(List.of(new ExpansionTokens.Adjacency(5, "&&&A&")),
+                ExpansionTokens.scan("COL&&&A&").adjacencies());
         // The token itself is still read, so a message can name it.
         assertEquals(List.of("&A&"), occurrences("COL&&&A&"));
     }
@@ -76,6 +79,9 @@ class ExpansionTokensTest
     {
         assertEquals(1, ExpansionTokens.scan("&A&&B&").adjacencies().size());
         assertEquals(1, ExpansionTokens.scan("&A&&&COL").adjacencies().size());
+        // the violation starts at the ampersand behind the token and quotes the token with it
+        assertEquals(List.of(new ExpansionTokens.Adjacency(3, "&A&&")),
+                ExpansionTokens.scan("&A&&B&").adjacencies());
     }
 
 

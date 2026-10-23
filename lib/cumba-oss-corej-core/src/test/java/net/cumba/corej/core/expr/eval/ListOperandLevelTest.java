@@ -2,8 +2,10 @@ package net.cumba.corej.core.expr.eval;
 
 import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.List;
@@ -135,6 +137,29 @@ class ListOperandLevelTest
                 ListOperandLevel.setOperation("shares_no_elements_with"));
         assertEquals("a set union", ListOperandLevel.setOperation("union"));
         assertEquals("a set difference", ListOperandLevel.setOperation("minus"));
+    }
+
+
+    /**
+     * A set operator's fixed slot is judged written as a keyword too (Pack CJ-2 W5, the SIDEFX row
+     * of {@code refusals}' keyword loop): a per-row computed {@code source=} is the same refusal as
+     * the positional one; and {@code isSetOperatorFixedSlot} answers only the four operators' own
+     * slots.
+     */
+    @Test
+    void aPerRowFixedSlotOperandIsRefusedAsAKeywordAsPositionally() throws IOException
+    {
+        Rule rule = rule();
+        List<String> positional = ListOperandLevel.refusals(
+                (Expr.Call) parse("contains_all(split_by(FLAG, \",\"), [\"a\"])"), rule, WHERE);
+        assertEquals(1, positional.size(), positional::toString);
+        assertEquals(positional, ListOperandLevel.refusals(
+                (Expr.Call) parse("contains_all(source=split_by(FLAG, \",\"), required=[\"a\"])"),
+                rule, WHERE));
+        assertTrue(ListOperandLevel.isSetOperatorFixedSlot("contains_all", "required"));
+        assertTrue(ListOperandLevel.isSetOperatorFixedSlot("is_ordered_subset_of", "value"));
+        assertFalse(ListOperandLevel.isSetOperatorFixedSlot("contains_all", "name"));
+        assertFalse(ListOperandLevel.isSetOperatorFixedSlot("upper", "x"));
     }
 
 
