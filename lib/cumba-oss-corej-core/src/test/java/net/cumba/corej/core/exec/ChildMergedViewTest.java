@@ -422,4 +422,58 @@ class ChildMergedViewTest
                 rule("AE", "\"USUBJID\"", "QNAM == \\\"X\\\"", null).getMatchDatasets(),
                 suppae("01|AESEQ|1|X")), "keys naming neither pointer");
     }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): {@code hasChildEntry} answers {@code true} for exactly a list carrying a
+     * {@code Child: true} entry — a plain join, a {@code Child: false} one and a {@code null} entry
+     * are none.
+     */
+    @Test
+    void onlyAChildTrueEntryIsAChildEntry()
+    {
+        net.cumba.corej.core.model.MatchDataset plain = new net.cumba.corej.core.model.MatchDataset();
+        plain.setName("DM");
+        net.cumba.corej.core.model.MatchDataset notChild = new net.cumba.corej.core.model.MatchDataset();
+        notChild.setName("AE");
+        notChild.setChild(Boolean.FALSE);
+        net.cumba.corej.core.model.MatchDataset child = new net.cumba.corej.core.model.MatchDataset();
+        child.setName("AE");
+        child.setChild(Boolean.TRUE);
+        List<net.cumba.corej.core.model.MatchDataset> withNull = new java.util.ArrayList<>();
+        withNull.add(null);
+        withNull.add(plain);
+        assertFalse(ChildEntries.hasChildEntry(null));
+        assertFalse(ChildEntries.hasChildEntry(List.of()));
+        assertFalse(ChildEntries.hasChildEntry(List.of(plain, notChild)));
+        assertFalse(ChildEntries.hasChildEntry(withNull));
+        assertTrue(ChildEntries.hasChildEntry(List.of(plain, child)));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a primary that lacks a pointer column the spec names — {@code IDVAR},
+     * {@code IDVARVAL}, or the {@code RDOMAIN} a spec without a fixed parent reads — has no token
+     * to rewrite, so the primary itself is the answer, the very instance.
+     */
+    @Test
+    void aPrimaryLackingAPointerColumnIsItsOwnTokenTable()
+    {
+        ChildMergeSpec readsRdomain = ChildMergeSpec.builder().subjectKeys(List.of("USUBJID"))
+                .joinType(JoinType.LEFT).build();
+        ChildMergeSpec fixedParent = ChildMergeSpec.builder().parentDataset("AE")
+                .subjectKeys(List.of("USUBJID")).joinType(JoinType.LEFT).build();
+        IDataTable noIdvar = RealTableFixture.of("CO").str("RDOMAIN", "AE").str("USUBJID", "01")
+                .str("IDVARVAL", "1").build();
+        IDataTable noIdvarval = RealTableFixture.of("CO").str("RDOMAIN", "AE").str("USUBJID", "01")
+                .str("IDVAR", "AESEQ").build();
+        IDataTable noRdomain = RealTableFixture.of("CO").str("USUBJID", "01").str("IDVAR", "AESEQ")
+                .str("IDVARVAL", " 1").build();
+        net.cumba.datatable.merge.DatasetResolver none = _ -> null;
+        assertSame(noIdvar, ChildEntries.withPointerTokens(noIdvar, readsRdomain, none));
+        assertSame(noIdvarval, ChildEntries.withPointerTokens(noIdvarval, readsRdomain, none));
+        assertSame(noRdomain, ChildEntries.withPointerTokens(noRdomain, readsRdomain, none));
+        assertSame(noIdvar, ChildEntries.withPointerTokens(noIdvar, fixedParent, none));
+    }
+
 }

@@ -1159,4 +1159,23 @@ class DatasetRuleResolverTest
         }
     }
 
+
+    /**
+     * CJ-2 W5 (SIDEFX): a rule the generator delivers bypassed the loader, so the generator itself
+     * installs the effective {@code Output_Variables} and records the derived delta in the
+     * rationale — on the specialised name ({@code AEDTC}), not the template's {@code --DTC}.
+     */
+    @Test
+    void aDeliveredRuleCarriesItsDerivedOutputVariablesAndTheirRationale()
+    {
+        Rule template = dashDtcRule("CDISC-CG0176");
+        java.util.Objects.requireNonNull(template.getOutcome()).setOutputVariables(List.of());
+        generator.setStaticRules(List.of(template));
+        IDataTable table = MockTable.of().name("AE").col("STUDYID", "S001")
+                .col("AEDTC", "2024-01-01").build();
+        Rule delivered = gen(table, "AE", "EVENTS").getRules().getFirst();
+        assertEquals(List.of("AEDTC"), delivered.getEffectiveOutputVariables());
+        assertEquals("derived: AEDTC", java.util.Objects
+                .requireNonNull(delivered.getDerivationRationale()).get("Output_Variables"));
+    }
 }

@@ -1,0 +1,81 @@
+package net.cumba.corej.core.exec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.corej.core.model.CompiledBinding;
+import org.junit.jupiter.api.Test;
+
+/**
+ * CJ-2 W5 (BOOLRET / RETVAL): {@link GroupSplice}'s member predicates answered both ways, and the
+ * splice lists of a call with more than one list slot.
+ */
+class GroupSpliceMemberTest
+{
+
+    @Test
+    void onlyABoundComputedOrValueMemberSplices()
+    {
+        assertFalse(GroupSplice.splices(List.of()));
+        assertFalse(GroupSplice.splices(
+                List.of(new GroupSplice.Name("USUBJID"), new GroupSplice.Sided("AESEQ", "CMSEQ"))));
+        assertTrue(GroupSplice
+                .splices(List.of(new GroupSplice.Name("USUBJID"), new GroupSplice.Bound("$keys"))));
+        assertTrue(GroupSplice.splices(List.of(
+                GroupSplice.Computed.of(CheckExpressionParser.parse("concat(USUBJID, AESEQ)")))));
+    }
+
+
+    private static EvaluationContext ctx(Map<String, Object> variables)
+    {
+        return EvaluationContext.builder().table(RealTables.of("AE").str("AESTDTC", "2020").build())
+                .variables(variables).build();
+    }
+
+
+    private static GroupSplice.Value value(String text)
+    {
+        return new GroupSplice.Value(CheckExpressionParser.parse(text), text, false);
+    }
+
+
+    /**
+     * A member keys by the duration hull when it is the written marker, or a {@code $} reference
+     * whose compiled binding holds the one-argument {@code duration(…)} marker — not a plain
+     * column, not an unbound {@code $} name, not a binding holding anything else.
+     */
+    @Test
+    void onlyTheDurationMarkerOrABindingHoldingItKeysByTheHull()
+    {
+        Expr marker = CheckExpressionParser.parse("duration(AESTDTC)");
+        Map<String, Object> bindings = Map.of("$d",
+                new BindingValue(new CompiledBinding("$d", marker, List.of(), null)), "$c",
+                new BindingValue(new CompiledBinding("$c",
+                        CheckExpressionParser.parse("concat(AESTDTC, \"x\")"), List.of(), null)),
+                "$raw", "not a binding");
+        EvaluationContext ctx = ctx(bindings);
+        assertTrue(GroupSplice.hullKeyed(new GroupSplice.Value(marker, "duration(AESTDTC)", true),
+                ctx));
+        assertTrue(GroupSplice.hullKeyed(value("$d"), ctx));
+        assertFalse(GroupSplice.hullKeyed(value("AESTDTC"), ctx), "a plain column");
+        assertFalse(GroupSplice.hullKeyed(value("$c"), ctx), "a binding holding no marker");
+        assertFalse(GroupSplice.hullKeyed(value("$raw"), ctx), "a value that is no binding");
+        assertFalse(GroupSplice.hullKeyed(value("$unbound"), ctx), "no binding at all");
+    }
+
+
+    @Test
+    void everyListSlotOfACallIsASpliceList()
+    {
+        Expr.Call call = (Expr.Call) CheckExpressionParser
+                .parse("is_not_unique_member_set(members=[AETERM, AEDECOD], group=[USUBJID])");
+        Expr members = call.kwargs().get("members");
+        Expr group = call.kwargs().get("group");
+        assertEquals(List.of(members, group), GroupSplice.spliceLists(call));
+    }
+}

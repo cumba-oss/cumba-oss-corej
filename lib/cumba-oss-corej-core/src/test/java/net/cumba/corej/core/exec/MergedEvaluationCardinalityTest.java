@@ -273,6 +273,58 @@ class MergedEvaluationCardinalityTest
         assertTrue(cache.mergedViews().isEmpty(), "a refusal is not a view");
     }
 
+
+    /**
+     * CJ-2 W5 (RETVAL): the cache lists exactly the views it built — here the one view the
+     * signature built.
+     */
+    @Test
+    void theCacheListsTheViewItBuilt()
+    {
+        IDataTable ae = ae();
+        DatasetResolver r = resolver(ae, dm("S1|01|70", "S1|02|30"));
+        JoinCache cache = new JoinCache(new JoinCache.SharedIndexCache());
+        MergedEvaluation.Built built = MergedEvaluation.build(dmRule(STUDY_SUBJECT, ""), ae, ae, r,
+                cache, "X-1", "AE");
+        assertNotNull(built);
+        assertEquals(java.util.List.of(built), java.util.List.copyOf(cache.mergedViews()));
+    }
+
+
+    private static net.cumba.corej.core.model.MatchDataset keyedOnK(String name,
+            @Nullable String cardinality)
+    {
+        net.cumba.corej.core.model.MatchDataset md = new net.cumba.corej.core.model.MatchDataset();
+        md.setName(name);
+        md.setKeys(java.util.List.of("K"));
+        md.setJoinType("left");
+        md.setCardinality(cardinality);
+        return md;
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): entries keyed on the primary's own columns form ONE stage, so every
+     * entry's evaluated-side cardinality is checked against the primary — a {@code 1:n} entry after
+     * an expanding one is not judged against the expanded rows (only a qualified left key opens a
+     * stage over an earlier part).
+     */
+    @Test
+    void unqualifiedEntriesShareOneStageAndCheckThePrimary()
+    {
+        IDataTable p = RealTableFixture.of("P").str("K", "k1", "k2").build();
+        IDataTable j = RealTableFixture.of("J").str("K", "k1", "k1", "k2").str("S", "a", "b", "c")
+                .build();
+        IDataTable d = RealTableFixture.of("D").str("K", "k1", "k2").str("V", "x", "y").build();
+        Rule rule = new Rule();
+        rule.setSuppMerge(Boolean.FALSE);
+        rule.setMatchDatasets(java.util.List.of(keyedOnK("J", null), keyedOnK("D", "1:n")));
+        MergedEvaluation.Built built = MergedEvaluation.build(rule, p, p, resolver(p, j, d), null,
+                "X-1", null);
+        assertNotNull(built);
+        assertEquals(3, built.table().getRowCount(), "k1 expands to two rows, each joined to D");
+    }
+
     // ---- Supp_Keys
 
 

@@ -1,7 +1,11 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
@@ -38,5 +42,106 @@ class GroupReadTableTest
                 GroupSplice.GroupSpliceException.class, () -> grown.getColumn(col).getDataValue(1));
         assertEquals("a value key member answered a list at row 2 — a list is not a key component;"
                 + " key on one value per row", error.getMessage());
+    }
+
+
+    /** A table whose row 1 of its first column is the not-supplied marker of a merged view. */
+    private static IDataTable withAnUnsuppliedCell()
+    {
+        return new net.cumba.datatable.impl.support.OverlayDataTable(
+                RealTables.of("AE").str("AETERM", "a", "b").str("AESEQ", "1", "2").build())
+        {
+
+            @Override
+            public boolean isSupplied(long aRow, int aColumn)
+            {
+                return !(aRow == 1 && aColumn == 0);
+            }
+        };
+    }
+
+
+    private static IDataTable grownByOneValue(IDataTable base)
+    {
+        String name = GroupReadTable.valueColumnName(base, 0);
+        return GroupReadTable.withValues(base, List.of(name),
+                List.of(new ComputedVector(Math.toIntExact(base.getRowCount()),
+                        DataValueType.STRING, row -> "v" + row)),
+                List.of(false));
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET / RETVAL): the grown table answers the base's own cell facts for a base
+     * column — supplied or not, and the base's real row — and a value column is always supplied.
+     */
+    @Test
+    void aBaseColumnKeepsTheBasesSuppliedMarkerAndRealRow()
+    {
+        IDataTable grown = grownByOneValue(withAnUnsuppliedCell());
+        int value = grown.getMetaData().getColumnCount() - 1;
+        assertFalse(grown.isSupplied(1, 0), "the base's marker");
+        assertTrue(grown.isSupplied(0, 0));
+        assertTrue(grown.isSupplied(1, value), "a value column has a value on every row");
+        assertEquals(1L, grown.getRealRowIndex(1));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): the grown table's content generation follows its base, so a column content
+     * cached above an edit below goes stale.
+     */
+    @Test
+    void anEditBelowMovesTheGrownTablesContentGeneration()
+    {
+        net.cumba.datatable.impl.support.OverlayDataTable base = new net.cumba.datatable.impl.support.OverlayDataTable(
+                RealTables.of("AE").str("AETERM", "a", "b").build());
+        IDataTable grown = grownByOneValue(base);
+        long before = grown.contentGeneration();
+        base.setValue(0, 0, "changed");
+        assertNotEquals(before, grown.contentGeneration());
+    }
+
+
+    private static EvaluationContext suppContext()
+    {
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "S1").str("AESEQ", "1").build();
+        IDataTable suppae = RealTables.of("SUPPAE").str("RDOMAIN", "AE").str("USUBJID", "S1")
+                .str("IDVAR", "AESEQ").str("IDVARVAL", "1").str("QNAM", "AETRTEM").str("QVAL", "Y")
+                .build();
+        return ExecCalls.viewContext(new net.cumba.corej.core.model.Rule(), ae,
+                name -> "SUPPAE".equalsIgnoreCase(name) ? suppae
+                        : "AE".equalsIgnoreCase(name) ? ae : null,
+                "AE").build();
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET / RETVAL): a SUPP-delivered qualifier is a merged column — a name list
+     * reading it does not read only the table's own columns, and the reader's table carries it
+     * under the view's declared type with the record's qualifier value.
+     */
+    @Test
+    void aSuppQualifierIsAMergedColumnOfItsDeclaredType()
+    {
+        EvaluationContext ctx = suppContext();
+        assertTrue(ctx.getTable().getMetaData().getColumnIndex("AETRTEM") < 0,
+                "premise: the qualifier is no column of the evaluated table");
+        assertFalse(GroupReadTable.readsOnlyItsOwnColumns(ctx, List.of("USUBJID", "AETRTEM")));
+        assertTrue(GroupReadTable.readsOnlyItsOwnColumns(ctx, List.of("USUBJID", "AENOSUCH")),
+                "an own column and a name resolving nowhere");
+        IDataTable read = GroupReadTable.of(ctx, List.of("AETRTEM"));
+        int col = read.getMetaData().getColumnIndex("AETRTEM");
+        assertEquals(DataValueType.STRING, read.getMetaData().getColumn(col).getType());
+        assertEquals("Y", read.getDataValue(0, col).getValueAsString());
+    }
+
+
+    /** CJ-2 W5 (RETVAL): no base name, no family — the evaluated table itself. */
+    @Test
+    void noEnumeratedBaseIsTheEvaluatedTable()
+    {
+        EvaluationContext ctx = suppContext();
+        assertSame(ctx.getTable(), GroupReadTable.ofEnumerated(ctx, null));
     }
 }

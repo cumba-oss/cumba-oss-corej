@@ -502,4 +502,47 @@ class GroupedPredicatesTest
         return rule;
     }
 
+
+    /**
+     * CJ-2 W5 (RETVAL): two missings that are not both {@code MissingValue}-valued (a missing
+     * marker beside an invalid numeric cell) order by their text — never tie by default.
+     */
+    @Test
+    void twoMissingsOfDifferentEncodingsOrderByTheirText()
+    {
+        net.cumba.datatable.values.IDataValue marker = new net.cumba.datatable.values.DataValueMissing(
+                MissingValue.MIS_B);
+        net.cumba.datatable.values.IDataValue invalid = net.cumba.datatable.values.DataValueSupport
+                .getAsDataValue(Double.NaN, net.cumba.datatable.values.DataValueType.DOUBLE);
+        assertTrue(invalid.isMissingOrInvalid() && !(invalid.getValue() instanceof MissingValue),
+                "premise: an invalid cell that carries no MissingValue object");
+        String a = java.util.Objects.requireNonNullElse(marker.getValueAsString(), "");
+        String b = java.util.Objects.requireNonNullElse(invalid.getValueAsString(), "");
+        assertTrue(!a.equals(b), "premise: the two texts differ");
+        assertEquals(Integer.signum(a.compareTo(b)),
+                Integer.signum(GroupedPredicates.compareOrdering(marker, invalid)));
+        assertEquals(Integer.signum(b.compareTo(a)),
+                Integer.signum(GroupedPredicates.compareOrdering(invalid, marker)));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a group list the reader cannot resolve (an unexpanded {@code $} reference)
+     * groups nothing, so no row is mixed — an empty set, never {@code null}.
+     */
+    @Test
+    void anUnresolvedGroupListFlagsNoRow()
+    {
+        IDataTable t = RealTables.of("AE").str("USUBJID", "01", "01").str("AETERM", "a", "")
+                .build();
+        assertEquals(new java.util.BitSet(),
+                GroupedPredicates.hasMixedEmptiness(t, "AETERM", List.of("$keys"), List.of(),
+                        net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS, null));
+        java.util.BitSet both = new java.util.BitSet();
+        both.set(0, 2);
+        assertEquals(both,
+                GroupedPredicates.hasMixedEmptiness(t, "AETERM", List.of("USUBJID"), List.of(),
+                        net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS, null),
+                "the control: the resolvable group is mixed");
+    }
 }

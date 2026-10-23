@@ -312,4 +312,24 @@ class CtClassTermsTest
                     aBinding + " → " + error + " // missing " + fragment);
         }
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): an argument with no value (a missing class) asks no lookup — the answer is
+     * the empty broadcast list, an answer like every other empty one.
+     */
+    @Test
+    void aMissingArgumentIsAnEmptyAnswer()
+    {
+        IDataTable table = RealTables.of("RS").str("RSTESTCD", "HAMD101").build();
+        EvalRun run = EvalRun.fullRange(EvaluationContext.builder().table(table)
+                .libraryProvider(new StubMetadataProvider()).build());
+        for (List<Vector> args : List.of(
+                List.<Vector> of(ConstVector.of(null), ConstVector.of("Test Code")),
+                List.<Vector> of(ConstVector.of(CC), ConstVector.of(null))))
+        {
+            Vector v = LibraryLists.ctClassTerms(run, args);
+            assertEquals(List.of(), ((ConstVector) v).memberValue());
+        }
+    }
 }

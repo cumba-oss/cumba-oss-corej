@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
@@ -742,5 +743,148 @@ class AbsentDatasetSkipTest
         expected.forEach((text, datasets) -> assertEquals(datasets,
                 AbsentDatasetSkip.referencedDatasets(new Rule(), CheckExpressionParser.parse(text)),
                 text));
+    }
+
+    // ------------------------------------------------- CJ-2 W5: the returned decision content
+
+
+    private static Rule ruleWithId(String id)
+    {
+        Rule rule = new Rule();
+        net.cumba.corej.core.model.RuleCore core = new net.cumba.corej.core.model.RuleCore();
+        core.setId(id);
+        rule.setCore(core);
+        return rule;
+    }
+
+
+    private static net.cumba.corej.core.model.MatchDataset match(String name)
+    {
+        net.cumba.corej.core.model.MatchDataset md = new net.cumba.corej.core.model.MatchDataset();
+        md.setName(name);
+        return md;
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): an intent opt-out rule is decided {@link AbsentDatasetSkip.Decision#NONE} —
+     * the very constant, never a {@code null} — on data where a rule of the same shape outside the
+     * opt-out collapses (the control).
+     */
+    @Test
+    void anOptOutRuleIsDecidedTheNoneConstant()
+    {
+        net.cumba.corej.core.expr.ast.Expr check = CheckExpressionParser
+                .parse("empty(SPECIES) and empty(TS.TSVAL)");
+        DatasetResolver noTs = resolverOf(Map.of());
+        AbsentDatasetSkip.Decision control = AbsentDatasetSkip.decide(ruleWithId("OTHER-1"), check,
+                noTs, Set.of("TS"), Set.of(), "DM", "DM");
+        assertEquals(List.of("TS"), control.suppressedDatasets(), "premise: the shape collapses");
+        for (String id : AbsentDatasetSkip.INTENT_OPT_OUT_RULE_IDS)
+        {
+            assertSame(AbsentDatasetSkip.Decision.NONE, AbsentDatasetSkip.decide(ruleWithId(id),
+                    check, noTs, Set.of("TS"), Set.of(), "DM", "DM"), id);
+        }
+        // and a level with no compiled expression is decided NONE too — through both overloads
+        assertSame(AbsentDatasetSkip.Decision.NONE, AbsentDatasetSkip.decide(ruleWithId("OTHER-1"),
+                null, noTs, Set.of("TS"), Set.of(), "DM", "DM"));
+        assertSame(AbsentDatasetSkip.Decision.NONE, AbsentDatasetSkip.decide(ruleWithId("OTHER-1"),
+                noTs, Set.of("TS"), Set.of(), "DM", "DM"));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): an {@code or} whose every part reads the absent dataset folds to the
+     * literal {@code false} — the collapse marker the decision tests for.
+     */
+    @Test
+    void anOrWhoseEveryPartReadsTheAbsentDatasetFoldsToFalse()
+    {
+        assertEquals(
+                new net.cumba.corej.core.expr.ast.Expr.Lit(
+                        net.cumba.corej.core.expr.ast.Expr.LitKind.BOOL, false),
+                AbsentDatasetSkip.suppress(
+                        CheckExpressionParser.parse("empty(LB.LBORRES) or LB.LBTESTCD == \"X\""),
+                        new Rule(), Set.of("LB")));
+        assertEquals(CheckExpressionParser.parse("empty(AETERM)"),
+                AbsentDatasetSkip.suppress(
+                        CheckExpressionParser.parse("empty(LB.LBORRES) or empty(AETERM)"),
+                        new Rule(), Set.of("LB")),
+                "the control: the surviving part is the rewrite");
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX / RETVAL): a {@code Match_Datasets} name is a widened candidate on both
+     * surfaces — with a Check and without one — so a requirement on a name the rule reaches only
+     * through its join takes the widened predicate ({@code resolvesExactOnly} answers
+     * {@code false}); a name reached only through a compiled binding's dotted read, with no Check
+     * to widen it, is the exact-name case.
+     */
+    @Test
+    void aJoinedNameIsWidenedWithAndWithoutACheck()
+    {
+        Rule withCheck = new Rule();
+        withCheck.setMatchDatasets(List.of(match("LB")));
+        withCheck.setCheckExpr(CheckExpressionParser.parse("USUBJID == \"x\""));
+        assertEquals(Set.of("LB"),
+                AbsentDatasetSkip.referencedDatasets(withCheck, withCheck.getCheckExpr()),
+                "premise: the join names the candidate");
+        assertFalse(AbsentDatasetSkip.resolvesExactOnly(withCheck, "LB"));
+
+        Rule noCheck = new Rule();
+        noCheck.setMatchDatasets(List.of(match("LB")));
+        assertFalse(AbsentDatasetSkip.resolvesExactOnly(noCheck, "LB"));
+
+        Rule bindingOnly = new Rule();
+        bindingOnly.setCompiledBindings(List.of(new net.cumba.corej.core.model.CompiledBinding("$v",
+                CheckExpressionParser.parse("LB.LBORRES"), List.of(), null)));
+        assertTrue(AbsentDatasetSkip.resolvesExactOnly(bindingOnly, "LB"),
+                "no Check: a binding's dotted read is not widened");
+        assertFalse(AbsentDatasetSkip.resolvesExactOnly(bindingOnly, "DM"),
+                "a name the rule never reaches answers the widened predicate");
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): a name-argument call spelling its column as a quoted {@code "D.X"} names
+     * the dataset {@code D} — the string is never a dotted reference the walk would descend into.
+     */
+    @Test
+    void aQuotedDottedNameArgumentNamesItsDataset()
+    {
+        assertEquals(Set.of("AE"), AbsentDatasetSkip.referencedDatasets(new Rule(),
+                CheckExpressionParser.parse("var_exists(\"AE.AESMIE\")")));
+        assertEquals(Set.of(),
+                AbsentDatasetSkip.referencedDatasets(new Rule(),
+                        CheckExpressionParser.parse("var_exists(\"AESMIE\")")),
+                "an unqualified name names no dataset");
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a binding read through a cycle (a hand-built rule — a loadable rule has
+     * none) reads nothing on its second visit, so a cycle that never touches the dataset reads it
+     * not; a cycle with a dotted read of it does.
+     */
+    @Test
+    void aCyclicBindingReadsOnlyWhatItsExpressionsRead()
+    {
+        Rule rule = new Rule();
+        rule.setCompiledBindings(List.of(
+                new net.cumba.corej.core.model.CompiledBinding("$a",
+                        CheckExpressionParser.parse("$b"), List.of(), null),
+                new net.cumba.corej.core.model.CompiledBinding("$b",
+                        CheckExpressionParser.parse("$a"), List.of(), null)));
+        assertFalse(AbsentDatasetSkip.readsAny(CheckExpressionParser.parse("$a == \"x\""), rule,
+                Set.of("LB")));
+        Rule reading = new Rule();
+        reading.setCompiledBindings(List.of(
+                new net.cumba.corej.core.model.CompiledBinding("$a",
+                        CheckExpressionParser.parse("$b"), List.of(), null),
+                new net.cumba.corej.core.model.CompiledBinding("$b",
+                        CheckExpressionParser.parse("concat($a, LB.LBORRES)"), List.of(), null)));
+        assertTrue(AbsentDatasetSkip.readsAny(CheckExpressionParser.parse("$a == \"x\""), reading,
+                Set.of("LB")), "the control: the cycle reads LB");
     }
 }

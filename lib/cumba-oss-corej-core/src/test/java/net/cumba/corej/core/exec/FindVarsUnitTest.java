@@ -149,4 +149,92 @@ class FindVarsUnitTest
         assertEquals(List.of("TRT01P"), FindVars.expandOutputVariables(List.of("TRT0?P"), ctx),
                 "a glob that names no column expands to the columns it matches");
     }
+
+    /**
+     * Entry texts no other test has asked about: {@code entryNames} and
+     * {@code isOutputVariablePattern} memoise per entry text JVM-wide, so a classification is
+     * computed — not served from an earlier answer — only for a text seen for the first time.
+     */
+    private static final java.util.concurrent.atomic.AtomicInteger FRESH = new java.util.concurrent.atomic.AtomicInteger();
+
+    private static String fresh(String stem)
+    {
+        // letters only: a digit would change the shape the matcher classifies
+        StringBuilder out = new StringBuilder(stem).append('Q');
+        String.valueOf(FRESH.incrementAndGet()).chars()
+                .forEach(c -> out.append((char) ('A' + c - '0')));
+        return out.toString();
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a per-row entry hands a missing entry's own cell through (its identity
+     * kept), a non-text entry reads the computed missing, a text entry its names; a broadcast
+     * missing entry is that missing on every row.
+     */
+    @Test
+    void aMissingEntryAnswersItsOwnMissingPerRowAndBroadcast()
+    {
+        EvaluationContext ctx = EvaluationContext.builder().table(primary()).build();
+        EvalRun run = EvalRun.fullRange(ctx);
+        Vector perRow = FindVars.evaluate(run,
+                new ComputedVector(3, DataValueType.STRING,
+                        row -> row == 0
+                                ? new net.cumba.datatable.values.DataValueMissing(
+                                        net.cumba.datatable.values.MissingValue.MIS_A)
+                                : row == 1 ? 5L : "TRTxxP"),
+                false);
+        assertEquals(net.cumba.datatable.values.MissingValue.MIS_A, perRow.value(0).missing());
+        assertEquals(net.cumba.datatable.values.MissingValue.MIS, perRow.value(1).missing());
+        assertEquals(List.of("TRT01P", "TRT02P"), perRow.value(2).resolved());
+        // a broadcast entry carries no cell identity: its missing is the payload-less MIS
+        Vector broadcast = FindVars.evaluate(run, ConstVector.of(null), true);
+        for (int row = 0; row < 3; row++)
+        {
+            assertEquals(net.cumba.datatable.values.MissingValue.MIS,
+                    broadcast.value(row).missing(), "row " + row);
+        }
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET / RETVAL): {@code entryNames}' truth table — the same name ignoring case, a
+     * {@code --} entry over any variable prefix, an unqualified pattern entry through the
+     * {@code find_vars} matcher; a qualified pattern, a different literal and a non-matching name
+     * are not.
+     */
+    @Test
+    void anEntryNamesExactlyTheNamesItResolvesTo()
+    {
+        assertTrue(FindVars.entryNames("AETERM", "aeterm"));
+        assertFalse(FindVars.entryNames("AETERM", "AEDECOD"));
+        String dash = fresh("--ZT");
+        String tail = dash.substring(2);
+        assertTrue(FindVars.entryNames(dash, "AE" + tail));
+        assertTrue(FindVars.entryNames(dash, tail), "a SUPP's empty prefix");
+        assertFalse(FindVars.entryNames(dash, "AE" + tail + "X"));
+        assertTrue(FindVars.entryNames("TRTxxP", "TRT01P"));
+        assertFalse(FindVars.entryNames("TRTxxP", "TRT01A"));
+        assertFalse(FindVars.entryNames("ADSL.TRTxxP", "TRT01P"), "a qualified pattern");
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): {@code isOutputVariablePattern} on texts never classified before — every
+     * excluded spelling answers {@code false} on its first classification, a literal name too, and
+     * a template / glob answers {@code true}.
+     */
+    @Test
+    void aFreshEntryIsClassifiedByItsShape()
+    {
+        assertFalse(FindVars.isOutputVariablePattern(null));
+        assertFalse(FindVars.isOutputVariablePattern(""));
+        for (String excluded : List.of(fresh("$zb"), fresh("!TRTxxP"), fresh("*DTM"),
+                "AP${*}SDT" + fresh(""), "RELREC.**TERM" + fresh("")))
+        {
+            assertFalse(FindVars.isOutputVariablePattern(excluded), excluded);
+        }
+        assertFalse(FindVars.isOutputVariablePattern(fresh("ZQLITERAL")), "a literal name");
+        assertTrue(FindVars.isOutputVariablePattern(fresh("ZQ") + "xxP"), "a template");
+    }
 }

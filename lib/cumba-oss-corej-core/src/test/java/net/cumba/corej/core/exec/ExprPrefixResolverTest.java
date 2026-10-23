@@ -450,4 +450,25 @@ class ExprPrefixResolverTest
         assertTrue(String.valueOf(result.getStatusMessage()).contains("under domain="),
                 result.getStatusMessage());
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a resolved name keeps its source kind when the resolved spelling does not
+     * classify — an underscore-bearing column the classifier would take for an unknown built-in —
+     * and is re-classified when it does ({@code --STDTC} becomes a plain column).
+     */
+    @Test
+    void aResolvedNameThatDoesNotClassifyKeepsItsSourceKind()
+    {
+        Expr.Ref odd = new Expr.Ref("--ORRES_X",
+                net.cumba.corej.core.expr.OperandKind.WILDCARD_COLUMN);
+        assertEquals(
+                new Expr.Ref("AEORRES_X", net.cumba.corej.core.expr.OperandKind.WILDCARD_COLUMN),
+                ExprPrefixResolver.resolve(odd, "AE", "AE"));
+        assertEquals(new Expr.Ref("AESTDTC", net.cumba.corej.core.expr.OperandKind.COLUMN),
+                ExprPrefixResolver.resolve(
+                        new Expr.Ref("--STDTC",
+                                net.cumba.corej.core.expr.OperandKind.WILDCARD_COLUMN),
+                        "AE", "AE"));
+    }
 }

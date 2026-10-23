@@ -334,6 +334,28 @@ class JoinedQuantifierTest
     }
 
 
+    /**
+     * CJ-2 W5 (BOOLRET): the fold reads the condition over the run's rows only — a true bit past
+     * the run (k1's second row, outside a one-row run) marks no record.
+     */
+    @Test
+    @DisplayName("a condition bit beyond the run's rows marks no record")
+    void aConditionBitBeyondTheRunIsNotRead()
+    {
+        MergedEvaluation.Built built = MergedEvaluation.build(
+                rule("T-F", match("J", "K", "inner"), "J.S == \"b\"", "K"), p(), p(),
+                exactInventory(p(), j()), null, "R", null);
+        assertNotNull(built);
+        EvaluationContext ctx = EvaluationContext.builder().table(built.table()).build();
+        assertNotNull(RealRows.ofRepeating(built.table()), "the premise: a record repeats");
+        BitSet condition = bits(1); // k1's second row, past a one-row run
+        assertEquals(bits(), JoinedRowFold.fold(JoinedRowFold.Quantifier.ANY, condition, ctx, 1));
+        assertEquals(bits(0, 1),
+                JoinedRowFold.fold(JoinedRowFold.Quantifier.ANY, condition, ctx, 2),
+                "the control: inside the run the bit marks k1's rows");
+    }
+
+
     @Test
     @DisplayName("a quantifier nested inside joined(…) is refused by the compiler, as at stage A")
     void aNestedQuantifierIsRefusedByTheCompilerToo()

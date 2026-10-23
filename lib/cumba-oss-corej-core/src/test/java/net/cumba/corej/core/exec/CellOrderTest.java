@@ -366,4 +366,38 @@ class CellOrderTest
         assertEquals(numeric, CellOrder.isNumeric(text), "'" + text + "'");
     }
 
+
+    /**
+     * CJ-2 W5 (BOOLRET): {@link CellOrder#isNumeric} on a value that is no text — a finite
+     * {@link Number} is a number, a non-finite one is not, and a missing (a marker or {@code null})
+     * is never one, whatever its encoding.
+     */
+    @Test
+    void aFiniteNumberIsNumericANonFiniteOneAndAMissingAreNot()
+    {
+        assertTrue(CellOrder.isNumeric(1.5));
+        assertTrue(CellOrder.isNumeric(-3L));
+        assertFalse(CellOrder.isNumeric(Double.NaN));
+        assertFalse(CellOrder.isNumeric(Double.POSITIVE_INFINITY));
+        assertFalse(CellOrder.isNumeric(null));
+        assertFalse(CellOrder.isNumeric(new Primitives.MissingMember(MissingValue.MIS_A)));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): two missings of a decorated key tie on their packed class and are then
+     * ordered by their marker's declared order — the key's own tie-break, not the list order.
+     */
+    @Test
+    void twoMissingsOfAKeyOrderByTheirMarker()
+    {
+        CellOrder.Key key = CellOrder.key(List.of(new Primitives.MissingMember(MissingValue.MIS_B),
+                new Primitives.MissingMember(MissingValue.MIS_A),
+                new Primitives.MissingMember(MissingValue.MIS_B)));
+        assertEquals(Integer.signum(MissingValue.MIS_B.compareTo(MissingValue.MIS_A)),
+                Integer.signum(key.compare(0, 1)));
+        assertEquals(Integer.signum(MissingValue.MIS_A.compareTo(MissingValue.MIS_B)),
+                Integer.signum(key.compare(1, 0)));
+        assertEquals(0, key.compare(0, 2), "one marker ties");
+    }
 }

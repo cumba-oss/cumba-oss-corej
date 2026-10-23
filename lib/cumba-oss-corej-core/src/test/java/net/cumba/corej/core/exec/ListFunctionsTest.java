@@ -1946,4 +1946,17 @@ class ListFunctionsTest
     {
     }
 
+    /**
+     * CJ-2 W5 (RETVAL): a dataset-level list argument as its texts — a list's items, one scalar as
+     * the one-item list, an absent argument as none.
+     */
+    @Test
+    void aStaticStringsArgumentIsReadAsItsTexts()
+    {
+        assertEquals(List.of("AE", "CM"),
+                ListFunctionSupport.staticStrings(ConstVector.of(List.of("AE", "CM")), 1));
+        assertEquals(List.of("AE"), ListFunctionSupport.staticStrings(ConstVector.of("AE"), 1));
+        assertEquals(List.of("2"), ListFunctionSupport.staticStrings(ConstVector.of(2L), 1));
+        assertEquals(List.of(), ListFunctionSupport.staticStrings(null, 1));
+    }
 }

@@ -114,4 +114,24 @@ class SuppQualifierJoinKeyTest
                     String.valueOf(r));
         }
     }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): below the requirements gate the refusal fires only for a SUPP source that
+     * carries the key as a QNAM — a source qualifying another QNAM, or one without a QNAM column at
+     * all, refuses nothing, and the view is built.
+     */
+    @Test
+    void aSuppSourceNotCarryingTheKeyAsAQnamRefusesNothing()
+    {
+        IDataTable ae = ae();
+        IDataTable noQnamColumn = RealTableFixture.of("SUPPAE").str("STUDYID", "S1")
+                .str("RDOMAIN", "AE").str("USUBJID", "01").str("IDVAR", "AESEQ")
+                .str("IDVARVAL", "1").str("QVAL", "Y").build();
+        for (IDataTable supp : java.util.List.of(suppae("AEOTHER"), noQnamColumn))
+        {
+            assertTrue(MergedEvaluation.build(rule(true), ae, ae, resolver(ae, supp, xx()), null,
+                    "X-1", "AE") != null, supp.getMetaData().getColumnCount() + " columns");
+        }
+    }
 }

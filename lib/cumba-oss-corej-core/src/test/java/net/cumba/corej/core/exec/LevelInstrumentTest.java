@@ -295,6 +295,42 @@ class LevelInstrumentTest
     }
 
 
+    /**
+     * CJ-2 W5 (BOOLRET): a decided verdict over a combinator none of whose operands is
+     * dataset-decidable is a model gap too — the short-circuit class needs a decidable operand.
+     */
+    @Test
+    void aDecidedCombinatorOfRowLeavesIsAModelGap()
+    {
+        AtomicReference<LevelInstrument.FoldObservation> seen = new AtomicReference<>();
+        LevelInstrument.setFoldObserver(seen::set);
+        LevelInstrument.onFold(new Rule(), ctx(ae(), Map.of()),
+                CheckExpressionParser.parse("AETERM == \"x\" or not AESEV == \"MILD\""), "check",
+                BroadcastFold.Verdict.TRUE);
+        assertNotNull(seen.get());
+        assertEquals(LevelInstrument.FoldAgreement.FOLD_EXCEEDED, seen.get().agreement());
+        assertEquals(LevelInstrument.ExceedReason.MODEL_GAP.name(), seen.get().reason());
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a table without a name is reported under the context's domain, and
+     * {@code ?} when there is none either.
+     */
+    @Test
+    void anUnnamedTableIsReportedUnderItsDomainElseAQuestionMark()
+    {
+        IDataTable unnamed = RealTables.of("").str("AETERM", "x").build();
+        EvaluationContext withDomain = EvaluationContext.builder().table(unnamed).domainName("AE")
+                .build();
+        assertEquals("AE",
+                observe(new Rule(), withDomain, CheckExpressionParser.parse("\"a\" == \"a\""))
+                        .dataset());
+        assertEquals("?", observe(new Rule(), ctx(unnamed, Map.of()),
+                CheckExpressionParser.parse("\"a\" == \"a\"")).dataset());
+    }
+
+
     /** A one-rule package through the production loader. */
     private static Rule loadedRule(String ruleJson)
     {
