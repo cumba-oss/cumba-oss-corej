@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -136,11 +137,19 @@ class StageACheckerMessageTest
     @Test
     void aLiteralAtAColumnListSlotCarriesNoSpliceRemark()
     {
-        assertEquals(
-                List.of("Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset'"
-                        + " takes list<column-reference>, not number at element 1 (1.0)"
-                        + " (is_inconsistent_across_dataset(AETERM, keys=[1]))"),
-                messages("is_inconsistent_across_dataset(AETERM, keys=[1])"));
+        // the element's number is matched as either spelling: today it renders as 1.0, which is
+        // cj2-main-bugs.md C38 (lit.value() bypasses canonicalNumberText) - not pinned; the
+        // whole rest of the message, and the absence of any splice remark, stays exact
+        List<String> messages = messages("is_inconsistent_across_dataset(AETERM, keys=[1])");
+        assertEquals(1, messages.size(), messages.toString());
+        assertTrue(java.util.regex.Pattern
+                .compile(java.util.regex.Pattern.quote(
+                        "Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset' takes"
+                                + " list<column-reference>, not number at element 1 (")
+                        + "1(\\.0)?"
+                        + java.util.regex.Pattern
+                                .quote(") (is_inconsistent_across_dataset(AETERM, keys=[1]))"))
+                .matcher(messages.get(0)).matches(), messages.get(0));
     }
 
 
