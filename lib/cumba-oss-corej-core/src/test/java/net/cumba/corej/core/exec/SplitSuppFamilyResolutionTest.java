@@ -17,11 +17,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.view.UnionDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -714,6 +717,48 @@ class SplitSuppFamilyResolutionTest
         assertEquals(2, SplitDomainResolution
                 .resolveTableOrThrow(throwing(healthy, "SUPPDM"), "SUPPAE", "R").getRowCount(),
                 "SUPPDM's failure leaves SUPPAE valid");
+    }
+
+
+    /**
+     * CJ-2 W4: the two family-walk failures are logged differently — an unloadable plausible member
+     * is the family's WARNING carrying the {@code Invalid} message, an unreadable supplemental of
+     * another family a DEBUG trace (JUL {@code FINE}) naming the entry, the family and the failure.
+     */
+    @Test
+    void theFamilyWalkLogsAnUnloadableMemberAndTracesAnUnrelatedUnreadableEntry()
+    {
+        Map<String, IDataTable> tables = new LinkedHashMap<>();
+        tables.put("AE", SUPP.base.get());
+        tables.put("SUPPAE1", SUPP.member1.get());
+        DatasetResolver.WithInventory broken = throwing(tables, "SUPPAE2");
+        try (LoggerCapture log = LoggerCapture.attach(SplitDomainResolution.class.getName()))
+        {
+            DomainResolution.Invalid invalid = assertInstanceOf(DomainResolution.Invalid.class,
+                    SplitDomainResolution.resolve(broken, "SUPPAE", "R"));
+            List<LogRecord> warned = log.records().stream()
+                    .filter(r -> r.getLevel() == Level.WARNING).toList();
+            assertEquals(1, warned.size(), log.messages()::toString);
+            assertEquals("[{0}] {1}", warned.getFirst().getMessage());
+            assertEquals(List.of("R", invalid.message()),
+                    List.of(warned.getFirst().getParameters()));
+        }
+        Map<String, IDataTable> healthy = new LinkedHashMap<>(tables);
+        healthy.put("SUPPAE2", SUPP.member2.get());
+        try (LoggerCapture log = LoggerCapture.attach(SplitDomainResolution.class.getName()))
+        {
+            SplitDomainResolution.resolve(throwing(healthy, "SUPPDM"), "SUPPAE", "R");
+            List<LogRecord> skipped = log.records().stream()
+                    .filter(r -> ("[{0}] skipping unreadable dataset {1} while resolving family"
+                            + " {2}: {3}").equals(r.getMessage()))
+                    .toList();
+            assertEquals(1, skipped.size(), log.messages()::toString);
+            assertEquals(Level.FINE, skipped.getFirst().getLevel());
+            assertEquals(
+                    List.of("R", "SUPPDM", "SUPPAE",
+                            "java.lang.IllegalStateException: corrupt file SUPPDM"),
+                    List.of(skipped.getFirst().getParameters()));
+        }
     }
 
 

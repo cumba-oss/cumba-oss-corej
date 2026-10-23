@@ -7,13 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.text.MessageFormat;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.CheckCondition;
@@ -24,6 +19,7 @@ import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.report.Severity;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -590,43 +586,12 @@ class EmptyColumnCollapseRunnerTest
     @DisplayName("a collapse is logged once, naming the column and the dataset")
     void aCollapseIsLoggedOnceNamingTheColumnAndTheDataset()
     {
-        List<String> lines = new ArrayList<>();
-        Handler handler = new Handler()
-        {
-
-            @Override
-            public void publish(LogRecord logRecord)
-            {
-                lines.add(MessageFormat.format(logRecord.getMessage(), logRecord.getParameters()));
-            }
-
-
-            @Override
-            public void flush()
-            {
-                // nothing buffered
-            }
-
-
-            @Override
-            public void close()
-            {
-                // nothing held
-            }
-        };
-        handler.setLevel(Level.ALL);
-        Logger juli = Logger.getLogger(RuleRunner.class.getName());
-        Level previous = juli.getLevel();
-        juli.addHandler(handler);
-        juli.setLevel(Level.ALL);
-        try
+        List<String> lines;
+        try (LoggerCapture log = LoggerCapture.attach(RuleRunner.class.getName()))
         {
             assertCollapsed(run(optedIn("empty(AEBDSYCD)"), aeAllBlank()), 0L);
-        }
-        finally
-        {
-            juli.removeHandler(handler);
-            juli.setLevel(previous);
+            lines = log.records().stream()
+                    .map(r -> MessageFormat.format(r.getMessage(), r.getParameters())).toList();
         }
         assertEquals(
                 List.of("[C7-IN] column(s) [AEBDSYCD] present but empty on every row of dataset"

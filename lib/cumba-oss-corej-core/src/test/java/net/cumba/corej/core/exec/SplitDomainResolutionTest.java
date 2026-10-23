@@ -17,8 +17,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.view.UnionDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -288,6 +291,101 @@ class SplitDomainResolutionTest
             assertNotNull(r,
                     "a worker died before resolving — the identity check would be vacuous");
             assertSame(results[0], r, "every thread must see the same union instance");
+        }
+    }
+
+    // ---------------------------------------------------------------- the log lines (CJ-2 W4)
+
+
+    /** The captured records of one level and raw message pattern. */
+    private static List<LogRecord> logged(LoggerCapture log, Level level, String pattern)
+    {
+        return log.records().stream()
+                .filter(r -> r.getLevel() == level && pattern.equals(r.getMessage())).toList();
+    }
+
+
+    /**
+     * CJ-2 W4: a split domain's union is traced (DEBUG, JUL {@code FINE}) naming the rule, the
+     * domain, the member count and the members in union order; a clash is a WARNING carrying the
+     * {@code Invalid} message, and the non-throwing reader traces the undetermined answer.
+     */
+    @Test
+    void theUnionTheClashAndTheUndeterminedAnswerAreLogged()
+    {
+        String union = "[{0}] {1} {2} is split into {3} members ({4}) — joining the union";
+        try (LoggerCapture log = LoggerCapture.attach(SplitDomainResolution.class.getName()))
+        {
+            SplitDomainResolution.resolve(new CountingInventory(lbhe(), lbch()), "LB", "R");
+            List<LogRecord> joined = logged(log, Level.FINE, union);
+            assertEquals(1, joined.size(), log.messages()::toString);
+            assertEquals(List.of("R", "split domain", "LB", 2, "lbch,lbhe"),
+                    List.of(joined.getFirst().getParameters()));
+        }
+        IDataTable numeric = RealTables.of("lbch").str("DOMAIN", "LB").str("USUBJID", "U1")
+                .lng("LBSTRESN", 1L).build();
+        IDataTable text = RealTables.of("lbhe").str("DOMAIN", "LB").str("USUBJID", "U2")
+                .str("LBSTRESN", "high").build();
+        CountingInventory clash = new CountingInventory(numeric, text);
+        try (LoggerCapture log = LoggerCapture.attach(SplitDomainResolution.class.getName()))
+        {
+            assertNull(SplitDomainResolution.resolveTableOrNull(clash, "LB", "R"),
+                    "an un-unionable split is answered as undetermined");
+            String message = ((DomainResolution.Invalid) SplitDomainResolution.resolve(clash, "LB",
+                    "R")).message();
+            List<LogRecord> warned = logged(log, Level.WARNING, "[{0}] {1}");
+            assertEquals(1, warned.size(), log.messages()::toString);
+            assertEquals(List.of("R", message), List.of(warned.getFirst().getParameters()));
+            List<LogRecord> undetermined = logged(log, Level.FINE,
+                    "[{0}] {1} cannot be unioned, answered as undetermined: {2}");
+            assertEquals(1, undetermined.size(), log.messages()::toString);
+            assertEquals(List.of("R", "LB", message),
+                    List.of(undetermined.getFirst().getParameters()));
+        }
+    }
+
+
+    /**
+     * CJ-2 W4: the domain walk is fault-tolerant per entry, and the entry it skips is traced naming
+     * the rule, the entry, the domain and the failure.
+     */
+    @Test
+    void anUnreadableEntrySkippedByTheDomainWalkIsLogged()
+    {
+        Map<String, IDataTable> tables = new LinkedHashMap<>();
+        tables.put("LBCH", lbch());
+        tables.put("LBHE", lbhe());
+        DatasetResolver.WithInventory inv = new DatasetResolver.WithInventory()
+        {
+
+            @Override
+            public @Nullable IDataTable resolve(String name)
+            {
+                if ("BAD".equalsIgnoreCase(name))
+                {
+                    throw new IllegalStateException("corrupt file");
+                }
+                return tables.get(name.toUpperCase(Locale.ROOT));
+            }
+
+
+            @Override
+            public Set<String> availableDatasets()
+            {
+                Set<String> all = new java.util.LinkedHashSet<>(tables.keySet());
+                all.add("BAD");
+                return all;
+            }
+        };
+        try (LoggerCapture log = LoggerCapture.attach(SplitDomainResolution.class.getName()))
+        {
+            assertEquals(2, SplitDomainResolution.resolveTableOrThrow(inv, "LB", "R").getRowCount(),
+                    "the members, the unreadable entry skipped");
+            List<LogRecord> skipped = logged(log, Level.FINE,
+                    "[{0}] skipping unreadable dataset {1} while resolving domain {2}: {3}");
+            assertEquals(1, skipped.size(), log.messages()::toString);
+            assertEquals(List.of("R", "BAD", "LB", "java.lang.IllegalStateException: corrupt file"),
+                    List.of(skipped.getFirst().getParameters()));
         }
     }
 

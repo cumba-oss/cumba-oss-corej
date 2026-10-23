@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
@@ -23,6 +25,7 @@ import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Sensitivity;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -373,6 +376,139 @@ class LevelInstrumentTest
     }
 
     // ------------------------------------------------------------------
+    // The DEBUG emission line and the contained-failure TRACE lines (CJ-2 W4)
+    // ------------------------------------------------------------------
+
+
+    /** The {@code "{0}"} DEBUG lines {@code emit} logged, in order. */
+    private static List<String> emitted(LoggerCapture log)
+    {
+        return log.records().stream()
+                .filter(r -> r.getLevel() == Level.FINE && "{0}".equals(r.getMessage()))
+                .map(r -> String.valueOf(r.getParameters()[0])).toList();
+    }
+
+
+    /**
+     * CJ-2 W4: every observation is emitted as ONE DEBUG line ({@code System.Logger} DEBUG is JUL
+     * {@code FINE}) carrying the formatted observation — the measurement format the
+     * {@code corej.level.instrument.dir} file channel shares. A fold's {@code reason=} field
+     * appears exactly when the class has a reason.
+     */
+    @Test
+    void everyObservationIsEmittedAsOneDebugLine()
+    {
+        Rule rule = new Rule();
+        rule.setSensitivity(Sensitivity.RECORD);
+        EvaluationContext ctx = ctx(ae(), Map.of());
+        try (LoggerCapture log = LoggerCapture.attach(LevelInstrument.class.getName()))
+        {
+            observe(new Rule(), ctx, CheckExpressionParser.parse("\"a\" == \"a\""));
+            observe(new Rule(), ctx, CheckExpressionParser.parse("ds_label(\"DEFINE\") == \"x\""));
+            LevelInstrument.onEffectiveGranularity(rule, ctx,
+                    CheckExpressionParser.parse("ZZFOO != \"x\""));
+            LevelInstrument.onGroupOutputs(ctx, java.util.Set.of("AESEV", "AEDECOD"));
+            assertEquals(List.of(
+                    "level-fold agreement=AGREE_DECIDED site=check rule=? dataset=AE"
+                            + " level=\"study\" verdict=TRUE",
+                    "level-fold agreement=FOLD_DECLINED reason=PROVIDER_ABSENT site=check rule=?"
+                            + " dataset=AE level=\"dataset\" verdict=UNKNOWN",
+                    "level-granularity rule=? dataset=AE declared=RECORD derived=\"dataset\""
+                            + " effective=\"dataset\" cursor=ABSENT coarsened=true",
+                    "level-group-output rule=? dataset=AE nonconstant=[AEDECOD, AESEV]"),
+                    emitted(log), log.messages()::toString);
+        }
+    }
+
+
+    /**
+     * CJ-2 W4: a present-but-empty collapse is its own line, and its reason says per column which
+     * of the two triggers it was — every trigger column present and blank, every one absent, or
+     * both kinds at once.
+     */
+    @Test
+    void aCollapseLineNamesWhetherItsColumnsWereAbsentOrPresentButEmpty()
+    {
+        LevelInstrument.setFoldObserver(obs ->
+        {
+            // only activates the instrument; onCollapse reports through the line alone
+        });
+        EvaluationContext ctx = ctx(ae(), Map.of());
+        try (LoggerCapture log = LoggerCapture.attach(LevelInstrument.class.getName()))
+        {
+            LevelInstrument.onCollapse(new Rule(), ctx, java.util.Set.of("AETERM"));
+            LevelInstrument.onCollapse(new Rule(), ctx, java.util.Set.of("ZZFOO"));
+            LevelInstrument.onCollapse(new Rule(), ctx, java.util.Set.of("ZZFOO", "AETERM"));
+            assertEquals(List.of(
+                    "level-collapse rule=? dataset=AE reason=present-but-empty columns=[AETERM]"
+                            + " absent=[]",
+                    "level-collapse rule=? dataset=AE reason=absent columns=[ZZFOO]"
+                            + " absent=[ZZFOO]",
+                    "level-collapse rule=? dataset=AE reason=absent+present-but-empty"
+                            + " columns=[AETERM, ZZFOO] absent=[ZZFOO]"),
+                    emitted(log), log.messages()::toString);
+        }
+    }
+
+
+    /**
+     * CJ-2 W4: a LIBRARY read with no Library provider is the {@code PROVIDER_ABSENT} class too —
+     * the second leg of the provider test (the DEFINE case above decides on the first leg).
+     */
+    @Test
+    void anAbsentLibraryProviderIsTheProviderAbsentClassToo()
+    {
+        LevelInstrument.FoldObservation obs = observe(new Rule(), ctx(ae(), Map.of()),
+                CheckExpressionParser.parse("ds_label(\"LIBRARY\") == \"x\""));
+        assertEquals(LevelInstrument.FoldAgreement.FOLD_DECLINED, obs.agreement());
+        assertEquals(LevelInstrument.DeclineReason.PROVIDER_ABSENT.name(), obs.reason());
+    }
+
+
+    /**
+     * CJ-2 W4: a failure the instrument contains is not silent — each entry point traces it (JUL
+     * {@code FINER}), naming the entry point and the failure.
+     */
+    @Test
+    void aContainedFailureIsTracedNamingTheEntryPoint()
+    {
+        LevelInstrument.setFoldObserver(obs ->
+        {
+            throw new IllegalStateException("fold observer boom");
+        });
+        LevelInstrument.setGranularityObserver(obs ->
+        {
+            throw new IllegalStateException("granularity observer boom");
+        });
+        LevelInstrument.setGroupOutputObserver(obs ->
+        {
+            throw new IllegalStateException("group observer boom");
+        });
+        Rule rule = new Rule();
+        rule.setSensitivity(Sensitivity.RECORD);
+        EvaluationContext ctx = ctx(ae(), Map.of());
+        Expr expr = CheckExpressionParser.parse("AETERM == \"x\"");
+        try (LoggerCapture log = LoggerCapture.attach(LevelInstrument.class.getName()))
+        {
+            LevelInstrument.onFold(rule, ctx, expr, "check", BroadcastFold.Verdict.UNKNOWN);
+            LevelInstrument.onEffectiveGranularity(rule, ctx, expr);
+            LevelInstrument.onGroupOutputs(ctx, java.util.Set.of("AEDECOD"));
+            List<LogRecord> traced = log.records().stream().filter(r -> r.getLevel() == Level.FINER)
+                    .toList();
+            assertEquals(
+                    List.of("level instrument failed at onFold: {0}",
+                            "level instrument failed at onEffectiveGranularity: {0}",
+                            "level instrument failed at onGroupOutputs: {0}"),
+                    traced.stream().map(LogRecord::getMessage).toList());
+            assertEquals(
+                    List.of("java.lang.IllegalStateException: fold observer boom",
+                            "java.lang.IllegalStateException: granularity observer boom",
+                            "java.lang.IllegalStateException: group observer boom"),
+                    traced.stream().map(r -> String.valueOf(r.getParameters()[0])).toList());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // The measurement file channel
     // ------------------------------------------------------------------
 
@@ -387,9 +523,57 @@ class LevelInstrumentTest
         System.setProperty("corej.level.instrument.dir", file.toString());
         AtomicReference<LevelInstrument.FoldObservation> seen = new AtomicReference<>();
         LevelInstrument.setFoldObserver(seen::set);
-        LevelInstrument.onFold(new Rule(), ctx(ae(), Map.of()),
-                CheckExpressionParser.parse("\"a\" == \"a\""), "check", BroadcastFold.Verdict.TRUE);
+        try (LoggerCapture log = LoggerCapture.attach(LevelInstrument.class.getName()))
+        {
+            LevelInstrument.onFold(new Rule(), ctx(ae(), Map.of()),
+                    CheckExpressionParser.parse("\"a\" == \"a\""), "check",
+                    BroadcastFold.Verdict.TRUE);
+            LevelInstrument.onFold(new Rule(), ctx(ae(), Map.of()),
+                    CheckExpressionParser.parse("\"a\" == \"a\""), "check",
+                    BroadcastFold.Verdict.TRUE);
+            // CJ-2 W4: the failure is reported once, as a WARNING naming it, and then latched
+            List<LogRecord> warned = log.records().stream()
+                    .filter(r -> r.getLevel() == Level.WARNING).toList();
+            assertEquals(1, warned.size(), log.messages()::toString);
+            assertEquals("level instrument cannot open its output file: {0}",
+                    warned.getFirst().getMessage());
+            String failure = String.valueOf(warned.getFirst().getParameters()[0]);
+            assertTrue(failure.startsWith("java.nio.file.") && failure.contains(file.toString()),
+                    failure);
+        }
         assertNotNull(seen.get(), "the observer channel must survive a writer failure");
+    }
+
+
+    /**
+     * CJ-2 W4: {@code resetWriterForTests} clears the latched writer failure, so a later
+     * configuration opens its file. Self-contained on purpose: before this test the latch reset was
+     * only observed when the unusable-directory case happened to run before the directory case in
+     * the same JVM.
+     */
+    @Test
+    void theResetClearsALatchedWriterFailure(@TempDir Path dir) throws Exception
+    {
+        Path file = dir.resolve("not-a-directory");
+        Files.writeString(file, "x");
+        System.setProperty("corej.level.instrument.dir", file.toString());
+        Expr expr = CheckExpressionParser.parse("\"a\" == \"a\"");
+        EvaluationContext ctx = ctx(ae(), Map.of());
+        LevelInstrument.onFold(new Rule(), ctx, expr, "check", BroadcastFold.Verdict.TRUE);
+        LevelInstrument.resetWriterForTests();
+        Path out = dir.resolve("out");
+        System.setProperty("corej.level.instrument.dir", out.toString());
+        LevelInstrument.onFold(new Rule(), ctx, expr, "check", BroadcastFold.Verdict.TRUE);
+        LevelInstrument.onFold(new Rule(), ctx, expr, "precondition", BroadcastFold.Verdict.TRUE);
+        List<Path> files;
+        try (var stream = Files.list(out))
+        {
+            files = stream.toList();
+        }
+        assertEquals(1, files.size(), "the reset lifted the latch: the new directory is written");
+        List<String> lines = Files.readAllLines(files.getFirst());
+        assertEquals(2, lines.size(), "the opened writer is reused for the next line: " + lines);
+        assertTrue(lines.get(1).contains("site=precondition"), lines::toString);
     }
 
 

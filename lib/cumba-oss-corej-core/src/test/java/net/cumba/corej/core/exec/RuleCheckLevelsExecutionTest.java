@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.JoinType;
 import net.cumba.corej.core.model.MatchDataset;
@@ -22,6 +23,7 @@ import net.cumba.corej.core.report.ValidationReportBuilder;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.report.Severity;
 import net.cumba.datatable.report.ValidationFinding;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -186,7 +188,14 @@ class RuleCheckLevelsExecutionTest
                   expression: >-
                     A == "a"
                 """);
-        RuleExecutionResult r = run(infoOnly, EngineLimits.DEFAULT_SEVERITY_THRESHOLD);
+        RuleExecutionResult r;
+        try (LoggerCapture log = RuleRunnerLogLines.capture())
+        {
+            r = run(infoOnly, EngineLimits.DEFAULT_SEVERITY_THRESHOLD);
+            // CJ-2 W4: the skip is traced once (DEBUG), naming the rule and carrying the reason
+            assertEquals(List.of(List.of("T-LEVELS", String.valueOf(r.getStatusMessage()))),
+                    RuleRunnerLogLines.at(log, Level.FINE), log.messages()::toString);
+        }
 
         assertEquals(RuleExecutionStatus.SKIPPED, r.getStatus(),
                 "a rule that reports PASS when it was never evaluated is a false assurance");

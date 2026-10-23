@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -329,6 +331,36 @@ class RuleRunnerSuppMergeTest
                         + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"PCSTRESC\"]}}"),
                 pc, inventory(pc, duplicate));
         assertEquals(RuleExecutionStatus.EXECUTED, other.getStatus(), other.getStatusMessage());
+    }
+
+
+    /**
+     * CJ-2 W4: a STATIC read of the flagged qualifier is refused before evaluation by the merge
+     * error gate, and the refusal is a WARNING line naming the rule and carrying the ERROR message.
+     */
+    @Test
+    void aStaticReadOfAFlaggedQualifierErrorsAndLogsTheRefusal()
+    {
+        IDataTable pc = pc();
+        IDataTable duplicate = RealTableFixture.of("SUPPPC").str("RDOMAIN", "PC", "PC")
+                .str("USUBJID", "S1", "S1").str("IDVAR", "PCSEQ", "PCSEQ").str("IDVARVAL", "1", "1")
+                .str("QNAM", "PCCALCN", "PCCALCN").str("QVAL", "0.5", "0.7").build();
+        try (LoggerCapture log = RuleRunnerLogLines.capture())
+        {
+            RuleExecutionResult flagged = RuleRunnerCalls.execute(
+                    load("{\"Core\":{\"Id\":\"X-2\"},\"Check\":{\"expression\":"
+                            + "\"not empty(PCCALCN)\"},"
+                            + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"PCSTRESC\"]}}"),
+                    pc, inventory(pc, duplicate));
+            assertEquals(RuleExecutionStatus.ERROR, flagged.getStatus(),
+                    flagged.getStatusMessage());
+            assertTrue(
+                    flagged.getStatusMessage()
+                            .startsWith(MergedEvaluation.MERGE_ERROR_MESSAGE_PREFIX + "PCCALCN"),
+                    flagged.getStatusMessage());
+            assertEquals(List.of(List.of("X-2", flagged.getStatusMessage())),
+                    RuleRunnerLogLines.at(log, Level.WARNING), log.messages()::toString);
+        }
     }
 
 

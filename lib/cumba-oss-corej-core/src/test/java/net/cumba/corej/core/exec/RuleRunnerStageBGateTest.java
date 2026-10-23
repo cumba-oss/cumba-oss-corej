@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Level;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.typed.StageBChecker;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -55,8 +57,15 @@ class RuleRunnerStageBGateTest
         IDataTable table = MockTable.of().col("AEOCCUR", "N").build();
         Rule rule = exprRule("TEST-0001", "--OCCUR != \"N\"");
 
-        RuleExecutionResult result = RuleRunnerCalls.stageBGate(rule, table, true, "TEST-0001",
-                null);
+        RuleExecutionResult result;
+        try (LoggerCapture log = RuleRunnerLogLines.capture())
+        {
+            result = RuleRunnerCalls.stageBGate(rule, table, true, "TEST-0001", null);
+            assertNotNull(result);
+            // CJ-2 W4: the bind ERROR is a WARNING line naming the rule and carrying the message
+            assertEquals(List.of(List.of("TEST-0001", result.getStatusMessage())),
+                    RuleRunnerLogLines.at(log, Level.WARNING), log.messages()::toString);
+        }
 
         assertNotNull(result);
         assertEquals(RuleExecutionStatus.ERROR, result.getStatus());
@@ -120,7 +129,15 @@ class RuleRunnerStageBGateTest
                 List.of(), List.of("Rule skipped — filter column AE.AEOUT is not present and is "
                         + "declared in Requirements.Variables (D89a)"));
 
-        RuleExecutionResult result = RuleRunner.mapStageBReport(report, table, "TEST-0005", null);
+        RuleExecutionResult result;
+        try (LoggerCapture log = RuleRunnerLogLines.capture())
+        {
+            result = RuleRunner.mapStageBReport(report, table, "TEST-0005", null);
+            assertNotNull(result);
+            // CJ-2 W4: the declared skip is traced (DEBUG), naming the rule and carrying the reason
+            assertEquals(List.of(List.of("TEST-0005", result.getStatusMessage())),
+                    RuleRunnerLogLines.at(log, Level.FINE), log.messages()::toString);
+        }
 
         assertNotNull(result);
         assertEquals(RuleExecutionStatus.SKIPPED, result.getStatus());

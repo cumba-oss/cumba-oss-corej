@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
@@ -22,6 +23,7 @@ import net.cumba.datatable.dictionary.convert.MedDraConverter;
 import net.cumba.datatable.dictionary.house.RuntimeDictionaryProvider;
 import net.cumba.datatable.dictionary.house.ValueMapDictionary;
 import net.cumba.datatable.report.Severity;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -452,6 +454,29 @@ class DictionaryHierarchyLevelTest
         }
     }
 
+
+    /**
+     * CJ-2 W4: a hierarchy read of a dictionary that is NOT loaded is no capability gap — the
+     * capability arm leaves it to the unavailability arm, which answers first and names that state
+     * (here: the provider carries WHODrug only). Were the capability arm to claim it, the rule
+     * would skip with an empty or wrong reason.
+     */
+    @Test
+    void aDictionaryThatIsNotLoadedIsLeftToTheUnavailabilityArm() throws IOException
+    {
+        ObjectNode whodrug = (ObjectNode) new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree("{\"type\":\"whodrug\",\"levels\":{\"PT\":{\"ASPIRIN\":\"Aspirin\"}},"
+                        + "\"hierarchy\":{\"Aspirin\":[\"Analgesics\"]}}");
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "1").str("AEHLT", "Beta")
+                .str("AESOC", "Soc Two").build();
+        RuleExecutionResult result = execute(binding("AEHLT, AESOC"), ae, "whodrug", whodrug);
+        assertEquals(RuleExecutionStatus.SKIPPED, result.getStatus(), result.getStatusMessage());
+        assertEquals(
+                "Rule skipped \u2014 external dictionary meddra is not installed \u2014 install it"
+                        + " into the dictionaries directory (the rule needs this external dictionary)",
+                result.getStatusMessage());
+    }
+
     // ------------------------------------------------------------------ helpers
 
 
@@ -607,8 +632,15 @@ class DictionaryHierarchyLevelTest
         @Test
         void aGappedWarningLevelLeavesTheErrorLevelEvaluating() throws IOException
         {
-            RuleExecutionResult r = run(twoLevels("A == \\\"x\\\"", HIERARCHY, null), ae(), stale(),
-                    Set.of(), Severity.WARNING);
+            RuleExecutionResult r;
+            try (LoggerCapture log = RuleRunnerLogLines.capture())
+            {
+                r = run(twoLevels("A == \\\"x\\\"", HIERARCHY, null), ae(), stale(), Set.of(),
+                        Severity.WARNING);
+                // CJ-2 W4: the skipped level is announced on the run log (INFO), naming the rule
+                assertEquals(List.of(List.of("E4", SKIPPED_WARNING_LEVEL)),
+                        RuleRunnerLogLines.at(log, Level.INFO), log.messages()::toString);
+            }
             assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
             assertEquals(List.of(1L), rows(r),
                     "the ERROR finding only — the WARNING level cannot be answered and is skipped");
@@ -685,8 +717,15 @@ class DictionaryHierarchyLevelTest
         @Test
         void aLevelBelowTheRunThresholdIsNotAsked() throws IOException
         {
-            RuleExecutionResult r = run(twoLevels("A == \\\"x\\\"", HIERARCHY, null), ae(), stale(),
-                    Set.of(), Severity.ERROR);
+            RuleExecutionResult r;
+            try (LoggerCapture log = RuleRunnerLogLines.capture())
+            {
+                r = run(twoLevels("A == \\\"x\\\"", HIERARCHY, null), ae(), stale(), Set.of(),
+                        Severity.ERROR);
+                // CJ-2 W4: and nothing is announced either
+                assertEquals(List.of(), RuleRunnerLogLines.at(log, Level.INFO),
+                        log.messages()::toString);
+            }
             assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
             assertEquals(List.of(1L), rows(r));
             // a level not asked is not a skipped level: nothing to report (review fold M1)

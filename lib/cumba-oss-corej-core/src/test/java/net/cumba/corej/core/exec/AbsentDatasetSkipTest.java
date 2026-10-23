@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 import java.util.stream.Stream;
 import net.cumba.corej.core.ExprNesting;
 import net.cumba.corej.core.KeyedJoinFixtures;
@@ -19,6 +20,7 @@ import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -183,7 +185,14 @@ class AbsentDatasetSkipTest
                 "control: an absent DM makes DM.AGE all-missing, so every row fires");
 
         // Fix #222 — DM's absence IS reported: the dependant is silenced, and it says so.
-        RuleExecutionResult after = run(rule, ae, noDm, Set.of("DM"));
+        RuleExecutionResult after;
+        try (LoggerCapture log = RuleRunnerLogLines.capture())
+        {
+            after = run(rule, ae, noDm, Set.of("DM"));
+            // CJ-2 W4: the collapse is traced once (DEBUG), naming the rule and carrying the reason
+            assertEquals(List.of(List.of("R1", String.valueOf(after.getStatusMessage()))),
+                    RuleRunnerLogLines.at(log, Level.FINE), log.messages()::toString);
+        }
         assertEquals(RuleExecutionStatus.SKIPPED, after.getStatus());
         assertEquals(0, after.getViolations().size());
         assertNotNull(after.getStatusMessage());
@@ -237,7 +246,17 @@ class AbsentDatasetSkipTest
 
         // Fix #222 — only the DM disjunct is suppressed. The flood on row 1 goes; the local
         // finding on row 0 SURVIVES, and the rule is NOT skipped.
-        RuleExecutionResult after = run(rule, ae, noDm, Set.of("DM"));
+        RuleExecutionResult after;
+        try (LoggerCapture log = RuleRunnerLogLines.capture())
+        {
+            after = run(rule, ae, noDm, Set.of("DM"));
+            // CJ-2 W4: the partial suppression is traced (DEBUG), naming the rule and the dataset
+            assertEquals(List.of(List.of("R1", List.of("DM"))),
+                    RuleRunnerLogLines.at(log, Level.FINE,
+                            "[{0}] readings of absent, already-reported dataset(s) {1} suppressed;"
+                                    + " the remaining branches still evaluate"),
+                    log.messages()::toString);
+        }
         assertEquals(RuleExecutionStatus.EXECUTED, after.getStatus(),
                 "a rule with a surviving local branch must not report SKIPPED");
         assertEquals(List.of(0L), rows(after),

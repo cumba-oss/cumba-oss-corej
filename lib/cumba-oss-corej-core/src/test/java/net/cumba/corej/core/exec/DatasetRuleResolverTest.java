@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.gen.GeneratedRulePackage;
 import net.cumba.corej.core.gen.SkippedSourceRule;
 import net.cumba.corej.core.gen.WildcardExpander;
@@ -18,6 +20,7 @@ import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
 import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -986,6 +989,174 @@ class DatasetRuleResolverTest
 
         assertTrue(pkg.getRules().contains(bad));
         assertTrue(pkg.getSkippedSourceRules().isEmpty());
+    }
+
+    // ---- CJ-2 W4: the audit text and the generation log lines ----
+
+
+    /** The records of one JUL level whose raw pattern is {@code pattern}, as parameter lists. */
+    private static List<List<Object>> logged(LoggerCapture log, Level level, String pattern)
+    {
+        return log.records().stream()
+                .filter(r -> r.getLevel() == level && pattern.equals(r.getMessage()))
+                .map(LogRecord::getParameters).map(List::of).toList();
+    }
+
+
+    /** A one-rule package through the production loader. */
+    private static Rule loaded(String ruleJson) throws java.io.IOException
+    {
+        Rule rule = net.cumba.corej.core.RulePackageLoader
+                .loadFromString("{\"rules\":{\"W4\":" + ruleJson + "}}").getRules().get("W4");
+        assertNotNull(rule);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        return rule;
+    }
+
+
+    /**
+     * A PARTIAL expansion drop (PLAN-expansion-token-delimiters S7) leaves one audit row per
+     * (source rule × dataset) that counts what was dropped out of how many candidates, names each
+     * dropped expansion and says how many still ran.
+     */
+    @Test
+    void aPartialExpansionDropIsAuditedWithItsCounts()
+    {
+        net.cumba.corej.core.model.ExpansionDirective all = new net.cumba.corej.core.model.ExpansionDirective();
+        all.setToken("&V&");
+        all.setOverJson(net.cumba.corej.core.model.ExpansionSource.ALL_VARIABLES.getJsonValue());
+        Rule template = new Rule();
+        RuleCore core = new RuleCore();
+        core.setId("P");
+        template.setCore(core);
+        template.setCheck(expr("not empty(&V&)"));
+        template.setExpansion(List.of(all));
+        generator.setStaticRules(List.of(template));
+
+        GeneratedRulePackage pkg = gen(
+                MockTable.of().name("ADX").col("AGE", "1").col("X&A&", "2").build(), "ADX", null);
+
+        assertEquals(List.of("P-AGE"), pkg.getRules().stream().map(Rule::effectiveId).toList());
+        assertEquals(
+                List.of("Expansion of P dropped 1 of 2 candidate rule(s) for ADX (Expansion"
+                        + " P-X&A& still carries the token '&A&' after substitution — dropped, not"
+                        + " evaluated); the surviving 1 ran"),
+                pkg.getSkippedSourceRules().stream().map(SkippedSourceRule::reason).toList());
+    }
+
+
+    /**
+     * A Define-XML {@code def:Class} / {@code def:SubClass} outside both vocabularies is WARNED
+     * once per dataset (the detectors ignore it), a recognised one stays silent.
+     */
+    @Test
+    void anUnrecognisedDeclaredClassOrSubClassIsWarned()
+    {
+        String subClass = "Dataset {0}: unrecognised Define-XML SubClass declaration \"{1}\""
+                + " ignored (known: {2})";
+        String datasetClass = "Dataset {0}: unrecognised Define-XML Class declaration \"{1}\""
+                + " ignored for data-structure detection";
+        DatasetRuleResolver bogus = new DatasetRuleResolver(
+                new StubMetadataProvider().declares("ADXX", "BOGUS CLASS", "BOGUS SUB"));
+        bogus.setStaticRules(List.of());
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(bogus, MockTable.of().name("ADXX").col("STUDYID", "S1").build(), "ADXX", null);
+            List<List<Object>> subs = logged(log, Level.WARNING, subClass);
+            assertEquals(1, subs.size(), log.messages()::toString);
+            assertEquals(List.of("ADXX", "BOGUS SUB"), subs.getFirst().subList(0, 2));
+            assertEquals(net.cumba.corej.core.metadata.AdamSubclassDetector.SUBCLASS_TOKENS,
+                    subs.getFirst().get(2), "the warning lists the known tokens");
+            assertEquals(List.of(List.of("ADXX", "BOGUS CLASS")),
+                    logged(log, Level.WARNING, datasetClass), log.messages()::toString);
+        }
+        DatasetRuleResolver known = new DatasetRuleResolver(
+                new StubMetadataProvider().declares("ADXX", "EVENTS",
+                        net.cumba.corej.core.metadata.AdamSubclassDetector.TIME_TO_EVENT));
+        known.setStaticRules(List.of());
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(known, MockTable.of().name("ADXX").col("STUDYID", "S1").build(), "ADXX", null);
+            assertEquals(List.of(), logged(log, Level.WARNING, subClass), log.messages()::toString);
+            assertEquals(List.of(), logged(log, Level.WARNING, datasetClass),
+                    log.messages()::toString);
+        }
+    }
+
+
+    /** A domain the Library defines no variables for is traced (DEBUG), naming the domain. */
+    @Test
+    void aDomainWithoutLibraryVariablesIsTraced()
+    {
+        String pattern = "No Library variables found for domain {0}";
+        generator.setStaticRules(List.of());
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(MockTable.of().name("AE").col("STUDYID", "S1").build(), "AE", null);
+            assertEquals(List.of(List.of("AE")), logged(log, Level.FINE, pattern),
+                    log.messages()::toString);
+            log.clear();
+            gen(MockTable.of().name("DM").col("STUDYID", "S1").build(), "DM", null);
+            assertEquals(List.of(), logged(log, Level.FINE, pattern),
+                    "DM has Library variables: " + log.messages());
+        }
+    }
+
+
+    /**
+     * Fix #41: class-scoped rules skipped because the dataset's class is undetermined are counted
+     * into ONE WARNING per dataset, naming the member, the count and the domain.
+     */
+    @Test
+    void classScopedRulesSkippedForAnUndeterminedClassAreCountedIntoOneWarning()
+        throws java.io.IOException
+    {
+        String body = "{\"Core\":{\"Id\":\"%s\"},\"Sensitivity\":\"Record\","
+                + "\"Scope\":{\"Classes\":{\"Include\":[\"FINDINGS\"]}},"
+                + "\"Check\":{\"expression\":\"empty(STUDYID)\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"STUDYID\"]}}";
+        generator.setStaticRules(
+                List.of(loaded(String.format(body, "W4-A")), loaded(String.format(body, "W4-B"))));
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            gen(MockTable.of().name("LBHE").col("STUDYID", "S1").build(), "LB", null);
+            assertEquals(List.of(List.of("LBHE", 2, "LB")), logged(log, Level.WARNING,
+                    "Dataset {0}: {1} class-scoped rule(s) skipped because the domain class for "
+                            + "{2} could not be determined. See SKIPPED entries in the runtime "
+                            + "report for the full list."),
+                    log.messages()::toString);
+        }
+    }
+
+
+    /**
+     * Fix #124: a rule that RAN with a qualified {@code Requirements.Variables.Any} entry it could
+     * not decide (no inventory) — the unqualified sibling satisfied the leg — is counted into ONE
+     * WARNING per dataset.
+     */
+    @Test
+    void aRuleThatRanWithAnUndecidableQualifiedAnyEntryIsCountedIntoOneWarning()
+        throws java.io.IOException
+    {
+        generator.setStaticRules(
+                List.of(loaded("{\"Core\":{\"Id\":\"W4-Q\"}," + "\"Sensitivity\":\"Record\","
+                        + "\"Requirements\":{\"Variables\":{\"Any\":[\"DM.ARM\",\"STUDYID\"]}},"
+                        + "\"Check\":{\"expression\":\"empty(STUDYID)\"},"
+                        + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"STUDYID\"]}}")));
+        try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
+        {
+            // the member name differs from the domain: the WARNING names the member
+            GeneratedRulePackage pkg = gen(MockTable.of().name("AE1").col("STUDYID", "S1").build(),
+                    "AE", null);
+            assertEquals(List.of("W4-Q"), pkg.getRules().stream().map(Rule::effectiveId).toList(),
+                    "the rule runs: STUDYID satisfies the Any leg");
+            assertEquals(List.of(List.of("AE1", 1)), logged(log, Level.WARNING,
+                    "Dataset {0}: {1} rule(s) ran with a qualified Requirements.Variables.Any entry "
+                            + "that could not be decided — the dataset resolver cannot enumerate "
+                            + "other datasets, and an unqualified sibling satisfied the leg, so the "
+                            + "cross-dataset gate did not apply."),
+                    log.messages()::toString);
+        }
     }
 
 }
