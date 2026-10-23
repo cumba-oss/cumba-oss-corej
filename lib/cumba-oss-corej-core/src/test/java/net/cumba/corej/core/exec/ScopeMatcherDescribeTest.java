@@ -241,6 +241,37 @@ class ScopeMatcherDescribeTest
     }
 
 
+    /**
+     * CJ-2 W5 (RETVAL): the responsible Exclude entry is named as written — the {@code ALL}
+     * wildcard, and a {@code --} pattern standing for exactly two characters.
+     */
+    @Test
+    void classExcludeHit_namesTheAllAndTheWildcardEntry()
+    {
+        assertEquals("class EVENTS matches Scope.Classes.Exclude entry ALL",
+                ScopeMatcher.describeClassMismatch(ruleWithClassExclude("NONE", "ALL"), "EVENTS"));
+        assertEquals("class EVENTS matches Scope.Classes.Exclude entry EVEN--", ScopeMatcher
+                .describeClassMismatch(ruleWithClassExclude("FINDINGS", "EVEN--"), "EVENTS"));
+        assertNull(ScopeMatcher.describeClassMismatch(ruleWithClassExclude("EVENT--"), "EVENTS"),
+                "the wildcard stands for exactly two characters");
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a FINDINGS ABOUT dataset satisfies an Include list only through a FINDINGS
+     * entry (the subsumption); without one it is not in the list.
+     */
+    @Test
+    void classIncludeFindingsAboutIsSubsumedOnlyByAFindingsEntry()
+    {
+        assertNull(ScopeMatcher.describeClassMismatch(ruleWithClassInclude("EVENTS", "Findings"),
+                "FINDINGS ABOUT"));
+        assertEquals("class FINDINGS ABOUT not in Scope.Classes.Include [EVENTS, INTERVENTIONS]",
+                ScopeMatcher.describeClassMismatch(ruleWithClassInclude("EVENTS", "INTERVENTIONS"),
+                        "FINDINGS ABOUT"));
+    }
+
+
     @Test
     void classExcludeFindingsSubsumption_namesTheFindingsEntry()
     {

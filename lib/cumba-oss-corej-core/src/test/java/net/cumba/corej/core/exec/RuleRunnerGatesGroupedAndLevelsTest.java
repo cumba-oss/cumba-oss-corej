@@ -354,4 +354,51 @@ class RuleRunnerGatesGroupedAndLevelsTest
         assertEquals("Rule skipped — no Define-XML metadata available", r.getStatusMessage());
         assertTrue(r.getViolations().isEmpty());
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL), T2-residual: a binding calling a define-set function needs the sponsor
+     * Define-XML; with none supplied the rule SKIPs before any supplier fires, naming the missing
+     * input as the define_* OPERATIONS reason — never another gate's wording.
+     */
+    @Test
+    void aDefineSetBindingWithoutADefineSkipsNamingTheOperations() throws Exception
+    {
+        Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Record\","
+                + "\"Bindings\":[{\"name\": \"$d\", \"expression\": \"define_variable_names()\"}],"
+                + "\"Check\":{\"expression\": \"AETERM in $d\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"AETERM\"]}}");
+        IDataTable ae = MockTable.of().name("AE").col("AETERM", "X").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, ae, _ -> null, "AE", null, null,
+                null);
+        assertTrue(r.isSkipped(), String.valueOf(r.getStatusMessage()));
+        assertEquals("Rule skipped — no Define-XML metadata (rule requires define_* operations)",
+                r.getStatusMessage());
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a driver-free {@code ${*}} Output_Variables entry expands to every matching
+     * column of the dataset, wherever it sits. The entry's pattern is memoised JVM-wide per entry
+     * text, so the stem is fresh per execution: a text compiled before would not exercise the
+     * compile at all.
+     */
+    @Test
+    void anOutputVariablesWildcardExpandsToEveryMatchingColumn() throws Exception
+    {
+        String stem = "XQ" + Long.toString(System.nanoTime(), 26).toUpperCase(java.util.Locale.ROOT)
+                .chars().map(c -> Character.isDigit(c) ? 'A' + c - '0' : c + 10)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append);
+        Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Record\","
+                + "\"Check\":{\"expression\": \"" + stem + "01PN != \\\"z\\\"\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\",\"" + stem
+                + "${*}PN\"]}}");
+        IDataTable ae = MockTable.of().name("AE").col("USUBJID", "S1").col(stem + "01PN", "a")
+                .col("ZZ", "q").col(stem + "02PN", "b").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, ae, _ -> null, "AE", null, null,
+                null);
+        assertEquals(1, r.getViolations().size(), String.valueOf(r.getStatusMessage()));
+        assertEquals(java.util.Map.of("USUBJID", "S1", stem + "01PN", "a", stem + "02PN", "b"),
+                r.getViolations().get(0).getValues());
+    }
 }

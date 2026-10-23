@@ -289,6 +289,24 @@ class PerRowFunctionsTest
     }
 
 
+    /**
+     * CJ-2 W5 (RETVAL): over LONG columns the maximum is taken on the integers themselves (no
+     * double round-trip), wherever in column order it sits.
+     */
+    @Test
+    void rowMaxOverLongColumnsTakesTheIntegerMaximum()
+    {
+        IDataTable tr = RealTables.of("TR").lng("TR01N", 1L, 9_007_199_254_740_992L, 4L)
+                .lng("TR02N", 5L, 9_007_199_254_740_993L, 4L).lng("TR03N", 3L, 0L, 2L).build();
+        Vector max = rowMax(tr, "^TR\\d+N$");
+        assertAll(() -> assertEquals(5L, max.value(0).cell().getValue(), "the middle column"),
+                () -> assertEquals(9_007_199_254_740_993L, max.value(1).cell().getValue(),
+                        "beyond 2^53 the integers still compare exactly (as doubles they tie)"),
+                () -> assertEquals(4L, max.value(2).cell().getValue()),
+                () -> assertEquals(DataValueType.LONG, max.declaredType()));
+    }
+
+
     @Test
     void rowMaxRanksACharValueAsTextNeverAsANumber()
     {

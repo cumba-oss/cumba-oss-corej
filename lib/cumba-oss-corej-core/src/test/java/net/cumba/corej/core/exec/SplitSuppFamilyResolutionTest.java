@@ -1017,4 +1017,66 @@ class SplitSuppFamilyResolutionTest
         SplitDomainResolution.suppFamilyArmForTests(true);
         assertNotNull(SplitDomainResolution.resolveTableOrThrow(SUPP.inventory(), "SUPPAE", "R"));
     }
+
+    // ---------------------------------------------------------------- CJ-2 W5
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): a family's members come back sorted by name, whatever order the inventory
+     * lists them in — the union's member order does not depend on how a provider enumerates.
+     */
+    @Test
+    void theFamilyMembersAreSortedByNameWhateverTheInventoryOrder()
+    {
+        IDataTable ae = SUPP.base.get();
+        IDataTable one = SUPP.member1.get();
+        IDataTable two = SUPP.member2.get();
+        DatasetResolver.WithInventory inv = RealTables.inventoryOf(two, ae, one);
+        assertEquals(List.of(one, two),
+                SplitDomainResolution.suppFamilyMembers(inv, "SUPPAE", "R"));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): with the family arm off (the sensitivity hook), a family name answers the
+     * exactly-named table alone — present or not — never the members.
+     */
+    @Test
+    void familyArmOff_aFamilyNameIsTheExactlyNamedTableAlone()
+    {
+        IDataTable exact = supp("SUPPAE", "AE", "USUBJID", "001", "AESEQ", "AETRTEM", "Y");
+        SplitDomainResolution.suppFamilyArmForTests(false);
+        assertEquals(List.of(exact),
+                SplitDomainResolution.suppFamilyMembers(SUPP.inventory(exact), "SUPPAE", "R"));
+        assertEquals(List.of(),
+                SplitDomainResolution.suppFamilyMembers(SUPP.inventory(), "SUPPAE", "R"));
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): the family shape is {@code SUPP} or {@code SQAP} plus two characters — a
+     * six-character name of another prefix is none.
+     */
+    @Test
+    void aSixCharacterNameOfAnotherPrefixIsNoFamilyName()
+    {
+        for (String name : List.of("LBCHEM", "SQLBXX", "SUPXLB", "ADSLXX"))
+        {
+            assertFalse(SplitDomainResolution.isSuppFamilyName(name), name);
+        }
+        assertTrue(SplitDomainResolution.isSuppFamilyName("SUPPLB"));
+        assertTrue(SplitDomainResolution.isSuppFamilyName("SQAPMH"));
+    }
+
+
+    /** CJ-2 W5 (RETVAL): no name resolves as absent, never as no answer. */
+    @Test
+    void noNameIsAbsent()
+    {
+        DomainResolution r = SplitDomainResolution.resolve(SUPP.inventory(), null, "R");
+        assertInstanceOf(DomainResolution.Absent.class, r);
+        assertFalse(SplitDomainResolution.isPresentAsDomain(SUPP.inventory(), "SUPPXX"),
+                "the control: an absent family is absent too");
+    }
+
 }

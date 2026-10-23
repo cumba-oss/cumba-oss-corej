@@ -977,6 +977,69 @@ class RuleClassifierTest
 
 
         /**
+         * CJ-2 W5 (BOOLRET): a scalar {@code colref} over a column or a literal keeps the column
+         * reading ({@code PER_ROW_NAME}'s contract) — only a list-form argument names its column
+         * per row.
+         */
+        @Test
+        void aScalarColrefKeepsTheColumnReading()
+        {
+            assertRecord("colref(AESEV) == \"x\"",
+                    "equal_to(AESEV) — AESEV is a per-record column");
+            assertRecord("colref(\"AESEV\") == \"x\"",
+                    "equal_to(AESEV) — AESEV is a per-record column");
+        }
+
+
+        /**
+         * CJ-2 W5 (BOOLRET), W2a: a call carrying {@code domain=} reads another dataset, so it
+         * names no column of the dataset under evaluation — a Check reading only such a call is
+         * signal-free (its sensitivity must be authored), in operand and in predicate position.
+         */
+        @Test
+        void aDomainPinnedReadNamesNoColumnOfThePrimary()
+        {
+            for (String expression : List.of(
+                    "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SPECIES\"),"
+                            + " mode=\"FIRST\") == \"RAT\"",
+                    "read_value(TSVAL, domain=\"TS\", mode=\"FIRST\") == \"RAT\"",
+                    "not empty(read_value(TSVAL, domain=TS, mode=\"FIRST\"))"))
+            {
+                assertDerives(expression, null, RuleClassifier.Confidence.NONE,
+                        "the Check reads no column and uses no operation — nothing to attach a"
+                                + " sensitivity to; the field must be authored");
+            }
+        }
+
+
+        /**
+         * CJ-2 W5 (RETVAL): the per-record built-in {@code value()} and a {@code vlm_*} accessor
+         * name their operands ({@code variable_value}, {@code define_vlm_<attribute>}). Only the
+         * operand name is asserted: the explanation the rationale appends for these two classes is
+         * filed as a defect (CJ-2 W5 lane T) and is deliberately not pinned.
+         */
+        @Test
+        void theValueBuiltinAndAVlmAccessorNameTheirOperands()
+        {
+            for (String[] c : List.of(new String[]
+            {
+                    "value() == \"x\"", "equal_to(variable_value) — variable_value "
+            }, new String[]
+            {
+                    "vlm_label() == \"x\"", "equal_to(define_vlm_label) — define_vlm_label "
+            }))
+            {
+                Rule r = new Rule();
+                r.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
+                        net.cumba.corej.core.expr.CheckExpressionParser.parse(c[0]), c[0]));
+                RuleClassifier.Derived<Sensitivity> d = RuleClassifier.deriveSensitivity(r);
+                assertEquals(Sensitivity.RECORD, d.value(), c[0]);
+                assertTrue(d.rationale().startsWith(c[1]), d.rationale());
+            }
+        }
+
+
+        /**
          * CJ-2 W4 (MSG), SO-X1: a contains-family call whose required operand reads the row is
          * judged per record, and the rationale says why.
          */

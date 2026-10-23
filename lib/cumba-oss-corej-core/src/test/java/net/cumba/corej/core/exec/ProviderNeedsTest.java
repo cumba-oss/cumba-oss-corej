@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -100,6 +101,14 @@ class ProviderNeedsTest
         assertTrue(needsOf("upper(AETERM) == \"X\"").isEmpty());
         assertTrue(needsOf("__w0_no_such_function__(AETERM) == \"X\"").isEmpty());
         assertTrue(ProviderNeeds.NONE.union(ProviderNeeds.NONE).isEmpty());
+    }
+
+
+    /** CJ-2 W5 (RETVAL): an absent condition (no Precondition, no level) needs nothing. */
+    @Test
+    void anAbsentConditionNeedsNothing()
+    {
+        assertSame(ProviderNeeds.NONE, ProviderNeeds.ofCondition(null));
     }
 
 

@@ -798,4 +798,31 @@ class FindingValuesTypedDefaultTest
             assertEquals(MIS, k.defaultValue(), k.toString());
         }
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a per-variable map built over a dataset that IS present but does not carry
+     * this variable reports the map's typed default — {@code MIS} for the numeric length, the empty
+     * string for the label.
+     */
+    @Test
+    void aKeyedAttributeOfAVariableTheSourceLacksReportsItsTypedDefault() throws Exception
+    {
+        Rule rule = load(
+                """
+                        {"Core":{"Id":"R1"},"Sensitivity":"Dataset",
+                         "Bindings":[{"name":"$len","expression":"cross_dataset_variable_metadata(\\"length\\", domain=\\"ADSL\\")"},
+                                     {"name":"$lbl","expression":"cross_dataset_variable_metadata(\\"label\\", domain=\\"ADSL\\")"}],
+                         "Check":{"expression": "empty($len) and empty($lbl)"},
+                         "Outcome":{"Message":"m","Output_Variables":["$len","$lbl"]}}""");
+        IDataTable ae = MockTable.of().name("AE").col("AETERM", "X").build();
+        IDataTable adsl = MockTable.of().name("ADSL").col("AGE", "56").build();
+        Map<String, String> v = single(RuleRunnerCalls.execute(rule, ae,
+                name -> "ADSL".equalsIgnoreCase(name) ? adsl : null));
+
+        assertEquals(MIS, v.get("$len"), "numeric attribute, variable not in ADSL: MIS — " + v);
+        assertEquals("", v.get("$lbl"), "char attribute, variable not in ADSL: \"\" — " + v);
+        assertNullFree(v);
+    }
+
 }

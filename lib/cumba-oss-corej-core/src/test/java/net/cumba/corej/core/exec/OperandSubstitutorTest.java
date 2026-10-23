@@ -406,6 +406,25 @@ class OperandSubstitutorTest
 
 
     /**
+     * CJ-2 W5 (RETVAL): a {@code Num} (DOUBLE) driver without a format spec is substituted in the
+     * plain notation every number-to-text site shares — no {@code .0} on an integral value — and a
+     * LONG driver as its digits.
+     */
+    @Test
+    void substituteScalar_aDoubleDriverWithoutAFormatIsItsPlainNumberText()
+    {
+        IDataTable table = RealTables.of("ADAE").dbl("APERIOD", 2.0, 2.5).lng("APHASEN", 3L, 3L)
+                .build();
+        EvaluationContext ctx = EvaluationContext.builder().table(table).build();
+        Scalar s = (Scalar) OperandSubstitutor.parse("AP${APERIOD}SDT");
+        assertEquals("AP2SDT", OperandSubstitutor.substituteScalar(s, ctx, 0));
+        assertEquals("AP2.5SDT", OperandSubstitutor.substituteScalar(s, ctx, 1));
+        Scalar phase = (Scalar) OperandSubstitutor.parse("PH${APHASEN}SDT");
+        assertEquals("PH3SDT", OperandSubstitutor.substituteScalar(phase, ctx, 0));
+    }
+
+
+    /**
      * CJ-2 W4 (LOG): a format spec neither sample satisfies is refused, and each rejected probe is
      * traced with the formatter's own exception — the numeric sample first, then the string one.
      */

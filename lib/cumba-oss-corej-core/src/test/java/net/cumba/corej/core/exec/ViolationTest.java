@@ -82,4 +82,27 @@ class ViolationTest
         assertSame(v, v.withLevel(Severity.WARNING), "an unchanged level returns this");
     }
 
+
+    /**
+     * CJ-2 W5 (RETVAL): a unit discriminated by merged cells is a new unit carrying them, and no
+     * merged cells ({@code null}) keeps the very unit — for both the row and the (column, row)
+     * unit.
+     */
+    @Test
+    void onMergedDiscriminatesByTheMergedCellsAndNullKeepsTheUnit()
+    {
+        Violation.Unit.Row row = new Violation.Unit.Row(3);
+        assertSame(row, row.onMerged(null), "no merged cells: the unit itself");
+        assertEquals(new Violation.Unit.Row(3, List.of("A", 1L)), row.onMerged(List.of("A", 1L)));
+        assertNotEquals(row, row.onMerged(List.of("A")), "the merged cells discriminate");
+
+        Violation.Unit.Column column = new Violation.Unit.Column("AETERM", 4);
+        assertSame(column, column.onMerged(null), "no merged cells: the unit itself");
+        Violation.Unit.Column merged = column.onMerged(List.of("B"));
+        assertEquals(new Violation.Unit.Column("AETERM", 4, List.of("B")), merged);
+        assertEquals("AETERM", merged.column());
+        assertEquals(4, merged.row());
+        assertEquals(List.of("B"), merged.merged());
+    }
+
 }

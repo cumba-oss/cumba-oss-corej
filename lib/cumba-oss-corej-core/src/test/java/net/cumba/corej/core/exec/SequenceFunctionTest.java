@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static net.cumba.corej.core.NoCheckAssertions.NEUTRAL_CHECK;
 import static net.cumba.corej.core.NoCheckAssertions.assertNoCheck;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -400,4 +401,63 @@ class SequenceFunctionTest
                 + " Requirements.Variables.All so a study that does not meet it SKIPS instead.",
                 result.getStatusMessage());
     }
+
+    // ---------------------------------------------------------------- CJ-2 W5
+
+
+    /** CJ-2 W5 (BOOLRET): a call is grouped exactly when it authors {@code group=}. */
+    @Test
+    void isGroupedIsTheGroupKeyword()
+    {
+        assertTrue(
+                Sequence.isGrouped((net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                        .parse("sequence(ETCD, group=[USUBJID], by=[asc(SESTDTC)])")));
+        assertFalse(
+                Sequence.isGrouped((net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                        .parse("sequence(ETCD, by=[asc(SESTDTC)], filter=(ETCD != \"SCRN\"))")));
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): over a {@code domain=} dataset the study does not hold, both the ungrouped
+     * and the grouped sequence read the empty list on every row — one constant, never an error.
+     */
+    @Test
+    void anAbsentDomainDatasetReadsTheEmptyListOnEveryRow()
+    {
+        for (String call : List.of("sequence(ETCD, domain=\"XX\", by=[asc(SESEQ)])",
+                "sequence(ETCD, domain=\"XX\", group=[USUBJID], by=[asc(SESEQ)])"))
+        {
+            Vector v = ExprCompiler.evaluateValueExpression(CheckExpressionParser.parse(call),
+                    EvaluationContext.builder().table(dm()).datasetResolver(_ -> null).build());
+            assertNotNull(v, call);
+            assertInstanceOf(ConstVector.class, v, call);
+            for (int row = 0; row < 4; row++)
+            {
+                assertEquals(List.of(), v.value(row).resolved(), call);
+            }
+        }
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): an absent target column reads the computed missing on every row (as
+     * {@code distinct}'s target does, {@code Distinct.targetCells}) — and the sequence keeps a
+     * missing at its position (D81), so it is one computed-missing member per kept row.
+     */
+    @Test
+    void anAbsentTargetColumnReadsTheComputedMissingOnEveryRow()
+    {
+        IDataTable se = RealTableFixture.of("SE").str("USUBJID", "S1", "S1", "S2")
+                .dbl("SESEQ", 2.0, 1.0, 1.0).build();
+        Object computed = CellOrder.valueOf(ScalarSemantics.computedMissing());
+        assertEquals(List.of(List.of(computed, computed, computed),
+                List.of(computed, computed, computed), List.of(computed, computed, computed)),
+                rows("sequence(SEDY, by=[asc(SESEQ)])", se));
+        assertEquals(
+                List.of(List.of(computed, computed), List.of(computed, computed),
+                        List.of(computed)),
+                rows("sequence(SEDY, group=[USUBJID], by=[asc(SESEQ)])", se));
+    }
+
 }

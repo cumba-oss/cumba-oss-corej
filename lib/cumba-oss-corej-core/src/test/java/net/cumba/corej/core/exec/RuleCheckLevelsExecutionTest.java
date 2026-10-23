@@ -695,4 +695,110 @@ class RuleCheckLevelsExecutionTest
         assertEquals(Severity.WARNING, findings.getFirst().getSeverity());
     }
 
+    // ------------------------------------------------------------------ CJ-2 W5: the unit stamps
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a fold and a plain dataset verdict of one rule are the SAME unit for the
+     * first claim ({@code FindingUnit}: the dataset stamp's folded flag is normalised away) — the
+     * ERROR rung's collapse (Message_Folded over the blank A) claims it, and the WARNING rung's
+     * dataset verdict re-reports nothing. Their materialised tuples differ (the collapse lists A by
+     * name), so only the stamps can tell.
+     */
+    @Test
+    @DisplayName("a collapse and a dataset verdict of one rule are one unit across levels")
+    void aCollapseAndADatasetVerdictAreOneUnitAcrossLevels() throws IOException
+    {
+        Rule rule = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      empty(A)
+                  WARNING:
+                    expression: >-
+                      var_exists(B)
+                """);
+        Outcome outcome = rule.getOutcome();
+        assertNotNull(outcome);
+        outcome.setMessageFolded("A is not populated");
+        IDataTable blank = RealTables.of("AE").str("A", "", "").str("B", "x", "y").build();
+        RuleExecutionResult r = run(rule, blank, Severity.INFO);
+        assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
+        assertEquals(List.of(Severity.ERROR),
+                r.getViolations().stream().map(Violation::getLevel).toList(),
+                "one dataset finding, claimed by the stricter rung: " + r.getViolations());
+    }
+
+
+    /**
+     * Output_Variables {@code [A]} with the derived cursor entries excluded (E-2): the findings of
+     * two columns then print the same values, so only the unit stamp tells them apart.
+     */
+    private static void excludeTheCursorEntries(Rule aRule, String aDerived)
+    {
+        Outcome outcome = aRule.getOutcome();
+        assertNotNull(outcome);
+        outcome.setOutputVariables(List.of("A", "!variable_name", "!" + aDerived));
+        RulePackageLoader.installNativeExpr(aRule);
+        assertNull(aRule.getLoadError(), aRule.getLoadError());
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): on the per-variable metadata path at Dataset sensitivity every finding sits
+     * on the row-key convention 0, and with the cursor entries excluded the two levels' findings
+     * materialise identical tuples — the (column, row) stamp keeps ERROR's B and INFO's C apart.
+     */
+    @Test
+    @DisplayName("two columns' metadata findings at Dataset sensitivity are two units across levels")
+    void twoColumnsMetadataFindingsAreTwoUnitsAtDatasetSensitivity() throws IOException
+    {
+        Rule rule = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      var_label("DATA") == "B"
+                  INFO:
+                    expression: >-
+                      var_label("DATA") == "C"
+                """);
+        rule.setSensitivity(Sensitivity.DATASET);
+        excludeTheCursorEntries(rule, "variable_label");
+        IDataTable threeCols = RealTables.of("AE").str("A", "a").str("B", "x").str("C", "x")
+                .build();
+        RuleExecutionResult r = run(rule, threeCols, Severity.INFO);
+        assertEquals(List.of(Severity.ERROR, Severity.INFO),
+                r.getViolations().stream().map(Violation::getLevel).toList(),
+                "ERROR on column B and INFO on column C are two findings: " + r.getViolations());
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): on the per-(variable, row) path, a weaker rung keeps its finding on ANOTHER
+     * column of a row the stricter rung claimed — the (column, row) stamp, not the materialised
+     * tuple ({@code Output_Variables [A]}, the cursor entries excluded, prints the same values for
+     * B and C).
+     */
+    @Test
+    @DisplayName("a weaker rung keeps a finding on another column of a claimed row")
+    void aWeakerRungKeepsAFindingOnAnotherColumnOfAClaimedRow() throws IOException
+    {
+        Rule rule = rule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      value() == "x" and varname() == "B"
+                  INFO:
+                    expression: >-
+                      value() == "x"
+                """);
+        excludeTheCursorEntries(rule, "variable_value");
+        IDataTable threeCols = RealTables.of("AE").str("A", "a").str("B", "x").str("C", "x")
+                .build();
+        RuleExecutionResult r = run(rule, threeCols, Severity.INFO);
+        assertEquals(List.of(Severity.ERROR, Severity.INFO),
+                r.getViolations().stream().map(Violation::getLevel).toList(),
+                "ERROR on B; INFO re-derives B (claimed) and adds C: " + r.getViolations());
+    }
+
 }

@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -134,4 +135,26 @@ class RuleRunnerDefineItemIterationTest
         List<Violation> v = run(library, define, dm).getViolations();
         assertTrue(v.isEmpty());
     }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): the define-universe loop keeps the per-binding ledger like the data-column
+     * loop does — one visited tick per iterated ItemDef, one outcome per firing one.
+     */
+    @Test
+    void theDefineUniverseLoopKeepsTheBindingLedger() throws Exception
+    {
+        MetadataProvider define = new StubMetadataProvider()
+                .variable("DM", var("BBB", "Identifier")).variable("DM", var("AAA", "Qualifier"));
+        MetadataProvider library = new StubMetadataProvider()
+                .variable("DM", var("AAA", "Identifier")).variable("DM", var("BBB", "Identifier"));
+        IDataTable dm = MockTable.of().name("DM").col("AAA", "1").build();
+
+        RuleExecutionResult r = run(library, define, dm);
+        BindingLedger ledger = r.getBindings();
+        assertNotNull(ledger, "a variable-cursor execution carries the ledger");
+        assertEquals(2, ledger.iterated(), "BBB (no finding) and AAA (the first finding)");
+        assertEquals(List.of(BindingOutcome.fired("AAA", 1)), ledger.outcomes());
+    }
+
 }

@@ -807,4 +807,40 @@ class StudyRuleClassifierTest
                 + placed.text().replace("HIT", "DSDECOD") + ")) > 0";
         assertFalse(StudyRuleClassifier.readsPrimaryDataset(nativeCheck(bare)), bare);
     }
+
+    // ------------------------------------------------- CJ-2 W5
+
+
+    /** CJ-2 W5 (BOOLRET): the domain-pinned calls, and a call outside the set. */
+    @Test
+    void isDomainPinnedCallTruthTable()
+    {
+        for (String pinned : List.of("record_count", "distinct", "sequence", "max", "max_date",
+                "min_date", "read_value"))
+        {
+            assertTrue(StudyRuleClassifier.isDomainPinnedCall(pinned), pinned);
+        }
+        for (String other : List.of("ds_exists", "upper", "sequence_of", ""))
+        {
+            assertFalse(StudyRuleClassifier.isDomainPinnedCall(other), other);
+        }
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a {@code Scope} block that carries no facet restricting datasets — here
+     * only the per-run {@code Use_Case}, no {@code Domains} at all — leaves the rule unrestricted.
+     */
+    @Test
+    void aScopeWithoutADomainsBlockIsUnrestricted() throws Exception
+    {
+        Rule r = rule("\"Sensitivity\": \"Study\", \"Scope\": {\"Use_Case\": \"NONCLIN\"},"
+                + " \"Check\": {\"expression\": \"not ds_exists(\\\"TS\\\")\"},"
+                + " \"Outcome\": {\"Message\": \"m\"}");
+        assertNull(java.util.Objects.requireNonNull(r.getScope(), "the Scope block is present")
+                .getDomains(), "and carries no Domains facet");
+        assertTrue(StudyRuleClassifier.hasUnrestrictedScope(r));
+        assertTrue(StudyRuleClassifier.isAnchorEligible(r));
+    }
+
 }

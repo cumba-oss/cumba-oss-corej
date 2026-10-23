@@ -506,4 +506,21 @@ class SuppMergeSourcesTest
                 .getValueAsString(), "P-10: the base's own column wins in the view");
     }
 
+
+    /**
+     * CJ-2 W5 (BOOLRET), D12: a split member is fed every member of its domain's family that pairs
+     * with no OTHER member of the domain — an orphan {@code supplbxx} (no {@code lbxx}) is fed
+     * beside its own {@code supplbch}, while the siblings' {@code supplbhe} / {@code supplbur} are
+     * not.
+     */
+    @Test
+    void aFamilyMemberPairingWithNoSiblingIsFedToASplitMember()
+    {
+        IDataTable orphan = supp("supplbxx", "LB", "USUBJID", "U1", "LBSEQ", "1", "LBXXX", "d");
+        DatasetResolver.WithInventory inv = inventory(phuse(), orphan);
+        IDataTable lbch = inv.resolve("LBCH");
+        assertNotNull(lbch);
+        assertEquals(List.of("supplbch", "supplbxx"), chosen(inv, lbch));
+    }
+
 }

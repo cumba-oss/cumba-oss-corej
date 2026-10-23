@@ -181,4 +181,23 @@ class ReferencedKeyUniquenessTest
                 "referenced_key_is_unique(RDOMAIN, key_variable=IDVAR, keys=[\\\"USUBJID\\\"]) == false");
         assertNotNull(quoted.getLoadError());
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): the row-read parts of a call are every argument but the {@code keys} slot —
+     * positional 2 or the keyword — in order, the keyword values after the arguments.
+     */
+    @Test
+    void withoutKeysDropsExactlyTheKeysSlot()
+    {
+        net.cumba.corej.core.expr.ast.Expr.Call positional = (net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                .parse("referenced_key_is_unique(RDOMAIN, IDVAR, [USUBJID])");
+        assertEquals(List.of("dataset", "key_variable"), ReferencedKeyUniqueness
+                .withoutKeys(positional, List.of("dataset", "key_variable", "keys")));
+        net.cumba.corej.core.expr.ast.Expr.Call keyword = (net.cumba.corej.core.expr.ast.Expr.Call) CheckExpressionParser
+                .parse("referenced_key_is_unique(RDOMAIN, IDVAR, keys=[USUBJID])");
+        assertEquals(List.of("dataset", "key_variable"), ReferencedKeyUniqueness
+                .withoutKeys(keyword, List.of("dataset", "key_variable", "keys")));
+    }
+
 }

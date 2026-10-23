@@ -456,4 +456,78 @@ class RuleSpecialiserTest
                 "the template keeps its own memo");
     }
 
+    // ---- CJ-2 W5 (SIDEFX): every resolved field is SET on the copy ----
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): the copy carries the resolved Precondition, check levels, grouping
+     * variables and excluded output variables — {@code shallowCopy} copies each by reference,
+     * unresolved, so a forgotten setter would hand the evaluator the {@code --} template — and the
+     * source rule keeps its templates.
+     */
+    @Test
+    void theCopyCarriesEveryResolvedField()
+    {
+        Rule rule = exprRule("TEST-FIELDS", "--STDTC == \"X\"");
+        rule.setPrecondition(new CheckConditionExpression(
+                CheckExpressionParser.parse("--LNKGRP != \"\""), "--LNKGRP != \"\""));
+        java.util.Map<net.cumba.datatable.report.Severity, net.cumba.corej.core.expr.ast.Expr> levels = new java.util.LinkedHashMap<>();
+        levels.put(net.cumba.datatable.report.Severity.ERROR,
+                CheckExpressionParser.parse("--STDTC == \"E\""));
+        levels.put(net.cumba.datatable.report.Severity.WARNING,
+                CheckExpressionParser.parse("--LNKGRP == \"W\""));
+        rule.setCheckLevelExprs(levels);
+        net.cumba.corej.core.model.GroupingSpec grouping = new net.cumba.corej.core.model.GroupingSpec();
+        grouping.setVariables(List.of("USUBJID", "--LNKGRP"));
+        rule.setGrouping(grouping);
+        rule.setExcludedOutputVariables(new java.util.LinkedHashSet<>(List.of("--SEQ", "USUBJID")));
+
+        Rule specialised = Objects.requireNonNull(RuleSpecialiser.specialise(rule, ae(), "AE"));
+
+        assertNotSame(rule, specialised);
+        assertEquals("AELNKGRP != \"\"", ExpressionPrinter.print(
+                ((CheckConditionExpression) Objects.requireNonNull(specialised.getPrecondition()))
+                        .expr()));
+        java.util.Map<net.cumba.datatable.report.Severity, net.cumba.corej.core.expr.ast.Expr> resolved = Objects
+                .requireNonNull(specialised.getCheckLevelExprs());
+        assertEquals("AESTDTC == \"E\"", ExpressionPrinter.print(
+                Objects.requireNonNull(resolved.get(net.cumba.datatable.report.Severity.ERROR))));
+        assertEquals("AELNKGRP == \"W\"", ExpressionPrinter.print(
+                Objects.requireNonNull(resolved.get(net.cumba.datatable.report.Severity.WARNING))));
+        assertEquals(List.of("USUBJID", "AELNKGRP"),
+                Objects.requireNonNull(specialised.getGrouping()).getVariables());
+        assertEquals(List.of("AESEQ", "USUBJID"),
+                List.copyOf(Objects.requireNonNull(specialised.getExcludedOutputVariables())));
+
+        assertEquals("--LNKGRP != \"\"", ExpressionPrinter.print(
+                ((CheckConditionExpression) Objects.requireNonNull(rule.getPrecondition())).expr()),
+                "the SOURCE precondition stays untouched");
+        assertEquals(List.of("USUBJID", "--LNKGRP"), grouping.getVariables(),
+                "the SOURCE grouping stays untouched");
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a {@code SUPP--} join name on a dataset that supplies no domain code (no
+     * {@code DOMAIN} column, no name) stays as written — the very entry, never a stand-in.
+     */
+    @Test
+    void aJoinNameTheDatasetCannotResolveIsTheVeryEntry()
+    {
+        MatchDataset join = new MatchDataset();
+        join.setName("SUPP--");
+        join.setKeys(List.of("USUBJID"));
+        Rule rule = exprRule("TEST-MD-KEEP", "--STDTC == \"X\"");
+        rule.setMatchDatasets(List.of(join));
+        IDataTable nameless = MockTable.of().col("AESTDTC", "2020-01-01").build();
+
+        Rule specialised = Objects.requireNonNull(RuleSpecialiser.specialise(rule, nameless, "AE"));
+
+        assertNotSame(rule, specialised, "the Check still resolves");
+        assertEquals("AESTDTC == \"X\"", printed(specialised));
+        List<MatchDataset> joins = Objects.requireNonNull(specialised.getMatchDatasets());
+        assertEquals(1, joins.size());
+        assertSame(join, joins.get(0));
+    }
+
 }

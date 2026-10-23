@@ -847,4 +847,60 @@ class OutputVariableDeriverTest
             assertEquals(derived, OutputVariableDeriver.derive(r), target.toString());
         });
     }
+
+    // ------------------------------------------------------------- CJ-2 W5
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a rule with check levels derives from EVERY level's expression (Plan C
+     * §3.3) — a column only a weaker level reads is derived too.
+     */
+    @Test
+    void everyCheckLevelContributes()
+    {
+        Rule r = new Rule();
+        Map<net.cumba.datatable.report.Severity, Expr> levels = new java.util.LinkedHashMap<>();
+        levels.put(net.cumba.datatable.report.Severity.ERROR, eq(col("AETERM"), str("t")));
+        levels.put(net.cumba.datatable.report.Severity.WARNING, eq(col("AEDECOD"), str("d")));
+        r.setCheckLevelExprs(levels);
+        assertEquals(List.of("AETERM", "AEDECOD"), OutputVariableDeriver.derive(r));
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): only a LIST literal root makes a binding bulk; a scalar literal root is an
+     * ordinary reported value and its id is derived.
+     */
+    @Test
+    void aScalarLiteralBindingIsNotBulk()
+    {
+        Rule r = rule(eq(col("AETERM"), opRef("$term")));
+        r.setCompiledBindings(List.of(binding("$term", str("HEADACHE")),
+                binding("$n", new Expr.Lit(Expr.LitKind.NUMBER, 3)),
+                binding("$list", list(str("A")))));
+        List<String> effective = OutputVariableDeriver.derive(r);
+        assertTrue(effective.contains("$term"), effective::toString);
+        assertTrue(effective.contains("$n"), effective::toString);
+        assertFalse(effective.contains("$list"), effective::toString);
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a driver template is a {@code ${VAR}} substitution; a driver-free
+     * wildcard, a plain name and a text that does not parse as an operand are none.
+     */
+    @Test
+    void isDriverTemplateTruthTable()
+    {
+        assertTrue(OutputVariableDeriver.isDriverTemplate("ADSL.PH${APHASEN:%d}SDT"));
+        assertTrue(OutputVariableDeriver.isDriverTemplate("TRT${*}${APERIOD}"));
+        assertFalse(OutputVariableDeriver.isDriverTemplate("TRT${*}PN"), "driver-free wildcard");
+        assertFalse(OutputVariableDeriver.isDriverTemplate("AETERM"), "no placeholder");
+        assertFalse(OutputVariableDeriver.isDriverTemplate(null), "no name");
+        assertFalse(OutputVariableDeriver.isDriverTemplate("AP${APERIOD"),
+                "an unterminated placeholder does not parse, so it is no template");
+        assertFalse(OutputVariableDeriver.isDriverTemplate("TRT${*:%d}PN"),
+                "a refused wildcard format does not parse either");
+    }
+
 }

@@ -90,4 +90,27 @@ class RuleRunnerJudgedStemProjectionTest
         assertEquals("{Date}", values.get(LABEL_TEMPLATE),
                 "the default projection reports the judged stem's template as well");
     }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): on the per-(variable, row) path too — the Check reads the row as well — the
+     * reported label template is the judged stem's, not the column's own.
+     */
+    @Test
+    void theValuePathReportsTheJudgedStemsTemplate() throws Exception
+    {
+        String json = """
+                {"rules":{"R1":{"Core":{"Id":"R1"},"Sensitivity":"Record",
+                 "Bindings":[{"name":"$t","expression":"label_template(\\"LIBRARY\\", stem=\\"*DT\\")"}],
+                 "Check":{"all":[{"expression":"$t == \\"{Date}\\" and value() != \\"\\""}]},
+                 "Outcome":{"Message":"m","Output_Variables":["variable_name", "library_variable_label_template"]}}}}
+                """;
+        Rule rule = RulePackageLoader.loadFromString(json).getRules().get("R1");
+        assertNull(rule.getLoadError(), "rule must load cleanly: " + rule.getLoadError());
+        Map<String, String> values = finding(rule);
+        assertEquals("RANDSDT", values.get("variable_name"));
+        assertEquals("{Date}", values.get(LABEL_TEMPLATE),
+                "the binding judged *DT's template, not the column's own *SDT one");
+    }
+
 }

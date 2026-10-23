@@ -600,4 +600,68 @@ class EmptyColumnCollapseRunnerTest
                 lines.stream().filter(l -> l.contains("present but empty")).toList(),
                 lines::toString);
     }
+
+
+    /** AE with two columns blank on every record — named so that hash order is not name order. */
+    private static IDataTable aeTwoBlank()
+    {
+        return MockTable.of().name("AE").col("USUBJID", "01", "02").col("AEBDSYCD", "", "")
+                .col("AEACN", "", "").build();
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): the collapse line lists its columns in NAME order — the context records
+     * them in a hash set, whose order is not the name order for this pair.
+     */
+    @Test
+    @DisplayName("a collapse over two columns logs them sorted by name")
+    void aCollapseOverTwoColumnsLogsThemSortedByName()
+    {
+        List<String> lines;
+        try (LoggerCapture log = LoggerCapture.attach(RuleRunner.class.getName()))
+        {
+            assertCollapsed(run(optedIn("empty(AEBDSYCD) and empty(AEACN)"), aeTwoBlank()), 0L);
+            lines = log.records().stream()
+                    .map(r -> MessageFormat.format(r.getMessage(), r.getParameters())).toList();
+        }
+        assertEquals(List.of("[C7-IN] column(s) [AEACN, AEBDSYCD] present but empty on every row"
+                + " of dataset AE — the rule's row findings collapsed to one dataset finding"
+                + " (Outcome.Message_Folded)"),
+                lines.stream().filter(l -> l.contains("present but empty")).toList(),
+                lines::toString);
+    }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): with the level instrument active, the runner reports a collapse to it — one
+     * {@code level-collapse} line naming the trigger columns (the instrument's own format is
+     * {@code LevelInstrumentTest}'s).
+     */
+    @Test
+    @DisplayName("a collapse is reported to the active level instrument")
+    void aCollapseIsReportedToTheActiveLevelInstrument()
+    {
+        LevelInstrument.setFoldObserver(_ ->
+        {
+            // only activates the instrument
+        });
+        try (LoggerCapture log = LoggerCapture.attach(LevelInstrument.class.getName()))
+        {
+            assertCollapsed(run(optedIn("empty(AEBDSYCD) and empty(AEACN)"), aeTwoBlank()), 0L);
+            List<String> collapses = log.records().stream()
+                    .filter(r -> "{0}".equals(r.getMessage()))
+                    .map(r -> String.valueOf(r.getParameters()[0]))
+                    .filter(l -> l.startsWith("level-collapse ")).toList();
+            assertEquals(
+                    List.of("level-collapse rule=C7-IN dataset=AE reason=present-but-empty"
+                            + " columns=[AEACN, AEBDSYCD] absent=[]"),
+                    collapses, log.messages()::toString);
+        }
+        finally
+        {
+            LevelInstrument.setFoldObserver(null);
+        }
+    }
+
 }

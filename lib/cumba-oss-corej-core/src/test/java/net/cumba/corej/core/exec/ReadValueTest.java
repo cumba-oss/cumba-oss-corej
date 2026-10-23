@@ -16,6 +16,7 @@ import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
+import net.cumba.corej.core.expr.eval.ReadValueAmbiguityException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
@@ -517,4 +518,32 @@ class ReadValueTest
         assertEquals("read_value's filter= reads the columns of domain only; --PARMCD is not a bare"
                 + " column of it (no dotted or -- reference)", refused.getMessage(), call);
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): a grouped {@code ONLY} read reports the group's TRUE cardinality under the
+     * filter — the qualifying rows after the second match are counted, the filtered-out ones are
+     * not — before the rule ERRORs (W2 L1).
+     */
+    @Test
+    void aGroupedOnlyAmbiguityCountsTheKeptRowsAfterTheSecondMatch()
+    {
+        IDataTable ts = RealTables.of("TS").str("DOMAIN", "TS", "TS", "TS", "TS", "TS")
+                .str("TSPARMCD", "SPECIES", "SPECIES", "TITLE", "SPECIES", "STRAIN")
+                .str("TSVAL", "RAT", "DOG", "X", "CAT", "Y").build();
+        EvaluationContext ctx = EvaluationContext.builder().table(ts).datasetResolver(resolver(ts))
+                .build();
+        Expr call = CheckExpressionParser.parse("read_value(TSVAL, domain=TS,"
+                + " filter=(TSPARMCD == \"SPECIES\"), mode=\"ONLY\", group=[DOMAIN])");
+        ReadValueAmbiguityException ex = assertThrows(ReadValueAmbiguityException.class, () ->
+        {
+            Vector v = ExprCompiler.evaluateValueExpression(call, ctx);
+            java.util.Objects.requireNonNull(v, "a compiled read").value(0).cell();
+        });
+        assertEquals(
+                "read_value(TSVAL, domain=TS, mode=\"ONLY\") matched 3 rows of TS — ONLY asserts"
+                        + " exactly one qualifying row",
+                ex.getMessage());
+    }
+
 }

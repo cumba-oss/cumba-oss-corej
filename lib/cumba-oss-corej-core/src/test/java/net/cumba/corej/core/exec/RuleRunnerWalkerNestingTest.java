@@ -21,6 +21,7 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -199,4 +200,19 @@ class RuleRunnerWalkerNestingTest
                 .map(v -> String.valueOf(v.getRowNumber())).collect(Collectors.joining(",")),
                 position);
     }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX): the static column census reads every compiled binding's expression too — a
+     * column only a binding reads is referenced.
+     */
+    @Test
+    void aColumnOnlyABindingReadsIsReferenced()
+    {
+        Rule rule = ruleOf("$b == \"x\"");
+        rule.setCompiledBindings(List.of(new net.cumba.corej.core.model.CompiledBinding("$b",
+                CheckExpressionParser.parse("upper(ZZBOUND)"), List.of(), null)));
+        assertEquals(Set.of("ZZBOUND"), RuleRunner.referencedNames(rule));
+    }
+
 }

@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -460,6 +461,72 @@ class RecordKeyResolverTest
                 null, NO_RESOLVER, "R1");
 
         assertEquals(List.of("LBTESTCD", "LBSPID"), names(spec));
+    }
+
+    // ---- CJ-2 W5 ----
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): the NATURAL tier keeps Topic and the natural-key roles only — an
+     * Identifier the dataset carries ({@code LBGRPID}) is no part of the natural key.
+     */
+    @Test
+    void naturalTier_leavesOutAnIdentifierRole()
+    {
+        IDataTable table = RealTables.of("LB").str("USUBJID", "S1").str("LBGRPID", "G1")
+                .str("LBTESTCD", "GLUC").str("VISITNUM", "1").str("LBSEQ", "1").build();
+        MetadataProvider library = new StubMetadataProvider()
+                .variable("LB", Map.of("name", "LBGRPID", "role", "Identifier"))
+                .variable("LB", Map.of("name", "LBTESTCD", "role", "Topic"))
+                .variable("LB", Map.of("name", "VISITNUM", "role", "Timing"));
+
+        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.FULL, null, library,
+                NO_RESOLVER, "R1");
+
+        assertEquals(KeySource.NATURAL, spec.source());
+        assertEquals(List.of("LBTESTCD", "VISITNUM"), names(spec));
+    }
+
+
+    /** CJ-2 W5 (RETVAL): a table with no columns resolves no key. */
+    @Test
+    void aTableWithoutColumns_resolvesNone()
+    {
+        IDataTable empty = RealTables.of("AE").build();
+        assertSame(RowKeySpec.NONE, RecordKeyResolver.resolve(empty, "AE", FindingKeyMode.FULL,
+                defineWithKeys("AE", List.of("USUBJID")), null, NO_RESOLVER, "R1"));
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET / EQ): a read record key answers {@code containsKey} for its own keys only —
+     * a name it does not carry is unpopulated — and compares by its rendered entries: the same
+     * entries are equal (hash included), a differing value is not.
+     */
+    @Test
+    void aReadRecordKeyIsTheMapOfItsRenderedEntries()
+    {
+        IDataTable table = RealTables.of("SUPPAE").str("RDOMAIN", "AE", "AE", "AE")
+                .str("IDVAR", "AESEQ", "AESEQ", "AESEQ").str("IDVARVAL", "3", "4", "3")
+                .str("QNAM", "Q1", "Q1", "Q1").build();
+        RowKeySpec spec = RecordKeyResolver.resolve(table, "SUPPAE", FindingKeyMode.DEFINE, null,
+                null, NO_RESOLVER, "R1");
+        Map<String, String> row0 = RecordKeyResolver.readRowKeys(table, spec, 0);
+        Map<String, String> row1 = RecordKeyResolver.readRowKeys(table, spec, 1);
+        Map<String, String> row2 = RecordKeyResolver.readRowKeys(table, spec, 2);
+
+        assertTrue(row0.containsKey("IDVARVAL"));
+        assertFalse(row0.containsKey("USUBJID"), "not a key of this spec");
+        assertFalse(RecordKeyResolver.isUnpopulated(row0, "IDVARVAL"));
+        assertTrue(RecordKeyResolver.isUnpopulated(row0, "USUBJID"),
+                "a name the key does not carry is unpopulated");
+
+        assertEquals(row0, row2);
+        assertEquals(row0.hashCode(), row2.hashCode());
+        assertEquals(Map.of("RDOMAIN", "AE", "IDVAR", "AESEQ", "IDVARVAL", "3", "QNAM", "Q1"), row0,
+                "equal to any map of the same entries");
+        assertNotEquals(row0, row1, "IDVARVAL 3 against 4");
+        assertNotEquals(row1, row0);
     }
 
 }

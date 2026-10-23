@@ -887,4 +887,27 @@ class AbsentDatasetSkipTest
         assertTrue(AbsentDatasetSkip.readsAny(CheckExpressionParser.parse("$a == \"x\""), reading,
                 Set.of("LB")), "the control: the cycle reads LB");
     }
+
+
+    /**
+     * CJ-2 W5 (RETVAL), Plan C: a level-keyed rule whose EVERY level collapses on a reported absent
+     * dataset is SKIPPED, the reason naming the union of the responsible datasets across levels.
+     */
+    @Test
+    void everyLevelCollapsedSkipsNamingEveryLevelsDataset() throws Exception
+    {
+        Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Record\","
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"ALL\"]}},"
+                + "\"Check\":{\"ERROR\":{\"expression\":\"empty(DM.AGE)\"},"
+                + "\"WARNING\":{\"expression\":\"empty(TS.TSVAL)\"}},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}");
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "S1").str("STUDYID", "S").build();
+        RuleExecutionResult r = run(rule, ae, resolverOf(Map.of("AE", ae)), Set.of("DM", "TS"));
+        assertEquals(RuleExecutionStatus.SKIPPED, r.getStatus(), r.getStatusMessage());
+        String reason = r.getStatusMessage();
+        assertNotNull(reason, "the merged decision carries its reason");
+        assertTrue(reason.contains("DM") && reason.contains("TS"),
+                "both levels' datasets are named: " + reason);
+    }
+
 }

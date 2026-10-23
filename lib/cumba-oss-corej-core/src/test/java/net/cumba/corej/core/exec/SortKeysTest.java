@@ -473,4 +473,17 @@ class SortKeysTest
     {
         return (Expr.Call) CheckExpressionParser.parse(text);
     }
+
+
+    /** CJ-2 W5 (RETVAL): the column names of resolved keys, in key order, duplicates kept. */
+    @Test
+    void columnsAreTheResolvedKeysNamesInOrder()
+    {
+        assertEquals(List.of("SESTDTC", "USUBJID", "SESTDTC"),
+                SortKeys.columns(List.of(new SortKeys.ResolvedKey("SESTDTC", false, null),
+                        new SortKeys.ResolvedKey("USUBJID", true, SortKeys.Nulls.LAST),
+                        new SortKeys.ResolvedKey("SESTDTC", true, null))));
+        assertEquals(List.of(), SortKeys.columns(List.of()));
+    }
+
 }

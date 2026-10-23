@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -377,4 +378,78 @@ class ExistenceProbeTest
         assertFalse(OperatorRegistry.existsAsVariable(c, "AP${APERIOD}SDT"),
                 "no row 0 to substitute against");
     }
+
+    // ---- CJ-2 W5: the decided answers themselves ----
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a pre-injected boolean decides both probes either way — {@code false} for
+     * a dataset or column that is present, {@code true} for one that is absent.
+     */
+    @Test
+    void aPreInjectedBooleanDecidesTheProbeEitherWay()
+    {
+        IDataTable dm = MockTable.of().name("DM").col("ARM", "A").build();
+        Map<String, Object> vars = new LinkedHashMap<>();
+        vars.put("DM", false);
+        vars.put("AETERM", false);
+        vars.put("NOPE", true);
+        EvaluationContext c = EvaluationContext.builder().table(primary())
+                .datasetResolver(resolverOf(map("DM", dm))).variables(vars).build();
+        assertFalse(OperatorRegistry.existsAsDataset(c, "DM"),
+                "a pre-injected false wins over the present dataset");
+        assertFalse(OperatorRegistry.existsAsVariable(c, "AETERM"),
+                "a pre-injected false wins over the present column");
+        assertTrue(OperatorRegistry.existsAsVariable(c, "NOPE"),
+                "a pre-injected true wins over the absent column");
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a placeholder name whose substitution fails — its driver column is absent,
+     * or missing on row 0 — names no column, so the dataset-level fallback answers {@code false}.
+     */
+    @Test
+    void aFailedSubstitutionOnTheDatasetLevelFallbackIsFalse()
+    {
+        IDataTable t = RealTables.of("AE").str("APERIOD", null, "2").str("AP2SDT", "x", "y")
+                .build();
+        EvaluationContext c = ctx(t, map());
+        assertFalse(OperatorRegistry.existsAsVariable(c, "AP${NODRIVER}SDT"),
+                "an absent driver column");
+        assertFalse(OperatorRegistry.existsAsVariable(c, "AP${APERIOD}SDT"),
+                "a driver missing on row 0");
+    }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a dotted name of neither supported shape is no dotted question — the
+     * dotted probe answers "undecided" ({@code null}), not "absent".
+     */
+    @Test
+    void aDottedNameOfNeitherShapeIsUndecided()
+    {
+        EvaluationContext c = ctx(primary(), map());
+        assertNull(OperatorRegistry.dottedExists(c, "AE.AESEQ=abc"),
+                "a lower-case filter value matches neither dotted pattern");
+        assertNull(OperatorRegistry.dottedExists(c, "AETERM"), "no dot at all");
+        assertNull(OperatorRegistry.dottedExists(c, null), "no name");
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL / BOOLRET): a column scanned over no rows has the no-rows status, and the
+     * missing test is the scalar one — a missing or empty cell is missing, a value is not.
+     */
+    @Test
+    void noRowsAndTheMissingTest()
+    {
+        IDataTable t = RealTables.of("AE").str("AETERM", "x", "", null).build();
+        assertSame(net.cumba.datatable.ColumnContent.NO_ROWS,
+                OperatorRegistry.columnContentOf(t.getColumn(0), 0));
+        assertFalse(OperatorRegistry.isMissing(t.getColumn(0).getDataValue(0)), "a value");
+        assertTrue(OperatorRegistry.isMissing(t.getColumn(0).getDataValue(1)), "an empty cell");
+        assertTrue(OperatorRegistry.isMissing(t.getColumn(0).getDataValue(2)), "a missing cell");
+    }
+
 }

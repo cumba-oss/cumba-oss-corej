@@ -594,4 +594,48 @@ class MatchFilterExecutionTest
         }
         assertNull(rule(aeJoin("colref(\"AEOUT\") == \"FATAL\""), "AE._matched_").getLoadError());
     }
+
+
+    /**
+     * CJ-2 W5 (SIDEFX), T2 confirmation look LOW-2: a merge the datatable refuses with no declared
+     * skip is the rule's ERROR, and the key-drop WARNINGs collected before the refusal are still
+     * logged — the rule did run into its join. DM over AE keyed {@code [USUBJID, AESPID]} with
+     * AESPID on AE only (dropped), {@code Cardinality: n:1}, P1 holding two AE records.
+     */
+    @Test
+    @DisplayName("a refused merge still logs the key-drop WARNING collected before it")
+    void aRefusedMergeStillLogsTheKeyDropWarning() throws IOException
+    {
+        String body = "{\"rules\":{\"R1\":{\"Core\":{\"Id\":\"TEST-FLT\"},"
+                + "\"Sensitivity\":\"Record\","
+                + "\"Match_Datasets\":[{\"Name\":\"AE\",\"Keys\":[\"USUBJID\",\"AESPID\"],"
+                + "\"Join_Type\":\"left\",\"Cardinality\":\"n:1\"}],"
+                + "\"Check\":{\"expression\":\"not AE._matched_\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}";
+        Rule r = RulePackageLoader.loadFromString(KeyedJoinFixtures.declared(body)).getRules()
+                .get("R1");
+        assertNotNull(r);
+        assertNull(r.getLoadError());
+        VariableRequirement variables = r.effectiveVariableRequirement();
+        assertNotNull(variables);
+        variables.setAllOrNoneGroups(List.of(List.of("USUBJID", "AE.USUBJID")));
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "P1", "P1", "P2")
+                .str("AESPID", "S1", "S2", "S3").str("AEOUT", "MILD", "FATAL", "FATAL").build();
+        IDataTable primary = dm();
+        List<RuleExecutionResult> refused = new ArrayList<>(1);
+        List<String> warnings = JoinKeyDropWarningTest.warnings(() -> refused.add(RuleRunnerCalls
+                .execute(r, primary, inventory(study(primary, ae)), "DM", null, null, null)));
+        assertEquals(RuleExecutionStatus.ERROR, refused.get(0).getStatus(),
+                String.valueOf(refused.get(0).getStatusMessage()));
+        assertTrue(
+                String.valueOf(refused.get(0).getStatusMessage())
+                        .startsWith(MergedEvaluation.MERGE_REFUSED_MESSAGE_PREFIX),
+                refused.get(0).getStatusMessage());
+        assertEquals(
+                List.of("[TEST-FLT] Match_Datasets AE: "
+                        + KeyDropWarning.format("AE", "AESPID", "AE")),
+                warnings.stream().filter(w -> w.contains("Match_Datasets")).toList(),
+                warnings::toString);
+    }
+
 }

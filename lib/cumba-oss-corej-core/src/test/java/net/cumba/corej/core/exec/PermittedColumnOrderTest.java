@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -670,5 +671,23 @@ class PermittedColumnOrderTest
         assertEquals(PLACED,
                 PermittedColumnOrder.resolve(p, sv("STUDYID", "VISITDY", "EPOCH"), NO_RESOLVER),
                 "the control: the IG agrees, SVSTDTC anchors");
+    }
+
+
+    /**
+     * CJ-2 W5 (RETVAL): the four ranks in order, any letter case and padding; a role outside them
+     * and an absent role share the one no-rank answer, which is none of the four.
+     */
+    @Test
+    void rankOrdersTheFourRolesAndAnAbsentRoleHasNone()
+    {
+        int identifier = PermittedColumnOrder.rank(" identifier ");
+        int topic = PermittedColumnOrder.rank("Topic");
+        int qualifier = PermittedColumnOrder.rank("Record Qualifier");
+        int timing = PermittedColumnOrder.rank("TIMING");
+        assertTrue(identifier < topic && topic < qualifier && qualifier < timing);
+        int none = PermittedColumnOrder.rank("Rule");
+        assertEquals(none, PermittedColumnOrder.rank(null));
+        assertFalse(List.of(identifier, topic, qualifier, timing).contains(none));
     }
 }

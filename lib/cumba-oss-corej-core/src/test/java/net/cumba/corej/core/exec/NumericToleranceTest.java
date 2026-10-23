@@ -272,4 +272,58 @@ class NumericToleranceTest
         assertTrue(
                 ScalarSemantics.numericEquals(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY));
     }
+
+
+    /**
+     * CJ-2 W5 (BOOLRET): a NaN operand answers false on every one of the four tolerant relations
+     * (so only {@code !=} fires) — never derived from the difference, where {@code <=} as
+     * {@code !(>)} would answer true.
+     */
+    @Test
+    void aNaNOperandAnswersFalseOnEveryRelation()
+    {
+        for (double[] p : List.of(new double[]
+        {
+                Double.NaN, 1.0
+        }, new double[]
+        {
+                1.0, Double.NaN
+        }, new double[]
+        {
+                Double.NaN, Double.NaN
+        }))
+        {
+            for (int direction : new int[]
+            {
+                    LT, GT
+            })
+            {
+                for (boolean orEqual : new boolean[]
+                {
+                        false, true
+                })
+                {
+                    assertFalse(
+                            ScalarSemantics.compareNumericTolerant(p[0], p[1], direction, orEqual),
+                            () -> Arrays.toString(p) + " " + direction + " " + orEqual);
+                }
+            }
+        }
+    }
+
+
+    /** CJ-2 W5 (BOOLRET): {@code isIntegerString} both ways, the blank text included. */
+    @Test
+    void isIntegerStringTruthTable()
+    {
+        assertTrue(ScalarSemantics.isIntegerString("3"));
+        assertTrue(ScalarSemantics.isIntegerString("3.0"));
+        assertTrue(ScalarSemantics.isIntegerString("-12"));
+        assertFalse(ScalarSemantics.isIntegerString("3.5"));
+        assertFalse(ScalarSemantics.isIntegerString("abc"));
+        assertFalse(ScalarSemantics.isIntegerString("Infinity"));
+        assertFalse(ScalarSemantics.isIntegerString("NaN"));
+        assertFalse(ScalarSemantics.isIntegerString(""));
+    }
+
 }
