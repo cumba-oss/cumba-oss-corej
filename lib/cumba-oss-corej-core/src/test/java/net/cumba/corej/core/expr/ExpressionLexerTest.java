@@ -351,6 +351,28 @@ class ExpressionLexerTest
         assertFalse(ex.getMessage().contains("separate"), ex.getMessage());
     }
 
+
+    /**
+     * The {@code &&}-then-token refusal names the offset of the token behind the operator (the
+     * operator's own offset plus its two characters), in the message and as the position.
+     */
+    @ParameterizedTest
+    @MethodSource("tokensBehindAnAndOperator")
+    void aTokenBehindAnAndOperatorIsNamedAtItsOwnOffset(String source, int position)
+    {
+        ExpressionException ex = assertThrows(ExpressionException.class, () -> lex(source), source);
+        assertEquals(ExpansionTokens.ADJACENCY_MESSAGE + " (at position " + position + ")",
+                ex.getMessage(), source);
+        assertEquals(position, ex.getPosition(), source);
+    }
+
+
+    static Stream<Arguments> tokensBehindAnAndOperator()
+    {
+        return Stream.of(Arguments.of("COL&&&A&", 5), Arguments.of(")&&&A&", 3),
+                Arguments.of("X == 1 &&&B&", 9));
+    }
+
     // ---- the substitution operator `~` (PLAN-engine-gap-string-extract N1, runbook W1b SX) ----
 
 

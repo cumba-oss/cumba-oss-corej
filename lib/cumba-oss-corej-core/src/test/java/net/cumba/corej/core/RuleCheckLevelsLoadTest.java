@@ -269,15 +269,17 @@ class RuleCheckLevelsLoadTest
                 """);
         assertNotNull(messageOnly.getLoadError(),
                 "a level carrying only a Message checks nothing and must not load");
-        assertTrue(messageOnly.getLoadError().contains("has no condition"),
-                messageOnly.getLoadError());
+        // the refusal is a load error (exact text): a Message-only level is told why the Message
+        // alone does not count, an empty level is not
+        assertEquals("[T-0001] Check level ERROR has no condition — a level must carry a"
+                + " condition, not only a Message", messageOnly.getLoadError());
 
         Rule empty = loaded("""
                 Check:
                   ERROR: {}
                 """);
         assertNotNull(empty.getLoadError(), "an empty level object checks nothing either");
-        assertTrue(empty.getLoadError().contains("has no condition"), empty.getLoadError());
+        assertEquals("[T-0001] Check level ERROR has no condition", empty.getLoadError());
     }
 
 

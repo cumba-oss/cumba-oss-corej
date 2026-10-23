@@ -155,6 +155,24 @@ class ExpansionTokensTest
     }
 
 
+    /**
+     * A digit is a name PART, never a name START: {@code &A1} is a well-formed name the closing
+     * delimiter is missing from, {@code &1A} an invalid name whose first character is named.
+     */
+    @Test
+    void aDigitMayFollowTheFirstNameCharacterButNeverStartTheName()
+    {
+        assertEquals(
+                "unterminated expansion token '&A1' (a token is &NAME& with NAME ="
+                        + " [A-Z][A-Z0-9]*; or did you mean the operator '&&'?)",
+                ExpansionTokens.strayMessage("&A1", null));
+        assertEquals(
+                "invalid expansion token '&1A': expansion token names are upper case (a token"
+                        + " is &NAME& with NAME = [A-Z][A-Z0-9]*), found '1'",
+                ExpansionTokens.strayMessage("&1A", null));
+    }
+
+
     @Test
     void tokenEndAtReadsExactlyOneToken()
     {
