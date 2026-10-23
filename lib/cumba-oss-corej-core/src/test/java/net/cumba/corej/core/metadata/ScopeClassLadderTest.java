@@ -3,14 +3,18 @@ package net.cumba.corej.core.metadata;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RealTables;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -108,5 +112,24 @@ class ScopeClassLadderTest
         String className = assertDoesNotThrow(() -> classOfAplb(study),
                 "an un-unionable parent must not abort the dataset (W2-D4)");
         assertNull(className, "class undetermined: class-scoped rules stay SKIPPED");
+    }
+
+
+    /**
+     * An AP dataset whose parent domain is not in the study leaves the class undetermined, and the
+     * DEBUG trace names the dataset and the parent it looked for (Pack CJ-2 W4).
+     */
+    @Test
+    void anApDatasetWhoseParentIsAbsentLeavesTheClassUndeterminedAndSaysWhich()
+    {
+        DatasetResolver.WithInventory study = RealTables.inventoryOf(aplb());
+        try (LoggerCapture log = LoggerCapture.attach(ScopeClassLadder.class.getName()))
+        {
+            assertNull(classOfAplb(study), "no LB in the study: class undetermined");
+            int at = log.indexOfMessageContaining("parent domain");
+            assertTrue(at >= 0, log.messages().toString());
+            assertEquals(Level.FINE, log.records().get(at).getLevel(), "System.Logger DEBUG");
+            assertEquals(List.of("APLB", "LB"), List.of(log.parametersOf(at)));
+        }
     }
 }

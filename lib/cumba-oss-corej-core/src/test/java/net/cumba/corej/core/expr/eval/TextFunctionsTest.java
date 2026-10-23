@@ -1,6 +1,9 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +11,9 @@ import java.util.Arrays;
 import java.util.List;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -140,5 +146,58 @@ class TextFunctionsTest
         // this validator's), pass: returning normally is the contract for each
         TextFunctions.validateLpadCall(List.of(x, width, new Expr.Lit(Expr.LitKind.NUMBER, 0.0)));
         TextFunctions.validateLpadCall(List.of(x, width, new Expr.Lit(Expr.LitKind.BOOL, true)));
+    }
+
+    // ------------------------------------------------------------------
+    // Pack CJ-2 W4 — the text of a value and printf's per-row missing answer
+    // ------------------------------------------------------------------
+
+
+    @Test
+    void theTextOfACarrierlessNumberIsItsCanonicalTextAndAListHasNone()
+    {
+        assertEquals("3", TextFunctions.text(TypedValue.resolved(DataValueType.DOUBLE, 3.0)));
+        assertEquals("2.5", TextFunctions.text(TypedValue.resolved(DataValueType.DOUBLE, 2.5)));
+        assertNull(TextFunctions.text(TypedValue.resolved(DataValueType.STRING, List.of("a"))),
+                "a list has no scalar text");
+        assertEquals("x", TextFunctions.text(TypedValue.resolved(DataValueType.STRING, "x")));
+    }
+
+
+    private static ComputedVector cells(Object... aValues)
+    {
+        return new ComputedVector(aValues.length, DataValueType.STRING, row -> aValues[row]);
+    }
+
+
+    /** The missing identity of one printf row, read from the cell the row carries. */
+    private static MissingValue missingOf(Vector aOut, int aRow)
+    {
+        IDataValue cell = aOut.value(aRow).sourceCell();
+        assertNotNull(cell, "a missing answer is a real (missing) value, never null");
+        return TypedValue.missingIdentityOf(cell);
+    }
+
+
+    @Test
+    void aMissingArgumentIsTheRowsAnswerAndTwoDistinctMissingsAreMis()
+    {
+        IDataValue a = DataValues.of(MissingValue.MIS_A);
+        IDataValue b = DataValues.of(MissingValue.MIS_B);
+        Vector out = TextFunctions.printf(3, ConstVector.of("%s-%s"),
+                List.of(cells(a, a, "x"), cells(a, b, "y")));
+        assertSame(MissingValue.MIS_A, missingOf(out, 0), "one identity, twice: that identity");
+        assertSame(MissingValue.MIS, missingOf(out, 1), "two distinct identities: MIS (D86a)");
+        assertEquals("x-y", out.asString(2));
+    }
+
+
+    @Test
+    void aValueANumericConversionCannotTakeIsTheComputedMissing()
+    {
+        Vector out = TextFunctions.printf(2, ConstVector.of("n=%d"),
+                List.of(cells("abc", DataValues.of(4L))));
+        assertSame(MissingValue.MIS, missingOf(out, 0));
+        assertEquals("n=4", out.asString(1));
     }
 }

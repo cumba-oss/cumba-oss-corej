@@ -142,4 +142,78 @@ class ExprCompilerDirectCompileSeamsTest
         ExprCompiler.validateRegistryCall((Expr.Call) CheckExpressionParser.parse("upper(A)"),
                 false);
     }
+
+    // ------------------------------------------------------------------
+    // Pack CJ-2 W4 — the compiler's message texts on the direct-compile seam
+    // ------------------------------------------------------------------
+
+
+    /**
+     * {@code keyVariablePlan}: a non-string member of the {@code key_variable=} candidate list is
+     * named as the literal it is, never as the AST node's {@code toString}.
+     */
+    @Test
+    void aNonStringKeyVariableCandidateIsNamedAsTheLiteral()
+    {
+        String error = compileError(
+                "referenced_key_is_unique(RDOMAIN, key_variable=[\"ASEQ\", 1]) == false");
+        assertTrue(error.endsWith("argument 'key_variable' of 'referenced_key_is_unique' takes a"
+                + " column name or a list of candidate names as strings, not the literal 1.0 at a"
+                + " member"), error);
+    }
+
+
+    /** {@code compileCodelistDecode}: a qualified name is refused naming its bare spelling. */
+    @Test
+    void aQualifiedCodelistDecodeNameIsRefusedNamingTheBareSpelling()
+    {
+        RuleDefinitionException error = assertThrows(RuleDefinitionException.class,
+                () -> NativeExprEvaluator.evaluate(
+                        CheckExpressionParser.parse("codelist_decode(\"DM.SEX\") == \"Male\""),
+                        noRows()));
+        assertEquals("codelist_decode(DM.SEX) reads the Define-XML codelist of a column of the"
+                + " dataset under evaluation: write it bare (SEX), never qualified — a joined"
+                + " dataset's define metadata is not served", error.getMessage());
+    }
+
+
+    /**
+     * {@code boundConditionPlan}: a raw variable read as a condition that holds a value of another
+     * type is the rule's ERROR naming the type and the 1-based row.
+     */
+    @Test
+    void aBoundConditionHoldingANonBooleanNamesItsTypeAndRow()
+    {
+        EvaluationContext ctx = EvaluationContext.builder()
+                .table(RealTables.of("AE").str("USUBJID", "S1", "S2").build())
+                .variables(java.util.Map.of("$b", "x")).build();
+        ExpressionException error = assertThrows(ExpressionException.class,
+                () -> NativeExprEvaluator.evaluate(CheckExpressionParser.parse("$b"), ctx));
+        assertTrue(
+                error.getMessage().endsWith(
+                        "the binding $b is read as a boolean condition but holds String at row 1"),
+                error.getMessage());
+    }
+
+
+    /**
+     * {@code resolveDomainPrefixForName}: an unresolved {@code --} name at evaluation names the
+     * rule, or {@code ?} when the context carries none (D77b).
+     */
+    @Test
+    void anUnresolvedDomainPrefixNameNamesTheRuleOrAQuestionMark()
+    {
+        EvaluationContext named = EvaluationContext.builder()
+                .table(RealTables.of("AE").str("USUBJID").build()).ruleId("CORE-000001").build();
+        String tail = "] unresolved '--' name '--TERM' reached the evaluator — the bind-time"
+                + " specialisation stage (RuleSpecialiser) must resolve every domain-prefix"
+                + " wildcard (D77b)";
+        ExpressionException withId = assertThrows(ExpressionException.class,
+                () -> ExprCompiler.resolveDomainPrefixForName("--TERM", named));
+        assertEquals("[CORE-000001" + tail, withId.getMessage());
+        ExpressionException withoutId = assertThrows(ExpressionException.class,
+                () -> ExprCompiler.resolveDomainPrefixForName("--TERM", noRows()));
+        assertEquals("[?" + tail, withoutId.getMessage());
+        assertEquals("AETERM", ExprCompiler.resolveDomainPrefixForName("AETERM", noRows()));
+    }
 }

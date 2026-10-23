@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.ScopeVariableSource;
@@ -23,6 +24,7 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -490,8 +492,20 @@ class TokenExpanderTest
                 .col("AESEQ", "1").col("CMSEQ", "1").build();
         IDataTable ae = MockTable.of().name("AE").col("USUBJID", "U").col("AESEQ", "1").build();
 
-        List<Rule> rules = expanded(TokenExpander.tryExpand(ad0898Template(), adae.getMetaData(),
-                ctx(adae, map("AE", ae), List.of("AE", "CM"))));
+        List<Rule> rules;
+        try (LoggerCapture log = LoggerCapture.attach(TokenExpander.class.getName()))
+        {
+            rules = expanded(TokenExpander.tryExpand(ad0898Template(), adae.getMetaData(),
+                    ctx(adae, map("AE", ae), List.of("AE", "CM"))));
+            // the binding-stage drop is LOG-ONLY when a candidate survives: one WARNING naming
+            // the rule and the dropped candidate (Pack CJ-2 W4)
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(Level.WARNING, log.records().get(0).getLevel());
+            String message = log.messages().get(0);
+            assertTrue(message.startsWith("Expansion of CDISC-AD0898 dropped some candidates: "),
+                    message);
+            assertTrue(message.contains("CMSEQ"), message);
+        }
 
         assertEquals(List.of("CDISC-AD0898-AESEQ"), rules.stream().map(Rule::effectiveId).toList());
     }
@@ -766,14 +780,31 @@ class TokenExpanderTest
         Rule rule = template("P", new CheckConditionAll(List.of(leaf("&V&", "non_empty", null))),
                 null, all);
 
-        WildcardExpander.ExpansionResult result = TokenExpander.tryExpand(rule, ds.getMetaData(),
-                ctx(ds, map(), null));
+        WildcardExpander.ExpansionResult result;
+        List<String> warnings;
+        try (LoggerCapture log = LoggerCapture.attach(TokenExpander.class.getName()))
+        {
+            result = TokenExpander.tryExpand(rule, ds.getMetaData(), ctx(ds, map(), null));
+            warnings = warnings(log);
+        }
 
         WildcardExpander.ExpansionResult.Expanded expanded = assertInstanceOf(
                 WildcardExpander.ExpansionResult.Expanded.class, result, result.toString());
         assertEquals(List.of("P-AGE"), expanded.rules().stream().map(Rule::effectiveId).toList());
         assertEquals(List.of("Expansion P-X&A& still carries the token '&A&' after substitution"
                 + " — dropped, not evaluated"), expanded.dropped());
+        assertEquals(expanded.dropped(), warnings, "the drop is also the log's WARNING (CJ-2 W4)");
+    }
+
+
+    /** The WARNING messages captured, failing on a record of any other level. */
+    private static List<String> warnings(LoggerCapture aLog)
+    {
+        for (java.util.logging.LogRecord r : aLog.records())
+        {
+            assertEquals(Level.WARNING, r.getLevel(), r.getMessage());
+        }
+        return aLog.messages();
     }
 
 
@@ -793,8 +824,14 @@ class TokenExpanderTest
                 new CheckConditionAll(List.of(leaf("&D&.&D&ID", "var_exists", null))),
                 List.of(match("&D&", "USUBJID", "&D&ID")), domainFrom("&D&", "&D&SEQ", false));
 
-        WildcardExpander.ExpansionResult result = TokenExpander.tryExpand(rule, ds.getMetaData(),
-                ctx(ds, map("AE", ae, "CM", cm), null));
+        WildcardExpander.ExpansionResult result;
+        List<String> warnings;
+        try (LoggerCapture log = LoggerCapture.attach(TokenExpander.class.getName()))
+        {
+            result = TokenExpander.tryExpand(rule, ds.getMetaData(),
+                    ctx(ds, map("AE", ae, "CM", cm), null));
+            warnings = warnings(log);
+        }
 
         WildcardExpander.ExpansionResult.Expanded expanded = assertInstanceOf(
                 WildcardExpander.ExpansionResult.Expanded.class, result, result.toString());
@@ -803,6 +840,7 @@ class TokenExpanderTest
                 List.of("Expansion J-CMSEQ joins on 'CMID', which the dataset under"
                         + " validation does not carry — dropped rather than fired on every record"),
                 expanded.dropped());
+        assertEquals(expanded.dropped(), warnings, "the drop is also the log's WARNING (CJ-2 W4)");
     }
 
 

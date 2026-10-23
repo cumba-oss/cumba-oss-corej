@@ -322,8 +322,11 @@ class AllVariablesExpansionSourceTest
             WildcardExpander.ExpansionResult.NoMatch noMatch = assertInstanceOf(
                     WildcardExpander.ExpansionResult.NoMatch.class, result,
                     () -> "the cap must SKIP, never truncate — got " + result);
-            assertTrue(noMatch.reason().contains("7"), noMatch.reason());
-            assertTrue(noMatch.reason().contains("3"), noMatch.reason());
+            // the exact reason (Pack CJ-2 W4): "contains 7 and 3" also held for the unconfigured
+            // wording, whose 2147483647 carries both digits
+            assertEquals("CDISC-SEND-0049: expansion would mint 7 rules, over the configured cap"
+                    + " of 3 (corej.maxExpansionsPerRule) — skipped rather than truncated, so the"
+                    + " missing coverage is visible", noMatch.reason());
         }
         finally
         {
@@ -366,22 +369,7 @@ class AllVariablesExpansionSourceTest
     @Test
     void theCapFiresOnAProjectionThatCannotEvenBeCounted()
     {
-        List<ExpansionDirective> directives = new ArrayList<>();
-        for (String token : List.of("&A&", "&B&", "&C&"))
-        {
-            ExpansionDirective d = new ExpansionDirective();
-            d.setToken(token);
-            d.setOverJson(ExpansionSource.ALL_VARIABLES.getJsonValue());
-            directives.add(d);
-        }
-
-        Rule rule = new Rule();
-        RuleCore core = new RuleCore();
-        core.setId("CDISC-SEND-0049");
-        rule.setCore(core);
-        String src = "var_label(\"&A&\", \"DATA\") != var_label(\"&B&\", \"DATA\")";
-        rule.setCheck(new CheckConditionExpression(CheckExpressionParser.parse(src), src));
-        rule.setExpansion(directives);
+        Rule rule = threeDirectives();
 
         System.setProperty("corej.maxExpansionsPerRule", "1000");
         try
@@ -400,6 +388,49 @@ class AllVariablesExpansionSourceTest
         {
             System.clearProperty("corej.maxExpansionsPerRule");
         }
+    }
+
+
+    /**
+     * With NO cap configured a projection past {@link Integer#MAX_VALUE} is a structural limit, and
+     * the reason says so — never "the configured cap", which would blame an operator who set
+     * nothing (Pack CJ-2 W4: the other side of the configured wording above).
+     */
+    @Test
+    void anUnconfiguredCapNamesTheStructuralLimitNotAnOperatorsCap()
+    {
+        assertNull(System.getProperty("corej.maxExpansionsPerRule"));
+        WildcardExpander.ExpansionResult result = TokenExpander.tryExpand(threeDirectives(),
+                wideFixture(2048), new TokenExpander.Context(null, null, "WIDE"));
+
+        WildcardExpander.ExpansionResult.NoMatch noMatch = assertInstanceOf(
+                WildcardExpander.ExpansionResult.NoMatch.class, result, result::toString);
+        assertEquals("CDISC-SEND-0049: expansion would mint 8589934592 rules, over the largest"
+                + " expansion the engine can hold (2147483647); no cap is configured — skipped"
+                + " rather than truncated, so the missing coverage is visible", noMatch.reason());
+    }
+
+
+    /** Three {@code all_variables} directives — a projection of {@code columns³}. */
+    private static Rule threeDirectives()
+    {
+        List<ExpansionDirective> directives = new ArrayList<>();
+        for (String token : List.of("&A&", "&B&", "&C&"))
+        {
+            ExpansionDirective d = new ExpansionDirective();
+            d.setToken(token);
+            d.setOverJson(ExpansionSource.ALL_VARIABLES.getJsonValue());
+            directives.add(d);
+        }
+
+        Rule rule = new Rule();
+        RuleCore core = new RuleCore();
+        core.setId("CDISC-SEND-0049");
+        rule.setCore(core);
+        String src = "var_label(\"&A&\", \"DATA\") != var_label(\"&B&\", \"DATA\")";
+        rule.setCheck(new CheckConditionExpression(CheckExpressionParser.parse(src), src));
+        rule.setExpansion(directives);
+        return rule;
     }
 
 

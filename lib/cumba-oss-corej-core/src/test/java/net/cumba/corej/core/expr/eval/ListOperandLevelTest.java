@@ -163,4 +163,43 @@ class ListOperandLevelTest
                 ListOperandLevel.firstRefusal(parse("record_count(group=$keys) > 0"), rule, WHERE),
                 "without domain= the splice resolves against the evaluated dataset");
     }
+
+
+    /**
+     * The three refusal texts, with and without the place the call is written (Pack CJ-2 W4): the
+     * caller that names the place itself passes {@code null} and gets no " in …" clause.
+     */
+    @Test
+    void theRefusalTextsNameThePlaceOnlyWhenGivenOne()
+    {
+        Expr member = CheckExpressionParser.parse("upper(A)");
+        assertEquals("argument 'regex' of 'is_unique_set' in Check applies to column members only"
+                + " and cannot normalise the value member `upper(A)` — write the normalisation as"
+                + " the member (substring(…), prefix(…))",
+                ListOperandLevel.valueMemberRegexRefusal("is_unique_set", "Check", member));
+        assertEquals("argument 'regex' of 'is_unique_set' applies to column members only and"
+                + " cannot normalise the value member `upper(A)` — write the normalisation as the"
+                + " member (substring(…), prefix(…))",
+                ListOperandLevel.valueMemberRegexRefusal("is_unique_set", null, member));
+
+        assertEquals("argument 'group' of 'is_unique_set' in Check reads the per-row member"
+                + " `upper(A)` as a value key component, but a list is not a key component — key"
+                + " on one value per row",
+                ListOperandLevel.valueMemberListRefusal("is_unique_set", "group", "Check", member));
+        assertEquals("argument 'group' of 'is_unique_set' reads the per-row member `upper(A)` as"
+                + " a value key component, but a list is not a key component — key on one value"
+                + " per row",
+                ListOperandLevel.valueMemberListRefusal("is_unique_set", "group", null, member));
+
+        assertEquals("argument 'group' of 'record_count' in Check cannot splice the per-row member"
+                + " `upper(A)` — only a dataset-level list of column names (a binding or the"
+                + " expression it holds) can be spliced: at evaluation a per-row value hands over"
+                + " its vector, which the splice refuses",
+                ListOperandLevel.spliceRefusal("record_count", "group", "Check", member));
+        assertEquals("argument 'group' of 'record_count' cannot splice the per-row member"
+                + " `upper(A)` — only a dataset-level list of column names (a binding or the"
+                + " expression it holds) can be spliced: at evaluation a per-row value hands over"
+                + " its vector, which the splice refuses",
+                ListOperandLevel.spliceRefusal("record_count", "group", null, member));
+    }
 }

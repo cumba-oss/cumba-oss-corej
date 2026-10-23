@@ -154,6 +154,16 @@ class ElementwiseLiftTest
                 named.getMessage());
         // scalars at the other parameters are the unchanged call
         assertEquals("a/1", apply(join, 1, rows("a"), ConstVector.of("1")).asString(0));
+        // a synthetic lift (no registered descriptor) labels its parameters by position: the
+        // lifted one 'x', the others '#<1-based slot>' (Pack CJ-2 W4)
+        assertNull(FunctionRegistry.descriptor("lift_probe"));
+        EvalFunction probe = ElementwiseLift.lift("lift_probe", JOIN);
+        RuleDefinitionException positional = assertThrows(RuleDefinitionException.class,
+                () -> apply(probe, 1, rows("a"), ConstVector.of(List.of("1", "2"))));
+        assertEquals(
+                "argument '#2' of 'lift_probe' takes one value per row, not a list - a list"
+                        + " is lifted only at 'x' (parameter 0, element by element)",
+                positional.getMessage());
     }
 
 

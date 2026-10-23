@@ -238,6 +238,33 @@ class MetadataAccessorDefaultLevelTest
     }
 
 
+    /**
+     * The D2 text exactly, on the attribute and on the compiler's defensive arm (Pack CJ-2 W4): the
+     * levels joined by " or " — between them, never before the first — and the spelled name kept in
+     * each alternative when the call carries one.
+     */
+    @Test
+    void theNoDataLevelTextJoinsTheLevelsAndKeepsTheSpelledName()
+    {
+        MetadataAttribute role = MetadataAttribute.VAR_ROLE;
+        assertEquals(List.of(MetadataLevel.DEFINE, MetadataLevel.LIBRARY), role.supportedLevels());
+        assertEquals("var_role has no DATA level — write var_role(\"DEFINE\") or"
+                + " var_role(\"LIBRARY\")", role.noDataLevelMessage(null));
+        assertEquals(
+                "var_role has no DATA level — write var_role(\"AETERM\", \"DEFINE\") or"
+                        + " var_role(\"AETERM\", \"LIBRARY\")",
+                role.noDataLevelMessage("\"AETERM\""));
+
+        // the compiler, on a tree that skipped the load-time fill: the name is the one written
+        RuleDefinitionException bare = assertThrows(RuleDefinitionException.class,
+                () -> eval(parse("var_role() == \"x\"")));
+        assertEquals(role.noDataLevelMessage(null), bare.getMessage());
+        RuleDefinitionException named = assertThrows(RuleDefinitionException.class,
+                () -> eval(parse("var_role(\"AETERM\") == \"x\"")));
+        assertEquals(role.noDataLevelMessage("\"AETERM\""), named.getMessage());
+    }
+
+
     @Test
     void aStringIsTheNameInTheOneArgumentForm()
     {
@@ -298,6 +325,10 @@ class MetadataAccessorDefaultLevelTest
                     () -> eval(parse(c[0] + " == \"x\"")), c[0]);
             assertTrue(ex.getMessage().contains("name must be a string"), ex.getMessage());
             assertTrue(ex.getMessage().contains(c[1]), ex.getMessage());
+            // a VARIABLE accessor names its second spelling, the variable_name operand (CJ-2 W4)
+            assertTrue(ex.getMessage().startsWith(
+                    "var_label name must be a string literal or the" + " variable_name operand"),
+                    ex.getMessage());
         }
         assertEquals(1, findings(wrap(label, parse("var_label(AETERM)"))).size(),
                 "the one-argument column form: one finding, the name refusal");

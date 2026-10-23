@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -153,5 +155,31 @@ class UsageRestrictionsTest
         UsageRestrictions late = UsageRestrictions.parse("ZZ domain only");
         assertEquals(Set.of("ZZ"), late.onlyDomains(), "past the bound a text still parses");
         assertSame(first, UsageRestrictions.parse("EX domain only"), "cached entries stay");
+    }
+
+
+    /**
+     * An unparseable text is reported once, at WARNING, naming the text and its FIRST unknown
+     * clause — however many of its clauses are unknown (Pack CJ-2 W4).
+     *
+     * <p>
+     * ⚑ The once-per-JVM ledger is keyed by the text, so a text no other test (and no earlier run
+     * of this one) can have parsed is the isolation the class allows: the test does not depend on
+     * test order, and a repeated run mints a new text.
+     * </p>
+     */
+    @Test
+    void anUnparseableTextIsReportedOnceNamingItsFirstUnknownClause()
+    {
+        String nonce = java.util.UUID.randomUUID().toString();
+        String first = "Only when the moon is " + nonce;
+        String text = first + "; and never on a Tuesday";
+        try (LoggerCapture log = LoggerCapture.attach(UsageRestrictions.class.getName()))
+        {
+            assertTrue(UsageRestrictions.parse(text).isUnparseable());
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(Level.WARNING, log.records().get(0).getLevel());
+            assertEquals(List.of(text, first), List.of(log.parametersOf(0)));
+        }
     }
 }

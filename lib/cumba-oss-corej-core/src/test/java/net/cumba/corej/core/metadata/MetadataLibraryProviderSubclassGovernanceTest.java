@@ -21,6 +21,7 @@ import java.util.logging.Logger;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
 import net.cumba.datatable.metadata.IMetadataLibrary;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -477,6 +478,88 @@ class MetadataLibraryProviderSubclassGovernanceTest
                                 && m.contains("only under subclasses")),
                 () -> "the null must be explained, or it reads as a missing product; got "
                         + logged);
+    }
+
+    // ------------------------------------------------------------------
+    // Pack CJ-2 W4 — the log lines' arguments (the pooled structures, the subclass)
+    // ------------------------------------------------------------------
+
+
+    /** The parameters of the one captured record whose message contains {@code aFragment}. */
+    private static List<Object> parametersOf(Runnable aBody, String aFragment)
+    {
+        try (LoggerCapture log = LoggerCapture.attach(MetadataLibraryProvider.class.getName()))
+        {
+            aBody.run();
+            int at = log.indexOfMessageContaining(aFragment);
+            assertTrue(at >= 0,
+                    () -> "no record containing '" + aFragment + "': " + log.messages());
+            assertEquals(Level.INFO, log.records().get(at).getLevel());
+            return List.of(log.parametersOf(at));
+        }
+    }
+
+
+    @Test
+    void theUnionLineNamesTheUnionedStructures()
+    {
+        AdamProduct twoAes = product("adam-occds",
+                structure("AE", "OCCURRENCE DATA STRUCTURE", ADVERSE_EVENT,
+                        List.of(adamVar("AEDECOD", "1", "Req"))),
+                structure("AE2", "OCCURRENCE DATA STRUCTURE", ADVERSE_EVENT,
+                        List.of(adamVar("AESER", "1", "Req"))));
+        MetadataLibraryProvider p = provider(
+                ApiModelLibraries.declared("standards/adam/adam-occds-1-1", twoAes));
+
+        assertEquals(
+                List.of(OCCDS_TOKEN, 2, "standards/adam/adam-occds-1-1", List.of("AE", "AE2"),
+                        ADVERSE_EVENT),
+                parametersOf(() -> p.getRequiredVariablesForStructure(OCCDS_TOKEN,
+                        List.of(ADVERSE_EVENT)), "unioned"));
+    }
+
+
+    @Test
+    void theInapplicableTokenLineNamesEachPublishedStructureAndItsSubclass()
+    {
+        MetadataLibraryProvider p = provider(
+                ApiModelLibraries.declared("standards/adam/adam-nca-1-0", ncaOnly()));
+
+        assertEquals(
+                List.of(BDS_TOKEN, List.of("standards/adam/adam-nca-1-0"),
+                        List.of("ADNCA@standards/adam/adam-nca-1-0 (" + NCA + ")"), List.of()),
+                parametersOf(() -> p.getRequiredVariablesForStructure(BDS_TOKEN, List.of()),
+                        "only under subclasses"));
+    }
+
+
+    @Test
+    void theTieBreakLineNamesTheSpecificityTheWinnerAndTheLosers()
+    {
+        // the base level: two products publish an OCCDS base structure
+        AdamProduct other = product("adamig", structure("OCCDS", "OCCURRENCE DATA STRUCTURE", null,
+                List.of(adamVar("ZZTOP", "1", "Req"))));
+        DeclaredAdamProduct supplement = ApiModelLibraries.declared("standards/adam/adam-occds-1-1",
+                occds11());
+        DeclaredAdamProduct ig = ApiModelLibraries.declared("standards/adam/adamig-1-3", other);
+        assertEquals(
+                List.of(2, "<base>", "standards/adam/adamig-1-3",
+                        List.of("standards/adam/adam-occds-1-1")),
+                parametersOf(() -> provider(ig, supplement)
+                        .getRequiredVariablesForStructure(OCCDS_TOKEN, List.of()),
+                        "equally-specific data structure (subClass"));
+
+        // a subclass level: two products publish an AE specialisation
+        AdamProduct otherAe = product("adamig", structure("AE", "OCCURRENCE DATA STRUCTURE",
+                ADVERSE_EVENT, List.of(adamVar("AETERM", "1", "Req"))));
+        DeclaredAdamProduct igAe = ApiModelLibraries.declared("standards/adam/adamig-1-3", otherAe);
+        assertEquals(
+                List.of(2, ADVERSE_EVENT, "standards/adam/adamig-1-3",
+                        List.of("standards/adam/adam-occds-1-1")),
+                parametersOf(
+                        () -> provider(igAe, supplement).getRequiredVariablesForStructure(
+                                OCCDS_TOKEN, List.of(ADVERSE_EVENT)),
+                        "equally-specific data structure (subClass"));
     }
 
 

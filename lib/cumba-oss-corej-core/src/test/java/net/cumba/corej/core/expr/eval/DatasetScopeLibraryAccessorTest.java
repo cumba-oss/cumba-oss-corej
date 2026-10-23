@@ -662,6 +662,51 @@ class DatasetScopeLibraryAccessorTest
     }
 
 
+    /**
+     * Pack CJ-2 W4: the warning comes on the FIRST read of a reworded template and never again —
+     * not merely "one warning over two reads", which a ledger that warned on the second read would
+     * also produce — and a template with no bracketed token at all is not a reword.
+     */
+    @Test
+    void rewordedPlaceholder_warnsOnTheFirstReadOnly()
+    {
+        String reworded = "Supplemental Qualifiers for [parent domain of the record]";
+        IDataTable suppae = MockTable.of().name("SUPPAE").col("RDOMAIN", "AE").build();
+        EvaluationContext ctx = ctx(suppae, null,
+                new MetadataLibraryProvider(standardLibrary(reworded)));
+        try (net.cumba.datatable.testkit.LoggerCapture log = net.cumba.datatable.testkit.LoggerCapture
+                .attach(ExprCompiler.class.getName()))
+        {
+            ExprCompiler.datasetScopeOperandValue(ctx, "library_dataset_label");
+            assertEquals(List.of(List.of(reworded)), warningParameters(log), "the first read");
+            log.clear();
+            ExprCompiler.datasetScopeOperandValue(ctx, "library_dataset_label");
+            assertEquals(List.of(), warningParameters(log), "a second read is silent");
+
+            EvaluationContext plain = ctx(suppae, null,
+                    new MetadataLibraryProvider(standardLibrary("Supplemental Qualifiers")));
+            ExprCompiler.datasetScopeOperandValue(plain, "library_dataset_label");
+            assertEquals(List.of(), warningParameters(log), "no bracketed token, no reword");
+        }
+    }
+
+
+    private static List<List<Object>> warningParameters(
+            net.cumba.datatable.testkit.LoggerCapture aLog)
+    {
+        List<List<Object>> out = new ArrayList<>();
+        List<LogRecord> records = aLog.records();
+        for (int i = 0; i < records.size(); i++)
+        {
+            if (records.get(i).getLevel().intValue() >= Level.WARNING.intValue())
+            {
+                out.add(List.of(aLog.parametersOf(i)));
+            }
+        }
+        return out;
+    }
+
+
     @Test
     @DisplayName("⚑ a MATCHED placeholder warns about nothing — the detector is not noise")
     void matchedPlaceholder_doesNotWarn()

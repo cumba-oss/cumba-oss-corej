@@ -1,6 +1,7 @@
 package net.cumba.corej.core.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -57,6 +58,43 @@ class OdmDefineXMLProviderTest
                 DefineMetadataListCodec.decode(sex.get("codelist_extended_values")));
         assertEquals("[]", vars.get(0).get("codelist_extended_values"),
                 "no codelist -> empty extended list");
+    }
+
+
+    /**
+     * An ItemDef without a Description carries no {@code label} entry at all — never an empty
+     * label, which a label check would read as a declared blank (Pack CJ-2 W4).
+     */
+    @Test
+    void variables_withoutADescriptionCarryNoLabel() throws IOException
+    {
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <ODM xmlns:def="http://www.cdisc.org/ns/def/v2.0" ODMVersion="1.3.2"
+                     FileType="Snapshot" FileOID="DEF.NOLABEL" CreationDateTime="2026-01-01T00:00:00">
+                  <Study OID="S1">
+                    <MetaDataVersion OID="MDV.1" Name="No label" DefineVersion="2.0.0"
+                                     StandardName="SDTM-IG" StandardVersion="3.4">
+                      <ItemGroupDef OID="IG.DM" Name="DM" Domain="DM" Repeating="No"
+                                    Purpose="Tabulation" SASDatasetName="DM">
+                        <ItemRef ItemOID="IT.DM.AGE" OrderNumber="1" Mandatory="No"/>
+                      </ItemGroupDef>
+                      <ItemDef OID="IT.DM.AGE" Name="AGE" DataType="integer" Length="8"/>
+                    </MetaDataVersion>
+                  </Study>
+                </ODM>
+                """;
+        ODM odm;
+        try (InputStream in = new java.io.ByteArrayInputStream(
+                xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        {
+            odm = new DefineXmlParser().parse(in);
+        }
+        Map<String, String> age = new OdmDefineXMLProvider(odm).getVariables("DM").get(0);
+        assertEquals("AGE", age.get("name"));
+        assertFalse(age.containsKey("label"), age.toString());
+        // the control: a described ItemDef carries its first TranslatedText
+        assertEquals("Age", provider.getVariables("DM").get(0).get("label"));
     }
 
 

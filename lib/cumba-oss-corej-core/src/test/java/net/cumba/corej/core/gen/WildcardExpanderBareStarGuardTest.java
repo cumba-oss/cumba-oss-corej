@@ -16,6 +16,7 @@ import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.datatable.DataTableMeta;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -118,9 +119,18 @@ class WildcardExpanderBareStarGuardTest
     @DisplayName("bare '*' with no *N/*C anchor expands to nothing at all")
     void unanchoredBareStarRefusesToExpand()
     {
-        List<Rule> expanded = WildcardExpander.expand(
-                template("WC-BARE-1", new CheckConditionAll(List.of(leaf("*"), leaf("*FL")))),
-                flagTable());
+        List<Rule> expanded;
+        try (LoggerCapture log = LoggerCapture.attach(WildcardExpander.class.getName()))
+        {
+            expanded = WildcardExpander.expand(
+                    template("WC-BARE-1", new CheckConditionAll(List.of(leaf("*"), leaf("*FL")))),
+                    flagTable());
+            // the refusal is never silent: one WARNING naming the template (Pack CJ-2 W4)
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(java.util.logging.Level.WARNING, log.records().get(0).getLevel());
+            assertTrue(log.messages().get(0).startsWith("Wildcard template WC-BARE-1 has a bare"
+                    + " '*' leaf with no '*N'/'*C' anchor"), log.messages().get(0));
+        }
 
         assertEquals(List.of(), expanded,
                 "an unanchored bare '*' must seed NOTHING — one tuple per column is the "

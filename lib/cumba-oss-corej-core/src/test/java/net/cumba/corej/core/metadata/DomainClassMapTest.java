@@ -1,11 +1,16 @@
 package net.cumba.corej.core.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -70,7 +75,15 @@ class DomainClassMapTest
                 { "sdtm": { "DM": "OVERRIDDEN", "ZZ": "CUSTOM CLASS" } }
                 """);
 
-        DomainClassMap map = DomainClassMap.loadFrom(override);
+        DomainClassMap map;
+        try (LoggerCapture log = LoggerCapture.attach(DomainClassMap.class.getName()))
+        {
+            map = DomainClassMap.loadFrom(override);
+            // the merge is announced at INFO, naming the file (Pack CJ-2 W4)
+            assertEquals(List.of(Level.INFO),
+                    log.records().stream().map(LogRecord::getLevel).toList());
+            assertEquals(List.of(override), List.of(log.parametersOf(0)));
+        }
         assertEquals("OVERRIDDEN", map.classFor("sdtm", "DM")); // override wins per key
         assertEquals("CUSTOM CLASS", map.classFor("sdtm", "ZZ")); // new entry added
         assertEquals("FINDINGS", map.classFor("sdtm", "LB")); // untouched defaults remain
@@ -80,7 +93,40 @@ class DomainClassMapTest
     @Test
     void missingExternalFileKeepsBundledDefaults()
     {
-        DomainClassMap map = DomainClassMap.loadFrom(tempDir.resolve("does-not-exist.json"));
+        Path missing = tempDir.resolve("does-not-exist.json");
+        DomainClassMap map;
+        try (LoggerCapture log = LoggerCapture.attach(DomainClassMap.class.getName()))
+        {
+            map = DomainClassMap.loadFrom(missing);
+            // an unreadable override is a WARNING naming the file (Pack CJ-2 W4)
+            assertEquals(List.of(Level.WARNING),
+                    log.records().stream().map(LogRecord::getLevel).toList());
+            assertEquals(List.of(missing), List.of(log.parametersOf(0)));
+        }
+        assertEquals("SPECIAL PURPOSE", map.classFor("sdtm", "DM"));
+    }
+
+
+    /**
+     * A readable override that is not JSON keeps the bundled defaults and says so at WARNING,
+     * naming the file and carrying the parse failure (Pack CJ-2 W4).
+     */
+    @Test
+    void anOverrideThatIsNotJsonKeepsTheDefaultsWithAWarning() throws IOException
+    {
+        Path broken = tempDir.resolve("broken.json");
+        Files.writeString(broken, "{ \"sdtm\": { \"DM\": ");
+        DomainClassMap map;
+        try (LoggerCapture log = LoggerCapture.attach(DomainClassMap.class.getName()))
+        {
+            map = DomainClassMap.loadFrom(broken);
+            assertEquals(List.of(Level.WARNING),
+                    log.records().stream().map(LogRecord::getLevel).toList());
+            Object[] parameters = log.parametersOf(0);
+            assertEquals(2, parameters.length);
+            assertEquals(broken, parameters[0]);
+            assertInstanceOf(IOException.class, parameters[1]);
+        }
         assertEquals("SPECIAL PURPOSE", map.classFor("sdtm", "DM"));
     }
 

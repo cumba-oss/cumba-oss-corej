@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import net.cumba.cdisc.define.DefineXmlParser;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -121,7 +124,14 @@ class OdmDefineXMLProviderDictionaryVersionsTest
                 </CodeList>
                 """);
 
-        assertEquals(Map.of("meddra", "26.1"), p.externalDictionaryVersions());
+        try (LoggerCapture log = LoggerCapture.attach(OdmDefineXMLProvider.class.getName()))
+        {
+            assertEquals(Map.of("meddra", "26.1"), p.externalDictionaryVersions());
+            // the contradiction is a WARNING naming the type and both versions (Pack CJ-2 W4)
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(Level.WARNING, log.records().get(0).getLevel());
+            assertEquals(List.of("meddra", "26.1", "27.0"), List.of(log.parametersOf(0)));
+        }
     }
 
 

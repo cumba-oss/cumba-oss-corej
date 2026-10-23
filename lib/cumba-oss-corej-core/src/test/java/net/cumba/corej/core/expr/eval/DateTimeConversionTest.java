@@ -142,11 +142,18 @@ class DateTimeConversionTest
         EvaluationContext c = ctxOf(t);
         java.util.List<String> seen = new java.util.ArrayList<>();
         ColumnTypeGate.setIsoConversionObserver(seen::add);
-        try
+        try (net.cumba.datatable.testkit.LoggerCapture log = net.cumba.datatable.testkit.LoggerCapture
+                .attach(ColumnTypeGate.class.getName()))
         {
             assertEquals(bits(0), eval("date(ADT) != date(AEDT)", c));
             assertEquals(2, seen.size(), "both numeric operands observed");
             assertTrue(seen.get(0).contains("D55"));
+            // each observation is also a DEBUG trace with the same text (Pack CJ-2 W4)
+            assertEquals(seen, log.messages());
+            assertTrue(
+                    log.records().stream()
+                            .allMatch(r -> r.getLevel() == java.util.logging.Level.FINE),
+                    "System.Logger DEBUG");
             seen.clear();
             eval("time(ADT) == time(AEDT)", c);
             assertEquals(2, seen.size(), "time() observes the same shape");

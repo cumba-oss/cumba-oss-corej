@@ -18,6 +18,7 @@ import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.StoreProvenance;
 import net.cumba.corej.core.metadata.store.StoredClass;
 import net.cumba.corej.core.metadata.store.StoredVariable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -124,7 +125,16 @@ class SeedRunErrataTest
     @Test
     void aStaleEntryIsReportedNotAppliedAndNotAWarning() throws IOException
     {
-        StoreSeedReport report = pickleSeed(target);
+        StoreSeedReport report;
+        List<List<Object>> staleNotices;
+        try (LoggerCapture log = LoggerCapture.attach(SeedRun.class.getName()))
+        {
+            report = pickleSeed(target);
+            staleNotices = infoParameters(log, "errata entry stale");
+        }
+        // the stale entry is a notice at INFO, one per entry, naming it (Pack CJ-2 W4)
+        assertEquals(report.errataStale().stream().map(s -> List.<Object> of(s)).toList(),
+                staleNotices);
 
         assertTrue(report.errataApplied().contains(NHOID_ENTRY), report.errataApplied().toString());
         assertEquals("\"" + NHOID_SOURCE + "\"", examples(target, "NHOID"), "the live entry");
@@ -231,7 +241,20 @@ class SeedRunErrataTest
         // the baseline.
         Files.delete(pickleDir.resolve("standards_details.pkl"));
 
-        StoreSeedReport other = pickleSeed(target);
+        StoreSeedReport other;
+        try (LoggerCapture log = LoggerCapture.attach(SeedRun.class.getName()))
+        {
+            other = pickleSeed(target);
+            // both notices at INFO, naming the target, the register and the products not carried
+            // (Pack CJ-2 W4)
+            assertEquals(List.of(List.of(target, "sha256:" + StoreErrata.load().digest())),
+                    infoParameters(log, "was not corrected under this build"));
+            assertEquals(
+                    List.of(List.of(target,
+                            List.of(SeedFixtures.ADAM_KEY, SeedFixtures.IG_KEY,
+                                    SeedFixtures.TIG_KEY))),
+                    infoParameters(log, "not carrying the products"));
+        }
         assertEquals(0, other.productsCarried(),
                 "F3: products corrected under another register are never carried");
         assertEquals(3, other.ctPackagesCarried(), "CT packages are untouched by the register");
@@ -242,13 +265,38 @@ class SeedRunErrataTest
             assertTrue(store.product(SeedFixtures.SDTM_MODEL_KEY).isPresent());
         }
 
-        StoreSeedReport same = pickleSeed(current);
+        StoreSeedReport same;
+        try (LoggerCapture log = LoggerCapture.attach(SeedRun.class.getName()))
+        {
+            same = pickleSeed(current);
+            assertEquals(List.of(), infoParameters(log, "was not corrected under this build"),
+                    "the control: the same register is no notice");
+            assertEquals(List.of(), infoParameters(log, "not carrying the products"));
+        }
         assertEquals(3, same.productsCarried(),
                 "the control: under the same digest the baseline products are carried");
         try (MetadataStore store = MetadataStore.open(current))
         {
             assertTrue(store.product(SeedFixtures.IG_KEY).isPresent());
         }
+    }
+
+
+    /** The parameters of every INFO record whose message contains {@code aFragment}. */
+    private static List<List<Object>> infoParameters(LoggerCapture aLog, String aFragment)
+    {
+        List<List<Object>> out = new ArrayList<>();
+        List<java.util.logging.LogRecord> records = aLog.records();
+        for (int i = 0; i < records.size(); i++)
+        {
+            String message = records.get(i).getMessage();
+            if (message != null && message.contains(aFragment))
+            {
+                assertEquals(java.util.logging.Level.INFO, records.get(i).getLevel(), message);
+                out.add(List.of(aLog.parametersOf(i)));
+            }
+        }
+        return out;
     }
 
 

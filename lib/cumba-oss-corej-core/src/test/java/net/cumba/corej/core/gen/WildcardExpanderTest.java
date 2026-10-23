@@ -1044,4 +1044,16 @@ class WildcardExpanderTest
         assertEquals("SUPPAE", WildcardExpander.substituteInText("&DS", substitutions));
     }
 
+
+    /**
+     * An absent text stays absent — never an empty description or message (Pack CJ-2 W4): the
+     * expanded rule must read as a template that carried none.
+     */
+    @Test
+    void substituteInTextKeepsAnAbsentTextAbsent()
+    {
+        assertNull(WildcardExpander.substituteInText(null, java.util.Map.of("&D", "AE")));
+        assertEquals("", WildcardExpander.substituteInText("", java.util.Map.of("&D", "AE")));
+    }
+
 }

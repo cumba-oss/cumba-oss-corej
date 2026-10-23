@@ -1,14 +1,20 @@
 package net.cumba.corej.core.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import net.cumba.corej.core.metadata.store.CorruptStores;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
+import net.cumba.corej.core.metadata.store.StoreFormatException;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -93,12 +99,49 @@ class MetadataProductCatalogueTest
         }
         System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, old.toString());
 
-        MetadataProductCatalogue c = MetadataProductCatalogue.configured();
+        MetadataProductCatalogue c;
+        try (LoggerCapture log = LoggerCapture.attach(MetadataProductCatalogue.class.getName()))
+        {
+            c = MetadataProductCatalogue.configured();
+            StoreFormatException problem = c.storeFormatProblem();
+            org.junit.jupiter.api.Assertions.assertNotNull(problem,
+                    "the catalogue must say WHY it is empty over an old-format store");
+            // the WARNING names the store and both versions, and an OLDER store no direction
+            assertFormatWarning(log, old, 2, problem.knownVersion(), "");
+        }
 
         assertEquals(Set.of(), c.keys());
-        org.junit.jupiter.api.Assertions.assertNotNull(c.storeFormatProblem(),
-                "the catalogue must say WHY it is empty over an old-format store");
         assertEquals(2, c.storeFormatProblem().foundVersion());
+    }
+
+
+    /** Pack CJ-2 W4: a NEWER store's WARNING names the direction, an older one's does not. */
+    @Test
+    void aNewerFormatStoreWarnsThatANewerBuildWroteIt(@TempDir Path aTemp) throws IOException
+    {
+        Path store = writeStore(aTemp.resolve("store.zip"), List.of("standards/sdtmig/3-4"));
+        CorruptStores.relabelFormatVersion(store, 99);
+        System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, store.toString());
+
+        try (LoggerCapture log = LoggerCapture.attach(MetadataProductCatalogue.class.getName()))
+        {
+            MetadataProductCatalogue c = MetadataProductCatalogue.configured();
+            StoreFormatException problem = c.storeFormatProblem();
+            org.junit.jupiter.api.Assertions.assertNotNull(problem);
+            assertEquals(Set.of(), c.keys());
+            assertFormatWarning(log, store, 99, problem.knownVersion(),
+                    " (written by a newer build)");
+        }
+    }
+
+
+    private static void assertFormatWarning(LoggerCapture aLog, Path aStore, int aFound, int aKnown,
+            String aDirection)
+    {
+        assertEquals(1, aLog.records().size(), aLog.messages().toString());
+        LogRecord warning = aLog.records().get(0);
+        assertEquals(Level.WARNING, warning.getLevel());
+        assertEquals(List.of(aStore, aFound, aKnown, aDirection), List.of(aLog.parametersOf(0)));
     }
 
 
@@ -109,7 +152,18 @@ class MetadataProductCatalogueTest
         Files.writeString(garbage, "this is not a zip");
         System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, garbage.toString());
 
-        MetadataProductCatalogue c = MetadataProductCatalogue.configured();
+        MetadataProductCatalogue c;
+        try (LoggerCapture log = LoggerCapture.attach(MetadataProductCatalogue.class.getName()))
+        {
+            c = MetadataProductCatalogue.configured();
+            // the WARNING names the store and the cause
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(Level.WARNING, log.records().get(0).getLevel());
+            Object[] parameters = log.parametersOf(0);
+            assertEquals(garbage, parameters[0]);
+            assertTrue(String.valueOf(parameters[1]).contains("Exception"),
+                    String.valueOf(parameters[1]));
+        }
 
         assertEquals(Set.of(), c.keys(), "an unreadable store must degrade to an empty catalogue");
         org.junit.jupiter.api.Assertions.assertNull(c.storeFormatProblem(),

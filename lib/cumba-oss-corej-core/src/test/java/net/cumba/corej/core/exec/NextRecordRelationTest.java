@@ -229,6 +229,8 @@ class NextRecordRelationTest
         String msg = String.valueOf(res.getStatusMessage());
         assertTrue(msg.contains("SJENDTC") && msg.contains("SJSTDTC"), msg);
         assertTrue(msg.contains("Num") && msg.contains("Char"), msg);
+        // each column with ITS kind (Pack CJ-2 W4: a swapped pair also "contains Num and Char")
+        assertTrue(msg.contains("SJENDTC is declared Num and SJSTDTC is declared Char"), msg);
         assertTrue(msg.contains("relation="), "the message names the kwarg that compares: " + msg);
         // the mirror relation is judged the same way
         assertEquals(RuleExecutionStatus.ERROR,

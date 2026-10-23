@@ -15,6 +15,7 @@ import net.cumba.corej.core.metadata.pickle.LocalPickleSource;
 import net.cumba.corej.core.metadata.store.MetadataStore;
 import net.cumba.corej.core.metadata.store.Presence;
 import net.cumba.corej.core.metadata.store.StoredVariable;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -82,7 +83,16 @@ class PickleStoreSeederTest
         }
 
         relabelFormatVersion(target, 1);
-        StoreSeedReport reseeded = seeder().seed(StoreSeedOptions.of(target));
+        StoreSeedReport reseeded;
+        try (LoggerCapture log = LoggerCapture.attach(SeedRun.class.getName()))
+        {
+            reseeded = seeder().seed(StoreSeedOptions.of(target));
+            // the full re-seed is a notice at INFO naming the store and both formats (CJ-2 W4)
+            int at = log.indexOfMessageContaining("existing store is format");
+            assertTrue(at >= 0, log.messages().toString());
+            assertEquals(java.util.logging.Level.INFO, log.records().get(at).getLevel());
+            assertEquals(List.of(target, 1, current), List.of(log.parametersOf(at)));
+        }
         assertEquals(List.of(), reseeded.warnings(),
                 "D-17: an OLDER store is re-acquired in full and that is a notice, not a warning");
         assertEquals(0, reseeded.ctPackagesCarried(), "nothing is carried from an old store");

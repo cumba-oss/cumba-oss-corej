@@ -103,8 +103,9 @@ class ArgumentBinderTest
     {
         ExpressionException ex = assertThrows(ExpressionException.class, () -> ArgumentBinder
                 .bind(SUBSTRING, call(List.of(ref("V"), num(1)), Map.of("frobnicate", num(2)))));
-        assertTrue(ex.getMessage().contains("no parameter 'frobnicate'"), ex.getMessage());
-        assertTrue(ex.getMessage().contains("start"), "message lists the parameters");
+        // the signature marks an optional parameter with '?' and a required one plainly
+        assertEquals("'substring' has no parameter 'frobnicate' (parameters: x, start, length?)",
+                ex.getMessage());
     }
 
 

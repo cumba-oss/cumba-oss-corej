@@ -7,8 +7,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.cdisc.define.DefineXmlParser;
 import net.cumba.corej.core.gen.CtStandardRef;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -105,8 +108,16 @@ class OdmDefineXMLProviderDeclaredCtTest
                 </def:Standards>
                 """, "2.1");
 
-        assertEquals(List.of("sendct-2024-12-13"),
-                p.declaredCtPackages().stream().map(CtStandardRef::packageId).toList());
+        try (LoggerCapture log = LoggerCapture.attach(OdmDefineXMLProvider.class.getName()))
+        {
+            assertEquals(List.of("sendct-2024-12-13"),
+                    p.declaredCtPackages().stream().map(CtStandardRef::packageId).toList());
+            // each skipped entry is a WARNING naming its OID (Pack CJ-2 W4)
+            assertEquals(List.of(Level.WARNING, Level.WARNING),
+                    log.records().stream().map(LogRecord::getLevel).toList());
+            assertEquals(List.of("STD.1"), List.of(log.parametersOf(0)));
+            assertEquals(List.of("STD.2"), List.of(log.parametersOf(1)));
+        }
     }
 
 

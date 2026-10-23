@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,7 +29,20 @@ class StoreMetadataProviderFactoryBaseIgViewTest
     @Test
     void anArRunAnswersACarriedDomainFromTheBaseSendig() throws IOException
     {
-        MetadataProvider ar = provider(true, "ar-1-0");
+        MetadataProvider ar;
+        try (LoggerCapture log = LoggerCapture.attach(StoreMetadataProviderFactory.class.getName()))
+        {
+            ar = provider(true, "ar-1-0");
+            // the composed view is traced at DEBUG with what it added (Pack CJ-2 W4)
+            int at = log.indexOfMessageContaining("Base-IG view");
+            assertTrue(at >= 0, log.messages().toString());
+            assertEquals(Level.FINE, log.records().get(at).getLevel(), "System.Logger DEBUG");
+            Object[] parameters = log.parametersOf(at);
+            assertEquals("standards/sendig/ar-1-0", parameters[0]);
+            assertEquals("standards/sendig/3-1", parameters[2]);
+            assertEquals(List.of("LB", "SUPPQUAL"), parameters[3]);
+            assertEquals(2, parameters[1]);
+        }
 
         Map<String, String> lbtestcd = ar.getVariableMetadata("LB", "LBTESTCD");
         assertEquals("Lab Test or Examination Short Name", lbtestcd.get("label"));
@@ -65,7 +80,17 @@ class StoreMetadataProviderFactoryBaseIgViewTest
     @Test
     void aStoreWithoutTheBaseGivesTodaysAnswer() throws IOException
     {
-        MetadataProvider ar = provider(false, "ar-1-0");
+        MetadataProvider ar;
+        try (LoggerCapture log = LoggerCapture.attach(StoreMetadataProviderFactory.class.getName()))
+        {
+            ar = provider(false, "ar-1-0");
+            // the missing base is a WARNING naming the IG and its base (Pack CJ-2 W4)
+            int at = log.indexOfMessageContaining("the base IG of");
+            assertTrue(at >= 0, log.messages().toString());
+            assertEquals(Level.WARNING, log.records().get(at).getLevel());
+            assertEquals(List.of("standards/sendig/ar-1-0", "standards/sendig/3-1"),
+                    List.of(log.parametersOf(at)));
+        }
 
         assertEquals(Map.of(), ar.getVariableMetadata("LB", "LBTESTCD"));
         assertEquals(Map.of(), ar.getDatasetMetadata("LB"));

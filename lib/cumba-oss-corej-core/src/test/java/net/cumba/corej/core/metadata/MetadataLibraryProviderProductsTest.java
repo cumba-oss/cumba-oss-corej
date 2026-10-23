@@ -26,6 +26,7 @@ import net.cumba.corej.core.model.Scope;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.IMetadataLibrary;
+import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.web.api.dev.MapResource;
 import org.junit.jupiter.api.Test;
@@ -477,8 +478,31 @@ class MetadataLibraryProviderProductsTest
     void degraded_acceptsNullCauseWithoutCrashing()
     {
         IMetadataLibrary study = lib("study").build();
-        MetadataLibraryProvider provider = MetadataLibraryProvider.degraded(study, null);
+        MetadataLibraryProvider provider;
+        try (LoggerCapture log = LoggerCapture.attach(MetadataLibraryProvider.class.getName()))
+        {
+            provider = MetadataLibraryProvider.degraded(study, null);
+            // the one WARNING says there was no cause rather than printing "null"
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(java.util.logging.Level.WARNING, log.records().get(0).getLevel());
+            assertEquals(List.of("<null>"), List.of(log.parametersOf(0)));
+        }
         assertNull(provider.getStandardModelVariables(mockTable("LB"), null));
+    }
+
+
+    /** Pack CJ-2 W4: the degraded provider's one WARNING carries its cause. */
+    @Test
+    void degraded_warnsOnceWithItsCause()
+    {
+        IMetadataLibrary study = lib("study").build();
+        try (LoggerCapture log = LoggerCapture.attach(MetadataLibraryProvider.class.getName()))
+        {
+            MetadataLibraryProvider.degraded(study, new IOException("boom"));
+            assertEquals(1, log.records().size(), log.messages().toString());
+            assertEquals(java.util.logging.Level.WARNING, log.records().get(0).getLevel());
+            assertEquals(List.of("java.io.IOException: boom"), List.of(log.parametersOf(0)));
+        }
     }
 
     // ------------------------------------------------------------------

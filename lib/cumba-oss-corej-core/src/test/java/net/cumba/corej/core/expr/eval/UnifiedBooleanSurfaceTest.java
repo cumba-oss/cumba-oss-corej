@@ -157,10 +157,21 @@ class UnifiedBooleanSurfaceTest
         // the injected `library_available() and available(domain_is_custom())` Precondition SKIPs
         // first (available() reads the same signal as "not available"), so the throw is reached
         // only by a Check evaluated without its gate, as here.
-        assertThrows(UnusableProviderAnswerException.class,
+        UnusableProviderAnswerException unusable = assertThrows(
+                UnusableProviderAnswerException.class,
                 () -> eval("domain_is_custom() == false", ctx()));
-        assertFalse(eval("available(domain_is_custom())", ctx()).get(0),
-                "the availability gate reads the signal as not available");
+        try (net.cumba.datatable.testkit.LoggerCapture log = net.cumba.datatable.testkit.LoggerCapture
+                .attach(ExprCompiler.class.getName()))
+        {
+            assertFalse(eval("available(domain_is_custom())", ctx()).get(0),
+                    "the availability gate reads the signal as not available");
+            // the swallowed signal is traced at DEBUG with its reason (Pack CJ-2 W4)
+            int at = log.indexOfMessageContaining("available(): ");
+            assertTrue(at >= 0, log.messages().toString());
+            assertEquals(java.util.logging.Level.FINE, log.records().get(at).getLevel());
+            assertEquals(java.util.List.of(unusable.getMessage()),
+                    java.util.List.of(log.parametersOf(at)));
+        }
     }
 
 

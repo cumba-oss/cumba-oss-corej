@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
 import net.cumba.corej.core.metadata.store.StoredDataStructure;
 import net.cumba.corej.core.metadata.store.StoredProduct;
 import net.cumba.corej.core.metadata.store.StoredVariable;
 import net.cumba.corej.core.metadata.store.StoredVariableSet;
+import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -153,5 +156,117 @@ class DeclaredAdamProductsOccdsInferenceTest
                         key -> foo.equals(key) ? unmapped : fetch(key)));
         assertEquals(new UnmappedMetadataProductException(foo, List.of("FOO")).getMessage(),
                 e.getMessage());
+    }
+
+    // ------------------------------------------------------------------
+    // Pack CJ-2 W4 — what the assembly announces: each disposition's level and its arguments
+    // ------------------------------------------------------------------
+
+    /** One captured record: its level and its parameters. */
+    private record Logged(Level level, List<Object> parameters)
+    {
+    }
+
+
+    private interface Assembly
+    {
+
+        List<DeclaredAdamProduct> run() throws IOException;
+    }
+
+    private static List<Logged> logged(Assembly aAssembly) throws IOException
+    {
+        try (LoggerCapture log = LoggerCapture.attach(DeclaredAdamProducts.class.getName()))
+        {
+            aAssembly.run();
+            List<Logged> out = new java.util.ArrayList<>();
+            List<LogRecord> records = log.records();
+            for (int i = 0; i < records.size(); i++)
+            {
+                out.add(new Logged(records.get(i).getLevel(), List.of(log.parametersOf(i))));
+            }
+            return out;
+        }
+    }
+
+
+    @Test
+    void theDeclaredListAndTheInferredOccdsAreAnnouncedAtInfo() throws IOException
+    {
+        assertEquals(
+                List.of(new Logged(Level.INFO, List.of(1, List.of(IG11))),
+                        new Logged(Level.INFO, List.of(IG11, OCCDS10))),
+                logged(() -> DeclaredAdamProducts.assemble("adamig", "1-1", List.of(IG11),
+                        DeclaredAdamProductsOccdsInferenceTest::fetch)));
+        // the -s/-v fallback declares nothing, so only the inference is announced
+        assertEquals(List.of(new Logged(Level.INFO, List.of(IG11, OCCDS10))),
+                logged(() -> DeclaredAdamProducts.assemble("adamig", "1-1", List.of(),
+                        DeclaredAdamProductsOccdsInferenceTest::fetch)));
+    }
+
+
+    @Test
+    void aNonAdamKeyIsAnnouncedAndDoesNotContribute() throws IOException
+    {
+        String sdtm = "standards/sdtmig/3-4";
+        assertEquals(
+                List.of(new Logged(Level.INFO, List.of(sdtm)),
+                        new Logged(Level.INFO, List.of(IG11, OCCDS10))),
+                logged(() -> DeclaredAdamProducts.assemble("adamig", "1-1", List.of(sdtm),
+                        DeclaredAdamProductsOccdsInferenceTest::fetch)));
+    }
+
+
+    @Test
+    void noInferenceForATigLegOrAdamig10IsSaidAtInfo() throws IOException
+    {
+        assertEquals(
+                List.of(new Logged(Level.INFO, List.of(1, List.of(TIG))),
+                        new Logged(Level.INFO, List.of(TIG))),
+                logged(() -> DeclaredAdamProducts.assemble("tig", "1-0", List.of(TIG),
+                        DeclaredAdamProductsOccdsInferenceTest::fetch)));
+        assertEquals(
+                List.of(new Logged(Level.INFO, List.of(1, List.of(IG10))),
+                        new Logged(Level.INFO, List.of(IG10, "1-0"))),
+                logged(() -> DeclaredAdamProducts.assemble("adamig", "1-0", List.of(IG10),
+                        DeclaredAdamProductsOccdsInferenceTest::fetch)));
+    }
+
+
+    @Test
+    void anInferredProductTheSourceLacksIsAWarningNamingItsSourceAndCause() throws IOException
+    {
+        assertEquals(
+                List.of(new Logged(Level.INFO, List.of(1, List.of(IG11))),
+                        new Logged(Level.WARNING,
+                                List.of(OCCDS10, IG11, "store has no " + OCCDS10))),
+                logged(() -> DeclaredAdamProducts.assemble("adamig", "1-1", List.of(IG11), key ->
+                {
+                    if (OCCDS10.equals(key))
+                    {
+                        throw new IOException("store has no " + key);
+                    }
+                    return fetch(key);
+                })));
+    }
+
+
+    /**
+     * §6b's other half: a declared product of which only SOME structures map is assembled, with a
+     * WARNING naming the unmapped structures and how many map.
+     */
+    @Test
+    void aPartlyUnmappedProductIsAssembledWithAWarning() throws IOException
+    {
+        String mixed = "standards/adam/adam-mixed-1-0";
+        StoredProduct adsl = product(mixed, "ADSL", "ADSL");
+        StoredProduct partly = StoredProduct.builder().key(mixed).name(mixed).version("x")
+                .dataStructures(List.of(adsl.dataStructures().get(0),
+                        product(mixed, "FOO", "NOT A DATA STRUCTURE").dataStructures().get(0)))
+                .build();
+        List<Logged> logged = logged(() -> DeclaredAdamProducts.assemble("adamig", "1-1",
+                List.of(IG11, mixed), key -> mixed.equals(key) ? partly : fetch(key)));
+        assertEquals(new Logged(Level.WARNING, List.of(mixed, 1, List.of("FOO"), 1)),
+                logged.get(logged.size() - 1), logged.toString());
     }
 }

@@ -273,6 +273,13 @@ class StoreSupplementsTest
         row(examples).putArray("examples").add(1);
         message = refusal(examples);
         assertTrue(message.contains("'examples' at"), message);
+
+        // an array of arrays: the scan descends into a nested array's elements too (CJ-2 W4)
+        ObjectNode nestedArrays = document(DART_12);
+        ((ObjectNode) firstEntry(nestedArrays).get("product")).putArray("_matrix").addArray()
+                .addObject().put("notes", "CDISC Notes text");
+        message = refusal(nestedArrays);
+        assertTrue(message.contains("'notes' at /_matrix/0/0/notes"), message);
     }
 
 

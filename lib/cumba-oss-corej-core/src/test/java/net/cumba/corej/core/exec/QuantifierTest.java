@@ -14,6 +14,7 @@ import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.RuleDefinitionException;
+import net.cumba.corej.core.expr.eval.BoolListVector;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.NativeExprEvaluator;
 import net.cumba.corej.core.model.Rule;
@@ -290,6 +291,34 @@ class QuantifierTest
                 () -> NativeExprEvaluator.evaluate(CheckExpressionParser.parse("any($u)"), ctx));
         assertTrue(e.getMessage().contains("$u"), e.getMessage());
         assertTrue(e.getMessage().contains("any"), e.getMessage());
+        // the message says what the binding holds: a value of its declared type (Pack CJ-2 W4)
+        assertTrue(e.getMessage().startsWith("any($u): the binding $u holds a value of type "),
+                e.getMessage());
+    }
+
+
+    /**
+     * P6's bound arm over a boolean VALUE that carries a missing (Pack CJ-2 W4): a quantifier folds
+     * two-valued answers only, so a missing boolean is the rule's ERROR naming the 1-based row —
+     * here a compiled binding handed over directly, the form stage A never sees.
+     */
+    @Test
+    void aMissingBooleanInABoundAnswerErrorsTheRuleNamingTheRow()
+    {
+        IDataTable relrec = RealTables.of("RELREC").str("USUBJID", "S1")
+                .str("RDOMAIN", (String) null).str("IDVAR", (String) null).build();
+        BindingValue unique = new BindingValue(
+                new net.cumba.corej.core.model.CompiledBinding("$u",
+                        CheckExpressionParser
+                                .parse("referenced_key_is_unique(RDOMAIN, key_variable=IDVAR)"),
+                        List.of(), null));
+        EvaluationContext ctx = EvaluationContext.builder().table(relrec)
+                .datasetResolver(RealTables.inventoryOf(relrec)).variables(Map.of("$u", unique))
+                .build();
+        RuleDefinitionException e = assertThrows(RuleDefinitionException.class,
+                () -> NativeExprEvaluator.evaluate(CheckExpressionParser.parse("any($u)"), ctx));
+        assertEquals(BoolListVector.boundArgumentError("any", "$u", "a missing boolean at row 1"),
+                e.getMessage());
     }
 
 
