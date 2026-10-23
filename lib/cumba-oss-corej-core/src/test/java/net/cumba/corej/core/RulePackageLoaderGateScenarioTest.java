@@ -375,9 +375,17 @@ class RulePackageLoaderGateScenarioTest
                 Map.of("Variables", Map.of("All", List.of("AESEV"), "None", List.of("AESEV:N"))));
         String error = load(members).getLoadError();
         assertNotNull(error);
-        assertTrue(error.endsWith("; [" + ID + "] Requirements.Variables entry 'AESEV' appears in"
-                + " both All and None — the entry would have to be both present and absent"),
-                error);
+        // the full joined error, member by member (review LOW-4 of CJ-2 W3): the typed None entry's
+        // own refusal, then the overlap
+        assertEquals(List.of("[" + ID
+                + "] Requirements.Variables.None entry 'AESEV:N' carries a type"
+                + " suffix, which None does not accept (ruling D1): it would mean \"no variable of that"
+                + " type may be present\", which is also satisfied by a variable of the OTHER type —"
+                + " the opposite of how it reads. Drop the suffix, or express the type demand in All"
+                + " or Any",
+                "[" + ID + "] Requirements.Variables entry 'AESEV' appears in both All and None — the"
+                        + " entry would have to be both present and absent"),
+                List.of(error.split("; ")));
     }
 
     // -----------------------------------------------------------------------
@@ -535,9 +543,14 @@ class RulePackageLoaderGateScenarioTest
         String wildcards = load(expansion("wildcards", Map.of("y", Map.of("min", 2))))
                 .getLoadError();
         assertNotNull(wildcards);
-        assertTrue(wildcards.endsWith("; Expansion cannot be combined with the wildcard-mechanism"
-                + " directives [wildcards] — they steer the other expansion and are not applied to"
-                + " a declared-token expansion"), wildcards);
+        // the full joined error, member by member (review LOW-4 of CJ-2 W3): the wildcard group the
+        // Check never names, then the combination refusal
+        assertEquals(List.of(
+                "wildcards group 'y' not present in any Check leaf wildcard (available: [])",
+                "Expansion cannot be combined with the wildcard-mechanism directives [wildcards] —"
+                        + " they steer the other expansion and are not applied to a declared-token"
+                        + " expansion"),
+                List.of(wildcards.split("; ")));
     }
 
     // -----------------------------------------------------------------------

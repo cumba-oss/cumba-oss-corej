@@ -136,4 +136,27 @@ class ExprCompilerAggregateMemoTest
         assertEquals(1, askedForTwoReaders(
                 "get_codelist_attributes(TSVCDREF, TSVCDVER, ct_attribute=\"Term CCODE\")"));
     }
+
+
+    /**
+     * Review LOW-2 of CJ-2 W3: the memo is for plain columns and literals only. An argument that is
+     * a {@code $} binding reads a value the memo key does not capture, so two readers ask twice —
+     * the other direction of the {@code COLUMN || DOTTED_REF} kind test, which a negated DOTTED_REF
+     * half would switch the memo ON for.
+     */
+    @Test
+    void aCallReadingABindingIsNotMemoisedSoEachReaderAsks()
+    {
+        CountingLibrary library = new CountingLibrary();
+        EvaluationContext ctx = EvaluationContext.builder()
+                .table(RealTables.of("TS").str("TSVCDREF", "CDISC").str("TSVCDVER", "2024-09-27")
+                        .build())
+                .libraryProvider(library).domainPrefix("TS").variableWildcardPrefix("TS")
+                .variables(Map.of("$cl", List.of("SPEC"))).build();
+        Expr call = CheckExpressionParser
+                .parse("codelist_terms(codelists=$cl, level=\"term\", returntype=\"value\")");
+        assertNotNull(ExprCompiler.evaluateValueExpression(call, ctx));
+        assertNotNull(ExprCompiler.evaluateValueExpression(call, ctx));
+        assertEquals(2, library.asked);
+    }
 }

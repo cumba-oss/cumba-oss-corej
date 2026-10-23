@@ -2957,6 +2957,18 @@ class StageACheckerTest
     // ------------------------------------------------------------------
 
 
+    /**
+     * The messages of {@code report}'s findings of {@code kind}, after asserting that {@code kind}
+     * is the report's ONLY finding kind (review LOW-5 of CJ-2 W3): a sibling refusal of another
+     * kind appearing beside the expected one must red the test, not hide behind the filter.
+     */
+    private static List<String> soleMessagesOf(StageAReport report, StageAErrorKind kind)
+    {
+        assertEquals(List.of(kind), kinds(report), "the only finding kind: " + report.findings());
+        return messagesOf(report, kind);
+    }
+
+
     /** The messages of {@code report}'s findings of {@code kind}, in report order. */
     private static List<String> messagesOf(StageAReport report, StageAErrorKind kind)
     {
@@ -3260,20 +3272,21 @@ class StageACheckerTest
     @Test
     void theOperandOfNotAndTheSubjectOfAMatchAreHeldToTheirTypes()
     {
-        assertEquals(List
-                .of("Check (ERROR): the operand of 'not' must be boolean, not number" + " (not 5)"),
-                messagesOf(check("not 5"), StageAErrorKind.PARAMETER_TYPE));
+        assertEquals(
+                List.of("Check (ERROR): the operand of 'not' must be boolean, not number"
+                        + " (not 5)"),
+                soleMessagesOf(check("not 5"), StageAErrorKind.PARAMETER_TYPE));
         assertEquals(List.of(), check("not AESEQ").findings(), "a column's type is unknown");
         assertEquals(List.of(), check("not (AESEQ > 1)").findings());
 
         assertEquals(
                 List.of("Check (ERROR): the left operand of MATCH must be a string, not number"
                         + " (5 =~ /x/)"),
-                messagesOf(check("5 =~ /x/"), StageAErrorKind.PARAMETER_TYPE));
+                soleMessagesOf(check("5 =~ /x/"), StageAErrorKind.PARAMETER_TYPE));
         assertEquals(
                 List.of("Check (ERROR): the left operand of NMATCH must be a string, not"
                         + " number ((AESEQ + 1) !~ /x/)"),
-                messagesOf(check("AESEQ + 1 !~ /x/"), StageAErrorKind.PARAMETER_TYPE));
+                soleMessagesOf(check("AESEQ + 1 !~ /x/"), StageAErrorKind.PARAMETER_TYPE));
         assertEquals(List.of(), check("AETERM =~ /x/").findings());
         assertEquals(List.of(), check("\"abc\" !~ /x/").findings());
     }
@@ -3317,7 +3330,8 @@ class StageACheckerTest
         assertEquals(
                 List.of("Check (ERROR): [AESEV, AETERM] is a list of column names; to read"
                         + " their values write values([AESEV, AETERM]) (num([AESEV, AETERM]))"),
-                messagesOf(check("empty(num([AESEV, AETERM]))"), StageAErrorKind.PARAMETER_TYPE));
+                soleMessagesOf(check("empty(num([AESEV, AETERM]))"),
+                        StageAErrorKind.PARAMETER_TYPE));
         assertEquals(List.of(), check("empty(num([\"1\", \"2\"]))").findings());
         assertEquals(List.of(), check("num(AESEV) == 1").findings());
     }
@@ -3396,13 +3410,13 @@ class StageACheckerTest
         assertEquals(
                 List.of("Check (ERROR): var_label name must be a string (a literal, or an"
                         + " expression answering one), not number (var_label(5, \"DATA\"))"),
-                messagesOf(check("var_label(5, \"DATA\") == \"L\""),
+                soleMessagesOf(check("var_label(5, \"DATA\") == \"L\""),
                         StageAErrorKind.PARAMETER_TYPE));
         assertEquals(
                 List.of("Check (ERROR): var_label dataset= must be a string (a literal, or an"
                         + " expression answering one), not number (var_label(\"AESEV\", \"DATA\","
                         + " dataset=5))"),
-                messagesOf(check("var_label(\"AESEV\", \"DATA\", dataset=5) == \"L\""),
+                soleMessagesOf(check("var_label(\"AESEV\", \"DATA\", dataset=5) == \"L\""),
                         StageAErrorKind.PARAMETER_TYPE));
 
         StageAReport computedName = check("var_label(upper(AESEV), \"DATA\") == \"L\"");
@@ -3452,7 +3466,8 @@ class StageACheckerTest
                     + "' takes the candidate column names as strings resolved against the"
                     + " referenced dataset — write key_variable=[\"--SEQ\", \"ASEQ\"], not the bare"
                     + " names [IDVAR, AESEQ] (" + bare + ")"),
-                    messagesOf(check("not empty(" + bare + ")"), StageAErrorKind.PARAMETER_TYPE),
+                    soleMessagesOf(check("not empty(" + bare + ")"),
+                            StageAErrorKind.PARAMETER_TYPE),
                     bare);
             String strings = call + "key_variable=[\"--SEQ\"])";
             assertEquals(List.of(), check("not empty(" + strings + ")").findings(), strings);
@@ -3471,12 +3486,13 @@ class StageACheckerTest
         assertEquals(
                 List.of("Check (ERROR): argument 'domain' of 'record_count' takes"
                         + " dataset-reference, not string (record_count(domain=dataset_name))"),
-                messagesOf(check("record_count(domain=dataset_name) > 0"),
+                soleMessagesOf(check("record_count(domain=dataset_name) > 0"),
                         StageAErrorKind.PARAMETER_TYPE));
         assertEquals(
                 List.of("Check (ERROR): argument 'domain' of 'record_count' takes"
                         + " dataset-reference, not number (record_count(domain=$n))"),
-                messagesOf(check(withBindings("$n", "AESEQ + 1"), "record_count(domain=$n) > 0"),
+                soleMessagesOf(
+                        check(withBindings("$n", "AESEQ + 1"), "record_count(domain=$n) > 0"),
                         StageAErrorKind.PARAMETER_TYPE));
     }
 

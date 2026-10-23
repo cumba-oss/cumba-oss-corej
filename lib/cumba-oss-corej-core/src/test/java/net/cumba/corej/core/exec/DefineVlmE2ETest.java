@@ -149,9 +149,12 @@ class DefineVlmE2ETest
     /**
      * CJ-2 W2 (SCAN) — SD1231's measured length of a {@code float} value (GLUC): the leading zeros
      * stripped, then the decimal point dropped. Only values whose length no reading of Define-XML
-     * {@code Length} disputes are tabled; the all-zero value and a zero before the point are an
-     * open authority question (cj2-main-bugs.md C18) and are judged below only by what any answer
-     * must satisfy.
+     * {@code Length} disputes are tabled: Define-XML 2.1 (the data-type mapping table) defines an
+     * integer's Length as "the largest allowable integer width" and a float's as "the largest
+     * allowable whole number width plus the maximum number of decimal digits", so {@code 007} — the
+     * integer 7 — is one digit wide, and the non-zero values below have one width under every
+     * reading. The all-zero value and a zero before the point are an open authority question
+     * (cj2-main-bugs.md C18) and are judged below only by what any answer must satisfy.
      */
     @ParameterizedTest
     @CsvSource(
