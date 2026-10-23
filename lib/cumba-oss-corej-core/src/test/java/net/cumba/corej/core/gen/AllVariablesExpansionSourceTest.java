@@ -411,6 +411,58 @@ class AllVariablesExpansionSourceTest
     }
 
 
+    /**
+     * A projection past {@link Long#MAX_VALUE} saturates rather than wrapping, and the skip states
+     * the saturated count. Four directives over 46 341 Num and 46 341 Char columns project to about
+     * 1.8e19 (46 341 squared times 92 682 squared): a wrapped product could come back small and
+     * slip under the cap. The first two directives alone already overflow {@code int} (46 341
+     * squared), so a product built past a wrong projection dies at once instead of filling the
+     * heap.
+     */
+    @Test
+    void aProjectionPastLongRangeSaturatesAndSkips()
+    {
+        int half = 46_341;
+        DataTableColumnMeta[] columns = new DataTableColumnMeta[2 * half];
+        for (int i = 0; i < half; i++)
+        {
+            columns[i] = col(i, "N" + i, DataValueType.LONG);
+            columns[half + i] = col(half + i, "C" + i, DataValueType.STRING);
+        }
+        DataTableMeta meta = DataTableMeta.builder().name("WIDE").label("Wide").rowCount(0)
+                .totalRowCount(0).columns(columns).build();
+        List<ExpansionDirective> directives = new ArrayList<>();
+        List<ExpansionSource> sources = List.of(ExpansionSource.ALL_NUMERIC_VARIABLES,
+                ExpansionSource.ALL_CHARACTER_VARIABLES, ExpansionSource.ALL_VARIABLES,
+                ExpansionSource.ALL_VARIABLES);
+        List<String> tokens = List.of("&A&", "&B&", "&C&", "&D&");
+        for (int i = 0; i < tokens.size(); i++)
+        {
+            ExpansionDirective d = new ExpansionDirective();
+            d.setToken(tokens.get(i));
+            d.setOverJson(sources.get(i).getJsonValue());
+            directives.add(d);
+        }
+        Rule rule = new Rule();
+        RuleCore core = new RuleCore();
+        core.setId("WIDE-1");
+        rule.setCore(core);
+        String src = "var_label(\"&A&\", \"DATA\") != var_label(\"&B&\", \"DATA\")"
+                + " or var_label(\"&C&\", \"DATA\") != var_label(\"&D&\", \"DATA\")";
+        rule.setCheck(new CheckConditionExpression(CheckExpressionParser.parse(src), src));
+        rule.setExpansion(directives);
+
+        WildcardExpander.ExpansionResult result = TokenExpander.tryExpand(rule, meta,
+                new TokenExpander.Context(null, null, "WIDE"));
+
+        WildcardExpander.ExpansionResult.NoMatch noMatch = assertInstanceOf(
+                WildcardExpander.ExpansionResult.NoMatch.class, result, result::toString);
+        assertEquals("WIDE-1: expansion would mint 9223372036854775807 rules, over the largest"
+                + " expansion the engine can hold (2147483647); no cap is configured — skipped"
+                + " rather than truncated, so the missing coverage is visible", noMatch.reason());
+    }
+
+
     /** Three {@code all_variables} directives — a projection of {@code columns³}. */
     private static Rule threeDirectives()
     {

@@ -902,4 +902,85 @@ class TokenExpanderTest
         assertEquals(printed.get(0), printed.get(1));
     }
 
+
+    /**
+     * {@code substituteTree}: the {@code Match_Datasets} entry is rewritten through its JSON tree,
+     * and a NON-text node — {@code Child: false}, {@code keep_missings: false} — is carried over as
+     * it was, not lost.
+     */
+    @Test
+    void aMatchDatasetsEntrysNonTextFieldsSurviveTheSubstitution()
+    {
+        IDataTable ds = MockTable.of().name("ADX").col("USUBJID", "S1").col("AGE", "1").build();
+        ExpansionDirective all = new ExpansionDirective();
+        all.setToken("&V&");
+        all.setOverJson(ExpansionSource.ALL_VARIABLES.getJsonValue());
+        MatchDataset md = match("&V&DS", "USUBJID");
+        md.setChild(false);
+        md.setKeepMissings(false);
+        Rule rule = template("T", new CheckConditionAll(List.of(leaf("&V&", "non_empty", null))),
+                List.of(md), all);
+
+        List<Rule> rules = expanded(
+                TokenExpander.tryExpand(rule, ds.getMetaData(), ctx(ds, map(), null)));
+        assertEquals(List.of("T-USUBJID", "T-AGE"), rules.stream().map(Rule::effectiveId).toList());
+        MatchDataset copy = java.util.Objects.requireNonNull(rules.get(1).getMatchDatasets())
+                .get(0);
+        assertEquals("AGEDS", copy.getName());
+        assertEquals(List.of("USUBJID"), copy.getKeys());
+        assertEquals(false, copy.getChild());
+        assertEquals(false, copy.getKeepMissings());
+        assertFalse(copy.keepMissingKeys());
+        assertEquals("left", copy.getJoinType());
+    }
+
+    /**
+     * A {@code Requirements} block that cannot be written out — {@code firstSurvivingToken} must
+     * serialise the expanded rule to inspect it.
+     */
+    private static final class UnwritableRequirements
+            extends net.cumba.corej.core.model.Requirements
+    {
+
+        /** The engine reads no such property; only a serialiser asks for it. */
+        private final boolean broken = true;
+
+        @com.fasterxml.jackson.annotation.JsonProperty("Unwritable")
+        public String unwritable()
+        {
+            if (broken)
+            {
+                throw new IllegalStateException("cannot be written");
+            }
+            return "";
+        }
+    }
+
+    /**
+     * {@code firstSurvivingToken}: an expanded rule that cannot be serialised cannot be inspected,
+     * so it is a failed expansion — dropped naming the tuple's first token — never assumed clean.
+     */
+    @Test
+    void anExpansionThatCannotBeSerialisedIsDroppedNamingItsFirstToken()
+    {
+        IDataTable ds = MockTable.of().name("ADX").col("AGE", "1").build();
+        ExpansionDirective all = new ExpansionDirective();
+        all.setToken("&V&");
+        all.setOverJson(ExpansionSource.ALL_VARIABLES.getJsonValue());
+        Rule rule = template("U", new CheckConditionAll(List.of(leaf("&V&", "non_empty", null))),
+                null, all);
+        rule.setRequirements(new UnwritableRequirements());
+
+        WildcardExpander.ExpansionResult result;
+        try (LoggerCapture log = LoggerCapture.attach(TokenExpander.class.getName()))
+        {
+            result = TokenExpander.tryExpand(rule, ds.getMetaData(), ctx(ds, map(), null));
+            assertEquals(List.of("Expansion U-AGE still carries the token '&V&' after substitution"
+                    + " — dropped, not evaluated"), warnings(log));
+        }
+        WildcardExpander.ExpansionResult.NoMatch noMatch = assertInstanceOf(
+                WildcardExpander.ExpansionResult.NoMatch.class, result, result.toString());
+        assertTrue(noMatch.reason().contains("Expansion U-AGE still carries the token '&V&'"),
+                noMatch.reason());
+    }
 }

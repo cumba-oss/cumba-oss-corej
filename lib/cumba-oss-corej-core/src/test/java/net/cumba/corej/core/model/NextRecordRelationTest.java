@@ -1,0 +1,39 @@
+package net.cumba.corej.core.model;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link NextRecordRelation}: the {@code relation=} spellings, their order in the error messages,
+ * and the lookup back from a spelling.
+ */
+class NextRecordRelationTest
+{
+
+    @Test
+    void eachRelationHasItsSpellingAndDirection()
+    {
+        assertEquals("==", NextRecordRelation.IDENTITY.spelling());
+        assertEquals("<=", NextRecordRelation.AT_MOST.spelling());
+        assertEquals(">=", NextRecordRelation.AT_LEAST.spelling());
+        assertEquals(List.of(0, -1, 1), List.of(NextRecordRelation.IDENTITY.direction(),
+                NextRecordRelation.AT_MOST.direction(), NextRecordRelation.AT_LEAST.direction()));
+        assertEquals(List.of("==", "<=", ">="), NextRecordRelation.SPELLINGS);
+    }
+
+
+    @Test
+    void aSpellingResolvesToItsRelationAndNothingElseResolves()
+    {
+        for (NextRecordRelation r : NextRecordRelation.values())
+        {
+            assertEquals(r, NextRecordRelation.fromSpelling(r.spelling()));
+        }
+        assertNull(NextRecordRelation.fromSpelling("="));
+        assertNull(NextRecordRelation.fromSpelling(""));
+        assertNull(NextRecordRelation.fromSpelling(null));
+    }
+}

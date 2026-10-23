@@ -101,4 +101,22 @@ class TypeExpectationsTest
         assertEquals(Set.of(Expectation.NUMERIC), of("str(A) == 5").expectationsOf("A"));
         assertEquals(Set.of(), of("upper(A) == \"Y\"").expectationsOf("A"));
     }
+
+
+    /**
+     * {@code binary}: an equality with an arithmetic side is the fused {@code X != A/B} shape — the
+     * plain side is a numeric read whichever side it stands on (the arithmetic operands are numeric
+     * through the arithmetic itself).
+     */
+    @Test
+    void theFusedArithmeticEqualityReadsThePlainSideAsNumericOnEitherSide()
+    {
+        TypeExpectations left = of("X != A / B");
+        assertEquals(Set.of(Expectation.NUMERIC), left.expectationsOf("X"));
+        assertEquals(Set.of(Expectation.NUMERIC), left.expectationsOf("A"));
+        TypeExpectations right = of("A * B == X");
+        assertEquals(Set.of(Expectation.NUMERIC), right.expectationsOf("X"));
+        assertEquals(Set.of(Expectation.NUMERIC), right.expectationsOf("B"));
+        assertEquals(Set.of(), of("X == A").expectationsOf("X"), "no arithmetic, no numeric read");
+    }
 }

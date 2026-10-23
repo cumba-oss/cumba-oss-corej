@@ -335,6 +335,8 @@ class RulePackageLoaderGateScenarioTest
         rows.add(
                 Arguments.of("decode-matches", "define_variable_decode_matches(varname()) == false",
                         "define_variable_decode_matches"));
+        rows.add(Arguments.of("decode-matches-no-argument",
+                "define_variable_decode_matches() == false", "define_variable_decode_matches"));
         rows.add(Arguments.of("external-dictionary", "var_external_dictionary(\"DEFINE\") == \"x\"",
                 "var_external_dictionary"));
         rows.add(Arguments.of("ccode-library", "var_ccode(\"LIBRARY\") == \"C1\"", null));

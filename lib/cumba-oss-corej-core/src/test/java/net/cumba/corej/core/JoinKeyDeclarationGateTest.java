@@ -350,4 +350,53 @@ class JoinKeyDeclarationGateTest
         assertEquals(3, child, "Child keyed entries in the resource package");
         assertEquals(0, template, "expansion-template keyed entries (none authored in it)");
     }
+
+
+    /**
+     * No {@code Requirements} block at all is no excuse: the keyed entry's key is undeclared, and
+     * the gate says so (the unknown-keys deferral applies only to a block that IS there).
+     */
+    @Test
+    void aKeyedEntryWithNoRequirementsBlockIsUndeclared() throws IOException
+    {
+        String members = "\"Core\":{\"Id\":\"T-NOREQ-KEY\"},\"Sensitivity\":\"Record\","
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}},"
+                + "\"Match_Datasets\":[{\"Name\":\"DM\",\"Keys\":[\"USUBJID\"]}],"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]},"
+                + "\"Check\":{\"expression\":\"not empty(USUBJID)\"}";
+        assertRedNaming(members, "T-NOREQ-KEY", "USUBJID", "first key");
+        assertRedNaming(members, "T-NOREQ-KEY", "DM.USUBJID",
+                "no Requirements.Variables.All_Or_None group");
+    }
+
+
+    /**
+     * An ordinary entry that joins on ANOTHER key does not license a group naming the Child key:
+     * only an entry joining on that very key does.
+     */
+    @Test
+    void anOrdinaryEntryOnAnotherKeyLicensesNoGroup() throws IOException
+    {
+        assertRedNaming(rule("T-CHILD-OTHER",
+                "\"All\":[\"QNAM\",\"USUBJID\",\"IDVAR\",\"IDVARVAL\",\"STUDYID\"],"
+                        + "\"All_Or_None\":[[\"USUBJID\",\"FOO.BAR\"],[\"STUDYID\",\"DM.STUDYID\"]]",
+                "{\"Name\":\"SUPP--\",\"Child\":true,\"Keys\":[\"USUBJID\",\"IDVAR\",\"IDVARVAL\"]},"
+                        + "{\"Name\":\"DM\",\"Keys\":[\"STUDYID\"]}"),
+                "T-CHILD-OTHER", "USUBJID", "named by an All_Or_None group");
+    }
+
+
+    /**
+     * An entry keyed on a token on its LEFT side is an expansion template too, whatever its name:
+     * only its first bare key is declared, and a token is never one.
+     */
+    @Test
+    void aLeftSideTokenKeyMakesTheEntryATemplate() throws IOException
+    {
+        assertClean(withExpansion(
+                rule("T-LTPL", "\"All\":[\"USUBJID\"]",
+                        "{\"Name\":\"DM\",\"Keys\":[{\"left\":\"&K&\",\"right\":\"USUBJID\"}]}")
+                                .replace("not empty(USUBJID)", "not empty(&K&)"),
+                "{\"token\":\"&K&\",\"over\":\"shared_variables\",\"with\":\"DM\"}"));
+    }
 }

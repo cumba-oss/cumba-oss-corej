@@ -194,6 +194,21 @@ class WildcardExpansionRuleFieldsTest
 
 
     /**
+     * {@code Description}: the authored text with the wildcard substituted, and the expanded Core
+     * id where the template has none.
+     */
+    @Test
+    void theDescriptionIsSubstitutedOrDefaultsToTheExpandedId()
+    {
+        assertEquals("TRT01P must agree with TRT01PN",
+                expandOnce(authoredTemplate()).getDescription());
+        Rule undescribed = authoredTemplate();
+        undescribed.setDescription(null);
+        assertEquals(EXPANDED_ID, expandOnce(undescribed).getDescription());
+    }
+
+
+    /**
      * The fields whose loss changes evaluation. {@code Variable_Universe} decides whether the rule
      * reads data columns or Define ItemDefs; {@code Match_Datasets} is the join without which a
      * cross-dataset Check sees nothing; the grouping keys decide the verdict granularity.

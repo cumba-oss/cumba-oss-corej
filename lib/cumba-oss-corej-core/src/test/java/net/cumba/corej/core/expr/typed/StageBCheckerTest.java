@@ -861,10 +861,14 @@ class StageBCheckerTest
     {
         AtomicReference<StageBReport> seen = new AtomicReference<>();
         StageBChecker.setObserver((rule, report) -> seen.set(report));
-        StageBChecker.runAndApply(rule("AESEQ > 5"), MockTable.of().col("AESEQ", "1").build(), true,
-                null, Set.of());
+        StageBReport returned = StageBChecker.runAndApply(rule("AESEQ > 5"),
+                MockTable.of().col("AESEQ", "1").build(), true, null, Set.of());
         assertNotNull(seen.get());
         assertEquals(1, seen.get().observedFindings().size());
+        assertEquals(seen.get(), returned, "the caller gets the report the observer saw");
+        assertEquals(List.of(StageBErrorKind.COLUMN_TYPE_MISMATCH),
+                returned.findings().stream().map(StageBFinding::kind).toList());
+        assertEquals("AESEQ", returned.findings().get(0).binding());
     }
 
 

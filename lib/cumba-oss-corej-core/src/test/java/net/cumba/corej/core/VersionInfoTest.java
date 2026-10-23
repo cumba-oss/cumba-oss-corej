@@ -3,8 +3,16 @@ package net.cumba.corej.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URI;
+import java.net.URL;
+import java.util.Enumeration;
+import java.util.Objects;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
@@ -129,5 +137,165 @@ class VersionInfoTest
 
         assertEquals("unknown", info.artifactId());
         assertEquals("unknown", info.version());
+    }
+
+    // ------------------------------------------------------------------
+    // the unreadable / unmatched code location — the "unknown" fallbacks of the lookups
+    // ------------------------------------------------------------------
+
+    /**
+     * A loader that defines its own copy of {@link VersionInfo} (child-first, from the parent's
+     * bytes) and answers the two resource lookups the class makes as the test needs: the class
+     * file's own URL ({@code getResource}), and the {@code version.properties} enumeration, which
+     * can be made to fail as an unreadable classpath does.
+     */
+    private static final class LocationLoader extends ClassLoader
+    {
+
+        private static final String NAME = VersionInfo.class.getName();
+
+        private final URL classUrl;
+
+        private final boolean unreadable;
+
+        LocationLoader(URL aClassUrl, boolean anUnreadable)
+        {
+            super(VersionInfoTest.class.getClassLoader());
+            classUrl = aClassUrl;
+            unreadable = anUnreadable;
+        }
+
+
+        @Override
+        protected Class<?> loadClass(String aName, boolean aResolve) throws ClassNotFoundException
+        {
+            if (!NAME.equals(aName))
+            {
+                return super.loadClass(aName, aResolve);
+            }
+            synchronized (getClassLoadingLock(aName))
+            {
+                Class<?> own = findLoadedClass(aName);
+                if (own != null)
+                {
+                    return own;
+                }
+                try (InputStream in = Objects.requireNonNull(
+                        getParent().getResourceAsStream(NAME.replace('.', '/') + ".class")))
+                {
+                    byte[] bytes = in.readAllBytes();
+                    return defineClass(aName, bytes, 0, bytes.length);
+                }
+                catch (IOException ex)
+                {
+                    throw new ClassNotFoundException(aName, ex);
+                }
+            }
+        }
+
+
+        @Override
+        public URL getResource(String aName)
+        {
+            return classUrl;
+        }
+
+
+        @Override
+        public Enumeration<URL> getResources(String aName) throws IOException
+        {
+            if (unreadable)
+            {
+                throw new IOException("unreadable classpath");
+            }
+            return super.getResources(aName);
+        }
+
+
+        /** This loader's own {@code VersionInfo} class. */
+        Class<?> versionInfo() throws ClassNotFoundException
+        {
+            return loadClass(NAME);
+        }
+    }
+
+    /** The real URL of {@code VersionInfo}'s class file — it ends with the class path. */
+    private static URL ownClassUrl()
+    {
+        return Objects.requireNonNull(VersionInfo.class.getClassLoader()
+                .getResource(VersionInfo.class.getName().replace('.', '/') + ".class"));
+    }
+
+
+    /** {@code forArtifact} called on a loader's own copy of the class, read back as text. */
+    private static String forArtifactThrough(LocationLoader aLoader, String anArtifactId)
+        throws ReflectiveOperationException
+    {
+        Class<?> own = aLoader.versionInfo();
+        Object info;
+        try
+        {
+            info = own.getMethod("forArtifact", String.class).invoke(null, anArtifactId);
+        }
+        catch (InvocationTargetException ex)
+        {
+            throw new AssertionError("forArtifact must never throw", ex.getCause());
+        }
+        assertNotNull(info, "forArtifact must never answer null");
+        return own.getMethod("artifactId").invoke(info) + "/"
+                + own.getMethod("version").invoke(info);
+    }
+
+
+    /**
+     * {@code forArtifact}: an enumeration of {@code version.properties} that fails is all-unknown,
+     * never an exception and never {@code null}. The control is the same loader with a readable
+     * classpath, which finds this module's metadata — so the "unknown" is the failure's, not the
+     * loader's.
+     */
+    @Test
+    void forArtifact_anUnreadableClasspathYieldsAllUnknown() throws ReflectiveOperationException
+    {
+        // the module's own artifactId, read from its own metadata rather than spelled, so the
+        // internal and the OSS twin (cumba-corej-core / cumba-oss-corej-core) share this test
+        String own = VersionInfo.forClass(VersionInfo.class).artifactId();
+        assertTrue(own.endsWith("corej-core"), "CONTROL FAILED: this module's artifactId " + own);
+        String readable = forArtifactThrough(new LocationLoader(ownClassUrl(), false), own);
+        assertTrue(readable.startsWith(own + "/") && !readable.endsWith("/unknown"),
+                "CONTROL FAILED: the readable loader did not find this module, got " + readable);
+
+        assertEquals("unknown/unknown",
+                forArtifactThrough(new LocationLoader(ownClassUrl(), true), own));
+    }
+
+
+    /**
+     * {@code forClass}: a class whose own resource URL does not end in its class-file path has no
+     * determinable code location — all-unknown. The control is the same loader answering the true
+     * URL, which resolves this module's metadata.
+     */
+    @Test
+    void forClass_aClassUrlThatIsNotTheClassFileYieldsAllUnknown() throws Exception
+    {
+        VersionInfo control = VersionInfo
+                .forClass(new LocationLoader(ownClassUrl(), false).versionInfo());
+        assertTrue(control.artifactId().endsWith("corej-core"),
+                "CONTROL FAILED: the true class URL did not resolve, got " + control);
+
+        URL elsewhere = URI.create("file:/no/such/location/moved.bin").toURL();
+        assertEquals(new VersionInfo("unknown", "unknown"),
+                VersionInfo.forClass(new LocationLoader(elsewhere, false).versionInfo()));
+    }
+
+
+    /**
+     * {@code forClass}: the class's location is determinable but the loader cannot enumerate
+     * {@code version.properties} — all-unknown, never an exception.
+     */
+    @Test
+    void forClass_anUnreadableClasspathYieldsAllUnknown() throws Exception
+    {
+        assertEquals(new VersionInfo("unknown", "unknown"),
+                VersionInfo.forClass(new LocationLoader(ownClassUrl(), true).versionInfo()));
     }
 }

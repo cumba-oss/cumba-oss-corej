@@ -106,4 +106,17 @@ class RulePackageLoaderDeriveOutputVariablesTest
         assertTrue(rule.getDerivationRationale() == null
                 || !rule.getDerivationRationale().containsKey("Output_Variables"));
     }
+
+
+    /** The loader installs the exclusion set beside the effective list. */
+    @Test
+    void theLoaderInstallsTheExclusionSet() throws Exception
+    {
+        Rule rule = RulePackageLoader.loadFromString(PKG.replace("[\"AESTDTC\"]", "[\"!AEENDTC\"]"))
+                .getRules().get("TEST-OV");
+        assertNotNull(rule);
+        assertNull(rule.getLoadError());
+        assertEquals(java.util.Set.of("AEENDTC"), rule.getExcludedOutputVariables());
+        assertEquals(List.of("AESTDTC"), rule.getEffectiveOutputVariables());
+    }
 }

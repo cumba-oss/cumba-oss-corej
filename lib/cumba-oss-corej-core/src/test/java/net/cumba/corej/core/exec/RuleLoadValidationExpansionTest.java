@@ -320,6 +320,19 @@ class RuleLoadValidationExpansionTest
                 }
                 """);
         assertTrue(twice.contains("exactly once (found 2)"), twice);
+        // only ITS token is counted: another declared token in the pattern is literal text here
+        Rule other = load("""
+                {
+                  "Core": {"Id": "TEST-146-OTHER"},
+                  "Outcome": {"Message": "m"},
+                  "Expansion": [
+                    {"token": "&DOM&", "over": "domain_from_variable", "pattern": "&DOM&SEQ&V&"},
+                    {"token": "&V&", "over": "all_variables"}
+                  ],
+                  "Check": {"all": [{"expression": "not empty(&DOM&SEQ) and not empty(&V&)"}]}
+                }
+                """);
+        assertNull(other.getLoadError(), other.getLoadError());
     }
 
 

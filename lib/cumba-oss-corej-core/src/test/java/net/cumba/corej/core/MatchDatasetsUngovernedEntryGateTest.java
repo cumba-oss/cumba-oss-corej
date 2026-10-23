@@ -165,4 +165,20 @@ class MatchDatasetsUngovernedEntryGateTest
         // entry is judged by the specialiser and the expansion gates, not here.
         assertNull(load("{\"Name\":\"SUPP--\",\"Keys\":[\"USUBJID\"]}").getLoadError());
     }
+
+
+    /**
+     * {@code ungovernedWhy}: a NAMELESS entry is outside the keyed join for its own reason — the
+     * message blames the missing Name, not the Child / RELREC / SUPP family.
+     */
+    @Test
+    void aNamelessEntrysFlagsBlameTheMissingName() throws IOException
+    {
+        assertTrue(errorOf("{\"Keys\":[\"USUBJID\"],\"keep_missings\":false}").contains(
+                "keep_missings: false has no effect on Match_Datasets entry 'null' — the entry has no"
+                        + " Name, so nothing resolves a joined dataset for it;"));
+        assertTrue(errorOf("{\"Keys\":[\"USUBJID\"],\"Join_As_String\":true}").contains(
+                "Join_As_String has no effect on Match_Datasets entry 'null' — the entry has no"
+                        + " Name, so nothing resolves a joined dataset for it. Remove it."));
+    }
 }

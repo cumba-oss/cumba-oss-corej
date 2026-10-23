@@ -1,14 +1,20 @@
 package net.cumba.corej.core;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Optional;
 import net.cumba.cdisc.library.api.client.CdiscLibraryClient;
+import net.cumba.web.api.cache.ApiCache;
+import net.cumba.web.api.cache.GzipFileApiCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,6 +116,46 @@ class CoreLibraryAccessTest
     void open_explicitCacheDirIsAccepted(@TempDir Path cacheDir)
     {
         assertNotNull(CoreLibraryAccess.open("k", null, cacheDir));
+    }
+
+
+    /**
+     * {@code resolveCache}: with no cache directory the client gets the configured default cache
+     * ({@link CdiscLibraryClient#getCache()}, here pointed at a temp directory through its system
+     * property) — a gzip file cache over that directory, not the no-op cache an absent cache leaves
+     * the builder with. Nothing is fetched: the probe entry is written and read back.
+     */
+    @Test
+    void open_nullCacheDirUsesTheConfiguredDefaultCache(@TempDir Path cacheDir) throws IOException
+    {
+        Assumptions.assumeTrue(
+                System.getenv(CdiscLibraryClient.ENV_CDISC_API_CACHE) == null
+                        || System.getenv(CdiscLibraryClient.ENV_CDISC_API_CACHE).isBlank(),
+                "Test requires CDISC_API_CACHE env var to be unset");
+        String saved = System.getProperty(CdiscLibraryClient.SP_CDISC_API_CACHE);
+        System.setProperty(CdiscLibraryClient.SP_CDISC_API_CACHE, cacheDir.toString());
+        try
+        {
+            CoreLibraryAccess access = CoreLibraryAccess.open("k", null, null);
+            ApiCache cache = ((CoreLibraryAccessImpl) access).client().cache();
+            assertInstanceOf(GzipFileApiCache.class, cache);
+            byte[] probe = "probe".getBytes(StandardCharsets.UTF_8);
+            cache.write("probe/entry", probe);
+            assertArrayEquals(probe,
+                    new GzipFileApiCache(cacheDir, ".json").read("probe/entry").orElseThrow(),
+                    "the default cache must live in the configured directory");
+        }
+        finally
+        {
+            if (saved != null)
+            {
+                System.setProperty(CdiscLibraryClient.SP_CDISC_API_CACHE, saved);
+            }
+            else
+            {
+                System.clearProperty(CdiscLibraryClient.SP_CDISC_API_CACHE);
+            }
+        }
     }
 
     // --------------------------------------------------------------------

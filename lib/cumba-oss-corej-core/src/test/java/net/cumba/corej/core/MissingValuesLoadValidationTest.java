@@ -476,6 +476,21 @@ class MissingValuesLoadValidationTest
     }
 
 
+    /** A declaring call nested in another call's argument is found, and named, all the same. */
+    @Test
+    void aNestedInlineCallIsNamedByItsOwnName() throws IOException
+    {
+        Rule rule = loadRule("""
+                {"Core":{"Id":"T-MV26","Status":"Draft","Version":"1"},
+                 "Check":{"expression":"date_diff_days(min_date(EXSTDTC, group=[USUBJID],
+                    missing_values=\\"indeterminate\\"), EXSTDTC) > 1"}}""");
+        assertEquals("`missing_values: indeterminate` on `min_date(…) inline` is consumed by the"
+                + " positive-polarity leaf `greater_than`, which reads an undeterminable extreme as"
+                + " \"no violation\" and would silence the check instead of reporting it",
+                rule.getLoadError());
+    }
+
+
     @Test
     void anInlineCallOnANegativeComparisonLoads() throws IOException
     {

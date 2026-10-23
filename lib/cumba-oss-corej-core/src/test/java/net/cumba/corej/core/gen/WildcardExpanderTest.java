@@ -64,6 +64,20 @@ class WildcardExpanderTest
     }
 
 
+    /**
+     * W3d (N28): a qualified name is judged by its variable half alone — a lower-case qualifier is
+     * never a marker.
+     */
+    @Test
+    void isWildcard_aQualifiedNameIsJudgedByItsVariableHalf()
+    {
+        assertFalse(WildcardExpander.isWildcard("AE.AESEQ"));
+        assertFalse(WildcardExpander.isWildcard("j.AESEQ"), "a lower-case qualifier is no marker");
+        assertTrue(WildcardExpander.isWildcard("j.TRTxxP"));
+        assertTrue(WildcardExpander.isWildcard("ADSL.*FL"));
+    }
+
+
     @Test
     void isWildcard_engineMetadataNames()
     {

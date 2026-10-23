@@ -256,4 +256,22 @@ class WildcardExpanderQualifiedScopeTest
         }
     }
 
+
+    /**
+     * {@code isScopePatternHalf}: a qualified entry whose variable half is a {@code /…/} regex is
+     * never rewritten through the wildcard markers — even a malformed one, which a loaded rule
+     * cannot carry but an expansion (which bypasses the loader) must still survive. Its {@code xx}
+     * is regex text, not the tuple's index.
+     */
+    @Test
+    void aQualifiedRegexHalfThatDoesNotCompileIsCarriedThroughUnchanged()
+    {
+        List<Rule> expanded = WildcardExpander.expand(template(List.of("ADSL./[xx/"), null),
+                adaeMeta());
+        assertEquals(2, expanded.size());
+        for (Rule rule : expanded)
+        {
+            assertEquals(List.of("ADSL./[xx/"), includesOf(rule), rule.effectiveId());
+        }
+    }
 }

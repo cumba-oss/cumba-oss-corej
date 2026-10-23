@@ -1,5 +1,6 @@
 package net.cumba.corej.core;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -108,6 +109,17 @@ class TupleCorrespondenceLoadValidationTest
         String error = rejected("tuple(ARMCD, ARM) not in $set",
                 "distinct([ARM, ARMCD], domain=\"TA\")");
         assertTrue(error.contains("different order"), "the message must name the defect: " + error);
+    }
+
+
+    /** The permutation is found whatever order the reference set is written in. */
+    @Test
+    void aPermutationOfAnUnsortedReferenceSetIsALoadError() throws IOException
+    {
+        assertEquals("a composite membership probes [ARM, ARMCD] against a reference set of the"
+                + " same columns in a different order [ARMCD, ARM] — the comparison is positional,"
+                + " so it can never be true. Reorder the `tuple(...)` to match the reference set",
+                rejected("tuple(ARM, ARMCD) not in $set", "distinct([ARMCD, ARM], domain=\"TA\")"));
     }
 
 

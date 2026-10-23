@@ -270,4 +270,22 @@ class StringLiteralSubstitutionPolicyTest
         assertNotSame(in, out);
         assertInstanceOf(CheckConditionExpression.class, out);
     }
+
+
+    /**
+     * {@code classifyConcrete}: a token bound to a dotted name in lower case is a dotted reference,
+     * the kind every dotted-reference reader keys on — a dotted binding in any letter case reads as
+     * {@code AE.AESEQ} does.
+     */
+    @Test
+    void aTokenBoundToALowerCaseDottedNameIsADottedReference()
+    {
+        CheckCondition expanded = expandToken("not empty(&R&)", "&R&", "ae.aeseq");
+        Expr.Not not = assertInstanceOf(Expr.Not.class,
+                ((CheckConditionExpression) expanded).expr());
+        Expr.Call empty = assertInstanceOf(Expr.Call.class, not.inner());
+        Expr.Ref ref = assertInstanceOf(Expr.Ref.class, empty.args().get(0));
+        assertEquals("ae.aeseq", ref.name());
+        assertEquals(net.cumba.corej.core.expr.OperandKind.DOTTED_REF, ref.kind());
+    }
 }
