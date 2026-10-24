@@ -51,6 +51,12 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
 
     private final ODM odm;
 
+    /**
+     * A provider reading the given parsed Define-XML document; the model is kept, not copied.
+     *
+     * @param aOdm
+     *            the parsed Define-XML ({@code DefineXmlParser})
+     */
     public OdmDefineXMLProvider(ODM aOdm)
     {
         this.odm = aOdm;

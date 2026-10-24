@@ -24,12 +24,22 @@ public class RuleDefinitionException extends RuntimeException
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * @param message
+     *            why the rule can never be correct, naming the offending construct
+     */
     public RuleDefinitionException(String message)
     {
         super(message);
     }
 
 
+    /**
+     * @param message
+     *            why the rule can never be correct, naming the offending construct
+     * @param cause
+     *            the failure that revealed it
+     */
     public RuleDefinitionException(String message, Throwable cause)
     {
         super(message, cause);

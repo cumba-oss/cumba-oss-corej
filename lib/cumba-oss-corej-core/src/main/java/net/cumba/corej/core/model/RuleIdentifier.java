@@ -10,6 +10,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * The {@code Rule_Identifier} of a reference: the rule's id and version in the referenced
+ * authority's rule set. Keys the parser could not bind are collected (see {@code getUnknownKeys()})
+ * and become per-rule load errors.
+ */
 @Data
 @NoArgsConstructor
 public class RuleIdentifier

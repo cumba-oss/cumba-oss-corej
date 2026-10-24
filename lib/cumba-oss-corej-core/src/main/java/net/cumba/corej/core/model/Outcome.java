@@ -11,6 +11,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's {@code Outcome} block: the finding message, the output variables reported with each
+ * finding, and the folded message and kept row findings of an empty-column collapse. Keys the
+ * parser could not bind are collected (see {@code getUnknownKeys()}) and become per-rule load
+ * errors.
+ */
 @Data
 @NoArgsConstructor
 public class Outcome

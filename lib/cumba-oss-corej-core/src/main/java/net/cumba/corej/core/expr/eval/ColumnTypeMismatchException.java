@@ -63,6 +63,10 @@ public final class ColumnTypeMismatchException extends RuntimeException
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * @param message
+     *            the column, its declared type and the conversion the rule should have authored
+     */
     public ColumnTypeMismatchException(String message)
     {
         super(message);

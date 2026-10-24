@@ -44,6 +44,15 @@ import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Executes one rule against one data table and returns its {@link RuleExecutionResult} — the
+ * engine's single rule-execution entry point ({@code execute}). It builds the
+ * {@link EvaluationContext} for the execution, applies the skip gates (absent or cross-standard
+ * datasets, severity threshold, unavailable providers), evaluates the rule's check and collects the
+ * violations up to the per-rule findings cap. An evaluation failure becomes an {@code ERROR} result
+ * rather than an exception. Stateless apart from internal caches; the thread-safety contract is on
+ * {@code execute}.
+ */
 @CustomLog
 public final class RuleRunner
 {

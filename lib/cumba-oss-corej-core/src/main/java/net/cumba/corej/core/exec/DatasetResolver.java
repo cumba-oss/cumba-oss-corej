@@ -13,6 +13,13 @@ import org.jspecify.annotations.Nullable;
 public interface DatasetResolver
 {
 
+    /**
+     * Looks up the data table of a domain.
+     *
+     * @param domainName
+     *            the domain (dataset) name to resolve
+     * @return the table, or {@code null} when the domain is not available
+     */
     @Nullable
     IDataTable resolve(String domainName);
 

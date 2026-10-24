@@ -923,6 +923,15 @@ public final class WildcardExpander
     // ---- Wildcard name collection ----
 
 
+    /**
+     * The column-name wildcard templates (such as {@code TRTxxPN} or {@code *FL}) a check tree
+     * names, in first-occurrence order: bare references anywhere, and quoted names only at an
+     * expandable name slot (see {@code collectWildcardNamesFromExpr}).
+     *
+     * @param condition
+     *            the check tree, or {@code null}
+     * @return the wildcard names; empty for a {@code null} tree or one that names none
+     */
     public static Set<String> collectWildcardNames(@Nullable CheckCondition condition)
     {
         Set<String> names = new LinkedHashSet<>();

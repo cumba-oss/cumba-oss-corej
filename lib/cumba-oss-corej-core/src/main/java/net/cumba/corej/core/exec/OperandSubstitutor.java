@@ -119,6 +119,11 @@ public final class OperandSubstitutor
     }
 
 
+    /**
+     * One piece of a parsed template: a {@link Literal} run of text, or a {@link Driver} — a
+     * {@code ${VAR}} / {@code ${VAR:format}} reference whose value is read from the row and
+     * substituted.
+     */
     public sealed interface Segment permits Literal, Driver
     {
     }
@@ -649,6 +654,10 @@ public final class OperandSubstitutor
 
         private static final long serialVersionUID = 1L;
 
+        /**
+         * @param message
+         *            what is malformed in the operand
+         */
         public OperandParseException(String message)
         {
             super(message);
@@ -662,12 +671,22 @@ public final class OperandSubstitutor
 
         private static final long serialVersionUID = 1L;
 
+        /**
+         * @param message
+         *            which driver could not be resolved for the row, and why
+         */
         public SubstitutionException(String message)
         {
             super(message);
         }
 
 
+        /**
+         * @param message
+         *            which driver could not be resolved for the row, and why
+         * @param cause
+         *            the underlying failure (e.g. the format spec rejecting the value)
+         */
         public SubstitutionException(String message, Throwable cause)
         {
             super(message, cause);
@@ -681,6 +700,10 @@ public final class OperandSubstitutor
 
         private static final long serialVersionUID = 1L;
 
+        /**
+         * @param message
+         *            which operand form the operator does not accept
+         */
         public OperatorMismatchException(String message)
         {
             super(message);

@@ -100,6 +100,16 @@ public final class ExpressionLexer
     }
 
 
+    /**
+     * Splits an expression into its tokens, the last of which is always {@link TokenType#EOF}.
+     *
+     * @param source
+     *            the expression text
+     * @return the tokens in source order
+     * @throws ExpressionException
+     *             when {@code source} is {@code null} or contains text the lexer cannot read (the
+     *             message names the position)
+     */
     public static List<Token> tokenize(String source)
     {
         if (source == null)

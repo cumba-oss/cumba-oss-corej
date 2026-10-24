@@ -12,6 +12,10 @@ public class ExcludedLevelCellException extends RuntimeException
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * @param message
+     *            the level combination that was refused
+     */
     public ExcludedLevelCellException(String message)
     {
         super(message);

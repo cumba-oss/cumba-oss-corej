@@ -18,6 +18,12 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * One {@code Match_Datasets} entry of a rule: a dataset joined to the evaluated one — its name,
+ * join keys (same-named or sided), join type, declared cardinality, {@code Child} and string-join
+ * flags, missing-key handling and filter. Bound by Jackson; the raw keys node is read through the
+ * normalised key accessors.
+ */
 @Data
 @NoArgsConstructor
 public class MatchDataset

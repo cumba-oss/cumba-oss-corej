@@ -11,6 +11,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * One {@code References[]} entry of an authority standard: the origin and version of the source
+ * rule set, the rule's identifier there and the citations behind it. Keys the parser could not bind
+ * are collected (see {@code getUnknownKeys()}) and become per-rule load errors.
+ */
 @Data
 @NoArgsConstructor
 public class Reference

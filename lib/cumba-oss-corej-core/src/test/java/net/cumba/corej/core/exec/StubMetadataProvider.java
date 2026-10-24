@@ -96,6 +96,11 @@ public final class StubMetadataProvider implements MetadataProvider
     }
 
 
+    /**
+     * Appends a variable to {@code domain}'s ordered variable list; {@code attrs} (copied) is the
+     * variable's attribute map, keyed as the provider channel expects ({@code name} identifies it
+     * for {@link #getVariableMetadata(String, String)} and {@link #getColumnOrder(String)}).
+     */
     public StubMetadataProvider variable(String domain, Map<String, String> attrs)
     {
         domainVars.computeIfAbsent(domain, _ -> new ArrayList<>()).add(new LinkedHashMap<>(attrs));

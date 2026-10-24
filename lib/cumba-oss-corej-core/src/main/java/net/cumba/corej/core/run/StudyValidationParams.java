@@ -448,6 +448,11 @@ public final class StudyValidationParams
     }
 
 
+    /**
+     * Starts an empty {@link Builder}; only {@link Builder#manager(IDataTableManager)} is required.
+     *
+     * @return a new builder
+     */
     public static Builder builder()
     {
         return new Builder();
@@ -847,6 +852,17 @@ public final class StudyValidationParams
         }
 
 
+        /**
+         * Builds the parameters from the values set so far.
+         *
+         * @return the run parameters
+         * @throws NullPointerException
+         *             when no {@link #manager(IDataTableManager) manager} was set
+         * @throws IllegalArgumentException
+         *             when {@code ruleThreads} is below 1, or the use case is not a single code
+         *             ({@link StudyValidationParams#isWellFormedUseCase}; message from
+         *             {@link StudyValidationParams#useCaseError})
+         */
         public StudyValidationParams build()
         {
             Objects.requireNonNull(manager, "manager");

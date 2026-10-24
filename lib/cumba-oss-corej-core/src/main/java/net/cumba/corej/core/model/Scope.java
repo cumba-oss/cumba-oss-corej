@@ -12,6 +12,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's {@code Scope} block: which datasets the rule is about — by class, domain, dataset name,
+ * ADaM data structure and subclass — and its use case. Variable requirements are not part of it
+ * (they live in {@code Requirements}). Keys the parser could not bind are collected (see
+ * {@code getUnknownKeys()}) and become per-rule load errors.
+ */
 @Data
 @NoArgsConstructor
 public class Scope

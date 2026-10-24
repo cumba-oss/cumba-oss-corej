@@ -10,6 +10,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's {@code Core} block: its identifier ({@code Id}), status and version. Keys the parser
+ * could not bind are collected (see {@code getUnknownKeys()}) and become per-rule load errors.
+ */
 @Data
 @NoArgsConstructor
 public class RuleCore

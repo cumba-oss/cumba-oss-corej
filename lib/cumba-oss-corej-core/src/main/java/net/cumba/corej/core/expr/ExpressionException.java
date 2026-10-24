@@ -35,6 +35,12 @@ public class ExpressionException extends RuntimeException
     }
 
 
+    /**
+     * An expression error that names no position ({@link #getPosition()} is {@code -1}).
+     *
+     * @param message
+     *            what is wrong with the expression
+     */
     public ExpressionException(String message)
     {
         this(message, -1);

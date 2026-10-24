@@ -8,6 +8,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule package document: its rules by key and the CDISC Library standards it declares. Package
+ * keys other than {@code rules} and {@code standards} are collected and fail the load in
+ * {@code RulePackageLoader}.
+ */
 @Data
 @NoArgsConstructor
 public class RulePackage

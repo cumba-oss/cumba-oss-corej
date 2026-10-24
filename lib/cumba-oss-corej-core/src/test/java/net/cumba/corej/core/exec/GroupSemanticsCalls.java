@@ -35,12 +35,16 @@ public final class GroupSemanticsCalls
     }
 
 
+    /** {@link GroupSemantics#partitionCoalesced} under {@link GroupKeyPolicy#DROP_MISSING_KEYS}. */
     public static List<int[]> partitionCoalesced(IDataTable table, List<List<String>> components)
     {
         return partitionCoalesced(table, components, GroupKeyPolicy.DROP_MISSING_KEYS);
     }
 
 
+    /**
+     * {@link GroupSemantics#partitionCoalesced} with an explicit {@code policy}, passed through.
+     */
     public static List<int[]> partitionCoalesced(IDataTable table, List<List<String>> components,
             GroupKeyPolicy policy)
     {
@@ -48,6 +52,10 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#hasMultipleValuesForRows} with {@code includeEmpty = false}: blank keys
+     * and dependents are excluded from the dependency.
+     */
     public static BitSet hasMultipleValuesForRows(IDataTableColumn nameCol,
             IDataTableColumn valueCol, IntUnaryOperator rowAt, int sequenceSize)
     {
@@ -55,6 +63,10 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#hasMultipleValuesForRows} with an explicit {@code includeEmpty}, passed
+     * through.
+     */
     public static BitSet hasMultipleValuesForRows(IDataTableColumn nameCol,
             IDataTableColumn valueCol, IntUnaryOperator rowAt, int sequenceSize,
             boolean includeEmpty)
@@ -64,6 +76,11 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#flagNoNextCorrespondingRecord} under the shipped relation-free
+     * correspondence {@link GroupSemantics#identityCorresponds}. Sorts {@code rows} in place and
+     * sets the flagged absolute rows in {@code result}.
+     */
     public static void flagNoNextCorrespondingRecord(IDataTableColumn nameCol,
             IDataTableColumn valueCol, IDataTableColumn orderCol, int[] rows, BitSet result)
     {
@@ -72,6 +89,11 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#flagNoNextCorrespondingRecord} with an explicit {@code relation},
+     * passed through. Sorts {@code rows} in place and sets the flagged absolute rows in
+     * {@code result}.
+     */
     public static void flagNoNextCorrespondingRecord(IDataTableColumn nameCol,
             IDataTableColumn valueCol, IDataTableColumn orderCol, int[] rows, BitSet result,
             GroupSemantics.NeighbourRelation relation)
@@ -81,6 +103,10 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link #targetIsNotSortedByViolations(IDataTable, int, String, List, String, GroupKeyPolicy)}
+     * under {@link GroupKeyPolicy#FOLD_BLANK_KEYS}.
+     */
     public static BitSet targetIsNotSortedByViolations(IDataTable table, int rowCount,
             @Nullable String targetCol, List<String> sortVars, @Nullable String withinColName)
     {
@@ -89,6 +115,11 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#targetIsNotSortedByViolations} with every {@code sortVars} column an
+     * ascending key with no written {@code nulls=} ({@link SortKeys.ResolvedKey}), under an
+     * explicit {@code policy}.
+     */
     public static BitSet targetIsNotSortedByViolations(IDataTable table, int rowCount,
             @Nullable String targetCol, List<String> sortVars, @Nullable String withinColName,
             GroupKeyPolicy policy)
@@ -103,6 +134,10 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#inconsistentAcrossDatasetViolations} with {@code includeEmpty = false}
+     * under {@link GroupKeyPolicy#DROP_MISSING_KEYS}.
+     */
     public static BitSet inconsistentAcrossDatasetViolations(IDataTable table,
             @Nullable String nameColName, List<String> groupColNames, int rowCount)
     {
@@ -111,6 +146,10 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#inconsistentAcrossDatasetViolations} with an explicit
+     * {@code includeEmpty}, under {@link GroupKeyPolicy#DROP_MISSING_KEYS}.
+     */
     public static BitSet inconsistentAcrossDatasetViolations(IDataTable table,
             @Nullable String nameColName, List<String> groupColNames, int rowCount,
             boolean includeEmpty)
@@ -120,6 +159,10 @@ public final class GroupSemanticsCalls
     }
 
 
+    /**
+     * {@link GroupSemantics#inconsistentAcrossDatasetViolations} with an explicit
+     * {@code includeEmpty} and {@code policy}, passed through.
+     */
     public static BitSet inconsistentAcrossDatasetViolations(IDataTable table,
             @Nullable String nameColName, List<String> groupColNames, int rowCount,
             boolean includeEmpty, GroupKeyPolicy policy)

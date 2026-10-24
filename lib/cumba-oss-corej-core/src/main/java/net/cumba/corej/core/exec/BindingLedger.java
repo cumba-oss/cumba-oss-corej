@@ -57,6 +57,12 @@ public record BindingLedger(int iterated, List<BindingOutcome> outcomes)
         }
 
 
+        /**
+         * The ledger of everything recorded so far: the visited count and an immutable copy of the
+         * noted outcomes, in the order they were noted.
+         *
+         * @return the ledger
+         */
         public BindingLedger build()
         {
             return new BindingLedger(iterated, outcomes);

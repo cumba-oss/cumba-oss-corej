@@ -9,6 +9,13 @@ import org.jspecify.annotations.Nullable;
 
 // @Builder.Default's generated all-args constructor trips NullAway's init check (NullAway#917);
 // Lombok's @Value still enforces the field set at build() time.
+/**
+ * The result of executing one rule against one dataset: its status ({@code EXECUTED},
+ * {@code SKIPPED} or {@code ERROR} with a status message), the materialised violations — capped by
+ * the per-rule findings limit, with {@link #totalViolationCount} keeping the true count — and the
+ * per-execution properties that belong to the rule × dataset rather than to one row (effective
+ * severity, record-key source, runtime, binding ledger). Immutable; built with {@code builder()}.
+ */
 @SuppressWarnings("NullAway.Init")
 @Value
 @Builder(toBuilder = true)
@@ -91,6 +98,12 @@ public class RuleExecutionResult
     @Nullable
     BindingLedger bindings;
 
+    /**
+     * The true number of violations: {@link #totalViolationCount} when a cap was applied, else the
+     * size of the materialised list (0 when there is none), saturated at {@link Integer#MAX_VALUE}.
+     *
+     * @return the violation count
+     */
     public int getViolationCount()
     {
         if (totalViolationCount >= 0)
@@ -110,18 +123,33 @@ public class RuleExecutionResult
     }
 
 
+    /**
+     * Whether the execution found at least one violation ({@link #getViolationCount()} above 0).
+     *
+     * @return {@code true} when there is a violation
+     */
     public boolean hasViolations()
     {
         return getViolationCount() > 0;
     }
 
 
+    /**
+     * Whether the rule was skipped for this dataset ({@link RuleExecutionStatus#SKIPPED}).
+     *
+     * @return {@code true} when skipped
+     */
     public boolean isSkipped()
     {
         return status == RuleExecutionStatus.SKIPPED;
     }
 
 
+    /**
+     * Whether the rule failed to execute for this dataset ({@link RuleExecutionStatus#ERROR}).
+     *
+     * @return {@code true} on an execution error
+     */
     public boolean isError()
     {
         return status == RuleExecutionStatus.ERROR;

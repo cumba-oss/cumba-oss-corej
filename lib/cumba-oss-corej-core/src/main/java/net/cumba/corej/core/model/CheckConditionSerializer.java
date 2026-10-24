@@ -21,6 +21,10 @@ public class CheckConditionSerializer extends StdSerializer<CheckCondition>
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * The serializer Jackson instantiates for {@link CheckCondition}'s {@code @JsonSerialize}; also
+     * used directly by {@link RuleCheckSerializer}.
+     */
     public CheckConditionSerializer()
     {
         super(CheckCondition.class);

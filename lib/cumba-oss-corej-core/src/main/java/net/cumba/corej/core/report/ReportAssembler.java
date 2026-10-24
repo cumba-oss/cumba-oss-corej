@@ -141,6 +141,10 @@ public final class ReportAssembler
     /** Per-dataset wall-clock runtime in ms, keyed by {@link #datasetRuntimeKey}. */
     private Map<String, Long> datasetRuntimesMillis = Map.of();
 
+    /**
+     * Sets the validation report whose findings, executions and skips the sections are built from.
+     * When none is set, every findings-driven section comes out empty.
+     */
     public ReportAssembler report(ValidationReport aReport)
     {
         report = aReport;
@@ -148,6 +152,11 @@ public final class ReportAssembler
     }
 
 
+    /**
+     * Sets the run-level metadata for {@code Conformance_Details}. When none is set, an empty
+     * {@link Conformance} is used (a generated {@code Report_Generation} timestamp, the fixed keys
+     * only).
+     */
     public ReportAssembler conformance(Conformance aConformance)
     {
         conformance = aConformance;
@@ -155,6 +164,10 @@ public final class ReportAssembler
     }
 
 
+    /**
+     * Sets the per-dataset metadata, emitted in the given order as the {@code Dataset_Details}
+     * rows. A {@code null} argument is treated as empty.
+     */
     public ReportAssembler datasets(List<DatasetInfo> aDatasets)
     {
         datasets = aDatasets != null ? aDatasets : List.of();
@@ -162,6 +175,11 @@ public final class ReportAssembler
     }
 
 
+    /**
+     * Sets the rules of the run: {@code Rules_Report} emits one row per supplied rule (in the given
+     * order, before any rule seen only in the report), and the rules' declared metadata fills those
+     * rows and the findings' output variables. A {@code null} argument is treated as empty.
+     */
     public ReportAssembler rules(Collection<Rule> aRules)
     {
         rules = aRules != null ? aRules : List.of();
@@ -1561,11 +1579,17 @@ public final class ReportAssembler
         }
 
 
+        /** Starts an empty {@link Builder}; every field is optional. */
         public static Builder builder()
         {
             return new Builder();
         }
 
+        /**
+         * Fluent builder of a {@link Conformance}. Every setter is optional and the last call wins;
+         * an unset field is omitted from {@code Conformance_Details} except where
+         * {@link Conformance} documents a fixed rendering.
+         */
         public static final class Builder
         {
 
@@ -1611,6 +1635,10 @@ public final class ReportAssembler
 
             private @Nullable String defineMetadataBasis;
 
+            /**
+             * The {@code Report_Generation} timestamp text, emitted verbatim; when {@code null},
+             * the assembler stamps the current UTC time as {@code yyyy-MM-dd'T'HH:mm:ss}.
+             */
             public Builder reportGeneration(@Nullable String s)
             {
                 reportGeneration = s;
@@ -1618,6 +1646,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The run's total wall time in seconds, emitted as {@code Total_Runtime} with two
+             * decimals and a {@code " seconds"} suffix; when never set, the key is omitted.
+             */
             public Builder totalRuntimeSeconds(double s)
             {
                 totalRuntimeSeconds = s;
@@ -1625,6 +1657,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The engine version, emitted as {@code CORE_Engine_Version}; omitted when
+             * {@code null}.
+             */
             public Builder coreEngineVersion(@Nullable String s)
             {
                 coreEngineVersion = s;
@@ -1645,6 +1681,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The validated standard, emitted upper-cased as {@code Standard}; omitted when
+             * {@code null}.
+             */
             public Builder standard(@Nullable String s)
             {
                 standard = s;
@@ -1652,6 +1692,7 @@ public final class ReportAssembler
             }
 
 
+            /** The sub-standard, emitted as {@code Sub_Standard}; omitted when {@code null}. */
             public Builder subStandard(@Nullable String s)
             {
                 subStandard = s;
@@ -1659,6 +1700,11 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The standard version, emitted as {@code Version} with a {@code V} prefix and every
+             * {@code -} replaced by {@code .} (e.g. {@code 3-4} renders {@code V3.4}); omitted when
+             * {@code null}.
+             */
             public Builder version(@Nullable String s)
             {
                 version = s;
@@ -1666,6 +1712,7 @@ public final class ReportAssembler
             }
 
 
+            /** The TIG use case, emitted as {@code TIG_Use_Case}; omitted when {@code null}. */
             public Builder tigUseCase(@Nullable String s)
             {
                 tigUseCase = s;
@@ -1673,6 +1720,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The controlled-terminology version, emitted as {@code CT_Version}; {@code null}
+             * renders as {@code ""} (the key is always present).
+             */
             public Builder ctVersion(@Nullable String s)
             {
                 ctVersion = s;
@@ -1692,6 +1743,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The Define-XML version, emitted as {@code Define_XML_Version}; omitted when
+             * {@code null}.
+             */
             public Builder defineXmlVersion(@Nullable String s)
             {
                 defineXmlVersion = s;
@@ -1710,6 +1765,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The UNII dictionary version, emitted as {@code UNII_Version}; omitted when
+             * {@code null}.
+             */
             public Builder uniiVersion(@Nullable String s)
             {
                 uniiVersion = s;
@@ -1717,6 +1776,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The MED-RT dictionary version, emitted as {@code Med_RT_Version}; omitted when
+             * {@code null}.
+             */
             public Builder medRtVersion(@Nullable String s)
             {
                 medRtVersion = s;
@@ -1724,6 +1787,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The MedDRA dictionary version, emitted as {@code MedDRA_Version}; omitted when
+             * {@code null}.
+             */
             public Builder meddraVersion(@Nullable String s)
             {
                 meddraVersion = s;
@@ -1731,6 +1798,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The WHODrug dictionary version, emitted as {@code WHODRUG_Version}; omitted when
+             * {@code null}.
+             */
             public Builder whodrugVersion(@Nullable String s)
             {
                 whodrugVersion = s;
@@ -1738,6 +1809,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The SNOMED dictionary version, emitted as {@code SNOMED_Version}; omitted when
+             * {@code null}.
+             */
             public Builder snomedVersion(@Nullable String s)
             {
                 snomedVersion = s;
@@ -1745,6 +1820,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The LOINC dictionary version, emitted as {@code LOINC_Version}; omitted when
+             * {@code null}.
+             */
             public Builder loincVersion(@Nullable String s)
             {
                 loincVersion = s;
@@ -1752,6 +1831,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * The neoplasm dictionary version, emitted as {@code Neoplasm_Version}; omitted when
+             * {@code null}.
+             */
             public Builder neoplasmVersion(@Nullable String s)
             {
                 neoplasmVersion = s;
@@ -1759,6 +1842,12 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * D13 item 1 — the run-level dictionary degradation line, emitted as
+             * {@code Dictionary_Basis}, or {@code null} (the normal case, no key) when every
+             * dictionary rule could be answered. Also read back through
+             * {@link Conformance#dictionaryBasis()}.
+             */
             public Builder dictionaryBasis(@Nullable String s)
             {
                 dictionaryBasis = s;
@@ -1766,6 +1855,11 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * F-corej-L2-07 — what the define metadata degraded to on a run whose Define-XML could
+             * not be parsed directly, emitted as {@code Define_Metadata_Basis}, or {@code null}
+             * (the normal case, no key) when the Define-XML parsed cleanly or there is none.
+             */
             public Builder defineMetadataBasis(@Nullable String s)
             {
                 defineMetadataBasis = s;
@@ -1773,6 +1867,10 @@ public final class ReportAssembler
             }
 
 
+            /**
+             * Builds the immutable {@link Conformance} from the values set so far; never
+             * {@code null}.
+             */
             public Conformance build()
             {
                 return new Conformance(this);

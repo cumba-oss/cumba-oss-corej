@@ -55,6 +55,10 @@ public final class ExecCalls
     }
 
 
+    /**
+     * The full {@link AbsentDatasetSkip#decide} form with the run's cross-standard coverage, passed
+     * through unchanged so the tests that need {@code crossStandardDatasets} read like the others.
+     */
     public static AbsentDatasetSkip.Decision decide(Rule rule, DatasetResolver resolver,
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
             @Nullable String primaryDataset, @Nullable String domainPrefix)

@@ -13,6 +13,18 @@ import org.jspecify.annotations.Nullable;
 
 // @Builder.Default's generated all-args constructor trips NullAway's init check (NullAway#917);
 // Lombok's @Value still enforces the field set at build() time.
+/**
+ * The immutable state one rule execution against one table reads: the table itself, the rule's
+ * identity and findings cap, the dataset naming used by {@code --} and wildcard names, the library
+ * / define / dictionary providers, the caches shared across the execution and the merged evaluation
+ * view. Built with {@code builder()}; a derived context (a filtered sub-table, another dataset) is
+ * made with {@code toBuilder()}, which carries every other field over.
+ * <p>
+ * Two members are deliberately mutable, concurrent sets that collect what the evaluation observed
+ * ({@link #absentColumnFolds}, {@link #emptyColumnCollapses}); everything else is fixed at build
+ * time.
+ * </p>
+ */
 @SuppressWarnings("NullAway.Init")
 @Value
 @Builder(toBuilder = true)
@@ -282,6 +294,13 @@ public class EvaluationContext
      */
     MergedEvaluation.@Nullable Built mergedView;
 
+    /**
+     * The number of rows of {@link #table}.
+     *
+     * @return the row count
+     * @throws ArithmeticException
+     *             when the table has more rows than an {@code int} holds
+     */
     public int rowCount()
     {
         return Math.toIntExact(table.getRowCount());

@@ -320,6 +320,13 @@ public enum MetadataAttribute
     }
 
 
+    /**
+     * Whether this attribute is modelled at {@code level} (see {@link #supportedLevels()}).
+     *
+     * @param level
+     *            the metadata level asked for
+     * @return {@code true} when the level carries this attribute
+     */
     public boolean supports(MetadataLevel level)
     {
         return (levelMask & level.bit()) != 0;

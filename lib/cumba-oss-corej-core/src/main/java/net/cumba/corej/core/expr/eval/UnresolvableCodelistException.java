@@ -26,6 +26,14 @@ public class UnresolvableCodelistException extends RuntimeException
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * @param aDomain
+     *            the dataset of the variable that was read
+     * @param aVariable
+     *            the variable whose bound codelist did not resolve
+     * @param aCodelist
+     *            the bound codelist that the loaded controlled terminology does not contain
+     */
     public UnresolvableCodelistException(String aDomain, String aVariable, String aCodelist)
     {
         super("the codelist '" + aCodelist + "' bound to " + aDomain + "." + aVariable

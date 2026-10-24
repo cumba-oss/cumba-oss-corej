@@ -11,6 +11,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's {@code Scope.Domains} block: the domains the rule includes and excludes, and whether
+ * split datasets of an included domain are in scope ({@code include_split_datasets}). Keys the
+ * parser could not bind are collected (see {@code getUnknownKeys()}) and become per-rule load
+ * errors.
+ */
 @Data
 @NoArgsConstructor
 public class DomainScope

@@ -10,6 +10,11 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's {@code Sensitivity} — the unit one finding is reported per (record, dataset, group or
+ * study), bound from and written as its JSON spelling ({@code "Record"}, …). Derived at load when
+ * the rule omits it.
+ */
 @RequiredArgsConstructor
 @Getter
 public enum Sensitivity
@@ -23,6 +28,13 @@ public enum Sensitivity
     private static final Map<String, Sensitivity> LOOKUP = Stream.of(values())
             .collect(Collectors.toMap(Sensitivity::getJsonValue, Function.identity()));
 
+    /**
+     * The constant whose JSON spelling is exactly {@code value} (case-sensitive).
+     *
+     * @param value
+     *            the authored spelling
+     * @return the constant, or {@code null} for {@code null} or an unknown spelling
+     */
     @JsonCreator
     public static @Nullable Sensitivity fromJson(@Nullable String value)
     {

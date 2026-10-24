@@ -63,6 +63,7 @@ public class RuleCheckDeserializer extends StdDeserializer<RuleCheck>
     /** The authorable ladder, in strictest-first order, for the error messages. */
     private static final String AUTHORABLE_LEVELS = "REJECT, ERROR, WARNING, INFO";
 
+    /** The deserializer Jackson instantiates for a rule's {@code Check} key. */
     public RuleCheckDeserializer()
     {
         super(RuleCheck.class);

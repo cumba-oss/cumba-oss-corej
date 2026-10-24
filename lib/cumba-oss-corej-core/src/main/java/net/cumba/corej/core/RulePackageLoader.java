@@ -40,6 +40,19 @@ import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.datatable.report.Severity;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Reads a rule package document (JSON) into a {@link RulePackage} and runs the load passes over it:
+ * rules declared {@code Not Executable} are dropped, bindings are compiled, omitted fields (e.g.
+ * {@code Sensitivity}) are derived, the field and reference gates run and each rule's native check
+ * expression is installed.
+ * <p>
+ * A defect in one rule does not fail the load: it is recorded as that rule's load error. A defect
+ * that belongs to no rule — an unreadable document, an empty input, a package-level severity
+ * threshold or any other unknown package key — fails the whole load with an {@link IOException}.
+ * Unknown properties are otherwise ignored by the parser, but a duplicate JSON key is rejected at
+ * parse time.
+ * </p>
+ */
 public final class RulePackageLoader
 {
 
@@ -54,6 +67,16 @@ public final class RulePackageLoader
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false).configure(
                     com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION, true);
 
+    /**
+     * Loads the package document at {@code path}; see {@link #load(InputStream)}.
+     *
+     * @param path
+     *            the JSON package file
+     * @return the loaded package
+     * @throws IOException
+     *             when the file cannot be read, or for a package-level defect (see the class
+     *             comment)
+     */
     public static RulePackage load(Path path) throws IOException
     {
         try (InputStream is = Files.newInputStream(path))
@@ -63,6 +86,18 @@ public final class RulePackageLoader
     }
 
 
+    /**
+     * Parses a package document from {@code inputStream} and runs the load passes, logging the
+     * per-package summary of derived fields at INFO. The parser closes the stream when it is done
+     * (Jackson's default {@code AUTO_CLOSE_SOURCE}).
+     *
+     * @param inputStream
+     *            the JSON package document
+     * @return the loaded package; rules with a defect carry it as their load error
+     * @throws IOException
+     *             when the document cannot be parsed or is empty, or for a package-level defect
+     *             (see the class comment)
+     */
     public static RulePackage load(InputStream inputStream) throws IOException
     {
         return finishLoad(MAPPER.readValue(inputStream, RulePackage.class),
@@ -70,6 +105,16 @@ public final class RulePackageLoader
     }
 
 
+    /**
+     * {@link #load(InputStream)} for a package document held in a string.
+     *
+     * @param json
+     *            the JSON package document
+     * @return the loaded package; rules with a defect carry it as their load error
+     * @throws IOException
+     *             when the document cannot be parsed or is empty, or for a package-level defect
+     *             (see the class comment)
+     */
     public static RulePackage loadFromString(String json) throws IOException
     {
         return finishLoad(MAPPER.readValue(json, RulePackage.class), System.Logger.Level.INFO);

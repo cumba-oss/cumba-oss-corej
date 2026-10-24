@@ -27,6 +27,12 @@ public class RuleGenerationReport
 
     private final List<GeneratedRuleInfo> generatedRules = new ArrayList<>();
 
+    /**
+     * Records one delivered rule; entries keep the order they were added in.
+     *
+     * @param info
+     *            the delivered rule's entry
+     */
     public void addGenerated(GeneratedRuleInfo info)
     {
         generatedRules.add(info);

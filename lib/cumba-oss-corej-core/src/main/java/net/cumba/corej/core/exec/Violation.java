@@ -447,6 +447,11 @@ public class Violation
     }
 
 
+    /**
+     * The 1-based row number of the finding (the stored row index plus one), as reports show it.
+     *
+     * @return the row number
+     */
     public long getRowNumber()
     {
         return row + 1;

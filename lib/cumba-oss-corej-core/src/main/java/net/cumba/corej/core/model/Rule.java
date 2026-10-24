@@ -18,6 +18,16 @@ import lombok.Setter;
 import net.cumba.datatable.report.Severity;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * One rule of a rule package, as bound from its JSON document: identity ({@code Core}),
+ * authorities, scope, requirements, the check (plain or level-keyed) and precondition, bindings,
+ * match datasets, grouping, outcome and the expansion settings, plus what the loader derives and
+ * records (load key, load error, compiled bindings, native check expression).
+ * <p>
+ * A Lombok bean with setters for the binding; once a rule has been handed to the engine it must not
+ * be mutated (see {@code RuleRunner.execute}'s thread-safety contract).
+ * </p>
+ */
 @Data
 @NoArgsConstructor
 public class Rule

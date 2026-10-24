@@ -9,6 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Binds one condition of a rule's {@code Check} / {@code Precondition} to a {@link CheckCondition}:
+ * the node is dispatched on the first of {@code all}, {@code any}, {@code not}, {@code expression}
+ * it carries. A JSON {@code null} binds to {@code null}. A check-level map, a key beside the
+ * dispatch key, an empty {@code not:} or a malformed composite is refused through
+ * {@code reportInputMismatch}, i.e. the binding fails; rule loading walks the tree for stray keys
+ * before it binds, so from a rule those defects become the rule's load error instead.
+ */
 public class CheckConditionDeserializer extends StdDeserializer<CheckCondition>
 {
 
@@ -24,6 +32,9 @@ public class CheckConditionDeserializer extends StdDeserializer<CheckCondition>
     /** The wording every stray-key message ends with; the loader's tests pin it. */
     static final String CONDITION_SHAPE = "a condition carries exactly one of all/any/not/expression";
 
+    /**
+     * The deserializer Jackson instantiates for {@link CheckCondition}'s {@code @JsonDeserialize}.
+     */
     public CheckConditionDeserializer()
     {
         super(CheckCondition.class);

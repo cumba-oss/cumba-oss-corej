@@ -23,6 +23,13 @@ public final class ExprProgram
     public interface BoolPlan
     {
 
+        /**
+         * Evaluates this node over the run's rows.
+         *
+         * @param run
+         *            the run (context and row range)
+         * @return the rows this node flags as violations
+         */
         BitSet eval(EvalRun run);
     }
 

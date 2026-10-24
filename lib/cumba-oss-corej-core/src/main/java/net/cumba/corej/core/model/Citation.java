@@ -10,6 +10,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * One {@code Citations[]} entry of a rule reference: the guidance document, section and item the
+ * rule cites, and the cited text. Keys the parser could not bind are collected (see
+ * {@code getUnknownKeys()}) and become per-rule load errors.
+ */
 @Data
 @NoArgsConstructor
 public class Citation

@@ -57,6 +57,13 @@ public enum VariableUniverse
     private static final Map<String, VariableUniverse> LOOKUP = Stream.of(values())
             .collect(Collectors.toMap(VariableUniverse::getJsonValue, Function.identity()));
 
+    /**
+     * The constant whose JSON spelling is exactly {@code value} (case-sensitive).
+     *
+     * @param value
+     *            the authored spelling
+     * @return the constant, or {@code null} for {@code null} or an unknown spelling
+     */
     @JsonCreator
     public static @Nullable VariableUniverse fromJson(@Nullable String value)
     {

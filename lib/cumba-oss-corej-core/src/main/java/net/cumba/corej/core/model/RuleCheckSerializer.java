@@ -32,6 +32,7 @@ public class RuleCheckSerializer extends StdSerializer<Object>
 
     private static final CheckConditionSerializer CONDITIONS = new CheckConditionSerializer();
 
+    /** The serializer Jackson instantiates for a rule's {@code Check} key. */
     public RuleCheckSerializer()
     {
         super(Object.class);

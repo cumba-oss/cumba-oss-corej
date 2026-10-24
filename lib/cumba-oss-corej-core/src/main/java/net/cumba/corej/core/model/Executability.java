@@ -10,6 +10,10 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's declared {@code Executability}, bound from and written as its JSON spelling
+ * ({@code "Fully Executable"}, …). A rule declared {@link #NOT_EXECUTABLE} is dropped at load.
+ */
 @RequiredArgsConstructor
 @Getter
 public enum Executability
@@ -35,6 +39,13 @@ public enum Executability
     private static final Map<String, Executability> LOOKUP = Stream.of(values())
             .collect(Collectors.toMap(Executability::getJsonValue, Function.identity()));
 
+    /**
+     * The constant whose JSON spelling is exactly {@code value} (case-sensitive).
+     *
+     * @param value
+     *            the authored spelling
+     * @return the constant, or {@code null} for {@code null} or an unknown spelling
+     */
     @JsonCreator
     public static @Nullable Executability fromJson(@Nullable String value)
     {

@@ -28,6 +28,7 @@ public class PreconditionDeserializer extends StdDeserializer<RuleCheck>
 
     private static final long serialVersionUID = 1L;
 
+    /** The deserializer Jackson instantiates for a rule's {@code Precondition} key. */
     public PreconditionDeserializer()
     {
         super(RuleCheck.class);

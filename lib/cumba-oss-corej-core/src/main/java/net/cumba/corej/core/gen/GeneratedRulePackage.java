@@ -18,6 +18,17 @@ public class GeneratedRulePackage
 
     private final RuleGenerationReport report;
 
+    /**
+     * A package of the rules resolved for one dataset. Both lists are copied into unmodifiable
+     * lists.
+     *
+     * @param rules
+     *            the rules that apply to the dataset
+     * @param skippedSourceRules
+     *            the source rules that were not delivered, with their reasons
+     * @param report
+     *            the report of what was delivered (kept as given, not copied)
+     */
     public GeneratedRulePackage(List<Rule> rules, List<SkippedSourceRule> skippedSourceRules,
             RuleGenerationReport report)
     {

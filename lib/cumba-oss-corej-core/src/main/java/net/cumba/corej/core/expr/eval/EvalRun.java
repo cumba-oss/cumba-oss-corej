@@ -22,6 +22,17 @@ public final class EvalRun
 
     private final int to;
 
+    /**
+     * A run over the rows {@code [from, to)} of {@code ctx}'s table. The bounds are stored as
+     * given, not checked.
+     *
+     * @param ctx
+     *            the execution's context ({@code null} only in pure-function unit tests)
+     * @param from
+     *            the first row of the range, inclusive
+     * @param to
+     *            the end of the range, exclusive
+     */
     public EvalRun(EvaluationContext ctx, int from, int to)
     {
         this.ctx = ctx;

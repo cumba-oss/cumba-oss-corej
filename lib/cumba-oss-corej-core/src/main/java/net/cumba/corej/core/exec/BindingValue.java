@@ -119,6 +119,15 @@ public final class BindingValue
     }
 
 
+    /**
+     * A holder for one compiled binding of one (rule × dataset) execution with its stage-A type;
+     * the binding is not column-typed.
+     *
+     * @param aBinding
+     *            the compiled binding (already {@code --}-specialised for the dataset)
+     * @param aStaticType
+     *            the binding's stage-A type, or {@code null} when the caller has none
+     */
     public BindingValue(CompiledBinding aBinding, @Nullable ExprType aStaticType)
     {
         this(aBinding, aStaticType, false);

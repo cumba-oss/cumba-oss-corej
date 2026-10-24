@@ -40,6 +40,7 @@ public final class RealTables
     }
 
 
+    /** Starts a builder for a table named {@code aName} (the name is also its label). */
     public static RealTables of(String aName)
     {
         return new RealTables(aName);
@@ -59,6 +60,7 @@ public final class RealTables
     }
 
 
+    /** Adds a {@code STRING} column named {@code aName} holding {@code aValues}, one per row. */
     public RealTables str(String aName, String... aValues)
     {
         colNames.add(aName);
@@ -68,6 +70,7 @@ public final class RealTables
     }
 
 
+    /** Adds a {@code LONG} column named {@code aName} holding {@code aValues}, one per row. */
     public RealTables lng(String aName, Long... aValues)
     {
         colNames.add(aName);
@@ -105,6 +108,13 @@ public final class RealTables
     }
 
 
+    /**
+     * Builds the table as a {@link ColumnCachedDataTable} over completed
+     * {@link CachedDataTableColumn} buffers with real column metadata (each column labelled with
+     * its name unless {@link #unlabelled()} was called). The row count is the first column's value
+     * count; every column must hold at least that many values. A buffer-built table stores a
+     * {@code -0.0} as {@code 0.0} (see {@link #buildRaw()}).
+     */
     public IDataTable build()
     {
         int colCount = colNames.size();

@@ -35,6 +35,17 @@ public record ColumnVector(@Nullable String name, IDataTableColumn column,
         DataValueType declaredType, BlankMemo blankMemo) implements Vector
 {
 
+    /**
+     * A column vector with a fresh, empty {@link BlankMemo}.
+     *
+     * @param name
+     *            the resolved column name, or {@code null} for a read that is not an authored
+     *            column reference
+     * @param column
+     *            the resolved primary-table column
+     * @param declaredType
+     *            the column's declared value type
+     */
     public ColumnVector(@Nullable String name, IDataTableColumn column, DataValueType declaredType)
     {
         this(name, column, declaredType, new BlankMemo());

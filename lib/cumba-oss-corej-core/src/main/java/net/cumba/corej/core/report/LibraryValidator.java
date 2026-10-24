@@ -143,6 +143,15 @@ public final class LibraryValidator
     public interface RuntimeListener
     {
 
+        /**
+         * Fired after every rule execution — including one whose execution threw and was turned
+         * into an {@code ERROR} result — and, with a zero {@code elapsedMillis} and a
+         * {@code SKIPPED} status, for every input rule a dataset's scope filter dropped before it
+         * ran. The entry carries no skip reason.
+         *
+         * @param entry
+         *            the runtime record of that rule on that dataset
+         */
         void onRuleExecuted(RuntimeEntry entry);
 
 
@@ -1526,6 +1535,12 @@ public final class LibraryValidator
     // ------------------------------------------------------------------
 
 
+    /**
+     * Starts a fresh {@link Builder}. Only {@link Builder#provider(MetadataProvider)} is required;
+     * every other setting has a default.
+     *
+     * @return a new, empty builder
+     */
     public static Builder builder()
     {
         return new Builder();
@@ -1533,6 +1548,12 @@ public final class LibraryValidator
 
     // The staged builder leaves the required `provider` unset until build()/provider() is called —
     // a standard builder pattern NullAway's init check can't follow.
+    /**
+     * Fluent configuration of a {@link LibraryValidator} run: the metadata providers, the rules,
+     * the target and reference datasets, and the execution settings. {@link #build()} requires a
+     * {@link #provider(MetadataProvider) provider} and throws {@link NullPointerException} without
+     * one; {@link #validate()} builds and runs in one step.
+     */
     @SuppressWarnings("NullAway.Init")
     public static final class Builder
     {

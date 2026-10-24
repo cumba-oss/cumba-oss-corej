@@ -11,6 +11,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A rule's {@code Scope.Classes} block: the dataset classes the rule includes and excludes. Keys
+ * the parser could not bind are collected (see {@code getUnknownKeys()}) and become per-rule load
+ * errors.
+ */
 @Data
 @NoArgsConstructor
 public class ClassScope

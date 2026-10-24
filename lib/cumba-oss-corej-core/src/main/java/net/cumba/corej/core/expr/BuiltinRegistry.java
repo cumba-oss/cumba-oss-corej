@@ -134,12 +134,25 @@ public final class BuiltinRegistry
     }
 
 
+    /**
+     * Whether {@code name} is one of the registered built-in reference names (exact, case-sensitive
+     * match).
+     *
+     * @param name
+     *            the operand spelling
+     * @return {@code true} when it is a built-in
+     */
     public static boolean isBuiltin(String name)
     {
         return BUILTINS.contains(name);
     }
 
 
+    /**
+     * The registered built-in reference names.
+     *
+     * @return the closed, unmodifiable name set
+     */
     public static Set<String> names()
     {
         return BUILTINS;

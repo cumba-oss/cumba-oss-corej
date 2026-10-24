@@ -385,6 +385,14 @@ public final class MetadataLibraryProvider implements MetadataProvider
     {
     }
 
+    /**
+     * The study-only provider: every query is answered from {@code aLibrary} alone, with no CDISC
+     * Library product, no CT package and no standards fallback ({@link #forDefine} is the same
+     * provider, named for its Define-XML role).
+     *
+     * @param aLibrary
+     *            the metadata library the queries read
+     */
     public MetadataLibraryProvider(IMetadataLibrary aLibrary)
     {
         this(aLibrary, null, null, List.of(), null, null, false, null, null, null);

@@ -109,6 +109,29 @@ public final class ValidationReportBuilder
      */
     private final List<String> executedCoreIds = new ArrayList<>();
 
+    /**
+     * Merges one rule execution on one dataset into the report. A {@code SKIPPED} result becomes a
+     * {@link SkippedRuleEntry} carrying the runner's status message and nothing else. Every other
+     * result is recorded as an execution of the rule's CORE id (when it has one); an executed
+     * result that still carries a status message (a skipped level) also adds a skipped-rule entry.
+     * An {@code ERROR} result adds one {@link FindingKind#ENGINE_ERROR} finding; violations become
+     * {@link FindingKind#RULE_VIOLATION} findings, or — when the report model refuses them with a
+     * {@link RuntimeException} — one engine-error finding naming the defect, so the rest of the
+     * report survives. A clean pass adds no finding. Findings land on the member keyed by the
+     * upper-cased {@code aDomain}; the first non-null file name given for a member is kept.
+     *
+     * @param aDomain
+     *            the dataset (table / domain name) the rule ran on
+     * @param aFileName
+     *            the dataset's source file name, or {@code null}
+     * @param aRule
+     *            the executed rule
+     * @param aResult
+     *            its result on that dataset
+     * @return this builder
+     * @throws NullPointerException
+     *             when {@code aDomain}, {@code aRule} or {@code aResult} is {@code null}
+     */
     public ValidationReportBuilder add(String aDomain, @Nullable String aFileName, Rule aRule,
             RuleExecutionResult aResult)
     {
@@ -261,6 +284,13 @@ public final class ValidationReportBuilder
     }
 
 
+    /**
+     * Builds the report from everything added so far: one member per domain that received a
+     * finding, in first-finding order, plus the skipped-rule entries and the executed CORE ids in
+     * insertion order. The returned report holds copies; the builder may keep accumulating.
+     *
+     * @return the report, never {@code null}
+     */
     public ValidationReport build()
     {
         List<ValidationReportMember> out = new ArrayList<>(members.size());

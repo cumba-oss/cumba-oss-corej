@@ -39,12 +39,28 @@ public final class VariableMetadataResult
     /** The attribute this map carries ({@code label}, {@code length}, …), or null when unknown. */
     private final @Nullable String metadataField;
 
+    /**
+     * A result with no known attribute; see {@link #VariableMetadataResult(Map, String)}.
+     *
+     * @param variableToValue
+     *            variable name to value; {@code null} reads as empty
+     */
     public VariableMetadataResult(Map<String, String> variableToValue)
     {
         this(variableToValue, null);
     }
 
 
+    /**
+     * A per-variable metadata map, keyed ignoring letter case; when two entries differ only in case
+     * the first one wins.
+     *
+     * @param variableToValue
+     *            variable name to value; {@code null} reads as empty
+     * @param metadataField
+     *            the attribute the values are ({@code label}, {@code length}, …), or {@code null}
+     *            when unknown
+     */
     public VariableMetadataResult(Map<String, String> variableToValue,
             @Nullable String metadataField)
     {

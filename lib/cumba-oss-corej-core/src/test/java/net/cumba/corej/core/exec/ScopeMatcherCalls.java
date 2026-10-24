@@ -40,6 +40,10 @@ public final class ScopeMatcherCalls
     }
 
 
+    /**
+     * Whether {@code rule}'s domain scope admits {@code domainName}, read table-less (see
+     * {@link #describeDomainMismatch(Rule, String)}).
+     */
     public static boolean matchesDomain(Rule rule, String domainName)
     {
         return describeDomainMismatch(rule, domainName) == null;
@@ -54,6 +58,10 @@ public final class ScopeMatcherCalls
     }
 
 
+    /**
+     * {@link ScopeMatcher#describeDomainMismatch} with an explicit {@code unsplitName}, passed
+     * through; {@code null} when the domain scope matches, otherwise the mismatch description.
+     */
     public static @Nullable String describeDomainMismatch(Rule rule, String domainName,
             @Nullable String unsplitName)
     {
@@ -61,18 +69,31 @@ public final class ScopeMatcherCalls
     }
 
 
+    /**
+     * Whether {@code rule}'s class scope admits {@code className}: {@code true} iff
+     * {@link ScopeMatcher#describeClassMismatch} reports no mismatch.
+     */
     public static boolean matchesClass(Rule rule, @Nullable String className)
     {
         return ScopeMatcher.describeClassMismatch(rule, className) == null;
     }
 
 
+    /**
+     * Whether {@code rule}'s variable scope is met by {@code meta}, with no domain prefix (see
+     * {@link #describeVariablesMismatch(Rule, DataTableMeta, String, ScopeVariableSource)}).
+     */
     public static boolean matchesVariables(Rule rule, DataTableMeta meta)
     {
         return describeVariablesMismatch(rule, meta, null) == null;
     }
 
 
+    /**
+     * Whether {@code rule}'s variable scope is met by {@code meta} under {@code domainPrefix}, with
+     * no foreign-metadata source (see
+     * {@link #describeVariablesMismatch(Rule, DataTableMeta, String, ScopeVariableSource)}).
+     */
     public static boolean matchesVariables(Rule rule, DataTableMeta meta,
             @Nullable String domainPrefix)
     {
@@ -80,12 +101,18 @@ public final class ScopeMatcherCalls
     }
 
 
+    /** The meta-only variable-scope check with no domain prefix and no foreign-metadata source. */
     public static @Nullable String describeVariablesMismatch(Rule rule, DataTableMeta meta)
     {
         return describeVariablesMismatch(rule, meta, null);
     }
 
 
+    /**
+     * The meta-only variable-scope check under {@code domainPrefix} with no foreign-metadata
+     * source, so every qualified entry is a mismatch (see
+     * {@link #describeVariablesMismatch(Rule, DataTableMeta, String, ScopeVariableSource)}).
+     */
     public static @Nullable String describeVariablesMismatch(Rule rule, DataTableMeta meta,
             @Nullable String domainPrefix)
     {
@@ -117,12 +144,20 @@ public final class ScopeMatcherCalls
     }
 
 
+    /**
+     * Whether {@code rule}'s data-structure scope admits the single {@code detectedStructure}
+     * ({@code null} = none detected); see {@link #describeDataStructureMismatch(Rule, String)}.
+     */
     public static boolean matchesDataStructure(Rule rule, @Nullable String detectedStructure)
     {
         return describeDataStructureMismatch(rule, detectedStructure) == null;
     }
 
 
+    /**
+     * Whether {@code rule}'s data-structure scope admits the detected structure set: {@code true}
+     * iff {@link #describeDataStructureMismatch(Rule, List)} reports no mismatch.
+     */
     public static boolean matchesDataStructure(Rule rule, List<String> detectedStructures)
     {
         return describeDataStructureMismatch(rule, detectedStructures) == null;
@@ -138,6 +173,10 @@ public final class ScopeMatcherCalls
     }
 
 
+    /**
+     * {@link ScopeMatcher#describeDataStructureMismatch} over the detected structure set, passed
+     * through; {@code null} when matching, otherwise the mismatch description.
+     */
     public static @Nullable String describeDataStructureMismatch(Rule rule,
             List<String> detectedStructures)
     {
@@ -154,6 +193,10 @@ public final class ScopeMatcherCalls
     }
 
 
+    /**
+     * {@link ScopeMatcher#describeSubclassMismatch} over the detected subclass set, passed through;
+     * {@code null} when matching, otherwise the mismatch description.
+     */
     public static @Nullable String describeSubclassMismatch(Rule rule,
             List<String> detectedSubclasses)
     {

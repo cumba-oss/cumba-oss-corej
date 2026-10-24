@@ -11,6 +11,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * One {@code Authorities[].Standards[]} entry of a rule: the standard name, version and substandard
+ * an authority's rule applies to, with the authority's references (rule identifiers and citations)
+ * for it. Keys the parser could not bind are collected (see {@code getUnknownKeys()}) and become
+ * per-rule load errors.
+ */
 @Data
 @NoArgsConstructor
 public class AuthorityStandard
