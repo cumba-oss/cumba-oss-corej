@@ -49,9 +49,14 @@ import org.jspecify.annotations.Nullable;
  * engine's single rule-execution entry point ({@code execute}). It builds the
  * {@link EvaluationContext} for the execution, applies the skip gates (absent or cross-standard
  * datasets, severity threshold, unavailable providers), evaluates the rule's check and collects the
- * violations up to the per-rule findings cap. An evaluation failure becomes an {@code ERROR} result
- * rather than an exception. Stateless apart from internal caches; the thread-safety contract is on
- * {@code execute}.
+ * violations up to the per-rule findings cap. The refusals {@code execute} catches become results,
+ * not exceptions: an unresolvable codelist becomes a {@code SKIPPED} result; a join or group key
+ * refusal (invalid joined domain, degenerate join or group key, join key type mismatch, malformed
+ * sided key, a failed group splice), an ungated provider reach, an ambiguous {@code read_value}, a
+ * column type mismatch, a refused merge and a read of a merge-error column become {@code ERROR}
+ * results. Any other {@link RuntimeException} propagates to the caller; {@code LibraryValidator}
+ * turns it into an {@code ERROR} result one level up. Stateless apart from internal caches; the
+ * thread-safety contract is on {@code execute}.
  */
 @CustomLog
 public final class RuleRunner

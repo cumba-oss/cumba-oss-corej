@@ -176,9 +176,10 @@ public final class ReportAssembler
 
 
     /**
-     * Sets the rules of the run: {@code Rules_Report} emits one row per supplied rule (in the given
-     * order, before any rule seen only in the report), and the rules' declared metadata fills those
-     * rows and the findings' output variables. A {@code null} argument is treated as empty.
+     * Sets the rules of the run: {@code Rules_Report} emits one row per supplied rule with a CORE
+     * id, plus one per finding id seen only in the report, all sorted by {@code core_id}; the
+     * rules' declared metadata fills those rows and the findings' output variables. A {@code null}
+     * argument is treated as empty.
      */
     public ReportAssembler rules(Collection<Rule> aRules)
     {

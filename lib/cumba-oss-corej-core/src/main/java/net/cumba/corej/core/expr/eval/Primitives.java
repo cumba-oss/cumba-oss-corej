@@ -1806,11 +1806,10 @@ public final class Primitives
          */
         public static MemberSet of(Iterable<?> items)
         {
-            // ⚠ HashSet, not LinkedHashSet: the canonical constructor copies through Set.copyOf,
-            // which discards insertion order anyway, and nothing here depends on it — `contains`
-            // and
-            // the numeric linear scan are both order-free. The first version used LinkedHashSet out
-            // of
+            // ⚠ Neither set keeps insertion order (present: a HashSet, not LinkedHashSet; missing:
+            // an EnumSet): the canonical constructor copies both through Set.copyOf, which
+            // discards insertion order anyway, and nothing here depends on it — `contains` and the
+            // numeric linear scan are both order-free. The first version used LinkedHashSet out of
             // habit from the builders it replaced (terminal review, LOW-5).
             Set<String> present = new java.util.HashSet<>();
             Set<MissingValue> missing = java.util.EnumSet.noneOf(MissingValue.class);
