@@ -1292,6 +1292,18 @@ class NameSlotRosterTest
         }
 
 
+        /**
+         * PLAN-corej-engine-followups-0e EF5 (a): ds_subclass("DEFINE") reads the declared-subclass
+         * accessor, not the dataset map — the known dataset declares one, any other none, so the
+         * probe tells the name slot from a data slot exactly as for the map-backed attributes.
+         */
+        @Override
+        public @Nullable List<String> getDefineDeclaredSubClasses(String datasetName)
+        {
+            return name.equalsIgnoreCase(datasetName) ? List.of("TIME-TO-EVENT") : null;
+        }
+
+
         @Override
         public Optional<Boolean> isCodelistExtensible(String codelistName)
         {

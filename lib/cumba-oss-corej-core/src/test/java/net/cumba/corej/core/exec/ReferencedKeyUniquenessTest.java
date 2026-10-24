@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,12 +18,18 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code referenced_key_is_unique(dataset, key_variable=, keys=[…])} (runbook W1b VA,
- * {@code PLAN-engine-gap-value-addressed} V4, Q5): per row, whether the dataset the row's
- * {@code dataset} value names has at most one record per ({@code keys}, the column
- * {@code key_variable} names) — the {@code is_unique_set} policy: {@code ""} and a missing are
- * real, distinct key components, an absent column is dropped from the tuple (a stated answer); an
- * absent dataset, a blank dataset or a blank column name answer missing.
+ * {@code referenced_key_is_unique(dataset, key_variable=, keys=[…], keep_missings=)} (runbook W1b
+ * VA, {@code PLAN-engine-gap-value-addressed} V4, Q5; {@code PLAN-corej-engine-followups-0e} EF1
+ * (b), catalog Q158 / Q165): per row, whether the dataset the row's {@code dataset} value names has
+ * at most one record per ({@code keys}, the column {@code key_variable} names). The default,
+ * {@code keep_missings=true}, is the {@code is_unique_set} policy (Q5): {@code ""} and a missing
+ * are real, distinct key components. {@code keep_missings=false} — the literal-only switch the
+ * grouped functions take — drops every record whose key tuple has a blank component, pointer column
+ * or key alike (all-or-none, {@code GMK §4} point 5): SDTMIG 3.4 RELREC relates the records that
+ * carry a value of {@code IDVAR}, a record without one takes part in no relationship, and a pooled
+ * SEND record (blank {@code USUBJID}) takes part in none either. An absent column is dropped from
+ * the tuple (a stated answer); an absent dataset, a blank dataset or a blank column name answer
+ * missing; a {@code keep_missings} that is not a boolean literal is a load error.
  */
 class ReferencedKeyUniquenessTest
 {
@@ -118,8 +125,9 @@ class ReferencedKeyUniquenessTest
     }
 
 
+    /** The default ({@code keep_missings=true}, Q5): blanks are real, distinct key components. */
     @Test
-    void blankKeyComponentsAreRealAndDistinct()
+    void blankKeyComponentsAreRealAndDistinctByDefault()
     {
         IDataTable blanks = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE")
                 .str("USUBJID", "A", "A").str("AESPID", "", "").build();
@@ -130,6 +138,121 @@ class ReferencedKeyUniquenessTest
         assertEquals(List.of(false), rows(CALL, pointer, blanks), "\"\" twice is a duplicate");
         assertEquals(List.of(true), rows(CALL, pointer, blankAndMissing),
                 "\"\" and a missing are distinct components (Fix #249)");
+        assertEquals(List.of(false), rows(KEEP, pointer, blanks),
+                "keep_missings=true spells the default");
+    }
+
+    private static final String KEEP = "referenced_key_is_unique(RDOMAIN, key_variable=IDVAR,"
+            + " keys=[USUBJID], keep_missings=true)";
+
+    private static final String DROP = "referenced_key_is_unique(RDOMAIN, key_variable=IDVAR,"
+            + " keys=[USUBJID], keep_missings=false)";
+
+    /**
+     * {@code PLAN-corej-engine-followups-0e} EF1 (b) (catalog Q158 / Q165): under
+     * {@code keep_missings=false} a record whose key tuple has a blank component — the pointer
+     * column ({@code AELNKID}) or a key ({@code USUBJID}), {@code ""} or a missing — takes part in
+     * no relationship and is dropped before the uniqueness is judged (SDTMIG 3.4 RELREC p. 431: the
+     * ONE declaration is over the records that carry a value of {@code IDVAR}). A populated
+     * duplicate beside the blanks is still a duplicate.
+     */
+    @Test
+    void keepMissingsFalseDropsARecordWhoseKeyHasABlankComponent()
+    {
+        IDataTable pointer = RealTableFixture.of("RELREC").str("RDOMAIN", "AE").str("USUBJID", "")
+                .str("IDVAR", "AELNKID").build();
+        // the 1153 pin's AE: A1 once, two records without a link id
+        IDataTable blankLinks = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "001", "001", "001").str("AELNKID", "A1", "", "").build();
+        assertEquals(List.of(false), rows(CALL, pointer, blankLinks),
+                "the default: the two blank link ids form one key (Q5)");
+        assertEquals(List.of(true), rows(DROP, pointer, blankLinks),
+                "keep_missings=false: a record without a link id takes part in no relationship");
+        IDataTable blankAndMissingLinks = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "001", "001", "001").str("AELNKID", "A1", "", null).build();
+        assertEquals(List.of(true), rows(CALL, pointer, blankAndMissingLinks),
+                "the default: \"\" and a missing are distinct components (Fix #249)");
+        assertEquals(List.of(true), rows(DROP, pointer, blankAndMissingLinks),
+                "keep_missings=false: both are blank (MISSING_OR_EMPTY) and dropped");
+        IDataTable duplicateBesideBlanks = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "001", "001", "001").str("AELNKID", "A1", "A1", "").build();
+        assertEquals(List.of(false), rows(DROP, pointer, duplicateBesideBlanks),
+                "a populated duplicate beside the blanks is a duplicate under either policy");
+        assertEquals(List.of(false), rows(CALL, pointer, duplicateBesideBlanks));
+        // all-or-none (GMK §4 point 5): a blank USUBJID — a pooled SEND record (SENDIG 3.1.1 p.
+        // 225, pooled records take no part in domain-to-domain relationships) — drops the record
+        IDataTable pooled = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "", "", "001").str("AELNKID", "A1", "A1", "A1").build();
+        assertEquals(List.of(false), rows(CALL, pointer, pooled),
+                "the default: the two pooled records share the key (\"\", A1)");
+        assertEquals(List.of(true), rows(DROP, pointer, pooled),
+                "keep_missings=false: the pooled records are dropped, 001/A1 is unique");
+        IDataTable pooledMissing = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE")
+                .str("USUBJID", null, null).str("AELNKID", "A1", "A1").build();
+        assertEquals(List.of(true), rows(DROP, pointer, pooledMissing),
+                "a missing key part is blank too (MISSING_OR_EMPTY)");
+        // the drop never invents a duplicate: every record blank ⇒ nothing judged ⇒ unique
+        IDataTable allBlank = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE")
+                .str("USUBJID", "001", "001").str("AELNKID", "", "").build();
+        assertEquals(List.of(true), rows(DROP, pointer, allBlank));
+    }
+
+
+    /**
+     * {@code keep_missings} is literal-only, as on every grouped function: a load error otherwise.
+     */
+    @Test
+    void keepMissingsMustBeABooleanLiteral()
+    {
+        Rule column = load("referenced_key_is_unique(RDOMAIN, key_variable=IDVAR, keys=[USUBJID],"
+                + " keep_missings=RELTYPE) == false");
+        assertNotNull(column.getLoadError());
+        assertTrue(
+                column.getLoadError().contains("keep_missings")
+                        && column.getLoadError().contains("boolean literal"),
+                column.getLoadError());
+        Rule quoted = load("referenced_key_is_unique(RDOMAIN, key_variable=IDVAR, keys=[USUBJID],"
+                + " keep_missings=\\\"false\\\") == false");
+        assertNotNull(quoted.getLoadError());
+        assertTrue(quoted.getLoadError().contains("keep_missings"), quoted.getLoadError());
+        Rule fine = load(DROP.replace("\"", "\\\"") + " == false");
+        assertNull(fine.getLoadError(), fine.getLoadError());
+    }
+
+
+    /**
+     * The {@code CDISC-CG9702} / {@code COREJ-SDTM-1153} Check with {@code keep_missings=false} on
+     * the {@code COREJ-SDTM-1153-valid_empty_key-RELREC} pin's tables: AE declared ONE on
+     * {@code AELNKID}, A1 once, two AE records of the same subject without a link id — no finding
+     * (the IG-true pin); the default policy reports the ONE row (the Q158 defect).
+     */
+    @Test
+    void theCorpusShapeWithKeepMissingsFalseIsSilentOnThePinsTables()
+    {
+        IDataTable relrec = RealTableFixture.of("RELREC").str("STUDYID", "S1", "S1")
+                .str("RDOMAIN", "AE", "FA").str("USUBJID", "", "")
+                .str("IDVAR", "AELNKID", "FALNKGRP").str("IDVARVAL", "", "")
+                .str("RELTYPE", "ONE", "MANY").str("RELID", "R1", "R1").build();
+        IDataTable ae = RealTableFixture.of("AE").str("STUDYID", "S1", "S1", "S1")
+                .str("DOMAIN", "AE", "AE", "AE").str("USUBJID", "001", "001", "001")
+                .lng("AESEQ", 1L, 2L, 3L).str("AETERM", "RASH", "HEADACHE", "NAUSEA")
+                .str("AELNKID", "A1", "", "").build();
+        IDataTable fa = RealTableFixture.of("FA").str("STUDYID", "S1", "S1")
+                .str("DOMAIN", "FA", "FA").str("USUBJID", "001", "001").lng("FASEQ", 1L, 2L)
+                .str("FALNKGRP", "A1", "A1").build();
+        ReferencedRecordCountTest.Inventory inventory = new ReferencedRecordCountTest.Inventory(
+                relrec, ae, fa);
+        Rule fixed = load("RELTYPE == \\\"ONE\\\" and " + DROP.replace("\"", "\\\"") + " == false");
+        assertNull(fixed.getLoadError(), fixed.getLoadError());
+        RuleExecutionResult silent = RuleRunnerCalls.execute(fixed, relrec, inventory);
+        assertEquals(RuleExecutionStatus.EXECUTED, silent.getStatus(), silent.getStatusMessage());
+        assertEquals(List.of(), silent.getViolations(), "the IG-true pin: no finding");
+        Rule shipped = load(
+                "RELTYPE == \\\"ONE\\\" and " + CALL.replace("\"", "\\\"") + " == false");
+        RuleExecutionResult reported = RuleRunnerCalls.execute(shipped, relrec, inventory);
+        assertEquals(List.of("R1"),
+                reported.getViolations().stream().map(f -> f.getValues().get("RELID")).toList(),
+                "the default policy (Q5) reports the ONE row — the Q158 defect the switch fixes");
     }
 
 

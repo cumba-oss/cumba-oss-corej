@@ -155,9 +155,16 @@ public class MatchDataset
      * ⛔ <b>Honoured by the ordinary keyed join only</b> (the merged view's keyed part,
      * {@code MergedEvaluation}; the D4 entries {@code JoinKeyTypes.governedByKeyTypeCheck} admits).
      * The text-carried family — {@code Child: true}, {@code RELREC}, {@code SUPP--} / {@code SQ*} —
-     * keeps a blank key unconditionally, so authoring the flag on such an entry (or on a nameless
-     * or keyless one) with the non-default {@code false} is a <b>load error</b> saying it has no
-     * effect — an authored {@code true} states what they do and is accepted —
+     * keeps a blank key unconditionally — with ONE ruled exception, decided in the shared pairing
+     * and not by this flag ({@code PLAN-corej-engine-followups-0e} EF2 (a), owner 2026-10-23; the
+     * register row <i>"A RELREC dataset-level link never pairs a blank link value"</i>): a RELREC
+     * <b>dataset-level</b> link ({@code IDVARVAL} blank) never pairs a record whose link variable
+     * is blank, because SDTMIG 3.4 §8.3 relates the records that have the same value of
+     * {@code IDVAR}; such a record stays in the view, unmatched and not {@code _matched_}, so no
+     * row is removed and {@code JKM R4} holds. Record-level RELREC, SUPP-- and Child keep every
+     * blank key as before — so authoring the flag on such an entry (or on a nameless or keyless
+     * one) with the non-default {@code false} is a <b>load error</b> saying it has no effect — an
+     * authored {@code true} states what they do and is accepted —
      * ({@code RulePackageLoader.checkKeepMissingsOnUngovernedEntry}, the sibling of the
      * {@code Join_As_String} gate on the same predicate). Zero corpus entries author the flag.
      * </p>

@@ -61,6 +61,24 @@ public interface MetadataProvider
 
 
     /**
+     * {@code PLAN-corej-engine-followups-0e} EF5 (a): the dataset's declared {@code def:SubClass}
+     * names as the <b>define itself</b> states them — the define half of
+     * {@link #getDeclaredSubClasses} without a library fallback — or {@code null} when this
+     * provider does not know the dataset at all. Backs {@code ds_subclass([name,] "DEFINE")}; a
+     * provider that is no define (the library, a decorator) answers {@link #getDeclaredSubClasses}.
+     *
+     * @param datasetName
+     *            the dataset (member) name
+     * @return the declared subclass names (empty when none are declared), or {@code null} for a
+     *         dataset the provider does not know
+     */
+    default @Nullable List<String> getDefineDeclaredSubClasses(String datasetName)
+    {
+        return getDeclaredSubClasses(datasetName);
+    }
+
+
+    /**
      * Returns the list of required variable names for the given domain.
      *
      * @param domain

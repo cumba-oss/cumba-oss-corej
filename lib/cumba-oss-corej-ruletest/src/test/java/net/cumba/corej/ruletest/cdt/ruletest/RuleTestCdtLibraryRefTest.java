@@ -1,6 +1,7 @@
 package net.cumba.corej.ruletest.cdt.ruletest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -48,6 +49,36 @@ class RuleTestCdtLibraryRefTest
         assertNull(ref.getSubstandard());
         // A ref scenario carries no inline synthetic provider.
         assertNull(s.getLibrary());
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-followups-0e} D11: {@code companion=none} opts out of the host's
+     * packaging-declared companion; any other value is a parse error (the companion comes from the
+     * packaging, never from the scenario); the line round-trips.
+     */
+    @Test
+    void parse_companionNone_isTheOnlyCompanionValue()
+    {
+        RuleTestScenario s = RuleTestCdt.parse(
+                scenario("#library-ref standard=adamig version=1-3 companion=none\n"), "t", null);
+        LibraryRef ref = s.getLibraryRef();
+        assertNotNull(ref);
+        assertEquals("none", ref.getCompanion());
+        assertTrue(ref.declinesCompanion());
+        assertFalse(
+                RuleTestCdt.parse(scenario("#library-ref standard=adamig version=1-3\n"), "t", null)
+                        .getLibraryRef().declinesCompanion(),
+                "absent: the host decides");
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> RuleTestCdt.parse(
+                        scenario("#library-ref standard=adamig version=1-3 companion=sdtmig/3-4\n"),
+                        "t", null));
+        assertTrue(ex.getMessage().contains("companion=none"), ex.getMessage());
+        String out = RuleTestCdt.toString(s);
+        assertTrue(out.contains("#library-ref standard=adamig version=1-3 companion=none"), out);
+        assertTrue(RuleTestCdt.parse(out, "rt", null).getLibraryRef().declinesCompanion(),
+                "the opt-out round-trips");
     }
 
 

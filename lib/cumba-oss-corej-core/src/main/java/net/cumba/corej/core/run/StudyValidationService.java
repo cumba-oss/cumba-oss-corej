@@ -1579,38 +1579,16 @@ public final class StudyValidationService
         {
             return base;
         }
-        CompanionSdtmDefaults.Companion c = CompanionSdtmDefaults.resolve(effectiveProducts);
-        if (c == null)
-        {
-            // R10 — no declared companion means NO companion. The engine already logs the
-            // consequence loudly below; there is deliberately no "newest SDTMIG" guess any more.
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "No companion SDTM product is declared or requested; standard_domains rules "
-                            + "will SKIP. Declare one via --metadata-products, or use a rules "
-                            + "package that declares a companion.");
-            return base;
-        }
         // ⚑ The Q-12d "defaulted to the newest SDTMIG" warning lived here. R10 deleted the
-        // fallback itself, so a run with no declared companion is reported above, before this
-        // point. The store is the only companion source: the API fallback loader that followed it
-        // was a parameter every production caller passed as null, retired with
+        // fallback itself, so a run with no declared companion is reported (in the shared wrap),
+        // before this point. The store is the only companion source: the API fallback loader that
+        // followed it was a parameter every production caller passed as null, retired with
         // PLAN-retire-dead-multi-match-lookup U11 (C40) together with the record's log-only
         // defaulted / declared flags (C41 — every companion is a declared product since R10).
-        MetadataProvider companion = companionFromStore(c, params.metadataStore());
-        if (companion == null)
-        {
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "Companion SDTM product {0} unavailable; standard_domains rules will SKIP.",
-                    c.display());
-            return base;
-        }
-        // Q-12g: surface the effective companion version and where it came from. Since R10 there
-        // is one answer — a declared metadata product (typed by the user or contributed by the
-        // selected rules package) — so the log says so unconditionally.
-        LOGGER.log(System.Logger.Level.INFO,
-                "Companion SDTM domains for standard_domains: {0} (declared metadata product).",
-                c.display());
-        return new CompanionDomainsProvider(base, companion);
+        // PLAN-corej-engine-followups-0e D11: the wrap itself is the one helper the .cdt harness
+        // shares (CompanionSdtmDefaults.wrap), so a scenario runs as its package does here.
+        return CompanionSdtmDefaults.wrap(base, effectiveProducts,
+                c -> companionFromStore(c, params.metadataStore()));
     }
 
 

@@ -1,4 +1,4 @@
-LEVEL=6
+LEVEL=7
 functions:
 abs(x:unknown) kind=value elementwise
 all(list:list<boolean>) kind=boolean
@@ -136,7 +136,7 @@ read_value(name:unknown, domain:dataset-reference, filter:unknown?, mode:string,
 record_count(domain:dataset-reference?, filter:unknown?, group:list<column-reference>?, keep_missings:boolean?, regex:regex?) kind=value
 referenced_dataset_variables(name:column-reference, qualifiers:boolean?) kind=value
 referenced_domain_class(name:column-reference) kind=value provider=library
-referenced_key_is_unique(dataset:unknown@name, key_variable:unknown, keys:list<column-reference>?) kind=value
+referenced_key_is_unique(dataset:unknown@name, key_variable:unknown, keys:list<column-reference>?, keep_missings:boolean?) kind=value
 referenced_record_count(dataset:unknown@name, value:unknown, key_variable:unknown, keys:list<column-reference>?) kind=value perRow
 required_variables() kind=value aggregate provider=library
 round(x:unknown) kind=value elementwise
@@ -197,6 +197,7 @@ ds_domain scope=dataset levels=DATA result=string default=DATA
 ds_label scope=dataset levels=DATA,DEFINE,LIBRARY result=string default=DATA
 ds_name scope=dataset levels=DATA,DEFINE,LIBRARY result=string default=DATA
 ds_structure scope=dataset levels=DEFINE,LIBRARY result=string
+ds_subclass scope=dataset levels=DEFINE result=list<string>
 label_template scope=variable levels=LIBRARY result=string kwargs=stem
 var_ccode scope=variable levels=DEFINE,LIBRARY result=string
 var_codelist scope=variable levels=DEFINE,LIBRARY result=string
@@ -381,6 +382,7 @@ min_date.keep_missings: literal boolean plan-build
 present_on_multiple_rows_within.keep_missings: literal boolean plan-build
 read_value.keep_missings: literal boolean plan-build
 record_count.keep_missings: literal boolean plan-build
+referenced_key_is_unique.keep_missings: literal boolean plan-build
 row_max.name_pattern: literal
 sequence.keep_missings: literal boolean plan-build
 valid_external_dictionary_code.dictionary_term_type: literal

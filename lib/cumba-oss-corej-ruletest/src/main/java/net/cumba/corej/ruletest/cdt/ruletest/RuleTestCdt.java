@@ -640,12 +640,15 @@ public final class RuleTestCdt
 
     /**
      * Build a {@link LibraryRef} from one or more buffered {@code #library-ref} directive lines.
-     * Scalar keys ({@code standard}, {@code version}, {@code substandard}) overwrite across lines;
-     * {@code ct=} accumulates. {@code standard} and {@code version} are required. Returns
-     * {@code null} when no {@code #library-ref} line was seen.
+     * Scalar keys ({@code standard}, {@code version}, {@code substandard}, {@code companion})
+     * overwrite across lines; {@code ct=} accumulates. {@code standard} and {@code version} are
+     * required; {@code companion} takes {@code none} only (the opt-out of the host's declared
+     * companion product, {@code PLAN-corej-engine-followups-0e} D11). Returns {@code null} when no
+     * {@code #library-ref} line was seen.
      *
      * <pre>{@code
      * #library-ref standard=adamig version=1-3
+     * #library-ref standard=adamig version=1-3 companion=none
      * #library-ref standard=sdtmig version=3-4 ct=sdtmct-2024-09-27 substandard=sdtm
      * }</pre>
      */
@@ -659,6 +662,7 @@ public final class RuleTestCdt
         String standard = null;
         String version = null;
         String substandard = null;
+        String companion = null;
         for (LibLine line : aLines)
         {
             List<String> tokens = line.tokens();
@@ -679,8 +683,20 @@ public final class RuleTestCdt
                 case "version" -> version = v;
                 case "ct" -> builder.ctPackage(v);
                 case "substandard" -> substandard = v;
+                case "companion" ->
+                {
+                    if (!LibraryRef.COMPANION_NONE.equals(v))
+                    {
+                        throw error(aSource, line.lineIdx(), "#library-ref: companion='" + v
+                                + "' is not supported — the only value is companion=none (the"
+                                + " opt-out of the host's declared companion product); the"
+                                + " companion itself comes from the packaging"
+                                + " (package-standards.json), never from the scenario");
+                    }
+                    companion = v;
+                }
                 default -> throw error(aSource, line.lineIdx(), "#library-ref: unknown key '" + k
-                        + "' (expected standard, version, ct, substandard)");
+                        + "' (expected standard, version, ct, substandard, companion)");
                 }
             }
         }
@@ -693,7 +709,8 @@ public final class RuleTestCdt
         {
             throw error(aSource, firstLine, "#library-ref: missing required version=");
         }
-        return builder.standard(standard).version(version).substandard(substandard).build();
+        return builder.standard(standard).version(version).substandard(substandard)
+                .companion(companion).build();
     }
 
 
@@ -994,6 +1011,7 @@ public final class RuleTestCdt
             aOut.write(quoteIfNeeded(ct));
         }
         writeOptional(aOut, "substandard", aRef.getSubstandard());
+        writeOptional(aOut, "companion", aRef.getCompanion());
         aOut.write('\n');
     }
 

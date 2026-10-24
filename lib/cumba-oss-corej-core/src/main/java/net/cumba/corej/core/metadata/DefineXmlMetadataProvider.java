@@ -393,6 +393,22 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     }
 
 
+    /**
+     * EF5 (a) ({@code PLAN-corej-engine-followups-0e}): the define's own declaration, never the
+     * fallback's — {@code ds_subclass("DEFINE")} answers what the Define-XML states; {@code null}
+     * when the define declares no such dataset (its {@code getDatasetMetadata} is empty).
+     */
+    @Override
+    public @Nullable List<String> getDefineDeclaredSubClasses(String datasetName)
+    {
+        if (define.getDatasetMetadata(datasetName).isEmpty())
+        {
+            return null;
+        }
+        return define.getDeclaredSubClasses(datasetName);
+    }
+
+
     @Override
     public List<String> getRequiredVariables(String domain)
     {

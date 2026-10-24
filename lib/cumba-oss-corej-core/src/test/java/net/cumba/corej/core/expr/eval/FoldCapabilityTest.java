@@ -371,6 +371,65 @@ class FoldCapabilityTest
     }
 
 
+    /**
+     * {@code PLAN-corej-engine-followups-0e} EF4 (b) (D14 / D18, catalog Q159): a root's triggers
+     * stand only if the Check folded with EVERY live leaf's column blank is not FALSE — the runtime
+     * collapse (owner refinement 2026-10-07) folds only when every live leaf is decided, so a Check
+     * that is FALSE with all of them blank can never report, whatever a single column alone leaves
+     * varying. The D14 shape — the two blank tests on the two columns of one pair — has no trigger;
+     * a single-leaf rule keeps its; a lone {@code empty(X)} beside a guard keeps its (X alone is
+     * every live leaf).
+     */
+    @Test
+    void aPairWhoseJointBlankFoldIsFalseHasNoTrigger() throws IOException
+    {
+        FoldCapability.Triggers pair = triggers(record(
+                "not empty(AETERM) and empty(AEBDSYCD) or empty(AETERM) and not empty(AEBDSYCD)",
+                "", ""));
+        assertFalse(pair.any(), "both columns blank makes the Check FALSE: " + pair);
+        // the catalog's COREJ-ADAM-0011 shape, guarded by a presence fact about a pattern
+        FoldCapability.Triggers guarded = triggers(
+                record("var_exists(\\\"AETERM\\\") and (not empty(AETERM) and empty(AEBDSYCD)"
+                        + " or empty(AETERM) and not empty(AEBDSYCD))", "", ""));
+        assertFalse(guarded.any(), guarded.toString());
+        assertEquals(Map.of("AEBDSYCD", BroadcastFold.Verdict.TRUE),
+                triggers(record("empty(AEBDSYCD)", "", "")).blank(), "a single leaf: unchanged");
+        assertEquals(Map.of("AEBDSYCD", BroadcastFold.Verdict.UNKNOWN),
+                triggers(record("not empty(AETERM) and empty(AEBDSYCD)", "{\"All\":[\"AETERM\"]}",
+                        "")).blank(),
+                "the LB 0772 / 1195 shape: the one live leaf blank leaves the guard varying");
+    }
+
+
+    /**
+     * The conservative rule of EF4 (b): the census does not know which branch dies at run time on a
+     * presence fact about an UNGATED column, and a dead branch shrinks the live set — fewer columns
+     * to decide, so a collapse may become possible. The branch-killing facts are enumerated both
+     * ways and the triggers stand when SOME assignment leaves the joint fold not FALSE: the pair
+     * whose second arm dies when {@code AESEV} is absent keeps {@code AEBDSYCD}. Above the cap
+     * nothing is enumerated and the triggers stand (the demand side errs toward demanding).
+     */
+    @Test
+    void aPairWhoseOtherArmDiesOnAPresenceFactKeepsItsTrigger() throws IOException
+    {
+        FoldCapability.Triggers kept = triggers(
+                record("var_exists(\\\"AESEV\\\") and (not empty(AETERM) and empty(AEBDSYCD)"
+                        + " or empty(AETERM) and not empty(AEBDSYCD))"
+                        + " or not var_exists(\\\"AESEV\\\") and empty(AEBDSYCD)", "", ""));
+        assertTrue(kept.blank().containsKey("AEBDSYCD"),
+                "with AESEV absent only empty(AEBDSYCD) is live, and blank it reports: " + kept);
+        StringBuilder facts = new StringBuilder();
+        for (int i = 1; i <= FoldCapability.ENUMERATION_CAP + 1; i++)
+        {
+            facts.append(i > 1 ? " or " : "").append("var_exists(\\\"Z").append(i).append("\\\")");
+        }
+        FoldCapability.Triggers capped = triggers(record("(" + facts
+                + ") and (not empty(AETERM) and empty(AEBDSYCD) or empty(AETERM) and not empty(AEBDSYCD))",
+                "", ""));
+        assertTrue(capped.any(), "over the cap the triggers stand: " + capped);
+    }
+
+
     @Test
     void theCensusFoldsTheCompiledCheckSoANestedFormKeepsItsNegation() throws IOException
     {

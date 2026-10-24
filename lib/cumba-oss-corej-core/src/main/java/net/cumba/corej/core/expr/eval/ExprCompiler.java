@@ -6885,8 +6885,10 @@ public final class ExprCompiler
 
 
     /**
-     * Runbook W1b VA (V4): {@code referenced_key_is_unique(dataset, key_variable=, keys=[…])} on
-     * the reading of {@link #compileReferencedRecordCount}.
+     * Runbook W1b VA (V4): {@code referenced_key_is_unique(dataset, key_variable=, keys=[…],
+     * keep_missings=)} on the reading of {@link #compileReferencedRecordCount}; the key policy is
+     * read once at compile time from the literal-only {@code keep_missings} slot
+     * ({@code PLAN-corej-engine-followups-0e} EF1 (b)).
      */
     private static ValuePlan compileReferencedKeyUniqueness(Expr.Call c)
     {
@@ -6896,6 +6898,15 @@ public final class ExprCompiler
         KeyVariablePlan keyVariable = keyVariablePlan(fn, Objects.requireNonNull(bound.get(1)));
         List<net.cumba.corej.core.exec.GroupSplice.Member> keys = referencedKeyMembers(fn,
                 bound.get(2));
+        net.cumba.datatable.values.GroupKeyPolicy policy;
+        try
+        {
+            policy = net.cumba.corej.core.exec.ReferencedKeyUniqueness.policy(bound.get(3));
+        }
+        catch (ExpressionException ex)
+        {
+            throw unsupported(messageOf(ex));
+        }
         return run ->
         {
             Vector d = dataset.eval(run);
@@ -6904,7 +6915,8 @@ public final class ExprCompiler
             {
                 return null;
             }
-            return net.cumba.corej.core.exec.ReferencedKeyUniqueness.evaluate(run, d, kv, keys);
+            return net.cumba.corej.core.exec.ReferencedKeyUniqueness.evaluate(run, d, kv, keys,
+                    policy);
         };
     }
 
@@ -10326,6 +10338,16 @@ public final class ExprCompiler
             if (dataset == null)
             {
                 return null;
+            }
+            if (attr == MetadataAttribute.DS_SUBCLASS)
+            {
+                // PLAN-corej-engine-followups-0e EF5 (a): the define's OWN declared def:SubClass
+                // list (no library fallback, no structure precondition), through the list channel
+                // — null for a dataset the define does not know (decoded to [] by the list
+                // channel, as every list accessor), "[]" for a declared dataset without a
+                // subclass. DEFINE only (the level mask).
+                List<String> declared = provider.getDefineDeclaredSubClasses(dataset);
+                return declared == null ? null : DefineMetadataListCodec.encode(declared);
             }
             meta = provider.getDatasetMetadata(dataset); // tier 1 — the name
             // Fix #370 — the CDISC Library publishes DOMAINS, never the sponsor's split-member file

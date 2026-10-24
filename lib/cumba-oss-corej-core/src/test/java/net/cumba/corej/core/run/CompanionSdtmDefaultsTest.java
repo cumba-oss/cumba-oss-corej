@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -159,5 +160,126 @@ class CompanionSdtmDefaultsTest
     void declaredCompanionIsNullWithoutAnSdtmFamilyKey()
     {
         assertNull(CompanionSdtmDefaults.declaredCompanion(ADAM_ONLY));
+    }
+
+    // ---- PLAN-corej-engine-followups-0e D11: the one wrap both callers use ----------------------
+
+
+    /** A provider that answers only what the wrap forwards. */
+    private static net.cumba.corej.core.exec.MetadataProvider provider(String aStandard,
+            List<String> aDomains)
+    {
+        return new net.cumba.corej.core.exec.MetadataProvider()
+        {
+
+            @Override
+            public List<String> getRequiredVariables(String domain)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public List<String> getExpectedVariables(String domain)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public List<String> getColumnOrder(String domain)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public boolean isDomainCustom(String domain)
+            {
+                return false;
+            }
+
+
+            @Override
+            public List<String> getCodelistTerms(String codelistCode)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public java.util.Map<String, String> getVariableMetadata(String domain, String variable)
+            {
+                return java.util.Map.of();
+            }
+
+
+            @Override
+            public List<java.util.Map<String, String>> getDomainVariables(String domain)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public java.util.Map<String, String> getDatasetMetadata(String domain)
+            {
+                return java.util.Map.of();
+            }
+
+
+            @Override
+            public java.util.Optional<Boolean> isCodelistExtensible(String codelistName)
+            {
+                return java.util.Optional.empty();
+            }
+
+
+            @Override
+            public String getStandard()
+            {
+                return aStandard;
+            }
+
+
+            @Override
+            public List<String> getStandardDatasetNames()
+            {
+                return aDomains;
+            }
+        };
+    }
+
+
+    @Test
+    void wrapPutsTheDeclaredCompanionAroundTheBase()
+    {
+        net.cumba.corej.core.exec.MetadataProvider base = provider("adamig", null);
+        net.cumba.corej.core.exec.MetadataProvider sdtm = provider("sdtmig", List.of("DM", "AE"));
+        List<Companion> asked = new java.util.ArrayList<>();
+        net.cumba.corej.core.exec.MetadataProvider wrapped = CompanionSdtmDefaults.wrap(base,
+                List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4"), c ->
+                {
+                    asked.add(c);
+                    return sdtm;
+                });
+        assertEquals(List.of(new Companion("sdtmig", "3-4", "sdtmig 3-4")), asked,
+                "the first SDTM-family product is the one loaded");
+        assertTrue(wrapped instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider);
+        assertEquals(List.of("DM", "AE"), wrapped.getStandardDatasetNames());
+        assertEquals("adamig", wrapped.getStandard(), "everything else is the base's");
+    }
+
+
+    @Test
+    void wrapAnswersTheBaseWithoutADeclaredOrServedCompanion()
+    {
+        net.cumba.corej.core.exec.MetadataProvider base = provider("adamig", null);
+        assertSame(base, CompanionSdtmDefaults.wrap(base, List.of("standards/adam/adamig-1-3"),
+                c -> provider("sdtmig", List.of("DM"))), "R10: nothing declared, no guess");
+        assertSame(base,
+                CompanionSdtmDefaults.wrap(base,
+                        List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4"), c -> null),
+                "the store cannot serve the companion: the base, unwrapped");
     }
 }

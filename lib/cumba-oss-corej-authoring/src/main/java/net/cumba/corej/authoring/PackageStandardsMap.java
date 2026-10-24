@@ -117,6 +117,21 @@ public final class PackageStandardsMap
         JsonNode entry = standards.get(standard);
         if (entry == null)
         {
+            // PLAN-corej-engine-followups-0e D11: the .cdt harness asks with the #library-ref
+            // token (adamig), the map is keyed by the display name (ADaMIG) — one spelling
+            // decides, case-insensitively, so the two cannot drift apart
+            java.util.Iterator<String> names = standards.fieldNames();
+            while (names.hasNext() && entry == null)
+            {
+                String name = names.next();
+                if (name.equalsIgnoreCase(standard))
+                {
+                    entry = standards.get(name);
+                }
+            }
+        }
+        if (entry == null)
+        {
             return List.of();
         }
         String dashed = RulePackageManifest.enc(version);

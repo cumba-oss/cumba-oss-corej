@@ -1212,11 +1212,13 @@ public final class RulePackageLoader
                     && !net.cumba.corej.core.exec.ReadValue.NAME.equals(call.name())
                     && !net.cumba.corej.core.exec.RecordCount.NAME.equals(call.name())
                     && !net.cumba.corej.core.exec.Distinct.NAME.equals(call.name())
-                    && !net.cumba.corej.core.exec.Sequence.NAME.equals(call.name()))
+                    && !net.cumba.corej.core.exec.Sequence.NAME.equals(call.name())
+                    && !net.cumba.corej.core.exec.ReferencedKeyUniqueness.NAME.equals(call.name()))
             {
                 // (W5: max / max_date / min_date and read_value read keep_missings= from their
                 // bound slot in their own strict reader — GroupedAggregate.readPolicy — so the
-                // Check-operator gate below does not judge them.)
+                // Check-operator gate below does not judge them; referenced_key_is_unique's
+                // tailored reader does the same, PLAN-corej-engine-followups-0e EF1 (b).)
                 // ⚠⚠ `keep_missings` is the FIRST parameter to appear on BOTH the operation surface
                 // and the Check-operator surface, so it cannot be routed through `fromCall` the way
                 // `missing_values` was: the retired parser rejected any name that was not an
@@ -1440,8 +1442,10 @@ public final class RulePackageLoader
                     // runbook W1b fold, R5 P6-L1: a qualified key of the value-addressed readers
                     Map.entry(net.cumba.corej.core.exec.ReferencedRecordCount.NAME,
                             net.cumba.corej.core.exec.ReferencedRecordCount::checkKeys),
+                    // PLAN-corej-engine-followups-0e EF1 (b): the key verdict's reader also holds
+                    // keep_missings= to a boolean literal, as the grouped functions do
                     Map.entry(net.cumba.corej.core.exec.ReferencedKeyUniqueness.NAME,
-                            net.cumba.corej.core.exec.ReferencedRecordCount::checkKeys));
+                            net.cumba.corej.core.exec.ReferencedKeyUniqueness::checkCall));
 
     /**
      * The registry-EVALUATED functions' own load-time shape readers, applied after the generic seam

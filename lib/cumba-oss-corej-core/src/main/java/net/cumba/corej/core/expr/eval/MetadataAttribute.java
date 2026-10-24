@@ -236,7 +236,24 @@ public enum MetadataAttribute
      * </p>
      */
     DS_DOMAIN("ds_domain", Scope.DATASET, "domain", Normalization.RAW, DATA),
-    DS_STRUCTURE("ds_structure", Scope.DATASET, "datasetStructure", Normalization.RAW, DEFINE, LIBRARY);
+    DS_STRUCTURE("ds_structure", Scope.DATASET, "datasetStructure", Normalization.RAW, DEFINE, LIBRARY),
+    /**
+     * {@code ds_subclass([name,] "DEFINE")} — {@code PLAN-corej-engine-followups-0e} EF5 (a) (D20,
+     * catalog Q155, engine gap G-32): the dataset's <b>own declared</b> Define-XML 2.1
+     * {@code def:SubClass} names, in declaration order, as a {@code list<string>} — the first
+     * list-valued dataset attribute. DEFINE only, and the define half alone
+     * ({@link net.cumba.corej.core.exec.MetadataProvider#getDefineDeclaredSubClasses}): no library
+     * fallback (the define fact, not a merged guess) and no structure precondition
+     * ({@code AdamSubclassDetector} drops a declared TIME-TO-EVENT whose dataset is not BDS — the
+     * very population a rule like {@code COREJ-ADAM-0051} reports, which is why
+     * {@code Scope.Subclasses} cannot carry it). A Define-XML 2.0 declares no subclass, so the list
+     * is empty there; a dataset the define does not know answers {@code null} at the provider,
+     * which the list channel decodes to {@code []} as for every list accessor. ⚠⚠ Not a drop-in
+     * sibling either ({@link #DS_DOMAIN}): the DEFINE arm reads the provider's declared-subclass
+     * accessor, never {@code getDatasetMetadata}'s map, so {@code providerKey} is never read for
+     * this member.
+     */
+    DS_SUBCLASS("ds_subclass", Scope.DATASET, "subclasses", Normalization.RAW, DEFINE);
 
     /**
      * Whether the accessor names a variable (two-arg core form) or the dataset (one-arg core form).
@@ -364,7 +381,7 @@ public enum MetadataAttribute
     {
         return this == VAR_CODELIST_CODED_CODES || this == VAR_CODELIST_CODED_VALUES
                 || this == VAR_CODELIST_EXTENDED_VALUES || this == VAR_VLM_ORIGIN_TYPES
-                || this == VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD;
+                || this == VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD || this == DS_SUBCLASS;
     }
 
 

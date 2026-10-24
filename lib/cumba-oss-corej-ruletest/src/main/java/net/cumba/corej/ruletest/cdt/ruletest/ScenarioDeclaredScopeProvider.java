@@ -397,6 +397,22 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
         return base.getDeclaredSubClasses(aDatasetName);
     }
 
+
+    /**
+     * The scenario's {@code subclass=} declaration IS the define's own statement for its dataset
+     * ({@code ds_subclass("DEFINE")}, {@code PLAN-corej-engine-followups-0e} EF5 (a)); every other
+     * dataset is the base's.
+     */
+    @Override
+    public @Nullable List<String> getDefineDeclaredSubClasses(String aDatasetName)
+    {
+        if (!declaredSubClasses.isEmpty() && datasetName.equalsIgnoreCase(aDatasetName))
+        {
+            return declaredSubClasses;
+        }
+        return base.getDefineDeclaredSubClasses(aDatasetName);
+    }
+
     // ---- pure delegation ----------------------------------------------------------
 
 

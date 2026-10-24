@@ -1,6 +1,8 @@
 package net.cumba.corej.core.run;
 
 import java.util.List;
+import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.metadata.CompanionDomainsProvider;
 import net.cumba.corej.core.metadata.MetadataProductKeys;
 import org.jspecify.annotations.Nullable;
 
@@ -50,6 +52,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class CompanionSdtmDefaults
 {
+
+    private static final System.Logger LOGGER = System
+            .getLogger(CompanionSdtmDefaults.class.getName());
 
     private CompanionSdtmDefaults()
     {
@@ -110,6 +115,56 @@ public final class CompanionSdtmDefaults
     public static @Nullable Companion resolve(List<String> effectiveProducts)
     {
         return declaredCompanion(effectiveProducts);
+    }
+
+
+    /**
+     * The ONE companion wrap both callers use ({@code PLAN-corej-engine-followups-0e} D11 —
+     * {@code StudyValidationService.maybeWrapCompanion} for a validation run, the {@code .cdt}
+     * harness's {@code ScenarioLibraryResolver} for a {@code #library-ref} scenario, so a scenario
+     * runs as its package does in production): {@link #resolve the declared companion} of
+     * {@code effectiveProducts}, loaded through {@code loader}, wrapped around {@code base} as a
+     * {@link CompanionDomainsProvider}. {@code base} itself — logged as before — when none is
+     * declared (R10: no guess) or the loader cannot serve it.
+     *
+     * @param base
+     *            the run's (ADaM-family) metadata provider
+     * @param effectiveProducts
+     *            the run's effective metadata products as resolved {@code standards/...} keys
+     * @param loader
+     *            builds the companion's provider from the store, or answers {@code null} when the
+     *            store cannot serve it
+     * @return {@code base}, or the companion wrap around it
+     */
+    public static MetadataProvider wrap(MetadataProvider base, List<String> effectiveProducts,
+            java.util.function.Function<Companion, @Nullable MetadataProvider> loader)
+    {
+        Companion c = resolve(effectiveProducts);
+        if (c == null)
+        {
+            // R10 — no declared companion means NO companion. The engine already logs the
+            // consequence loudly below; there is deliberately no "newest SDTMIG" guess any more.
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "No companion SDTM product is declared or requested; standard_domains rules "
+                            + "will SKIP. Declare one via --metadata-products, or use a rules "
+                            + "package that declares a companion.");
+            return base;
+        }
+        MetadataProvider companion = loader.apply(c);
+        if (companion == null)
+        {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Companion SDTM product {0} unavailable; standard_domains rules will SKIP.",
+                    c.display());
+            return base;
+        }
+        // Q-12g: surface the effective companion version and where it came from. Since R10 there
+        // is one answer — a declared metadata product (typed by the user or contributed by the
+        // selected rules package) — so the log says so unconditionally.
+        LOGGER.log(System.Logger.Level.INFO,
+                "Companion SDTM domains for standard_domains: {0} (declared metadata product).",
+                c.display());
+        return new CompanionDomainsProvider(base, companion);
     }
 
 

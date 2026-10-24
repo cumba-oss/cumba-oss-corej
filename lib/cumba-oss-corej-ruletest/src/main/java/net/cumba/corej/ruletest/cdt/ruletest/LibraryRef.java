@@ -50,4 +50,25 @@ public class LibraryRef
      */
     @Nullable
     String substandard;
+
+    /**
+     * {@code companion=none} — the opt-out of the companion SDTM product the host's packaging
+     * declares for an ADaM ref ({@code PLAN-corej-engine-followups-0e} D11: a {@code #library-ref}
+     * scenario runs as its package does in production, with
+     * {@code rules-src/package-standards.json}'s {@code companionByVersion} wrapped in as
+     * {@code CompanionDomainsProvider}; {@code none} keeps the scenario on the bare product, the
+     * R10 no-companion SKIP path). {@code null} when the scenario does not say — the host decides.
+     * The only accepted value is {@link #COMPANION_NONE}.
+     */
+    @Nullable
+    String companion;
+
+    /** The one accepted {@code companion=} value: no companion product for this scenario. */
+    public static final String COMPANION_NONE = "none";
+
+    /** Whether the scenario opts out of the host's declared companion product. */
+    public boolean declinesCompanion()
+    {
+        return COMPANION_NONE.equals(companion);
+    }
 }

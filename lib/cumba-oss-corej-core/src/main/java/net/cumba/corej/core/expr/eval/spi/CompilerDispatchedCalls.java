@@ -422,11 +422,17 @@ public final class CompilerDispatchedCalls implements FunctionProvider
                                 net.cumba.corej.core.exec.ReferencedRecordCount.KEYS_PARAMETER,
                                 new ListOf(Primitive.COLUMN_REFERENCE))),
                 FunctionKind.VALUE, null).readingRows());
+        // PLAN-corej-engine-followups-0e EF1 (b) (catalog Q158 / Q165): keep_missings= on the
+        // key verdict, the grouped functions' literal-only switch — default true (Q5, the
+        // is_unique_set policy), false drops a record whose tuple has a blank component
+        // (ReferencedKeyUniqueness.policy; RulePackageLoader's tailored reader refuses a
+        // non-literal at load)
         value(fns, net.cumba.corej.core.exec.ReferencedKeyUniqueness.NAME,
                 req(net.cumba.corej.core.exec.ReferencedRecordCount.DATASET_PARAMETER).asNameSlot(),
                 req(net.cumba.corej.core.exec.ReferencedRecordCount.KEY_VARIABLE_PARAMETER),
                 Parameter.optional(net.cumba.corej.core.exec.ReferencedRecordCount.KEYS_PARAMETER,
-                        new ListOf(Primitive.COLUMN_REFERENCE)));
+                        new ListOf(Primitive.COLUMN_REFERENCE)),
+                keepMissings());
         return List.copyOf(fns);
     }
 

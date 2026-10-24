@@ -15,20 +15,28 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * ⭐ Runbook W1b VA ({@code PLAN-engine-gap-value-addressed} V4, owner Q5) — the value-addressed
- * uniqueness verdict {@code referenced_key_is_unique(dataset, key_variable=, keys=[…])}: per row,
- * whether the dataset the row's {@code dataset} value names has at most one record per
- * ({@code keys}, the column {@code key_variable} names) — RELREC's {@code RELTYPE = "ONE"}
- * declaration, checked against the dataset it is made for (sketch G). The verdict is computed once
- * per distinct (dataset, column) through {@link GroupSemantics#uniqueSetViolations}' key folding
- * under the shipped {@link GroupKeyPolicy#FOLD_BLANK_KEYS}: {@code ""} and a missing are real,
- * distinct key components, an absent column is dropped from the tuple — a stated answer, as
- * {@code is_unique_set} gives (Q5). A split family is judged as the ONE domain it is (SDTMIG: a
- * split domain's {@code --SEQ} is unique across its split datasets; runbook W1b fold, R5 P6-M2):
- * the keys are folded across every member, so a key carried by two members is a {@code false} — as
- * {@link ReferencedRecordCount} sums the members. A missing or blank {@code dataset} or column
- * name, and a dataset no study member carries, answer missing. {@code key_variable} and
- * {@code keys} are read exactly as {@link ReferencedRecordCount} reads them (a per-row name or the
- * candidate templates; the spliced same-named keys).
+ * uniqueness verdict {@code referenced_key_is_unique(dataset, key_variable=, keys=[…],
+ * keep_missings=)}: per row, whether the dataset the row's {@code dataset} value names has at most
+ * one record per ({@code keys}, the column {@code key_variable} names) — RELREC's
+ * {@code RELTYPE = "ONE"} declaration, checked against the dataset it is made for (sketch G). The
+ * verdict is computed once per distinct (dataset, column) through
+ * {@link GroupSemantics#hasDuplicateKeyAcross}' key folding under the policy {@code keep_missings=}
+ * declares ({@code PLAN-corej-engine-followups-0e} EF1 (b), catalog Q158 / Q165 — the literal-only
+ * switch every grouped function takes, {@code GMK §4} point 2): the default {@code true} is the
+ * shipped {@link GroupKeyPolicy#FOLD_BLANK_KEYS} — {@code ""} and a missing are real, distinct key
+ * components, as {@code is_unique_set} gives (Q5); {@code false} is
+ * {@link GroupKeyPolicy#DROP_MISSING_KEYS} — a record whose tuple has a blank component (the
+ * pointer column or a key, all-or-none per {@code GMK §4} point 5) takes part in no relationship
+ * and is not judged, which is how SDTMIG 3.4 §8.3 states a ONE declaration (over the records that
+ * carry a value of {@code IDVAR}) and how SENDIG 3.1.1 §8.3 keeps a pooled record (blank
+ * {@code USUBJID}) out of every domain-to-domain relationship. An absent column is dropped from the
+ * tuple under either policy — a stated answer. A split family is judged as the ONE domain it is
+ * (SDTMIG: a split domain's {@code --SEQ} is unique across its split datasets; runbook W1b fold, R5
+ * P6-M2): the keys are folded across every member, so a key carried by two members is a
+ * {@code false} — as {@link ReferencedRecordCount} sums the members. A missing or blank
+ * {@code dataset} or column name, and a dataset no study member carries, answer missing.
+ * {@code key_variable} and {@code keys} are read exactly as {@link ReferencedRecordCount} reads
+ * them (a per-row name or the candidate templates; the spliced same-named keys).
  */
 public final class ReferencedKeyUniqueness
 {
@@ -41,6 +49,44 @@ public final class ReferencedKeyUniqueness
 
     private ReferencedKeyUniqueness()
     {
+    }
+
+
+    /**
+     * The key policy a call declares: {@code keep_missings} absent or {@code true} ⇒
+     * {@link GroupKeyPolicy#FOLD_BLANK_KEYS} (Q5), {@code false} ⇒
+     * {@link GroupKeyPolicy#DROP_MISSING_KEYS}; anything but a boolean literal is refused (the
+     * grouped functions' reader, {@code GroupedAggregate.readPolicy}).
+     *
+     * @param keepMissings
+     *            the bound {@code keep_missings} argument, or {@code null}
+     * @return the policy
+     * @throws net.cumba.corej.core.expr.ExpressionException
+     *             when the argument is not a boolean literal
+     */
+    public static GroupKeyPolicy policy(@Nullable Expr keepMissings)
+    {
+        return GroupedAggregate.readPolicy(NAME, keepMissings).keepMissings()
+                ? GroupKeyPolicy.FOLD_BLANK_KEYS
+                : GroupKeyPolicy.DROP_MISSING_KEYS;
+    }
+
+
+    /**
+     * The loader's tailored strict reader of a call ({@code RulePackageLoader}): the qualified-key
+     * refusal of {@link ReferencedRecordCount#checkKeys} and the literal-only {@code keep_missings}
+     * — read at load so an inline Check gets a load error, never a degraded rule (the compiler's
+     * own refusal would only degrade it).
+     *
+     * @param call
+     *            the authored call
+     * @throws net.cumba.corej.core.expr.ExpressionException
+     *             on a qualified key or a non-literal {@code keep_missings}
+     */
+    public static void checkCall(Expr.Call call)
+    {
+        ReferencedRecordCount.checkKeys(call);
+        policy(call.kwargs().get(GroupedAggregate.KEEP_MISSINGS_PARAMETER));
     }
 
 
@@ -93,10 +139,13 @@ public final class ReferencedKeyUniqueness
      *            the pointer column
      * @param keys
      *            the key members (spliced here; may be empty)
+     * @param policy
+     *            the key policy {@code keep_missings=} declares ({@link #policy})
      * @return the per-row verdict
      */
     public static Vector evaluate(EvalRun run, Vector dataset,
-            ReferencedRecordCount.KeyVariable keyVariable, List<GroupSplice.Member> keys)
+            ReferencedRecordCount.KeyVariable keyVariable, List<GroupSplice.Member> keys,
+            GroupKeyPolicy policy)
     {
         EvaluationContext ctx = run.ctx();
         DatasetResolver resolver = ctx.getDatasetResolver();
@@ -116,16 +165,21 @@ public final class ReferencedKeyUniqueness
             }
             String key = datasetText + '\0' + (column == null ? "" : column);
             Boolean verdict = verdicts.computeIfAbsent(key, _ -> verdict(resolver, datasetText,
-                    column, keyVariable.candidates(), keyNames));
+                    column, keyVariable.candidates(), keyNames, policy));
             cells[row] = verdict == null ? ScalarSemantics.computedMissing() : verdict;
         }
         return new ComputedVector(rowCount, DataValueType.BOOLEAN, row -> cells[row]);
     }
 
 
-    /** The verdict of one (dataset, column) pair, or {@code null} for an absent dataset. */
+    /**
+     * The verdict of one (dataset, column) pair, or {@code null} for an absent dataset. Under a
+     * dropping policy {@code GroupSemantics.rowKeyDiscarded} leaves out every record with a blank
+     * component before the keys are compared.
+     */
     private static @Nullable Boolean verdict(@Nullable DatasetResolver resolver, String dataset,
-            @Nullable String column, @Nullable List<String> candidates, List<String> keyNames)
+            @Nullable String column, @Nullable List<String> candidates, List<String> keyNames,
+            GroupKeyPolicy policy)
     {
         List<IDataTable> tables = ReferencedRecordCount.tablesNamed(resolver, dataset);
         if (tables.isEmpty())
@@ -145,7 +199,6 @@ public final class ReferencedKeyUniqueness
             tuple.add(pointer); // an absent or unresolved column is dropped (Q5)
             tuples.add(tuple);
         }
-        return !GroupSemantics.hasDuplicateKeyAcross(tables, tuples,
-                GroupKeyPolicy.FOLD_BLANK_KEYS);
+        return !GroupSemantics.hasDuplicateKeyAcross(tables, tuples, policy);
     }
 }

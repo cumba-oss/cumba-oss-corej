@@ -47,6 +47,15 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  *
  * <p>
+ * {@link #triggers} is the collapse's census (what the collapse can report): per root it names the
+ * live leaf columns a blank of which does not make the Check FALSE — and, since
+ * {@code PLAN-corej-engine-followups-0e} EF4 (b), only where the Check folded with <b>every</b>
+ * live leaf blank is not FALSE for some reachable branch set, because the collapse folds only when
+ * every live leaf is decided (D14: the two blank tests on the two columns of one pair never
+ * report).
+ * </p>
+ *
+ * <p>
  * {@link #refusals(Rule)} is the load gate: {@code Outcome.Message_Folded} is refused on a rule
  * that can never fold <em>or</em> collapse (P2 widens C7's "never collapse"), on a
  * non-{@code Record} rule (C7 R2 b, P1: a dataset-sensitivity rule keeps {@code Message}) and on a
@@ -408,18 +417,19 @@ public final class FoldCapability
         for (Expr root : roots)
         {
             // the same polarity-aware walk the runtime takes (EmptyColumnCollapse.collectLive),
-            // every plain empty-family leaf column assumed blank on every record
             // every plain empty-family leaf column assumed blank on every record: every live leaf
             // is decided, and the columns named are ALL the live leaves — the refinement (owner
             // 2026-10-07) folds only when every one of them is decided at data time
-            EmptyColumnCollapse.LiveLeaves acc = new EmptyColumnCollapse.LiveLeaves();
-            EmptyColumnCollapse.collectLive(root, false, keepRowFindings,
-                    (c, name) -> "empty".equals(c.name()) || "is_missing".equals(c.name())
-                            ? BroadcastFold.Verdict.TRUE
-                            : BroadcastFold.Verdict.FALSE,
-                    // MED-1: a branch is dead for the census only where it is dead in EVERY
-                    // dataset the rule runs on — a presence fact about a gated column
-                    branch -> foldWith(branch, leaf -> gatedPresenceFact(leaf, ctx)), acc);
+            EmptyColumnCollapse.LiveLeaves acc = liveLeaves(root, keepRowFindings,
+                    leaf -> gatedPresenceFact(leaf, ctx));
+            if (!jointlyReportable(root, ctx, keepRowFindings))
+            {
+                // PLAN-corej-engine-followups-0e EF4 (b) (D14 / D18): the collapse folds only
+                // when EVERY live leaf is decided — a Check that is FALSE with all of them blank
+                // can never report, whatever one column alone leaves varying (the two blank tests
+                // on the two columns of one pair). No trigger from this root.
+                continue;
+            }
             for (String x : acc.columns)
             {
                 if (blank.containsKey(x))
@@ -434,6 +444,102 @@ public final class FoldCapability
             }
         }
         return new Triggers(blank);
+    }
+
+
+    /**
+     * The live leaves of {@code root} on the census (every plain empty-family leaf column blank on
+     * every record), with {@code presence} deciding which branches are dead.
+     */
+    private static EmptyColumnCollapse.LiveLeaves liveLeaves(Expr root, Set<String> keepRowFindings,
+            java.util.function.Function<Expr, BroadcastFold.Verdict> presence)
+    {
+        EmptyColumnCollapse.LiveLeaves acc = new EmptyColumnCollapse.LiveLeaves();
+        EmptyColumnCollapse.collectLive(root, false, keepRowFindings,
+                (c, name) -> "empty".equals(c.name()) || "is_missing".equals(c.name())
+                        ? BroadcastFold.Verdict.TRUE
+                        : BroadcastFold.Verdict.FALSE,
+                // MED-1: a branch is dead for the census only where it is dead in EVERY
+                // dataset the rule runs on — a presence fact about a gated column
+                branch -> foldWith(branch, presence), acc);
+        return acc;
+    }
+
+
+    /**
+     * EF4 (b)'s joint-fold gate: whether the collapse can report {@code root} at all — the Check
+     * folded with <b>every</b> live leaf's column blank is not FALSE for <b>some</b> reachable
+     * live-leaf set. ⚠ Conservative: the census holds a presence fact about an UNGATED column
+     * {@code UNKNOWN} ({@link #gatedPresenceFact}), yet at run time that fact kills a branch and a
+     * dead branch shrinks the live set — fewer columns to decide, so a collapse may become
+     * possible. The branch-killing facts are therefore enumerated both ways (as
+     * {@link #absentTrueCapable} enumerates, {@link #ENUMERATION_CAP}); over the cap the triggers
+     * stand (the demand side errs toward demanding); otherwise the triggers are dropped only when
+     * EVERY assignment folds FALSE (or leaves nothing live — the collapse needs a live leaf).
+     */
+    private static boolean jointlyReportable(Expr root, EvaluationContext ctx,
+            Set<String> keepRowFindings)
+    {
+        Map<String, Expr> facts = new java.util.LinkedHashMap<>();
+        collectUngatedPresenceFacts(root, ctx, facts);
+        if (facts.size() > ENUMERATION_CAP)
+        {
+            return true;
+        }
+        List<String> keys = List.copyOf(facts.keySet());
+        for (int bits = 0; bits < 1 << keys.size(); bits++)
+        {
+            final int assignment = bits;
+            java.util.function.Function<Expr, BroadcastFold.Verdict> presence = leaf ->
+            {
+                int i = keys.indexOf(net.cumba.corej.core.expr.ExpressionPrinter.print(leaf));
+                if (i >= 0 && facts.get(keys.get(i)) != null)
+                {
+                    return (assignment & 1 << i) != 0 ? BroadcastFold.Verdict.TRUE
+                            : BroadcastFold.Verdict.FALSE;
+                }
+                return gatedPresenceFact(leaf, ctx);
+            };
+            Set<String> live = liveLeaves(root, keepRowFindings, presence).columns;
+            if (live.isEmpty())
+            {
+                continue;
+            }
+            BroadcastFold.Verdict joint = foldWith(root, leaf ->
+            {
+                BroadcastFold.Verdict v = blankLeafVerdict(leaf, live);
+                return v != BroadcastFold.Verdict.UNKNOWN ? v : presence.apply(leaf);
+            });
+            if (joint != BroadcastFold.Verdict.FALSE)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * The presence-fact leaves of {@code e} the census cannot decide ({@link #gatedPresenceFact}
+     * answers {@code UNKNOWN}: an ungated column, a pattern), keyed by their printed form so one
+     * fact written in two branches is one bit.
+     */
+    private static void collectUngatedPresenceFacts(Expr e, EvaluationContext ctx,
+            Map<String, Expr> out)
+    {
+        switch (e)
+        {
+        case Expr.And and -> and.parts().forEach(p -> collectUngatedPresenceFacts(p, ctx, out));
+        case Expr.Or or -> or.parts().forEach(p -> collectUngatedPresenceFacts(p, ctx, out));
+        case Expr.Not not -> collectUngatedPresenceFacts(not.inner(), ctx, out);
+        case Expr.Call c when BroadcastFold.isExistsCall(c) && c.name().startsWith("var_")
+                && gatedPresenceFact(c, ctx) == BroadcastFold.Verdict.UNKNOWN -> out
+                        .putIfAbsent(net.cumba.corej.core.expr.ExpressionPrinter.print(c), c);
+        default ->
+        {
+            // a comparison, a reference, a literal, any other call: no presence fact of its own
+        }
+        }
     }
 
 
@@ -499,10 +605,21 @@ public final class FoldCapability
     /** A plain empty-family leaf over {@code x}: its truth-table constant for a blank column. */
     private static BroadcastFold.Verdict blankLeafVerdict(Expr leaf, String x)
     {
+        return blankLeafVerdict(leaf, Set.of(x));
+    }
+
+
+    /**
+     * A plain empty-family leaf over one of {@code columns}: its truth-table constant for a column
+     * blank on every record ({@code empty} / {@code is_missing} TRUE, the rest FALSE), whatever its
+     * polarity; {@code UNKNOWN} for every other leaf.
+     */
+    private static BroadcastFold.Verdict blankLeafVerdict(Expr leaf, Set<String> columns)
+    {
         if (leaf instanceof Expr.Call c)
         {
             String name = EmptyColumnCollapse.plainColumnLeaf(c);
-            if (name != null && name.equalsIgnoreCase(x))
+            if (name != null && containsIgnoreCase(columns, name))
             {
                 return "empty".equals(c.name()) || "is_missing".equals(c.name())
                         ? BroadcastFold.Verdict.TRUE

@@ -123,6 +123,13 @@ public final class CompanionDomainsProvider implements MetadataProvider
         return base.getDeclaredSubClasses(datasetName);
     }
 
+
+    @Override
+    public @Nullable List<String> getDefineDeclaredSubClasses(String datasetName)
+    {
+        return base.getDefineDeclaredSubClasses(datasetName);
+    }
+
     // ⚠⚠ The structure-keyed trio MUST be delegated, not inherited. Their interface defaults are
     // "I cannot answer" — a decorator that forgets them silently turns an ADaM run's
     // required_variables() back into the domain-keyed lookup that Fix #368 removed, and the rule

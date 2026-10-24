@@ -368,6 +368,7 @@ class QualifiedNameUniformityTest
             referenced_key_is_unique | dataset | N | V:referenced_key_is_unique(@S, key_variable="USUBJID", keys=[#K])
             referenced_key_is_unique | key_variable | N | V:referenced_key_is_unique(#S, key_variable=@S, keys=[#K])
             referenced_key_is_unique | keys | N | V:referenced_key_is_unique(#S, key_variable="USUBJID", keys=[@K])
+            referenced_key_is_unique | keep_missings | - | static boolean
             referenced_record_count | dataset | N | V:referenced_record_count(@S, #N, key_variable="USUBJID", keys=[#K])
             referenced_record_count | value | N | V:referenced_record_count(#S, @N, key_variable="USUBJID", keys=[#K])
             referenced_record_count | key_variable | N | V:referenced_record_count(#S, #N, key_variable=@S, keys=[#K])
@@ -525,6 +526,8 @@ class QualifiedNameUniformityTest
             ds_domain | level | - | static level
             ds_structure | name | - | a dataset name
             ds_structure | level | - | static level
+            ds_subclass | name | - | a dataset name
+            ds_subclass | level | - | static level
             date_part | x | N | B:date_part(@D) == "2020-01-01"
             time_part | x | N | B:time_part(@D) == "10:00:00"
             op:EQ | left | N | B:@S == "a"
@@ -910,7 +913,7 @@ class QualifiedNameUniformityTest
                         + " + is_not_unique_member_set, runbook W1b SS1; + referenced_record_count /"
                         + " referenced_key_is_unique, runbook W1b VA; + ct_class_terms,"
                         + " PLAN-ct-class-exemption-data-rules CC1)");
-        assertEquals(337,
+        assertEquals(338,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -926,12 +929,14 @@ class QualifiedNameUniformityTest
                         + " renamed in place to by=, runbook W4 OR2; + ct_class / ct_role of"
                         + " ct_class_terms, PLAN-ct-class-exemption-data-rules CC1; + ties on"
                         + " min_date / max_date / earliest_date / latest_date,"
-                        + " PLAN-date-extreme-precision-tie DT4 (b))");
-        assertEquals(33, MetadataAttribute.values().length,
+                        + " PLAN-date-extreme-precision-tie DT4 (b); + keep_missings on"
+                        + " referenced_key_is_unique, PLAN-corej-engine-followups-0e EF1 (b))");
+        assertEquals(34, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
                         + " PLAN-vlm-origin-value-accessor VO1; + var_vlm_origin_types_without_method,"
-                        + " PLAN-vlm-unmethoded-origin-accessor VU1)");
+                        + " PLAN-vlm-unmethoded-origin-accessor VU1; + ds_subclass,"
+                        + " PLAN-corej-engine-followups-0e EF5 (a))");
         assertEquals(Set.of("date", "date_part", "duration", "num", "time", "time_part"),
                 new TreeSet<>(ExprCompiler.comparisonMarkers()),
                 "comparison markers (+ duration, runbook W1b DO)");
@@ -990,11 +995,15 @@ class QualifiedNameUniformityTest
         // (PLAN-date-extreme-precision-tie DT4 (b)).
         // +1 for var_vlm_origin_types_without_method's level
         // (PLAN-vlm-unmethoded-origin-accessor VU1).
-        assertEquals(175, rows.stream().filter(r -> !r.name()).count(),
+        // +1 for referenced_key_is_unique's keep_missings (PLAN-corej-engine-followups-0e EF1 (b)).
+        // +2 for ds_subclass's name and level (PLAN-corej-engine-followups-0e EF5 (a)).
+        assertEquals(178, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 3 var_vlm_has_* levels, SR1; + 2 ct_class_terms, CT CC1;"
                         + " + 1 var_vlm_origin_types level, VO1; + 4 ties, DT4 (b);"
-                        + " + 1 var_vlm_origin_types_without_method level, VU1)");
+                        + " + 1 var_vlm_origin_types_without_method level, VU1;"
+                        + " + 1 referenced_key_is_unique keep_missings, EF1 (b);"
+                        + " + 2 ds_subclass name / level, EF5 (a))");
     }
 
     // ------------------------------------------------------------------

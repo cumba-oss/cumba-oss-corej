@@ -23,14 +23,26 @@ import org.jspecify.annotations.Nullable;
  *            or {@code null} when the host has no bundle — a scenario naming one then fails
  * @param sidecars
  *            the confined sidecar resolver, or {@code null} for a scenario that may name no sidecar
+ * @param companions
+ *            the host's packaging-declared companion products
+ *            ({@code PLAN-corej-engine-followups-0e} D11), or {@code null} when the host has no
+ *            packaging data — an ADaM {@code #library-ref} then runs on its bare product
  */
 public record RunEnvironment(StoreAvailability store, @Nullable Path dictionariesDir,
-        @Nullable SidecarResolver sidecars)
+        @Nullable SidecarResolver sidecars, @Nullable CompanionProducts companions)
 {
 
     public RunEnvironment
     {
         Objects.requireNonNull(store, "store availability");
+    }
+
+
+    /** An environment without packaging data: no companion product is ever wrapped. */
+    public RunEnvironment(StoreAvailability store, @Nullable Path dictionariesDir,
+            @Nullable SidecarResolver sidecars)
+    {
+        this(store, dictionariesDir, sidecars, null);
     }
 
     /**

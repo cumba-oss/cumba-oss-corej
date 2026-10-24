@@ -84,7 +84,7 @@ class StudyValidationServiceCompanionSeamTest
                 .build();
         MetadataProvider runProvider = mock(MetadataProvider.class);
 
-        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(CompanionSdtmDefaults.class.getName()))
         {
             assertSame(runProvider,
                     StudyValidationService.maybeWrapCompanion(runProvider, params,
@@ -206,7 +206,7 @@ class StudyValidationServiceCompanionSeamTest
         List<String> effective = List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4");
         MetadataProvider runProvider = mock(MetadataProvider.class);
 
-        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(CompanionSdtmDefaults.class.getName()))
         {
             MetadataProvider wrapped = StudyValidationService.maybeWrapCompanion(runProvider,
                     params, StandardKind.ADAM, effective);
@@ -237,7 +237,7 @@ class StudyValidationServiceCompanionSeamTest
         MetadataProvider runProvider = new net.cumba.corej.core.metadata.MetadataLibraryProvider(
                 net.cumba.datatable.testkit.TestMetadataFixtures.lib("study").build());
 
-        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(CompanionSdtmDefaults.class.getName()))
         {
             assertSame(runProvider, StudyValidationService.maybeWrapCompanion(runProvider, params,
                     StandardKind.ADAM, effective), "the store holds sdtmig/3-4 only");

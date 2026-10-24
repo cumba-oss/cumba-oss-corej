@@ -1,6 +1,8 @@
 package net.cumba.corej.ruletest.cdt.ruletest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -326,6 +328,109 @@ class ScenarioLibraryResolverTest
         LibraryRef fallback = LibraryRef.builder().standard("sendig").version("3-1-1")
                 .ctPackage("sdtmct-2024-09-27").build();
         assertEquals(List.of("NEW"), nyTerms(fallback, factory));
+    }
+
+    // ---- PLAN-corej-engine-followups-0e D11: the packaging-declared companion ----------------
+
+
+    /** A store holding ADaMIG 1.3 and SDTMIG 3.4 (one domain, DM). */
+    private static StoreMetadataProviderFactory adamWithSdtmStore(Path aTemp) throws IOException
+    {
+        Path store = aTemp.resolve("adam-sdtm-store.zip");
+        StoredProduct adam = StoredProduct.builder().key("standards/adam/adamig-1-3").version("1-3")
+                .dataStructures(
+                        List.of(new StoredDataStructure("ADSL", null, "1",
+                                "SUBJECT LEVEL ANALYSIS DATASET", null,
+                                List.of(new StoredVariableSet("Identifier", null, "1",
+                                        List.of(StoredVariable.builder().name("USUBJID")
+                                                .ordinal("1").core("Req").build()),
+                                        null)),
+                                null)))
+                .build();
+        new MetadataStoreWriter().addProduct(adam).addProduct(ig("sdtmig", "3-4"))
+                .publishedCtPackages(List.of())
+                .productCatalogue(List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4"))
+                .write(store);
+        return StoreMetadataProviderFactory.open(store);
+    }
+
+    /**
+     * The packaging's ADaMIG 1.3 → SDTMIG 3.4 companion, as PackageStandardsMap would hand it in.
+     */
+    private static final CompanionProducts PACKAGING = (standard,
+            version) -> "adamig".equalsIgnoreCase(standard) && "1-3".equals(version)
+                    ? List.of("standards/sdtmig/3-4")
+                    : List.of();
+
+    /**
+     * An ADaM ref runs as its package does in production: the packaging's companion SDTM product is
+     * wrapped in ({@code CompanionDomainsProvider}), so {@code standard_domains} and the
+     * carried-over variable lookup answer from the companion — the COREJ-ADAM-0071 shape the bare
+     * product never evaluated.
+     */
+    @Test
+    void thePackagingsCompanionIsWrappedIntoAnAdamRef(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamWithSdtmStore(aTemp);
+        MetadataProvider wrapped = ScenarioLibraryResolver.resolve(adamRef(), factory, PACKAGING)
+                .orElseThrow();
+        assertTrue(wrapped instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider,
+                wrapped.getClass().getName());
+        assertEquals(List.of("DM"), wrapped.getStandardDatasetNames(),
+                "standard_domains answers from the companion SDTMIG 3.4");
+        assertTrue(wrapped.supportsStructureKeyedVariables(),
+                "everything else is still the ADaM provider's");
+        // the companion lookup R11 forwards: USUBJID is published by the companion's DM
+        assertFalse(wrapped.getPublishedVariablesByName("USUBJID").isEmpty(),
+                "getPublishedVariablesByName answers from the companion");
+    }
+
+
+    @Test
+    void companionNoneAndAHostWithoutPackagingStayOnTheBareProduct(@TempDir Path aTemp)
+        throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamWithSdtmStore(aTemp);
+        MetadataProvider declined = ScenarioLibraryResolver
+                .resolve(adamRef().toBuilder().companion(LibraryRef.COMPANION_NONE).build(),
+                        factory, PACKAGING)
+                .orElseThrow();
+        assertFalse(declined instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider,
+                "companion=none: the R10 no-companion path");
+        assertNull(declined.getStandardDatasetNames());
+        MetadataProvider noPackaging = ScenarioLibraryResolver.resolve(adamRef(), factory, null)
+                .orElseThrow();
+        assertFalse(noPackaging instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider);
+        MetadataProvider twoArg = ScenarioLibraryResolver.resolve(adamRef(), factory).orElseThrow();
+        assertFalse(twoArg instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider,
+                "the two-argument overload is the no-packaging form");
+    }
+
+
+    /** A companion the store lacks is logged and not wrapped — never a reason for empty. */
+    @Test
+    void aCompanionTheStoreLacksLeavesTheProviderUnwrapped(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = StoreMetadataProviderFactory
+                .open(writeAdamStore(aTemp));
+        Optional<MetadataProvider> provider = ScenarioLibraryResolver.resolve(adamRef(), factory,
+                PACKAGING);
+        assertTrue(provider.isPresent(), "the ADaM product is served; the companion is optional");
+        assertFalse(provider
+                .orElseThrow() instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider);
+    }
+
+
+    /** An SDTM ref is never wrapped: the companion is an ADaM-family concept. */
+    @Test
+    void anSdtmRefIgnoresTheCompanions(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = ctStore(aTemp);
+        MetadataProvider sdtm = ScenarioLibraryResolver
+                .resolve(LibraryRef.builder().standard("sdtmig").version("3-4").build(), factory,
+                        (standard, version) -> List.of("standards/sendig/3-1-1"))
+                .orElseThrow();
+        assertFalse(sdtm instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider);
     }
 
 

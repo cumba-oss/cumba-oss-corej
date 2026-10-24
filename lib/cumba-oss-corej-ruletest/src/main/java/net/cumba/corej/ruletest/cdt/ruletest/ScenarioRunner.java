@@ -565,7 +565,8 @@ public final class ScenarioRunner
         DatasetResolver.WithInventory resolver = aScenario.resolver();
         // Inline provider for normal scenarios; a real CDISC-Library provider for #library-ref
         // scenarios (aborts when no Library is configured).
-        LibraryResolution libraryResolution = resolveLibrary(aScenario, aEnvironment.store());
+        LibraryResolution libraryResolution = resolveLibrary(aScenario, aEnvironment.store(),
+                aEnvironment.companions());
         if (libraryResolution.stop() != null)
         {
             return new ScenarioEvaluation(ScopeGate.IN, null, List.of(), libraryResolution.stop());
@@ -783,6 +784,27 @@ public final class ScenarioRunner
     public static LibraryResolution resolveLibrary(RuleTestScenario aScenario,
             RunEnvironment.StoreAvailability aStore)
     {
+        return resolveLibrary(aScenario, aStore, null);
+    }
+
+
+    /**
+     * As {@link #resolveLibrary(RuleTestScenario, RunEnvironment.StoreAvailability)}, with the
+     * host's packaging-declared companion products wrapped into an ADaM ref's provider
+     * ({@link ScenarioLibraryResolver#resolve(LibraryRef, StoreMetadataProviderFactory, CompanionProducts)},
+     * {@code PLAN-corej-engine-followups-0e} D11).
+     *
+     * @param aScenario
+     *            the scenario
+     * @param aStore
+     *            the host's store availability
+     * @param aCompanions
+     *            the host's companion products, or {@code null}
+     * @return the resolution
+     */
+    public static LibraryResolution resolveLibrary(RuleTestScenario aScenario,
+            RunEnvironment.StoreAvailability aStore, @Nullable CompanionProducts aCompanions)
+    {
         LibraryRef ref = aScenario.getLibraryRef();
         if (ref == null)
         {
@@ -799,7 +821,8 @@ public final class ScenarioRunner
             return new LibraryResolution(null, new Stop(Outcome.ABORTED, "NO_STORE",
                     aStore.unavailableReason() + " — skipping " + aScenario.getCoreId()));
         }
-        Optional<MetadataProvider> resolved = ScenarioLibraryResolver.resolve(ref, factory);
+        Optional<MetadataProvider> resolved = ScenarioLibraryResolver.resolve(ref, factory,
+                aCompanions);
         if (resolved.isEmpty())
         {
             return new LibraryResolution(null,

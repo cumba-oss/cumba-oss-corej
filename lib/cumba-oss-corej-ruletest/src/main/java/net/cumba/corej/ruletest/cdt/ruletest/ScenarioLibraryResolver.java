@@ -12,6 +12,8 @@ import lombok.CustomLog;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.MetadataProductKeys;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
+import net.cumba.corej.core.run.CompanionSdtmDefaults;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Turns a declarative {@link LibraryRef} into a real {@link MetadataProvider} built from the
@@ -113,15 +115,49 @@ public final class ScenarioLibraryResolver
     public static Optional<MetadataProvider> resolve(LibraryRef aRef,
             StoreMetadataProviderFactory aFactory)
     {
+        return resolve(aRef, aFactory, null);
+    }
+
+
+    /**
+     * As {@link #resolve(LibraryRef, StoreMetadataProviderFactory)}, with the host's
+     * packaging-declared companion products ({@code PLAN-corej-engine-followups-0e} D11): an ADaM
+     * ref's declared product list is its own product followed by the package's companions (R7's
+     * order), the provider is built over it, and the first SDTM-family companion is wrapped in
+     * through the same {@code CompanionSdtmDefaults.wrap} a validation run uses — so a scenario
+     * sees {@code standard_domains} and the carried-over variable lookup
+     * ({@code getPublishedVariablesByName}, R11) exactly as its package does in production. A ref
+     * with {@code companion=none}, or a host without packaging data ({@code null}), stays on the
+     * bare product — the R10 no-companion SKIP path. A companion the store lacks is logged and not
+     * wrapped, as in production; it never empties the result.
+     *
+     * @param aRef
+     *            the scenario's {@code #library-ref}
+     * @param aFactory
+     *            a factory over the store to resolve against
+     * @param aCompanions
+     *            the host's companion products, or {@code null}
+     * @return the provider, or {@link Optional#empty()} when the store lacks the referenced product
+     */
+    public static Optional<MetadataProvider> resolve(LibraryRef aRef,
+            StoreMetadataProviderFactory aFactory, @Nullable CompanionProducts aCompanions)
+    {
         String standard = aRef.getStandard().toLowerCase(Locale.ROOT);
         if (standard.startsWith("adam"))
         {
-            // The single declared product an omitted --metadata-products implies for this pair.
-            List<String> declared = List
-                    .of(MetadataProductKeys.standardsKey(aRef.getStandard(), aRef.getVersion()));
-            return aFactory.forAdam(aRef.getStandard(), aRef.getVersion(), declared,
-                    ctIdsWithPrefix(aRef.getCtPackages(), "adamct"),
+            // The declared product an omitted --metadata-products implies for this pair, then the
+            // package's companions as R7 appends them (D11).
+            List<String> declared = new ArrayList<>();
+            declared.add(MetadataProductKeys.standardsKey(aRef.getStandard(), aRef.getVersion()));
+            if (aCompanions != null && !aRef.declinesCompanion())
+            {
+                declared.addAll(aCompanions.companionKeys(aRef.getStandard(), aRef.getVersion()));
+            }
+            Optional<MetadataProvider> adam = aFactory.forAdam(aRef.getStandard(),
+                    aRef.getVersion(), declared, ctIdsWithPrefix(aRef.getCtPackages(), "adamct"),
                     ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
+            return adam.map(base -> CompanionSdtmDefaults.wrap(base, declared, c -> aFactory
+                    .forSdtm(c.loaderStandard(), c.loaderVersion(), List.of()).orElse(null)));
         }
         // SDTM family — a SEND-family ref's own CT root precedes the sdtmct fallback root,
         // mirroring StudyValidationService.tryStoreProvider.
