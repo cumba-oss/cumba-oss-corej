@@ -943,8 +943,14 @@ public final class ValidationReportBuilder
         if (values == null)
         {
             Map<String, String> m = new LinkedHashMap<>();
-            if (usubjid != null) m.put(USUBJID, usubjid);
-            if (seq != null) m.put(SEQ, seq);
+            if (usubjid != null)
+            {
+                m.put(USUBJID, usubjid);
+            }
+            if (seq != null)
+            {
+                m.put(SEQ, seq);
+            }
             return m;
         }
         boolean haveUsubjid = values.containsKey(USUBJID);
@@ -954,8 +960,14 @@ public final class ValidationReportBuilder
             return values;
         }
         Map<String, String> m = new LinkedHashMap<>(values);
-        if (usubjid != null && !haveUsubjid) m.put(USUBJID, usubjid);
-        if (seq != null && !haveSeq) m.put(SEQ, seq);
+        if (usubjid != null && !haveUsubjid)
+        {
+            m.put(USUBJID, usubjid);
+        }
+        if (seq != null && !haveSeq)
+        {
+            m.put(SEQ, seq);
+        }
         return m;
     }
 

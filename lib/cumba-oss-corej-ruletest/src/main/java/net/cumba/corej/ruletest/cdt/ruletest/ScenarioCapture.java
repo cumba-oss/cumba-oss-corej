@@ -1,6 +1,7 @@
 package net.cumba.corej.ruletest.cdt.ruletest;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -345,7 +346,10 @@ public final class ScenarioCapture
         for (Map.Entry<String, IDataTable> e : aExplicitOverrides.entrySet())
         {
             String nameUpper = e.getKey();
-            if (nameUpper.equals(primaryNameUpper)) continue;
+            if (nameUpper.equals(primaryNameUpper))
+            {
+                continue;
+            }
             aOut.put(nameUpper, asOverlayDataTable(e.getValue(), nameUpper));
         }
 
@@ -354,7 +358,10 @@ public final class ScenarioCapture
         {
             for (MatchDataset md : aRule.getMatchDatasets())
             {
-                if (md == null || md.getName() == null) continue;
+                if (md == null || md.getName() == null)
+                {
+                    continue;
+                }
                 String nameUpper = md.getName().toUpperCase(Locale.ROOT);
                 if (aDropped.contains(nameUpper) || aOut.containsKey(nameUpper)
                         || nameUpper.equals(primaryNameUpper))
@@ -397,7 +404,10 @@ public final class ScenarioCapture
                 continue;
             }
             IDataTable live = aResolver.resolve(nameUpper);
-            if (live == null) continue;
+            if (live == null)
+            {
+                continue;
+            }
             aOut.put(nameUpper, asOverlayDataTable(live, nameUpper));
         }
 
@@ -432,7 +442,10 @@ public final class ScenarioCapture
                     continue;
                 }
                 IDataTable live = aResolver.resolve(nameUpper);
-                if (live == null) continue;
+                if (live == null)
+                {
+                    continue;
+                }
                 aOut.put(nameUpper, stubFor(nameUpper));
             }
         }
@@ -449,7 +462,10 @@ public final class ScenarioCapture
                     continue;
                 }
                 IDataTable live = aResolver.resolve(nameUpper);
-                if (live == null) continue;
+                if (live == null)
+                {
+                    continue;
+                }
                 aOut.put(nameUpper, stubFor(nameUpper));
             }
         }
@@ -516,7 +532,10 @@ public final class ScenarioCapture
      */
     private static void collectDomainPresenceNames(@Nullable CheckCondition aCond, Set<String> aOut)
     {
-        if (aCond == null) return;
+        if (aCond == null)
+        {
+            return;
+        }
         // ⛔ R2-7 (review round 2): an EXHAUSTIVE pattern switch over the sealed CheckCondition,
         // not an `instanceof` chain. This walker is the one phase 7d already paid for once (see
         // the javadoc above): a shape it cannot see costs nothing loudly, it just stops stubbing
@@ -527,12 +546,16 @@ public final class ScenarioCapture
         case CheckConditionAll all ->
         {
             for (CheckCondition c : all.getConditions())
+            {
                 collectDomainPresenceNames(c, aOut);
+            }
         }
         case CheckConditionAny any ->
         {
             for (CheckCondition c : any.getConditions())
+            {
                 collectDomainPresenceNames(c, aOut);
+            }
         }
         case CheckConditionNot not -> collectDomainPresenceNames(not.getCondition(), aOut);
         case net.cumba.corej.core.model.CheckConditionExpression expression -> collectDomainPresenceNames(
@@ -616,7 +639,10 @@ public final class ScenarioCapture
         for (long r = 0; r < primaryRows; r++)
         {
             List<String> tuple = rowTuple(aPrimary, primaryIdx, r);
-            if (tuple != null) primaryTuples.add(tuple);
+            if (tuple != null)
+            {
+                primaryTuples.add(tuple);
+            }
         }
         // Walk live rows, keep only those whose OWN tuple is a primary-side tuple. A live table
         // missing a key column keeps no rows (as before: nothing can match).
@@ -637,7 +663,10 @@ public final class ScenarioCapture
             for (long r = 0; r < aLive.getRowCount(); r++)
             {
                 List<String> tuple = rowTuple(aLive, liveIdx, r);
-                if (tuple != null && primaryTuples.contains(tuple)) keepRows.add(r);
+                if (tuple != null && primaryTuples.contains(tuple))
+                {
+                    keepRows.add(r);
+                }
             }
         }
         // Keep-rows → a fresh OverlayDataTable with same columns.
@@ -655,7 +684,10 @@ public final class ScenarioCapture
         for (int idx : aKeyIdx)
         {
             Object v = extractRaw(aTable.getValue(aRow, idx));
-            if (v == null) return null;
+            if (v == null)
+            {
+                return null;
+            }
             tuple.add(v.toString());
         }
         return tuple;
@@ -666,7 +698,10 @@ public final class ScenarioCapture
     private static OverlayDataTable asOverlayDataTable(IDataTable aLive, @Nullable String aName)
     {
         OverlayDataTable t = new OverlayDataTable(aLive);
-        if (aName != null) t.setTableName(aName);
+        if (aName != null)
+        {
+            t.setTableName(aName);
+        }
         return t;
     }
 
@@ -688,9 +723,14 @@ public final class ScenarioCapture
         {
             out.addColumn(c.getName(), c.getType(),
                     c.getLabel() != null ? c.getLabel() : c.getName());
-            if (c.getLength() > 0) out.setColumnLength(c.getName(), c.getLength());
+            if (c.getLength() > 0)
+            {
+                out.setColumnLength(c.getName(), c.getLength());
+            }
             if (c.getDisplayFormat() != null)
+            {
                 out.setColumnFormat(c.getName(), c.getDisplayFormat());
+            }
         }
         int destRow = 0;
         List<Long> sortedKeep = new ArrayList<>(aKeepRows);
@@ -724,11 +764,20 @@ public final class ScenarioCapture
     /** Unwrap IDataValue/MissingValue wrappers to a raw Java Object for writing. */
     private static @Nullable Object extractRaw(@Nullable Object aValue)
     {
-        if (aValue == null) return null;
-        if (aValue instanceof net.cumba.datatable.values.MissingValue) return null;
+        if (aValue == null)
+        {
+            return null;
+        }
+        if (aValue instanceof net.cumba.datatable.values.MissingValue)
+        {
+            return null;
+        }
         if (aValue instanceof net.cumba.datatable.values.IDataValue dv)
         {
-            if (dv.isMissingOrInvalid()) return null;
+            if (dv.isMissingOrInvalid())
+            {
+                return null;
+            }
             return dv.getValue();
         }
         return aValue;
@@ -1002,7 +1051,7 @@ public final class ScenarioCapture
         }
         catch (IOException e)
         {
-            throw new RuntimeException("scenario capture failed: " + aOut, e);
+            throw new UncheckedIOException("scenario capture failed: " + aOut, e);
         }
         String line = (aMethodName != null ? aMethodName : "<unknown>") + " -> " + aOut;
         System.out.println("ScenarioCapture: migrated " + line);

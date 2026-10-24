@@ -795,7 +795,9 @@ class WildcardExpanderTest
                 "wildcards.xx.min=2 drops xx=01; xx=02 and xx=03 expansions remain");
         Set<String> ids = new java.util.LinkedHashSet<>();
         for (Rule r : expanded)
+        {
             ids.add(r.getCore().getId());
+        }
         assertTrue(ids.contains("CDISC-AD0078-TRT02P"));
         assertTrue(ids.contains("CDISC-AD0078-TRT03P"));
         assertFalse(ids.contains("CDISC-AD0078-TRT01P"));
