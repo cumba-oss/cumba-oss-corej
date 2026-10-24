@@ -111,6 +111,10 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         }
 
 
+        /**
+         * The controlled-terminology provider; {@code null} (the default) leaves CT unbound, so the
+         * {@code Requires: ct} rules skip as {@code SKIPPED_MISSING_CT}.
+         */
         public Builder ctProvider(@Nullable CtProvider aCtProvider)
         {
             ctProvider = aCtProvider;
@@ -118,6 +122,10 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         }
 
 
+        /**
+         * The CDISC Library provider; {@code null} (the default) leaves it unbound, so the
+         * {@code Requires: library} rules skip as {@code SKIPPED_MISSING_LIBRARY}.
+         */
         public Builder libraryProvider(@Nullable LibraryProvider aLibraryProvider)
         {
             libraryProvider = aLibraryProvider;
@@ -125,6 +133,11 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         }
 
 
+        /**
+         * An explicit submission folder for the {@code Requires: folder} rules; it wins over the
+         * defaulted one. {@code null} (the default) falls back to
+         * {@link #useDefaultSubmissionFolder(boolean)}.
+         */
         public Builder submissionFolder(@Nullable Path aSubmissionFolder)
         {
             submissionFolder = aSubmissionFolder;
@@ -132,6 +145,11 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         }
 
 
+        /**
+         * Whether the define.xml's parent directory serves as the submission folder when no
+         * explicit one is set (on by default); {@code false} with no explicit folder makes the
+         * folder rules skip — see {@link DefineConformanceInput#resolvedSubmissionFolder()}.
+         */
         public Builder useDefaultSubmissionFolder(boolean aUseDefault)
         {
             useDefaultSubmissionFolder = aUseDefault;
@@ -139,6 +157,10 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         }
 
 
+        /**
+         * Forces the Define-XML version the applicable-version gate uses ({@code "2.0"} or
+         * {@code "2.1"}); {@code null} (the default) uses the version the pre-pass detects.
+         */
         public Builder versionOverride(@Nullable String aVersionOverride)
         {
             versionOverride = aVersionOverride;

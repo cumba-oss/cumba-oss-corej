@@ -64,6 +64,26 @@ public final class RuleEvaluator
     // validate() calls; custom-check instances are stateless.
     private final Map<String, CustomCheck> customChecks = new ConcurrentHashMap<>();
 
+    /**
+     * Evaluates one rule against one document. The gates run in order and the first that fails
+     * returns a skipped result without findings: the rule's applicable versions must contain the
+     * document's Define-XML version ({@code NOT_APPLICABLE_VERSION}); a {@code Requires: ct} rule
+     * needs a CT provider that can serve this particular check ({@code SKIPPED_MISSING_CT}); a
+     * {@code Requires: folder} rule needs a submission folder ({@code SKIPPED_MISSING_FOLDER}); a
+     * {@code Requires: library} rule needs a library provider ({@code SKIPPED_MISSING_LIBRARY}).
+     * Otherwise the rule's element selector picks the scoped nodes, its {@code when} guard (if any)
+     * filters them, and the kind-specific check produces the findings of an {@code EXECUTED}
+     * result. Custom-check instances are created once per class name and cached in a concurrent
+     * map, so one evaluator may serve concurrent calls.
+     *
+     * @param aRule
+     *            the rule to evaluate
+     * @param aContext
+     *            the document and its bound providers
+     * @return the rule's result, skipped or executed
+     * @throws IllegalStateException
+     *             if a {@code custom} rule's check class cannot be instantiated
+     */
     public RuleResult evaluate(ConformanceRule aRule, DocumentContext aContext)
     {
         if (!aRule.applicableVersions().contains(aContext.defineVersion()))

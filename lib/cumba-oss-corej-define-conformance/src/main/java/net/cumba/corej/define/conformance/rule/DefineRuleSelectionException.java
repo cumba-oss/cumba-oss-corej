@@ -25,12 +25,27 @@ public class DefineRuleSelectionException extends IllegalStateException
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Creates the exception.
+     *
+     * @param aMessage
+     *            the message naming the unusable selection
+     */
     public DefineRuleSelectionException(String aMessage)
     {
         super(aMessage);
     }
 
 
+    /**
+     * Creates the exception with the underlying failure, e.g. a manifest or package that could not
+     * be read.
+     *
+     * @param aMessage
+     *            the message naming the unusable selection
+     * @param aCause
+     *            the failure that made it unusable
+     */
     public DefineRuleSelectionException(String aMessage, Throwable aCause)
     {
         super(aMessage, aCause);

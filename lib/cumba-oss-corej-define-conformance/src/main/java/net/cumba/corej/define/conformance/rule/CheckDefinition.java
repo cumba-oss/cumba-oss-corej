@@ -169,6 +169,10 @@ public sealed interface CheckDefinition
             @Nullable Condition when) implements CheckDefinition
     {
 
+        /**
+         * Whether a value equal to its variable's CDISC Library label passes; {@code false} when
+         * unset.
+         */
         public boolean exemptLibraryLabelOrDefault()
         {
             return Boolean.TRUE.equals(exemptLibraryLabel);
@@ -226,6 +230,10 @@ public sealed interface CheckDefinition
         }
 
 
+        /**
+         * Whether the value is matched against {@code values} ignoring letter case; {@code false}
+         * when unset.
+         */
         public boolean caseInsensitiveOrDefault()
         {
             return Boolean.TRUE.equals(caseInsensitive);
@@ -242,6 +250,9 @@ public sealed interface CheckDefinition
             @Nullable Condition when) implements CheckDefinition
     {
 
+        /**
+         * The target element's key attribute the value resolves against; {@code OID} when unset.
+         */
         public String targetKeyOrDefault()
         {
             return targetKey == null ? "OID" : targetKey;
@@ -321,6 +332,10 @@ public sealed interface CheckDefinition
         }
 
 
+        /**
+         * The scoped element's key attribute whose value must be referenced; {@code OID} when
+         * unset.
+         */
         public String keyOrDefault()
         {
             return key == null ? "OID" : key;
@@ -359,12 +374,20 @@ public sealed interface CheckDefinition
             @Nullable String rightTransform, @Nullable Condition when) implements CheckDefinition
     {
 
+        /**
+         * The comparison operator, {@code equals} or {@code less_or_equal}; {@code equals} when
+         * unset.
+         */
         public String opOrDefault()
         {
             return op == null ? "equals" : op;
         }
 
 
+        /**
+         * Whether an {@code equals} comparison ignores letter case; {@code false} when unset. Has
+         * no effect on {@code less_or_equal}.
+         */
         public boolean caseInsensitiveOrDefault()
         {
             return Boolean.TRUE.equals(caseInsensitive);
@@ -415,18 +438,24 @@ public sealed interface CheckDefinition
             @Nullable Condition when) implements CheckDefinition
     {
 
+        /** The checked attribute's local name; {@code CodedValue} when unset. */
         public String attributeOrDefault()
         {
             return attribute == null ? "CodedValue" : attribute;
         }
 
 
+        /** Whether only non-extensible CT codelists are checked; {@code false} when unset. */
         public boolean nonExtensibleOnlyOrDefault()
         {
             return Boolean.TRUE.equals(nonExtensibleOnly);
         }
 
 
+        /**
+         * Whether items marked {@code def:ExtendedValue="Yes"} are skipped; {@code false} when
+         * unset.
+         */
         public boolean exemptExtendedValuesOrDefault()
         {
             return Boolean.TRUE.equals(exemptExtendedValues);
@@ -788,12 +817,14 @@ public sealed interface CheckDefinition
             @Nullable String versionAttribute, @Nullable Condition when) implements CheckDefinition
     {
 
+        /** The name attribute's local name; {@code Name} when unset. */
         public String nameAttributeOrDefault()
         {
             return nameAttribute == null ? "Name" : nameAttribute;
         }
 
 
+        /** The version attribute's local name; {@code Version} when unset. */
         public String versionAttributeOrDefault()
         {
             return versionAttribute == null ? "Version" : versionAttribute;

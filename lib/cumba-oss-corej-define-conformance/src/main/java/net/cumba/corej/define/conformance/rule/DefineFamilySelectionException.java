@@ -23,6 +23,12 @@ public class DefineFamilySelectionException extends DefineRuleSelectionException
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Creates the exception.
+     *
+     * @param aMessage
+     *            the engine's message naming the selection that cannot be served
+     */
     public DefineFamilySelectionException(String aMessage)
     {
         super(aMessage);
