@@ -2705,13 +2705,14 @@ public final class StudyValidationService
 
     private static List<Rule> filterRules(List<Rule> rules, StudyValidationParams params)
     {
-        switch (params.ruleSelectionMode())
+        boolean filtered = switch (params.ruleSelectionMode())
         {
-        case ALL:
+        case ALL -> false;
+        case FILTERED -> true;
+        };
+        if (!filtered)
+        {
             return rules;
-        case FILTERED:
-        default:
-            break;
         }
         if (params.includeRules().isEmpty() && params.excludeRules().isEmpty())
         {

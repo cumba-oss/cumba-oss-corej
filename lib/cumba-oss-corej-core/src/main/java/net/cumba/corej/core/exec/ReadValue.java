@@ -521,10 +521,6 @@ public final class ReadValue
                 }
             }
         }
-        default ->
-        {
-            // nothing else carries a reference
-        }
         }
     }
 }

@@ -572,7 +572,7 @@ public final class GroupedAggregate
                 && lit.value() instanceof List<?> items -> new Expr.Lit(Expr.LitKind.LIST,
                         items.stream().map(i -> i instanceof Expr inner ? strip(inner, dataset) : i)
                                 .toList());
-        default -> e;
+        case Expr.Ref _,Expr.Call _,Expr.Lit _ -> e;
         };
     }
 
