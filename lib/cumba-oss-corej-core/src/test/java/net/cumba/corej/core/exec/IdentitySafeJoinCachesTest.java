@@ -215,6 +215,8 @@ class IdentitySafeJoinCachesTest
 
     /** Q3 (d) for every cache: once nothing but the cache refers to a table, its entries go. */
     @Test
+    // GC is the subject: the test waits for the collector to clear the caches' weak references
+    @SuppressWarnings("PMD.DoNotCallGarbageCollectionExplicitly")
     void everyCacheDropsACollectedTablesEntries() throws InterruptedException
     {
         JoinCache.SharedIndexCache cache = new JoinCache.SharedIndexCache();

@@ -85,6 +85,8 @@ class JoinCacheViewIdentityTest
 
 
     /** One collection under a little allocation pressure (bounded: at most 9 MiB held). */
+    // GC is the subject: the tests prove what the collector can reclaim through weak references
+    @SuppressWarnings("PMD.DoNotCallGarbageCollectionExplicitly")
     private static void cycle(List<byte[]> pressure)
     {
         pressure.add(new byte[1 << 20]);
