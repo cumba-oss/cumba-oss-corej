@@ -202,6 +202,7 @@ class CalendarDatesPositionalReadTest
         {
             List<String> disagreements = new ArrayList<>();
             List<String> maskedMovers = new ArrayList<>();
+            List<String> durationIntervalMovers = new ArrayList<>();
             int compared = 0;
             for (String s : IsoDateCorpus.all())
             {
@@ -214,21 +215,38 @@ class CalendarDatesPositionalReadTest
                 {
                     continue;
                 }
-                // ⚑ Fix #215 — the ONE class this comparison is now allowed to move: a legal SDTM
-                // masked date, which the legacy body rejected and which is now valid. Every such
+                // ⚑ Fix #215 — the first class this comparison is allowed to move: a legal SDTM
+                // masked date, which the legacy body rejected and which is now valid; since
+                // PLAN-invalid-date-iso-forms IV2 also every omitted-component form
+                // (2003-12-15T-:15, -----T07:15), which isMaskedDate accepts too. Every such
                 // move is false → true; a move in the other direction is a regression.
                 if (ScalarSemantics.isMaskedDate(s) && CalendarDates.isValidDate(s))
                 {
                     maskedMovers.add(s);
                     continue;
                 }
+                // ⚑ PLAN-invalid-date-iso-forms IV1 — the second class: the interval with a
+                // duration half (SDTMIG 3.4 §4.4.3.2), rejected by the legacy body, valid now.
+                if (s.indexOf('/') >= 0 && CalendarDates.isValidDate(s))
+                {
+                    durationIntervalMovers.add(s);
+                    continue;
+                }
                 disagreements.add(s);
             }
-            assertEquals(List.of(), disagreements, "isValidDate moved outside the masked class");
+            assertEquals(List.of(), disagreements,
+                    "isValidDate moved outside the masked and duration-interval classes");
             assertTrue(compared > 60_000, "expected the bulk of the corpus, compared " + compared);
-            // Measured 2026-08-11: 65 rows. Neuter-and-watch — without this the test above passes
-            // against a change that moves nothing at all.
-            assertEquals(65, maskedMovers.size(), "the masked class moved: " + maskedMovers.size());
+            // Measured 2026-08-11: 65 rows; re-derived 2026-10-24 for PLAN-invalid-date-iso-forms
+            // (the corpus gained the omitted-component forms and the duration intervals). Neuter-
+            // and-watch — without these the test above passes against a change that moves
+            // nothing at all.
+            assertEquals(186, maskedMovers.size(),
+                    "the masked class moved: " + maskedMovers.size());
+            // 26 = the 8 licensed DURATION_INTERVALS + the licensed pair × the 9 tails that are
+            // normalisation fixed points (the 6 stacked tails are filtered above).
+            assertEquals(26, durationIntervalMovers.size(),
+                    "the duration-interval class moved: " + durationIntervalMovers.size());
         }
 
 

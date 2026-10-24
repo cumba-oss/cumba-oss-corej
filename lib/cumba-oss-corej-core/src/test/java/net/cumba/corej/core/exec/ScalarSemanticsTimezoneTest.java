@@ -180,6 +180,85 @@ class ScalarSemanticsTimezoneTest
         assertEquals("2024-13-45T99:99", ScalarSemantics.normalizeToUtc("2024-13-45T99:99+02:00"));
     }
 
+    // ---- PLAN-invalid-date-iso-forms unit IV7: C13 + EB1 + C14 ----------------
+
+
+    /**
+     * C13 (owner 2026-10-23): an out-of-range UTC offset — minutes past 59, or more than 18 hours
+     * either way — is <b>not an offset</b>, so the value is malformed everywhere: neither
+     * {@code stripTimezone} nor {@code normalizeToUtc} peels it off, and the legacy "keep it as
+     * local time" fallback is gone. {@code +18:00} and {@code -18:00} are the ISO 8601 limits and
+     * stay offsets; {@code IsoParts.offsetMinutes} draws the same line.
+     */
+    @Test
+    void offset_outOfRangeIsNotAnOffset_C13()
+    {
+        for (String bad : new String[]
+        {
+                "2012-06-15T10:30+01:60", "2012-06-15T10:30+18:01", "2012-06-15T10:30-18:01",
+                "2012-06-15T10:30-99:99", "2012-06-15T10:30+0160", "2012-06-15T10+01:60",
+                "2012-06-15+01:60", "2012+99:99", "13:30:00+01:60"
+        })
+        {
+            assertEquals(bad, ScalarSemantics.stripTimezone(bad), "not an offset: " + bad);
+            assertEquals(bad, ScalarSemantics.normalizeToUtc(bad), "not an offset: " + bad);
+        }
+        // the limits are offsets
+        assertEquals("2012-06-15T10:30", ScalarSemantics.stripTimezone("2012-06-15T10:30+18:00"));
+        assertEquals("2012-06-15T10:30", ScalarSemantics.stripTimezone("2012-06-15T10:30-18:00"));
+        assertEquals("2012-06-15T10:30", ScalarSemantics.stripTimezone("2012-06-15T10:30+00:59"));
+        assertEquals("2012-06-14T16:30", ScalarSemantics.normalizeToUtc("2012-06-15T10:30+18:00"));
+        assertEquals("2012-06-16T04:30", ScalarSemantics.normalizeToUtc("2012-06-15T10:30-1800"));
+    }
+
+
+    /**
+     * EB1 ({@code PLAN-date-extreme-precision-tie} &sect;11, noticed 2026-10-16): an hour-precision
+     * value with a half-hour offset used to lose the half hour — {@code …T08+05:30} re-rendered at
+     * the input's tier as {@code …T02}, shifting the hull by 30 minutes. The UTC rendering now
+     * keeps the minute the offset introduces, exactly as {@code IsoParts} does ("a half-hour one
+     * makes it present").
+     */
+    @Test
+    void normalize_halfHourOffsetAtHourPrecisionKeepsTheMinute_EB1()
+    {
+        assertEquals("2003-12-15T02:30", ScalarSemantics.normalizeToUtc("2003-12-15T08+05:30"));
+        assertEquals("2003-12-15T02:30", ScalarSemantics.normalizeToUtc("2003-12-15T08+0530"));
+        assertEquals("2003-12-15T13:30", ScalarSemantics.normalizeToUtc("2003-12-15T08-05:30"));
+        assertEquals("2003-12-15T07:15", ScalarSemantics.normalizeToUtc("2003-12-15T08+00:45"));
+        // across midnight
+        assertEquals("2003-12-14T19:30", ScalarSemantics.normalizeToUtc("2003-12-15T01+05:30"));
+        // a whole-hour offset keeps the hour tier
+        assertEquals("2003-12-15T03", ScalarSemantics.normalizeToUtc("2003-12-15T08+05:00"));
+        // finer tiers already carried the minute
+        assertEquals("2003-12-15T02:30", ScalarSemantics.normalizeToUtc("2003-12-15T08:00+05:30"));
+    }
+
+
+    /**
+     * C14 (by the C13 precedent): a decimal sign with no digit after it is malformed — ISO 8601
+     * needs at least one digit — so it is <b>not</b> a fractional-seconds tail and is left on the
+     * value for every reader to refuse ({@code IsoParts} refuses it the same way).
+     */
+    @Test
+    void stripFractionalSeconds_decimalSignWithoutDigitIsNotAFraction_C14()
+    {
+        for (String bad : new String[]
+        {
+                "2012-06-15T10:30:45.", "2012-06-15T10:30.", "2012-06-15T10.", "2012-06-15.",
+                "2012.", "."
+        })
+        {
+            assertEquals(bad, ScalarSemantics.stripFractionalSeconds(bad),
+                    "not a fraction: " + bad);
+        }
+        assertEquals("2012-06-15T10:30:45",
+                ScalarSemantics.stripFractionalSeconds("2012-06-15T10:30:45.5"));
+        // "…45.Z": the Z is an offset and is stripped first; the bare sign then stays
+        assertEquals("2012-06-15T10:30:45.", ScalarSemantics
+                .stripFractionalSeconds(ScalarSemantics.stripTimezone("2012-06-15T10:30:45.Z")));
+    }
+
     // ---- compareIso: equality and ordering across offsets -------------------
 
 

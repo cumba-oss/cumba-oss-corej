@@ -34,15 +34,62 @@ public final class IsoDateCorpus
             "2012---15", "--06-15", "----06-15", "2012-0--15", "2012----15", "2012---5",
             "0000-00--");
 
+    /**
+     * {@code PLAN-invalid-date-iso-forms} IV2 — the omitted-component forms the IGs license beyond
+     * right truncation and the SDTM masked dates. SDTMIG 3.4 &sect;4.4.3 (p. 40; identical in
+     * SDTMIG 3.2 p. 41, 3.3 p. 41, SENDIG 3.1 p. 27, 3.1.1 p. 29) states the rule — <i>"only a
+     * single hyphen is to be used to indicate an omitted component"</i>, delimiters kept, <i>"in
+     * addition to appropriate right truncations"</i> — and prints rows 2, 3 and 6 of its table as
+     * examples: {@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}, {@code -----T07:15}. The
+     * remaining entries are the other shapes the same rule admits (a second omitted time component,
+     * a masked date carrying a time, a day of an unknown month and year).
+     */
+    public static final List<String> OMITTED_COMPONENT_FORMS = List.of("2003-12-15T-:15",
+            "2003-12-15T13:-:17", "-----T07:15", "2003-12-15T-:15:17", "2003-12-15T-:-:17",
+            "-----T07", "-----T-:15", "2003---15T07:15", "2003-12--T07:15", "--12-15T07:15",
+            "2003----T07", "----15");
+
+    /**
+     * The near-misses of that rule: two hyphens for one component, a dropped delimiter, a delimiter
+     * with no component before it, a trailing hyphen where a right truncation is the licensed
+     * spelling, no component at all, one hyphen too many or too few for the unknown date.
+     */
+    public static final List<String> OMITTED_COMPONENT_NEAR_MISSES = List.of("2003-12-15T--:15",
+            "2003-12-15T-15", "2003-12-15T:-:17", "2003-12-15T13:-", "2003-12-15T-", "-----",
+            "-----T-:-", "----T07:15", "------T07:15", "2003-12-15T-:1", "2003-12-15T-:15:-",
+            "2003-12-15T-:150", "---15", "-----07:15");
+
+    /**
+     * {@code PLAN-invalid-date-iso-forms} IV1 — SDTMIG 3.4 &sect;4.4.3.2 (p. 41) <i>"Interval with
+     * Uncertainty"</i>: {@code YYYY-MM-DDThh:mm:ss/PnYnMnDTnHnMnS} and
+     * {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss}, <i>"the correct ISO 8601 usage"</i>. The first
+     * eight are licensed; the rest are the rejected shapes — two durations, three components, a
+     * bare duration (a {@code --DUR} value, &sect;4.4.3.1), a signed half, a malformed duration.
+     */
+    public static final List<String> DURATION_INTERVALS = List.of("2003-12-15T10:00/PT2H",
+            "PT2H/2003-12-15T10:00", "2003-12-15/P1D", "P1D/2003-12-15", "2003/P1Y",
+            "2003-12-15T10:00:00/P1DT2H30M", "2003-12-15T10:00/PT0.5H", "2003-12-15T10:00/P4.5W",
+            "PT2H/PT2H", "2003-12-15T10:00/PT2H/2003-12-16", "PT2H", "2003-12-15/-P1D",
+            "-P1D/2003-12-15", "2003-12-15T10:00/P", "2003-12-15T10:00/PT",
+            "2003-12-15T10:00/P1.5Y2M", "2003-12-15T10:00/P1W2D", "2003-12-15T10:00/PT2h");
+
     private static final char[] ALPHABET =
     {
             '0', '9', '-', ':', 'T', 'Z', '+', '.', '/', 'x'
     };
 
+    /**
+     * The decorations. {@code -99:99} was the only out-of-range offset until unit IV7 of
+     * {@code PLAN-invalid-date-iso-forms} (C13: an out-of-range offset is an invalid value) added
+     * the two boundary cases {@code +01:60} (minutes past 59) and {@code +18:01} (one minute past
+     * the ISO 8601 maximum), the half-hour offset {@code +05:30} (EB1: it must survive hour
+     * precision) and the digitless decimal sign {@code .} (C14).
+     */
     private static final String[] TAILS =
     {
             "", "Z", "ZZ", "ZZZ", "+01:00", "-05:00", "+0100", ".000", ".5", "Z+01:00",
-            "+01:00+01:00", "-99:99", "-99:99+01:00", ".000Z", ".000ZZ"
+            "+01:00+01:00", "-99:99", "-99:99+01:00", ".000Z", ".000ZZ", "+01:60", "+18:01",
+            "+05:30", "."
     };
 
     private static List<String> cached;
@@ -128,6 +175,25 @@ public final class IsoDateCorpus
             {
                 out.add(masked + tail);
             }
+        }
+        // PLAN-invalid-date-iso-forms: the IG's omitted-component forms, decorated like the
+        // masked shapes; their near-misses undecorated; the duration intervals undecorated plus
+        // the licensed two with every tail on the DATE half (an offset on the duration half is
+        // no shape at all).
+        for (String form : OMITTED_COMPONENT_FORMS)
+        {
+            out.add(form);
+            for (String tail : TAILS)
+            {
+                out.add(form + tail);
+            }
+        }
+        out.addAll(OMITTED_COMPONENT_NEAR_MISSES);
+        out.addAll(DURATION_INTERVALS);
+        for (String tail : TAILS)
+        {
+            out.add("2003-12-15T10:00" + tail + "/PT2H");
+            out.add("PT2H/2003-12-15T10:00" + tail);
         }
     }
 

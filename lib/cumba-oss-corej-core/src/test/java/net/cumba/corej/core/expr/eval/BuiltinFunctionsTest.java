@@ -713,6 +713,38 @@ class BuiltinFunctionsTest
     }
 
 
+    /**
+     * {@code PLAN-invalid-date-iso-forms} IV1–IV3 — the forms SDTMIG 3.4 &sect;4.4.3 (p. 40,
+     * omitted components) and &sect;4.4.3.2 (p. 41, interval with a duration half) license are
+     * <b>valid</b>, hence <b>partial</b> ({@code isPartialDate = valid ∧ ¬complete}, IV3 (a) names
+     * the flip), and stay <b>unplaceable</b>: the hull builtins answer the computed {@code MIS}
+     * exactly as they did while the values were invalid. The last three rows are the rejected
+     * neighbours that keep {@code invalid_date} non-vacuous.
+     */
+    @Test
+    void igLicensedFormsAreValidPartialAndUnplaceable()
+    {
+        IDataTable t = MockTable.of()
+                .col("X", "2003-12-15T-:15", "2003-12-15T13:-:17", "-----T07:15",
+                        "2003-12-15T10:00/PT2H", "PT2H/2003-12-15T10:00", "2003-12-15T--:15",
+                        "PT2H/PT2H", "PT2H")
+                .build();
+        assertEquals(bits(0, 1, 2, 3, 4), bool("is_valid_date", 8, col(t, "X")));
+        assertEquals(bits(5, 6, 7), bool("invalid_date", 8, col(t, "X")));
+        assertEquals(bits(0, 1, 2, 3, 4), bool("is_partial_date", 8, col(t, "X")));
+        assertEquals(bits(0, 1, 2, 3, 4), bool("is_incomplete_date", 8, col(t, "X")));
+        assertEquals(new BitSet(), bool("is_complete_date", 8, col(t, "X")));
+        for (String fn : List.of("earliest_possible", "latest_possible"))
+        {
+            Vector v = value(fn, 8, col(t, "X"));
+            for (int row = 0; row < 8; row++)
+            {
+                assertMissing(v, row, MissingValue.MIS);
+            }
+        }
+    }
+
+
     @Test
     void dateFamilyRejectsImpossibleDay()
     {

@@ -44,9 +44,17 @@ package net.cumba.corej.core.exec;
  * {@link #ABSENT} rather than a position to index.
  * </p>
  *
+ * <p>
+ * &#9873; Since {@code PLAN-invalid-date-iso-forms} IV2 the same holds for the <b>time</b>
+ * components and for the whole date: {@code 2003-12-15T-:15} decodes to an absent hour with a
+ * present minute, and {@code -----T07:15} (SDTMIG 3.4 &sect;4.4.3 p. 40 row 6, the unknown date) to
+ * three absent date components with a present hour and minute.
+ * </p>
+ *
  * @param year
  *            the four-digit year, or {@link #ABSENT} for a <b>year-masked</b> value
- *            ({@code ----06-15}); present for every other shape
+ *            ({@code ----06-15}, {@code --12-15T07:15}) and for the unknown date
+ *            ({@code -----T07:15})
  * @param month
  *            month {@code 1..12} as written — <b>not</b> range-checked here, or {@link #ABSENT}
  * @param day

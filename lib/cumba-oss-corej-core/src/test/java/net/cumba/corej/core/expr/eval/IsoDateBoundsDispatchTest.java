@@ -59,9 +59,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  * <p>
  * {@code Fix #220} hoists {@code Fix #212}'s readability guard from the interval arm into
  * {@code IsoDateBounds.halfBound}, so "solidus-free is byte-identical" now holds <b>except</b> for
- * the 30 stacked-decoration inputs enumerated in {@link MovedByFix220}. Those 30 subsume the whole
- * garbage-bound class (25) and the whole residual crash class (1); both classes are now empty, and
- * {@code MovedByFix220} asserts that they are rather than deleting the pin.
+ * the stacked-decoration inputs enumerated in {@link MovedByFix220} (30 when measured; 24 since
+ * {@code PLAN-invalid-date-iso-forms} IV7 made {@code -99:99} no offset at all). Those subsume the
+ * whole garbage-bound class (25) and the whole residual crash class (1); both classes are now
+ * empty, and {@code MovedByFix220} asserts that they are rather than deleting the pin.
  * </p>
  */
 class IsoDateBoundsDispatchTest
@@ -248,72 +249,79 @@ class IsoDateBoundsDispatchTest
          * {@code ## Results} — a silent edit here is how a behaviour change stops being reviewable.
          * {@code PLAN-is-partial-date-masked-forms.md} Phase 3 is the change most likely to move
          * it, since it widens {@code ScalarSemantics.isoComponents}.
+         *
+         * <p>
+         * &#9873; <b>Re-derived 2026-10-24, {@code PLAN-invalid-date-iso-forms} unit IV7: 121
+         * &rarr; 117.</b> C13 made {@code -99:99} no offset, so the 16 intervals carrying it on a
+         * half ({@code 2012-06-15-99:99/2012-06-15}, …) are malformed before and after Fix #212
+         * alike — both bounds {@code null} either way — and left the set. The corpus gained the
+         * half-hour tail {@code +05:30} (EB1), whose 12 intervals moved exactly as the other offset
+         * tails ({@code +01:00}, {@code -05:00}) did. The failure-mode census below is re-derived
+         * with it. Reasons are recorded in the plan's status file as well.
+         * </p>
          */
         private static final List<String> THE_MOVED_SET = List.of("2012+0100/2012",
-                "2012+01:00/2012", "2012-05:00/2012", "2012-06+0100/2012-06",
-                "2012-06+01:00/2012-06", "2012-06-05:00/2012-06", "2012-06-15+0100/2012-06-15",
-                "2012-06-15+01:00/2012-06-15", "2012-06-15-05:00/2012-06-15",
-                "2012-06-15-99:99/2012-06-15", "2012-06-15.000/2012-06-15",
-                "2012-06-15.000Z/2012-06-15", "2012-06-15.5/2012-06-15", "2012-06-15/2012-06-15",
-                "2012-06-15/2012-06-15+0100", "2012-06-15/2012-06-15+01:00",
-                "2012-06-15/2012-06-15+01:00+01:00", "2012-06-15/2012-06-15-05:00",
-                "2012-06-15/2012-06-15-99:99", "2012-06-15/2012-06-15-99:99+01:00",
+                "2012+01:00/2012", "2012+05:30/2012", "2012-05:00/2012", "2012-06+0100/2012-06",
+                "2012-06+01:00/2012-06", "2012-06+05:30/2012-06", "2012-06-05:00/2012-06",
+                "2012-06-15+0100/2012-06-15", "2012-06-15+01:00/2012-06-15",
+                "2012-06-15+05:30/2012-06-15", "2012-06-15-05:00/2012-06-15",
+                "2012-06-15.000/2012-06-15", "2012-06-15.000Z/2012-06-15",
+                "2012-06-15.5/2012-06-15", "2012-06-15/2012-06-15", "2012-06-15/2012-06-15+0100",
+                "2012-06-15/2012-06-15+01:00", "2012-06-15/2012-06-15+01:00+01:00",
+                "2012-06-15/2012-06-15+05:30", "2012-06-15/2012-06-15-05:00",
                 "2012-06-15/2012-06-15.000", "2012-06-15/2012-06-15.000Z",
                 "2012-06-15/2012-06-15.000ZZ", "2012-06-15/2012-06-15.5", "2012-06-15/2012-06-15Z",
                 "2012-06-15/2012-06-15Z+01:00", "2012-06-15/2012-06-15ZZ",
                 "2012-06-15T10+0100/2012-06-15T10", "2012-06-15T10+01:00/2012-06-15T10",
-                "2012-06-15T10-05:00/2012-06-15T10", "2012-06-15T10-99:99/2012-06-15T10",
+                "2012-06-15T10+05:30/2012-06-15T10", "2012-06-15T10-05:00/2012-06-15T10",
                 "2012-06-15T10.000/2012-06-15T10", "2012-06-15T10.000Z/2012-06-15T10",
                 "2012-06-15T10.5/2012-06-15T10", "2012-06-15T10/2012-06-15T10",
                 "2012-06-15T10/2012-06-15T10+0100", "2012-06-15T10/2012-06-15T10+01:00",
-                "2012-06-15T10/2012-06-15T10+01:00+01:00", "2012-06-15T10/2012-06-15T10-05:00",
-                "2012-06-15T10/2012-06-15T10-99:99", "2012-06-15T10/2012-06-15T10-99:99+01:00",
-                "2012-06-15T10/2012-06-15T10.000", "2012-06-15T10/2012-06-15T10.000Z",
-                "2012-06-15T10/2012-06-15T10.000ZZ", "2012-06-15T10/2012-06-15T10.5",
-                "2012-06-15T10/2012-06-15T10Z", "2012-06-15T10/2012-06-15T10Z+01:00",
-                "2012-06-15T10/2012-06-15T10ZZ", "2012-06-15T10:30+0100/2012-06-15T10:30",
-                "2012-06-15T10:30+01:00/2012-06-15T10:30",
-                "2012-06-15T10:30-05:00/2012-06-15T10:30",
-                "2012-06-15T10:30-99:99/2012-06-15T10:30", "2012-06-15T10:30.000/2012-06-15T10:30",
+                "2012-06-15T10/2012-06-15T10+01:00+01:00", "2012-06-15T10/2012-06-15T10+05:30",
+                "2012-06-15T10/2012-06-15T10-05:00", "2012-06-15T10/2012-06-15T10.000",
+                "2012-06-15T10/2012-06-15T10.000Z", "2012-06-15T10/2012-06-15T10.000ZZ",
+                "2012-06-15T10/2012-06-15T10.5", "2012-06-15T10/2012-06-15T10Z",
+                "2012-06-15T10/2012-06-15T10Z+01:00", "2012-06-15T10/2012-06-15T10ZZ",
+                "2012-06-15T10:30+0100/2012-06-15T10:30", "2012-06-15T10:30+01:00/2012-06-15T10:30",
+                "2012-06-15T10:30+05:30/2012-06-15T10:30",
+                "2012-06-15T10:30-05:00/2012-06-15T10:30", "2012-06-15T10:30.000/2012-06-15T10:30",
                 "2012-06-15T10:30.000Z/2012-06-15T10:30", "2012-06-15T10:30.5/2012-06-15T10:30",
                 "2012-06-15T10:30/2012-06-15T10:30", "2012-06-15T10:30/2012-06-15T10:30+0100",
                 "2012-06-15T10:30/2012-06-15T10:30+01:00",
                 "2012-06-15T10:30/2012-06-15T10:30+01:00+01:00",
-                "2012-06-15T10:30/2012-06-15T10:30-05:00",
-                "2012-06-15T10:30/2012-06-15T10:30-99:99",
-                "2012-06-15T10:30/2012-06-15T10:30-99:99+01:00",
-                "2012-06-15T10:30/2012-06-15T10:30.000", "2012-06-15T10:30/2012-06-15T10:30.000Z",
-                "2012-06-15T10:30/2012-06-15T10:30.000ZZ", "2012-06-15T10:30/2012-06-15T10:30.5",
-                "2012-06-15T10:30/2012-06-15T10:30Z", "2012-06-15T10:30/2012-06-15T10:30Z+01:00",
-                "2012-06-15T10:30/2012-06-15T10:30ZZ",
+                "2012-06-15T10:30/2012-06-15T10:30+05:30",
+                "2012-06-15T10:30/2012-06-15T10:30-05:00", "2012-06-15T10:30/2012-06-15T10:30.000",
+                "2012-06-15T10:30/2012-06-15T10:30.000Z", "2012-06-15T10:30/2012-06-15T10:30.000ZZ",
+                "2012-06-15T10:30/2012-06-15T10:30.5", "2012-06-15T10:30/2012-06-15T10:30Z",
+                "2012-06-15T10:30/2012-06-15T10:30Z+01:00", "2012-06-15T10:30/2012-06-15T10:30ZZ",
                 "2012-06-15T10:30:45+0100/2012-06-15T10:30:45",
                 "2012-06-15T10:30:45+01:00/2012-06-15T10:30:45",
+                "2012-06-15T10:30:45+05:30/2012-06-15T10:30:45",
                 "2012-06-15T10:30:45-05:00/2012-06-15T10:30:45",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45+0100",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45+01:00",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45+01:00+01:00",
+                "2012-06-15T10:30:45/2012-06-15T10:30:45+05:30",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45-05:00",
-                "2012-06-15T10:30:45/2012-06-15T10:30:45-99:99+01:00",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45.000ZZ",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45Z+01:00",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z/2012-06-15T10:30",
-                "2012-06-15T10Z/2012-06-15T10", "2012-06-15Z/2012-06-15", "2012-06-99:99/2012-06",
-                "2012-06.000/2012-06", "2012-06.000Z/2012-06", "2012-06.5/2012-06",
-                "2012-06/2012-06", "2012-06/2012-06+0100", "2012-06/2012-06+01:00",
-                "2012-06/2012-06+01:00+01:00", "2012-06/2012-06-05:00", "2012-06/2012-06-99:99",
-                "2012-06/2012-06-99:99+01:00", "2012-06/2012-06.000", "2012-06/2012-06.000Z",
-                "2012-06/2012-06.000ZZ", "2012-06/2012-06.5", "2012-06/2012-06Z",
-                "2012-06/2012-06Z+01:00", "2012-06/2012-06ZZ", "2012-06Z/2012-06",
-                "2012-99:99/2012", "2012.000/2012", "2012.000Z/2012", "2012.5/2012", "2012/2012",
-                "2012/2012+0100", "2012/2012+01:00", "2012/2012+01:00+01:00", "2012/2012-05:00",
-                "2012/2012-99:99", "2012/2012-99:99+01:00", "2012/2012.000", "2012/2012.000Z",
-                "2012/2012.000ZZ", "2012/2012.5", "2012/2012Z", "2012/2012Z+01:00", "2012/2012ZZ",
-                "2012Z/2012");
+                "2012-06-15T10Z/2012-06-15T10", "2012-06-15Z/2012-06-15", "2012-06.000/2012-06",
+                "2012-06.000Z/2012-06", "2012-06.5/2012-06", "2012-06/2012-06",
+                "2012-06/2012-06+0100", "2012-06/2012-06+01:00", "2012-06/2012-06+01:00+01:00",
+                "2012-06/2012-06+05:30", "2012-06/2012-06-05:00", "2012-06/2012-06.000",
+                "2012-06/2012-06.000Z", "2012-06/2012-06.000ZZ", "2012-06/2012-06.5",
+                "2012-06/2012-06Z", "2012-06/2012-06Z+01:00", "2012-06/2012-06ZZ",
+                "2012-06Z/2012-06", "2012.000/2012", "2012.000Z/2012", "2012.5/2012", "2012/2012",
+                "2012/2012+0100", "2012/2012+01:00", "2012/2012+01:00+01:00", "2012/2012+05:30",
+                "2012/2012-05:00", "2012/2012.000", "2012/2012.000Z", "2012/2012.000ZZ",
+                "2012/2012.5", "2012/2012Z", "2012/2012Z+01:00", "2012/2012ZZ", "2012Z/2012");
 
         @Test
         void theMovedSetIsExactlyTheListedInputs()
         {
             Set<String> moved = new TreeSet<>();
+            int durationIntervals = 0;
             for (String s : IsoDateCorpus.all())
             {
                 // ⚠⚠ Fix #215 (lane D, same wave) widened isValidDate to accept the SDTM MASKED
@@ -327,6 +335,17 @@ class IsoDateBoundsDispatchTest
                 String core = IsoDateBounds.core(s);
                 if (core != null && ScalarSemantics.isMaskedDate(core))
                 {
+                    continue;
+                }
+                if (isDurationInterval(s))
+                {
+                    // ⚑ PLAN-invalid-date-iso-forms IV1 (2026-10-24): CalendarDates.isValidDate
+                    // now accepts the §4.4.3.2 duration interval, and legacyBound reads the LIVE
+                    // isValidDate, so its answer for "2003-12-15T10:00/PT2H" moved from null to
+                    // the garbage the whole-string truncation renders — while the shipped bounds
+                    // stay null (D7). Not this fix's population: partitioned exactly like the
+                    // masked class above, and pinned in IsoIgFormsBoundsTest.
+                    durationIntervals++;
                     continue;
                 }
                 if (MovedByFix220.THE_MOVED_SET.contains(s))
@@ -353,6 +372,21 @@ class IsoDateBoundsDispatchTest
             assertEquals(new TreeSet<>(THE_MOVED_SET), moved,
                     "Fix #212 moved a different set of NON-MASKED corpus inputs than the one "
                             + "recorded");
+            assertTrue(durationIntervals > 0,
+                    "the corpus holds no valid duration interval — the partition above is inert");
+        }
+
+
+        /**
+         * An {@code a/b} interval with an unsigned duration half — the shape
+         * {@code PLAN-invalid-date-iso-forms} IV1 made valid (SDTMIG 3.4 &sect;4.4.3.2), which this
+         * census partitions out.
+         */
+        private static boolean isDurationInterval(String s)
+        {
+            String @Nullable [] halves = IsoDateBounds.intervalHalves(s);
+            return halves != null && (!ScalarSemantics.isInvalidDuration(halves[0], false)
+                    || !ScalarSemantics.isInvalidDuration(halves[1], false));
         }
 
 
@@ -406,11 +440,16 @@ class IsoDateBoundsDispatchTest
                             + "is really a fix and not a regression");
             assertEquals(THE_MOVED_SET.size(), threw + notAnInstant + collapsedToAPoint,
                     "the census must account for every moved input");
-            // Measured 2026-08-11. The numbers are pinned so a later change to the interval arm
-            // cannot quietly shift inputs between "was crashing" and "was silently wrong".
+            // Measured 2026-08-11: 9 / 101 / 11 over 121. Re-derived 2026-10-24 for
+            // PLAN-invalid-date-iso-forms IV7 over the 117 (see THE_MOVED_SET): the 16 "-99:99"
+            // intervals that left were 15 non-date strings and one 19-character collapse; the 12
+            // "+05:30" intervals that joined are 10 non-date strings and two collapses (the
+            // second-precision pair, whose UTC-shifted half truncates to a well-formed instant).
+            // The numbers are pinned so a later change to the interval arm cannot quietly shift
+            // inputs between "was crashing" and "was silently wrong".
             assertEquals(9, threw, "inputs whose bounds used to throw");
-            assertEquals(101, notAnInstant, "inputs whose bounds used to be a non-date string");
-            assertEquals(11, collapsedToAPoint,
+            assertEquals(96, notAnInstant, "inputs whose bounds used to be a non-date string");
+            assertEquals(12, collapsedToAPoint,
                     "inputs the 19-character truncation used to report as a single instant");
         }
 
@@ -545,6 +584,16 @@ class IsoDateBoundsDispatchTest
          * here is how a behaviour change stops being reviewable.
          *
          * <p>
+         * &#9873; <b>Re-derived 2026-10-24, {@code PLAN-invalid-date-iso-forms} unit IV7 (C13):
+         * 24.</b> The six {@code …-99:99+01:00} inputs left the class. {@code -99:99} is no longer
+         * an offset, so their core is {@code 2012-06-15-99:99} — a plainly malformed value every
+         * reader refuses, before and after the hoist alike — and the pre-{@code Fix #220} body no
+         * longer disagrees with the shipped one on them. The class is now the six tiers &times; the
+         * four stacked tails ({@code ZZ}, {@code Z+01:00}, {@code +01:00+01:00}, {@code .000ZZ}).
+         * The reason is recorded in the plan's status file, not only here.
+         * </p>
+         *
+         * <p>
          * &#9873;&#9873; <b>Two failure modes, and the second is invisible to the census the plan
          * prescribed.</b> 25 of them rendered a string that is not a date at all
          * ({@code 2012Z-12-31T23:59:59}), one of those ({@code 2012.000ZZ}) additionally throwing
@@ -557,16 +606,13 @@ class IsoDateBoundsDispatchTest
          * </p>
          */
         private static final List<String> THE_MOVED_SET = List.of("2012+01:00+01:00",
-                "2012-06+01:00+01:00", "2012-06-15+01:00+01:00", "2012-06-15-99:99+01:00",
-                "2012-06-15.000ZZ", "2012-06-15T10+01:00+01:00", "2012-06-15T10-99:99+01:00",
-                "2012-06-15T10.000ZZ", "2012-06-15T10:30+01:00+01:00",
-                "2012-06-15T10:30-99:99+01:00", "2012-06-15T10:30.000ZZ",
-                "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45-99:99+01:00",
+                "2012-06+01:00+01:00", "2012-06-15+01:00+01:00", "2012-06-15.000ZZ",
+                "2012-06-15T10+01:00+01:00", "2012-06-15T10.000ZZ", "2012-06-15T10:30+01:00+01:00",
+                "2012-06-15T10:30.000ZZ", "2012-06-15T10:30:45+01:00+01:00",
                 "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ",
                 "2012-06-15T10:30Z+01:00", "2012-06-15T10:30ZZ", "2012-06-15T10Z+01:00",
-                "2012-06-15T10ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ", "2012-06-99:99+01:00",
-                "2012-06.000ZZ", "2012-06Z+01:00", "2012-06ZZ", "2012-99:99+01:00", "2012.000ZZ",
-                "2012Z+01:00", "2012ZZ");
+                "2012-06-15T10ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ", "2012-06.000ZZ",
+                "2012-06Z+01:00", "2012-06ZZ", "2012.000ZZ", "2012Z+01:00", "2012ZZ");
 
         /**
          * The five whose previous answer <i>looked</i> right: the 19-character truncation returned
@@ -574,8 +620,8 @@ class IsoDateBoundsDispatchTest
          * half of the class an "is the output well-formed" census cannot find.
          */
         private static final List<String> TRUNCATED_AWAY_A_RESIDUE = List.of(
-                "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45-99:99+01:00",
-                "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ");
+                "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45.000ZZ",
+                "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ");
 
         /** The single input that used to throw {@code DateTimeException} out of the evaluator. */
         private static final String THE_INPUT_THAT_THREW = "2012.000ZZ";
@@ -583,25 +629,27 @@ class IsoDateBoundsDispatchTest
         /**
          * The 15 inputs for which {@code Fix #220} broke {@code isDetermined ⇒ canPosition}, closed
          * by {@code Fix #226}. Re-derived over {@code IsoDateCorpus} at {@code 7e1c8934d}: 15,
-         * identical to the set {@code Fix #220} recorded.
+         * identical to the set {@code Fix #220} recorded; re-derived 2026-10-24 (IV7, C13):
+         * <b>12</b> — the three {@code …-99:99+01:00} entries are malformed outright now (see
+         * {@link #THE_MOVED_SET}), so they were never "determined" to begin with.
          *
          * <p>
          * &#9873; The arithmetic explains itself. {@link #THE_MOVED_SET} is the six canonical tiers
          * &times; the five <b>stacked</b> tails that {@link IsoDateBounds#core}'s single strip
-         * cannot clear (30). Of the six tiers only three — {@code 2012-06-15}, {@code …T10:30},
-         * {@code …T10:30:45} — reach a length {@code ScalarSemantics.isCompleteDate} accepts
-         * (10/16/19), so only 3 &times; 5 = <b>15</b> could ever have been {@code isDetermined}.
+         * cannot clear (30; four tails and 24 since IV7). Of the six tiers only three —
+         * {@code 2012-06-15}, {@code …T10:30}, {@code …T10:30:45} — reach a length
+         * {@code ScalarSemantics.isCompleteDate} accepts (10/16/19), so only 3 &times; 5 =
+         * <b>15</b> (3 &times; 4 = <b>12</b> since IV7) could ever have been {@code isDetermined}.
          * {@code 2012ZZ}, {@code 2012-06ZZ} and {@code 2012-06-15T10ZZ} were never determined and
          * so were never in the broken set.
          * </p>
          */
         private static final List<String> THE_DETERMINED_BUT_UNPOSITIONABLE_SET = List.of(
-                "2012-06-15+01:00+01:00", "2012-06-15-99:99+01:00", "2012-06-15.000ZZ",
-                "2012-06-15T10:30+01:00+01:00", "2012-06-15T10:30-99:99+01:00",
+                "2012-06-15+01:00+01:00", "2012-06-15.000ZZ", "2012-06-15T10:30+01:00+01:00",
                 "2012-06-15T10:30.000ZZ", "2012-06-15T10:30:45+01:00+01:00",
-                "2012-06-15T10:30:45-99:99+01:00", "2012-06-15T10:30:45.000ZZ",
-                "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z+01:00",
-                "2012-06-15T10:30ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ");
+                "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ",
+                "2012-06-15T10:30Z+01:00", "2012-06-15T10:30ZZ", "2012-06-15Z+01:00",
+                "2012-06-15ZZ");
 
         @Test
         void theMovedSetIsExactlyTheListedInputs()
@@ -766,7 +814,9 @@ class IsoDateBoundsDispatchTest
             // ⚠ WHICH input threw, not merely how many: a count would still pass if the crash
             // migrated to a different value.
             assertEquals(List.of(THE_INPUT_THAT_THREW), threwFor, "the crash class, by id");
-            assertEquals(49, notAnInstant, "bounds that used to be a non-date string");
+            // 49 over the 30 measured; 39 over the 24 since IV7: 24 × 2 bounds − 1 crash − 8
+            // truncated-away residues.
+            assertEquals(39, notAnInstant, "bounds that used to be a non-date string");
             assertEquals(2 * TRUNCATED_AWAY_A_RESIDUE.size(), truncatedAwayAResidue,
                     "bounds the 19-character truncation used to answer by discarding a residue");
         }

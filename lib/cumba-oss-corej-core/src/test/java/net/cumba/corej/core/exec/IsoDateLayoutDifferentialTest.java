@@ -173,8 +173,12 @@ class IsoDateLayoutDifferentialTest
             assertEquals(List.of(), notMasked, "a non-masked value moved");
             // Measured 2026-08-11: 75 corpus rows, 65 distinct strings — the six canonical masked
             // shapes plus 0000-00--, 2012--06 and every single-decoration variant of them.
-            assertEquals(75, movers.size(), "the moving set moved");
-            assertEquals(65, movers.stream().distinct().count(), "distinct movers");
+            // Re-derived 2026-10-24 (PLAN-invalid-date-iso-forms IV2): 200 rows — the 75, plus
+            // the 12 OMITTED_COMPONENT_FORMS × their 9 single-decoration spellings (108), the four
+            // exhaustive 4-character "--dd" forms (an omitted year right-truncated after the
+            // month) and 13 random-noise strings the single-hyphen rule now reads.
+            assertEquals(200, movers.size(), "the moving set moved");
+            assertEquals(177, movers.stream().distinct().count(), "distinct movers");
         }
 
 
@@ -185,11 +189,20 @@ class IsoDateLayoutDifferentialTest
             // would pass against any implementation that answers a constant.
             long accepted = IsoDateCorpus.all().stream().filter(StructuralPartialDate::accepts)
                     .count();
-            // Measured 2026-08-11: 413 of 73 056 (338 before Fix #215, +75 masked). Both verdicts
-            // must be well represented, or the differential loop above would pass against an
-            // implementation answering a constant.
-            assertEquals(413, accepted, "the corpus's accepted count moved");
-            assertEquals(73_056, IsoDateCorpus.all().size(), "the corpus itself moved");
+            // Measured 2026-08-11: 413 of 73 056 (338 before Fix #215, +75 masked). Re-derived
+            // 2026-10-24 (PLAN-invalid-date-iso-forms IV1–IV3): 538 of 73 310 — +125
+            // omitted-component rows (the movers above), +254 corpus rows (12 forms × 16
+            // spellings, 14 near-misses, 18 duration intervals, 30 decorated duration intervals).
+            // Re-derived again for unit IV7 (C13 / C14): 530 of 73 478 — the four new tails add
+            // 4 × 42 = 168 rows; of the old rows 45 stop being accepted: the 37 carrying -99:99
+            // (6 canonical × 3 placements, 7 masked shapes, 12 omitted-component forms), the two
+            // mutations "2012-06-15T10+30:45" / "…T10-30:45" whose 30-hour tail the old pattern
+            // took for an offset, and the six "<canonical>." mutations whose digitless decimal
+            // sign the old strip swallowed (C14); the 37 "+05:30" rows join (-45 + 37 = -8). Both
+            // verdicts must be well represented, or the differential loop above would pass against
+            // an implementation answering a constant.
+            assertEquals(530, accepted, "the corpus's accepted count moved");
+            assertEquals(73_478, IsoDateCorpus.all().size(), "the corpus itself moved");
         }
 
 
@@ -387,7 +400,22 @@ class IsoDateLayoutDifferentialTest
                 "----06-15,       -1,  6, 15, -1, -1, -1",
                 "--06-15,         -1,  6, 15, -1, -1, -1",
                 // …and still no calendar validation on a masked value either
-                "2012---32,     2012, -1, 32, -1, -1, -1", "----13-15,       -1, 13, 15, -1, -1, -1"
+                "2012---32,     2012, -1, 32, -1, -1, -1",
+                "----13-15,       -1, 13, 15, -1, -1, -1",
+                // ⚑ PLAN-invalid-date-iso-forms IV2 — SDTMIG 3.4 §4.4.3 p.40 rows 2, 3, 6: an
+                // omitted TIME component, and the unknown date (every date component absent).
+                "2003-12-15T-:15,    2003, 12, 15, -1, 15, -1",
+                "2003-12-15T13:-:17, 2003, 12, 15, 13, -1, 17",
+                "-----T07:15,          -1, -1, -1,  7, 15, -1",
+                // …and the other shapes the prose rule admits
+                "2003-12-15T-:-:17,  2003, 12, 15, -1, -1, 17",
+                "-----T07,             -1, -1, -1,  7, -1, -1",
+                "2003---15T07:15,    2003, -1, 15,  7, 15, -1",
+                "2003-12--T07:15,    2003, 12, -1,  7, 15, -1",
+                "--12-15T07:15,        -1, 12, 15,  7, 15, -1",
+                "----15,               -1, -1, 15, -1, -1, -1",
+                // …still with no calendar validation
+                "2003-12-15T-:60,    2003, 12, 15, -1, 60, -1"
         })
         void decodeEveryTier(String input, int year, int month, int day, int hour, int minute,
                 int second)
@@ -406,7 +434,14 @@ class IsoDateLayoutDifferentialTest
                 // component, so a half-masked month or a one-digit day is still not a layout.
                 "", "2012-", "201", "20126", "2012-6", "2012-06-1", "2012-06-15X10",
                 "2012-06-15T10-30", "2012-06-15T10:30-45", "2012_06_15", "banana", "2012-0--15",
-                "2012----15", "2012---5", "---06-15", "2012-06---", "2012-06-15Z", "2012-06--Z"
+                "2012----15", "2012---5", "---06-15", "2012-06---", "2012-06-15Z", "2012-06--Z",
+                // ⚑ PLAN-invalid-date-iso-forms IV2 — the near-misses of the IG's single-hyphen
+                // rule: two hyphens, a dropped delimiter, a delimiter with no component, a
+                // trailing hyphen (a truncation is the licensed spelling), no component at all,
+                // the unknown date with one hyphen too few or too many, a one-digit component.
+                "2003-12-15T--:15", "2003-12-15T-15", "2003-12-15T:-:17", "2003-12-15T13:-",
+                "2003-12-15T-", "-----", "-----T-:-", "----T07:15", "------T07:15",
+                "2003-12-15T-:1", "2003-12-15T-:15:-", "-----07:15", "---15"
         })
         void nonPrefixesDecodeToNull(String input)
         {

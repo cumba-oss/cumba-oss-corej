@@ -419,6 +419,45 @@ class IsoDateBoundsTest
         }
 
 
+        /**
+         * EB1 ({@code PLAN-invalid-date-iso-forms} IV7): a <b>half-hour</b> offset on an
+         * hour-precision value introduces a minute, and the hull must keep it — {@code T08+05:30}
+         * is the hour starting 02:30Z, not the hour starting 02:00Z (which is where the old
+         * tier-preserving rendering put it, 30 minutes early).
+         */
+        @Test
+        void aHalfHourOffsetAtHourPrecisionBoundsAroundTheUtcMinute()
+        {
+            assertEquals("2003-12-15T02:30:00", IsoDateBounds.lower("2003-12-15T08+05:30"));
+            assertEquals("2003-12-15T02:30:59", IsoDateBounds.upper("2003-12-15T08+05:30"));
+            assertTrue(IsoDateBounds.isDetermined("2003-12-15T08+05:30"),
+                    "an hour with a half-hour offset is still one hour, within one day");
+        }
+
+
+        /**
+         * C13 ({@code PLAN-invalid-date-iso-forms} IV7, owner 2026-10-23): an out-of-range offset
+         * makes the value malformed — no hull, not determined — where it used to be read as local
+         * time. The ISO 8601 limit {@code ±18:00} is still an offset.
+         */
+        @Test
+        void anOutOfRangeOffsetIsNotPositionable()
+        {
+            for (String bad : new String[]
+            {
+                    "2012-06-15T10:30+01:60", "2012-06-15T10:30+18:01", "2012-06-15T10+01:60",
+                    "2012-06-15+01:60", "2012-06-15T10:30:45-99:99"
+            })
+            {
+                assertNull(IsoDateBounds.lower(bad), "lower(" + bad + ")");
+                assertNull(IsoDateBounds.upper(bad), "upper(" + bad + ")");
+                assertFalse(IsoDateBounds.isDetermined(bad), "isDetermined(" + bad + ")");
+            }
+            assertEquals("2012-06-14T16:30:00", IsoDateBounds.lower("2012-06-15T10:30+18:00"));
+            assertEquals("2012-06-16T04:30:00", IsoDateBounds.lower("2012-06-15T10:30-18:00"));
+        }
+
+
         @Test
         void theOffsetCanMoveTheValueAcrossMidnight()
         {

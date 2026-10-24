@@ -137,33 +137,44 @@ class IsoDateComparisonReadableCoreTest
      * </p>
      *
      * <p>
+     * &#9873; <b>Re-derived 2026-10-24, {@code PLAN-invalid-date-iso-forms} unit IV7 (C13):
+     * twelve.</b> {@code -99:99} is no longer an offset, so the three {@code …-99:99+01:00}
+     * operands are not calendar-complete after any number of strips — malformed outright — and
+     * never reached the fast path's gate in the first place. The grid the differential lives in
+     * moved with the corpus: 93 &rarr; 88 eligible operands (the six {@code -99:99} /
+     * {@code -99:99+01:00} complete-tier values left; {@code +05:30} on the three complete tiers
+     * and, by EB1, on the hour tier — rendered at minute precision — joined), so the readability
+     * family is 12 &times; 88 &times; 2 &minus; 12&sup2; = 1 968 pairs / 5 904 verdicts, the
+     * raw/core family 242 pairs / 968 verdicts, the union 2 210 / 6 872. Every figure below is the
+     * re-derived one; the prose keeps the measured history.
+     * </p>
+     *
+     * <p>
      * If this list needs editing, say why in
      * {@code plans/done/PLAN-isodatecomparison-readable-core.md} &sect; Results.
      * </p>
      */
     private static final List<String> UNREADABLE_FAST_PATH_OPERANDS = List.of(
-            "2012-06-15+01:00+01:00", "2012-06-15-99:99+01:00", "2012-06-15.000ZZ",
-            "2012-06-15T10:30+01:00+01:00", "2012-06-15T10:30-99:99+01:00",
+            "2012-06-15+01:00+01:00", "2012-06-15.000ZZ", "2012-06-15T10:30+01:00+01:00",
             "2012-06-15T10:30.000ZZ", "2012-06-15T10:30:45+01:00+01:00",
-            "2012-06-15T10:30:45-99:99+01:00", "2012-06-15T10:30:45.000ZZ",
-            "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z+01:00",
-            "2012-06-15T10:30ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ");
+            "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ",
+            "2012-06-15T10:30Z+01:00", "2012-06-15T10:30ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ");
 
     /**
      * The number of distinct corpus values that reach the fast-path gate at all — the grid the
      * whole differential lives inside. Recorded so a corpus change surfaces as a red here rather
      * than as a silently different census.
      */
-    private static final int FAST_PATH_ELIGIBLE_OPERANDS = 93;
+    private static final int FAST_PATH_ELIGIBLE_OPERANDS = 88;
 
     /**
      * |U&times;F &cup; F&times;U| = 15 &times; 93 &times; 2 &minus; 15&sup2; — the ordered pairs
      * {@code Fix #229} moved (readability family), every verdict {@code true} &rarr; {@code false}.
      */
-    private static final int READABILITY_MOVED_PAIRS = 2565;
+    private static final int READABILITY_MOVED_PAIRS = 1968;
 
     /** The readability family's moved verdicts — a strict narrowing, findings only removed. */
-    private static final int READABILITY_MOVED_VERDICTS = 7695;
+    private static final int READABILITY_MOVED_VERDICTS = 5904;
 
     /**
      * The raw/core family {@code Fix #250} moved: readable <i>valid/valid</i> pairs whose raw
@@ -171,19 +182,19 @@ class IsoDateComparisonReadableCoreTest
      * pair carries a {@code '.'}-tail on at least one side and flips to <i>equal</i> under the core
      * reading, so each moves exactly <b>4</b> verdicts — two up, two down.
      */
-    private static final int RAW_CORE_MOVED_PAIRS = 260;
+    private static final int RAW_CORE_MOVED_PAIRS = 242;
 
     /** The raw/core family's moved verdicts: 520 {@code false→true} + 520 {@code true→false}. */
-    private static final int RAW_CORE_MOVED_VERDICTS = 1040;
+    private static final int RAW_CORE_MOVED_VERDICTS = 968;
 
     /**
      * The complete differential against the raw pre-Q16 formula — the union of the two disjoint
      * families (2 565 + 260, 7 695 + 1 040).
      */
-    private static final int MOVED_PAIRS = 2825;
+    private static final int MOVED_PAIRS = 2210;
 
     /** Union verdicts: 8 215 {@code true→false} + 520 {@code false→true}. */
-    private static final int MOVED_VERDICTS = 8735;
+    private static final int MOVED_VERDICTS = 6872;
 
     private record Operator(String symbol, int direction, boolean orEqual, boolean negate)
     {

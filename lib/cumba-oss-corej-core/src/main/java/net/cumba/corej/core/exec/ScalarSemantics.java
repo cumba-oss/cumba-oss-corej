@@ -271,8 +271,11 @@ public final class ScalarSemantics
      */
     public static final double DATE_EPSILON = 1e-9;
 
-    /** Trailing ISO-8601 timezone offset to strip before precision detection. */
-    private static final Pattern ISO_TZ_OFFSET = Pattern.compile("(Z|[+-]\\d{2}:?\\d{2})$");
+    /**
+     * The largest UTC offset ISO 8601 (and {@link ZoneOffset}) admits, {@code ±18:00}, in minutes.
+     * {@code IsoParts.offsetMinutes} draws the same line for {@code CellOrder}.
+     */
+    private static final int MAX_OFFSET_MINUTES = 18 * 60;
 
     /**
      * UTC renderer at millisecond precision (the finest tier of {@link #detectIsoPrecision});
@@ -806,22 +809,84 @@ public final class ScalarSemantics
     // -------------------------------------------------------------------------
 
 
-    /** Strips a trailing {@code Z} / {@code ±HH:MM} / {@code ±HHMM} offset, if present. */
+    /**
+     * Strips a trailing {@code Z} / {@code ±HH:MM} / {@code ±HHMM} offset, if present.
+     *
+     * <p>
+     * &#9873; <b>Only an offset ISO 8601 admits is an offset</b>
+     * ({@code PLAN-invalid-date-iso-forms} unit IV7, C13, owner 2026-10-23): minutes {@code 00–59}
+     * and a magnitude of at most {@code 18:00}. {@code 2012-06-15T10:30+01:60} and {@code …+18:01}
+     * therefore keep their tail and are malformed to every reader — {@code invalid_date} fires, the
+     * bounds are {@code null} — exactly like any other malformed value. The pre-IV7 pattern
+     * {@code [+-]\d{2}:?\d{2}} accepted them, and {@link #normalizeToUtc} then kept the value as
+     * <em>local</em> time.
+     * </p>
+     */
     public static String stripTimezone(String s)
     {
         if (s == null || s.isEmpty())
         {
             return s;
         }
-        return ISO_TZ_OFFSET.matcher(s).replaceFirst("");
+        int at = offsetStart(s);
+        return at < 0 ? s : s.substring(0, at);
+    }
+
+
+    /**
+     * The index at which {@code s}'s trailing UTC offset starts — {@code Z}, {@code ±HH:MM} or
+     * {@code ±HHMM}, minutes {@code 00–59}, magnitude at most {@link #MAX_OFFSET_MINUTES} — or
+     * {@code -1} when it carries none. An out-of-range tail is <em>not</em> an offset (C13), so a
+     * stacked tail ({@code …+01:00+01:00}) yields only its last six characters, exactly as before.
+     * Hand-rolled: this runs once per cell on every ISO path.
+     */
+    private static int offsetStart(String s)
+    {
+        int len = s.length();
+        if (s.charAt(len - 1) == 'Z')
+        {
+            return len - 1;
+        }
+        // ±HH:MM first, then ±HHMM. The two cannot both match: a colon form's fifth-last
+        // character is a digit, never a sign.
+        int colon = offsetAt(s, len - 6, true);
+        return colon >= 0 ? colon : offsetAt(s, len - 5, false);
+    }
+
+
+    /**
+     * {@code at} iff an in-range offset {@code ±HH:MM} ({@code colon}) or {@code ±HHMM} runs from
+     * index {@code at} to the end of {@code s}, else {@code -1}.
+     */
+    private static int offsetAt(String s, int at, boolean colon)
+    {
+        int len = s.length();
+        if (at < 0 || (s.charAt(at) != '+' && s.charAt(at) != '-'))
+        {
+            return -1;
+        }
+        int minutesAt = colon ? at + 4 : at + 3;
+        if (colon && s.charAt(at + 3) != ':')
+        {
+            return -1;
+        }
+        if (!allDigits(s, at + 1, at + 3) || !allDigits(s, minutesAt, len))
+        {
+            return -1;
+        }
+        int minutes = decimal(s, minutesAt, len);
+        int total = decimal(s, at + 1, at + 3) * 60 + minutes;
+        return minutes <= 59 && total <= MAX_OFFSET_MINUTES ? at : -1;
     }
 
 
     /**
      * Strips a trailing fractional-seconds group ({@code .<digits>}) from an ISO-8601 value, after
-     * any timezone has already been removed. A {@code '.'} not followed exclusively by digits is
-     * left intact (not a fractional-seconds tail). Mirrors the optional {@code microsecond} group
-     * in the Python {@code date_regex} oracle.
+     * any timezone has already been removed. A {@code '.'} not followed by <b>one or more</b>
+     * digits and nothing else is left intact — it is not a fractional-seconds tail. &#9873; The
+     * "one or more" is unit IV7's C14 (by the C13 precedent): ISO 8601 needs at least one digit
+     * after the decimal sign, so {@code 2012-06-15T10:30:45.} keeps its sign and is malformed to
+     * every reader, where it used to lose it and pass as a second-precision value.
      */
     public static String stripFractionalSeconds(String s)
     {
@@ -830,7 +895,7 @@ public final class ScalarSemantics
             return s;
         }
         int dot = s.indexOf('.');
-        if (dot < 0)
+        if (dot < 0 || dot == s.length() - 1)
         {
             return s;
         }
@@ -847,15 +912,32 @@ public final class ScalarSemantics
 
     /**
      * Renders an ISO-8601 value in UTC for comparison: a trailing offset ({@code Z} /
-     * {@code ±HH:MM} / {@code ±HHMM}) is applied <i>instant-preserving</i> and removed, keeping the
-     * input's precision tier ({@code 2024-03-15T13+02:00} → {@code 2024-03-15T11}); offset-less
-     * input is returned unchanged — the value is assumed to already be UTC, byte-identical to the
-     * legacy strip-only behaviour. A BARE TIME with an offset ({@code 13:30:00+02:00}, optionally
-     * with a leading {@code 'T'}) is likewise normalized to UTC at its precision (review F7), so
-     * {@code time_part} comparisons stay consistent with the datetime path. Any other value that
-     * carries an offset but is not a parseable ISO date-time (garbage, or a bare date with an
-     * offset glued on) falls back to the plain offset strip — the legacy behaviour — so malformed
-     * data can never regress or throw.
+     * {@code ±HH:MM} / {@code ±HHMM}, in range — see {@link #stripTimezone}) is applied
+     * <i>instant-preserving</i> and removed, keeping the input's precision tier
+     * ({@code 2024-03-15T13+02:00} → {@code 2024-03-15T11}); offset-less input is returned
+     * unchanged — the value is assumed to already be UTC, byte-identical to the legacy strip-only
+     * behaviour. A BARE TIME with an offset ({@code 13:30:00+02:00}, optionally with a leading
+     * {@code 'T'}) is likewise normalized to UTC at its precision (review F7), so {@code time_part}
+     * comparisons stay consistent with the datetime path.
+     *
+     * <p>
+     * &#9873; <b>An offset with minutes on an hour-precision value introduces a minute</b> (unit
+     * IV7, EB1): {@code 2003-12-15T08+05:30} is {@code 2003-12-15T02:30}, rendered at minute
+     * precision, not {@code …T02} — the input's tier would have dropped the half hour and shifted
+     * the hull by 30 minutes. {@code IsoParts} reads it the same way ("a half-hour one makes it
+     * present").
+     * </p>
+     *
+     * <p>
+     * &#9888; <b>What the remaining strip-only arms are, and are not.</b> A value whose offset is
+     * well-formed but whose core is not a UTC-shiftable date-time — a bare date ({@code 2024-03-15
+     * +05:00}: nothing to shift, the IsoParts O24 reading), a masked hour ({@code 2003-12-15T-:15
+     * +05:30}), a calendar-invalid time, garbage — comes back with the offset removed and the core
+     * as written, for its reader to judge: {@code CalendarDates} validates it,
+     * {@code IsoDateBounds} refuses or routes it by shape. ⛔ They are <em>not</em> the pre-IV7
+     * "legacy fallback" that kept an out-of-range offset's value as local time: such a value has no
+     * offset at all now and is returned unchanged, tail included.
+     * </p>
      */
     public static String normalizeToUtc(String s)
     {
@@ -863,24 +945,24 @@ public final class ScalarSemantics
         {
             return s;
         }
-        Matcher m = ISO_TZ_OFFSET.matcher(s);
-        if (!m.find())
+        int at = offsetStart(s);
+        if (at < 0)
         {
             return s; // no offset: assume UTC
         }
-        String stripped = s.substring(0, m.start());
+        String stripped = s.substring(0, at);
+        String offset = s.substring(at);
         int tier = detectIsoPrecision(stripped);
         if (tier < 13)
         {
             // Review F7: a BARE TIME with an offset ("13:30:00+02:00", "T13:30+0200") denotes
             // an instant-of-day just like a full datetime's time part — apply the offset and
             // render in UTC so a time_part comparison against a UTC-normalized datetime LHS
-            // stays consistent. Every other sub-hour-precision shape (bare date, garbage) is
-            // not a parseable ISO date-time; keep the legacy strip-only verdict.
-            String time = normalizeBareTimeToUtc(stripped, m.group());
+            // stays consistent. Every other sub-hour-precision shape (a bare date — nothing to
+            // shift — or garbage) is handed back as written, offset removed.
+            String time = normalizeBareTimeToUtc(stripped, offset);
             return time != null ? time : stripped;
         }
-        String offset = m.group();
         if (offset.length() == 5)
         {
             // ±HHMM — ISO_OFFSET_DATE_TIME only accepts the colon form ±HH:MM.
@@ -888,16 +970,21 @@ public final class ScalarSemantics
         }
         // ISO_OFFSET_DATE_TIME needs at least minute precision — pad an hour-only value.
         String dateTime = tier == 13 ? stripped + ":00" : stripped;
+        // EB1 — an offset carrying minutes makes the minute present (tier 16) on an hour value.
+        int rendered = tier == 13 && offset.length() == 6 && !"00".equals(offset.substring(4)) ? 16
+                : tier;
         try
         {
             OffsetDateTime odt = OffsetDateTime.parse(dateTime + offset,
                     DateTimeFormatter.ISO_OFFSET_DATE_TIME);
             OffsetDateTime utc = odt.withOffsetSameInstant(ZoneOffset.UTC);
-            return UTC_RENDER.format(utc).substring(0, tier);
+            return UTC_RENDER.format(utc).substring(0, rendered);
         }
         catch (DateTimeParseException _)
         {
-            return stripped; // legacy fallback
+            // The offset is well-formed but the core is not a UTC-shiftable date-time (a masked
+            // hour, an impossible time): the core as written, for its reader to judge.
+            return stripped;
         }
     }
 
@@ -1119,12 +1206,20 @@ public final class ScalarSemantics
     /**
      * Decodes {@code s} as a partial ISO-8601 date and returns the components it carries, or
      * {@code null} when it is not one. This is the engine's structural partial-date contract (no
-     * calendar validation — {@code CalendarDates.isValidDate} builds on it): either a
-     * <b>right-truncation prefix</b> — length 4, 7, 10, 13, 16 or 19, ASCII digits in the component
-     * positions and {@code -} / {@code T} / {@code :} separators between them — or one of the SDTM
-     * <b>masked</b> shapes {@link #isMaskedDate} accepts. No calendar validation:
-     * {@code 2026-02-30} and {@code 2012---32} both decode happily and are {@code CalendarDates}'
-     * business to reject.
+     * calendar validation — {@code CalendarDates.isValidDate} builds on it): a <b>right-truncation
+     * prefix</b> — length 4, 7, 10, 13, 16 or 19, ASCII digits in the component positions and
+     * {@code -} / {@code T} / {@code :} separators between them — or one of the <b>masked</b>
+     * shapes {@link #isMaskedDate} accepts: the SDTM masked dates, and (since
+     * {@code PLAN-invalid-date-iso-forms} IV2) every shape of the IG's <b>omitted-component
+     * rule</b> — SDTMIG 3.4 &sect;4.4.3, p. 40: <i>"ISO 8601 represents missing intermediate
+     * components through the use of a hyphen where the missing component would normally be
+     * represented. This may be used in addition to 'appropriate right truncations' … the expected
+     * delimiters must still be kept in place and only a single hyphen is to be used to indicate an
+     * omitted component"</i> — so {@code 2003-12-15T-:15} (unknown hour),
+     * {@code 2003-12-15T13:-:17} (unknown minute) and {@code -----T07:15} (unknown date) decode,
+     * see {@link #omittedComponentLayout}. No calendar validation: {@code 2026-02-30},
+     * {@code 2012---32} and {@code 2003-12-15T-:60} all decode happily and are
+     * {@code CalendarDates}' business to reject.
      *
      * <p>
      * &#9888; <b>{@code s} must already be normalised</b>: no {@code a/b} interval, and any
@@ -1149,9 +1244,12 @@ public final class ScalarSemantics
      * <p>
      * &#9873; <b>The masked set decoded here is exactly {@link #isMaskedDate}'s</b>, and that
      * containment is load-bearing rather than incidental: {@code IsoDateBounds.bound} dispatches on
-     * {@code isMaskedDate} and routes everything else to {@code truncatedBound}, which reads fixed
-     * substrings. A shape accepted here but rejected by {@code isMaskedDate} would reach that
-     * reader as a value it cannot decode. Pinned by
+     * {@code isMaskedDate} and routes everything else to {@code truncatedBound}, which appends a
+     * suffix by length. A shape accepted here but rejected by {@code isMaskedDate} would reach that
+     * reader as a value it cannot decode — for {@code 2003-12-15T-:15} it would render the non-date
+     * {@code 2003-12-15T-:15:00:00} where the value has no hull (review H1 of
+     * {@code PLAN-invalid-date-iso-forms}). Both predicates therefore read the <em>same</em> walk,
+     * {@link #omittedComponentLayout}; pinned by
      * {@code IsoDateLayoutDifferentialTest.maskedAcceptanceIsExactlyIsMaskedDate}.
      * </p>
      *
@@ -1166,9 +1264,10 @@ public final class ScalarSemantics
             return null;
         }
         int len = s.length();
-        // The masked shapes have lengths 7/8/9. Only 7 collides with a truncation length, and a
-        // year-masked value fails the four-leading-digits test below, so the two families are
-        // disjoint however this is ordered — see maskedComponents.
+        // The SDTM masked dates have lengths 7/8/9. The two spellings the single-hyphen rule
+        // also produces (2012---15, --06-15) decode identically on both paths; the two it does
+        // not (a trailing hyphen for the day, four hyphens for the year) only here — see
+        // maskedComponents.
         if (len >= 7 && len <= 9)
         {
             IsoDateComponents masked = maskedComponents(s, len);
@@ -1177,61 +1276,124 @@ public final class ScalarSemantics
                 return masked;
             }
         }
-        if (len != 4 && len != 7 && len != 10 && len != 13 && len != 16 && len != 19)
+        long layout = omittedComponentLayout(s);
+        if (layout == NOT_A_LAYOUT)
         {
             return null;
         }
-        if (!allDigits(s, 0, 4))
+        return new IsoDateComponents(component(layout, 0), component(layout, 1),
+                component(layout, 2), component(layout, 3), component(layout, 4),
+                component(layout, 5));
+    }
+
+    /** {@link #omittedComponentLayout}'s answer for a string that is not a layout. */
+    private static final long NOT_A_LAYOUT = -1L;
+
+    /**
+     * The bit {@link #omittedComponentLayout} sets when at least one component is a hyphen
+     * placeholder — what makes a decodable value <b>masked</b> rather than right-truncated.
+     */
+    private static final long PLACEHOLDER_BIT = 1L << 56;
+
+    /** Every component absent: the layout {@link #omittedComponentLayout} starts from. */
+    private static final long ALL_ABSENT = PLACEHOLDER_BIT - 1;
+
+    /** The delimiter that precedes component {@code i} ({@code i ≥ 1}). */
+    private static final char[] DELIMITERS =
+    {
+            '-', '-', 'T', ':', ':'
+    };
+
+    /** The digit width of component {@code i}. */
+    private static final int[] WIDTHS =
+    {
+            4, 2, 2, 2, 2, 2
+    };
+
+    /**
+     * The one structural walk behind {@link #isoComponents} and {@link #isMaskedDate}: reads
+     * {@code s} as {@code YYYY-MM-DDThh:mm:ss} in which each component is either its digits or a
+     * <b>single hyphen</b> standing for an omitted component (SDTMIG 3.4 &sect;4.4.3 p. 40 — the
+     * rule, not its example table), with every delimiter kept and any right truncation. A
+     * right-truncated value without a placeholder is the pre-IV2 truncation layout; one with a
+     * placeholder is a masked value. Two spellings are refused on purpose, because the IG spells
+     * them as truncations: a placeholder as the <em>last</em> component written
+     * ({@code 2003-12-15T13:-} is {@code 2003-12-15T13}) and a value with no component at all
+     * ({@code -----}).
+     *
+     * <p>
+     * Allocation-free — this runs once per cell. The answer packs the six components (the year in
+     * 16 bits, the rest in 8, all ones for an absent one) and {@link #PLACEHOLDER_BIT};
+     * {@link #component} unpacks one.
+     * </p>
+     *
+     * @param s
+     *            the normalised candidate
+     * @return the packed layout, or {@link #NOT_A_LAYOUT}
+     */
+    private static long omittedComponentLayout(String s)
+    {
+        int len = s.length();
+        int pos = 0;
+        long layout = ALL_ABSENT;
+        boolean lastWrittenIsPresent = false;
+        for (int i = 0; i < WIDTHS.length; i++)
         {
-            return null;
+            if (i > 0)
+            {
+                if (pos == len)
+                {
+                    break; // right truncation: every later component is absent
+                }
+                if (s.charAt(pos) != DELIMITERS[i - 1])
+                {
+                    return NOT_A_LAYOUT;
+                }
+                pos++;
+            }
+            if (pos < len && s.charAt(pos) == '-')
+            {
+                pos++;
+                layout |= PLACEHOLDER_BIT;
+                lastWrittenIsPresent = false;
+                continue; // the component stays absent
+            }
+            int end = pos + WIDTHS[i];
+            if (end > len || !allDigits(s, pos, end))
+            {
+                return NOT_A_LAYOUT;
+            }
+            layout = withComponent(layout, i, decimal(s, pos, end));
+            pos = end;
+            lastWrittenIsPresent = true;
         }
-        int year = decimal(s, 0, 4);
-        int absent = IsoDateComponents.ABSENT;
-        if (len == 4)
-        {
-            return new IsoDateComponents(year, absent, absent, absent, absent, absent);
-        }
-        if (s.charAt(4) != '-' || !allDigits(s, 5, 7))
-        {
-            return null;
-        }
-        int month = decimal(s, 5, 7);
-        if (len == 7)
-        {
-            return new IsoDateComponents(year, month, absent, absent, absent, absent);
-        }
-        if (s.charAt(7) != '-' || !allDigits(s, 8, 10))
-        {
-            return null;
-        }
-        int day = decimal(s, 8, 10);
-        if (len == 10)
-        {
-            return new IsoDateComponents(year, month, day, absent, absent, absent);
-        }
-        if (s.charAt(10) != 'T' || !allDigits(s, 11, 13))
-        {
-            return null;
-        }
-        int hour = decimal(s, 11, 13);
-        if (len == 13)
-        {
-            return new IsoDateComponents(year, month, day, hour, absent, absent);
-        }
-        if (s.charAt(13) != ':' || !allDigits(s, 14, 16))
-        {
-            return null;
-        }
-        int minute = decimal(s, 14, 16);
-        if (len == 16)
-        {
-            return new IsoDateComponents(year, month, day, hour, minute, absent);
-        }
-        if (s.charAt(16) != ':' || !allDigits(s, 17, 19))
-        {
-            return null;
-        }
-        return new IsoDateComponents(year, month, day, hour, minute, decimal(s, 17, 19));
+        return pos == len && lastWrittenIsPresent ? layout : NOT_A_LAYOUT;
+    }
+
+
+    private static int shift(int i)
+    {
+        return i == 0 ? 0 : 8 + 8 * i;
+    }
+
+
+    private static long mask(int i)
+    {
+        return i == 0 ? 0xFFFFL : 0xFFL;
+    }
+
+
+    private static long withComponent(long layout, int i, int value)
+    {
+        return (layout & ~(mask(i) << shift(i))) | ((long) value << shift(i));
+    }
+
+
+    /** Component {@code i} of a packed layout, {@link IsoDateComponents#ABSENT} when absent. */
+    private static int component(long layout, int i)
+    {
+        long field = (layout >>> shift(i)) & mask(i);
+        return field == mask(i) ? IsoDateComponents.ABSENT : (int) field;
     }
 
 
@@ -1297,31 +1459,55 @@ public final class ScalarSemantics
 
 
     /**
-     * {@code true} iff {@code s} is an SDTM <b>masked</b> date — a date-shaped value in which one
-     * whole component has been replaced by hyphen placeholders so the components after it keep
-     * their position.
+     * {@code true} iff {@code s} is a <b>masked</b> ISO-8601 value — a date-shaped value in which a
+     * whole component has been replaced by a hyphen placeholder so the components after it keep
+     * their position: the SDTM masked dates, and every shape of the IG's omitted-component rule
+     * ({@code PLAN-invalid-date-iso-forms} IV2; the rule is quoted on {@link #isoComponents}).
      *
      * <table border="1">
-     * <caption>The three masked forms</caption>
+     * <caption>The masked forms</caption>
      * <tr>
      * <th>form</th>
      * <th>example</th>
      * <th>meaning</th>
+     * <th>hull ({@code IsoDateBounds})</th>
      * </tr>
      * <tr>
      * <td>day masked</td>
      * <td>{@code 2012-06--}, {@code 2012-06-}</td>
      * <td>some day in June 2012</td>
+     * <td>the month</td>
      * </tr>
      * <tr>
      * <td>month masked</td>
      * <td>{@code 2012---15}, {@code 2012--15}</td>
      * <td>the 15th of some month in 2012</td>
+     * <td>Jan 15 – Dec 15</td>
      * </tr>
      * <tr>
      * <td>year masked</td>
      * <td>{@code ----06-15}, {@code --06-15}</td>
      * <td>15 June of some year</td>
+     * <td>none ({@code null})</td>
+     * </tr>
+     * <tr>
+     * <td>omitted time component (SDTMIG 3.4 &sect;4.4.3 p. 40 rows 2, 3)</td>
+     * <td>{@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}, {@code 2003-12-15T-:-:17}</td>
+     * <td>unknown hour / minute, the rest known</td>
+     * <td>none ({@code null}) — IV3 (a), placing it is a later plan's</td>
+     * </tr>
+     * <tr>
+     * <td>unknown date (row 6)</td>
+     * <td>{@code -----T07:15}, {@code -----T07}</td>
+     * <td>07:15 of some unknown day</td>
+     * <td>none ({@code null})</td>
+     * </tr>
+     * <tr>
+     * <td>any other single-hyphen omission</td>
+     * <td>{@code 2003---15T07:15}, {@code 2003-12--T07:15}, {@code --12-15T07:15},
+     * {@code ----15}</td>
+     * <td>a masked date carrying a time; a day of an unknown month and year</td>
+     * <td>none ({@code null}) — IV3 (a)</td>
      * </tr>
      * </table>
      *
@@ -1377,14 +1563,28 @@ public final class ScalarSemantics
         // here routes them to maskedBound, whose anchored patterns do not match a decorated value,
         // so they answer null — the pre-Fix-#215 verdict, restored exactly.
         String t = s.trim();
-        if (t.length() < 7)
+        if (t.length() < 4)
         {
-            // The shortest masked form is --06-15 (7), and stripping only shortens. Answering here
-            // keeps the regex in stripTimezone off the per-cell path for blank and short cells.
+            // The shortest masked form is --09 (an omitted year, right-truncated after the month:
+            // 4), and stripping only shortens. Answering here keeps the offset scan in
+            // stripTimezone off the per-cell path for blank and short cells. ⚠ Measured
+            // 2026-10-24: with the pre-IV2 floor of 7 this predicate refused "--09" while the
+            // decoder accepted it, and the value reached truncatedBound as "--09-01-01T00:00:00"
+            // — the exact disagreement maskedAcceptanceIsExactlyIsMaskedDate exists to catch.
             return false;
         }
         String v = stripFractionalSeconds(stripTimezone(t));
-        return isDayMasked(v) || isMonthMasked(v) || isYearMasked(v);
+        if (isDayMasked(v) || isMonthMasked(v) || isYearMasked(v))
+        {
+            return true;
+        }
+        // IV2 — a decodable value with a hyphen placeholder. ⚠ The same walk isoComponents reads,
+        // so the set accepted here is exactly the decoder's masked set (pinned by
+        // IsoDateLayoutDifferentialTest.maskedAcceptanceIsExactlyIsMaskedDate), which is what
+        // keeps IsoDateBounds.halfBound's shape dispatch from ever handing a newly decodable
+        // value to truncatedBound.
+        long layout = omittedComponentLayout(v);
+        return layout != NOT_A_LAYOUT && (layout & PLACEHOLDER_BIT) != 0;
     }
 
 

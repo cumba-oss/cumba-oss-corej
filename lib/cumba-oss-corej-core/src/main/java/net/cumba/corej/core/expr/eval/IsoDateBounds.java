@@ -68,6 +68,15 @@ import org.jspecify.annotations.Nullable;
  * <td>{@code ----06-15}</td>
  * <td colspan="2"><i>null — cannot be positioned</i></td>
  * </tr>
+ * <tr>
+ * <td>{@code 2003-12-15T-:15}, {@code -----T07:15} (an omitted component, IV2)</td>
+ * <td colspan="2"><i>null — valid since {@code PLAN-invalid-date-iso-forms}, deliberately not
+ * placed (IV3 (a)); routed here by {@link ScalarSemantics#isMaskedDate}</i></td>
+ * </tr>
+ * <tr>
+ * <td>{@code 2003-12-15T10:00/PT2H} (a duration half, IV1)</td>
+ * <td colspan="2"><i>null — D7 below; {@code start + PT2H} is a later plan's</i></td>
+ * </tr>
  * </table>
  *
  * <p>
@@ -91,7 +100,10 @@ import org.jspecify.annotations.Nullable;
  * empty half yield {@code null} bounds (D6, D8), and either half being unpositionable makes
  * <b>both</b> bounds {@code null} rather than half an answer (D7). The two methods answer different
  * questions — "can this be placed on the calendar" versus "is this a well-formed value" — and this
- * divergence is intentional, not drift.
+ * divergence is intentional, not drift. &#9873; Since {@code PLAN-invalid-date-iso-forms} IV1 the
+ * duration interval of SDTMIG 3.4 &sect;4.4.3.2 ({@code 2003-12-15T10:00/PT2H}) is <em>valid</em>
+ * and still D7-unpositionable: its duration half has no core, so both bounds are {@code null} —
+ * asserted unchanged by {@code IsoDateBoundsTest} and {@code IsoIgFormsBoundsTest}.
  * </p>
  *
  * <h2>Invariants</h2>
@@ -762,8 +774,19 @@ public final class IsoDateBounds
      * </p>
      *
      * <p>
+     * &#9873; {@code PLAN-invalid-date-iso-forms} IV3 (a): every <b>omitted-component</b> shape
+     * {@code isMaskedDate} now also accepts ({@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17},
+     * {@code -----T07:15}, {@code 2003---15T07:15}, {@code ----15}, …) falls through to
+     * {@code null} here <em>on purpose</em>. Some of them have a hull in principle (the day of
+     * {@code 2003-12-15T-:15}); placing them is a comparison-semantics design of its own, and the
+     * plan's contract is that validity moved and nothing else did. The dispatch — not a validator's
+     * verdict — is what keeps them out of {@link #truncatedBound}, which would otherwise append a
+     * suffix by length and return the non-date {@code 2003-12-15T-:15:00:00}.
+     * </p>
+     *
+     * <p>
      * &#9873; {@link #DAY_MASKED} and {@link #MONTH_MASKED} together accept exactly the day- and
-     * month-masked halves of {@code isMaskedDate}; the year-masked half falls through to
+     * month-masked halves of {@code isMaskedDate}; every other masked shape falls through to
      * {@code null}. That containment is what makes {@link #bound}'s shape-first dispatch
      * behaviour-preserving, and it is pinned by a test rather than left to inspection.
      * </p>

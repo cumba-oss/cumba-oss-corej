@@ -28,6 +28,18 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  * </p>
  *
  * <p>
+ * &#9873; <b>{@code PLAN-invalid-date-iso-forms} (2026-10-24) made validity follow the IGs on two
+ * further forms</b>, each printed as correct ISO 8601 by SDTMIG 3.2 / 3.3 / 3.4 and SENDIG 3.1 /
+ * 3.1.1: the <b>interval with a duration half</b> ({@code 2003-12-15T10:00/PT2H},
+ * {@code PT2H/2003-12-15T10:00}; SDTMIG 3.4 &sect;4.4.3.2 p. 41 — IV1, see {@link #isValidDate})
+ * and every <b>omitted component</b> written as a single hyphen with its delimiters kept
+ * ({@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}, {@code -----T07:15}; SDTMIG 3.4 &sect;4.4.3
+ * p. 40 — IV2, decoded by {@link ScalarSemantics#isoComponents}). Both are valid and
+ * <em>partial</em>; neither has a hull ({@link IsoDateBounds}), so every other operator answers for
+ * them exactly as it did while they were invalid (IV3 (a)).
+ * </p>
+ *
+ * <p>
  * Three predicates (all require the value to be calendar-valid ISO at its precision):
  * </p>
  * <ul>
@@ -35,8 +47,8 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  * <li>{@link #isCompleteDate(String)} — valid and all date components present (length
  * 10/16/19).</li>
  * <li>{@link #isPartialDate(String)} — valid but missing components (year- or month-precision, a
- * masked component, or a truncated time; a time without a full date is not possible since the date
- * prefix is required).</li>
+ * masked or omitted component, a truncated time, an interval — including, since IV2, a time whose
+ * date is the unknown {@code -----}).</li>
  * </ul>
  *
  * <p>
@@ -63,15 +75,32 @@ public final class CalendarDates
      * {@code true} iff {@code s} is a calendar-real ISO-8601 value at any precision.
      *
      * <p>
-     * An <b>interval of uncertainty</b> {@code a/b} (SDTMIG &sect;4.4.2) is valid iff it has
-     * <b>exactly two</b> components, both are calendar-valid, <b>and</b> it runs forward —
-     * {@code 2003-12-10/2003-12-01} is rejected (Fix #212, EC-73; Python accepts it). The ordering
-     * test is {@link IsoDateBounds#intervalDefinitelyInverted}, which is conservative twice over:
-     * it fires only when no completion of either half is consistent with the other, and only when
-     * the pair is backwards <i>as written</i> as well as <i>as instants</i>. So
-     * {@code 2003-12-15/2003-12} (Dec 15 lies inside December) and
+     * An <b>interval</b> {@code a/b} has <b>exactly two</b> components and is valid in two shapes:
+     * </p>
+     * <ul>
+     * <li>the <b>interval of uncertainty</b> (SDTMIG &sect;4.4.2), two calendar-valid date/times
+     * that run forward — {@code 2003-12-10/2003-12-01} is rejected (Fix #212, EC-73; Python accepts
+     * it). The ordering test is {@link IsoDateBounds#intervalDefinitelyInverted}, which is
+     * conservative twice over: it fires only when no completion of either half is consistent with
+     * the other, and only when the pair is backwards <i>as written</i> as well as <i>as
+     * instants</i>. So {@code 2003-12-15/2003-12} (Dec 15 lies inside December) and
      * {@code 2012-06-15T10/2012-06-15T10+01:00} (backwards only under the offset-less-means-UTC
-     * convention) both stay valid.
+     * convention) both stay valid;</li>
+     * <li>the <b>interval with a duration half</b> (SDTMIG 3.4 &sect;4.4.3.2, p. 41: <i>"the
+     * correct ISO 8601 usage to represent this interval is
+     * {@code YYYY-MM-DDThh:mm:ss/PnYnMnDTnHnMnS}"</i>, and
+     * {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss} for a duration measured before an end) — one
+     * calendar-valid date/time and one <b>unsigned</b> ISO-8601 duration
+     * ({@code PLAN-invalid-date-iso-forms} IV1; &sect;4.4.3.1: <i>"[n] represents a positive number
+     * or zero"</i>, so {@code 2003-12-15/-P1D} is rejected). Never two durations, and a bare
+     * duration is a {@code --DUR} value, not a date. There is no ordering to test: the duration
+     * half fixes the other end.</li>
+     * </ul>
+     * <p>
+     * &#9888; Validity, not placement: a duration interval has <b>no hull</b> here
+     * ({@link IsoDateBounds} D7 — computing {@code start + PT2H} is a later plan's), so
+     * {@code earliest_possible} / {@code latest_possible} stay missing and comparisons against it
+     * stay unbounded, exactly as while it was invalid (IV3 (a)).
      * </p>
      */
     public static boolean isValidDate(String s)
@@ -82,7 +111,8 @@ public final class CalendarDates
         }
         // ISO interval "a/b" (SDTMIG v3.4 §4.4.2 / SENDIG v3.1.1 §4.4.2 — an interval of
         // uncertainty is RECOMMENDED for an imprecise --DTC, not merely tolerated): valid iff both
-        // halves are calendar-valid AND the pair runs forward.
+        // halves are calendar-valid AND the pair runs forward — or (IV1, SDTMIG 3.4 §4.4.3.2) one
+        // half is a calendar-valid date/time and the other an unsigned duration.
         // ⚠ Fix #212 / EC-73 — the ordering conjunct is a coreJ-only divergence. The IG frames the
         // two components as "the beginning and the end of the interval of uncertainty", so a
         // backwards pair is a wrong data value; Python's date_regex is purely syntactic and
@@ -107,7 +137,18 @@ public final class CalendarDates
             {
                 return false;
             }
-            return isValidDate(s.substring(0, slash)) && isValidDate(s.substring(slash + 1))
+            String start = s.substring(0, slash);
+            String end = s.substring(slash + 1);
+            boolean startIsDuration = isUnsignedDuration(start);
+            boolean endIsDuration = isUnsignedDuration(end);
+            if (startIsDuration || endIsDuration)
+            {
+                // IV1 — §4.4.3.2's two shapes; never duration/duration. A duration half cannot be
+                // a date (it starts with 'P'), so the two readings never overlap.
+                return !(startIsDuration && endIsDuration)
+                        && isValidDate(startIsDuration ? end : start);
+            }
+            return isValidDate(start) && isValidDate(end)
                     && !IsoDateBounds.intervalDefinitelyInverted(s);
         }
         // Reduce to the date/time core (drop a trailing timezone then fractional seconds), then
@@ -145,6 +186,19 @@ public final class CalendarDates
             return false;
         }
         return c.second() == IsoDateComponents.ABSENT || c.second() <= 59;
+    }
+
+
+    /**
+     * The duration half of a &sect;4.4.3.2 interval: a valid ISO-8601 duration <b>without</b> a
+     * sign. {@code invalid_duration}'s own default accepts a leading {@code -} (EC-20); the IG's
+     * {@code [n]} is <i>"a positive number or zero"</i>, and a signed half would make the
+     * interval's direction ambiguous, so the unsigned grammar is the one asked here (IV1, review
+     * M4).
+     */
+    private static boolean isUnsignedDuration(String half)
+    {
+        return !ScalarSemantics.isInvalidDuration(half, false);
     }
 
 
