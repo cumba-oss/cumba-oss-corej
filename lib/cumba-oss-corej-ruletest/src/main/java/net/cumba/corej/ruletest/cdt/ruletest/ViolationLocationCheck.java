@@ -128,6 +128,29 @@ public final class ViolationLocationCheck
     }
 
 
+    /**
+     * Checks the scenario's location expectations against the observed violations. A scenario
+     * declaring neither {@code #expectViolationCount} nor {@code #expectViolationAt} passes. A
+     * declared count must equal {@code aEffectiveCount}. When {@code #expectViolationAt} lines are
+     * present, the check fails if the list was truncated by the findings cap, if a {@code $} pin is
+     * carried by no violation's payload, if a name-only column is value-pinned or a
+     * {@code nameOnly=} pin is not backed, or if a pin on a name-only finding would need the table;
+     * otherwise the declared and observed entries must match one-to-one (an exact set match), with
+     * table cells read from {@code aPrimary}. A failed match reports the missing and extra entries.
+     *
+     * @param aScenario
+     *            the scenario carrying the expectations
+     * @param aObserved
+     *            the violations the rule emitted (possibly capped)
+     * @param aEffectiveCount
+     *            the rule's full violation count, compared with {@code #expectViolationCount}
+     * @param aTruncated
+     *            whether {@code aObserved} was cut short by the findings cap
+     * @param aPrimary
+     *            the scenario's primary table, used to resolve row anchors and table-backed pins
+     * @return a passing result with empty detail, or a failing one whose detail is prefixed with
+     *         the scenario's core id
+     */
     public static Result verify(RuleTestScenario aScenario, List<Violation> aObserved,
             long aEffectiveCount, boolean aTruncated, IDataTable aPrimary)
     {

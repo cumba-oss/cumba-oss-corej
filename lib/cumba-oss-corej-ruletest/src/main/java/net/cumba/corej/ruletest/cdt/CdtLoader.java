@@ -146,12 +146,36 @@ public final class CdtLoader
     }
 
 
+    /**
+     * Reads a {@code .cdt} classpath resource (UTF-8, via the context class loader, else this
+     * class's loader) and returns its first dataset, as {@link #parse(String, String)} does.
+     *
+     * @param aResourcePath
+     *            the classpath resource path, also used as the source name in error messages
+     * @return the first dataset of the resource
+     * @throws IOException
+     *             if the resource is not on the classpath or cannot be read
+     * @throws CdtParseException
+     *             if the content is empty or malformed
+     */
     public static OverlayDataTable loadResource(String aResourcePath) throws IOException
     {
         return parse(readResource(aResourcePath), aResourcePath);
     }
 
 
+    /**
+     * Parses {@code .cdt} content and returns its first dataset as a mutable table, with the class
+     * shortcuts expanded.
+     *
+     * @param aContent
+     *            the file content
+     * @param aSourceName
+     *            the name used in parse-error messages
+     * @return the first dataset of the content
+     * @throws CdtParseException
+     *             if the content is empty or malformed
+     */
     public static OverlayDataTable parse(String aContent, String aSourceName)
     {
         List<CdtDataset> all = parseDatasets(aContent, aSourceName);
@@ -405,6 +429,15 @@ public final class CdtLoader
 
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Creates the exception.
+         *
+         * @param aMessage
+         *            the parse error
+         * @param aCause
+         *            the underlying failure (the provider's own parse exception, or a malformed
+         *            {@code uri=} value)
+         */
         public CdtParseException(String aMessage, Throwable aCause)
         {
             super(aMessage, aCause);

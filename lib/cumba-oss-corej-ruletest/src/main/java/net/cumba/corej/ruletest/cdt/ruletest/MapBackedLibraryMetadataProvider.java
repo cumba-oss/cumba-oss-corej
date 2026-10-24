@@ -219,6 +219,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     }
 
 
+    /** A new, empty builder: standard {@code test}, version {@code 1}, no declarations. */
     public static Builder builder()
     {
         return new Builder();
@@ -747,78 +748,91 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     // ---- Introspection (for scenario round-trip) -----------------------------
 
 
+    /** The {@code required-variables} declarations: domain → variable names. */
     public Map<String, List<String>> getRequiredVariablesMap()
     {
         return requiredVariables;
     }
 
 
+    /** The {@code expected-variables} declarations: domain → variable names. */
     public Map<String, List<String>> getExpectedVariablesMap()
     {
         return expectedVariables;
     }
 
 
+    /** The {@code column-order} declarations: domain → variable names in order. */
     public Map<String, List<String>> getColumnOrderMap()
     {
         return columnOrder;
     }
 
 
+    /** The {@code model-column-order} declarations: domain → model variable names in order. */
     public Map<String, List<String>> getModelColumnOrderMap()
     {
         return modelColumnOrder;
     }
 
 
+    /** The {@code custom-domain} declarations: the domains reported as custom. */
     public Set<String> getCustomDomainsSet()
     {
         return customDomains;
     }
 
 
+    /** The {@code codelist-terms} declarations: codelist → term submission values. */
     public Map<String, List<String>> getCodelistTermsMap()
     {
         return codelistTerms;
     }
 
 
+    /** The {@code domain-variables} declarations: domain → variable metadata maps. */
     public Map<String, List<Map<String, String>>> getDomainVariablesMap()
     {
         return domainVariables;
     }
 
 
+    /** The {@code model-variables} declarations: domain → model variable metadata maps. */
     public Map<String, List<Map<String, String>>> getModelVariablesMap()
     {
         return modelVariables;
     }
 
 
+    /** The {@code model-class-variables} declarations: observation class → model variable maps. */
     public Map<String, List<Map<String, String>>> getModelClassVariablesMap()
     {
         return modelClassVariables;
     }
 
 
+    /** The {@code dataset-metadata} declarations: domain → metadata key → value. */
     public Map<String, Map<String, String>> getDatasetMetadataMap()
     {
         return datasetMetadata;
     }
 
 
+    /** The {@code codelist-extensible} declarations: codelist → extensible flag. */
     public Map<String, Boolean> getCodelistExtensibleMap()
     {
         return codelistExtensible;
     }
 
 
+    /** The {@code codelist-term-mappings} declarations: codelist → submission value → decode. */
     public Map<String, Map<String, String>> getCodelistTermMappingsMap()
     {
         return codelistTermMappings;
     }
 
 
+    /** The {@code codelist-term-ccodes} declarations: codelist → submission value → concept id. */
     public Map<String, Map<String, String>> getCodelistTermCcodesMap()
     {
         return codelistTermCcodes;
@@ -832,30 +846,40 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     }
 
 
+    /** The {@code codelist-attributes} declarations: CT package → attribute → values. */
     public Map<String, Map<String, List<String>>> getCodelistAttributesMap()
     {
         return codelistAttributes;
     }
 
 
+    /**
+     * The {@code codelist-meta} declarations: codelist → own attribute ({@code ccode},
+     * {@code pref}) → value.
+     */
     public Map<String, Map<String, String>> getCodelistMetaMap()
     {
         return codelistMeta;
     }
 
 
+    /** The {@code variable-metadata} declarations: domain → variable → metadata key → value. */
     public Map<String, Map<String, Map<String, String>>> getVariableMetadataMap()
     {
         return variableMetadata;
     }
 
 
+    /**
+     * The {@code codelist-codes} declarations: domain → variable → submission value → concept id.
+     */
     public Map<String, Map<String, Map<String, String>>> getCodelistCodesMap()
     {
         return codelistCodes;
     }
 
 
+    /** The {@code published-ct-packages} declaration: the CT package ids, in declared order. */
     public List<String> getPublishedCtPackagesList()
     {
         return publishedCtPackages;
@@ -934,6 +958,12 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
     // ---- Builder --------------------------------------------------------------
 
+    /**
+     * Accumulates the {@code #library} declarations of one scenario and builds the immutable
+     * provider. Domain, structure, model-class and codelist keys are upper-cased on entry; a second
+     * declaration under the same key replaces the first unless the method says it appends. Not
+     * thread-safe.
+     */
     public static final class Builder
     {
 
@@ -985,6 +1015,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
         private @Nullable List<String> standardVariableNames;
 
+        /**
+         * Sets the standard name ({@code test} by default); one starting with {@code adam} switches
+         * variable-metadata reads to the ADaM template leg.
+         */
         public Builder standard(String aStandard)
         {
             this.standard = aStandard;
@@ -992,6 +1026,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Sets the standard version ({@code 1} by default), read back by
+         * {@link MapBackedLibraryMetadataProvider#getVersion()}.
+         */
         public Builder version(String aVersion)
         {
             this.version = aVersion;
@@ -1001,6 +1039,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         // ---- Simple per-domain lists ------------------------------------------
 
 
+        /** Declares the domain's Required variables, served by {@code getRequiredVariables}. */
         public Builder requiredVariables(String aDomain, String... aVars)
         {
             requiredVariables.put(up(aDomain), List.of(aVars));
@@ -1008,6 +1047,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /** Declares the domain's Expected variables, served by {@code getExpectedVariables}. */
         public Builder expectedVariables(String aDomain, String... aVars)
         {
             expectedVariables.put(up(aDomain), List.of(aVars));
@@ -1029,6 +1069,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /** Declares the domain's published column order, served by {@code getColumnOrder}. */
         public Builder columnOrder(String aDomain, String... aVars)
         {
             columnOrder.put(up(aDomain), List.of(aVars));
@@ -1036,6 +1077,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Declares the model column order served by {@code getStandardModelVariables} for a table
+         * of this name; an empty list answers {@code null}, as an undeclared one does.
+         */
         public Builder modelColumnOrder(String aDomain, String... aVars)
         {
             modelColumnOrder.put(up(aDomain), List.of(aVars));
@@ -1043,6 +1088,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /** Marks the domain as custom, so {@code isDomainCustom} answers {@code true} for it. */
         public Builder customDomain(String aDomain)
         {
             customDomains.add(up(aDomain));
@@ -1052,6 +1098,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         // ---- Codelists --------------------------------------------------------
 
 
+        /**
+         * Declares the codelist's term submission values, served by {@code getCodelistTerms} and
+         * the entries of {@code getCodelist}.
+         */
         public Builder codelistTerms(String aCodelistCode, String... aTerms)
         {
             codelistTerms.put(up(aCodelistCode), List.of(aTerms));
@@ -1059,6 +1109,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Declares whether the codelist is extensible, served by {@code isCodelistExtensible}
+         * (which answers empty for an undeclared codelist) and by {@code getCodelist}.
+         */
         public Builder codelistExtensible(String aCodelistName, boolean aExtensible)
         {
             codelistExtensible.put(up(aCodelistName), aExtensible);
@@ -1066,6 +1120,11 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Declares the codelist's submission value → decode map, the decodes of the
+         * {@code getCodelist} entries (a term without a mapping decodes to {@code ""}). Term keys
+         * are kept verbatim.
+         */
         public Builder codelistTermMappings(String aCodelistName, Map<String, String> aMappings)
         {
             codelistTermMappings.put(up(aCodelistName), new LinkedHashMap<>(aMappings));
@@ -1150,6 +1209,12 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         // ---- Variable metadata -----------------------------------------------
 
 
+        /**
+         * Declares one variable's metadata row, served by {@code getVariableMetadata} and
+         * {@code getPublishedVariablesByName}. Domain and variable keys are upper-cased; the row
+         * gets a {@code name} entry spelled as {@code aVariable} unless it carries one. Declaring
+         * the same (domain, variable) twice replaces the row.
+         */
         public Builder variableMetadata(String aDomain, String aVariable,
                 Map<String, String> aMetadata)
         {
@@ -1215,6 +1280,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Sets the domain's full model-variable list, served by {@code getModelVariables}; the maps
+         * are copied.
+         */
         public Builder modelVariables(String aDomain, List<Map<String, String>> aVariables)
         {
             List<Map<String, String>> copy = new ArrayList<>();
@@ -1227,6 +1296,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /** Appends one {@code name} / {@code role} entry to the domain's model-variable list. */
         public Builder modelVariable(String aDomain, String aName, String aRole)
         {
             modelVariables.computeIfAbsent(up(aDomain), _ -> new ArrayList<>())
@@ -1251,6 +1321,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Appends one {@code name} / {@code role} entry to the observation class's model-variable
+         * list.
+         */
         public Builder modelClassVariable(String aModelClass, String aName, String aRole)
         {
             modelClassVariables.computeIfAbsent(up(aModelClass), _ -> new ArrayList<>())
@@ -1268,6 +1342,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Declares the domain's dataset metadata, served by {@code getDatasetMetadata}; its
+         * {@code className} entry also answers the null-member {@code getDatasetClass} call.
+         */
         public Builder datasetMetadata(String aDomain, Map<String, String> aMetadata)
         {
             datasetMetadata.put(up(aDomain), new LinkedHashMap<>(aMetadata));
@@ -1311,6 +1389,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Replaces the published CT package ids, served in this order by
+         * {@code getPublishedCtPackages}.
+         */
         public Builder publishedCtPackages(String... aIds)
         {
             publishedCtPackages.clear();
@@ -1319,6 +1401,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Replaces the published CT package ids, served in this order by
+         * {@code getPublishedCtPackages}.
+         */
         public Builder publishedCtPackages(List<String> aIds)
         {
             publishedCtPackages.clear();
@@ -1327,6 +1413,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         }
 
 
+        /**
+         * Builds an immutable provider from a copy of the declarations so far; the builder stays
+         * usable.
+         */
         public MapBackedLibraryMetadataProvider build()
         {
             return new MapBackedLibraryMetadataProvider(this);
