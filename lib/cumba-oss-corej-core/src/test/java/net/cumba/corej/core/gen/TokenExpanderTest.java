@@ -943,12 +943,12 @@ class TokenExpanderTest
     {
 
         /** The engine reads no such property; only a serialiser asks for it. */
-        private final boolean broken = true;
+        private static final boolean BROKEN = true;
 
         @com.fasterxml.jackson.annotation.JsonProperty("Unwritable")
         public String unwritable()
         {
-            if (broken)
+            if (BROKEN)
             {
                 throw new IllegalStateException("cannot be written");
             }

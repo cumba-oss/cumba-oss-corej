@@ -861,10 +861,7 @@ class BuiltinFunctionsTest
         EvaluationContext ctx = EvaluationContext.builder().table(t)
                 .numericExpectedColumns(java.util.Set.of("NOPE")).build();
         Vector r = (Vector) FunctionRegistryCalls.resolve("colref").apply(new EvalRun(ctx, 0, 1),
-                padded("colref", new Vector[]
-                {
-                        col(t, "IDVAR")
-                }));
+                padded("colref", col(t, "IDVAR")));
 
         TypedValue tv = r.value(0);
         assertTrue(tv.isMissing(), "a numeric-expected absent column is all-MIS (D34 #4)");

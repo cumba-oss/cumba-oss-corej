@@ -40,7 +40,7 @@ import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.datatable.report.Severity;
 import org.jspecify.annotations.Nullable;
 
-public class RulePackageLoader
+public final class RulePackageLoader
 {
 
     private static final System.Logger LOGGER = System.getLogger(RulePackageLoader.class.getName());

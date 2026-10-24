@@ -239,7 +239,7 @@ class NameSlotRosterTest
     private static List<Slot> roster;
 
     /** The keyword spellings of the positional name slots ({@link #probeKeyword}). */
-    private static final List<Slot> keywords = new ArrayList<>();
+    private static final List<Slot> KEYWORDS = new ArrayList<>();
 
     @BeforeAll
     static void measure() throws Exception
@@ -250,7 +250,7 @@ class NameSlotRosterTest
         // not accumulate, the worlds are rebuilt so no resolver-keyed engine memo
         // (SplitDomainResolution) carries a resolution computed under an earlier mutant, and the
         // compiled-program cache is emptied (its isolation extension only runs before each test).
-        keywords.clear();
+        KEYWORDS.clear();
         WORLDS.clear();
         NativeExprEvaluator.clearCacheForTesting();
         roster = measureRoster();
@@ -310,11 +310,11 @@ class NameSlotRosterTest
     @Test
     void theKeywordSpellingOfANameSlotIsNeverIgnored()
     {
-        List<String> ignored = keywords.stream()
+        List<String> ignored = KEYWORDS.stream()
                 .filter(s -> s.verdict() != Verdict.NAME && s.verdict() != Verdict.REFUSED)
                 .map(s -> s.key() + " " + s.verdict() + " " + s.detail()).toList();
         assertEquals(List.of(), ignored);
-        assertTrue(keywords.size() >= 15, "keyword spellings probed: " + keywords.size());
+        assertTrue(KEYWORDS.size() >= 15, "keyword spellings probed: " + KEYWORDS.size());
     }
 
 
@@ -630,7 +630,7 @@ class NameSlotRosterTest
                 Slot keyword = positional.verdict() == Verdict.NAME ? probeKeyword(d, i) : null;
                 if (keyword != null)
                 {
-                    keywords.add(keyword);
+                    KEYWORDS.add(keyword);
                 }
             }
         }

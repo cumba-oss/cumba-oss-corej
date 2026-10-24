@@ -977,12 +977,14 @@ class RequirementsLoadGateTest
                 @Override
                 public void flush()
                 {
+                    // nothing buffered: publish() keeps each formatted message at once
                 }
 
 
                 @Override
                 public void close()
                 {
+                    // no resource held: the handler only collects into the list
                 }
             };
             java.util.logging.Logger juli = java.util.logging.Logger

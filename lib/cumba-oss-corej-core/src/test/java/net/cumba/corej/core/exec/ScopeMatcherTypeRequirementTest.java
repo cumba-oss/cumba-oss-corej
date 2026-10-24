@@ -487,10 +487,7 @@ class ScopeMatcherTypeRequirementTest
             IDataTable suppae1 = RealTables.of("SUPPAE1").str("RDOMAIN", "AE").str("USUBJID", "S1")
                     .str("QNAM", "AETRTEM").str("QVAL", "Y").build();
             IDataTable suppae2 = RealTables.of("SUPPAE2").str("RDOMAIN", "AE").str("USUBJID", "S1")
-                    .str("QNAM", "AEX").lng("QVAL", new Long[]
-                    {
-                            null
-                    }).build();
+                    .str("QNAM", "AEX").lng("QVAL", (Long) null).build();
             Map<String, IDataTable> study = map("AE", ae, "SUPPAE1", suppae1, "SUPPAE2", suppae2);
             assertNull(describeWith(ruleAll("AE.AETRTEM:C"), study), "QVAL resolves to character");
             String reason = describeWith(ruleAll("AE.AETRTEM:N"), study);
@@ -550,10 +547,8 @@ class ScopeMatcherTypeRequirementTest
         {
             IDataTable lb1 = MockTable.of().name("lbch").col("DOMAIN", "LB").col("LBSTRESN", "")
                     .build();
-            IDataTable lb2 = RealTables.of("lbhe").str("DOMAIN", "LB").lng("LBSTRESN", new Long[]
-            {
-                    null
-            }).build();
+            IDataTable lb2 = RealTables.of("lbhe").str("DOMAIN", "LB").lng("LBSTRESN", (Long) null)
+                    .build();
             Map<String, IDataTable> split = map("lbch", lb1, "lbhe", lb2);
             assertNull(describeWith(ruleAll("LB.LBSTRESN:N"), split),
                     "all members blank ⇒ no type to contradict");
@@ -676,10 +671,8 @@ class ScopeMatcherTypeRequirementTest
         @Test
         void aBlankNumColumnSatisfiesACharacterRequirement()
         {
-            IDataTable blank = RealTables.of("TP").str("TPETCD", "SCREEN").lng("RPRFDY", new Long[]
-            {
-                    null
-            }).build();
+            IDataTable blank = RealTables.of("TP").str("TPETCD", "SCREEN")
+                    .lng("RPRFDY", (Long) null).build();
             assertNull(describeTable(ruleAll("RPRFDY:C"), blank));
             IDataTable valued = RealTables.of("TP").str("TPETCD", "SCREEN").lng("RPRFDY", 7L)
                     .build();

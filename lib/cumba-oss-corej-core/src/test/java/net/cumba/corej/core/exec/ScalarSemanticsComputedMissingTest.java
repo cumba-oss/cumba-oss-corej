@@ -444,6 +444,12 @@ class ScalarSemanticsComputedMissingTest
     static final class MultiValueDiscoveryControl
     {
 
+        private MultiValueDiscoveryControl()
+        {
+            // never instantiated: the census reads the declared methods reflectively
+        }
+
+
         static List<IDataValue> multiValue()
         {
             return new ArrayList<>();

@@ -380,11 +380,11 @@ class RulePackageLoaderMessageTest
         }
 
         /** Whether the broken getter fails; always, in this test. */
-        private final boolean broken = true;
+        private static final boolean BROKEN = true;
 
         public String getBroken()
         {
-            if (broken)
+            if (BROKEN)
             {
                 throw new IllegalStateException("unreadable");
             }

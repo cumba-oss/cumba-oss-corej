@@ -16,7 +16,6 @@ import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueType;
-import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -103,8 +102,7 @@ public final class FindVars
     {
         if (tv.missing() != null)
         {
-            IDataValue cell = tv.cell();
-            return cell;
+            return tv.cell();
         }
         return tv.resolved() instanceof String text ? names(ctx, text, literal)
                 : ScalarSemantics.computedMissing();

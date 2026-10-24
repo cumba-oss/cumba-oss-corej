@@ -475,7 +475,7 @@ class LibraryValidatorTest
         // dataset-level warning, and continues. The validator should not propagate the error.
         java.util.function.Supplier<IDataTable> failing = () ->
         {
-            throw new RuntimeException("simulated IO failure");
+            throw new java.io.UncheckedIOException(new java.io.IOException("simulated IO failure"));
         };
 
         ValidationReport report = LibraryValidator.builder().provider(providerWithDm())

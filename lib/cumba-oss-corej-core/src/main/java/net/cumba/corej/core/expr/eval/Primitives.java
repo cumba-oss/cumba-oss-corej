@@ -1813,7 +1813,7 @@ public final class Primitives
             // of
             // habit from the builders it replaced (terminal review, LOW-5).
             Set<String> present = new java.util.HashSet<>();
-            Set<MissingValue> missing = new java.util.HashSet<>();
+            Set<MissingValue> missing = java.util.EnumSet.noneOf(MissingValue.class);
             for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(items))
             {
                 MissingValue mv = missingIdentityOfMember(item);

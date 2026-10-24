@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import net.cumba.corej.core.model.*;
+import net.cumba.corej.core.model.CheckCondition;
+import net.cumba.corej.core.model.CheckConditionAll;
+import net.cumba.corej.core.model.CheckConditionAny;
+import net.cumba.corej.core.model.CheckConditionExpression;
+import net.cumba.corej.core.model.CheckConditionNot;
 import org.junit.jupiter.api.Test;
 
 /**

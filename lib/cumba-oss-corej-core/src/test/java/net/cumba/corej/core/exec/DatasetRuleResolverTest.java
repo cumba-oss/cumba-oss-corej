@@ -796,7 +796,7 @@ class DatasetRuleResolverTest
      * Mock library provider that returns "ADaMIG" as the standard. Used for testing ADaM-specific
      * rule generation (treatment presence, flag presence, etc.).
      */
-    private static class AdamMockLibraryProvider extends MockLibraryProvider
+    private static final class AdamMockLibraryProvider extends MockLibraryProvider
     {
 
         @Override

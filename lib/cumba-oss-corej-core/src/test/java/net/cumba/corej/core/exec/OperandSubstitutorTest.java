@@ -368,10 +368,8 @@ class OperandSubstitutorTest
     @Test
     void substituteScalar_missingValue_throws()
     {
-        IDataTable table = MockTable.of().col("USUBJID", "S1").colLong("APERIOD", new Long[]
-        {
-                null
-        }).name("ADAE").build();
+        IDataTable table = MockTable.of().col("USUBJID", "S1").colLong("APERIOD", (Long) null)
+                .name("ADAE").build();
         EvaluationContext ctx = EvaluationContext.builder().table(table).build();
         Scalar s = (Scalar) OperandSubstitutor.parse("AP${APERIOD:%02d}SDT");
         assertThrows(SubstitutionException.class,

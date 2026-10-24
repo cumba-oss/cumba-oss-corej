@@ -1885,10 +1885,8 @@ public final class RuleRunner
      */
     private static BitSet evaluateRowLevel(Rule rule, EvaluationContext evalCtx)
     {
-        BitSet bits = net.cumba.corej.core.expr.eval.NativeExprEvaluator
-                .evaluate(Objects.requireNonNull(checkExprOf(rule, evalCtx),
-                        "checkExpr (guarded by executeUnified)"), evalCtx);
-        return bits;
+        return net.cumba.corej.core.expr.eval.NativeExprEvaluator.evaluate(Objects.requireNonNull(
+                checkExprOf(rule, evalCtx), "checkExpr (guarded by executeUnified)"), evalCtx);
     }
 
 
