@@ -49,7 +49,7 @@
         <pitest.test.strength.target>94</pitest.test.strength.target>
         <!-- JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
              line ratio minus 0.02, truncated to two decimals; never lowered. -->
-        <jacoco.line.coverage>0.82</jacoco.line.coverage>
+        <jacoco.line.coverage>0.95</jacoco.line.coverage>
     </properties>
 
     <dependencies>

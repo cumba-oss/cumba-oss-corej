@@ -39,7 +39,7 @@
 
             The floor is the measured line ratio minus 0.02, truncated to two decimals (test-strength programme, TS-Q1); never lowered.
         -->
-        <jacoco.line.coverage>0.86</jacoco.line.coverage>
+        <jacoco.line.coverage>0.96</jacoco.line.coverage>
         <!--
             Pitest floors re-measured and re-seated by the test-strength programme (TS-Q1 / TS-Q5,
             the 09-14 deferral lifted): the cold KILLED-only measurement minus 2 points, truncated;
