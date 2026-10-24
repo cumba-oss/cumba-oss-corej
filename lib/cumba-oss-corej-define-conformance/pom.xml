@@ -35,15 +35,15 @@
 
         <mockito.agent>-javaagent:${org.mockito:mockito-core:jar}</mockito.agent>
         <!--
-            0.65, against a project default of 0.80.
-
             ⚠⚠ Read this module's coverage only from CLEAN runs: a non-clean run's jacoco.exec is
             appended to, not replaced, so it merges coverage from earlier runs whose tests no
             longer exist here — that is how an earlier reading of this value came out flattering
             and wrong.
 
-            The floor is the module's own clean line ratio minus 0.02, truncated to two decimals (TS-Q1),
-            the same policy as every module; it is never lowered.
+            JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
+            line ratio minus 0.02, truncated to two decimals; never lowered.
+            It is measured on this module's OWN suite, which is the only thing its gates can see:
+            the scenarios for this code live here, not only in the rule corpus.
         -->
         <jacoco.line.coverage>0.95</jacoco.line.coverage>
 
@@ -53,18 +53,30 @@
             after every kill wave. The measured figures live in the programme reports,
             never in this pom.
 
+            ⛔ A floor is never lowered. If a change drops this module below one of them, the change
+            is wrong or its tests are missing - do not re-base the number.
+
             ⚠ pitest.coverage.target is a LINE coverage threshold, NOT "share of mutants covered";
             deriving it from the latter sets it above what the gate actually measures and reds the
             build.
 
-            ⚠ These three are inert unless the gate is armed: the pitest-fail-on-error profile
-            (-Dpitest.failOnError=true) is what promotes .target to the effective threshold, and it
-            must be combined with -P Pitest to run at all.
-            ⛔ Never pass -Dpitest.coverage.threshold / -Dpitest.mutation.threshold on the command
-            line - a CLI -D clobbers every module's override at once.
+            Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2), so a negative
+            control must be set above the EXACT score at two decimals to prove anything.
+
+            ⚠ The three Pitest targets are inert unless the gate is armed: the pitest-fail-on-error
+            profile (-Dpitest.failOnError=true) is what promotes .target to the effective threshold,
+            and it must be combined with -P Pitest to run at all.
+            ⛔ Never pass -Dpitest.coverage.threshold / -Dpitest.mutation.threshold /
+            -Djacoco.line.coverage on the command line - a CLI -D clobbers every module's override
+            at once.
         -->
         <pitest.coverage.target>94</pitest.coverage.target>
         <pitest.mutation.target>97</pitest.mutation.target>
+        <!--
+            The root default is 0, i.e. no strength gate at all: mutation score alone can be met by
+            deleting tests until the uncovered code stops being counted, which is the one failure
+            mode test strength (kills over COVERED mutants) cannot be fooled by.
+        -->
         <pitest.test.strength.target>97</pitest.test.strength.target>
     </properties>
 

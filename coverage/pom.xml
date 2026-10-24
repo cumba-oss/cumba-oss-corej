@@ -30,7 +30,7 @@
             TS-Q1); never lowered. The gate exists because coverage that moves between modules
             can otherwise fall outside every per-module gate's scope.
         -->
-        <jacoco.aggregate.line.coverage>0.92</jacoco.aggregate.line.coverage>
+        <jacoco.aggregate.line.coverage>0.95</jacoco.aggregate.line.coverage>
 
         <!--
             This module has no sources of its own; `stage-classes-for-check` unpacks the
