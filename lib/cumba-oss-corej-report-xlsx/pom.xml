@@ -54,9 +54,9 @@
             -Dpitest.mutation.threshold or -Djacoco.line.coverage on the command line either; a CLI
             -D clobbers every module's value at once.
         -->
-        <pitest.mutation.target>95</pitest.mutation.target>
+        <pitest.mutation.target>97</pitest.mutation.target>
         <pitest.coverage.target>95</pitest.coverage.target>
-        <pitest.test.strength.target>95</pitest.test.strength.target>
+        <pitest.test.strength.target>97</pitest.test.strength.target>
         <jacoco.line.coverage>0.96</jacoco.line.coverage>
     </properties>
 

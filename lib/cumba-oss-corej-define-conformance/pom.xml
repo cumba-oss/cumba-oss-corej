@@ -72,32 +72,24 @@
         <jacoco.line.coverage>0.93</jacoco.line.coverage>
 
         <!--
-            65, against a project default of 80. Owner decision 2026-09-02: the pitest
-            coverage gate was failing here.
+            Pitest floors (test-strength programme, TS-Q1 / TS-Q3): the cold KILLED-only
+            measurement minus 2 points, truncated. Never lowered; re-seated from a cold run
+            after every kill wave. The measured figures live in the programme reports,
+            never in this pom.
 
-            SAME CAUSE AS THE JaCoCo NUMBER ABOVE, so read that comment first. The rules-module
-            consolidation moved this module's 22 corpus-driven test classes because they had to
-            follow the corpus, and pitest — like JaCoCo's per-module check — cannot see across
-            a module boundary. Those tests still exercise this module's code; they are simply
-            measured somewhere pitest is not looking.
+            ⚠ pitest.coverage.target is a LINE coverage threshold, NOT "share of mutants covered";
+            deriving it from the latter sets it above what the gate actually measures and reds the
+            build.
 
-            ⛔ So 65 does NOT mean "35% of this module is unreachable by tests". It means the
-            per-module mutation run is no longer the instrument that sees this code, and
-            holding it to a project-wide default reddens CI for a structural reason rather
-            than a quality one.
-
-            ⚠ Mutation target is deliberately NOT changed — it stays at the parent's 55.
-            Only the line-coverage half of the gate is affected by the move.
-
-            ⚠ This is inert unless the gate is armed: the pitest-fail-on-error profile
-            (-Dpitest.failOnError=true) is what promotes .target to the effective
-            coverageThreshold, and it must be combined with -P Pitest to run at all.
-            ⛔ Never pass -Dpitest.coverage.threshold on the command line — a CLI -D clobbers
-            every module's override at once.
+            ⚠ These three are inert unless the gate is armed: the pitest-fail-on-error profile
+            (-Dpitest.failOnError=true) is what promotes .target to the effective threshold, and it
+            must be combined with -P Pitest to run at all.
+            ⛔ Never pass -Dpitest.coverage.threshold / -Dpitest.mutation.threshold on the command
+            line - a CLI -D clobbers every module's override at once.
         -->
-        <pitest.coverage.target>92</pitest.coverage.target>
-        <pitest.mutation.target>91</pitest.mutation.target>
-        <pitest.test.strength.target>93</pitest.test.strength.target>
+        <pitest.coverage.target>94</pitest.coverage.target>
+        <pitest.mutation.target>97</pitest.mutation.target>
+        <pitest.test.strength.target>97</pitest.test.strength.target>
     </properties>
 
     <dependencies>
