@@ -361,6 +361,33 @@ public enum StageAErrorKind
     COMPUTED_SET_OPERAND(true),
 
     /**
+     * An order comparison ({@code < > <= >=}) whose two operands are both <b>statically
+     * non-numeric</b> — string, date, time or duration at stage A — with no routing marker on
+     * either side ({@code num}, {@code date}, {@code time}, {@code duration}, {@code date_part},
+     * {@code time_part}, {@code duration_between}; {@code ExprCompiler.isUnmarkedComparison} is the
+     * one source). Such a comparison compiles to the plain numeric route, which parses both sides
+     * as numbers: over ISO dates or words it never holds, over digit text it orders numbers the
+     * author did not ask for ({@code SVY OQ5}, owner 2026-10-16: an ordering between two text
+     * operands needs a {@code num()} / {@code date()} tag, else a load error). The survey's own
+     * case is {@code earliest_possible(X) >= latest_possible(Y)}: both hull bounds type
+     * {@code date} but carry no runtime marker, so the comparison was vacuous
+     * ({@code PLAN-value-semantics-ruled-unbuilt} VS1, VS-Q1 (b)). One marked side is enough
+     * ({@code family()} falls back over both). Column operands stay out — stage A types them
+     * unknown, and stage B's {@code ColumnTypeGate.requireNumericRead} already refuses a non-blank
+     * Char column on this route.
+     *
+     * <p>
+     * Armed: measured 0 newly parked (PACK J, 2026-10-25, observe-only first) over the shipped and
+     * DRAFT corpus (47 packages, 12 855 rule loads), every authored {@code rules-src} check (3 439
+     * assembled, 68 parked by {@code Executability}), the generated {@code COREJ} family (738), the
+     * 988 {@code rulespec} specs; the Define-XML corpus carries no expression. Every hull /
+     * {@code min_date} / {@code max_date} ordering in the corpus already tags one side
+     * {@code date(…)}.
+     * </p>
+     */
+    UNTAGGED_TEXT_ORDERING(true),
+
+    /**
      * The checker itself failed on this rule. Never armed: a checker defect must not park a rule
      * (that would be an evaluation change caused by the instrument).
      */

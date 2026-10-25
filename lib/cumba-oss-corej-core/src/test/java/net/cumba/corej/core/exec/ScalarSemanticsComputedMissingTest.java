@@ -533,7 +533,11 @@ class ScalarSemanticsComputedMissingTest
     // runbook W1b RO: Sequence.targetCells — Distinct.targetCells' twin, read against both
     // halves (never a null producer: an absent column or an unservable expression reads the
     // computed missing; the elements it produces are cells, never null)
-    private static final int EXPECTED_MULTI_VALUE_PRODUCERS = 5;
+    // 5 -> 4 (PLAN-value-semantics-ruled-unbuilt VS2, READ): Distinct.targetCells went — the value
+    // set keeps every value since SVY OQ7, so it reads MEMBERS (Distinct.targetMembers, an
+    // IntFunction<Object> answering a cell's text, "" or its MissingMember, never null; an
+    // unservable target expression has no member function at all) instead of cells it filtered.
+    private static final int EXPECTED_MULTI_VALUE_PRODUCERS = 4;
 
     /**
      * ⛔ The permanent positive control for the element detector — a declaration carrying a

@@ -741,6 +741,17 @@ public final class StageAChecker
         }
         ExprType lt = left.type().dereference();
         ExprType rt = right.type().dereference();
+        if (isOrderOperator(b.op()) && isStaticallyNonNumeric(lt) && isStaticallyNonNumeric(rt)
+                && ExprCompiler.isUnmarkedComparison(b.left(), b.right()))
+        {
+            // SVY OQ5 (VS-Q1 (b)): the unmarked order route is numeric-only, so two text
+            // operands are compared as numbers — silently never for dates and words
+            find(StageAErrorKind.UNTAGGED_TEXT_ORDERING,
+                    "an order comparison between two non-numeric operands (" + lt.describe()
+                            + " and " + rt.describe() + ") needs a num(…), date(…), time(…)"
+                            + " or duration(…) tag on one side: untagged it compares numbers and"
+                            + " never holds for dates or words (SVY OQ5)" + at(b));
+        }
         if (mixedTemporalString(lt, rt) || mixedTemporalString(rt, lt))
         {
             // §5.2: the operator applies only when BOTH sides are date (or both time); a mixed
@@ -853,6 +864,26 @@ public final class StageAChecker
                             + " as a scalar — test membership with `in` / `not in`, or compare"
                             + " one element");
         }
+    }
+
+
+    /** Whether {@code op} is one of the four order operators {@code < > <= >=}. */
+    private static boolean isOrderOperator(Expr.BinOp op)
+    {
+        return op == Expr.BinOp.LT || op == Expr.BinOp.GT || op == Expr.BinOp.LE
+                || op == Expr.BinOp.GE;
+    }
+
+
+    /**
+     * Whether {@code t} is statically known and not a number: string, date, time or duration — the
+     * operand types an unmarked order comparison cannot order ({@code SVY OQ5}). Unknown (a column,
+     * an untyped binding) is not known, so it stays out.
+     */
+    private static boolean isStaticallyNonNumeric(ExprType t)
+    {
+        return t == Primitive.STRING || t == Primitive.DATE || t == Primitive.TIME
+                || t == Primitive.DURATION;
     }
 
 

@@ -193,19 +193,30 @@ class HullBoundsBareOperandProbeTest
     }
 
 
+    /**
+     * ⛔ Q2a — the recipe's literal spelling carries no date()/num() tag, so it would compile to the
+     * plain comparison ({@code Primitives.comparison}, numeric-only: an ISO date string never
+     * parses as a double), firing on nothing — not even on R0, a flagrant complete-date violation.
+     * Since {@code SVY OQ5} (owner 2026-10-16; {@code PLAN-value-semantics-ruled-unbuilt} VS1) that
+     * silent vacuity is a <b>load error</b>: both hull bounds type {@code date} at stage A and
+     * carry no runtime marker, which is {@code StageAErrorKind.UNTAGGED_TEXT_ORDERING} — the rule
+     * parks and reports ERROR once instead of passing every record.
+     */
     @Test
-    @DisplayName("⛔ Q2a — §3.5's literal ERROR spelling is VACUOUS: plain >= is numeric-only")
-    void planLiteralSpellingFiresOnNothing()
+    @DisplayName("⛔ Q2a — §3.5's literal spelling is a LOAD ERROR (SVY OQ5): untagged hull bounds")
+    void planLiteralSpellingIsALoadError() throws Exception
     {
-        // The recipe's ERROR leg carries no date()/num() tag, so it compiles to the plain
-        // comparison — Primitives.comparison, whose contract is "non-numeric ⇒ no violation".
-        // An ISO date string never parses as a double, so the leg cannot fire — not even on R0,
-        // a flagrant complete-date violation. It does not reproduce today's ERROR set; it ERASES
-        // it. The same holds for the INFO spelling.
-        assertEquals(List.of(), firedRows("earliest_possible(MHENDTC) >= latest_possible(RFSTDTC)"),
-                "§3.5 ERROR leg, spelled literally");
-        assertEquals(List.of(), firedRows("latest_possible(MHENDTC) >= earliest_possible(RFSTDTC)"),
-                "§3.5 INFO leg, spelled literally");
+        for (String expression : List.of("earliest_possible(MHENDTC) >= latest_possible(RFSTDTC)",
+                "latest_possible(MHENDTC) >= earliest_possible(RFSTDTC)"))
+        {
+            Rule rule = RulePackageLoader.loadFromString("{\"rules\":{\"R\":{\"Core\":{\"Id\":"
+                    + "\"P5B-PROBE\"},\"Check\":{\"expression\":\"" + expression + "\"},"
+                    + "\"Outcome\":{\"Message\":\"probe\",\"Output_Variables\":[\"ROW\"]}}}}")
+                    .getRules().get("R");
+            String error = rule == null ? null : rule.getLoadError();
+            assertTrue(error != null && error.contains("SVY OQ5") && error.contains("date(…)"),
+                    expression + " → " + error);
+        }
     }
 
 

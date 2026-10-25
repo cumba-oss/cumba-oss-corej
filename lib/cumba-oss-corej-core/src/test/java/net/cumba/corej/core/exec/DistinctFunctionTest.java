@@ -208,22 +208,56 @@ class DistinctFunctionTest
 
 
     @Test
-    void aMissingOrBlankCellIsNotAMember()
+    void aMissingOrBlankCellIsAMember()
     {
-        // D-W7-2: the retired evaluator's contract, carried — a missing cell and "" are skipped
-        // on the set side; on the probe side a missing is a member of nothing (D13) and "" is a
-        // present value that is not in the set.
+        // SVY OQ7 (owner 2026-10-16; PLAN-value-semantics-ruled-unbuilt VS2) — the D-W7-2 pin
+        // flipped: the value set keeps "" and a missing cell's MissingMember, as the tuple set
+        // does, so on the probe side the blank and the missing are members too (D81: membership
+        // is equality, a MissingValue can be a member).
         IDataTable ds = RealTableFixture.of("DS").str("DOMAIN", "DS", "DS", "DS", "DS")
                 .str("USUBJID", "S1", "", null, "S1").build();
         EvaluationContext ctx = EvaluationContext.builder().table(ds).build();
-        assertEquals(List.of("S1"), list("distinct(USUBJID)", ctx));
+        assertEquals(List.of("S1", "", mis()), list("distinct(USUBJID)", ctx));
+        assertEquals(List.of("S1", "", mis()),
+                list("distinct([USUBJID])", ctx).stream().map(t -> ((List<?>) t).get(0)).toList(),
+                "one column answers the same spelled plain or as a 1-tuple");
         IDataTable dm = RealTableFixture.of("DM").str("DOMAIN", "DM", "DM", "DM")
                 .str("USUBJID", "S1", "", null).str("SITE", "A", "B", "C").build();
-        assertEquals(2, fires("distinct(USUBJID, domain=DS)",
+        assertEquals(0, fires("distinct(USUBJID, domain=DS)",
                 "not empty(SITE) and USUBJID not in $v", dm, ds),
-                "the blank and the missing probe are not in {S1}");
-        assertEquals(1,
+                "the blank and the missing probe are in {S1, \"\", MIS}");
+        assertEquals(3,
                 fires("distinct(USUBJID, domain=DS)", "not empty(SITE) and USUBJID in $v", dm, ds));
+        // the rule declares the exception it needs (GMK §4 pt 2, VS-Q3)
+        assertEquals(List.of("S1"), list("distinct(USUBJID, filter=(not empty(USUBJID)))", ctx));
+    }
+
+
+    @Test
+    void aNumericMissingCellIsItsMissingMember()
+    {
+        // VISITNUM: a numeric missing keeps its identity, exactly as the tuple set's component
+        IDataTable tv = RealTableFixture.of("TV").str("DOMAIN", "TV", "TV", "TV")
+                .dbl("VISITNUM", 1.0, Double.NaN, 1.0).build();
+        EvaluationContext ctx = EvaluationContext.builder().table(tv).build();
+        assertEquals(List.of("1", mis()), list("distinct(VISITNUM)", ctx));
+        IDataTable sv = RealTableFixture.of("SV").str("DOMAIN", "SV", "SV", "SV")
+                .str("USUBJID", "A", "B", "C").dbl("VISITNUM", 1.0, Double.NaN, 2.0).build();
+        assertEquals(1, fires("distinct(VISITNUM, domain=TV)", "VISITNUM not in $v", sv, tv),
+                "only visit 2 is not a TV visit — the missing VISITNUM is TV's missing member");
+    }
+
+
+    @Test
+    void aGroupKeepsItsBlankAndMissingMembers()
+    {
+        // the grouped path builds its per-group sets with the same member reading
+        IDataTable ds = RealTableFixture.of("DS").str("DOMAIN", "DS", "DS", "DS", "DS")
+                .str("USUBJID", "S1", "S1", "S2", "S2").str("DSDECOD", "DEATH", "", "DEATH", null)
+                .build();
+        EvaluationContext ctx = EvaluationContext.builder().table(ds).build();
+        assertEquals(List.of(List.of("DEATH", ""), List.of("DEATH", ""), List.of("DEATH", mis()),
+                List.of("DEATH", mis())), rows("distinct(DSDECOD, group=[USUBJID])", ctx));
     }
 
 
@@ -258,16 +292,42 @@ class DistinctFunctionTest
 
 
     @Test
-    void anAbsentDatasetOrColumnAnswersTheEmptyList()
+    void anAbsentDatasetAnswersTheEmptyList()
     {
-        // Q17-a (the retired EmptyResult.SET): `not in` fires everywhere, `in` nowhere — and the
-        // Check still
-        // runs (the absent-dataset SKIP is the loader's gate, not the function's).
+        // Q17-a (the retired EmptyResult.SET), untouched by VS2: `not in` fires everywhere, `in`
+        // nowhere — and the Check still runs (the absent-dataset SKIP is the loader's gate, not
+        // the function's).
         assertEquals(3, fires("distinct(USUBJID, domain=DS)", "USUBJID not in $v", dm()));
         assertEquals(0, fires("distinct(USUBJID, domain=DS)", "USUBJID in $v", dm()));
-        assertEquals(3, fires("distinct(NOPE, domain=DS)", "USUBJID not in $v", dm(), ds()));
+    }
+
+
+    @Test
+    void anAbsentTargetColumnIsItsNveDefault()
+    {
+        // VS-Q2 (b) (owner 2026-10-24): an absent column is a constant column of its default
+        // (TR §E) — one member, "" for character, as the tuple set's absent component; the
+        // count goes 0 -> 1, and `X not in $v` stops firing where X is "".
         EvaluationContext ctx = EvaluationContext.builder().table(dm()).build();
-        assertEquals(List.of(), list("distinct(NOPE)", ctx));
+        assertEquals(List.of(""), list("distinct(NOPE)", ctx));
+        assertEquals(List.of(""), list("distinct(upper(NOPE))", ctx),
+                "an expression over the absent column reads the same NVE default");
+        assertEquals(3, fires("distinct(NOPE, domain=DS)", "USUBJID not in $v", dm(), ds()),
+                "no USUBJID is the blank");
+        assertEquals(1, fires("distinct(NOPE, domain=DS)", "count($v) == 1", dm(), ds()),
+                "count(distinct(ABSENT)) is 1 — one dataset-level finding (D-W7-12)");
+        IDataTable blank = RealTableFixture.of("DM").str("DOMAIN", "DM", "DM")
+                .str("USUBJID", "S1", "").build();
+        assertEquals(1, fires("distinct(NOPE, domain=DS)", "USUBJID not in $v", blank, ds()),
+                "the blank USUBJID is the absent column's one member");
+        // a column the rule expects numeric is the MissingMember of MIS
+        IDataTable lb = RealTableFixture.of("LB").str("DOMAIN", "LB", "LB")
+                .dbl("LBSEQ", 1.0, Double.NaN).build();
+        assertEquals(1,
+                fires("distinct(LBSEQ, domain=DS)", "LBSEQ not in $v and LBSEQ < 5", lb, ds()),
+                "LBSEQ is numeric-expected: DS's absent LBSEQ is {MIS}, the missing is in");
+        // a filter that keeps no row is still the empty list
+        assertEquals(List.of(), list("distinct(NOPE, filter=(USUBJID == \"none\"))", ctx));
     }
 
 

@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntFunction;
 import net.cumba.corej.core.expr.ExpressionException;
@@ -53,27 +52,37 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * <b>The value set</b> is the retired executor's {@code evalDistinct}, verbatim (D-W7-2): the text
- * ({@code getValueAsString()}) of the present, non-blank cells in row order — a missing or
- * {@code ""} cell is not a member. <b>The tuple set</b> is the retired {@code evalDistinctTuples},
- * verbatim (D-W7-3; {@code PLAN-member-set-identity-hardening}): one unmodifiable {@code List} of
- * components per distinct kept row, in list order — a present cell as its text, a missing cell as
- * its {@link Primitives.MissingMember} (D11 / D34 #5-2, never {@code ""} nor {@code "."}), an
- * ABSENT column as the NVE constant of its type's default ({@code ""} for character, {@code MIS}
- * for a column the rule expects numeric), and an {@code IDVARVAL} component as its SUPP-- / RELREC
- * join token ({@link net.cumba.datatable.merge.JoinToken#normalize}, numeric — review H1 of
- * 2026-08-19; the datatable's one rule since T1 of {@code PLAN-merged-evaluation-table}, the token
- * the merged view's SUPP / RELREC matching compares) — exactly the components the {@code tuple(…)}
- * probe side builds, so a row tuple and a reference tuple compare {@link List#equals List-equal}.
+ * <b>The value set</b> ({@code SVY OQ7}, owner 2026-10-16;
+ * {@code PLAN-value-semantics-ruled-unbuilt} VS2) keeps every value of the kept rows, as the tuple
+ * set does: a present cell as its text ({@code getValueAsString()}), a blank cell as {@code ""} (a
+ * value is a value, D34 #1), a missing cell as its {@link Primitives.MissingMember} (D11 / D34
+ * #5-2), in first-seen row order — so one column answers the same whether it is spelled
+ * {@code distinct(X)} or {@code distinct([X])}. A rule whose authority counts VALUES declares the
+ * exception itself ({@code filter=(not empty(X))}, GMK §4 pt 2). Until 2026-10-25 the set dropped
+ * both, the retired executor's {@code evalDistinct} carried verbatim (D-W7-2). <b>The tuple set</b>
+ * is the retired {@code evalDistinctTuples}, verbatim (D-W7-3;
+ * {@code PLAN-member-set-identity-hardening}): one unmodifiable {@code List} of components per
+ * distinct kept row, in list order — a present cell as its text, a missing cell as its
+ * {@link Primitives.MissingMember} (D11 / D34 #5-2, never {@code ""} nor {@code "."}), an ABSENT
+ * column as the NVE constant of its type's default ({@code ""} for character, {@code MIS} for a
+ * column the rule expects numeric), and an {@code IDVARVAL} component as its SUPP-- / RELREC join
+ * token ({@link net.cumba.datatable.merge.JoinToken#normalize}, numeric — review H1 of 2026-08-19;
+ * the datatable's one rule since T1 of {@code PLAN-merged-evaluation-table}, the token the merged
+ * view's SUPP / RELREC matching compares) — exactly the components the {@code tuple(…)} probe side
+ * builds, so a row tuple and a reference tuple compare {@link List#equals List-equal}.
  * </p>
  *
  * <p>
- * A set is never missing (EC-45's SET codomain, Q17-a): an absent {@code domain=} dataset, an
- * absent target column, a group with no present value and a row of the evaluated dataset whose key
- * has no group all answer the <b>empty list</b> — so {@code X not in $s} fires and {@code X in $s}
- * does not, as the operation always answered. The dataset-level answer and the grouped block map
- * are memoised for the execution under the canonical call text (the aggregate memo, W5; no
- * {@code $} member is admitted in {@code group=}, so the text is the whole key).
+ * A set is never missing (EC-45's SET codomain, Q17-a): an absent {@code domain=} dataset, a filter
+ * that keeps no row and a row of the evaluated dataset whose key has no group answer the <b>empty
+ * list</b> — so {@code X not in $s} fires and {@code X in $s} does not, as the operation always
+ * answered. An <b>absent target column</b> is a constant column of its NVE default (TR §E, VS-Q2
+ * (b), owner 2026-10-24): over any kept row its one member is {@code ""} for character and the
+ * {@code MissingMember} of {@code MIS} for a column the rule expects numeric, exactly as the tuple
+ * set's absent component. A target <em>expression</em> the compiler cannot serve (no value vector)
+ * contributes no member — an engine limit, not a value. The dataset-level answer and the grouped
+ * block map are memoised for the execution under the canonical call text (the aggregate memo, W5;
+ * no {@code $} member is admitted in {@code group=}, so the text is the whole key).
  * </p>
  */
 public final class Distinct
@@ -350,27 +359,35 @@ public final class Distinct
                     tupleSet(table, columns, keep, rowCount, ctx.getNumericExpectedColumns()),
                     () -> NAME);
         }
-        IntFunction<IDataValue> cellAt = targetCells(ctx, table,
+        IntFunction<Object> memberAt = targetMembers(ctx, table,
                 java.util.Objects.requireNonNull(spec.target()), foreign);
+        if (memberAt == null)
+        {
+            return ConstVector.of(EMPTY, () -> NAME); // an unservable target expression
+        }
         int[] rows = new int[rowCount];
         for (int r = 0; r < rowCount; r++)
         {
             rows[r] = r;
         }
-        return ConstVector.of(valueSet(cellAt, rows, keep), () -> NAME);
+        return ConstVector.of(valueSet(memberAt, rows, keep), () -> NAME);
     }
 
 
     /**
-     * The target cell by absolute row of the target table: a direct column read for a bare column
-     * (every corpus site), a compiled VALUE expression over the table's own context otherwise (D14
-     * / D119c). An absent column, or an expression the compiler cannot serve, reads the computed
-     * missing on every row — which the value set never admits, so it answers exactly as the retired
-     * evaluator's "absent column ⇒ empty" did. Never {@code null}, and no cell it produces is (the
-     * 0..N producer contract of {@code ScalarSemanticsComputedMissingTest}).
+     * The member the target contributes at each absolute row of the target table — never
+     * {@code null} — or {@code null} for a target the compiler cannot serve: a direct column read
+     * for a bare column (every corpus site), a compiled VALUE expression over the table's own
+     * context otherwise (D14 / D119c). An absent column is the constant of its NVE default (VS-Q2
+     * (b): {@code ""}, or the {@code MissingMember} of {@code MIS} where the rule expects the
+     * column numeric — the tuple set's absent component); an expression the compiler cannot serve
+     * ({@link ExprCompiler#evaluateValueExpression} answers no vector: a referenced column is
+     * unresolvable) has no member function, so its set is empty. An absent column READ BY an
+     * expression is the value plan's own NVE fold ({@code ""} / {@code MIS}), so
+     * {@code distinct(upper(ABSENT))} answers {@code [""]} as {@code distinct(ABSENT)} does.
      */
-    private static IntFunction<IDataValue> targetCells(EvaluationContext ctx, IDataTable table,
-            Expr target, boolean foreign)
+    private static @Nullable IntFunction<Object> targetMembers(EvaluationContext ctx,
+            IDataTable table, Expr target, boolean foreign)
     {
         DataTableMeta meta = table.getMetaData();
         if (target instanceof Expr.Ref ref
@@ -378,29 +395,50 @@ public final class Distinct
         {
             // a $-binding target (W1b DT) is a computed target, pre-resolved — never a column
             // named `$x`
-            int colIdx = meta.getColumnIndex(GroupedAggregate.resolvePrefix(ref.name(), ctx));
+            String name = GroupedAggregate.resolvePrefix(ref.name(), ctx);
+            int colIdx = meta.getColumnIndex(name);
             if (colIdx < 0)
             {
-                return ignored -> ScalarSemantics.computedMissing();
+                Object constant = ctx.getNumericExpectedColumns().contains(name)
+                        ? new Primitives.MissingMember(MissingValue.MIS)
+                        : "";
+                return ignored -> constant;
             }
             IDataTableColumn column = table.getColumn(colIdx);
-            return column::getDataValue;
+            return row -> member(column.getDataValue(row));
         }
-        Vector v = Objects
-                .requireNonNull(
-                        ExprCompiler.evaluateValueExpression(target,
-                                GroupedAggregate.targetContext(ctx, table, foreign,
-                                        List.of(target))),
-                        "a computed distinct() target always evaluates to a vector");
-        return row -> v.value(row).cell();
+        Vector v = ExprCompiler.evaluateValueExpression(target,
+                GroupedAggregate.targetContext(ctx, table, foreign, List.of(target)));
+        if (v == null)
+        {
+            return null;
+        }
+        return row -> member(v.value(row).cell());
     }
 
 
     /**
-     * The distinct present, non-blank values of the target over {@code rows} (those the filter
-     * keeps), each as its text, in row order.
+     * A cell as a value-set member: a missing cell is its {@link Primitives.MissingMember} (its
+     * identity, exactly as the tuple set and {@code BuiltinFunctions.tupleKey} build it), any other
+     * cell its text — {@code ""} for a blank.
      */
-    private static List<Object> valueSet(IntFunction<IDataValue> cellAt, int[] rows,
+    private static Object member(IDataValue dv)
+    {
+        MissingValue missing = TypedValue.missingIdentityOf(dv);
+        if (missing != null)
+        {
+            return new Primitives.MissingMember(missing);
+        }
+        String val = dv.getValueAsString();
+        return val == null ? "" : val;
+    }
+
+
+    /**
+     * The distinct values of the target over {@code rows} (those the filter keeps), each as its
+     * member ({@link #member}: text, {@code ""} or a {@code MissingMember}), in first-seen order.
+     */
+    private static List<Object> valueSet(IntFunction<Object> memberAt, int[] rows,
             @Nullable BitSet keep)
     {
         Set<Object> seen = new LinkedHashSet<>();
@@ -410,18 +448,7 @@ public final class Distinct
             {
                 continue;
             }
-            IDataValue dv = cellAt.apply(r);
-            if (dv.isMissingOrInvalid())
-            {
-                continue;
-            }
-            String val = dv.getValueAsString();
-            // CDISC convention: an empty string is not a value (the retired evaluator's
-            // contract, carried verbatim — D-W7-2).
-            if (val != null && !val.isEmpty())
-            {
-                seen.add(val);
-            }
+            seen.add(memberAt.apply(r));
         }
         return seen.isEmpty() ? EMPTY : List.copyOf(seen);
     }
@@ -498,8 +525,12 @@ public final class Distinct
         {
             return GroupedAggregate.KeyedLists.NONE;
         }
-        IntFunction<IDataValue> cellAt = targetCells(ctx, table,
+        IntFunction<Object> memberAt = targetMembers(ctx, table,
                 java.util.Objects.requireNonNull(spec.target()), foreign);
+        if (memberAt == null)
+        {
+            return GroupedAggregate.KeyedLists.NONE; // an unservable target expression
+        }
         BitSet keep = GroupedAggregate.filterMask(ctx, table, spec.filter(), foreign);
         // EC-44: absent group columns are ignored; all absent ⇒ the dataset is one group. Under
         // domain= the key is the members both sides carry (GroupedAggregate.SidedKey: REG-Q3 /
@@ -517,7 +548,7 @@ public final class Distinct
         IndexHelper.BlockResults results = new IndexHelper.BlockResults(grouping);
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {
-            List<Object> values = valueSet(cellAt, block.rows(), keep);
+            List<Object> values = valueSet(memberAt, block.rows(), keep);
             // Register NNL §1 — the birth site of a per-row list value.
             ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + block.key());
             results.put(block, values);

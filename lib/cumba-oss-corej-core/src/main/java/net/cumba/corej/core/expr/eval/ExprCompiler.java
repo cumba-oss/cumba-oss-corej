@@ -3406,6 +3406,14 @@ public final class ExprCompiler
      * so each side that is a resolved column must be numeric regardless of the other. The gate
      * fires only for named {@link ColumnVector}s (§10 F9) — a {@code num()} conversion compiles to
      * a {@code ComputedVector} and therefore satisfies it structurally.
+     *
+     * <p>
+     * An order operator between two <em>statically</em> non-numeric operands (string, date, time or
+     * duration, none of them marked — {@link #isUnmarkedComparison}) never reaches this method: it
+     * is the load error {@code StageAErrorKind.UNTAGGED_TEXT_ORDERING} ({@code SVY
+     * OQ5}), because this numeric route would answer it silently. A column operand is typed at
+     * stage B, where the gate below refuses a non-blank Char column.
+     * </p>
      */
     private static ExprProgram.BoolPlan compilePlain(Expr.BinOp op, ValuePlan leftP,
             ValuePlan rightP, boolean forceNumeric, ColumnTypeGate.@Nullable Kind lStatic,
@@ -11272,6 +11280,27 @@ public final class ExprCompiler
             return DURATION;
         }
         return null;
+    }
+
+
+    /**
+     * Whether a comparison between {@code left} and {@code right} carries <b>no</b> routing marker
+     * on either side ({@link #markerOf}: {@code num}, {@code date}, {@code time}, {@code duration},
+     * {@code date_part}, {@code time_part}, {@code duration_between}), so
+     * {@link #compileComparison} routes it to the plain comparison — for an order operator the
+     * numeric-only {@code Primitives.comparison}. Stage A reads this, never its own marker list
+     * ({@code StageAErrorKind.UNTAGGED_TEXT_ORDERING}, {@code SVY OQ5}): one source, so the load
+     * refusal and the compiled route cannot drift.
+     *
+     * @param left
+     *            the comparison's left operand, as written
+     * @param right
+     *            the comparison's right operand, as written
+     * @return whether neither side carries a routing marker
+     */
+    public static boolean isUnmarkedComparison(Expr left, Expr right)
+    {
+        return markerOf(left) == null && markerOf(right) == null;
     }
 
 

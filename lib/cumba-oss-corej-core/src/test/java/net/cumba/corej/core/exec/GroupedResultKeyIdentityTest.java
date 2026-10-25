@@ -513,10 +513,14 @@ class GroupedResultKeyIdentityTest
     {
         // (max_date's half of this claim — a group without a value reads the declared MISSING —
         // is the registry function's own missing answer since W5: GroupedAggregateFunctionsTest.)
+        // ⚑ SVY OQ7 (PLAN-value-semantics-ruled-unbuilt VS2): a blank cell is the member "" now,
+        // so the group WITHOUT A VALUE is the one the filter keeps no row of
         IDataTable n = RealTables.of("VS").str("USUBJID", "S1", "S2").str("VSSTRESC", "X", "")
                 .build();
         assertEquals(List.of(List.of("X"), List.of()),
-                lists("distinct(VSSTRESC, group=[USUBJID])", n));
+                lists("distinct(VSSTRESC, group=[USUBJID], filter=(not empty(VSSTRESC)))", n));
+        assertEquals(List.of(List.of("X"), List.of("")),
+                lists("distinct(VSSTRESC, group=[USUBJID])", n), "the blank is a member");
     }
 
     /**
