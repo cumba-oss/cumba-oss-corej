@@ -46,6 +46,16 @@ class GenericPresenceRetirementTest
     }
 
 
+    /** CJ-2 C22 (a), BF-Q1 (a): a generic presence call as a list literal's item is refused too. */
+    @Test
+    void aGenericCallInsideAListLiteralIsALoadError() throws IOException
+    {
+        Rule listed = load(rule("{\"expression\":\"true in [not_exists(AESER), false]\"}", null));
+        assertNotNull(listed.getLoadError());
+        assertTrue(listed.getLoadError().contains("'not_exists'"), listed.getLoadError());
+    }
+
+
     @Test
     void aGenericCallInExpressionFormIsALoadError() throws IOException
     {

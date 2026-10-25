@@ -328,9 +328,14 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
             c.args().forEach(arg -> scanInlineCalls(arg, out));
             c.kwargs().values().forEach(v -> scanInlineCalls(v, out));
         }
+        // A list literal's items are read like any other position (CJ-2 C4, BF-Q1 (a)): a
+        // provider-backed call as a list member needs its provider exactly as ProviderNeeds.collect
+        // and the loader's collectGateTerms see it.
+        case Expr.Lit lit when lit.kind() == Expr.LitKind.LIST -> ((List<?>) lit.value())
+                .forEach(item -> scanInlineCalls((Expr) item, out));
         default ->
         {
-            // Ref / Lit — nothing to classify HERE.
+            // Ref / scalar Lit — nothing to classify HERE.
             //
             // ⭐ An expression-authored Check's bare `library_*` / `define_*` operand is an
             // Expr.Ref that `referencesOperandPrefix` cannot see (it walks the TYPED

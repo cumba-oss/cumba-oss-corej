@@ -42,6 +42,7 @@ public final class MetadataExprScan
                 || readsDefinePerRecord(c.name())
                 || "library_variable_code_pair_matches".equals(c.name()) || anyContains(c.args())
                 || anyContains(c.kwargs().values());
+        case Expr.Lit lit when isList(lit) -> anyContains(items(lit));
         case Expr.Ref _,Expr.Lit _ -> false;
         };
     }
@@ -81,6 +82,8 @@ public final class MetadataExprScan
                 || c.kwargs().values().stream()
                         .anyMatch(MetadataExprScan::containsVariableNameAnchor);
         case Expr.Ref r -> "variable_name".equals(r.name());
+        case Expr.Lit lit when isList(lit) -> items(lit).stream()
+                .anyMatch(MetadataExprScan::containsVariableNameAnchor);
         case Expr.Lit _ -> false;
         };
     }
@@ -155,6 +158,8 @@ public final class MetadataExprScan
             c.args().forEach(p -> collectLabelTemplateStems(p, out));
             c.kwargs().values().forEach(p -> collectLabelTemplateStems(p, out));
         }
+        case Expr.Lit lit when isList(lit) -> items(lit)
+                .forEach(p -> collectLabelTemplateStems(p, out));
         case Expr.Ref _,Expr.Lit _ ->
         {
             // a leaf reads no label_template
@@ -175,6 +180,8 @@ public final class MetadataExprScan
         case Expr.Call c -> (fn.equals(c.name()) && c.args().isEmpty() && c.kwargs().isEmpty())
                 || c.args().stream().anyMatch(p -> containsZeroArgCall(p, fn))
                 || c.kwargs().values().stream().anyMatch(p -> containsZeroArgCall(p, fn));
+        case Expr.Lit lit when isList(lit) -> items(lit).stream()
+                .anyMatch(p -> containsZeroArgCall(p, fn));
         case Expr.Ref _,Expr.Lit _ -> false;
         };
     }
@@ -202,6 +209,8 @@ public final class MetadataExprScan
         case Expr.Call c -> !VALUE_FN.equals(c.name())
                 && c.args().stream().allMatch(MetadataExprScan::isPureMetadata)
                 && c.kwargs().values().stream().allMatch(MetadataExprScan::isPureMetadata);
+        case Expr.Lit lit when isList(lit) -> items(lit).stream()
+                .allMatch(MetadataExprScan::isPureMetadata);
         case Expr.Lit _ -> true;
         // Row-independent references in a metadata expression: the variable_name anchor and
         // $-operation results (P4 — broadcast-constant per evaluation; a per-variable
@@ -277,6 +286,7 @@ public final class MetadataExprScan
             c.args().forEach(a -> collectLevels(a, out));
             c.kwargs().values().forEach(a -> collectLevels(a, out));
         }
+        case Expr.Lit lit when isList(lit) -> items(lit).forEach(a -> collectLevels(a, out));
         case Expr.Ref _,Expr.Lit _ ->
         {
             // ⭐ A BARE operand names its provider. `library_variable_label_values` is not an
@@ -374,6 +384,25 @@ public final class MetadataExprScan
                 out.add(level);
             }
         }
+    }
+
+
+    /**
+     * Whether {@code lit} is a list literal — whose items every scan here reads like any other
+     * position (CJ-2 C10, BF-Q1 (a)): a call or a column inside a list, or a {@code group=[…]} /
+     * {@code keys=[…]} value, is still a read.
+     */
+    private static boolean isList(Expr.Lit lit)
+    {
+        return lit.kind() == Expr.LitKind.LIST;
+    }
+
+
+    /** A list literal's items (every producer builds a {@code List<Expr>}). */
+    @SuppressWarnings("unchecked")
+    private static List<Expr> items(Expr.Lit lit)
+    {
+        return (List<Expr>) lit.value();
     }
 
 

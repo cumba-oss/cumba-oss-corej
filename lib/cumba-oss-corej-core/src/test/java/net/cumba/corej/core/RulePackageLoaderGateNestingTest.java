@@ -77,8 +77,14 @@ class RulePackageLoaderGateNestingTest
 
     static Stream<ExprNesting.Placed> libraryCallPlacements()
     {
-        return everywhere(ExprNesting.checkTree(LIBRARY_CALL, NEUTRAL_CHECK),
+        List<ExprNesting.Placed> expressions = new ArrayList<>(
                 ExprNesting.condition(LIBRARY_CALL, NEUTRAL_CHECK));
+        // a list literal's items too (CJ-2 C8, BF-Q1 (a)): collectGateTerms descends into them
+        expressions.add(
+                new ExprNesting.Placed("list-first", "true in [(" + LIBRARY_CALL + "), false]"));
+        expressions.add(
+                new ExprNesting.Placed("list-last", "true in [false, (" + LIBRARY_CALL + ")]"));
+        return everywhere(ExprNesting.checkTree(LIBRARY_CALL, NEUTRAL_CHECK), expressions);
     }
 
 
@@ -96,10 +102,12 @@ class RulePackageLoaderGateNestingTest
     {
         List<ExprNesting.Placed> expressions = new ArrayList<>(
                 ExprNesting.condition(EMPTINESS, NEUTRAL_CHECK));
-        // the emptiness test as either operand of a comparison (a list literal is left out: the
-        // gate collector does not descend into one, so the call there earns no gate at all)
+        // the emptiness test as either operand of a comparison, and as a list literal's item
+        // (CJ-2 C8, BF-Q1 (a): the gate collector and walkEmptinessUse descend into one)
         expressions.add(new ExprNesting.Placed("operand-left", "(" + EMPTINESS + ") == true"));
         expressions.add(new ExprNesting.Placed("operand-right", "true == (" + EMPTINESS + ")"));
+        expressions
+                .add(new ExprNesting.Placed("list-item", "true in [(" + EMPTINESS + "), false]"));
         return everywhere(ExprNesting.checkTree(EMPTINESS, NEUTRAL_CHECK), expressions);
     }
 

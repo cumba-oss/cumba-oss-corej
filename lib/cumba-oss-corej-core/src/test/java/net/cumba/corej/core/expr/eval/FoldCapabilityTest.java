@@ -644,18 +644,14 @@ class FoldCapabilityTest
     /**
      * Every placement of a VALUE hit the expression walks see: either comparison operand under
      * every condition position, a call argument and a keyword argument (the last two ExprNesting
-     * does not place). The list-item positions are left out: neither {@code collectLeafNames} nor
-     * {@code collectReferences} descends into a list literal (a leaf there) — recorded for the
-     * coordinator's bug register, never pinned here.
+     * does not place). The list-item positions included (CJ-2 C10, BF-Q1 (a)): both
+     * {@code collectLeafNames} and {@code collectReferences} descend into a list literal.
      */
     private static Stream<ExprNesting.Placed> valuePlacements(String hit)
     {
-        return Stream.concat(
-                ExprNesting.operand(hit, "\"x\"", NO_COLUMN).stream()
-                        .filter(p -> !p.position().startsWith("list-")),
-                Stream.of(new ExprNesting.Placed("call-arg", "upper(" + hit + ") == \"x\""),
-                        new ExprNesting.Placed("kwarg",
-                                "lpad(\"a\", 3, fill=" + hit + ") == \"x\"")));
+        return Stream.concat(ExprNesting.operand(hit, "\"x\"", NO_COLUMN).stream(), Stream.of(
+                new ExprNesting.Placed("call-arg", "upper(" + hit + ") == \"x\""),
+                new ExprNesting.Placed("kwarg", "lpad(\"a\", 3, fill=" + hit + ") == \"x\"")));
     }
 
 

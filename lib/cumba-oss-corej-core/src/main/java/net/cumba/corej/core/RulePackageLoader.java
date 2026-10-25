@@ -2417,9 +2417,15 @@ public final class RulePackageLoader
             c.args().forEach(arg -> collectGateTerms(arg, check, needed, guarded));
             c.kwargs().values().forEach(v -> collectGateTerms(v, check, needed, guarded));
         }
+        // a list literal's items are gated like any other position (CJ-2 C8, BF-Q1 (a))
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit when lit
+                .kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST -> ((List<?>) lit
+                        .value()).forEach(
+                                item -> collectGateTerms((net.cumba.corej.core.expr.ast.Expr) item,
+                                        check, needed, guarded));
         default ->
         {
-            // Lit / Ref — nothing to gate ($-refs stay declared and go through the eager
+            // Ref / scalar Lit — nothing to gate ($-refs stay declared and go through the eager
             // declaration-keyed SKIP gates in RuleRunner).
         }
         }
@@ -2559,9 +2565,15 @@ public final class RulePackageLoader
             c.args().forEach(arg -> walkEmptinessUse(arg, target, emptiness, counts));
             c.kwargs().values().forEach(v -> walkEmptinessUse(v, target, emptiness, counts));
         }
+        // a list literal's items, as collectGateTerms walks them (CJ-2 C8, BF-Q1 (a))
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit when lit
+                .kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST -> ((List<?>) lit
+                        .value()).forEach(
+                                item -> walkEmptinessUse((net.cumba.corej.core.expr.ast.Expr) item,
+                                        target, false, counts));
         default ->
         {
-            // Lit / Ref — leaf nodes with no nested operands to walk.
+            // Ref / scalar Lit — leaf nodes with no nested operands to walk.
         }
         }
     }
@@ -9542,6 +9554,11 @@ public final class RulePackageLoader
             String hit = genericPresenceCall(b.left());
             yield hit != null ? hit : genericPresenceCall(b.right());
         }
+        // a list literal's items too (CJ-2 C22 (a), BF-Q1 (a)): `true in [exists(X)]`
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit when lit
+                .kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST -> firstGenericPresenceCall(
+                        ((List<?>) lit.value()).stream()
+                                .map(net.cumba.corej.core.expr.ast.Expr.class::cast).toList());
         case net.cumba.corej.core.expr.ast.Expr.Ref _,net.cumba.corej.core.expr.ast.Expr.Lit _ -> null;
         };
     }

@@ -58,16 +58,12 @@ class MetadataExprScanTest
     /**
      * Every placement of a VALUE hit: either comparison operand under every condition position,
      * plus a keyword argument (which {@link ExprNesting} does not place). The list-item positions
-     * are left out: none of these scans descends into a list literal (a leaf there), which the
-     * coordinator's bug register records — never pinned here.
+     * included (CJ-2 C10, BF-Q1 (a)): every one of these scans descends into a list literal.
      */
     private static Stream<ExprNesting.Placed> valuePlacements(String hit)
     {
-        return Stream.concat(
-                ExprNesting.operand(hit, "\"x\"", NEUTRAL).stream()
-                        .filter(p -> !p.position().startsWith("list-")),
-                Stream.of(new ExprNesting.Placed("kwarg",
-                        "lpad(\"a\", 3, fill=" + hit + ") == \"x\"")));
+        return Stream.concat(ExprNesting.operand(hit, "\"x\"", NEUTRAL).stream(), Stream
+                .of(new ExprNesting.Placed("kwarg", "lpad(\"a\", 3, fill=" + hit + ") == \"x\"")));
     }
 
 

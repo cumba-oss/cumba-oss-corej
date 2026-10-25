@@ -304,12 +304,10 @@ class ProviderRequirementsTest
 
     static Stream<ExprNesting.Placed> inlineLibraryCallPlacements()
     {
-        // The list-item positions are left out: surface 3 (like the loader's collectGateTerms it
-        // mirrors) does not walk a list literal's items, where ProviderNeeds.collect does — a
-        // suspected main-code gap reported to the coordinator (CJ-2 W1 lane C), not pinned here.
-        return ExprNesting
-                .operandAndCall("domain_is_custom()", "\"x\"", NoCheckAssertions.NEUTRAL_CHECK)
-                .filter(p -> !p.position().startsWith("list-"));
+        // The list-item positions included (CJ-2 C4, BF-Q1 (a)): surface 3 walks a list literal's
+        // items, as ProviderNeeds.collect does.
+        return ExprNesting.operandAndCall("domain_is_custom()", "\"x\"",
+                NoCheckAssertions.NEUTRAL_CHECK);
     }
 
 

@@ -1082,9 +1082,12 @@ public final class FoldCapability
             c.args().forEach(a -> collectLeafNames(a, out));
             c.kwargs().values().forEach(a -> collectLeafNames(a, out));
         }
+        // a list literal's items, like any other position (CJ-2 C10, BF-Q1 (a))
+        case Expr.Lit lit when lit.kind() == Expr.LitKind.LIST -> ((List<?>) lit.value())
+                .forEach(item -> collectLeafNames((Expr) item, out));
         default ->
         {
-            // a reference or a literal
+            // a reference or a scalar literal
         }
         }
     }
@@ -1154,9 +1157,13 @@ public final class FoldCapability
             c.args().forEach(a -> collectReferences(a, out, readsOnly));
             c.kwargs().values().forEach(a -> collectReferences(a, out, readsOnly));
         }
+        // a list literal's items: a column inside a list, a group=[…] / keys=[…] member, is
+        // read like any other (CJ-2 C10, BF-Q1 (a); e.g. keys=[coalesce(--MODIFY, --TERM)])
+        case Expr.Lit lit when lit.kind() == Expr.LitKind.LIST -> ((List<?>) lit.value())
+                .forEach(item -> collectReferences((Expr) item, out, readsOnly));
         default ->
         {
-            // a literal
+            // a scalar literal
         }
         }
     }
