@@ -920,11 +920,11 @@ public final class RuleRunner
             // as a memoised supplier over the executor; the operation kind is gone with the
             // carrier.)
             Map<String, Object> variables = Map.of();
-            HierarchyGaps hierarchyGaps = hierarchyCapabilitySkip(rule, ruleId, message, evalTable,
-                    dictionaryProvider, runnableLevels, declaredLevels);
-            if (hierarchyGaps.wholeRuleSkip() != null)
+            CapabilityGaps capabilityGaps = dictionaryCapabilitySkip(rule, ruleId, message,
+                    evalTable, dictionaryProvider, runnableLevels, declaredLevels);
+            if (capabilityGaps.wholeRuleSkip() != null)
             {
-                return hierarchyGaps.wholeRuleSkip();
+                return capabilityGaps.wholeRuleSkip();
             }
             List<net.cumba.corej.core.model.CompiledBinding> compiledBindings = rule.bindingOrder();
             if (!compiledBindings.isEmpty())
@@ -1031,7 +1031,7 @@ public final class RuleRunner
                 // takes the same branch, with the same arguments, that it took before this plan.
                 List<CheckLevelPlan> levels = levelSkips == null ? null
                         : buildLevelPlans(rule, runnableLevels, declaredLevels, levelSkips,
-                                hierarchyGaps.levelGaps(), check, ctx);
+                                capabilityGaps.levelGaps(), check, ctx);
                 logKeyDropWarnings(keyDropWarnings);
                 return executeAgainst(rule, ruleId, message, check, ctx, levels);
             }
@@ -1141,21 +1141,29 @@ public final class RuleRunner
      * that state; with no provider at all every dictionary rule SKIPs there, so nothing is walked.
      *
      * <p>
+     * {@code PLAN-meddra-code-term-pairs} (review MED-7): the same arm gates a
+     * {@code valid_external_dictionary_code_term_pair} call on a level-scoped type
+     * ({@code ProviderNeeds.PairRead}): a LOADED MedDRA file that cannot answer the pair at its
+     * code column's level ({@code answersPairAt}: house format 1, no {@code decodes.PTCD}) SKIPs
+     * the rule with {@code pairGapDetail}'s reason, binding, inline and per level alike.
+     * </p>
+     *
+     * <p>
      * PACK I E4 (PI-C13): judged per <b>runnable</b> level. A gap read only by one level of a
      * multi-level rule skips that level ({@link CheckLevelPlan#skipReason}); every runnable level
      * gapped, or a gap in a binding, is the whole-rule SKIP with the union reason, as before.
      * </p>
      *
-     * @return the disposition: a whole-rule SKIP, per-level reasons, or {@link HierarchyGaps#NONE}
+     * @return the disposition: a whole-rule SKIP, per-level reasons, or {@link CapabilityGaps#NONE}
      */
-    private static HierarchyGaps hierarchyCapabilitySkip(Rule rule, @Nullable String ruleId,
+    private static CapabilityGaps dictionaryCapabilitySkip(Rule rule, @Nullable String ruleId,
             @Nullable String message, IDataTable evalTable,
             @Nullable RuntimeDictionaryProvider dictionaryProvider, List<Severity> runnableLevels,
             SequencedMap<Severity, LevelCheck> declaredLevels)
     {
         if (dictionaryProvider == null)
         {
-            return HierarchyGaps.NONE;
+            return CapabilityGaps.NONE;
         }
         ProviderNeeds bindingNeeds = ProviderNeeds.ofBindings(rule);
         ProviderNeeds needs = bindingNeeds;
@@ -1163,28 +1171,28 @@ public final class RuleRunner
         {
             needs = needs.union(ProviderNeeds.ofCondition(level));
         }
-        if (needs.hierarchyReads().isEmpty())
+        if (needs.hierarchyReads().isEmpty() && needs.pairReads().isEmpty())
         {
-            return HierarchyGaps.NONE;
+            return CapabilityGaps.NONE;
         }
-        String unionReason = hierarchyGapReason(needs, dictionaryProvider);
+        String unionReason = capabilityGapReason(needs, dictionaryProvider);
         if (unionReason == null)
         {
-            return HierarchyGaps.NONE;
+            return CapabilityGaps.NONE;
         }
         // PACK I E4 (PI-C13): the gap is judged per RUNNABLE level. A binding is read by any
         // level, so a gap in the bindings keeps the whole-rule SKIP with the union reason (named
         // gap: a binding read only by a weaker level); a level below the run threshold is not
         // asked. Precedent: executeLevels, where a level's SKIP is silent while another level
         // evaluates and becomes the rule's reason when none does.
-        if (hierarchyGapReason(bindingNeeds, dictionaryProvider) != null)
+        if (capabilityGapReason(bindingNeeds, dictionaryProvider) != null)
         {
-            return HierarchyGaps.wholeRule(ruleId, message, evalTable, unionReason);
+            return CapabilityGaps.wholeRule(ruleId, message, evalTable, unionReason);
         }
         Map<Severity, String> levelGaps = new LinkedHashMap<>();
         for (Severity level : runnableLevels)
         {
-            String reason = hierarchyGapReason(
+            String reason = capabilityGapReason(
                     ProviderNeeds.ofCondition(levelOf(declaredLevels, level).condition()),
                     dictionaryProvider);
             if (reason != null)
@@ -1194,30 +1202,30 @@ public final class RuleRunner
         }
         if (levelGaps.isEmpty())
         {
-            return HierarchyGaps.NONE;
+            return CapabilityGaps.NONE;
         }
         if (levelGaps.size() == runnableLevels.size())
         {
-            return HierarchyGaps.wholeRule(ruleId, message, evalTable, unionReason);
+            return CapabilityGaps.wholeRule(ruleId, message, evalTable, unionReason);
         }
-        return new HierarchyGaps(null, Map.copyOf(levelGaps));
+        return new CapabilityGaps(null, Map.copyOf(levelGaps));
     }
 
     /**
-     * The hierarchy-capability disposition of one (rule × dataset) execution: a whole-rule SKIP, or
-     * the per-level reasons {@link #buildLevelPlans} hands to {@link CheckLevelPlan#skipReason}
-     * (empty when every runnable level can be answered).
+     * The dictionary-capability disposition (hierarchy and pair reads) of one (rule × dataset)
+     * execution: a whole-rule SKIP, or the per-level reasons {@link #buildLevelPlans} hands to
+     * {@link CheckLevelPlan#skipReason} (empty when every runnable level can be answered).
      */
-    private record HierarchyGaps(@Nullable RuleExecutionResult wholeRuleSkip,
+    private record CapabilityGaps(@Nullable RuleExecutionResult wholeRuleSkip,
             Map<Severity, String> levelGaps)
     {
 
-        static final HierarchyGaps NONE = new HierarchyGaps(null, Map.of());
+        static final CapabilityGaps NONE = new CapabilityGaps(null, Map.of());
 
-        static HierarchyGaps wholeRule(@Nullable String ruleId, @Nullable String message,
+        static CapabilityGaps wholeRule(@Nullable String ruleId, @Nullable String message,
                 IDataTable evalTable, String reason)
         {
-            return new HierarchyGaps(
+            return new CapabilityGaps(
                     RuleExecutionResult.builder().ruleId(ruleId).message(message)
                             .violations(List.of()).totalRows(RealRows.count(evalTable))
                             .status(RuleExecutionStatus.SKIPPED).statusMessage(reason).build(),
@@ -1226,15 +1234,16 @@ public final class RuleRunner
     }
 
     /**
-     * The reason {@code needs}' hierarchy reads cannot be answered, or {@code null} when every read
-     * can be ({@code answersHierarchyAt}), when there is none, or when a needed dictionary type is
-     * not loaded at all (left to the unavailability arms, which answer first and name that state).
-     * One wording for the whole rule and for a level (PACK I E4).
+     * The reason {@code needs}' hierarchy and pair reads cannot be answered, or {@code null} when
+     * every read can be ({@code answersHierarchyAt}, {@code answersPairAt}), when there is none, or
+     * when a needed dictionary type is not loaded at all (left to the unavailability arms, which
+     * answer first and name that state). One wording for the whole rule and for a level (PACK I
+     * E4).
      */
-    private static @Nullable String hierarchyGapReason(ProviderNeeds needs,
+    private static @Nullable String capabilityGapReason(ProviderNeeds needs,
             RuntimeDictionaryProvider dictionaryProvider)
     {
-        if (needs.hierarchyReads().isEmpty())
+        if (needs.hierarchyReads().isEmpty() && needs.pairReads().isEmpty())
         {
             return null;
         }
@@ -1263,6 +1272,23 @@ public final class RuleRunner
                     .append(read.parentLevel() == null ? "?" : read.parentLevel())
                     .append(" hierarchy: ")
                     .append(dictionaryProvider.hierarchyGapDetail(read.type(), read.childLevel()));
+        }
+        for (ProviderNeeds.PairRead read : needs.pairReads())
+        {
+            if (dictionaryProvider.answersPairAt(read.type(), read.codeLevel()))
+            {
+                continue;
+            }
+            if (!types.isEmpty())
+            {
+                skipReason.append("; ");
+            }
+            types.add(read.type().toLowerCase(java.util.Locale.ROOT));
+            skipReason.append("external dictionary ").append(read.type())
+                    .append(" cannot answer the ").append(read.codeLevel()).append(" \u2194 ")
+                    .append(read.termLevel() == null ? "?" : read.termLevel())
+                    .append(" code\u2194term pair: ")
+                    .append(dictionaryProvider.pairGapDetail(read.type(), read.codeLevel()));
         }
         if (types.isEmpty())
         {
@@ -1781,7 +1807,7 @@ public final class RuleRunner
      */
     private static List<CheckLevelPlan> buildLevelPlans(Rule rule, List<Severity> runnable,
             SequencedMap<Severity, LevelCheck> declared,
-            Map<Severity, AbsentDatasetSkip.Decision> skips, Map<Severity, String> hierarchyGaps,
+            Map<Severity, AbsentDatasetSkip.Decision> skips, Map<Severity, String> capabilityGaps,
             CheckCondition strictestResolved, EvaluationContext ctx)
     {
         Severity strictest = declared.firstEntry().getKey();
@@ -1823,7 +1849,7 @@ public final class RuleRunner
                     Objects.requireNonNull(effective.get(level), "effective expression"),
                     decisionOf(skips, level).collapsed(),
                     Objects.requireNonNull(domain, "at least one runnable level"), outputVars,
-                    hierarchyGaps.get(level)));
+                    capabilityGaps.get(level)));
         }
         return plans;
     }

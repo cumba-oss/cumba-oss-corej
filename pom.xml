@@ -1295,6 +1295,11 @@
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-cdisc-define</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-define</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-cdt</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
+            <!-- Test scope only (cumba-oss-corej-core): a MedDRA code column loaded by the real XPT, Dataset-JSON
+                 and CSV providers (PLAN-meddra-code-term-pairs). -->
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-sas</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-dsj</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-csv</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <!-- Test helpers extracted from the engine 2026-09-01, published from the
                  datatable repo since 0.2.0. cumba-oss-corej-core takes it at test scope;
                  255 of its test files use MockTable or TestMetadataFixtures. -->

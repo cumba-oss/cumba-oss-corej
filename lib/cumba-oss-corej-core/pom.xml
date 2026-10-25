@@ -165,6 +165,26 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- PLAN-meddra-code-term-pairs: MedDraCodeTermPairProvidersTest loads a numeric AEPTCD
+             through the real XPT, Dataset-JSON and CSV providers - how a provider types the code
+             cell is what the pair lookup reads, and a hand-built table would only assert the
+             fixture's own shape. Test scope; acyclic (cumba-oss-datatable is built before this repo). -->
+        <dependency>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-datatable-provider-sas</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-datatable-provider-dsj</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-datatable-provider-csv</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Reads the Python engine's pickle metadata cache (offline library metadata). -->
         <dependency>
             <groupId>net.razorvine</groupId>

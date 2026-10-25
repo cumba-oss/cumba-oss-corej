@@ -1244,6 +1244,9 @@ public final class StudyValidationService
      * (no {@code hierarchy_by_level}), or a level no file carries (LLT) — SKIPs too, so it counts
      * as not answerable, and the file is named in {@code Loaded:} with the remedy. Its hierarchy
      * calls are read from the bindings and the Check levels alike (the capability arm gates both).
+     * {@code PLAN-meddra-code-term-pairs}: a code&harr;term pair rule on a LOADED meddra file that
+     * cannot answer at its code column's level (house format 1: no {@code decodes.PTCD}) likewise —
+     * it counts as not answerable and the file is named with the re-install remedy.
      * </p>
      *
      * @param dict
@@ -1259,10 +1262,11 @@ public final class StudyValidationService
         int answerable = 0;
         Set<String> unavailableNeeded = new java.util.TreeSet<>();
         Map<String, Set<String>> hierarchyGaps = new java.util.TreeMap<>();
+        Map<String, Set<String>> pairGaps = new java.util.TreeMap<>();
         for (Rule rule : rules)
         {
             Set<String> needed = requiredDictionaryTypes(rule);
-            boolean gap = hierarchyGaps(dict, rule, hierarchyGaps);
+            boolean gap = capabilityGaps(dict, rule, hierarchyGaps, pairGaps);
             if (needed.isEmpty() && !gap)
             {
                 continue;
@@ -1314,6 +1318,12 @@ public final class StudyValidationService
                             : " (no hierarchy_by_level \u2014 re-convert it to answer the hierarchy"
                                     + " rules)");
                 }
+                Set<String> pairLevels = pairGaps.get(type);
+                if (pairLevels != null)
+                {
+                    basis.append(" (no decodes.").append(String.join(",decodes.", pairLevels))
+                            .append(" \u2014 re-install it to answer the code\u2194term pair rules)");
+                }
             }
         }
         if (unavailableNeeded.isEmpty())
@@ -1338,13 +1348,15 @@ public final class StudyValidationService
     /**
      * Runbook W4 DI2: records, per lower-cased type, the child levels of this rule's hierarchy
      * calls (bindings and Check levels) that a LOADED dictionary cannot answer — a type that is not
-     * loaded is the unavailability count's, never a gap.
+     * loaded is the unavailability count's, never a gap. {@code PLAN-meddra-code-term-pairs}: and,
+     * in {@code pairGaps}, the code levels of its code&harr;term pair calls that it cannot answer
+     * ({@code answersPairAt}).
      *
      * @return whether the rule has such a gap
      */
-    private static boolean hierarchyGaps(
+    private static boolean capabilityGaps(
             net.cumba.datatable.dictionary.house.@Nullable RuntimeDictionaryProvider dict,
-            Rule rule, Map<String, Set<String>> gaps)
+            Rule rule, Map<String, Set<String>> gaps, Map<String, Set<String>> pairGaps)
     {
         if (dict == null)
         {
@@ -1364,6 +1376,15 @@ public final class StudyValidationService
             {
                 gaps.computeIfAbsent(read.type().toLowerCase(Locale.ROOT),
                         k -> new java.util.TreeSet<>()).add(read.childLevel());
+                gap = true;
+            }
+        }
+        for (net.cumba.corej.core.exec.ProviderNeeds.PairRead read : needs.pairReads())
+        {
+            if (dict.isAvailable(read.type()) && !dict.answersPairAt(read.type(), read.codeLevel()))
+            {
+                pairGaps.computeIfAbsent(read.type().toLowerCase(Locale.ROOT),
+                        k -> new java.util.TreeSet<>()).add(read.codeLevel());
                 gap = true;
             }
         }

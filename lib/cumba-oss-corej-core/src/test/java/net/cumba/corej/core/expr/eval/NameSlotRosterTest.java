@@ -170,8 +170,10 @@ class NameSlotRosterTest
                 + " external_dictionary_type=\"meddra\", dictionary_term_type=\"PT\")");
         BASE.put("valid_external_dictionary_value", "valid_external_dictionary_value(X,"
                 + " external_dictionary_type=\"meddra\", dictionary_term_type=\"PT\")");
+        // PLAN-meddra-code-term-pairs: the MedDRA pair reads the levels its two columns name too
+        // (X / Y name none: a load error), so the base call names the PT code and its term
         BASE.put("valid_external_dictionary_code_term_pair",
-                "valid_external_dictionary_code_term_pair(X, Y,"
+                "valid_external_dictionary_code_term_pair(AEPTCD, AEDECOD,"
                         + " external_dictionary_type=\"meddra\")");
         // runbook W4 DI2: the hierarchy reads the dictionary at the MedDRA levels its two columns
         // name, so the base call names two (X / Y name none: a load error, and loud at run time)
@@ -1102,7 +1104,9 @@ class NameSlotRosterTest
                 .col("DT", "2020-01-01", "2020-02-01").col("SER2", "s", "s").col("SER3", "s", "s")
                 .col("CTREF", "CDISC CT", "CDISC CT").col("CTVER", "2020-03-27", "2020-03-27")
                 .col("RDOMAIN", "DM", "DM").col("AEHLT", "Headaches NEC", "Headaches NEC")
-                .col("AESOC", "Nervous system disorders", "Nervous system disorders").build();
+                .col("AESOC", "Nervous system disorders", "Nervous system disorders")
+                .col("AEPTCD", "10019211", "10019211").col("AEDECOD", "Headache", "Headache")
+                .build();
         IDataTable dm = MockTable.of().name("DM").col("USUBJID", "S1", "S2").col("X", "a", "b")
                 .build();
         IDataTable named = MockTable.of().name(n).col("USUBJID", "S1", "S2").col("X", "a", "c")

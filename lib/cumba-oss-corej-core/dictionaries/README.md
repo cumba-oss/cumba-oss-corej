@@ -19,6 +19,15 @@ supports to a map lookup.
 > Real dictionary data belongs in a **separate, operator-controlled
 > directory** — see [Pointing the engine at real data](#4-pointing-the-engine-at-real-data).
 
+> ⭐ **`meddra.json` is converter output, never hand-written**
+> (`PLAN-meddra-code-term-pairs`, 2026-10-25): it is the `MedDraConverter`
+> output of the synthetic `MedAscii` distribution under
+> `src/test/resources/net/cumba/corej/core/dictionaries/meddra-dummy/`, plus
+> the installer's `type` and `house_format` 2 header fields (house format 2,
+> with `decodes`). `DummyMeddraFixtureTest` fails when the two disagree; to
+> change the dummy, edit the `*.asc` files and regenerate (the command is in
+> that directory's `README.md`). Its codes are illustrative.
+
 > ⚑ **Where the code lives.** Since 2026-10-10 the house-format model
 > (`ValueMapDictionary`, `LevelScopedHierarchy`), the store, cache, provider
 > and validator, the seven converters, the installer, its sources and the
@@ -77,7 +86,8 @@ a number, a boolean or a container is no entry, in both load profiles
 | `levels`     | term **upper-cased** | the term in *preferred case* | `valid_external_dictionary_value`, `valid_external_dictionary_code` |
 | `hierarchy`  | term, verbatim       | list of ancestor terms, verbatim | `valid_external_dictionary_hierarchy` for every type except MedDRA; a MedDRA file keeps it only for older engine releases sharing the directory |
 | `hierarchy_by_level` | level → term, verbatim | ancestor level → list of ancestor terms, verbatim | `valid_external_dictionary_hierarchy` (level-scoped) |
-| `pairs`      | registry → code, verbatim | decode, verbatim       | `valid_external_dictionary_code_term_pair`, `dictionary_has_decode` |
+| `pairs`      | registry → code, verbatim | decode, verbatim       | `valid_external_dictionary_code_term_pair` for every type except MedDRA, `dictionary_has_decode` |
+| `decodes`    | code level → code, verbatim | published name, verbatim | `valid_external_dictionary_code_term_pair` on MedDRA, at `PTCD` only (§1.4); the data browser's code labels |
 | `attributes` | attribute → term, verbatim | value, verbatim        | reached only by the pair/decode fall-through scan |
 
 `levels` keys are upper-cased **at load**; every other section keeps a
@@ -131,7 +141,42 @@ map at any column, unchanged by this release. The dummy fixture here carries the
 dummy fixture.
 The registry *name* is a
 preference, not a constraint — on a miss both pair operations scan every
-`pairs` registry and every `attributes` map of that dictionary.
+`pairs` registry and every `attributes` map of that dictionary. ⚠ **Not on
+MedDRA** for `valid_external_dictionary_code_term_pair` (below).
+
+#### MedDRA code↔term pairs — level-scoped from `decodes`
+
+`valid_external_dictionary_code_term_pair(--PTCD, --DECOD,
+external_dictionary_type="meddra")` (`PLAN-meddra-code-term-pairs`, owner
+rulings MP-Q1 (a′) / MP-Q2 (b) / MP-Q3 (a), 2026-10-24) reads the house
+file's `decodes.PTCD` map — code → PT name — and nothing else. The levels are
+bound when the rule loads, from the two column names, by the same suffix
+table as the hierarchy (`--PTCD` → `PTCD`, `--DECOD` → `PT`). Because the
+lookup reads one level, an LLT code with that LLT's name in `--PTCD` /
+`--DECOD` (a mis-coded PT) is **no** pair even when the LLT name is also a PT
+name — an unscoped scan of every level's `decodes` would pass it, which is
+why the converter never writes MedDRA codes into `pairs`.
+
+- **PT only.** Pairs are built at `PTCD` (MP-Q2 (b)); the engine's load
+  (`ValueMapDictionary.Profile.ENGINE`) holds `decodes.PTCD` alone (MP-Q3
+  (a); +1.1 MB at release scale, measured 2026-10-25). Each further level is
+  one entry in `ValueMapDictionary`'s pair table when a rule needs it.
+- **Load errors**: a column naming no MedDRA level (`--TERM`, `--BODSYS`, a
+  `$`-binding, a computed operand), a code column that is not the term
+  column's code level (`(--DECOD, --PTCD)`, `(--PTCD, --LLT)`), and a code
+  level no pair is built at (`(--LLTCD, --LLT)`, `(--HLTCD, --HLT)`).
+- **A house-format-1 MedDRA install** (no `decodes`) still loads — its
+  membership and hierarchy rules answer — but its pair rules report
+  **SKIPPED**: *"external dictionary meddra cannot answer the PTCD ↔ PT
+  code↔term pair: its house file has no decodes.PTCD section — it was
+  converted before house format 2; re-install meddra to re-convert it"*;
+  loading logs one WARNING and the run's `Dictionary_Basis` names the file
+  (`meddra 27.0 (no decodes.PTCD — re-install it to answer the code↔term pair
+  rules)`). Re-installing re-converts it.
+- A numeric code cell (an XPT or CSV numeric, a Dataset-JSON `integer`)
+  reads as its integral text (`10019211`), the key `decodes.PTCD` holds.
+- ⚠ `dictionary_has_decode` is **not** extended (MP-Q4 (b)): it still scans
+  `pairs` / `attributes` only and answers `false` for every MedDRA code.
 
 ### 1.1 The preferred-case contract — a generator MUST satisfy this
 
@@ -230,10 +275,12 @@ and is still read; no reader rejects either version.
   also carries the new level **`levels.DRUGCD`** (every `DD.txt` drug code
   `[0:11]`), and each drug code decodes to its **own row's** name.
   The other types keep their decodes in `pairs` (house format 1 shape).
-- **The engine does not read `decodes`.** No rule names it, and the pair /
-  decode fall-through scan (§1, `pairs` + `attributes`) cannot reach it, so
-  adding it moves no finding. A `decodes` entry is **not content**: a file
-  holding only `decodes` counts as carrying no usable terms (§4.2, SKIP).
+- **The engine reads `decodes` for MedDRA's code↔term pairs only**, at
+  `PTCD` (§1, *MedDRA code↔term pairs*; `PLAN-meddra-code-term-pairs`); its
+  load holds no other `decodes` level. The pair / decode fall-through scan
+  (§1, `pairs` + `attributes`) cannot reach it. A `decodes` entry is **not
+  content**: a file holding only `decodes` counts as carrying no usable terms
+  (§4.2, SKIP).
   A reader that displays code columns can show these names as labels.
 - **Header first** so that a header read (listing the installed versions)
   stops after the five fields instead of walking a multi-MB file.
@@ -247,8 +294,9 @@ and is still read; no reader rejects either version.
   converter writes is reported as an advisory gap.
 - **A house-format-1 MedDRA / WHODrug install** carries no labels for its
   codes and makes `CdiscValidate --install-dictionaries` print one WARNING
-  per such file. Re-installing the same distribution rewrites it as house format 2;
-  its findings do not change.
+  per such file. Re-installing the same distribution rewrites it as house format 2.
+  A house-format-1 **MedDRA** install also SKIPs its code↔term pair rules
+  until it is re-installed (§1); no other finding changes.
 
 ---
 

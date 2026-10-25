@@ -1452,10 +1452,15 @@ public final class RulePackageLoader
      * Runbook W4 DI2 F2: {@code valid_external_dictionary_hierarchy} reads its dictionary at the
      * MedDRA levels its two columns name ({@code DictionaryFunctions.checkLevels}); a column that
      * names none is the rule's load error — the compiler's own refusal would only degrade the rule.
+     * {@code PLAN-meddra-code-term-pairs}: {@code valid_external_dictionary_code_term_pair} on
+     * MedDRA likewise ({@code DictionaryFunctions.checkPairLevels}: a {@code --PTCD} code column
+     * with its {@code --DECOD} term column, nothing else).
      */
     private static final Map<String, java.util.function.Consumer<net.cumba.corej.core.expr.ast.Expr.Call>> REGISTRY_CALL_SHAPE_READERS = Map
             .of(net.cumba.corej.core.exec.DictionaryFunctions.HIERARCHY,
-                    net.cumba.corej.core.exec.DictionaryFunctions::checkLevels);
+                    net.cumba.corej.core.exec.DictionaryFunctions::checkLevels,
+                    net.cumba.corej.core.exec.DictionaryFunctions.CODE_TERM_PAIR,
+                    net.cumba.corej.core.exec.DictionaryFunctions::checkPairLevels);
 
     /**
      * A compiler-dispatched call whose ONE parameter is an optional {@code name}

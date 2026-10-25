@@ -60,9 +60,14 @@ import org.jspecify.annotations.Nullable;
  *            the hierarchy capability needs (runbook W4 DI2): one per
  *            {@code valid_external_dictionary_hierarchy} call with a static type, the levels its
  *            columns read, in first-seen order
+ * @param pairReads
+ *            the code&harr;term pair capability needs ({@code PLAN-meddra-code-term-pairs}): one
+ *            per {@code valid_external_dictionary_code_term_pair} call on a level-scoped type
+ *            (MedDRA) whose code column names a level, in first-seen order
  */
 public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
-        SequencedSet<String> dictionaryTypes, SequencedSet<HierarchyRead> hierarchyReads)
+        SequencedSet<String> dictionaryTypes, SequencedSet<HierarchyRead> hierarchyReads,
+        SequencedSet<PairRead> pairReads)
 {
 
     /**
@@ -83,6 +88,26 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
     {
     }
 
+
+    /**
+     * {@code PLAN-meddra-code-term-pairs} (review MED-7): the capability need of a
+     * {@code valid_external_dictionary_code_term_pair} call on a level-scoped type — it reads the
+     * dictionary's {@code decodes} at the level its code column names, and a loaded dictionary may
+     * be unable to answer there (a house-format-1 file has no {@code decodes}). The runner SKIPs
+     * such a rule with the reason ({@code RuntimeDictionaryProvider.answersPairAt}), as it does a
+     * {@link HierarchyRead}.
+     *
+     * @param type
+     *            the dictionary type, as written
+     * @param codeLevel
+     *            the level the code column reads
+     * @param termLevel
+     *            the level the term column reads, or {@code null} (a load error)
+     */
+    public record PairRead(String type, String codeLevel, @Nullable String termLevel)
+    {
+    }
+
     /** No provider needed. */
     public static final ProviderNeeds NONE = new ProviderNeeds(false, false, false,
             new LinkedHashSet<>());
@@ -94,11 +119,12 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
                 .unmodifiableSequencedSet(new LinkedHashSet<>(dictionaryTypes));
         hierarchyReads = java.util.Collections
                 .unmodifiableSequencedSet(new LinkedHashSet<>(hierarchyReads));
+        pairReads = java.util.Collections.unmodifiableSequencedSet(new LinkedHashSet<>(pairReads));
     }
 
 
     /**
-     * Needs without a hierarchy capability.
+     * Needs without a capability read (hierarchy or pair).
      *
      * @param library
      *            whether the CDISC Library is needed
@@ -112,7 +138,8 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
     public ProviderNeeds(boolean library, boolean define, boolean dictionary,
             SequencedSet<String> dictionaryTypes)
     {
-        this(library, define, dictionary, dictionaryTypes, new LinkedHashSet<>());
+        this(library, define, dictionary, dictionaryTypes, new LinkedHashSet<>(),
+                new LinkedHashSet<>());
     }
 
 
@@ -148,8 +175,10 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
         types.addAll(other.dictionaryTypes);
         SequencedSet<HierarchyRead> reads = new LinkedHashSet<>(hierarchyReads);
         reads.addAll(other.hierarchyReads);
+        SequencedSet<PairRead> pairs = new LinkedHashSet<>(pairReads);
+        pairs.addAll(other.pairReads);
         return new ProviderNeeds(library || other.library, define || other.define,
-                dictionary || other.dictionary, types, reads);
+                dictionary || other.dictionary, types, reads, pairs);
     }
 
 
@@ -393,6 +422,7 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
     {
         SequencedSet<String> types = new LinkedHashSet<>();
         SequencedSet<HierarchyRead> reads = new LinkedHashSet<>();
+        SequencedSet<PairRead> pairs = new LinkedHashSet<>();
         List<@Nullable Expr> bound;
         try
         {
@@ -421,8 +451,23 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
                                 ? DictionaryFunctions.hierarchyLevelOfArgument(bound.get(1))
                                 : null));
             }
+            // PLAN-meddra-code-term-pairs: the pair call's capability need — the level its code
+            // column reads (level-scoped types only: every other type scans, at any column)
+            String codeLevel = DictionaryFunctions.CODE_TERM_PAIR.equals(call.name())
+                    && !bound.isEmpty()
+                    && net.cumba.datatable.dictionary.house.RuntimeDictionaryProvider
+                            .levelScopedPair(literal)
+                                    ? DictionaryFunctions.hierarchyLevelOfArgument(bound.get(0))
+                                    : null;
+            if (codeLevel != null)
+            {
+                pairs.add(new PairRead(literal, codeLevel,
+                        bound.size() > 1
+                                ? DictionaryFunctions.hierarchyLevelOfArgument(bound.get(1))
+                                : null));
+            }
         }
-        return new ProviderNeeds(false, false, true, types, reads);
+        return new ProviderNeeds(false, false, true, types, reads, pairs);
     }
 
 

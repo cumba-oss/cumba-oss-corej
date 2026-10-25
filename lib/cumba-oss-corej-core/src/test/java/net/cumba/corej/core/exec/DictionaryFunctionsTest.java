@@ -50,7 +50,7 @@ class DictionaryFunctionsTest
         List<Vector> pair = Arrays.asList(ConstVector.of("R16CO5Y76E"), ConstVector.of("ASPIRIN"),
                 ConstVector.of(UNII), null);
         UngatedProviderReachException ex = assertThrows(UngatedProviderReachException.class,
-                () -> DictionaryFunctions.codeTermPair(run, pair));
+                () -> DictionaryFunctions.codeTermPair(run, pair, null, null));
         assertTrue(ex.getMessage().contains("no external-dictionary provider")
                 && ex.getMessage().contains(UNII), ex.getMessage());
         List<Vector> hierarchy = Arrays.asList(ConstVector.of("Headaches NEC"),
@@ -72,7 +72,7 @@ class DictionaryFunctionsTest
         List<Vector> pair = Arrays.asList(ConstVector.of("R16CO5Y76E"), ConstVector.of("ASPIRIN"),
                 ConstVector.of(UNII), null);
         UngatedProviderReachException ex = assertThrows(UngatedProviderReachException.class,
-                () -> DictionaryFunctions.codeTermPair(run, pair));
+                () -> DictionaryFunctions.codeTermPair(run, pair, null, null));
         assertTrue(ex.getMessage().contains(UNII), "the type and its state are named: " + ex);
     }
 

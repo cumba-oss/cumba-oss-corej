@@ -36,7 +36,9 @@ import org.jspecify.annotations.Nullable;
  * {@code true} on a row whose code has any decode in the dictionary, a blank having none;</li>
  * <li>{@code valid_external_dictionary_code_term_pair(name, external_dictionary_term_variable,
  * external_dictionary_type=, case_sensitive=)} — {@code true} on a row whose code (the target
- * column) decodes to the term column's value in the named dictionary;</li>
+ * column) decodes to the term column's value in the named dictionary; on MedDRA at the level the
+ * code column names, read from that level's {@code decodes} only ({@link #checkPairLevels},
+ * {@code PLAN-meddra-code-term-pairs});</li>
  * <li>{@code valid_external_dictionary_hierarchy(name, dictionary_parent, external_dictionary_type=,
  * case_sensitive=)} — {@code true} on a row whose child term lies on the hierarchy path of the
  * parent column's value.</li>
@@ -122,11 +124,12 @@ public final class DictionaryFunctions
             "SOC", 4);
 
     /**
-     * The function {@code valid_external_dictionary_hierarchy}'s descriptor publishes (runbook W2
-     * fold, R5 PB-L3): the levels the call's two columns read (DI1, {@link #hierarchyLevelOf}) are
-     * bound INTO it at load by {@link #atLevels} — the compiler dispatches through the descriptor's
-     * function, never around it to a hard-wired method, so a function registered under the name is
-     * the one called.
+     * The function {@code valid_external_dictionary_hierarchy}'s and
+     * {@code valid_external_dictionary_code_term_pair}'s descriptors publish (runbook W2 fold, R5
+     * PB-L3; {@code PLAN-meddra-code-term-pairs}): the levels the call's two columns read (DI1,
+     * {@link #hierarchyLevelOf}) are bound INTO it at load by {@link #atLevels} — the compiler
+     * dispatches through the descriptor's function, never around it to a hard-wired method, so a
+     * function registered under the name is the one called.
      */
     public interface LevelScoped extends EvalFunction
     {
@@ -135,9 +138,11 @@ public final class DictionaryFunctions
          * This function with the call's levels bound.
          *
          * @param childLevel
-         *            the level of the child column, or {@code null} (no level: refused loudly)
+         *            the level of the first column (the hierarchy's child, the pair's code), or
+         *            {@code null} (no level: refused loudly on MedDRA)
          * @param parentLevel
-         *            the level of the parent column, or {@code null}
+         *            the level of the second column (the hierarchy's parent, the pair's term), or
+         *            {@code null}
          * @return the function the compiled call applies
          */
         EvalFunction atLevels(@Nullable String childLevel, @Nullable String parentLevel);
@@ -174,6 +179,38 @@ public final class DictionaryFunctions
 
     /** The registered {@link #HIERARCHY} function, no level bound. */
     public static final Hierarchy HIERARCHY_FUNCTION = new Hierarchy(null, null);
+
+    /**
+     * {@link #codeTermPair(EvalRun, List, String, String)} with its levels bound — the registered
+     * implementation ({@link #CODE_TERM_PAIR_FUNCTION}, levels {@code null}: the compiler binds the
+     * call's levels; a MedDRA pair applied with a {@code null} level fails loudly, every other type
+     * reads no level).
+     *
+     * @param codeLevel
+     *            the level of the code column, or {@code null}
+     * @param termLevel
+     *            the level of the term column, or {@code null}
+     */
+    public record CodeTermPair(@Nullable String codeLevel,
+            @Nullable String termLevel) implements LevelScoped
+    {
+
+        @Override
+        public Object apply(EvalRun run, List<Vector> args)
+        {
+            return codeTermPair(run, args, codeLevel, termLevel);
+        }
+
+
+        @Override
+        public EvalFunction atLevels(@Nullable String aCodeLevel, @Nullable String aTermLevel)
+        {
+            return new CodeTermPair(aCodeLevel, aTermLevel);
+        }
+    }
+
+    /** The registered {@link #CODE_TERM_PAIR} function, no level bound. */
+    public static final CodeTermPair CODE_TERM_PAIR_FUNCTION = new CodeTermPair(null, null);
 
     private DictionaryFunctions()
     {
@@ -337,6 +374,95 @@ public final class DictionaryFunctions
 
 
     /**
+     * {@code PLAN-meddra-code-term-pairs} (MP-Q1 (a′), MP-Q2 (b)): the load-time seam of
+     * {@code valid_external_dictionary_code_term_pair} on a dictionary whose pairs are read
+     * level-scoped ({@code RuntimeDictionaryProvider.levelScopedPair}: MedDRA; every other type
+     * scans its {@code pairs} / {@code attributes} as before, at any column). The code column and
+     * the term column must each name a MedDRA level ({@link #hierarchyLevelOf}: {@code --PTCD} is
+     * {@code PTCD}, {@code --DECOD} is {@code PT}); the code column must read the CODE level of the
+     * term column's level ({@code PTCD} with {@code PT}), and that code level must be one the pairs
+     * are built at ({@code RuntimeDictionaryProvider.pairLevelsOf}: {@code PTCD} only). Anything
+     * else — a column naming no level, a {@code $} binding, a computed operand, a term paired with
+     * another level's code ({@code --PTCD} with {@code --LLT}), the two swapped, or a level no pair
+     * is built at ({@code --LLTCD} with {@code --LLT}) — is the rule's load error: the lookup reads
+     * one level's {@code decodes} only, so such a call would be "no pair" on every row, and an
+     * unscoped read would let an LLT code with its LLT name pass as a PT pair. A call that does not
+     * bind, and a literal where a column belongs, are left to the generic seam and stage A.
+     *
+     * @param aCall
+     *            the call, as written (name-form bindings inlined)
+     * @throws ExpressionException
+     *             if a column names no MedDRA level, if the code column does not read the term
+     *             column's code level, or if no pair is built at that code level
+     */
+    public static void checkPairLevels(Expr.Call aCall)
+    {
+        FunctionDescriptor descriptor = FunctionRegistry.descriptor(aCall.name());
+        if (descriptor == null)
+        {
+            return;
+        }
+        List<@Nullable Expr> bound;
+        try
+        {
+            bound = ArgumentBinder.bind(descriptor, aCall);
+        }
+        catch (ExpressionException _)
+        {
+            return;
+        }
+        Expr type = bound.size() > 2 ? bound.get(2) : null;
+        if (!(type instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.STRING
+                || !RuntimeDictionaryProvider.levelScopedPair(String.valueOf(lit.value())))
+        {
+            return;
+        }
+        String typeName = String.valueOf(lit.value());
+        for (int i = 0; i < 2 && i < bound.size(); i++)
+        {
+            Expr argument = bound.get(i);
+            if (argument != null && !(argument instanceof Expr.Lit)
+                    && hierarchyLevelOfArgument(argument) == null)
+            {
+                throw new ExpressionException(CODE_TERM_PAIR
+                        + " reads the dictionary at the levels its two columns name \u2014 "
+                        + ExpressionPrinter.print(argument)
+                        + " names no MedDRA level (write the --PTCD code column and its --DECOD"
+                        + " term column)");
+            }
+        }
+        if (bound.size() < 2 || bound.get(0) == null || bound.get(1) == null)
+        {
+            return;
+        }
+        Expr code = Objects.requireNonNull(bound.get(0));
+        Expr term = Objects.requireNonNull(bound.get(1));
+        String codeLevel = hierarchyLevelOfArgument(code);
+        String termLevel = hierarchyLevelOfArgument(term);
+        if (codeLevel == null || termLevel == null)
+        {
+            return;
+        }
+        if (!codeLevel.endsWith("CD") || !baseLevel(codeLevel).equals(termLevel))
+        {
+            throw new ExpressionException(CODE_TERM_PAIR + " pairs a code with a term of another"
+                    + " level (" + ExpressionPrinter.print(code) + " is " + codeLevel + ", "
+                    + ExpressionPrinter.print(term) + " is " + termLevel
+                    + ") \u2014 the first column is the code of the second column's term"
+                    + " (--PTCD with --DECOD)");
+        }
+        Set<String> pairLevels = RuntimeDictionaryProvider.pairLevelsOf(typeName);
+        if (!pairLevels.contains(codeLevel))
+        {
+            throw new ExpressionException(CODE_TERM_PAIR + " reads " + typeName + " pairs at "
+                    + codeLevel + " (" + ExpressionPrinter.print(code) + ") \u2014 the " + typeName
+                    + " code\u2194term pairs are built at " + new java.util.TreeSet<>(pairLevels)
+                    + " only");
+        }
+    }
+
+
+    /**
      * The base level of a house-format level: a code level ({@code SOCCD}) is its name level's
      * ({@code SOC}); a name level is itself.
      */
@@ -365,17 +491,44 @@ public final class DictionaryFunctions
     /**
      * {@code valid_external_dictionary_code_term_pair}: {@code args} are the bound code column,
      * term column, dictionary type and (optional, may be {@code null}) {@code case_sensitive}.
+     * {@code PLAN-meddra-code-term-pairs}: on MedDRA the pair is read at the code column's level
+     * ({@code decodes.<codeLevel>} only, {@code RuntimeDictionaryProvider.codeDecodePairAt}), the
+     * levels bound at load from the two column names ({@link #checkPairLevels} refuses any other
+     * pairing); a file that cannot answer at that level (house format 1: no {@code decodes}) SKIPs
+     * the rule before any row is read ({@code RuleRunner}'s capability arm) — reached here anyway,
+     * or with no level, the function fails loudly (the rule reports ERROR) instead of answering "no
+     * pair" on every row. Every other type scans its {@code pairs} / {@code attributes} as before.
      *
      * @param run
      *            the evaluation run
      * @param args
      *            the bound argument vectors
+     * @param codeLevel
+     *            the level of the code column, or {@code null}
+     * @param termLevel
+     *            the level of the term column, or {@code null}
      * @return the rows whose code decodes to the term, or whose code or term is blank
      */
-    public static BitSet codeTermPair(EvalRun run, List<Vector> args)
+    public static BitSet codeTermPair(EvalRun run, List<Vector> args, @Nullable String codeLevel,
+            @Nullable String termLevel)
     {
         String type = typeOf(args.get(2), run.rowCount());
         RuntimeDictionaryProvider provider = availableProvider(run, CODE_TERM_PAIR, type);
+        if (RuntimeDictionaryProvider.levelScopedPair(type))
+        {
+            if (codeLevel == null || termLevel == null)
+            {
+                throw new UngatedProviderReachException(CODE_TERM_PAIR,
+                        "with a column that names no MedDRA level (a load error)");
+            }
+            if (!provider.answersPairAt(type, codeLevel))
+            {
+                throw new UngatedProviderReachException(CODE_TERM_PAIR,
+                        "with external dictionary " + type + " unable to answer the code\u2194term"
+                                + " pair at " + codeLevel + ": "
+                                + provider.pairGapDetail(type, codeLevel));
+            }
+        }
         boolean caseSensitive = caseSensitive(args.get(3), run.rowCount());
         Vector code = args.get(0);
         Vector term = args.get(1);
@@ -387,8 +540,8 @@ public final class DictionaryFunctions
             String termText = text(term.value(row).cell());
             // H1: a blank code OR blank term is a valid pair — completeness is another rule's
             // concern, and a failed lookup on "" would false-fire the `== false` consequent.
-            if (codeText.isEmpty() || termText.isEmpty()
-                    || provider.codeDecodePair(type, type, codeText, termText, caseSensitive))
+            if (codeText.isEmpty() || termText.isEmpty() || provider.codeDecodePairAt(type,
+                    codeLevel, codeText, termText, caseSensitive))
             {
                 out.set(row);
             }

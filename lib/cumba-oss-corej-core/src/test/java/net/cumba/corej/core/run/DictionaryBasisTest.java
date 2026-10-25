@@ -194,4 +194,53 @@ class DictionaryBasisTest
         assertTrue(llt.contains("0 of 1 dictionary rules"), llt);
         assertTrue(llt.contains("Loaded: meddra 27.0 (no LLT level in hierarchy_by_level)."), llt);
     }
+
+
+    /**
+     * {@code PLAN-meddra-code-term-pairs}: a house-format-1 meddra install (no {@code decodes})
+     * stays loaded but cannot answer the code&harr;term pair: the basis line counts the pair rule
+     * as not answerable and names the file with the re-install remedy. The re-installed file (house
+     * format 2, through the real converter) answers it (no line).
+     */
+    @Test
+    void aHouseFormat1MeddraInstallIsNamedAndItsPairRuleIsNotAnswerable(@TempDir Path dir)
+        throws IOException
+    {
+        com.fasterxml.jackson.databind.node.ObjectNode houseFile = net.cumba.corej.core.exec.MedDraMiniDistribution
+                .convert(dir.resolve("raw"));
+        RuntimeDictionaryProvider legacy = net.cumba.corej.core.exec.MedDraMiniDistribution.install(
+                dir.resolve("legacy"),
+                net.cumba.corej.core.exec.MedDraMiniDistribution.houseFormat1(houseFile));
+        List<Rule> rules = List.of(dictRule("R1", "meddra"), pairRule("R2"));
+
+        String basis = StudyValidationService.dictionaryBasis(legacy, rules);
+
+        assertNotNull(basis);
+        assertTrue(basis.contains("1 of 2 dictionary rules in this run were answerable"), basis);
+        assertTrue(basis.contains("Loaded: meddra 27.0 (no decodes.PTCD \u2014 re-install it to"
+                + " answer the code\u2194term pair rules)."), basis);
+        assertFalse(basis.contains("Not loaded"), basis);
+        assertNull(
+                StudyValidationService
+                        .dictionaryBasis(net.cumba.corej.core.exec.MedDraMiniDistribution
+                                .install(dir.resolve("fresh"), houseFile), rules),
+                "a re-installed file answers both rules");
+    }
+
+
+    private static Rule pairRule(String id) throws IOException
+    {
+        return RulePackageLoader.loadFromString(
+                """
+                        {"rules": {"%s": {
+                          "Core": {"Id": "%s"},
+                          "Executability": "Fully Executable",
+                          "Bindings": [{"name": "$p", "expression":
+                              "valid_external_dictionary_code_term_pair(AEPTCD, AEDECOD, external_dictionary_type=\\"meddra\\")"}],
+                          "Check": {"all": [{"expression": "$p == false"}]}
+                        }}}
+                        """
+                        .formatted(id, id))
+                .getRules().values().iterator().next();
+    }
 }

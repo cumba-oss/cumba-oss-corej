@@ -43,8 +43,8 @@ import org.jspecify.annotations.Nullable;
  *            a finding must carry the same columns whichever level claimed it
  * @param skipReason
  *            PACK I E4: the reason this level cannot be evaluated on this run — an external
- *            dictionary that cannot answer the hierarchy the level alone reads
- *            ({@code RuleRunner.hierarchyCapabilitySkip}, judged per runnable level) — or
+ *            dictionary that cannot answer the hierarchy or the code&harr;term pair the level alone
+ *            reads ({@code RuleRunner.dictionaryCapabilitySkip}, judged per runnable level) — or
  *            {@code null}. {@code executeLevels} treats such a level like one whose result is
  *            SKIPPED: silently when another level evaluates, the rule's reason when none does
  */

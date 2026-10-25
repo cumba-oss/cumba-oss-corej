@@ -685,14 +685,16 @@ public final class BuiltinFunctions implements FunctionProvider
         // two COLUMN references (a quoted name fails to compile — R1), the dictionary type a
         // required STRING literal, case_sensitive optional. Both declare the DICTIONARY provider
         // capability keyed on the type parameter (D-W1-3), which is what makes the no-dictionary
-        // SKIP gate, the injected inline gate and the forecast see them.
+        // SKIP gate, the injected inline gate and the forecast see them. Both publish a
+        // LevelScoped function: on MedDRA the compiler binds the levels the two columns name
+        // (W2 DI1; the pair since PLAN-meddra-code-term-pairs: --PTCD / --DECOD).
         List<Parameter> pairParams = List.of(p("name", Primitive.COLUMN_REFERENCE),
                 p("external_dictionary_term_variable", Primitive.COLUMN_REFERENCE),
                 p(net.cumba.corej.core.exec.DictionaryFunctions.TYPE_PARAMETER, Primitive.STRING),
                 opt("case_sensitive", Primitive.BOOLEAN));
         fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.DictionaryFunctions.CODE_TERM_PAIR,
                 pairParams, FunctionKind.BOOLEAN,
-                net.cumba.corej.core.exec.DictionaryFunctions::codeTermPair)
+                net.cumba.corej.core.exec.DictionaryFunctions.CODE_TERM_PAIR_FUNCTION)
                         .withProvider(net.cumba.corej.core.expr.eval.ProviderNeed.dictionary(
                                 net.cumba.corej.core.exec.DictionaryFunctions.TYPE_PARAMETER)));
         List<Parameter> hierarchyParams = List.of(p("name", Primitive.COLUMN_REFERENCE),
