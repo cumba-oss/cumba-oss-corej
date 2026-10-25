@@ -145,7 +145,9 @@ class IsoDateComparisonTest
      * that are each one hour of their own tier, so {@code ==} is true and {@code !=} false, as
      * {@code T08 == T08} and {@code T08+05:00 == T08+05:00} are (the clip at the hour tier makes
      * those points; the sub-hour shape spans two UTC hour buckets, which the clip cannot express).
-     * Against a minute inside the hour the pair stays indeterminate: not equal, not different.
+     * Against a minute inside the hour the pair stays indeterminate: not equal, not different. J-a
+     * fold 3 (MED): the same point answers {@code <=} and {@code >=} true, as {@code T08 <= T08}
+     * does, while the strict {@code <} / {@code >} stay false.
      */
     @Test
     void twoIdenticalSubHourOffsetHoursAreTheSameHour()
@@ -156,6 +158,19 @@ class IsoDateComparisonTest
         assertTrue(eq(hour, "2003-12-15T13+10:30"),
                 "the same instant hull, spelt at another offset");
         assertFalse(ne(hour, "2003-12-15T13+10:30"));
+        // J-a fold 3: the same point is <= and >= itself, never < or >
+        assertTrue(le(hour, hour), "the same hour is <= itself");
+        assertTrue(ge(hour, hour), "the same hour is >= itself");
+        assertTrue(le(hour, "2003-12-15T13+10:30"));
+        assertTrue(ge(hour, "2003-12-15T13+10:30"));
+        assertTrue(le("2003-12-15T13+10:30", hour));
+        assertTrue(ge("2003-12-15T13+10:30", hour));
+        assertFalse(lt(hour, hour));
+        assertFalse(gt(hour, hour));
+        assertFalse(lt(hour, "2003-12-15T13+10:30"));
+        assertFalse(gt(hour, "2003-12-15T13+10:30"));
+        assertTrue(le("2003-12-15T08", "2003-12-15T08"), "control: the plain hour");
+        assertTrue(ge("2003-12-15T08", "2003-12-15T08"), "control: the plain hour");
         assertTrue(eq("2003-12-15T08+0530", hour), "compact spelling");
         // controls: the whole-hour neighbours were points already, and stay so
         assertTrue(eq("2003-12-15T08", "2003-12-15T08"));
@@ -164,6 +179,8 @@ class IsoDateComparisonTest
         // a minute inside the hour: indeterminate both ways
         assertFalse(eq(hour, "2003-12-15T02:30"));
         assertFalse(ne(hour, "2003-12-15T02:30"));
+        assertFalse(le(hour, "2003-12-15T02:30"), "a minute inside the hour: not definitely <=");
+        assertTrue(ge(hour, "2003-12-15T02:30"), "its first minute: every candidate is >= it");
         // two different local hours at the same offset: different
         assertTrue(ne(hour, "2003-12-15T09+05:30"));
         assertFalse(eq(hour, "2003-12-15T09+05:30"));

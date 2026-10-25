@@ -264,21 +264,23 @@ public final class IsoDateComparison
             // closes (right vs left, AND masked vs blank within the left).
             return negate;
         }
+        // J-a fold 2 (MED): the EB1 shape is a point at its OWN grain, the local hour — two equal
+        // hulls that are each one unit of their tier are the same value (T08+05:30 == T08+05:30,
+        // == T13+10:30), exactly as the clip at the hour tier makes T08 == T08 a point; the
+        // sub-hour shape spans two UTC hour buckets, so the clip cannot say it. A minute inside
+        // the hour stays indeterminate both ways.
+        boolean sameUnit = a.unitHull && b.unitHull && loA.equals(loB) && hiA.equals(hiB);
         if (direction == 0)
         {
-            // J-a fold 2 (MED): the EB1 shape is a point at its OWN grain, the local hour — two
-            // equal hulls that are each one unit of their tier are the same value (T08+05:30 ==
-            // T08+05:30, == T13+10:30), exactly as the clip at the hour tier makes T08 == T08 a
-            // point; the sub-hour shape spans two UTC hour buckets, so the clip cannot say it.
-            // != stays `disjoint` (equal hulls are not disjoint); a minute inside the hour stays
-            // indeterminate both ways.
-            boolean sameUnit = a.unitHull && b.unitHull && loA.equals(loB) && hiA.equals(hiB);
+            // != stays `disjoint` (equal hulls are not disjoint)
             return negate ? disjoint(loA, hiA, loB, hiB)
                     : sameUnit || samePoint(loA, hiA, loB, hiB);
         }
         boolean verdict = direction > 0 ? orEqual ? loA.compareTo(hiB) >= 0 : loA.compareTo(hiB) > 0
                 : orEqual ? hiA.compareTo(loB) <= 0 : hiA.compareTo(loB) < 0;
-        return negate != verdict;
+        // J-a fold 3 (MED): the same point admits <= and >= (as T08 <= T08 does); the strict < / >
+        // stay false for it — a point is never before or after itself
+        return negate != ((orEqual && sameUnit) || verdict);
     }
 
 
