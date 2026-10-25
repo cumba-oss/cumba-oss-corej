@@ -360,19 +360,16 @@ public final class GroupReadTable extends AbstractDataTable
     }
 
 
-    /** The SUPP qualifier's declared type: the view's column type, else the QVAL text. */
+    /**
+     * The SUPP qualifier's declared type: the view's column type. Called only once
+     * {@link EvaluationContext#suppQualifier} found the qualifier, which requires this context's
+     * table to be the merged view's and the view to carry the column (CJ-2 C52).
+     */
     private static DataValueType suppType(EvaluationContext ctx, String name)
     {
-        MergedEvaluation.Built built = ctx.getMergedView();
-        if (built != null && ctx.getTable() == built.table())
-        {
-            int idx = built.view().getColumnIndex(name);
-            if (idx >= 0)
-            {
-                return built.view().getMetaData().getColumn(idx).getType();
-            }
-        }
-        return DataValueType.STRING;
+        MergedEvaluation.Built built = java.util.Objects.requireNonNull(ctx.getMergedView(),
+                "a SUPP qualifier is read only on a merged view");
+        return built.view().getMetaData().getColumn(built.view().getColumnIndex(name)).getType();
     }
 
     /**

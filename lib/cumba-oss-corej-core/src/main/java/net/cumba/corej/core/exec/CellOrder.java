@@ -111,10 +111,7 @@ public final class CellOrder
         {
             return new Primitives.MissingMember(missing);
         }
-        if (cell.isMissingOrInvalid())
-        {
-            return new Primitives.MissingMember(MissingValue.MIS);
-        }
+        // TypedValue.missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49)
         net.cumba.datatable.values.DataValueType type = cell.getType();
         if (type == net.cumba.datatable.values.DataValueType.LONG
                 || type == net.cumba.datatable.values.DataValueType.DOUBLE)
@@ -237,17 +234,6 @@ public final class CellOrder
         public boolean numeric()
         {
             return numeric;
-        }
-
-
-        /**
-         * The number of positions.
-         *
-         * @return the size
-         */
-        public int size()
-        {
-            return packed.length;
         }
 
 

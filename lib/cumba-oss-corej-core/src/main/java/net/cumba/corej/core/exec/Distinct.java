@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntFunction;
 import net.cumba.corej.core.expr.ExpressionException;
@@ -137,17 +138,6 @@ public final class Distinct
         {
             members = List.copyOf(members);
             tupleColumns = tupleColumns == null ? null : List.copyOf(tupleColumns);
-        }
-
-
-        /**
-         * The plain {@code group=} names as authored; a spliced member is resolved at evaluation.
-         *
-         * @return the {@link GroupSplice.Name} members' names
-         */
-        public List<String> group()
-        {
-            return GroupSplice.names(members);
         }
 
 
@@ -396,12 +386,12 @@ public final class Distinct
             IDataTableColumn column = table.getColumn(colIdx);
             return column::getDataValue;
         }
-        Vector v = ExprCompiler.evaluateValueExpression(target,
-                GroupedAggregate.targetContext(ctx, table, foreign, List.of(target)));
-        if (v == null)
-        {
-            return ignored -> ScalarSemantics.computedMissing();
-        }
+        Vector v = Objects
+                .requireNonNull(
+                        ExprCompiler.evaluateValueExpression(target,
+                                GroupedAggregate.targetContext(ctx, table, foreign,
+                                        List.of(target))),
+                        "a computed distinct() target always evaluates to a vector");
         return row -> v.value(row).cell();
     }
 
@@ -522,11 +512,6 @@ public final class Distinct
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : names,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
-        if (grouping == null)
-        {
-            return GroupedAggregate.KeyedLists.NONE; // an unexpanded $-ref in the group list — the
-                                                     // reader refuses those
-        }
         // Every block claims its key with a value (never skip): a key is never shared silently
         // (the tripwire), and a row of the block always reads its own block's answer.
         IndexHelper.BlockResults results = new IndexHelper.BlockResults(grouping);

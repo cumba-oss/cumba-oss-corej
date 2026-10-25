@@ -1963,16 +1963,12 @@ public final class ScalarSemantics
         String years = m.group(1);
         String months = m.group(2);
         String days = m.group(3);
-        String timeDesignator = m.group(4);
+        // group 4, the T designator: the regex's T(?=\d) followed only by the H / M / S groups
+        // cannot match a designator with all three empty (CJ-2 C61), so it needs no check here
         String hours = m.group(5);
         String minutes = m.group(6);
         String seconds = m.group(7);
         String weeks = m.group(8);
-
-        if (timeDesignator != null && hours == null && minutes == null && seconds == null)
-        {
-            return false;
-        }
 
         // Python order: years, months, weeks, days, hours, minutes, seconds.
         List<String> components = new ArrayList<>(7);

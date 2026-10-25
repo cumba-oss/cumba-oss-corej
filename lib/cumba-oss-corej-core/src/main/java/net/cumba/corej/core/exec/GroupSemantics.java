@@ -1753,13 +1753,9 @@ public final class GroupSemantics
      *            the row count
      * @return the distinct values, or {@code null} when the column is absent
      */
-    public static @Nullable Set<Object> distinctColumnValues(IDataTable table,
-            @Nullable String colName, int rowCount)
+    public static @Nullable Set<Object> distinctColumnValues(IDataTable table, String colName,
+            int rowCount)
     {
-        if (colName == null)
-        {
-            return null;
-        }
         int idx = table.getMetaData().getColumnIndex(colName);
         if (idx < 0)
         {

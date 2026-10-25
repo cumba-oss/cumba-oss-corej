@@ -648,15 +648,16 @@ public final class GroupSplice
     }
 
 
-    /** The call bound to its descriptor, or {@code null} when it has none or the binder refuses. */
+    /**
+     * The call bound to its descriptor, or {@code null} when the binder refuses. Every
+     * {@link #SPLICE_SLOTS} name is a registered function (CJ-2 C98), so the descriptor exists.
+     */
     private static @Nullable List<@Nullable Expr> bound(Expr.Call call)
     {
-        net.cumba.corej.core.expr.eval.FunctionDescriptor descriptor = net.cumba.corej.core.expr.eval.FunctionRegistry
-                .descriptor(call.name());
-        if (descriptor == null)
-        {
-            return null;
-        }
+        net.cumba.corej.core.expr.eval.FunctionDescriptor descriptor = java.util.Objects
+                .requireNonNull(
+                        net.cumba.corej.core.expr.eval.FunctionRegistry.descriptor(call.name()),
+                        "a splice-slot function is registered");
         try
         {
             return net.cumba.corej.core.expr.eval.ArgumentBinder.bind(descriptor, call);

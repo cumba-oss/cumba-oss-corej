@@ -924,9 +924,10 @@ public final class LibraryLists
         if ("term".equals(aLevel))
         {
             return cl.getEntries().stream()
+                    // (term, value) never reaches here: codelistTerms serves it through
+                    // getCodelistTerms (CJ-2 C103)
                     .map(e -> switch (aReturntype == null ? "code" : aReturntype)
                     {
-                    case "value" -> e.getCodeValue();
                     // ⚠ getDecodeValue() is the NCI preferred term only because these
                     // codelists are library-sourced. ⚠⚠ blankToNull is load-bearing:
                     // ICodelistEntry declares getDecodeValue() as a plain String, so a builder

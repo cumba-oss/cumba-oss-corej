@@ -1,7 +1,6 @@
 package net.cumba.corej.core.exec;
 
 import java.util.BitSet;
-import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,13 +49,7 @@ public final class JoinedRowFold
         /** {@code all(joined(c))}: every row of the record satisfies {@code c}. */
         ALL,
         /** {@code none(joined(c))}: no row of the record satisfies {@code c}. */
-        NONE;
-
-        /** The call name ({@code any}, {@code all}, {@code none}). */
-        public String callName()
-        {
-            return name().toLowerCase(Locale.ROOT);
-        }
+        NONE
     }
 
     private JoinedRowFold()

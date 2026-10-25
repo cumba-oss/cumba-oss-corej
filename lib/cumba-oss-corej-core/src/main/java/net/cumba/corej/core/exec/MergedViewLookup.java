@@ -84,15 +84,15 @@ final class MergedViewLookup implements JoinLookup
      * The part's source table as the merge read it: a keyed partner the builder holds, or the
      * dataset a Child parent / RELREC domain names, captured from the merge's own resolution at
      * construction (B5 review L2; ENGINE FOLD MED-1: a final field, never a lazy memo — the built
-     * view is shared by the rules running in parallel) — {@code null} when the merge resolved no
-     * table under the part's source name, so {@link #sourceColumnIsBlank} then answers "not blank"
-     * and {@link #declaredEncoding} none.
+     * view is shared by the rules running in parallel). Never {@code null}: a lookup is made only
+     * for a part the merge built, i.e. from a table it resolved under the part's source name (CJ-2
+     * C55: the former "no source table" arms had no reachable shape).
      */
-    private final @Nullable IDataTable source;
+    private final IDataTable source;
 
     MergedViewLookup(MergedTable aView, MergedPart aPart, IntFunction<@Nullable MergedPart> aPartOf,
             boolean aShifted, Map<String, String> aFlagged, @Nullable String aEncoding,
-            @Nullable IDataTable aSource)
+            IDataTable aSource)
     {
         view = aView;
         part = aPart;
@@ -101,7 +101,7 @@ final class MergedViewLookup implements JoinLookup
         shifted = aShifted;
         flagged = aFlagged;
         encoding = aEncoding;
-        source = aSource;
+        source = java.util.Objects.requireNonNull(aSource, "a merged part has its source table");
     }
 
 
@@ -113,10 +113,6 @@ final class MergedViewLookup implements JoinLookup
     @Override
     public boolean sourceColumnIsBlank(String columnName)
     {
-        if (source == null)
-        {
-            return false;
-        }
         int idx = source.getMetaData().getColumnIndex(columnName);
         return idx >= 0 && source.getColumnContent(idx).isBlank();
     }
@@ -125,8 +121,8 @@ final class MergedViewLookup implements JoinLookup
     /**
      * {@inheritDoc} The keyed partner's declared {@code Encoding} as the builder read it; for a
      * Child parent or a RELREC domain the source table's own declared {@code Encoding}, or
-     * {@code null} when it declares none or the merge read no source table — a missing byte count
-     * either way, never the primary's charset (B3 review LOW-1).
+     * {@code null} when it declares none — a missing byte count, never the primary's charset (B3
+     * review LOW-1).
      */
     @Override
     public @Nullable String declaredEncoding()
@@ -135,7 +131,7 @@ final class MergedViewLookup implements JoinLookup
         {
             return encoding;
         }
-        Object declared = source == null ? null : source.getMetaData().getMetaData("Encoding");
+        Object declared = source.getMetaData().getMetaData("Encoding");
         return declared == null ? null : declared.toString();
     }
 
@@ -203,13 +199,18 @@ final class MergedViewLookup implements JoinLookup
     }
 
 
-    /** The merged column's metadata under its source name and its ordinal within the part. */
+    /**
+     * The merged column's metadata under its source name and its ordinal within the part. Every
+     * non-primary merged column carries {@link MergeMeta#MERGED_SOURCE_COLUMN} (the mapped part,
+     * the SUPP part, the matched flag), and this is asked only for a part's own columns (CJ-2
+     * C130).
+     */
     private DataTableColumnMeta sourceMeta(int idx)
     {
         DataTableColumnMeta merged = meta.getColumn(idx);
-        Object source = merged.getMetaData(MergeMeta.MERGED_SOURCE_COLUMN);
-        String name = source != null ? String.valueOf(source)
-                : merged.getName().substring(part.qualifier().length() + 1);
+        String name = String.valueOf(
+                java.util.Objects.requireNonNull(merged.getMetaData(MergeMeta.MERGED_SOURCE_COLUMN),
+                        "a part's merged column names its source column"));
         return DataTableColumnMeta.builderFrom(merged).name(name)
                 .index(idx - java.util.Objects.requireNonNull(partOf.apply(idx)).firstColumn())
                 .build();
@@ -322,13 +323,21 @@ final class MergedViewLookup implements JoinLookup
     }
 
 
+    /**
+     * {@inheritDoc} Read from the part's {@code _matched_} flag column: the engine builds every
+     * merge with flags, and every KEYED / CHILD / RELREC part a lookup is made for carries one
+     * (CJ-2 C105 / C131).
+     */
     @Override
     public boolean matchedRow(IDataTable primaryTable, long row)
     {
         int flag = part.matchedColumn();
-        long r = row(row);
-        return flag >= 0 ? Boolean.TRUE.equals(view.getValue(r, flag))
-                : part.columnCount() > 0 && view.isSupplied(r, part.firstColumn());
+        if (flag < 0)
+        {
+            throw new IllegalStateException(
+                    "the merged part " + part.qualifier() + " carries no matched flag");
+        }
+        return Boolean.TRUE.equals(view.getValue(row(row), flag));
     }
 
 

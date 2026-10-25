@@ -412,12 +412,8 @@ public final class Extremes
             }
             String winnerPrimary = primary(winner);
             String reach = secondary(refinedOne);
-            if (beats(best, winnerPrimary))
-            {
-                // unreachable once result() has matched the winner to the limit the undetermined
-                // candidates contributed to; conservative all the same
-                return true;
-            }
+            // result() has matched the winner to the limit the undetermined candidates
+            // contributed to, so no undetermined primary beats the winner's (CJ-2 C51)
             if (best.equals(winnerPrimary))
             {
                 boolean oneDoesNotContainTheWinner = beats(bestSecondary, secondary(winner));

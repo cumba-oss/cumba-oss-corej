@@ -294,7 +294,10 @@ public final class RowMax
         }
         if (candidates.isEmpty())
         {
-            return allMissing ? carrierOf(combined, columns, row)
+            // every missing cell set `combined`, and allMissing needs >= 1 column (CJ-2 C61)
+            return allMissing
+                    ? carrierOf(java.util.Objects.requireNonNull(combined,
+                            "an all-missing row has a combined identity"), columns, row)
                     : ScalarSemantics.computedMissing();
         }
         if (numeric)
@@ -309,13 +312,8 @@ public final class RowMax
     }
 
 
-    private static IDataValue carrierOf(@Nullable MissingValue combined, IDataTableColumn[] columns,
-            long row)
+    private static IDataValue carrierOf(MissingValue combined, IDataTableColumn[] columns, long row)
     {
-        if (combined == null)
-        {
-            return ScalarSemantics.computedMissing();
-        }
         // The first cell that carries the combined identity (identity kept, D85c); none when two
         // distinct identities collapsed to MIS.
         for (IDataTableColumn column : columns)

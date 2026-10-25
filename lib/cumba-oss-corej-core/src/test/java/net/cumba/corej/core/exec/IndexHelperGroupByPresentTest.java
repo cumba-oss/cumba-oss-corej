@@ -2,7 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Arrays;
 import java.util.List;
@@ -273,16 +273,20 @@ class IndexHelperGroupByPresentTest
 
     /**
      * An unexpanded {@code $}-reference is a failure to resolve the rule's operation chain, not a
-     * fact about the study's data — so it keeps the pre-EC-44 degrade instead of silently widening
-     * the grouping to the whole dataset.
+     * fact about the study's data — so it is never treated as an absent column (which would
+     * silently widen the grouping to the whole dataset). Every reader splices or refuses a
+     * {@code $} member before grouping, so reaching the grouper with one is an engine defect and
+     * fails loudly (CJ-2 C50: the former {@code null} answer had no reachable caller).
      */
     @Test
     void unexpandedOperationRef_isNotTreatedAsAnAbsentColumn()
     {
         IDataTable t = MockTable.of().col("X", "1").build();
 
-        assertNull(ExecCalls.groupByPresent(t, List.of("$TIMING_VARIABLES"), "ctx"));
-        assertNull(ExecCalls.groupByPresent(t, List.of("X", "$N"), "ctx"));
+        assertThrows(IllegalStateException.class,
+                () -> ExecCalls.groupByPresent(t, List.of("$TIMING_VARIABLES"), "ctx"));
+        assertThrows(IllegalStateException.class,
+                () -> ExecCalls.groupByPresent(t, List.of("X", "$N"), "ctx"));
     }
 
     // -----------------------------------------------------------------------

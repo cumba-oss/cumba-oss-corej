@@ -125,14 +125,6 @@ final class IdentityWeakCache<K, V>
     }
 
 
-    /** Returns how many live tables currently hold values. */
-    int tableCount()
-    {
-        sweep();
-        return map.size();
-    }
-
-
     /** Returns how many values are currently cached, over all live tables. */
     int valueCount()
     {

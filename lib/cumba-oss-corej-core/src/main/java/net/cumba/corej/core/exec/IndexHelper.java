@@ -29,19 +29,11 @@ final class IndexHelper
 
 
     /**
-     * Create a hash-based index on the given columns. All columns must exist in the table; returns
-     * {@code null} if any column is not found.
+     * Create a hash-based index on the given columns. All columns must exist in the table (the one
+     * caller passes only present columns).
      */
-    static @Nullable IDataTableIndex createIndex(IDataTable table, String... columns)
+    static IDataTableIndex createIndex(IDataTable table, String... columns)
     {
-        DataTableMeta meta = table.getMetaData();
-        for (String col : columns)
-        {
-            if (meta.getColumnIndex(col) < 0)
-            {
-                return null;
-            }
-        }
         return DataTableIndexFactory.createInstance().createIndex(table, columns);
     }
 
@@ -185,17 +177,20 @@ final class IndexHelper
      *            id, prefixed with the rule id when known)
      * @param policy
      *            the grouping-key policy
-     * @return the grouping, empty only for an empty table; {@code null} when a group entry is an
-     *         unexpanded {@code $}-reference
+     * @return the grouping, empty only for an empty table
+     * @throws IllegalStateException
+     *             when a group entry is an unexpanded {@code $}-reference: every reader splices or
+     *             refuses those before grouping, so reaching it is an engine defect (CJ-2 C50)
      */
-    static @Nullable Grouping groupByPresent(IDataTable table, List<String> groupCols,
+    static Grouping groupByPresent(IDataTable table, List<String> groupCols,
             @Nullable String context, GroupKeyPolicy policy)
     {
         for (String col : groupCols)
         {
             if (col != null && col.startsWith("$"))
             {
-                return null;
+                throw new IllegalStateException(
+                        "unexpanded $-reference " + col + " in a group list reached the grouper");
             }
         }
         DataTableMeta meta = table.getMetaData();
@@ -384,30 +379,25 @@ final class IndexHelper
      * naming the key and both blocks' first rows.
      *
      * <p>
-     * ⭐ <b>Every block is claimed, not only those that write a value</b> (review round 1, M1b). An
-     * evaluator that leaves a block without a result (no resolvable date, no numeric value, an
-     * empty set) still {@link #skip}s it: the key is entered with a private placeholder, so a
-     * value-writing block under the same key collides with it too — otherwise the value-less
-     * block's rows would silently read the other block's value. The placeholders are removed by
-     * {@link #results()}, only when a block was skipped.
+     * ⭐ <b>Every block is claimed with a value</b> (review round 1, M1b): an evaluator writes a
+     * block without a result (no resolvable date, no numeric value, an empty set) as its declared
+     * empty answer, never leaves it out, so a value-writing block under the same key always
+     * collides with it — otherwise the value-less block's rows would silently read the other
+     * block's value. (The placeholder-based {@code skip} that served a value-less claim had no
+     * caller and is gone, CJ-2 C89.)
      * </p>
      *
      * <p>
      * Cost on the healthy path: nothing beyond the map the evaluator built anyway ({@link Map#put}
-     * already returns the previous value); a skipped block costs one transient entry.
+     * already returns the previous value).
      * </p>
      */
     static final class BlockResults
     {
 
-        /** The placeholder of a claimed block without a result; never leaves this class. */
-        private static final Object NO_VALUE = new Object();
-
         private final Grouping grouping;
 
         private final Map<Object, Object> results = new LinkedHashMap<>();
-
-        private int skipped;
 
         BlockResults(Grouping aGrouping)
         {
@@ -422,26 +412,6 @@ final class IndexHelper
          *             when another block of the grouping already claimed the same key
          */
         void put(GroupBlock aBlock, Object aValue)
-        {
-            claim(aBlock, aValue);
-        }
-
-
-        /**
-         * Claims {@code aBlock}'s key without a result — the block reads the operator's declared
-         * empty result, as it always did.
-         *
-         * @throws IllegalStateException
-         *             when another block of the grouping already claimed the same key
-         */
-        void skip(GroupBlock aBlock)
-        {
-            claim(aBlock, NO_VALUE);
-            skipped++;
-        }
-
-
-        private void claim(GroupBlock aBlock, Object aValue)
         {
             Object previous = results.put(aBlock.key(), aValue);
             if (previous != null)
@@ -464,17 +434,12 @@ final class IndexHelper
 
 
         /**
-         * The per-block results, placeholders removed.
+         * The per-block results.
          *
          * @return the result map, in block order
          */
         Map<Object, Object> results()
         {
-            if (skipped > 0)
-            {
-                results.values().removeIf(v -> v == NO_VALUE);
-                skipped = 0;
-            }
             return results;
         }
     }

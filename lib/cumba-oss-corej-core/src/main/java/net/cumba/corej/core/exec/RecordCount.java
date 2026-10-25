@@ -144,29 +144,6 @@ public final class RecordCount
 
 
         /**
-         * Whether a member is spliced at evaluation — a {@code $} reference or a computed
-         * expression ({@link GroupSplice#splices}).
-         *
-         * @return {@code true} when evaluation has to splice
-         */
-        public boolean spliced()
-        {
-            return GroupSplice.splices(members);
-        }
-
-
-        /**
-         * The authored plain group names, in order — the whole key when nothing is spliced.
-         *
-         * @return the {@link GroupSplice.Name} members' names
-         */
-        public List<String> group()
-        {
-            return GroupSplice.names(members);
-        }
-
-
-        /**
          * Evaluates the call for this run.
          *
          * @param run
@@ -286,8 +263,8 @@ public final class RecordCount
                     () -> countAll(ctx, spec));
             return (Vector) java.util.Objects.requireNonNull(memo, "the memo never stores null");
         }
-        return GroupedAggregate.broadcast(run, memoKey, names,
-                () -> countPerGroup(ctx, spec, names), _ -> ZERO);
+        return GroupedAggregate.broadcast(run, memoKey, () -> countPerGroup(ctx, spec, names),
+                _ -> ZERO);
     }
 
 
@@ -326,12 +303,6 @@ public final class RecordCount
         List<String> groupedNames = sided != null ? sided.groupedNames() : names;
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table, groupedNames,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
-        if (grouping == null)
-        {
-            // an unexpanded $-ref in the group list — the splice above resolved or threw, so
-            // unreachable
-            return new GroupedAggregate.Grouped(Map.of(), DataValueType.LONG, null);
-        }
         Pattern regex = spec.regex();
         boolean normalise = regex != null;
         @Nullable

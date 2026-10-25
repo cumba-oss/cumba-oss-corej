@@ -1383,14 +1383,16 @@ public final class ScopeMatcher
     }
 
 
-    /** The author-facing spelling of a kind — the tags are N/C, so the words are the long ones. */
+    /**
+     * The author-facing spelling of a kind — the tags are N/C, so the words are the long ones.
+     * Every caller passes a decided kind: the "matches the name but is …" sites run only after the
+     * type-aware scan, which accepts a column of undecidable type, found none (D2; CJ-2 C36).
+     */
     private static String describeKind(ColumnTypeGate.@Nullable Kind kind)
     {
-        if (kind == null)
-        {
-            return "of no decidable type";
-        }
-        return kind == ColumnTypeGate.Kind.NUMERIC ? "Numeric" : "Character";
+        return java.util.Objects.requireNonNull(kind,
+                "a type mismatch names a decided kind") == ColumnTypeGate.Kind.NUMERIC ? "Numeric"
+                        : "Character";
     }
 
 

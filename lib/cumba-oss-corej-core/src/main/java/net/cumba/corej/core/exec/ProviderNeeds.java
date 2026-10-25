@@ -372,13 +372,10 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
 
     private static boolean binds(Expr.Call call)
     {
-        FunctionDescriptor descriptor = FunctionRegistry.descriptor(call.name());
-        if (descriptor == null)
-        {
-            // Unreachable from collectTypeless (a dictionary need comes only from a registered
-            // descriptor); an unregistered name is the compiler's own "no native function" error.
-            return true;
-        }
+        // A dictionary need comes only from a registered descriptor (collectTypeless); an
+        // unregistered name is the compiler's own "no native function" error (CJ-2 C61).
+        FunctionDescriptor descriptor = java.util.Objects.requireNonNull(
+                FunctionRegistry.descriptor(call.name()), "a dictionary need has its descriptor");
         try
         {
             ArgumentBinder.bind(descriptor, call);

@@ -123,17 +123,6 @@ public final class ReadValue
 
 
         /**
-         * The plain {@code group=} names as authored; a spliced member is resolved at evaluation.
-         *
-         * @return the {@link GroupSplice.Name} members' names
-         */
-        public List<String> group()
-        {
-            return GroupSplice.names(members);
-        }
-
-
-        /**
          * The ungrouped read (W2a's shape), for callers that build a spec by hand.
          *
          * @param column
@@ -487,12 +476,8 @@ public final class ReadValue
         {
             if (ref.kind() != OperandKind.COLUMN && ref.kind() != OperandKind.OPERATION_REF)
             {
-                throw new ExpressionException(
-                        NAME + "'s filter= reads the columns of domain only; " + ref.name()
-                                + " is not a bare column of it (no dotted or -- reference)"
-                                + (ref.kind() == OperandKind.DOTTED_REF ? " — write it bare ("
-                                        + ref.name().substring(ref.name().indexOf('.') + 1) + ")"
-                                        : ""));
+                throw new ExpressionException(NAME + "'s filter= reads the columns of domain only; "
+                        + ref.name() + " is not a bare column of it (no dotted or -- reference)");
             }
         }
         case Expr.Call call ->

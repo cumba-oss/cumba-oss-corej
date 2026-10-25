@@ -56,7 +56,7 @@ class DictionaryFunctionsTest
         List<Vector> hierarchy = Arrays.asList(ConstVector.of("Headaches NEC"),
                 ConstVector.of("Nervous system disorders"), ConstVector.of("meddra"), null);
         assertThrows(UngatedProviderReachException.class,
-                () -> DictionaryFunctions.hierarchy(run, hierarchy));
+                () -> DictionaryFunctions.hierarchy(run, hierarchy, null, null));
     }
 
 
@@ -80,8 +80,8 @@ class DictionaryFunctionsTest
     @Test
     void reachedWithAMeddraTypeButNoLevelTheHierarchyThrowsNamingNoRulingHandle() throws Exception
     {
-        // D3(b) (PLAN-by-key-numeric-order): the two-argument overload passes no levels, so a
-        // MedDRA hierarchy reached past its load gate throws; the message names no ruling handle
+        // D3(b) (PLAN-by-key-numeric-order): with no levels bound, a MedDRA hierarchy reached
+        // past its load gate throws; the message names no ruling handle
         RuntimeDictionaryProvider meddraOnly = new RuntimeDictionaryProvider(
                 Map.of("meddra", ValueMapDictionary.load(Paths.get("dictionaries/meddra.json"))));
         EvaluationContext ctx = EvaluationContext.builder().table(ts())
@@ -90,7 +90,7 @@ class DictionaryFunctionsTest
         List<Vector> hierarchy = Arrays.asList(ConstVector.of("Headaches NEC"),
                 ConstVector.of("Nervous system disorders"), ConstVector.of("meddra"), null);
         UngatedProviderReachException ex = assertThrows(UngatedProviderReachException.class,
-                () -> DictionaryFunctions.hierarchy(run, hierarchy));
+                () -> DictionaryFunctions.hierarchy(run, hierarchy, null, null));
         String message = ex.getMessage();
         assertTrue(message.contains("names no MedDRA level (a load error)"), message);
         assertFalse(ByKeyOrderTest.RULING_HANDLE.matcher(message).find(), message);

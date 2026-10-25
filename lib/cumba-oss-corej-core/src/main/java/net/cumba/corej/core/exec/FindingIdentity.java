@@ -60,16 +60,11 @@ import org.jspecify.annotations.Nullable;
 final class FindingIdentity
 {
 
-    /** The identity of a merged entry the row's merge does not carry (omitted from values). */
-    private static final Object ABSENT = new Object()
-    {
-
-        @Override
-        public String toString()
-        {
-            return "<absent>";
-        }
-    };
+    /**
+     * The identity of a merged entry the row's merge does not carry (omitted from values); only
+     * compared, never rendered.
+     */
+    private static final Object ABSENT = new Object();
 
     /** One Output_Variables entry whose value can differ between two rows of one record. */
     private sealed interface Entry

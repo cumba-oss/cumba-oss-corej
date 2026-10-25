@@ -192,10 +192,6 @@ public final class GroupedPredicates
         BitSet out = new BitSet((int) table.getRowCount());
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table, groupColumns, logContext,
                 policy);
-        if (grouping == null)
-        {
-            return out;
-        }
         int subjectIdx = meta.getColumnIndex(subjectColumn);
         int[] qualifierIdx = qualifierColumns.stream().mapToInt(meta::getColumnIndex)
                 .filter(idx -> idx >= 0).toArray();

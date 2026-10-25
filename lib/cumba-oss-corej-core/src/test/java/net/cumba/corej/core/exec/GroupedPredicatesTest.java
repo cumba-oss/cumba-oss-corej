@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -527,16 +528,17 @@ class GroupedPredicatesTest
 
 
     /**
-     * CJ-2 W5 (RETVAL): a group list the reader cannot resolve (an unexpanded {@code $} reference)
-     * groups nothing, so no row is mixed — an empty set, never {@code null}.
+     * CJ-2 W5 (RETVAL), C50: a group list the reader did not resolve (an unexpanded {@code $}
+     * reference) never reaches the grouper from a loaded rule (the compiler splices every member
+     * first), so it fails loudly instead of grouping nothing; a resolved list answers normally.
      */
     @Test
     void anUnresolvedGroupListFlagsNoRow()
     {
         IDataTable t = RealTables.of("AE").str("USUBJID", "01", "01").str("AETERM", "a", "")
                 .build();
-        assertEquals(new java.util.BitSet(),
-                GroupedPredicates.hasMixedEmptiness(t, "AETERM", List.of("$keys"), List.of(),
+        assertThrows(IllegalStateException.class,
+                () -> GroupedPredicates.hasMixedEmptiness(t, "AETERM", List.of("$keys"), List.of(),
                         net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS, null));
         java.util.BitSet both = new java.util.BitSet();
         both.set(0, 2);

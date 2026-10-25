@@ -316,10 +316,8 @@ public final class RecordKeyResolver
                 keyColumns.add(new KeyColumn(name, idx));
             }
         }
-        if (keyColumns.isEmpty())
-        {
-            return RowKeySpec.NONE;
-        }
+        // every ordered name came from resolveColumn (a column's own name), so keyColumns is
+        // never empty here (CJ-2 C61)
         // D7: no cap — the full key is emitted however wide, but never silently, so an unexpected
         // width is visible in the log rather than only in the report size.
         LOGGER.log(Level.INFO, "[{0}] record key ({1}) for {2}: {3}",

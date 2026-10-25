@@ -323,10 +323,9 @@ public final class BindingValue
      * {@code coalesce}, {@code colref}, {@code value()}, …) takes its default from the column the
      * evaluation carried: {@code ""} for a char column (answered above), {@code MIS} for every
      * other column type — a number, a COMPLEX (internal datatable), an OTHER (parquet / RDS), a
-     * column with no type at all (MISSING, a SQL {@code NULL} column), as
-     * {@code OutputEntryKind.defaultValue(DataValueType)} spells a column's type (P3 review MED-1,
-     * "their carrier type"). Any other binding with no type source — an {@code extract_metadata}
-     * key no reader documents — is refused at <b>load</b> when it is reported
+     * column with no type at all (MISSING, a SQL {@code NULL} column) (P3 review MED-1, "their
+     * carrier type"). Any other binding with no type source — an {@code extract_metadata} key no
+     * reader documents — is refused at <b>load</b> when it is reported
      * ({@code RulePackageLoader.validateReportedBindingTypes}), so the throw below is a defensive
      * assertion no loaded rule reaches. That holds because the gate judges <em>every</em> list a
      * finding projects: the effective list it is given, and the run-time {@code Fix #15} inference

@@ -309,10 +309,6 @@ public final class Sequence
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : names,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
-        if (grouping == null)
-        {
-            return GroupedAggregate.KeyedLists.NONE;
-        }
         IndexHelper.BlockResults results = new IndexHelper.BlockResults(grouping);
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {

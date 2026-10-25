@@ -598,23 +598,10 @@ public final class OperandSubstitutor
                 throw new SubstitutionException("driver column `" + driver.varName()
                         + "` has a non-numeric value on row " + row);
             }
-            try
-            {
-                return String.format(fmt, (long) d);
-            }
-            catch (IllegalFormatException ife)
-            {
-                // Fall back to %s style (e.g. fmt is "%s")
-                try
-                {
-                    return String.format(fmt, dv.getValueAsString());
-                }
-                catch (IllegalFormatException _)
-                {
-                    throw new SubstitutionException("format spec `" + fmt + "` rejected value " + d
-                            + " for driver `" + driver.varName() + "`: " + ife.getMessage(), ife);
-                }
-            }
+            // validateFormatSpec admits a spec only when it formats 1L or "x"; the JDK Formatter
+            // judges a Long by type, so a spec that passed the 1L probe never throws here, and
+            // one that failed it also fails the string probe and is refused at parse (CJ-2 C33)
+            return String.format(fmt, (long) d);
         }
         // STRING path: pass through to String.format. Reject if the format expects numeric.
         try

@@ -6,7 +6,6 @@ import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.GroupKey;
 import net.cumba.datatable.values.GroupKeyPolicy;
-import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -121,37 +120,6 @@ public final class GroupKeyIdentity
             parts[i] = identityAt(table, columns[i], row);
         }
         return GroupKey.of(parts);
-    }
-
-
-    /**
-     * The key identity of one cell ({@link GroupKeyPolicy#keyIdentity} under the one policy) — for
-     * a reader that fetches the cell itself, such as the qualified record-side keyer of
-     * {@code GroupedAggregate} (C2 of {@code PLAN-rprfdy-offset-tp-join}), which reads a component
-     * through a join lookup rather than from a column of the table.
-     *
-     * @param cell
-     *            the cell
-     * @return its identity
-     */
-    static Object identityOf(IDataValue cell)
-    {
-        return KEY_POLICY.keyIdentity(cell);
-    }
-
-
-    /**
-     * The key of already-derived component identities: the single identity for one component, a
-     * {@link GroupKey} over several — exactly the shape {@link #identityKey} builds, so a key
-     * composed here meets a block key derived there.
-     *
-     * @param parts
-     *            the component identities, in declaration order
-     * @return the key
-     */
-    static Object keyOf(Object[] parts)
-    {
-        return parts.length == 1 ? parts[0] : GroupKey.of(parts);
     }
 
 

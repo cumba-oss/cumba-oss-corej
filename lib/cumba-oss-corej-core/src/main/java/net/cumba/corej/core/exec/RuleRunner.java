@@ -1629,8 +1629,7 @@ public final class RuleRunner
     /**
      * The <b>finding unit</b> first-claim is keyed on (Plan C &#167;3.4 step 4): the
      * {@linkplain Violation.Unit unit discriminator} the <em>producing</em> site stamped on the
-     * violation, when it stamped one; the materialised tuple {@code (row, values, usubjid, seq)}
-     * otherwise.
+     * violation (every in-level producer stamps one).
      *
      * <p>
      * &#9733; <b>Why the stamp, not the tuple.</b> The tuple is the finding as materialised, and
@@ -1656,36 +1655,23 @@ public final class RuleRunner
      * </ul>
      *
      * <p>
-     * The tuple fallback exists for violations no producing site stamped — external producers and
-     * any path added without a stamp — where it degrades to the pre-stamp behaviour rather than
-     * failing.
-     * </p>
-     *
-     * <p>
-     * &#9888; The EC-40 record {@code keys} are deliberately <b>out</b> of the fallback key: they
-     * are resolved per (rule, dataset) from one {@code RowKeySpec}, so they are a function of
-     * {@code row} and adding them could only make two identical units compare unequal if a level
-     * resolved a different key tier — which would itself be a defect.
+     * Every in-level producer stamps its violations (the row, grouped, dataset and per-variable
+     * sites), so an unstamped violation here is an engine defect and fails loudly — the former
+     * tuple fallback had no reachable producer (CJ-2 C61).
      * </p>
      */
-    private record FindingUnit(Violation.@Nullable Unit unit, long row, Map<String, String> values,
-            @Nullable String usubjid, @Nullable String seq)
+    private record FindingUnit(Violation.Unit unit)
     {
 
         static FindingUnit of(Violation v)
         {
-            if (v.getUnit() != null)
-            {
-                // Normalise the tuple half so equal stamps compare equal whatever the violation
-                // happened to materialise around them — and the dataset unit's `folded` flag
-                // away: a fold and a plain dataset verdict of one rule are the same unit for the
-                // first claim (Violation.Unit.DATASET_FOLDED), the flag only picks the message.
-                Violation.Unit unit = v.getUnit() instanceof Violation.Unit.Dataset
-                        ? Violation.Unit.DATASET
-                        : v.getUnit();
-                return new FindingUnit(unit, 0L, Map.of(), null, null);
-            }
-            return new FindingUnit(null, v.getRow(), v.getValues(), v.getUsubjid(), v.getSeq());
+            Violation.Unit stamped = Objects.requireNonNull(v.getUnit(),
+                    "an in-level violation carries its finding-unit stamp");
+            // The dataset unit's `folded` flag away: a fold and a plain dataset verdict of one rule
+            // are the same unit for the first claim (Violation.Unit.DATASET_FOLDED), the flag only
+            // picks the message.
+            return new FindingUnit(
+                    stamped instanceof Violation.Unit.Dataset ? Violation.Unit.DATASET : stamped);
         }
     }
 
@@ -3490,17 +3476,18 @@ public final class RuleRunner
 
     /**
      * The reported value of a {@code $} entry on a per-variable path, from the per-column variable
-     * view ({@link #projectVariablesForColumn}): a dataset-level binding kept as the binding hands
-     * over its report form ({@link BindingValue#reportedHandOver}); a per-variable map
-     * ({@link VariableMetadataResult}) reports THIS variable's value, as the verdict read it (W4b,
-     * D-W4b-12), or the map's typed default; a VAR-only binding the view already handed over
+     * view ({@link #projectVariablesForColumn}, which already projected a per-variable map
+     * ({@link VariableMetadataResult}) to THIS variable's value, W4b, D-W4b-12): a dataset-level
+     * binding kept as the binding hands over its report form
+     * ({@link BindingValue#reportedHandOver}); a VAR-only binding the view already handed over
      * against the column reports its value, or — for a missing — the binding's typed default, read
      * the same way ({@link #bindingDefaultForColumn}). Never {@code null}. A per-row binding never
      * reaches here ({@link #putReportedBinding} lists it by name, Q-C).
      *
      * @throws IllegalStateException
      *             when the entry hands over a per-row {@code Vector} — a column-level finding has
-     *             no row to read it at, and printing the vector would print an engine object
+     *             no row to read it at, and printing the vector would print an engine object — or
+     *             an unprojected per-variable map
      */
     private static String reportedBinding(String ov, @Nullable Object projected,
             String variableName, EvaluationContext ctx)
@@ -3516,10 +3503,11 @@ public final class RuleRunner
                     + " finding, which has no row — a per-row binding is listed by name there"
                     + " (owner Q-C, PLAN-finding-values-record-level-only)");
         }
-        if (val instanceof VariableMetadataResult vmr)
+        if (val instanceof VariableMetadataResult)
         {
-            String v = vmr.getForVariable(variableName);
-            return v != null ? v : vmr.defaultValue();
+            // projectVariablesForColumn projects every per-variable map to THIS variable's value
+            // before it gets here (CJ-2 C61: the former map arm had no reachable producer)
+            throw new IllegalStateException(ov + " reached the column-level report unprojected");
         }
         if (val == null)
         {
@@ -4242,14 +4230,9 @@ public final class RuleRunner
         }
 
         int[] keyColIndices = IndexHelper.resolveColumnIndices(keyMeta, presentGroupVars);
+        // presentGroupVars holds only columns keyTable carries (CJ-2 C61)
         net.cumba.datatable.index.IDataTableIndex index = IndexHelper.createIndex(keyTable,
                 presentGroupVars.toArray(String[]::new));
-        if (index == null)
-        {
-            return RuleExecutionResult.builder().ruleId(ruleId).message(message)
-                    .violations(violations.stored()).totalViolationCount(violations.total())
-                    .totalRows(RealRows.count(table)).keySource(keySpec.source()).build();
-        }
 
         long blockCount = index.getBlockCount();
         for (long b = 0; b < blockCount; b++)

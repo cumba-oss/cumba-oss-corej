@@ -687,8 +687,9 @@ public final class MergedEvaluation
                 // read for it (B5 review L2) — a type-clashing split domain never gets here: the
                 // merge's own resolution refused it above
                 IDataTable held = partners.get(part.source());
-                @Nullable
-                IDataTable source = held != null ? held : mergeRead.get(part.source());
+                IDataTable source = held != null ? held
+                        : java.util.Objects.requireNonNull(mergeRead.get(part.source()),
+                                "the merge read the part's source table");
                 lookups.put(part.qualifier(),
                         new MergedViewLookup(view, part, partOf, plant == part.kind(),
                                 Collections.unmodifiableMap(flagged), encodings.get(part.source()),

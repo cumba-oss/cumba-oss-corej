@@ -441,10 +441,8 @@ public final class RuleSpecialiser
         boolean changed = false;
         for (Object o : members)
         {
-            if (!(o instanceof net.cumba.corej.core.expr.ast.Expr member))
-            {
-                return list;
-            }
+            // every producer of a LIST literal builds a List<Expr> (CJ-2 C61 / C112)
+            net.cumba.corej.core.expr.ast.Expr member = (net.cumba.corej.core.expr.ast.Expr) o;
             List<net.cumba.corej.core.expr.ast.Expr> names = writtenNames(member, bound);
             if (names == null)
             {
@@ -484,24 +482,21 @@ public final class RuleSpecialiser
             texts = List.of(lit);
         }
         else if (lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST
-                && lit.value() instanceof List<?> items && !items.isEmpty())
+                && lit.value() instanceof List<?> items && !items.isEmpty()
+                && net.cumba.corej.core.expr.eval.NameListBinding.isNameList(lit))
         {
-            if (net.cumba.corej.core.expr.eval.NameListBinding.isNameList(lit))
+            // PLAN-elementwise-list-functions D1-A (runbook W1a E2): the name-list binding's
+            // members ARE the written names — spliced as they stand, so the classifier sees
+            // the columns and a `--` member is resolved by the caller like a written one. (A list
+            // of string literals is refused at load at a splice slot — runbook W4 E3, D1-B,
+            // NameListBinding.stringListSpliceRefusal — and any other list is stage A's
+            // PARAMETER_TYPE error, so it keeps the run-time splice: CJ-2 C109.)
+            List<net.cumba.corej.core.expr.ast.Expr> written = new ArrayList<>(items.size());
+            for (Object o : items)
             {
-                // PLAN-elementwise-list-functions D1-A (runbook W1a E2): the name-list binding's
-                // members ARE the written names — spliced as they stand, so the classifier sees
-                // the columns and a `--` member is resolved by the caller like a written one
-                List<net.cumba.corej.core.expr.ast.Expr> written = new ArrayList<>(items.size());
-                for (Object o : items)
-                {
-                    written.add((net.cumba.corej.core.expr.ast.Expr) o);
-                }
-                return written;
+                written.add((net.cumba.corej.core.expr.ast.Expr) o);
             }
-            // a list of string literals: unreachable at a splice slot since runbook W4 E3 (D1-B,
-            // the loader refuses it — NameListBinding.stringListSpliceRefusal); kept as the
-            // defensive reading of a binding the seam pass never judged
-            texts = items;
+            return written;
         }
         else
         {
@@ -656,13 +651,9 @@ public final class RuleSpecialiser
 
 
     /** Marker-aware {@code Output_Variables} resolution ({@code !--X} resolves its remainder). */
-    private static @Nullable List<String> resolveOutputVariableTokens(@Nullable List<String> names,
+    private static List<String> resolveOutputVariableTokens(List<String> names,
             String variablePrefix, String datasetPrefix)
     {
-        if (names == null)
-        {
-            return null;
-        }
         List<String> out = null;
         for (int i = 0; i < names.size(); i++)
         {

@@ -153,16 +153,4 @@ public enum OutputEntryKind
                 this + " has no static default — the table or the binding decides its value");
         };
     }
-
-
-    /**
-     * The default absence value of a {@code $} binding or a column cell of the given stored type:
-     * {@code ""} for a string, the {@code MIS} marker for every other type (number, boolean,
-     * complex, …).
-     */
-    public static String defaultValue(net.cumba.datatable.values.DataValueType type)
-    {
-        return type == net.cumba.datatable.values.DataValueType.STRING ? ""
-                : MissingValue.MIS.toString();
-    }
 }

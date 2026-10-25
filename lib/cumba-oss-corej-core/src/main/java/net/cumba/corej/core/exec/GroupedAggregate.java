@@ -256,32 +256,6 @@ public final class GroupedAggregate
 
 
         /**
-         * The plain {@code group=} names as authored — what the load-time checks read; a spliced
-         * member is resolved at evaluation.
-         *
-         * @return the {@link GroupSplice.Name} members' names
-         */
-        public List<String> group()
-        {
-            return GroupSplice.names(members);
-        }
-
-
-        /**
-         * Evaluates the call for this run: the per-group values broadcast to every row of the
-         * evaluated dataset.
-         *
-         * @param run
-         *            the evaluation run
-         * @return the broadcast vector
-         */
-        public Vector evaluate(EvalRun run)
-        {
-            return evaluate(run, null);
-        }
-
-
-        /**
          * Evaluates the call for this run at its call site: the per-group values broadcast to every
          * row of the evaluated dataset; an absent column target answers the site's use-derived
          * default (A1).
@@ -905,20 +879,6 @@ public final class GroupedAggregate
         return columnName(fn, GROUP_PARAMETER, item, dataset);
     }
 
-
-    /** Whether any {@code group=} member is qualified ({@code DM.RPATHCD}, C2). */
-    static boolean hasQualifiedMember(List<String> groupNames)
-    {
-        for (String name : groupNames)
-        {
-            if (MatchDataset.qualifierOf(name) != null || GroupSplice.Sided.isEncoded(name))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * The key of a {@code domain=} grouped call: a {@code group=} member keys TWO datasets — the
      * evaluated rows (the record side) and the {@code domain=} dataset (the grouped side) — exactly
@@ -987,22 +947,11 @@ public final class GroupedAggregate
         /**
          * The names to group the {@code domain=} dataset by — the members that stay in the key.
          *
-         * @return the grouped side's names, position-wise with {@link #recordNames()}
+         * @return the grouped side's names, position-wise with the record side's names
          */
         List<String> groupedNames()
         {
             return groupedNames;
-        }
-
-
-        /**
-         * The names the record side reads, on {@link #recordTable()}.
-         *
-         * @return the record side's names, position-wise with {@link #groupedNames()}
-         */
-        List<String> recordNames()
-        {
-            return recordNames;
         }
 
 
@@ -1447,10 +1396,8 @@ public final class GroupedAggregate
     {
         EvaluationContext ctx = run.ctx();
         List<String> groupNames = groupNames(fn, members, ctx, dataset != null);
-        return broadcast(
-                run, memoKey(canonical, members, groupNames), groupNames, () -> groupTarget(ctx, fn,
-                        target, dataset, filter, groupNames, policy, aggregator, noGroup),
-                noGroup, site);
+        return broadcast(run, memoKey(canonical, members, groupNames), () -> groupTarget(ctx, fn,
+                target, dataset, filter, groupNames, policy, aggregator, noGroup), noGroup, site);
     }
 
 
@@ -1463,31 +1410,29 @@ public final class GroupedAggregate
      * @param memoKey
      *            the memo key text — the canonical call, plus whatever the grouping depends on
      *            beyond it (D-W6-8)
-     * @param groupNames
-     *            the group column names, prefixes resolved (the primary-side key when the grouping
-     *            supplies no {@link RowKey}; a {@code domain=} grouping always supplies one, its
-     *            {@link SidedKey})
      * @param grouping
-     *            forms the groups (run once per execution)
+     *            forms the groups (run once per execution); a grouping that is not answered by row
+     *            ({@link Grouped#direct()}) supplies its {@link RowKey} (a {@code domain=} grouping
+     *            its {@link SidedKey}'s)
      * @param noGroup
      *            the value of a primary row whose key has no group, by the vector's type
      * @return the broadcast vector
      */
-    static Vector broadcast(EvalRun run, String memoKey, List<String> groupNames,
+    static Vector broadcast(EvalRun run, String memoKey,
             java.util.function.Supplier<Grouped> grouping,
             java.util.function.Function<DataValueType, IDataValue> noGroup)
     {
-        return broadcast(run, memoKey, groupNames, grouping, noGroup, null);
+        return broadcast(run, memoKey, grouping, noGroup, null);
     }
 
 
     /**
-     * {@link #broadcast(EvalRun, String, List, java.util.function.Supplier, java.util.function.Function)}
+     * {@link #broadcast(EvalRun, String, java.util.function.Supplier, java.util.function.Function)}
      * at a column-typed call site: a grouping that is {@link Grouped#absentColumn() absent} answers
      * the site's use-derived default ({@link ColumnTypedAbsence}, A1) instead of the no-group
      * answer.
      */
-    private static Vector broadcast(EvalRun run, String memoKey, List<String> groupNames,
+    private static Vector broadcast(EvalRun run, String memoKey,
             java.util.function.Supplier<Grouped> grouping,
             java.util.function.Function<DataValueType, IDataValue> noGroup,
             Expr.@Nullable Call site)
@@ -1522,10 +1467,10 @@ public final class GroupedAggregate
             return ComputedVector.typed(run.rowCount(), grouped.type(), direct::at);
         }
         DataTableMeta meta = primary.getMetaData();
-        // The primary's key columns are resolved once per broadcast, never per row (XCUT PERF 3).
-        int[] keyColumns = GroupKeyIdentity.columnIndices(meta, groupNames);
-        RowKey keyer = grouped.keyer() != null ? grouped.keyer()
-                : (_, t, row) -> GroupKeyIdentity.identityKey(t, keyColumns, row);
+        // A non-empty byKey without `direct` was formed with a keyer (groupTarget), so it is
+        // never null here (CJ-2 C96).
+        RowKey keyer = Objects.requireNonNull(grouped.keyer(),
+                "a keyed grouping carries its keyer");
         return ComputedVector.typed(run.rowCount(), grouped.type(), row ->
         {
             IDataValue v = byKey.get(keyer.of(meta, primary, row));
@@ -1572,12 +1517,10 @@ public final class GroupedAggregate
             // (the retired computed-target materialiser's shape — D76: its own type expectations
             // decide the
             // absent-column default).
-            Vector v = ExprCompiler.evaluateValueExpression(target,
-                    targetContext(ctx, table, foreign, List.of(target)));
-            if (v == null)
-            {
-                return new Grouped(Map.of(), DataValueType.STRING, null);
-            }
+            Vector v = Objects.requireNonNull(
+                    ExprCompiler.evaluateValueExpression(target,
+                            targetContext(ctx, table, foreign, List.of(target))),
+                    "a computed grouped target always evaluates to a vector");
             cellAt = row -> v.value(row).cell();
             type = v.declaredType();
         }
@@ -1587,11 +1530,6 @@ public final class GroupedAggregate
         SidedKey sided = foreign ? sidedKey(ctx, fn, table, groupNames) : null;
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : groupNames, logContext(ctx, fn), policy);
-        if (grouping == null)
-        {
-            // an unexpanded $-ref in the group list — the reader refuses those, so unreachable
-            return new Grouped(Map.of(), type, null);
-        }
         IndexHelper.BlockResults results = new IndexHelper.BlockResults(grouping);
         List<IndexHelper.GroupBlock> blocks = grouping.blocks();
         IDataValue[] blockValues = new IDataValue[blocks.size()];
@@ -2032,7 +1970,11 @@ public final class GroupedAggregate
                 return cell;
             }
         }
-        return ScalarSemantics.computedMissing(); // unreachable: the winner is one of the cells
+        throw new IllegalStateException(
+                "the date extreme " + resolved + " is none of the block's cells"); // the winner is
+                                                                                   // one of the
+                                                                                   // cells (CJ-2
+                                                                                   // C51)
     }
 
     /**

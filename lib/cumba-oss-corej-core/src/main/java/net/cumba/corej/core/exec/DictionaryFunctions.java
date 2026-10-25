@@ -4,6 +4,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ExpressionPrinter;
@@ -318,15 +319,12 @@ public final class DictionaryFunctions
                     + ExpressionPrinter.print(aParent) + " is " + parent
                     + ") \u2014 it is off-path on every row; read names with names, codes with codes");
         }
-        Integer childRank = RANK.get(baseLevel(child));
-        Integer parentRank = RANK.get(baseLevel(parent));
-        if (childRank == null || parentRank == null)
-        {
-            // T2 (review M2): a level the shared table gained without a rank here fails closed
-            throw new ExpressionException(HIERARCHY + " has no MedDRA rank for level "
-                    + (childRank == null ? child : parent)
-                    + " \u2014 DictionaryFunctions.RANK must name every level");
-        }
+        // T2 (review M2): RANK names every level, a roster test pins that the two sets agree
+        // (CJ-2 C32: the fail-closed refusal here could not be reached)
+        int childRank = Objects.requireNonNull(RANK.get(baseLevel(child)),
+                "RANK names every level");
+        int parentRank = Objects.requireNonNull(RANK.get(baseLevel(parent)),
+                "RANK names every level");
         if (parentRank <= childRank)
         {
             throw new ExpressionException(
@@ -396,23 +394,6 @@ public final class DictionaryFunctions
             }
         }
         return out;
-    }
-
-
-    /**
-     * {@code valid_external_dictionary_hierarchy}: {@code args} are the bound child column, parent
-     * column, dictionary type and (optional, may be {@code null}) {@code case_sensitive}.
-     *
-     * @param run
-     *            the evaluation run
-     * @param args
-     *            the bound argument vectors
-     * @return the rows whose child lies on the parent's hierarchy path, or whose child or parent is
-     *         blank
-     */
-    public static BitSet hierarchy(EvalRun run, List<Vector> args)
-    {
-        return hierarchy(run, args, null, null);
     }
 
 
