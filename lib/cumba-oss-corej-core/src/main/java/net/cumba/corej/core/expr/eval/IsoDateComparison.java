@@ -351,9 +351,19 @@ public final class IsoDateComparison
             // complete-looking core (2003-12-15T08+05:30 -> 2003-12-15T02:30) but denotes the
             // whole local hour; it is sixty candidates at minute precision, not a point, so it
             // takes the hull path. The shape test is IsoDateBounds' own, never a copy.
-            unitHull = IsoDateBounds.subHourOffsetAt(aText.trim()) >= 0;
-            complete = core != null && IsoDateBounds.isReadableCore(core)
-                    && CalendarDates.isCompleteDate(core) && !unitHull;
+            // J-a fold 3 (LOW, perf): asked only of a readable core — the only place the shape
+            // can apply: a scalar with an unreadable core has no hull (halfBound / hullOf refuse
+            // it before the shape test) and no fast path, and an interval is never the shape
+            if (core != null && IsoDateBounds.isReadableCore(core))
+            {
+                unitHull = IsoDateBounds.subHourOffsetAt(aText.trim()) >= 0;
+                complete = !unitHull && CalendarDates.isCompleteDate(core);
+            }
+            else
+            {
+                unitHull = false;
+                complete = false;
+            }
             read = aPreRead || !complete;
             lower = read ? IsoDateBounds.lower(aText) : null;
             upper = read ? IsoDateBounds.upper(aText) : null;

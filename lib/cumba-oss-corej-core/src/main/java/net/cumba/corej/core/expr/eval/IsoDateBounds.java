@@ -484,10 +484,19 @@ public final class IsoDateBounds
      * </p>
      *
      * <p>
+     * A fraction on the hour ({@code …T08.5+05:30}) <b>is</b> the shape (J-a fold 2): the engine
+     * truncates a fractional time component for every reader, so its head is read without the
+     * fraction ({@link #localHour}) and the value bounds as the whole local hour 08, exactly as
+     * {@code …T08+05:30} does. A fraction on a minute or a second is not: from the minute tier down
+     * the offset refines nothing.
+     * </p>
+     *
+     * <p>
      * Cheap on the per-cell path: {@link ScalarSemantics#offsetStart} is a handful of character
-     * tests, and the substring is cut only for the one shape (an offset starting at index
-     * {@value #HOUR_PRECISION} with minutes other than {@code 00}). A fraction on an hour
-     * ({@code …T10.5+05:30}) does not match — its offset starts later — and keeps today's reading.
+     * tests, and the head is cut only when the offset starts at index {@value #HOUR_PRECISION} or a
+     * fraction opens there — the only two ways the head can be an hour; a minute or a second beside
+     * a sub-hour offset ({@code …T10:30+05:30}) is answered by those two character tests, with no
+     * substring.
      * </p>
      */
     static int subHourOffsetAt(String trimmed)
@@ -505,6 +514,12 @@ public final class IsoDateBounds
         if (trimmed.charAt(len - 2) == '0' && trimmed.charAt(len - 1) == '0')
         {
             return -1; // a whole-hour offset: the shifted hour is the hull already
+        }
+        if (at != HOUR_PRECISION && trimmed.charAt(HOUR_PRECISION) != '.')
+        {
+            // J-a fold 3 (LOW, perf): neither an offset right after the hour nor a fraction on it —
+            // a minute or a second, whose head can never be the hour; no substring for it
+            return -1;
         }
         // J-a fold 2 (LOW): a fractional hour ("…T08.5+05:30") IS the hour — the engine truncates
         // the fraction for every reader — so the head is read without it (localHour)
