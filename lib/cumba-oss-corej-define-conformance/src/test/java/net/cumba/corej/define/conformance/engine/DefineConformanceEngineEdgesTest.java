@@ -97,9 +97,8 @@ class DefineConformanceEngineEdgesTest
      * reports the fatal gets nothing more.
      *
      * <p>
-     * ⚠ Deliberately not the fallback's rule id or text: how a DOCTYPE refusal is reported is an
-     * open defect (cj2-main-bugs D1, the "not well-formed" wording), so this asserts only what any
-     * fix keeps — the refusal is reported as an XSD finding and nothing is evaluated.
+     * The fallback's text for a DOCTYPE refusal is pinned by {@link #aDoctypeRefusalNamesItsCause}
+     * (CJ-2 D1); this one asserts the shape every refusal shares.
      * </p>
      */
     @Test
@@ -115,6 +114,31 @@ class DefineConformanceEngineEdgesTest
         assertRefused(engine, write(aDir, "undeclared.xml", undeclared), List.of("PMDA-OD0010"));
         assertEquals(List.of("PMDA-OD0001"),
                 ruleIds(engine, write(aDir, "broken.xml", fixture("xsd-not-well-formed-21.xml"))));
+    }
+
+
+    /**
+     * CJ-2 D1: a well-formed, schema-valid document refused for its DOCTYPE (XXE hardening) is
+     * reported as exactly that — the fallback no longer calls it "not well-formed"; the rule id is
+     * unchanged.
+     */
+    @Test
+    void aDoctypeRefusalNamesItsCause(@TempDir Path aDir) throws IOException
+    {
+        DefineConformanceEngine engine = new DefineConformanceEngine(
+                List.of(exists("NoSuchAttribute", "2.1")));
+        String doctype = fixture("xsd-clean-21.xml").replaceFirst("(<\\?xml[^>]*\\?>)",
+                "$1\n<!DOCTYPE ODM [ ]>");
+        List<ConformanceFinding> findings = engine
+                .validate(DefineConformanceInput.builder(write(aDir, "doctype.xml", doctype))
+                        .useDefaultSubmissionFolder(false).build())
+                .findings();
+        assertEquals(
+                List.of("refused: the document carries a DOCTYPE declaration (not accepted,"
+                        + " XXE hardening)"),
+                findings.stream().filter(f -> "DEFINE-XML-XSD".equals(f.getRuleId()))
+                        .map(ConformanceFinding::getMessage).toList(),
+                findings.toString());
     }
 
 

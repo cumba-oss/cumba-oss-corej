@@ -176,9 +176,10 @@ public final class DefineConformanceEngine
         {
             document = DefineDomIo.parse(new ByteArrayInputStream(bytes));
         }
-        catch (IOException | ParserConfigurationException | SAXException _)
+        catch (IOException | ParserConfigurationException | SAXException e)
         {
-            return unparseableReport(aInput, version, aGeneratedAt, prePassFindings);
+            return unparseableReport(aInput, version, aGeneratedAt, prePassFindings,
+                    isDoctypeRefusal(e));
         }
 
         List<ConformanceRule> rules = explicitRules != null ? explicitRules
@@ -232,15 +233,32 @@ public final class DefineConformanceEngine
     }
 
 
+    /**
+     * Whether the parse failed because the document carries a DOCTYPE declaration, which
+     * {@code DefineDomIo} refuses ({@code disallow-doctype-decl}, XXE hardening) even when the
+     * document is well-formed and schema-valid — the JDK parser's refusal names the DOCTYPE.
+     */
+    private static boolean isDoctypeRefusal(Exception aFailure)
+    {
+        return aFailure instanceof SAXException && aFailure.getMessage() != null
+                && aFailure.getMessage().contains("DOCTYPE");
+    }
+
+
     private static DefineConformanceReport unparseableReport(DefineConformanceInput aInput,
-            String aVersion, Instant aGeneratedAt, List<ConformanceFinding> aPrePassFindings)
+            String aVersion, Instant aGeneratedAt, List<ConformanceFinding> aPrePassFindings,
+            boolean aDoctypeRefused)
     {
         List<ConformanceFinding> findings = new ArrayList<>(aPrePassFindings);
         if (findings.stream().noneMatch(DefineConformanceEngine::isXsdFatal))
         {
+            // CJ-2 D1: a DOCTYPE refusal is named as such — the document may well be well-formed
             findings.add(ConformanceFinding.builder() //
                     .ruleId(XSD_FALLBACK_RULE_ID) //
-                    .message("Define-XML document is not well-formed and could not be parsed") //
+                    .message(aDoctypeRefused
+                            ? "refused: the document carries a DOCTYPE declaration (not accepted,"
+                                    + " XXE hardening)"
+                            : "Define-XML document is not well-formed and could not be parsed") //
                     .category(Category.XSD) //
                     .severity(Severity.ERROR) //
                     .build());
