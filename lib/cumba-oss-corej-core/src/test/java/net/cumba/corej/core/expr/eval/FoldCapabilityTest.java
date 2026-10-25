@@ -419,7 +419,7 @@ class FoldCapabilityTest
         assertTrue(kept.blank().containsKey("AEBDSYCD"),
                 "with AESEV absent only empty(AEBDSYCD) is live, and blank it reports: " + kept);
         StringBuilder facts = new StringBuilder();
-        for (int i = 1; i <= FoldCapability.ENUMERATION_CAP + 1; i++)
+        for (int i = 1; i <= FoldCapability.TRIGGER_ENUMERATION_CAP + 1; i++)
         {
             facts.append(i > 1 ? " or " : "").append("var_exists(\\\"Z").append(i).append("\\\")");
         }
@@ -427,6 +427,74 @@ class FoldCapabilityTest
                 + ") and (not empty(AETERM) and empty(AEBDSYCD) or empty(AETERM) and not empty(AEBDSYCD))",
                 "", ""));
         assertTrue(capped.any(), "over the cap the triggers stand: " + capped);
+        // under the trigger gate's own cap (above ENUMERATION_CAP) the same pair IS judged: both
+        // leaves blank fold the Check FALSE under every assignment, so no trigger
+        StringBuilder fewer = new StringBuilder();
+        for (int i = 1; i <= FoldCapability.ENUMERATION_CAP + 1; i++)
+        {
+            fewer.append(i > 1 ? " or " : "").append("var_exists(\\\"Z").append(i).append("\\\")");
+        }
+        FoldCapability.Triggers judged = triggers(record("(" + fewer
+                + ") and (not empty(AETERM) and empty(AEBDSYCD) or empty(AETERM) and not empty(AEBDSYCD))",
+                "", ""));
+        assertFalse(judged.any(), "between the two caps the gate enumerates: " + judged);
+    }
+
+
+    /**
+     * J-a fold, review R3 (MED + the LOW on the test above): the shape that <b>discriminates</b>
+     * the enumeration from reading a branch-killer as UNKNOWN. Under UNKNOWN both arms fold FALSE
+     * with every live leaf blank ({@code U ∧ T ∧ F} / {@code U ∧ F ∧ T}), so the triggers were
+     * dropped; at run time the killer is decided and one arm dies, its column leaves the live set,
+     * and the surviving arm with only its own leaf blank is UNKNOWN — the collapse can report it,
+     * so the triggers must stand. The test above does not discriminate: its second arm is UNKNOWN
+     * under the undecided killer already. The killer is every leaf the runtime fold decides as a
+     * dataset constant — a presence fact about an ungated column, {@code ds_exists} /
+     * {@code ds_not_exists}, a dataset fact, a {@code $}-reference, a library gate
+     * ({@code BroadcastFold.isDatasetConstantLeaf}; here the census's own ENUMERATED class) — not
+     * only the {@code var_*} presence facts the gate enumerated before the fold.
+     */
+    @Test
+    void aTriggerLiveOnlyWhereABranchKillerDiesIsKeptForEveryKillerKind() throws IOException
+    {
+        String[][] killers =
+        {
+                {
+                        "ds_exists(\\\"SUPPAE\\\")", "not ds_exists(\\\"SUPPAE\\\")"
+                },
+                {
+                        "ds_not_exists(\\\"SUPPAE\\\")", "ds_exists(\\\"SUPPAE\\\")"
+                },
+                {
+                        "var_exists(\\\"Z\\\")", "not var_exists(\\\"Z\\\")"
+                },
+                {
+                        "var_not_exists(\\\"Z\\\")", "var_exists(\\\"Z\\\")"
+                }
+        };
+        List<String> dropped = new java.util.ArrayList<>();
+        for (String[] k : killers)
+        {
+            for (int order = 0; order < 2; order++)
+            {
+                String alive = k[order];
+                String dead = k[1 - order];
+                String check = alive + " and empty(AETERM) and not empty(AEBDSYCD) or " + dead
+                        + " and not empty(AETERM) and empty(AEBDSYCD)";
+                FoldCapability.Triggers t = triggers(record(check, "", ""));
+                if (!t.blank().containsKey("AETERM") || !t.blank().containsKey("AEBDSYCD"))
+                {
+                    dropped.add(check + " -> " + t);
+                }
+            }
+        }
+        // every shape at once, so a planted no-enumeration run names all eight (the var_exists
+        // pair included — the shape the test above could not tell from an UNKNOWN reading)
+        assertEquals(List.of(), dropped, "each column is live alone once the other arm dies");
+        // the control: without a killer the pair is FALSE under every reading — no trigger
+        assertFalse(triggers(record(
+                "empty(AETERM) and not empty(AEBDSYCD) or not empty(AETERM) and empty(AEBDSYCD)",
+                "", "")).any());
     }
 
 

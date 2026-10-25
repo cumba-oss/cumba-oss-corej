@@ -171,16 +171,23 @@ class ScalarSemanticsDateSemanticsPinsTest
 
 
     /**
-     * stripFractionalSeconds (lines 492/495): null passes through; a dot at index 0 IS a fractional
-     * tail when only digits follow (the {@code dot < 0}→{@code dot <= 0} boundary), and a dot
-     * followed by non-digits is left intact.
+     * stripFractionalSeconds: null passes through; since the J-a fold (R1 LOW) a fraction follows a
+     * <b>time field</b> — two digits opening the value or preceded by {@code 'T'} / {@code ':'} —
+     * so a dot at index 0 or 1 is left intact ({@code .123}, {@code 9.123}: the old
+     * {@code dot <= 0} boundary stripped the former to the empty string), a dot at index 2 is the
+     * bare-hour boundary ({@code 10.123} → {@code 10}), and a dot followed by non-digits is left
+     * intact.
      */
     @Test
     void stripFractionalSecondsBoundaries()
     {
         assertNull(ScalarSemantics.stripFractionalSeconds(null));
-        assertEquals("", ScalarSemantics.stripFractionalSeconds(".123"),
-                "a leading '.' followed by digits is a fractional tail (dot index 0 boundary)");
+        assertEquals(".123", ScalarSemantics.stripFractionalSeconds(".123"),
+                "no time field before a leading '.': left intact (index 0 boundary)");
+        assertEquals("9.123", ScalarSemantics.stripFractionalSeconds("9.123"),
+                "one digit is no time field (index 1 boundary)");
+        assertEquals("10", ScalarSemantics.stripFractionalSeconds("10.123"),
+                "two digits opening the value are a bare hour (index 2 boundary)");
         assertEquals("2024-01-01T10:00:00",
                 ScalarSemantics.stripFractionalSeconds("2024-01-01T10:00:00.123"));
         assertEquals("1.2.3", ScalarSemantics.stripFractionalSeconds("1.2.3"),

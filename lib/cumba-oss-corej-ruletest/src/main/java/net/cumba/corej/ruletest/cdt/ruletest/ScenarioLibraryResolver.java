@@ -156,6 +156,19 @@ public final class ScenarioLibraryResolver
             Optional<MetadataProvider> adam = aFactory.forAdam(aRef.getStandard(),
                     aRef.getVersion(), declared, ctIdsWithPrefix(aRef.getCtPackages(), "adamct"),
                     ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
+            if (declared.size() == 1)
+            {
+                // J-a fold R3 LOW: no companion to wrap (the host has no packaging data, or the
+                // scenario declines one) — say so at INFO in the scenario's own words rather than
+                // let the wrap log the CLI's "declare one via --metadata-products" WARNING
+                LOGGER.log(System.Logger.Level.INFO,
+                        "#library-ref {0} {1}: no companion SDTM product ({2}); standard_domains "
+                                + "rules SKIP",
+                        aRef.getStandard(), aRef.getVersion(),
+                        aCompanions == null ? "the host has no packaging data"
+                                : "the scenario declines it");
+                return adam;
+            }
             return adam.map(base -> CompanionSdtmDefaults.wrap(base, declared, c -> aFactory
                     .forSdtm(c.loaderStandard(), c.loaderVersion(), List.of()).orElse(null)));
         }

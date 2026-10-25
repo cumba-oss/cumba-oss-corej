@@ -984,9 +984,16 @@ public final class ScenarioRunner
         // the POOLID inference.
         JoinCache joinCache = new JoinCache(null,
                 MergeStandard.ofStandardName(aLibrary != null ? aLibrary.getStandard() : null));
+        // J-a fold R3 LOW: the cross-standard dataset names come from the resolved provider,
+        // exactly as StudyValidationService derives them for a production run (Fix #218) — a
+        // companion-wrapped ADaM scenario then SKIPs a rule whose whole Check depends on an SDTM
+        // dataset it did not supply, rather than passing it; without a companion the set is empty,
+        // as it was
         RuleExecutionResult result = RuleRunner.execute(aRule, aPrimary, aResolver, aDomain,
                 aLibrary, joinCache, aDefine, Integer.MAX_VALUE, null, aDictionaries, aVlm,
-                aReportedDatasets, Set.of(), EngineLimits.resolveSeverityThreshold(aRunLevel));
+                aReportedDatasets,
+                net.cumba.corej.core.run.StudyValidationService.crossStandardDatasets(aLibrary),
+                EngineLimits.resolveSeverityThreshold(aRunLevel));
         if (aObserver != null)
         {
             // PLAN-output-variable-null-key-provenance §2.1: the corpus's finding-map null guard

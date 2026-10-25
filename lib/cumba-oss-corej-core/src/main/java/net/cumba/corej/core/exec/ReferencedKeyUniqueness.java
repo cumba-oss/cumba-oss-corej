@@ -29,14 +29,18 @@ import org.jspecify.annotations.Nullable;
  * pointer column or a key, all-or-none per {@code GMK §4} point 5) takes part in no relationship
  * and is not judged, which is how SDTMIG 3.4 §8.3 states a ONE declaration (over the records that
  * carry a value of {@code IDVAR}) and how SENDIG 3.1.1 §8.3 keeps a pooled record (blank
- * {@code USUBJID}) out of every domain-to-domain relationship. An absent column is dropped from the
- * tuple under either policy — a stated answer. A split family is judged as the ONE domain it is
- * (SDTMIG: a split domain's {@code --SEQ} is unique across its split datasets; runbook W1b fold, R5
- * P6-M2): the keys are folded across every member, so a key carried by two members is a
- * {@code false} — as {@link ReferencedRecordCount} sums the members. A missing or blank
- * {@code dataset} or column name, and a dataset no study member carries, answer missing.
- * {@code key_variable} and {@code keys} are read exactly as {@link ReferencedRecordCount} reads
- * them (a per-row name or the candidate templates; the spliced same-named keys).
+ * {@code USUBJID}) out of every domain-to-domain relationship. A pointer column the dataset does
+ * not carry (or a candidate list none of its columns matches) is the constant {@code ""} on every
+ * record (D34 #3; J-a fold R2, EF1 (b) point 5): under the default it is one real component every
+ * tuple shares, which partitions exactly as dropping the column did; under {@code false} every
+ * record carries a blank component and drops — nothing is judged, the answer is {@code true}. A
+ * split family is judged as the ONE domain it is (SDTMIG: a split domain's {@code --SEQ} is unique
+ * across its split datasets; runbook W1b fold, R5 P6-M2): the keys are folded across every member,
+ * so a key carried by two members is a {@code false} — as {@link ReferencedRecordCount} sums the
+ * members. A missing or blank {@code dataset} or column name, and a dataset no study member
+ * carries, answer missing. {@code key_variable} and {@code keys} are read exactly as
+ * {@link ReferencedRecordCount} reads them (a per-row name or the candidate templates; the spliced
+ * same-named keys).
  */
 public final class ReferencedKeyUniqueness
 {
@@ -46,6 +50,9 @@ public final class ReferencedKeyUniqueness
 
     /** The position of {@code keys} in the descriptor (dataset, key_variable, keys). */
     private static final int KEYS_POSITION = 2;
+
+    /** The position of {@code keep_missings} in the descriptor — the slot the compiler reads. */
+    private static final int KEEP_MISSINGS_POSITION = 3;
 
     private ReferencedKeyUniqueness()
     {
@@ -86,7 +93,14 @@ public final class ReferencedKeyUniqueness
     public static void checkCall(Expr.Call call)
     {
         ReferencedRecordCount.checkKeys(call);
-        policy(call.kwargs().get(GroupedAggregate.KEEP_MISSINGS_PARAMETER));
+        // J-a fold R2 LOW: read the BOUND slot, so a positional keep_missings (position 3) is
+        // judged exactly like the keyword — the keyword lookup alone let a positional column
+        // through to the compiler's refusal, which only degrades the rule
+        net.cumba.corej.core.expr.eval.FunctionDescriptor descriptor = java.util.Objects
+                .requireNonNull(net.cumba.corej.core.expr.eval.FunctionRegistry.descriptor(NAME));
+        List<@Nullable Expr> bound = net.cumba.corej.core.expr.eval.ArgumentBinder.bind(descriptor,
+                call);
+        policy(bound.size() > KEEP_MISSINGS_POSITION ? bound.get(KEEP_MISSINGS_POSITION) : null);
     }
 
 
@@ -175,7 +189,11 @@ public final class ReferencedKeyUniqueness
     /**
      * The verdict of one (dataset, column) pair, or {@code null} for an absent dataset. Under a
      * dropping policy {@code GroupSemantics.rowKeyDiscarded} leaves out every record with a blank
-     * component before the keys are compared.
+     * component before the keys are compared — and a member whose pointer column is absent (or
+     * whose candidate list resolves to no column) contributes no record at all: that column is the
+     * constant {@code ""} on every one of its records (D34 #3), so every record drops (J-a fold R2,
+     * EF1 (b) point 5). Under the folding policy the constant is one shared component, which the
+     * tuple without the column partitions identically, so the column is left out as before.
      */
     private static @Nullable Boolean verdict(@Nullable DatasetResolver resolver, String dataset,
             @Nullable String column, @Nullable List<String> candidates, List<String> keyNames,
@@ -186,6 +204,7 @@ public final class ReferencedKeyUniqueness
         {
             return null;
         }
+        List<IDataTable> judged = new ArrayList<>(tables.size());
         List<List<@Nullable String>> tuples = new ArrayList<>(tables.size());
         for (IDataTable table : tables)
         {
@@ -194,11 +213,18 @@ public final class ReferencedKeyUniqueness
             {
                 pointer = ReferencedRecordCount.candidateColumn(table, resolver, candidates);
             }
+            boolean absent = pointer == null || table.getMetaData().getColumnIndex(pointer) < 0;
+            if (absent && policy == GroupKeyPolicy.DROP_MISSING_KEYS)
+            {
+                // the constant "" on every record of this member: every record drops
+                continue;
+            }
             List<@Nullable String> tuple = new ArrayList<>(keyNames.size() + 1);
             tuple.addAll(keyNames);
-            tuple.add(pointer); // an absent or unresolved column is dropped (Q5)
+            tuple.add(pointer); // folding: the shared constant partitions as the tuple without it
+            judged.add(table);
             tuples.add(tuple);
         }
-        return !GroupSemantics.hasDuplicateKeyAcross(tables, tuples, policy);
+        return !GroupSemantics.hasDuplicateKeyAcross(judged, tuples, policy);
     }
 }

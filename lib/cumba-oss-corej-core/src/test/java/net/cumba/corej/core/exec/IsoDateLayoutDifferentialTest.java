@@ -177,8 +177,13 @@ class IsoDateLayoutDifferentialTest
             // the 12 OMITTED_COMPONENT_FORMS × their 9 single-decoration spellings (108), the four
             // exhaustive 4-character "--dd" forms (an omitted year right-truncated after the
             // month) and 13 random-noise strings the single-hyphen rule now reads.
-            assertEquals(200, movers.size(), "the moving set moved");
-            assertEquals(177, movers.stream().distinct().count(), "distinct movers");
+            // Re-derived 2026-10-25 (J-a fold R1 LOW: a fraction follows a TIME field): 174 rows,
+            // 152 distinct — the 25 masked values carrying a fraction on their DATE (the 8 masked
+            // shapes 2012-06--, 2012---15, 2012--15, --06-15, ----06-15, ----15, 0000-00--,
+            // 2012-06- × the tails .000 / .000Z / .5, plus the mutation 2012-06-.15) are no longer
+            // accepted by either side, so they stopped moving (26 rows: one is a duplicate row).
+            assertEquals(174, movers.size(), "the moving set moved");
+            assertEquals(152, movers.stream().distinct().count(), "distinct movers");
         }
 
 
@@ -201,7 +206,13 @@ class IsoDateLayoutDifferentialTest
             // sign the old strip swallowed (C14); the 37 "+05:30" rows join (-45 + 37 = -8). Both
             // verdicts must be well represented, or the differential loop above would pass against
             // an implementation answering a constant.
-            assertEquals(530, accepted, "the corpus's accepted count moved");
+            // Re-derived 2026-10-25 (J-a fold R1 LOW): 474 — a fraction is a fractional tail only
+            // after a TIME field, so 56 rows (55 distinct values) carrying one on a DATE component
+            // left: the 3 canonical date tiers × (.000, .000Z, .5) = 9, those 9 as a half of an
+            // interval beside the plain tier (3 × 6 = 18), the 8 masked shapes × 3 tails = 24, and
+            // the 4 mutations 2012-06-15.10, 2012-06.15, 2012.06, 2012-06-.15. The ±hh offset form
+            // the same fold added moved nothing: no corpus value ends a time with ±hh.
+            assertEquals(474, accepted, "the corpus's accepted count moved");
             assertEquals(73_478, IsoDateCorpus.all().size(), "the corpus itself moved");
         }
 

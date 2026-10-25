@@ -420,18 +420,62 @@ class IsoDateBoundsTest
 
 
         /**
-         * EB1 ({@code PLAN-invalid-date-iso-forms} IV7): a <b>half-hour</b> offset on an
-         * hour-precision value introduces a minute, and the hull must keep it — {@code T08+05:30}
-         * is the hour starting 02:30Z, not the hour starting 02:00Z (which is where the old
-         * tier-preserving rendering put it, 30 minutes early).
+         * EB1 ({@code PLAN-invalid-date-iso-forms} IV7, hull corrected at the J-a fold, R1 HIGH):
+         * {@code 2003-12-15T08+05:30} is the <b>local hour</b> 08:00–08:59 at +05:30, i.e. the UTC
+         * hull {@code [02:30:00, 03:29:59]} — the hull is built in local time and <i>both</i> ends
+         * are shifted. The pre-IV7 rendering put the hull 30 minutes early ({@code [02:00:00,
+         * 02:59:59]}); IV7's first cut rendered the shifted value at minute precision and bounded
+         * <i>that</i>, a one-minute hull {@code [02:30:00, 02:30:59]} that lost 59 minutes of the
+         * hour. Compact, negative and quarter-hour offsets alike; the whole-hour offset and the
+         * minute tier are unchanged.
          */
         @Test
-        void aHalfHourOffsetAtHourPrecisionBoundsAroundTheUtcMinute()
+        void aSubHourOffsetAtHourPrecisionBoundsTheWholeLocalHour()
         {
             assertEquals("2003-12-15T02:30:00", IsoDateBounds.lower("2003-12-15T08+05:30"));
-            assertEquals("2003-12-15T02:30:59", IsoDateBounds.upper("2003-12-15T08+05:30"));
+            assertEquals("2003-12-15T03:29:59", IsoDateBounds.upper("2003-12-15T08+05:30"));
+            assertEquals("2003-12-15T03:29:59", IsoDateBounds.upper("2003-12-15T08+0530"));
+            assertEquals("2003-12-15T13:30:00", IsoDateBounds.lower("2003-12-15T08-05:30"));
+            assertEquals("2003-12-15T14:29:59", IsoDateBounds.upper("2003-12-15T08-05:30"));
+            assertEquals("2003-12-15T07:15:00", IsoDateBounds.lower("2003-12-15T08+00:45"));
+            assertEquals("2003-12-15T08:14:59", IsoDateBounds.upper("2003-12-15T08+00:45"));
+            assertEquals(new IsoDateBounds.Hull("2003-12-15T02:30:00", "2003-12-15T03:29:59", true),
+                    IsoDateBounds.hullOf("2003-12-15T08+05:30"));
             assertTrue(IsoDateBounds.isDetermined("2003-12-15T08+05:30"),
-                    "an hour with a half-hour offset is still one hour, within one day");
+                    "an hour with a half-hour offset is still one hour (PI-Q4 (ii))");
+            // unchanged neighbours: a whole-hour offset, and the minute tier with a half-hour one
+            assertEquals("2003-12-15T03:00:00", IsoDateBounds.lower("2003-12-15T08+05:00"));
+            assertEquals("2003-12-15T03:59:59", IsoDateBounds.upper("2003-12-15T08+05:00"));
+            assertEquals("2003-12-15T02:30:00", IsoDateBounds.lower("2003-12-15T08:00+05:30"));
+            assertEquals("2003-12-15T02:30:59", IsoDateBounds.upper("2003-12-15T08:00+05:30"));
+        }
+
+
+        /**
+         * The reviewer's re-check: the local hour {@code 00} at {@code +00:30} straddles UTC
+         * midnight — its hull runs from 23:30:00 of the day before to 00:29:59. It stays
+         * <b>determined</b>: determinacy is the width of the hull (one hour, PI-Q4 (ii)), not the
+         * UTC calendar day the hull happens to render into — a complete {@code …T00:10:00+00:30}
+         * moves to the day before just the same and is a determined point. {@code hullOf} and the
+         * three single-purpose reads agree.
+         */
+        @Test
+        void aSubHourOffsetHourStraddlingUtcMidnightKeepsBothDaysAndStaysDetermined()
+        {
+            assertEquals("2003-12-14T23:30:00", IsoDateBounds.lower("2003-12-15T00+00:30"));
+            assertEquals("2003-12-15T00:29:59", IsoDateBounds.upper("2003-12-15T00+00:30"));
+            assertTrue(IsoDateBounds.isDetermined("2003-12-15T00+00:30"));
+            assertEquals(new IsoDateBounds.Hull("2003-12-14T23:30:00", "2003-12-15T00:29:59", true),
+                    IsoDateBounds.hullOf("2003-12-15T00+00:30"));
+            // the other way across midnight: local 23 at -00:30 is 23:30:00 to 00:29:59 next day
+            assertEquals("2003-12-15T23:30:00", IsoDateBounds.lower("2003-12-15T23-00:30"));
+            assertEquals("2003-12-16T00:29:59", IsoDateBounds.upper("2003-12-15T23-00:30"));
+            // an interval of two such hours keeps D1 / D5
+            assertEquals("2003-12-14T23:30:00",
+                    IsoDateBounds.lower("2003-12-15T00+00:30/2003-12-15T08+05:30"));
+            assertEquals("2003-12-15T03:29:59",
+                    IsoDateBounds.upper("2003-12-15T00+00:30/2003-12-15T08+05:30"));
+            assertFalse(IsoDateBounds.isDetermined("2003-12-15T00+00:30/2003-12-15T08+05:30"));
         }
 
 
@@ -455,6 +499,23 @@ class IsoDateBoundsTest
             }
             assertEquals("2012-06-14T16:30:00", IsoDateBounds.lower("2012-06-15T10:30+18:00"));
             assertEquals("2012-06-16T04:30:00", IsoDateBounds.lower("2012-06-15T10:30-18:00"));
+        }
+
+
+        /** J-a fold R1 LOWs: the ±hh offset is applied; a date-component fraction is malformed. */
+        @Test
+        void anHoursOnlyOffsetIsAppliedAndADateFractionIsNotPositionable()
+        {
+            assertEquals("2012-06-15T05:30:00", IsoDateBounds.lower("2012-06-15T10:30+05"));
+            assertEquals("2012-06-15T15:59:59", IsoDateBounds.upper("2012-06-15T10-05"));
+            assertTrue(IsoDateBounds.isDetermined("2012-06-15T10:30+05"));
+            assertEquals("2012-06-15T00:00:00", IsoDateBounds.lower("2012-06-15"),
+                    "a bare date's -15 is a day, never an offset");
+            assertNull(IsoDateBounds.lower("2012-06-15.5"), "a fraction on a day: malformed");
+            assertNull(IsoDateBounds.upper("2012-06.000"));
+            assertFalse(IsoDateBounds.isDetermined("2012-06-15.5"));
+            assertEquals("2012-06-15T10:00:00", IsoDateBounds.lower("2012-06-15T10.5"),
+                    "a fractional hour keeps today's reading");
         }
 
 

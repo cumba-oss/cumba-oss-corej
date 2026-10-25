@@ -247,6 +247,71 @@ class DefineVariableAndKeyOperationsTest
     }
 
 
+    /**
+     * J-a fold R4 LOW: the split datasets of one domain each have their own ItemGroupDef (QSCG and
+     * QSMM, both {@code Domain="QS"}); a QSMM table is asked about by its OWN name first and reads
+     * QSMM's key variables and declared variables — asking by the domain alone handed it the first
+     * QS group's (QSCG's). The domain stays the fallback for a dataset declared only by Domain.
+     */
+    @Test
+    void defineKeyVariables_aSplitDatasetReadsItsOwnItemGroupBeforeTheDomains() throws IOException
+    {
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <ODM xmlns:def="http://www.cdisc.org/ns/def/v2.0" ODMVersion="1.3.2"
+                     FileType="Snapshot" FileOID="DEF.SPLITQS" CreationDateTime="2026-01-01T00:00:00">
+                  <Study OID="S1">
+                    <MetaDataVersion OID="MDV.1" Name="Split QS" DefineVersion="2.0.0"
+                                     StandardName="SDTM-IG" StandardVersion="3.4">
+                      <ItemGroupDef OID="IG.QSCG" Name="QSCG" Domain="QS" Repeating="Yes"
+                                    Purpose="Tabulation" SASDatasetName="QSCG">
+                        <ItemRef ItemOID="IT.QS.USUBJID" OrderNumber="1" Mandatory="Yes" KeySequence="1"/>
+                        <ItemRef ItemOID="IT.QS.QSCAT" OrderNumber="2" Mandatory="Yes" KeySequence="2"/>
+                      </ItemGroupDef>
+                      <ItemGroupDef OID="IG.QSMM" Name="QSMM" Domain="QS" Repeating="Yes"
+                                    Purpose="Tabulation" SASDatasetName="QSMM">
+                        <ItemRef ItemOID="IT.QS.USUBJID" OrderNumber="1" Mandatory="Yes" KeySequence="1"/>
+                        <ItemRef ItemOID="IT.QS.QSTESTCD" OrderNumber="2" Mandatory="Yes" KeySequence="2"/>
+                        <ItemRef ItemOID="IT.QS.QSDTC" OrderNumber="3" Mandatory="Yes" KeySequence="3"/>
+                      </ItemGroupDef>
+                      <ItemDef OID="IT.QS.USUBJID" Name="USUBJID" DataType="text" Length="20"/>
+                      <ItemDef OID="IT.QS.QSCAT" Name="QSCAT" DataType="text" Length="40"/>
+                      <ItemDef OID="IT.QS.QSTESTCD" Name="QSTESTCD" DataType="text" Length="8"/>
+                      <ItemDef OID="IT.QS.QSDTC" Name="QSDTC" DataType="text" Length="19"/>
+                    </MetaDataVersion>
+                  </Study>
+                </ODM>
+                """;
+        ODM odm;
+        try (InputStream in = new java.io.ByteArrayInputStream(
+                xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        {
+            odm = new DefineXmlParser().parse(in);
+        }
+        MetadataProvider splitQs = new DefineXmlMetadataProvider(new OdmDefineXMLProvider(odm),
+                null);
+        IDataTable qsmm = MockTable.of().name("QSMM").col("STUDYID", "S1").col("DOMAIN", "QS")
+                .col("USUBJID", "S1-001").col("QSTESTCD", "MMSE01").build();
+        RuleExecutionResult keys = RuleRunnerCalls.execute(rule(KEY_VARIABLES_RULE, "K1"), qsmm,
+                _ -> null, "QS", null, null, splitQs);
+        assertEquals(RuleExecutionStatus.EXECUTED, keys.getStatus(), keys.getStatusMessage());
+        assertEquals("[USUBJID, QSTESTCD, QSDTC]",
+                keys.getViolations().get(0).getValues().get("$keys"),
+                "QSMM's own key variables, not QSCG's [USUBJID, QSCAT]");
+        RuleExecutionResult names = RuleRunnerCalls.execute(rule(VARIABLE_NAMES_RULE, "V1"), qsmm,
+                _ -> null, "QS", null, null, splitQs);
+        assertEquals("[USUBJID, QSTESTCD, QSDTC]",
+                names.getViolations().get(0).getValues().get("$declared"));
+        // the domain fallback: a table named like no ItemGroupDef is read through its domain
+        IDataTable qs = MockTable.of().name("QSXX").col("STUDYID", "S1").col("DOMAIN", "QS")
+                .col("USUBJID", "S1-001").build();
+        RuleExecutionResult fallback = RuleRunnerCalls.execute(rule(KEY_VARIABLES_RULE, "K1"), qs,
+                _ -> null, "QS", null, null, splitQs);
+        assertEquals("[USUBJID, QSCAT]", fallback.getViolations().get(0).getValues().get("$keys"),
+                "the first ItemGroupDef of domain QS");
+    }
+
+
     /** G-204: the declaration answers through every provider shape the engine wires. */
     @Test
     void declaresDataset_answersThroughTheProviderShapes()

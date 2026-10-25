@@ -520,8 +520,12 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "to the library fallback would hand back the merged "
                             + "getDeclaredSubClasses answer the accessor promises not to give. "
                             + "CompanionDomainsProvider and the .cdt harness's "
-                            + "ScenarioDeclaredScopeProvider DO delegate it (DatasetSubclassAccessorTest "
-                            + "reads through both)"));
+                            + "ScenarioDeclaredScopeProvider DO delegate it, pinned behaviourally: "
+                            + "CompanionDomainsProviderTest.defineDeclaredSubclassesAreTheBasesOwn"
+                            + "StatementNotTheMergedList and ScenarioDeclaredScopeProviderTest."
+                            + "defineDeclaredSubclassesAnswerForThePrimaryAndDelegateTheRest "
+                            + "(J-a fold R4; DatasetSubclassAccessorTest reads its own stub, not "
+                            + "the decorators)"));
 
     /**
      * One capability method, as its human-readable signature plus the pattern that proves a

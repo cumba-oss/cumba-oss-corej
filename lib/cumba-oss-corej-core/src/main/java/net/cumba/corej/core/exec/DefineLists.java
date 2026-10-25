@@ -48,8 +48,8 @@ public final class DefineLists
     public static Vector defineVariableNames(EvalRun run, List<Vector> args)
     {
         MetadataProvider define = ListFunctionSupport.define(run, DEFINE_VARIABLE_NAMES);
-        String domain = CdiscDomainResolver.cdiscDomainOf(run.ctx().getTable());
-        return ListFunctionSupport.broadcast(DEFINE_VARIABLE_NAMES, define.getColumnOrder(domain));
+        return ListFunctionSupport.broadcast(DEFINE_VARIABLE_NAMES,
+                define.getColumnOrder(declaredName(run, define)));
     }
 
 
@@ -95,7 +95,7 @@ public final class DefineLists
     public static Vector defineKeyVariables(EvalRun run, List<Vector> args)
     {
         MetadataProvider define = ListFunctionSupport.define(run, DEFINE_KEY_VARIABLES);
-        String domain = CdiscDomainResolver.cdiscDomainOf(run.ctx().getTable());
+        String domain = declaredName(run, define);
         List<String> keys = define.getKeyVariables(domain);
         if (keys == null || keys.isEmpty())
         {
@@ -107,6 +107,29 @@ public final class DefineLists
                     "the Define-XML declares no key variables for " + domain);
         }
         return ListFunctionSupport.broadcast(DEFINE_KEY_VARIABLES, keys);
+    }
+
+
+    /**
+     * The name the Define is asked about for the dataset under evaluation (J-a fold R4 LOW): the
+     * dataset's <b>own name</b> when the Define declares it ({@code QSMM}, a split dataset with its
+     * own {@code ItemGroupDef}), else its CDISC domain ({@code QS}; an {@code LBCH} whose only
+     * declaration is {@code Domain="LB"}, G-204 review M1). Asking by the domain alone handed every
+     * split dataset the first {@code ItemGroupDef} of its domain — QSMM read QSCG's key variables.
+     */
+    private static String declaredName(EvalRun run, MetadataProvider define)
+    {
+        String domain = CdiscDomainResolver.cdiscDomainOf(run.ctx().getTable());
+        String name = run.ctx().getTable().getMetaData().getName();
+        if (name != null && !name.isBlank())
+        {
+            String own = name.trim().toUpperCase(Locale.ROOT);
+            if (!own.equals(domain) && define.declaresDataset(own))
+            {
+                return own;
+            }
+        }
+        return domain;
     }
 
 

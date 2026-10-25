@@ -3,6 +3,7 @@ package net.cumba.corej.core.expr.eval;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.ScalarSemantics;
@@ -427,11 +428,99 @@ public final class IsoDateBounds
         {
             return null;
         }
+        String trimmed = Objects.requireNonNull(s).trim(); // core != null proves s != null
+        int subHour = subHourOffsetAt(trimmed);
+        if (subHour >= 0)
+        {
+            // EB1 (R1 HIGH): the whole local hour, both ends shifted — determined like any hour
+            // (its core is a complete minute, so isDeterminedCore agrees; see shiftedHourBound)
+            return new Hull(shiftedHourBound(trimmed, subHour, false),
+                    shiftedHourBound(trimmed, subHour, true), true);
+        }
         int precision = ScalarSemantics.detectIsoPrecision(core);
         // isDetermined(s) == isValidDate(core) && isDeterminedCore(core) for a non-interval; the
         // first conjunct holds here
         return new Hull(truncatedAt(core, precision, false), truncatedAt(core, precision, true),
                 isDeterminedCore(core));
+    }
+
+
+    /**
+     * EB1, corrected at the J-a fold (R1 HIGH): the index at which {@code trimmed}'s offset starts
+     * when the value is an <b>hour-precision local time with a sub-hour offset</b> —
+     * {@code yyyy-MM-ddTHH} followed by an in-range {@code ±HH:MM} / {@code ±HHMM} whose minutes
+     * are not {@code 00} ({@code 2003-12-15T08+05:30}) — else {@code -1}.
+     *
+     * <p>
+     * &#9873; <b>Why this shape, and only this shape, needs its own hull.</b> {@link #core} renders
+     * the value in UTC through {@link ScalarSemantics#normalizeToUtc}, which keeps the minute the
+     * offset introduces ({@code 2003-12-15T02:30}, tier 16 — rendering it at the hour tier put the
+     * hull 30 minutes early, the original EB1 defect). But a hull derived from <i>that</i> core by
+     * precision is the one <b>minute</b> {@code [02:30:00, 02:30:59]}, when the value denotes the
+     * whole local hour 08:00–08:59, i.e. {@code [02:30:00, 03:29:59]} UTC. Every other tier is
+     * unaffected: a whole-hour offset keeps the hour tier (the shifted hour <i>is</i> the hull),
+     * and from the minute tier down the offset introduces no component the core did not already
+     * carry. So the hull is built in <b>local</b> time and both ends are shifted
+     * ({@link #shiftedHourBound}), which is what "apply the offset instant-preserving before
+     * bounding" (invariant 2) means for a value whose tier the offset refines.
+     * </p>
+     *
+     * <p>
+     * &#9873; The same shape is kept <b>off {@link IsoDateComparison}'s complete fast path</b>
+     * ({@code Side}): its core passes {@link CalendarDates#isCompleteDate} (a minute), yet it is
+     * sixty candidates at that precision, not a point — the fast path answered {@code < 03:00} and
+     * {@code == 02:30} {@code true} for it. {@link ScalarSemantics#compareIso} itself is untouched:
+     * it is the string operators' truncate-to-common-precision policy, and it sees the UTC core as
+     * before.
+     * </p>
+     *
+     * <p>
+     * &#9873; <b>Determinacy is unchanged</b>: one hour, PI-Q4 (ii). The reviewer's case
+     * {@code 2003-12-15T00+00:30} renders into two UTC calendar days ({@code [2003-12-14T23:30:00,
+     * 2003-12-15T00:29:59]}) and is determined all the same — determinacy is the width of the hull,
+     * not the UTC day it lands in; a complete {@code …T00:10:00+00:30} crosses the same midnight
+     * and is a determined point. {@link #isDetermined} agrees by construction: the core is a
+     * complete minute.
+     * </p>
+     *
+     * <p>
+     * Cheap on the per-cell path: {@link ScalarSemantics#offsetStart} is a handful of character
+     * tests, and the substring is cut only for the one shape (an offset starting at index
+     * {@value #HOUR_PRECISION} with minutes other than {@code 00}). A fraction on an hour
+     * ({@code …T10.5+05:30}) does not match — its offset starts later — and keeps today's reading.
+     * </p>
+     */
+    static int subHourOffsetAt(String trimmed)
+    {
+        if (trimmed.length() < HOUR_PRECISION + 5)
+        {
+            return -1; // shorter than yyyy-MM-ddTHH±HHMM: not the shape, and no scan needed
+        }
+        int at = ScalarSemantics.offsetStart(trimmed);
+        if (at != HOUR_PRECISION || trimmed.charAt(at) == 'Z')
+        {
+            return -1;
+        }
+        int len = trimmed.length();
+        if (trimmed.charAt(len - 2) == '0' && trimmed.charAt(len - 1) == '0')
+        {
+            return -1; // a whole-hour offset: the shifted hour is the hull already
+        }
+        return isHourPrecision(trimmed.substring(0, at)) ? at : -1;
+    }
+
+
+    /**
+     * The bound of an hour-precision value with a sub-hour offset ({@link #subHourOffsetAt}): the
+     * local hour's first ({@code :00:00}) or last ({@code :59:59}) second, shifted to UTC by
+     * {@link ScalarSemantics#normalizeToUtc} — the one offset arithmetic, applied to a complete
+     * local instant so it renders at second precision like every other bound.
+     */
+    private static String shiftedHourBound(String trimmed, int at, boolean high)
+    {
+        String local = trimmed.substring(0, at) + (high ? ":59:59" : ":00:00")
+                + trimmed.substring(at);
+        return ScalarSemantics.normalizeToUtc(local);
     }
 
 
@@ -722,8 +811,16 @@ public final class IsoDateBounds
         // month precision (length 9 → tier 7) and would emit the nonsense "2012-06---01T00:00:00".
         // Asking isMaskedDate up front makes the two branches disjoint by construction, so
         // widening the validator cannot reroute anything.
-        return ScalarSemantics.isMaskedDate(core) ? maskedBound(core, high)
-                : truncatedBound(core, high);
+        if (ScalarSemantics.isMaskedDate(core))
+        {
+            return maskedBound(core, high);
+        }
+        // EB1 (R1 HIGH): an hour whose offset refines its tier is bounded in local time, both
+        // ends shifted — see subHourOffsetAt. The raw value is asked, not the core: the core has
+        // already lost the hour tier.
+        String trimmed = Objects.requireNonNull(s).trim(); // core != null proves s != null
+        int subHour = subHourOffsetAt(trimmed);
+        return subHour >= 0 ? shiftedHourBound(trimmed, subHour, high) : truncatedBound(core, high);
     }
 
 

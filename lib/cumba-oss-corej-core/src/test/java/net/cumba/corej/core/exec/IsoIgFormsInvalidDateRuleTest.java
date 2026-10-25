@@ -142,7 +142,15 @@ class IsoIgFormsInvalidDateRuleTest
             "2012-06-15T10:30:45.Z       | true  | C14: the sign stays once the Z is stripped",
             "2012-06-15T10:30:45.5       | false | one digit after the sign is a fraction",
             "2012-06-15T10:30:45.500Z    | false | a fraction then Z",
-            "2012-06-15T10:30:45,5       | true  | the comma fraction was never accepted here (unchanged)"
+            "2012-06-15T10:30:45,5       | true  | the comma fraction was never accepted here (unchanged)",
+            // ---- J-a fold R1 LOWs: the ±hh offset, a fraction only after a time field ---------
+            "2012-06-15T10:30+05         | false | ±hh: an offset ISO 8601 admits (C13's line; IsoParts read it already)",
+            "2012-06-15T10-05            | false | ±hh at hour precision",
+            "2012-06-15T10:30+19         | true  | ±hh past 18 hours is malformed (C13)",
+            "2012-06-15+05               | true  | ±hh after a bare date is no offset: ISO 8601 puts it after a time",
+            "2012-06-15.5                | true  | a fraction on a date component is not ISO 8601 (used to pass)",
+            "2012-06.000                 | true  | a fraction on a month",
+            "2012-06-15T10.5             | false | a fractional hour (unchanged)"
     })
     void invalidDateOnOffsetsAndFractions(String value, boolean fires, String source)
     {

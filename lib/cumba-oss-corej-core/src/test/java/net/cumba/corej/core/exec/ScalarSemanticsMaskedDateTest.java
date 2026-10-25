@@ -142,14 +142,18 @@ class ScalarSemanticsMaskedDateTest
     {
         for (String decorated : new String[]
         {
-                "2012-06--Z", "2012-06--+01:00", "2012-06--.000", "2012---15Z", "----06-15Z",
-                "2012--15+0100"
+                "2012-06--Z", "2012-06--+01:00", "2012---15Z", "----06-15Z", "2012--15+0100"
         })
         {
             assertTrue(ScalarSemantics.isMaskedDate(decorated), decorated);
             assertTrue(StructuralPartialDate.accepts(decorated),
                     "isMaskedDate ⇒ structurally a partial date: " + decorated);
         }
+        // J-a fold R1 LOW: a fraction follows a TIME field, so ".000" on a masked DATE is no
+        // decoration either predicate strips — both reject it, still in step with each other
+        assertFalse(ScalarSemantics.isMaskedDate("2012-06--.000"),
+                "a fraction on a masked date is not a decoration");
+        assertFalse(StructuralPartialDate.accepts("2012-06--.000"));
         // A value carrying TWO decorations is not masked-shaped even here (one strip still leaves
         // a residual tail), and it does not need to be: bound()'s own core() has already removed
         // the outer one, so what this predicate is asked is the single-decoration form above. The

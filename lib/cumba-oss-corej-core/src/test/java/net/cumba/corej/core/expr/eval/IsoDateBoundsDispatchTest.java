@@ -134,6 +134,14 @@ class IsoDateBoundsDispatchTest
                     // still does not. Partitioned, not excluded: the ids are enumerated there.
                     continue;
                 }
+                if (MovedByTheEb1Hull.isTheShape(s))
+                {
+                    // The J-a fold's population (R1, the EB1 hull) — see MovedByTheEb1Hull: the
+                    // one hour-precision input with a sub-hour offset is bounded from the RAW
+                    // value, which no core-reading legacy formula can reproduce. Partitioned the
+                    // same way; the id is enumerated there.
+                    continue;
+                }
                 for (boolean high : new boolean[]
                 {
                         false, true
@@ -259,19 +267,25 @@ class IsoDateBoundsDispatchTest
          * tails ({@code +01:00}, {@code -05:00}) did. The failure-mode census below is re-derived
          * with it. Reasons are recorded in the plan's status file as well.
          * </p>
+         *
+         * <p>
+         * &#9873; <b>Re-derived 2026-10-25, the J-a fold (R1 LOW: a fraction follows a TIME field):
+         * 117 &rarr; 96.</b> The 21 intervals with a {@code .000} / {@code .000Z} / {@code .000ZZ}
+         * / {@code .5} tail on a <i>date</i>-tier half ({@code 2012-06-15.000/2012-06-15},
+         * {@code 2012/2012.5}, …: 7 per tier &times; 3 tiers) left: that half is malformed now, so
+         * the legacy whole-string reading and the shipped D7 answer are both {@code null}. The
+         * failure-mode census below moved with them.
+         * </p>
          */
         private static final List<String> THE_MOVED_SET = List.of("2012+0100/2012",
                 "2012+01:00/2012", "2012+05:30/2012", "2012-05:00/2012", "2012-06+0100/2012-06",
                 "2012-06+01:00/2012-06", "2012-06+05:30/2012-06", "2012-06-05:00/2012-06",
                 "2012-06-15+0100/2012-06-15", "2012-06-15+01:00/2012-06-15",
                 "2012-06-15+05:30/2012-06-15", "2012-06-15-05:00/2012-06-15",
-                "2012-06-15.000/2012-06-15", "2012-06-15.000Z/2012-06-15",
-                "2012-06-15.5/2012-06-15", "2012-06-15/2012-06-15", "2012-06-15/2012-06-15+0100",
+                "2012-06-15/2012-06-15", "2012-06-15/2012-06-15+0100",
                 "2012-06-15/2012-06-15+01:00", "2012-06-15/2012-06-15+01:00+01:00",
                 "2012-06-15/2012-06-15+05:30", "2012-06-15/2012-06-15-05:00",
-                "2012-06-15/2012-06-15.000", "2012-06-15/2012-06-15.000Z",
-                "2012-06-15/2012-06-15.000ZZ", "2012-06-15/2012-06-15.5", "2012-06-15/2012-06-15Z",
-                "2012-06-15/2012-06-15Z+01:00", "2012-06-15/2012-06-15ZZ",
+                "2012-06-15/2012-06-15Z", "2012-06-15/2012-06-15Z+01:00", "2012-06-15/2012-06-15ZZ",
                 "2012-06-15T10+0100/2012-06-15T10", "2012-06-15T10+01:00/2012-06-15T10",
                 "2012-06-15T10+05:30/2012-06-15T10", "2012-06-15T10-05:00/2012-06-15T10",
                 "2012-06-15T10.000/2012-06-15T10", "2012-06-15T10.000Z/2012-06-15T10",
@@ -306,16 +320,12 @@ class IsoDateBoundsDispatchTest
                 "2012-06-15T10:30:45/2012-06-15T10:30:45.000ZZ",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45Z+01:00",
                 "2012-06-15T10:30:45/2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z/2012-06-15T10:30",
-                "2012-06-15T10Z/2012-06-15T10", "2012-06-15Z/2012-06-15", "2012-06.000/2012-06",
-                "2012-06.000Z/2012-06", "2012-06.5/2012-06", "2012-06/2012-06",
+                "2012-06-15T10Z/2012-06-15T10", "2012-06-15Z/2012-06-15", "2012-06/2012-06",
                 "2012-06/2012-06+0100", "2012-06/2012-06+01:00", "2012-06/2012-06+01:00+01:00",
-                "2012-06/2012-06+05:30", "2012-06/2012-06-05:00", "2012-06/2012-06.000",
-                "2012-06/2012-06.000Z", "2012-06/2012-06.000ZZ", "2012-06/2012-06.5",
-                "2012-06/2012-06Z", "2012-06/2012-06Z+01:00", "2012-06/2012-06ZZ",
-                "2012-06Z/2012-06", "2012.000/2012", "2012.000Z/2012", "2012.5/2012", "2012/2012",
+                "2012-06/2012-06+05:30", "2012-06/2012-06-05:00", "2012-06/2012-06Z",
+                "2012-06/2012-06Z+01:00", "2012-06/2012-06ZZ", "2012-06Z/2012-06", "2012/2012",
                 "2012/2012+0100", "2012/2012+01:00", "2012/2012+01:00+01:00", "2012/2012+05:30",
-                "2012/2012-05:00", "2012/2012.000", "2012/2012.000Z", "2012/2012.000ZZ",
-                "2012/2012.5", "2012/2012Z", "2012/2012Z+01:00", "2012/2012ZZ", "2012Z/2012");
+                "2012/2012-05:00", "2012/2012Z", "2012/2012Z+01:00", "2012/2012ZZ", "2012Z/2012");
 
         @Test
         void theMovedSetIsExactlyTheListedInputs()
@@ -355,6 +365,14 @@ class IsoDateBoundsDispatchTest
                     // a garbage bound, a crash, or a silently-truncated instant to null. Same
                     // partitioning principle as the masked class above: each fix's moved set stays
                     // attributable to its own fix.
+                    continue;
+                }
+                if (MovedByTheEb1Hull.isTheShape(s))
+                {
+                    // The J-a fold (R1): the one scalar the EB1 hull moves — see MovedByTheEb1Hull.
+                    // The intervals carrying +05:30 on an hour half keep their public bounds (D1
+                    // takes the OTHER half's end on both, D3 the other half's start), so none of
+                    // them joins or leaves this set.
                     continue;
                 }
                 for (boolean high : new boolean[]
@@ -447,9 +465,11 @@ class IsoDateBoundsDispatchTest
             // second-precision pair, whose UTC-shifted half truncates to a well-formed instant).
             // The numbers are pinned so a later change to the interval arm cannot quietly shift
             // inputs between "was crashing" and "was silently wrong".
-            assertEquals(9, threw, "inputs whose bounds used to throw");
-            assertEquals(96, notAnInstant, "inputs whose bounds used to be a non-date string");
-            assertEquals(12, collapsedToAPoint,
+            // Re-derived 2026-10-25 (J-a fold R1 LOWs) over the 96: see the constants' comment.
+            assertEquals(THREW_212, threw, "inputs whose bounds used to throw");
+            assertEquals(NOT_AN_INSTANT_212, notAnInstant,
+                    "inputs whose bounds used to be a non-date string");
+            assertEquals(COLLAPSED_212, collapsedToAPoint,
                     "inputs the 19-character truncation used to report as a single instant");
         }
 
@@ -458,6 +478,20 @@ class IsoDateBoundsDispatchTest
         {
             return outcome.startsWith("= ") && INSTANT.matcher(outcome.substring(2)).matches();
         }
+
+        /**
+         * The failure-mode census over the 96 (2026-10-25, J-a fold R1 LOWs): the 21 date-tier
+         * fraction intervals that left were all non-date strings; the three {@code 2012-06±hh:mm/
+         * 2012-06} intervals moved from "threw" to "non-date string" because the LEGACY
+         * whole-string reading now sees the {@code -06} of the right half as an hours-only offset
+         * (a {@code ':'} precedes it, in the left half's offset) — a change in the oracle's
+         * garbage, not in the shipped answer, which stays the month hull and is pinned above.
+         */
+        private static final int THREW_212 = 6;
+
+        private static final int NOT_AN_INSTANT_212 = 78;
+
+        private static final int COLLAPSED_212 = 12;
     }
 
     /** {@code yyyy-MM-ddTHH:mm:ss} — what a well-formed bound looks like. */
@@ -554,6 +588,89 @@ class IsoDateBoundsDispatchTest
     }
 
     /**
+     * The J-a fold, R1 HIGH (2026-10-25) — the EB1 hull. {@code IsoDateBounds} bounds an
+     * hour-precision value with a sub-hour offset from the <b>raw</b> value (the local hour, both
+     * ends shifted: {@code IsoDateBounds.subHourOffsetAt}); every legacy formula in this class
+     * reads the <b>core</b>, whose UTC rendering is a minute ({@code 2012-06-15T04:30}) and whose
+     * by-precision hull is therefore the one minute {@code [04:30:00, 04:30:59]}. The three
+     * censuses above partition the shape out by {@link #isTheShape} and this class records what
+     * moved: over {@code IsoDateCorpus} exactly <b>one</b> input, {@code 2012-06-15T10+05:30}. The
+     * twelve intervals carrying {@code +05:30} on an hour half keep their public bounds, because D1
+     * takes the other half's end and D3 the other half's start — the shifted half's upper bound is
+     * never the interval's.
+     */
+    @Nested
+    @DisplayName("J-a fold R1 — the EB1 hull's moved set, recorded")
+    class MovedByTheEb1Hull
+    {
+
+        /** The explicit moved set: the one hour-tier corpus value carrying the half-hour tail. */
+        private static final List<String> THE_MOVED_SET = List.of("2012-06-15T10+05:30");
+
+        /** The partition predicate the three censuses above use — the shipped shape test itself. */
+        static boolean isTheShape(String s)
+        {
+            return IsoDateBounds.subHourOffsetAt(s.trim()) >= 0;
+        }
+
+
+        @Test
+        void theShapeIsExactlyTheListedInputAndNoIntervalMoved()
+        {
+            Set<String> shaped = new TreeSet<>();
+            Set<String> movedIntervals = new TreeSet<>();
+            for (String s : IsoDateCorpus.all())
+            {
+                if (isTheShape(s))
+                {
+                    shaped.add(s);
+                    continue;
+                }
+                if (s.indexOf('/') < 0 || MovedByFix220.THE_MOVED_SET.contains(s))
+                {
+                    continue; // the scalar population is the three censuses' business
+                }
+                // an interval with the shape on a half: its public bounds must not have moved
+                // against the pre-fold interval arm (preFix220Bound reads every half's core)
+                for (boolean high : new boolean[]
+                {
+                        false, true
+                })
+                {
+                    if (!outcome(() -> preFix220Bound(s, high)).equals(
+                            outcome(() -> high ? IsoDateBounds.upper(s) : IsoDateBounds.lower(s))))
+                    {
+                        movedIntervals.add(s);
+                    }
+                }
+            }
+            assertEquals(new TreeSet<>(THE_MOVED_SET), shaped,
+                    "the EB1 hull shape covers a different corpus set than the one recorded");
+            assertEquals(Set.of(), movedIntervals,
+                    "an interval moved against the core-reading arm — the EB1 hull leaked");
+        }
+
+
+        /** Before and after, as literals: the legacy minute versus the whole local hour. */
+        @Test
+        void theOneInputMovedFromTheMinuteToTheHour()
+        {
+            String s = THE_MOVED_SET.get(0);
+            assertEquals("= 2012-06-15T04:30:00", outcome(() -> legacyBound(s, false)));
+            assertEquals("= 2012-06-15T04:30:59", outcome(() -> legacyBound(s, true)));
+            assertEquals("= 2012-06-15T04:30:59", outcome(() -> preFix220Bound(s, true)));
+            assertEquals("2012-06-15T04:30:00", IsoDateBounds.lower(s));
+            assertEquals("2012-06-15T05:29:59", IsoDateBounds.upper(s));
+            // the twelve +05:30 intervals on the hour tier: same public bounds either way
+            assertEquals(outcome(() -> preFix220Bound("2012-06-15T10+05:30/2012-06-15T10", true)),
+                    outcome(() -> IsoDateBounds.upper("2012-06-15T10+05:30/2012-06-15T10")));
+            assertEquals(outcome(() -> preFix220Bound("2012-06-15T10/2012-06-15T10+05:30", false)),
+                    outcome(() -> IsoDateBounds.lower("2012-06-15T10/2012-06-15T10+05:30")));
+        }
+    }
+
+
+    /**
      * {@code Fix #220} — the inputs the hoisted <b>readability guard</b> moved, listed rather than
      * summarised, and the two whole-corpus classes it emptied.
      *
@@ -594,6 +711,15 @@ class IsoDateBoundsDispatchTest
          * </p>
          *
          * <p>
+         * &#9873; <b>Re-derived 2026-10-25, the J-a fold (R1 LOW: a fraction follows a TIME field):
+         * 21.</b> The three date-tier {@code .000ZZ} inputs left: their once-stripped core
+         * {@code 2012-06-15.000Z} keeps its fraction, so the pre-hoist body refuses it exactly as
+         * the shipped one does — {@code null} on both sides, nothing moved by the hoist any more.
+         * With {@code 2012.000ZZ} the one input that used to <b>throw</b> left too: the crash class
+         * is empty before and after the hoist, asserted below as the roster it is.
+         * </p>
+         *
+         * <p>
          * &#9873;&#9873; <b>Two failure modes, and the second is invisible to the census the plan
          * prescribed.</b> 25 of them rendered a string that is not a date at all
          * ({@code 2012Z-12-31T23:59:59}), one of those ({@code 2012.000ZZ}) additionally throwing
@@ -606,13 +732,13 @@ class IsoDateBoundsDispatchTest
          * </p>
          */
         private static final List<String> THE_MOVED_SET = List.of("2012+01:00+01:00",
-                "2012-06+01:00+01:00", "2012-06-15+01:00+01:00", "2012-06-15.000ZZ",
-                "2012-06-15T10+01:00+01:00", "2012-06-15T10.000ZZ", "2012-06-15T10:30+01:00+01:00",
-                "2012-06-15T10:30.000ZZ", "2012-06-15T10:30:45+01:00+01:00",
-                "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ",
-                "2012-06-15T10:30Z+01:00", "2012-06-15T10:30ZZ", "2012-06-15T10Z+01:00",
-                "2012-06-15T10ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ", "2012-06.000ZZ",
-                "2012-06Z+01:00", "2012-06ZZ", "2012.000ZZ", "2012Z+01:00", "2012ZZ");
+                "2012-06+01:00+01:00", "2012-06-15+01:00+01:00", "2012-06-15T10+01:00+01:00",
+                "2012-06-15T10.000ZZ", "2012-06-15T10:30+01:00+01:00", "2012-06-15T10:30.000ZZ",
+                "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45.000ZZ",
+                "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z+01:00",
+                "2012-06-15T10:30ZZ", "2012-06-15T10Z+01:00", "2012-06-15T10ZZ",
+                "2012-06-15Z+01:00", "2012-06-15ZZ", "2012-06Z+01:00", "2012-06ZZ", "2012Z+01:00",
+                "2012ZZ");
 
         /**
          * The five whose previous answer <i>looked</i> right: the 19-character truncation returned
@@ -623,15 +749,22 @@ class IsoDateBoundsDispatchTest
                 "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45.000ZZ",
                 "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ");
 
-        /** The single input that used to throw {@code DateTimeException} out of the evaluator. */
-        private static final String THE_INPUT_THAT_THREW = "2012.000ZZ";
+        /**
+         * The inputs that used to throw {@code DateTimeException} out of the evaluator before the
+         * hoist: {@code 2012.000ZZ} alone, until the J-a fold made its fraction no tail (then its
+         * core is malformed to the pre-hoist body too and it is not a moved input). Kept as a
+         * roster so a crash migrating to another value is caught by id, not by count.
+         */
+        private static final List<String> THE_INPUTS_THAT_THREW = List.of();
 
         /**
          * The 15 inputs for which {@code Fix #220} broke {@code isDetermined ⇒ canPosition}, closed
          * by {@code Fix #226}. Re-derived over {@code IsoDateCorpus} at {@code 7e1c8934d}: 15,
          * identical to the set {@code Fix #220} recorded; re-derived 2026-10-24 (IV7, C13):
          * <b>12</b> — the three {@code …-99:99+01:00} entries are malformed outright now (see
-         * {@link #THE_MOVED_SET}), so they were never "determined" to begin with.
+         * {@link #THE_MOVED_SET}), so they were never "determined" to begin with; re-derived
+         * 2026-10-25 (J-a fold R1 LOW): <b>11</b> — {@code 2012-06-15.000ZZ} left the same way, its
+         * date-tier fraction no longer a tail any strip removes.
          *
          * <p>
          * &#9873; The arithmetic explains itself. {@link #THE_MOVED_SET} is the six canonical tiers
@@ -645,11 +778,10 @@ class IsoDateBoundsDispatchTest
          * </p>
          */
         private static final List<String> THE_DETERMINED_BUT_UNPOSITIONABLE_SET = List.of(
-                "2012-06-15+01:00+01:00", "2012-06-15.000ZZ", "2012-06-15T10:30+01:00+01:00",
-                "2012-06-15T10:30.000ZZ", "2012-06-15T10:30:45+01:00+01:00",
-                "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ",
-                "2012-06-15T10:30Z+01:00", "2012-06-15T10:30ZZ", "2012-06-15Z+01:00",
-                "2012-06-15ZZ");
+                "2012-06-15+01:00+01:00", "2012-06-15T10:30+01:00+01:00", "2012-06-15T10:30.000ZZ",
+                "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45.000ZZ",
+                "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z+01:00",
+                "2012-06-15T10:30ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ");
 
         @Test
         void theMovedSetIsExactlyTheListedInputs()
@@ -657,6 +789,13 @@ class IsoDateBoundsDispatchTest
             Set<String> moved = new TreeSet<>();
             for (String s : IsoDateCorpus.all())
             {
+                if (MovedByTheEb1Hull.isTheShape(s))
+                {
+                    // The J-a fold (R1): preFix220Bound reads the core like every legacy formula
+                    // here, so it answers the one-minute hull for the EB1 shape — not this fix's
+                    // population; see MovedByTheEb1Hull.
+                    continue;
+                }
                 for (boolean high : new boolean[]
                 {
                         false, true
@@ -813,10 +952,10 @@ class IsoDateBoundsDispatchTest
             assertEquals(List.of(), stillAnswering, "every moved input must now answer null");
             // ⚠ WHICH input threw, not merely how many: a count would still pass if the crash
             // migrated to a different value.
-            assertEquals(List.of(THE_INPUT_THAT_THREW), threwFor, "the crash class, by id");
+            assertEquals(THE_INPUTS_THAT_THREW, threwFor, "the crash class, by id");
             // 49 over the 30 measured; 39 over the 24 since IV7: 24 × 2 bounds − 1 crash − 8
-            // truncated-away residues.
-            assertEquals(39, notAnInstant, "bounds that used to be a non-date string");
+            // truncated-away residues; 34 over the 21 since the J-a fold: 21 × 2 − 0 − 8.
+            assertEquals(34, notAnInstant, "bounds that used to be a non-date string");
             assertEquals(2 * TRUNCATED_AWAY_A_RESIDUE.size(), truncatedAwayAResidue,
                     "bounds the 19-character truncation used to answer by discarding a residue");
         }

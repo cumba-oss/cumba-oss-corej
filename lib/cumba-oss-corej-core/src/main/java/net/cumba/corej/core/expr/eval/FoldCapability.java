@@ -74,6 +74,16 @@ public final class FoldCapability
      */
     public static final int ENUMERATION_CAP = 10;
 
+    /**
+     * The trigger gate's own cap ({@link #jointlyReportable}): above this many branch-killing
+     * leaves the triggers stand unexamined (the demand side errs toward demanding). Higher than
+     * {@link #ENUMERATION_CAP} on purpose (J-a fold, 2026-10-25): the gate folds one tree per
+     * assignment, which stays cheap at 2<sup>20</sup>, and the two catalog rules the lower cap kept
+     * alive by policy alone ({@code COREJ-SDTM-0039}, 13 presence facts; {@code COREJ-ADAM-0297},
+     * 18) can then be judged by the census rather than waved through.
+     */
+    public static final int TRIGGER_ENUMERATION_CAP = 20;
+
     private FoldCapability()
     {
     }
@@ -472,17 +482,32 @@ public final class FoldCapability
      * live-leaf set. ⚠ Conservative: the census holds a presence fact about an UNGATED column
      * {@code UNKNOWN} ({@link #gatedPresenceFact}), yet at run time that fact kills a branch and a
      * dead branch shrinks the live set — fewer columns to decide, so a collapse may become
-     * possible. The branch-killing facts are therefore enumerated both ways (as
-     * {@link #absentTrueCapable} enumerates, {@link #ENUMERATION_CAP}); over the cap the triggers
-     * stand (the demand side errs toward demanding); otherwise the triggers are dropped only when
-     * EVERY assignment folds FALSE (or leaves nothing live — the collapse needs a live leaf).
+     * possible. The branch-killing leaves are therefore enumerated both ways (as
+     * {@link #absentTrueCapable} enumerates, under the gate's own
+     * {@link #TRIGGER_ENUMERATION_CAP}); over the cap the triggers stand (the demand side errs
+     * toward demanding); otherwise the triggers are dropped only when EVERY assignment folds FALSE
+     * (or leaves nothing live — the collapse needs a live leaf).
+     *
+     * <p>
+     * &#9873; <b>Every branch-killer, not only the {@code var_*} presence facts</b> (J-a fold,
+     * review R3 MED, 2026-10-25). The runtime fold ({@code BroadcastFold.foldLeaf}) decides every
+     * dataset-constant leaf — {@code ds_exists} / {@code ds_not_exists}, a dataset-fact comparison
+     * or boolean call, a scalar {@code $}-reference, a library gate — and each of them kills a
+     * branch exactly as a presence fact does. The gate enumerated the presence facts alone, so a
+     * trigger live only once a {@code ds_exists} arm dies was dropped (the joint fold read the
+     * killer as UNKNOWN and both arms blank FALSE). The leaves to enumerate are the census's own
+     * {@code ENUMERATED} class ({@link Census#classify}: reads no present column, no cursor, no
+     * absent column), minus the presence facts the gate itself decides ({@link #gatedPresenceFact})
+     * — one classification, shared with {@link #absentTrueCapable}, never a second list of function
+     * names.
+     * </p>
      */
     private static boolean jointlyReportable(Expr root, EvaluationContext ctx,
             Set<String> keepRowFindings)
     {
         Map<String, Expr> facts = new java.util.LinkedHashMap<>();
-        collectUngatedPresenceFacts(root, ctx, facts);
-        if (facts.size() > ENUMERATION_CAP)
+        collectBranchKillers(root, ctx, facts);
+        if (facts.size() > TRIGGER_ENUMERATION_CAP)
         {
             return true;
         }
@@ -520,25 +545,32 @@ public final class FoldCapability
 
 
     /**
-     * The presence-fact leaves of {@code e} the census cannot decide ({@link #gatedPresenceFact}
-     * answers {@code UNKNOWN}: an ungated column, a pattern), keyed by their printed form so one
-     * fact written in two branches is one bit.
+     * The branch-killing leaves of {@code root} the census cannot decide — every leaf the
+     * {@link Census} classifies {@code ENUMERATED} (dataset-constant at run time: a presence fact,
+     * {@code ds_exists} / {@code ds_not_exists}, a dataset fact, a {@code $}-reference, a library
+     * gate) except a presence fact about a GATED column, which {@link #gatedPresenceFact} decides
+     * for the census — keyed by their printed form so one leaf written in two branches is one bit.
+     * A leaf reading an absent column ({@code ENUMERATED_ABSENT}) is not a killer here: the blank
+     * fold reads its column, and a non-{@code empty}-family leaf over it stays UNKNOWN as before.
      */
-    private static void collectUngatedPresenceFacts(Expr e, EvaluationContext ctx,
+    private static void collectBranchKillers(Expr root, EvaluationContext ctx,
             Map<String, Expr> out)
     {
-        switch (e)
+        Census census = new Census(ctx);
+        census.classify(root);
+        for (Expr leaf : census.enumerated)
         {
-        case Expr.And and -> and.parts().forEach(p -> collectUngatedPresenceFacts(p, ctx, out));
-        case Expr.Or or -> or.parts().forEach(p -> collectUngatedPresenceFacts(p, ctx, out));
-        case Expr.Not not -> collectUngatedPresenceFacts(not.inner(), ctx, out);
-        case Expr.Call c when BroadcastFold.isExistsCall(c) && c.name().startsWith("var_")
-                && gatedPresenceFact(c, ctx) == BroadcastFold.Verdict.UNKNOWN -> out
-                        .putIfAbsent(net.cumba.corej.core.expr.ExpressionPrinter.print(c), c);
-        default ->
-        {
-            // a comparison, a reference, a literal, any other call: no presence fact of its own
-        }
+            if (census.classes.get(leaf) != Census.LeafClass.ENUMERATED)
+            {
+                continue;
+            }
+            if (leaf instanceof Expr.Call c && BroadcastFold.isExistsCall(c)
+                    && c.name().startsWith("var_")
+                    && gatedPresenceFact(c, ctx) != BroadcastFold.Verdict.UNKNOWN)
+            {
+                continue; // decided by the gate, not enumerated
+            }
+            out.putIfAbsent(net.cumba.corej.core.expr.ExpressionPrinter.print(leaf), leaf);
         }
     }
 

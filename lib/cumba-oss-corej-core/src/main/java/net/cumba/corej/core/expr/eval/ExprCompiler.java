@@ -6898,7 +6898,7 @@ public final class ExprCompiler
         KeyVariablePlan keyVariable = keyVariablePlan(fn, Objects.requireNonNull(bound.get(1)));
         List<net.cumba.corej.core.exec.GroupSplice.Member> keys = referencedKeyMembers(fn,
                 bound.get(2));
-        net.cumba.datatable.values.GroupKeyPolicy policy;
+        GroupKeyPolicy policy;
         try
         {
             policy = net.cumba.corej.core.exec.ReferencedKeyUniqueness.policy(bound.get(3));
@@ -10239,9 +10239,12 @@ public final class ExprCompiler
         }
         MetadataAttribute attr = MetadataAttribute
                 .fromFunction("ds_" + ("data_type".equals(suffix) ? "type" : suffix));
-        if (attr == null || attr.scope() != MetadataAttribute.Scope.DATASET
-                || !attr.supports(level))
+        if (attr == null || attr.scope() != MetadataAttribute.Scope.DATASET || !attr.supports(level)
+                || attr.isList())
         {
+            // J-a fold R2 LOW: the alias family is scalar — a LIST attribute (ds_subclass) has no
+            // define_dataset_* / library_dataset_* operand; through here it rendered its raw JSON
+            // list into a finding. The list is read through its function.
             return null;
         }
         return attr;

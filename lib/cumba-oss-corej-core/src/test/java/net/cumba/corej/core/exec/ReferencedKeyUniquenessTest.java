@@ -111,7 +111,39 @@ class ReferencedKeyUniquenessTest
         assertNull(unique.get(4), "a blank column name answers missing");
         assertNull(unique.get(5), "a blank dataset value answers missing");
         assertEquals(false, unique.get(6),
-                "an absent column is dropped from the tuple: USUBJID alone is not unique on AE");
+                "the default policy: an absent pointer column is the constant \"\" on every record "
+                        + "(D34 #3), one real component shared by every tuple, so USUBJID alone "
+                        + "decides and A is not unique on AE");
+    }
+
+
+    /**
+     * J-a fold, review R2 MED (taken by precedent D34 #3 + EF1 (b) point 5): a pointer column the
+     * referenced dataset does not carry is the constant {@code ""} in every record. Under
+     * {@code keep_missings=false} every record therefore carries a blank component and drops —
+     * nothing is judged, nothing is a duplicate: {@code true}. Under the default the {@code ""} is
+     * a real component of every tuple (Q5), which partitions exactly as dropping the column did.
+     * Before the fold the dropping policy, too, dropped the COLUMN rather than the records and
+     * judged {@code USUBJID} alone — a duplicate the data does not have.
+     */
+    @Test
+    void anAbsentPointerColumnIsTheConstantBlankOnEveryRecord()
+    {
+        IDataTable pointer = RealTableFixture.of("RELREC").str("RDOMAIN", "AE").str("USUBJID", "")
+                .str("IDVAR", "NOPE").build();
+        IDataTable ae = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "A", "A", "B").str("AESPID", "1", "2", "3").build();
+        assertEquals(List.of(false), rows(CALL, pointer, ae),
+                "the default: the constant blank is one shared component, A twice (unchanged)");
+        assertEquals(List.of(true), rows(DROP, pointer, ae),
+                "keep_missings=false: every record carries the blank pointer component and drops");
+        // the unresolved candidate-list form takes the same reading
+        IDataTable candidates = RealTableFixture.of("RELREC").str("RDOMAIN", "AE")
+                .str("USUBJID", "").str("IDVAR", "--SPID").build();
+        IDataTable noSpid = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE")
+                .str("USUBJID", "A", "A").build();
+        assertEquals(List.of(false), rows(CALL, candidates, noSpid));
+        assertEquals(List.of(true), rows(DROP, candidates, noSpid));
     }
 
 
@@ -217,6 +249,24 @@ class ReferencedKeyUniquenessTest
         assertTrue(quoted.getLoadError().contains("keep_missings"), quoted.getLoadError());
         Rule fine = load(DROP.replace("\"", "\\\"") + " == false");
         assertNull(fine.getLoadError(), fine.getLoadError());
+        // J-a fold R2 LOW: the loader reads the BOUND slot, so a positional keep_missings is
+        // judged like the keyword one — a column there is a load error, a literal works
+        Rule positionalColumn = load(
+                "referenced_key_is_unique(RDOMAIN, IDVAR, [USUBJID], RELTYPE) == false");
+        assertNotNull(positionalColumn.getLoadError(), "a positional non-literal must not load");
+        assertTrue(positionalColumn.getLoadError().contains("keep_missings"),
+                positionalColumn.getLoadError());
+        Rule positionalFalse = load(
+                "referenced_key_is_unique(RDOMAIN, IDVAR, [USUBJID], false) == false");
+        assertNull(positionalFalse.getLoadError(), positionalFalse.getLoadError());
+        IDataTable pointer = RealTableFixture.of("RELREC").str("RDOMAIN", "AE").str("USUBJID", "")
+                .str("IDVAR", "AELNKID").build();
+        IDataTable blankLinks = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
+                .str("USUBJID", "001", "001", "001").str("AELNKID", "A1", "", "").build();
+        assertEquals(List.of(true),
+                rows("referenced_key_is_unique(RDOMAIN, IDVAR, [USUBJID], false)", pointer,
+                        blankLinks),
+                "positional false is the dropping policy");
     }
 
 

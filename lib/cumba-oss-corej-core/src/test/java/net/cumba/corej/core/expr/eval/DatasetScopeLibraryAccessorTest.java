@@ -213,6 +213,25 @@ class DatasetScopeLibraryAccessorTest
     }
 
 
+    /**
+     * J-a fold R2 LOW: a LIST attribute ({@code ds_subclass}) has no dataset-scope operand alias —
+     * {@code define_dataset_subclass} resolved through the same table and rendered the raw JSON
+     * list into a finding. The alias family is scalar; the list is read through its function.
+     */
+    @Test
+    void aListAttributeHasNoDatasetScopeOperandAlias()
+    {
+        assertFalse(ExprCompiler.isDatasetScopeOperand("define_dataset_subclass"));
+        assertFalse(ExprCompiler.isDatasetScopeOperand("library_dataset_subclass"));
+        IDataTable lb = MockTable.of().name("LB").col("LBTESTCD", "ALB").build();
+        assertNull(ExprCompiler.datasetScopeOperandValue(ctx(lb, null, library()),
+                "define_dataset_subclass"));
+        // the scalar neighbours stay aliases
+        assertTrue(ExprCompiler.isDatasetScopeOperand("define_dataset_class"));
+        assertTrue(ExprCompiler.isDatasetScopeOperand("library_dataset_label"));
+    }
+
+
     @Test
     @DisplayName("row 5 — a genuinely custom domain still resolves to null, unchanged")
     void customDomain_staysNull()

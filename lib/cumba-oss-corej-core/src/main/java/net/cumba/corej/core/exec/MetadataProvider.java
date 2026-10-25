@@ -368,9 +368,13 @@ public interface MetadataProvider
      * what lets {@code define_key_variables()} answer the <em>empty</em> list for a declared
      * dataset without a {@code KeySequence} (a real answer, register NNL) and still SKIP for a
      * dataset the Define does not know. Only a Define provider answers {@code true}; the default is
-     * {@code false} so Library / datatable providers need not implement it — the datatable-backed
-     * define conversion is reached only as {@code DefineXmlMetadataProvider}'s fallback, whose ODM
-     * half answers first.
+     * {@code false} so Library / datatable providers need not implement it. The datatable-backed
+     * define conversion ({@code MetadataLibraryProvider.forDefine}) is the ODM provider's fallback
+     * inside {@code DefineXmlMetadataProvider} — the ODM half answers first — but when the
+     * Define-XML could not be parsed directly it stands ALONE ({@code StudyValidationService}:
+     * {@code datatableDefine} is then the define provider) and answers {@code false} for every
+     * dataset, so a declared, keyless dataset SKIPs {@code define_key_variables()} on that degraded
+     * path (the conversion carries no declaration list to answer from).
      *
      * <p>
      * ⚠⚠ <b>Decorators must delegate this method.</b> The default means "not declared", and a

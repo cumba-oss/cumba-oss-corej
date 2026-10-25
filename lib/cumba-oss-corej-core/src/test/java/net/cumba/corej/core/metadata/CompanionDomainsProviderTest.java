@@ -58,6 +58,14 @@ class CompanionDomainsProviderTest
         }
 
 
+        /** The define's own statement: ADSL declared with one subclass, nothing else declared. */
+        @Override
+        public @Nullable List<String> getDefineDeclaredSubClasses(String aDatasetName)
+        {
+            return "ADSL".equals(aDatasetName) ? List.of(tag + "-DEFINE-SUBCLASS") : null;
+        }
+
+
         @Override
         public List<String> getDatasetNames()
         {
@@ -156,6 +164,27 @@ class CompanionDomainsProviderTest
             return tag + "-CLASS";
         }
     }
+
+    /**
+     * J-a fold R4 MED: the define-only subclass accessor is delegated to the base and is NOT the
+     * merged {@code getDeclaredSubClasses} list — a declared dataset answers the define's own
+     * statement, an undeclared one {@code null} (the interface default would have answered the
+     * merged list for both). The guard ledger's {@code NOT_YET_ENFORCED} row names this test.
+     */
+    @Test
+    void defineDeclaredSubclassesAreTheBasesOwnStatementNotTheMergedList()
+    {
+        MetadataProvider base = new StubProvider("BASE", null);
+        CompanionDomainsProvider p = new CompanionDomainsProvider(base,
+                new StubProvider("COMP", List.of("AE")));
+        assertEquals(List.of("BASE-DEFINE-SUBCLASS"), p.getDefineDeclaredSubClasses("ADSL"));
+        assertEquals(List.of("BASE-SUBCLASS-ADSL"), p.getDeclaredSubClasses("ADSL"),
+                "the merged list is another answer");
+        assertNull(p.getDefineDeclaredSubClasses("ADXX"),
+                "undeclared: null, never the merged list");
+        assertEquals(List.of("BASE-SUBCLASS-ADXX"), p.getDeclaredSubClasses("ADXX"));
+    }
+
 
     @Test
     void standardDatasetNamesComeFromCompanion()

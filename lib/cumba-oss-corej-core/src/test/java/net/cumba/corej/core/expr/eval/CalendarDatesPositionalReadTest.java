@@ -241,7 +241,11 @@ class CalendarDatesPositionalReadTest
             // (the corpus gained the omitted-component forms and the duration intervals). Neuter-
             // and-watch — without these the test above passes against a change that moves
             // nothing at all.
-            assertEquals(186, maskedMovers.size(),
+            // Re-derived 2026-10-25 (J-a fold R1 LOW, a fraction follows a TIME field): 163 — the
+            // 23 rows (22 distinct) of the 7 valid masked shapes × the tails .000 / .000Z / .5
+            // (+ the mutation 2012-06-.15; 0000-00--.* was never valid) are malformed now, so
+            // neither body accepts them and they stopped moving.
+            assertEquals(163, maskedMovers.size(),
                     "the masked class moved: " + maskedMovers.size());
             // 26 = the 8 licensed DURATION_INTERVALS + the licensed pair × the 9 tails that are
             // normalisation fixed points (the 6 stacked tails are filtered above).

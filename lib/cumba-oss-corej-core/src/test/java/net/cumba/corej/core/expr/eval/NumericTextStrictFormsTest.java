@@ -14,6 +14,7 @@ import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleExecutionStatus;
 import net.cumba.corej.core.exec.RuleRunnerCalls;
 import net.cumba.corej.core.exec.ScalarSemantics;
+import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
@@ -41,7 +42,9 @@ class NumericTextStrictFormsTest
 
     /** Texts GS4 (b) rejects, each with the reason it was ever accepted. */
     private static final List<String> REJECTED = List.of(" 150", "150 ", " 1 ", "\t7", "5f", "5F",
-            "5d", "1.5D", "0x1p3", "0X1P3", "0x10");
+            "5d", "1.5D", "0x1p3", "0X1P3", "0x10",
+            // J-a fold R4 LOW: Double.parseDouble trims every char <= U+0020, not only whitespace
+            "\u00017", "150\u001F");
 
     /** Texts the 2026-09-14 ruling names, or implies, as numeric. */
     private static final List<String> ACCEPTED = List.of("150", "1e5", "1E5", "+5", "-3", ".5",
@@ -154,7 +157,7 @@ class NumericTextStrictFormsTest
                 "SUPPLB", null, null, null);
         assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
         assertEquals(List.of(1L, 3L),
-                r.getViolations().stream().map(v -> v.getRowNumber()).toList(),
+                r.getViolations().stream().map(Violation::getRowNumber).toList(),
                 "rows 1 and 3 (1-based) fire: every token numeric; rows 2 and 4 carry \" 150\"");
     }
 
@@ -167,7 +170,7 @@ class NumericTextStrictFormsTest
         RuleExecutionResult r = RuleRunnerCalls.execute(rule(NUM_RULE, "N1"), supp, _ -> null,
                 "SUPPLB", null, null, null);
         assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
-        assertEquals(List.of(1L), r.getViolations().stream().map(v -> v.getRowNumber()).toList(),
+        assertEquals(List.of(1L), r.getViolations().stream().map(Violation::getRowNumber).toList(),
                 "\" 150\": not is_numeric, yet num() reads 150 — the documented difference");
     }
 }

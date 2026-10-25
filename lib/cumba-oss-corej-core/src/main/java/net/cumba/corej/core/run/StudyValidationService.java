@@ -1525,7 +1525,7 @@ public final class StudyValidationService
      *            the run's metadata provider, as returned by {@code buildProvider}
      * @return the upper-cased cross-standard dataset names; empty when the run has none
      */
-    static Set<String> crossStandardDatasets(@Nullable MetadataProvider provider)
+    public static Set<String> crossStandardDatasets(@Nullable MetadataProvider provider)
     {
         if (!(provider instanceof CompanionDomainsProvider companion))
         {

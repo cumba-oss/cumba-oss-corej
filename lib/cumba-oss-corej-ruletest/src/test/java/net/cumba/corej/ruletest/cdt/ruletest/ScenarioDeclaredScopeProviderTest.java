@@ -259,6 +259,28 @@ class ScenarioDeclaredScopeProviderTest
     }
 
 
+    /**
+     * J-a fold R4 MED: the define-only subclass accessor answers the primary's {@code subclass=}
+     * declaration itself and delegates every other name to the base — the base's own
+     * {@code getDefineDeclaredSubClasses}, never the merged {@code getDeclaredSubClasses}. The
+     * guard ledger's {@code NOT_YET_ENFORCED} row names this test.
+     */
+    @Test
+    void defineDeclaredSubclassesAnswerForThePrimaryAndDelegateTheRest()
+    {
+        Recorder base = new Recorder(true);
+        MetadataProvider decorator = ScenarioDeclaredScopeProvider
+                .wrap(table("dataset ADAE subclass=AE", "USUBJID"), base.provider);
+        assertEquals(List.of("ADVERSE EVENT"), decorator.getDefineDeclaredSubClasses("adae"));
+        assertNull(base.lastMethod, "the primary's declaration needs no base");
+        assertEquals(List.of("answer of getDefineDeclaredSubClasses[class java.lang.String]"),
+                decorator.getDefineDeclaredSubClasses("ADLB"));
+        assertEquals("getDefineDeclaredSubClasses", base.lastMethod.getName(),
+                "delegated to the define-only accessor, not to the merged one");
+        assertEquals("ADLB", base.lastArgs[0]);
+    }
+
+
     @Test
     void anUndeclaredPrimaryDelegatesBothDeclaredTierAccessors()
     {

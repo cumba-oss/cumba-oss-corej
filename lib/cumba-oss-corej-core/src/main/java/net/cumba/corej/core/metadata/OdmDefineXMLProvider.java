@@ -83,9 +83,20 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
         {
             return null;
         }
+        // J-a fold R4 LOW: the exact Name first — the split datasets of one domain (QSCG, QSMM,
+        // both Domain="QS") each have their own ItemGroupDef, and a first-match over Name OR Domain
+        // handed QSMM the first QS group's keys. The Domain match is the fallback for a name no
+        // ItemGroupDef carries (the domain itself, a dataset declared under another name).
         for (ItemGroupDef igd : mdv.getItemGroupDefs())
         {
-            if (datasetName.equals(igd.getName()) || datasetName.equals(igd.getDomain()))
+            if (datasetName.equals(igd.getName()))
+            {
+                return igd;
+            }
+        }
+        for (ItemGroupDef igd : mdv.getItemGroupDefs())
+        {
+            if (datasetName.equals(igd.getDomain()))
             {
                 return igd;
             }

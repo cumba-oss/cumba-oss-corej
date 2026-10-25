@@ -150,31 +150,59 @@ class IsoDateComparisonReadableCoreTest
      * </p>
      *
      * <p>
+     * &#9873; <b>Re-derived 2026-10-25, the J-a fold (R1, the EB1 hull): 88 &rarr; 87.</b> The
+     * hour-precision operand with the half-hour offset, {@code 2012-06-15T10+05:30}, left the
+     * eligible set: its core {@code 2012-06-15T04:30} is a complete minute, but the value is the
+     * whole local hour, so the shipped gate ({@code Side.complete}) sends it down the hull path and
+     * {@link #fastPathEligible} says so too. Term by term: readability 12 &times; 87 &times; 2
+     * &minus; 12&sup2; = 1 944 pairs / 5 832 verdicts (3 per pair, as before); raw/core 242 &rarr;
+     * 236 — the six ordered pairs of that operand with the three day-tier {@code '.'}-tail values
+     * ({@code 2012-06-15.000}, {@code 2012-06-15.5}, {@code 2012-06-15.000Z}), whose raw reading at
+     * the common tier set {@code 2012-06-15.00} against {@code 2012-06-15T04} ({@code '.'} sorts
+     * before {@code 'T'}) while the cores are the same day — 6 &times; 4 = 24 verdicts, 12 up and
+     * 12 down, so 968 &rarr; 944; the union 2 180 / 6 776.
+     * </p>
+     *
+     * <p>
+     * &#9873; <b>Re-derived 2026-10-25, the J-a fold (R1 LOW: a fraction follows a TIME field): 87
+     * &rarr; 82.</b> The five day-tier fraction operands ({@code 2012-06-15.000}, {@code .000Z},
+     * {@code .000ZZ}, {@code .10}, {@code .5}) are malformed now and left the eligible set;
+     * {@code 2012-06-15.000ZZ} was one of the twelve unreadable ones, so the readability family is
+     * 11 &times; 82 &times; 2 &minus; 11&sup2; = 1 683 pairs / 5 049 verdicts. The raw/core family
+     * shrank from 236 to <b>52</b>: the day-tier fraction values carried 184 of its pairs (each
+     * compared raw as {@code 2012-06-15.00} against a {@code 'T'} value of the same day); what
+     * remains is the <i>minute</i>-tier fraction trio {@code 2012-06-15T10:30.000} / {@code .000Z}
+     * / {@code .45} against the eight second-tier values of that minute, both orders (48), plus
+     * {@code .45} against {@code .000} / {@code .000Z} both orders (4) — 52 &times; 4 = 208
+     * verdicts, 104 up and 104 down; the union 1 735 / 5 257.
+     * </p>
+     *
+     * <p>
      * If this list needs editing, say why in
      * {@code plans/done/PLAN-isodatecomparison-readable-core.md} &sect; Results.
      * </p>
      */
     private static final List<String> UNREADABLE_FAST_PATH_OPERANDS = List.of(
-            "2012-06-15+01:00+01:00", "2012-06-15.000ZZ", "2012-06-15T10:30+01:00+01:00",
-            "2012-06-15T10:30.000ZZ", "2012-06-15T10:30:45+01:00+01:00",
-            "2012-06-15T10:30:45.000ZZ", "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ",
-            "2012-06-15T10:30Z+01:00", "2012-06-15T10:30ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ");
+            "2012-06-15+01:00+01:00", "2012-06-15T10:30+01:00+01:00", "2012-06-15T10:30.000ZZ",
+            "2012-06-15T10:30:45+01:00+01:00", "2012-06-15T10:30:45.000ZZ",
+            "2012-06-15T10:30:45Z+01:00", "2012-06-15T10:30:45ZZ", "2012-06-15T10:30Z+01:00",
+            "2012-06-15T10:30ZZ", "2012-06-15Z+01:00", "2012-06-15ZZ");
 
     /**
      * The number of distinct corpus values that reach the fast-path gate at all — the grid the
      * whole differential lives inside. Recorded so a corpus change surfaces as a red here rather
      * than as a silently different census.
      */
-    private static final int FAST_PATH_ELIGIBLE_OPERANDS = 88;
+    private static final int FAST_PATH_ELIGIBLE_OPERANDS = 82;
 
     /**
      * |U&times;F &cup; F&times;U| = 15 &times; 93 &times; 2 &minus; 15&sup2; — the ordered pairs
      * {@code Fix #229} moved (readability family), every verdict {@code true} &rarr; {@code false}.
      */
-    private static final int READABILITY_MOVED_PAIRS = 1968;
+    private static final int READABILITY_MOVED_PAIRS = 1683;
 
     /** The readability family's moved verdicts — a strict narrowing, findings only removed. */
-    private static final int READABILITY_MOVED_VERDICTS = 5904;
+    private static final int READABILITY_MOVED_VERDICTS = 5049;
 
     /**
      * The raw/core family {@code Fix #250} moved: readable <i>valid/valid</i> pairs whose raw
@@ -182,19 +210,19 @@ class IsoDateComparisonReadableCoreTest
      * pair carries a {@code '.'}-tail on at least one side and flips to <i>equal</i> under the core
      * reading, so each moves exactly <b>4</b> verdicts — two up, two down.
      */
-    private static final int RAW_CORE_MOVED_PAIRS = 242;
+    private static final int RAW_CORE_MOVED_PAIRS = 52;
 
     /** The raw/core family's moved verdicts: 520 {@code false→true} + 520 {@code true→false}. */
-    private static final int RAW_CORE_MOVED_VERDICTS = 968;
+    private static final int RAW_CORE_MOVED_VERDICTS = 208;
 
     /**
      * The complete differential against the raw pre-Q16 formula — the union of the two disjoint
      * families (2 565 + 260, 7 695 + 1 040).
      */
-    private static final int MOVED_PAIRS = 2210;
+    private static final int MOVED_PAIRS = 1735;
 
     /** Union verdicts: 8 215 {@code true→false} + 520 {@code false→true}. */
-    private static final int MOVED_VERDICTS = 6872;
+    private static final int MOVED_VERDICTS = 5257;
 
     private record Operator(String symbol, int direction, boolean orEqual, boolean negate)
     {
@@ -241,12 +269,18 @@ class IsoDateComparisonReadableCoreTest
 
 
     /**
-     * {@code true} iff the operand clears the fast-path gate as it stood before {@code Fix #229}.
+     * {@code true} iff the operand clears the fast-path gate as it stood before {@code Fix #229} —
+     * a complete core — and, since the J-a fold (R1, EB1), is not an hour-precision value with a
+     * sub-hour offset: that shape's core is a complete minute, but the value is the whole local
+     * hour and takes the hull path by design ({@code IsoDateBounds.subHourOffsetAt}). The
+     * differential below measures Fix #229 / #250 inside the shipped gate's grid, so the gate's
+     * third conjunct is taken here too (one corpus operand, {@code 2012-06-15T10+05:30}).
      */
     private static boolean fastPathEligible(String s)
     {
         String core = IsoDateBounds.core(s);
-        return core != null && CalendarDates.isCompleteDate(core);
+        return core != null && CalendarDates.isCompleteDate(core)
+                && IsoDateBounds.subHourOffsetAt(s.trim()) < 0;
     }
 
 
@@ -606,43 +640,58 @@ class IsoDateComparisonReadableCoreTest
 
         /**
          * The plan's worked example, as literals — no predicate, no corpus derivation, so no neuter
-         * can make it vacuous. Raw, {@code detectIsoPrecision("2012-06-15.000")} is 13 (hour) and
-         * {@code '.' < 'T'}, so {@code <} answered {@code true} and {@code ==} answered
-         * {@code false}; through the cores both operands reduce to day precision and compare
+         * can make it vacuous. The plan wrote it with the day-tier {@code 2012-06-15.000}; since
+         * the J-a fold (R1 LOW) a fraction follows a <i>time</i> field, so that value is malformed
+         * and the example moved one tier down. Raw, {@code detectIsoPrecision("2012-06-15T10:30
+         * .000")} is 19 (its length) and {@code '.' < ':'}, so {@code <} answered {@code true} and
+         * {@code ==} answered {@code false}; through the cores the fractional minute is the minute
+         * {@code 2012-06-15T10:30}, the second-tier operand truncates to it, and the pair compares
          * <i>equal</i>. The raw formula is computed live alongside, so the "before" side is
-         * asserted rather than remembered.
+         * asserted rather than remembered. The day-tier value is pinned as what it is now: no date,
+         * so {@code ==} and {@code <} are both {@code false} and {@code !=} answers the unbounded
+         * hull's {@code negate} (H1b).
          */
         @Test
         void theFractionalTailWorkedExample()
         {
             Operator eq = OPERATORS.get(0);
             Operator lt = OPERATORS.get(4);
-            assertFalse(eq.rawFastPathFormula("2012-06-15.000", "2012-06-15T10:30:45"),
+            assertFalse(eq.rawFastPathFormula("2012-06-15T10:30.000", "2012-06-15T10:30:45"),
                     "raw: the pair reads unequal — half of what makes this test non-vacuous");
-            assertTrue(lt.rawFastPathFormula("2012-06-15.000", "2012-06-15T10:30:45"),
-                    "raw: '.' < 'T' really does order the pair — the other half");
-            assertFalse(lt.fires("2012-06-15.000", "2012-06-15T10:30:45"),
-                    "'<' no longer fires: the cores are the same day");
-            assertTrue(eq.fires("2012-06-15.000", "2012-06-15T10:30:45"),
-                    "'==' fires: a day-precision core equals the same day at any finer precision");
+            assertTrue(lt.rawFastPathFormula("2012-06-15T10:30.000", "2012-06-15T10:30:45"),
+                    "raw: '.' < ':' really does order the pair — the other half");
+            assertFalse(lt.fires("2012-06-15T10:30.000", "2012-06-15T10:30:45"),
+                    "'<' no longer fires: the cores are the same minute");
+            assertTrue(eq.fires("2012-06-15T10:30.000", "2012-06-15T10:30:45"),
+                    "'==' fires: a minute-precision core equals the same minute at any finer precision");
+            assertFalse(CalendarDates.isValidDate("2012-06-15.000"),
+                    "the plan's original operand: a fraction on a day is not ISO 8601");
+            assertFalse(eq.fires("2012-06-15.000", "2012-06-15T10:30:45"));
+            assertFalse(lt.fires("2012-06-15.000", "2012-06-15T10:30:45"));
+            assertTrue(OPERATORS.get(1).fires("2012-06-15.000", "2012-06-15T10:30:45"),
+                    "!= answers negate on an unbounded hull (H1b)");
         }
 
 
         /**
-         * The both-directions pin: {@code "2012-06-15.10"} vs {@code "2012-06-15.000"} — raw, both
-         * read as hour tier and {@code '1' > '0'} says <i>not equal</i>; the cores are both
-         * {@code 2012-06-15}. {@code ==} gains a finding ({@code false → true}) and {@code !=}
-         * loses one ({@code true → false}) — the &sect;4 symmetry, one concrete pair.
+         * The both-directions pin: {@code "2012-06-15T10:30.45"} vs {@code "2012-06-15T10:30.000"}
+         * — raw, both read as second tier by length and {@code '4' > '0'} says <i>not equal</i>;
+         * the cores are both the minute {@code 2012-06-15T10:30}. {@code ==} gains a finding
+         * ({@code false → true}) and {@code !=} loses one ({@code true → false}) — the &sect;4
+         * symmetry, one concrete pair. (Was the day-tier pair {@code .10} / {@code .000}, malformed
+         * since the J-a fold.)
          */
         @Test
         void theMovedFamilyMovesBothDirections()
         {
             Operator eq = OPERATORS.get(0);
             Operator ne = OPERATORS.get(1);
-            assertFalse(eq.rawFastPathFormula("2012-06-15.10", "2012-06-15.000"));
-            assertTrue(eq.fires("2012-06-15.10", "2012-06-15.000"), "== gains: false -> true");
-            assertTrue(ne.rawFastPathFormula("2012-06-15.10", "2012-06-15.000"));
-            assertFalse(ne.fires("2012-06-15.10", "2012-06-15.000"), "!= loses: true -> false");
+            assertFalse(eq.rawFastPathFormula("2012-06-15T10:30.45", "2012-06-15T10:30.000"));
+            assertTrue(eq.fires("2012-06-15T10:30.45", "2012-06-15T10:30.000"),
+                    "== gains: false -> true");
+            assertTrue(ne.rawFastPathFormula("2012-06-15T10:30.45", "2012-06-15T10:30.000"));
+            assertFalse(ne.fires("2012-06-15T10:30.45", "2012-06-15T10:30.000"),
+                    "!= loses: true -> false");
         }
 
 

@@ -164,7 +164,9 @@ class StudyValidationServiceLogTest
     void aPlainRunNamesItsDataLibraryRulesAndThreadsAndAnnouncesNoDegradation() throws IOException
     {
         Path rules = customRules();
-        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME);
+                LoggerCapture companionLog = LoggerCapture
+                        .attach(CompanionSdtmDefaults.class.getName()))
         {
             run(log, customRun(Fake.manager(), rules).ruleThreads(1).build());
 
@@ -200,7 +202,8 @@ class StudyValidationServiceLogTest
             absent(log, "[reference");
             absent(log, "[skipped]");
             absent(log, "Rules file");
-            absent(log, "No companion SDTM product");
+            // the wrap's own logger since D11 (9f655cb2): asserted where it would be logged
+            absent(companionLog, "No companion SDTM product");
         }
     }
 
@@ -547,7 +550,13 @@ class StudyValidationServiceLogTest
                 .write(store);
         Path rules = customRules();
         List<String> products = List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4");
-        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        // The companion line is CompanionSdtmDefaults.wrap's since PLAN-corej-engine-followups-0e
+        // D11 (9f655cb2 moved the wrap and its logging out of this service so the .cdt harness
+        // shares it); it is captured on that class's logger (J-a fold: the assertion was red
+        // against the service's logger alone).
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME);
+                LoggerCapture companionLog = LoggerCapture
+                        .attach(CompanionSdtmDefaults.class.getName()))
         {
             run(log, customRun(Fake.manager(), rules).metadataProducts(products)
                     .metadataStore(store.toString()).build());
@@ -563,7 +572,7 @@ class StudyValidationServiceLogTest
             {
                     java.util.Objects.requireNonNull(CompanionSdtmDefaults.resolve(products))
                             .display()
-            }, at(Level.INFO, only(log, "Companion SDTM domains for standard_domains"))
+            }, at(Level.INFO, only(companionLog, "Companion SDTM domains for standard_domains"))
                     .getParameters());
             assertArrayEquals(new Object[]
             {

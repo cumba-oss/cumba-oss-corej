@@ -259,6 +259,68 @@ class ScalarSemanticsTimezoneTest
                 .stripFractionalSeconds(ScalarSemantics.stripTimezone("2012-06-15T10:30:45.Z")));
     }
 
+
+    /**
+     * J-a fold, R1 LOW (C13's own words: "an offset ISO admits"): the hours-only offset {@code ±hh}
+     * is an ISO 8601 offset, and {@code IsoParts.offsetMinutes} already read it. It is recognised
+     * only <b>after a time component</b> — a {@code 'T'} or {@code ':'} before the sign — because
+     * ISO 8601 places an offset after a time and because the tail of a bare date is
+     * indistinguishable from it: {@code 2012-06-15} ends in {@code -15} and must stay a day, never
+     * become June 2012 at UTC−15. The C13 range line ({@code |hh| ≤ 18}) holds for the short form.
+     */
+    @Test
+    void offset_hoursOnlyFormIsAnOffsetAfterATimeComponent()
+    {
+        assertEquals("2012-06-15T10:30", ScalarSemantics.stripTimezone("2012-06-15T10:30+05"));
+        assertEquals("2012-06-15T05:30", ScalarSemantics.normalizeToUtc("2012-06-15T10:30+05"));
+        assertEquals("2012-06-15T15", ScalarSemantics.normalizeToUtc("2012-06-15T10-05"));
+        assertEquals("2012-06-15T10:30:45",
+                ScalarSemantics.stripTimezone("2012-06-15T10:30:45-18"));
+        assertEquals("2012-06-16T04:30:45",
+                ScalarSemantics.normalizeToUtc("2012-06-15T10:30:45-18"));
+        assertEquals("11:30", ScalarSemantics.normalizeToUtc("13:30+02"), "a bare time too");
+        assertEquals("2003-12-15T-:15", ScalarSemantics.stripTimezone("2003-12-15T-:15+05"),
+                "a masked hour keeps its IG form");
+        assertEquals("2012-06-15T10:30+19", ScalarSemantics.stripTimezone("2012-06-15T10:30+19"),
+                "C13: past 18 hours is not an offset in the short form either");
+        for (String date : new String[]
+        {
+                "2012-06-15", "2012-06", "2012-06-15+05", "2012-06-15-05", "2012+05", "2012-15"
+        })
+        {
+            assertEquals(date, ScalarSemantics.stripTimezone(date), "no time, no ±hh: " + date);
+            assertEquals(date, ScalarSemantics.normalizeToUtc(date), "no time, no ±hh: " + date);
+        }
+    }
+
+
+    /**
+     * J-a fold, R1 LOW (beside C14): ISO 8601 allows a decimal fraction on the smallest <b>time</b>
+     * component only — never on a date component — so a {@code '.'} is a fractional tail only when
+     * it follows a time field ({@code 'T'} or {@code ':'}, then two digits). {@code 2003-12-15.5}
+     * used to lose its tail and pass as a valid day; it is malformed. A fractional hour or minute
+     * stays stripped, as before.
+     */
+    @Test
+    void stripFractionalSeconds_onlyAfterATimeField()
+    {
+        assertEquals("2012-06-15T10", ScalarSemantics.stripFractionalSeconds("2012-06-15T10.5"));
+        assertEquals("2012-06-15T10:30",
+                ScalarSemantics.stripFractionalSeconds("2012-06-15T10:30.25"));
+        assertEquals("13:30:00", ScalarSemantics.stripFractionalSeconds("13:30:00.5"));
+        assertEquals("2003-12-15T-:15",
+                ScalarSemantics.stripFractionalSeconds("2003-12-15T-:15.5"));
+        for (String date : new String[]
+        {
+                "2012-06-15.5", "2012-06-15.000", "2012-06.5", "2012.5", "2012.000",
+                "2012-06-15.000Z"
+        })
+        {
+            assertEquals(date, ScalarSemantics.stripFractionalSeconds(date),
+                    "a fraction on a date component is not a fraction: " + date);
+        }
+    }
+
     // ---- compareIso: equality and ordering across offsets -------------------
 
 

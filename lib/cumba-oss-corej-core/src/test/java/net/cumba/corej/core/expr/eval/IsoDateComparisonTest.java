@@ -1,5 +1,6 @@
 package net.cumba.corej.core.expr.eval;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,5 +98,43 @@ class IsoDateComparisonTest
         assertFalse(ne("2012-06-01", "2012-06"));
         assertTrue(ne("2012-06", "2012-07-01"));
         assertTrue(ne("2012-07-01", "2012-06"));
+    }
+
+
+    /**
+     * EB1 at the J-a fold (R1 HIGH): an hour-precision value with a sub-hour offset is the whole
+     * local hour — {@code 2003-12-15T08+05:30} is {@code [02:30:00, 03:29:59]} UTC — and it takes
+     * the <b>hull</b> path, never the complete fast path: its UTC core {@code 2003-12-15T02:30}
+     * looks like a minute-precision point, but the value denotes sixty candidates at that
+     * precision. On the fast path {@code < 03:00} answered {@code true} (02:30 &lt; 03:00) and
+     * {@code == 02:30} answered {@code true}; both are wrong for an hour that may end at 03:29.
+     */
+    @Test
+    void anHourWithASubHourOffsetIsTheWholeHourNotAMinutePoint()
+    {
+        String hour = "2003-12-15T08+05:30";
+        assertFalse(lt(hour, "2003-12-15T03:00"), "03:00 lies inside the hour 02:30-03:29");
+        assertFalse(gt(hour, "2003-12-15T03:00"));
+        assertTrue(lt(hour, "2003-12-15T03:30"), "every candidate ends before 03:30");
+        assertTrue(le(hour, "2003-12-15T03:29"), "the last candidate minute is 03:29");
+        assertFalse(lt(hour, "2003-12-15T03:29"));
+        assertTrue(ge(hour, "2003-12-15T02:30"), "the first candidate minute is 02:30");
+        assertFalse(gt(hour, "2003-12-15T02:30"));
+        assertTrue(gt(hour, "2003-12-15T02:29"));
+        assertFalse(eq(hour, "2003-12-15T02:30"), "an hour is sixty candidates, not a point");
+        assertFalse(ne(hour, "2003-12-15T02:30"), "nor definitely different from its first one");
+        assertFalse(ne(hour, "2003-12-15T03:29"));
+        assertTrue(ne(hour, "2003-12-15T03:30"));
+        assertTrue(ne(hour, "2003-12-15T02:29"));
+        // in the other operand position, and against the same hour written at a whole-hour
+        // offset, which still is a point-free hour hull
+        assertFalse(gt("2003-12-15T03:00", hour));
+        assertTrue(gt("2003-12-15T03:30", hour));
+        assertFalse(ne(hour, "2003-12-15T07:30+05:00"), "07:30+05:00 is 02:30Z, a candidate");
+        assertFalse(ne(hour, "2003-12-15T03"), "the UTC hour 03 shares 03:00-03:29 with it");
+        assertTrue(ne(hour, "2003-12-15T04"));
+        // the bound builtins read the same hull at the value's own (minute) precision
+        assertEquals("2003-12-15T02:30", IsoDateComparison.bound(hour, false));
+        assertEquals("2003-12-15T03:29", IsoDateComparison.bound(hour, true));
     }
 }

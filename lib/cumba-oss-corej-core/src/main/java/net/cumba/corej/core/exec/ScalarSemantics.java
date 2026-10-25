@@ -810,7 +810,8 @@ public final class ScalarSemantics
 
 
     /**
-     * Strips a trailing {@code Z} / {@code ±HH:MM} / {@code ±HHMM} offset, if present.
+     * Strips a trailing {@code Z} / {@code ±HH:MM} / {@code ±HHMM} / {@code ±HH} offset, if
+     * present.
      *
      * <p>
      * &#9873; <b>Only an offset ISO 8601 admits is an offset</b>
@@ -820,6 +821,16 @@ public final class ScalarSemantics
      * bounds are {@code null} — exactly like any other malformed value. The pre-IV7 pattern
      * {@code [+-]\d{2}:?\d{2}} accepted them, and {@link #normalizeToUtc} then kept the value as
      * <em>local</em> time.
+     * </p>
+     *
+     * <p>
+     * &#9873; <b>The hours-only form {@code ±HH} is an offset too</b> (J-a fold, R1 LOW, by C13's
+     * own words "an offset ISO admits"; {@code IsoParts.offsetMinutes} read it already) — but only
+     * <em>after a time component</em>, a {@code 'T'} or {@code ':'} before the sign. ISO 8601
+     * places an offset after a time, and the tail of a bare date is indistinguishable from the
+     * short form: {@code 2012-06-15} ends in {@code -15} and must stay the day, never become June
+     * 2012 at UTC−15. So {@code 2012-06-15T10:30+05} is 05:30Z, while {@code 2012-06-15+05} carries
+     * no offset at all (the colon and compact forms on a bare date keep their O24 reading).
      * </p>
      */
     public static String stripTimezone(String s)
@@ -834,23 +845,57 @@ public final class ScalarSemantics
 
 
     /**
-     * The index at which {@code s}'s trailing UTC offset starts — {@code Z}, {@code ±HH:MM} or
-     * {@code ±HHMM}, minutes {@code 00–59}, magnitude at most {@link #MAX_OFFSET_MINUTES} — or
-     * {@code -1} when it carries none. An out-of-range tail is <em>not</em> an offset (C13), so a
-     * stacked tail ({@code …+01:00+01:00}) yields only its last six characters, exactly as before.
-     * Hand-rolled: this runs once per cell on every ISO path.
+     * The index at which {@code s}'s trailing UTC offset starts — {@code Z}, {@code ±HH:MM},
+     * {@code ±HHMM} or (after a time component) {@code ±HH}, minutes {@code 00–59}, magnitude at
+     * most {@link #MAX_OFFSET_MINUTES} — or {@code -1} when it carries none. An out-of-range tail
+     * is <em>not</em> an offset (C13), so a stacked tail ({@code …+01:00+01:00}) yields only its
+     * last six characters, exactly as before. Hand-rolled: this runs once per cell on every ISO
+     * path.
+     *
+     * <p>
+     * Public since the J-a fold (R1): {@code IsoDateBounds} asks it where the offset of an
+     * hour-precision value starts, to build that value's hull in <i>local</i> time and shift both
+     * ends — the same offset reading {@link #normalizeToUtc} applies, never a second copy.
+     * </p>
      */
-    private static int offsetStart(String s)
+    public static int offsetStart(String s)
     {
         int len = s.length();
         if (s.charAt(len - 1) == 'Z')
         {
             return len - 1;
         }
-        // ±HH:MM first, then ±HHMM. The two cannot both match: a colon form's fifth-last
-        // character is a digit, never a sign.
+        // ±HH:MM first, then ±HHMM, then ±HH. No two can match at once: a colon form's fifth-last
+        // and third-last characters are a digit and a colon, a compact form's third-last a digit.
         int colon = offsetAt(s, len - 6, true);
-        return colon >= 0 ? colon : offsetAt(s, len - 5, false);
+        if (colon >= 0)
+        {
+            return colon;
+        }
+        int compact = offsetAt(s, len - 5, false);
+        return compact >= 0 ? compact : hoursOnlyOffsetAt(s);
+    }
+
+
+    /**
+     * {@code at} iff an in-range hours-only offset {@code ±HH} ends {@code s} <em>after a time
+     * component</em> (a {@code 'T'} or {@code ':'} somewhere before the sign), else {@code -1} —
+     * see {@link #stripTimezone}: without a time before it the tail of {@code 2012-06-15} would
+     * read as an offset.
+     */
+    private static int hoursOnlyOffsetAt(String s)
+    {
+        int len = s.length();
+        int at = len - 3;
+        if (at < 1 || (s.charAt(at) != '+' && s.charAt(at) != '-') || !allDigits(s, at + 1, len))
+        {
+            return -1;
+        }
+        if (s.lastIndexOf('T', at - 1) < 0 && s.lastIndexOf(':', at - 1) < 0)
+        {
+            return -1; // no time component: a date separator, not an offset
+        }
+        return decimal(s, at + 1, len) * 60 <= MAX_OFFSET_MINUTES ? at : -1;
     }
 
 
@@ -887,6 +932,16 @@ public final class ScalarSemantics
      * "one or more" is unit IV7's C14 (by the C13 precedent): ISO 8601 needs at least one digit
      * after the decimal sign, so {@code 2012-06-15T10:30:45.} keeps its sign and is malformed to
      * every reader, where it used to lose it and pass as a second-precision value.
+     *
+     * <p>
+     * &#9873; <b>A fraction follows a time field</b> (J-a fold, R1 LOW, beside C14): ISO 8601
+     * allows a decimal fraction on the smallest <em>time</em> component only — hour, minute or
+     * second, so the sign is preceded by {@code 'T'} or {@code ':'} and two digits — never on a
+     * date component. {@code 2012-06-15.5} and {@code 2012-06.000} keep their tail and are
+     * malformed to every reader, where they used to lose it and pass as a day and a month. A
+     * fractional hour ({@code …T10.5}, the bare {@code 10.30} of {@code IsoTimeBounds}) or minute
+     * is stripped as before; a leading sign ({@code .123}) has no time field before it and stays.
+     * </p>
      */
     public static String stripFractionalSeconds(String s)
     {
@@ -897,6 +952,13 @@ public final class ScalarSemantics
         int dot = s.indexOf('.');
         if (dot < 0 || dot == s.length() - 1)
         {
+            return s;
+        }
+        if (dot < 2 || !isAsciiDigit(s.charAt(dot - 2)) || !isAsciiDigit(s.charAt(dot - 1))
+                || (dot > 2 && s.charAt(dot - 3) != 'T' && s.charAt(dot - 3) != ':'))
+        {
+            // not after a time field (two digits opening the value — a bare hour, "10.30" — or
+            // preceded by 'T' / ':'): a date component's tail, left for its reader
             return s;
         }
         for (int i = dot + 1; i < s.length(); i++)
@@ -925,7 +987,10 @@ public final class ScalarSemantics
      * IV7, EB1): {@code 2003-12-15T08+05:30} is {@code 2003-12-15T02:30}, rendered at minute
      * precision, not {@code …T02} — the input's tier would have dropped the half hour and shifted
      * the hull by 30 minutes. {@code IsoParts} reads it the same way ("a half-hour one makes it
-     * present").
+     * present"). ⚠ This rendering is a <em>minute</em>; the value is an <em>hour</em>. Its hull is
+     * therefore not derived from this output by precision but built in local time with both ends
+     * shifted ({@code IsoDateBounds.subHourOffsetAt}, J-a fold R1), and the comparison keeps it off
+     * the complete fast path; {@link #compareIso} sees this rendering as before.
      * </p>
      *
      * <p>
@@ -968,6 +1033,10 @@ public final class ScalarSemantics
             // ±HHMM — ISO_OFFSET_DATE_TIME only accepts the colon form ±HH:MM.
             offset = offset.substring(0, 3) + ":" + offset.substring(3);
         }
+        else if (offset.length() == 3)
+        {
+            offset = offset + ":00"; // ±HH — likewise
+        }
         // ISO_OFFSET_DATE_TIME needs at least minute precision — pad an hour-only value.
         String dateTime = tier == 13 ? stripped + ":00" : stripped;
         // EB1 — an offset carrying minutes makes the minute present (tier 16) on an hour value.
@@ -1007,7 +1076,7 @@ public final class ScalarSemantics
         // ±HHMM — OffsetTime's ISO parser only accepts Z / the colon form ±HH:MM.
         String colonOffset = offset.length() == 5
                 ? offset.substring(0, 3) + ":" + offset.substring(3)
-                : offset;
+                : offset.length() == 3 ? offset + ":00" : offset;
         // Pad a minute-only value for parsing, mirroring the datetime path's :00 pad.
         String padded = time.length() == 5 ? time + ":00" : time;
         try
@@ -1746,7 +1815,9 @@ public final class ScalarSemantics
     {
         char first = s.charAt(0);
         char last = s.charAt(s.length() - 1);
-        if (Character.isWhitespace(first) || Character.isWhitespace(last))
+        // <= ' ', not isWhitespace: Double.parseDouble trims every character up to U+0020 (the
+        // String.trim definition), control characters included (J-a fold R4 LOW)
+        if (first <= ' ' || last <= ' ')
         {
             return true;
         }

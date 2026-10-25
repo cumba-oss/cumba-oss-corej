@@ -331,8 +331,13 @@ public final class IsoDateComparison
         {
             text = aText;
             core = IsoDateBounds.core(aText);
+            // EB1 (J-a fold, R1 HIGH): an hour-precision value with a sub-hour offset has a
+            // complete-looking core (2003-12-15T08+05:30 -> 2003-12-15T02:30) but denotes the
+            // whole local hour; it is sixty candidates at minute precision, not a point, so it
+            // takes the hull path. The shape test is IsoDateBounds' own, never a copy.
             complete = core != null && IsoDateBounds.isReadableCore(core)
-                    && CalendarDates.isCompleteDate(core);
+                    && CalendarDates.isCompleteDate(core)
+                    && IsoDateBounds.subHourOffsetAt(aText.trim()) < 0;
             read = aPreRead || !complete;
             lower = read ? IsoDateBounds.lower(aText) : null;
             upper = read ? IsoDateBounds.upper(aText) : null;

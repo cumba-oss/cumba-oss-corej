@@ -98,6 +98,59 @@ class OdmDefineXMLProviderTest
     }
 
 
+    /**
+     * J-a fold R4 LOW: two ItemGroupDefs of the same Domain (the split QS datasets QSCG and QSMM)
+     * resolve by their own {@code Name} first; the {@code Domain} match is the fallback for a name
+     * no ItemGroupDef carries. Before the fold the first ItemGroupDef whose Domain matched won, so
+     * QSMM read QSCG's key variables.
+     */
+    @Test
+    void itemGroup_resolvesByExactNameBeforeDomain() throws IOException
+    {
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <ODM xmlns:def="http://www.cdisc.org/ns/def/v2.0" ODMVersion="1.3.2"
+                     FileType="Snapshot" FileOID="DEF.SPLIT" CreationDateTime="2026-01-01T00:00:00">
+                  <Study OID="S1">
+                    <MetaDataVersion OID="MDV.1" Name="Split QS" DefineVersion="2.0.0"
+                                     StandardName="SDTM-IG" StandardVersion="3.4">
+                      <ItemGroupDef OID="IG.QSCG" Name="QSCG" Domain="QS" Repeating="Yes"
+                                    Purpose="Tabulation" SASDatasetName="QSCG">
+                        <ItemRef ItemOID="IT.QS.USUBJID" OrderNumber="1" Mandatory="Yes" KeySequence="1"/>
+                        <ItemRef ItemOID="IT.QS.QSCAT" OrderNumber="2" Mandatory="Yes" KeySequence="2"/>
+                      </ItemGroupDef>
+                      <ItemGroupDef OID="IG.QSMM" Name="QSMM" Domain="QS" Repeating="Yes"
+                                    Purpose="Tabulation" SASDatasetName="QSMM">
+                        <ItemRef ItemOID="IT.QS.USUBJID" OrderNumber="1" Mandatory="Yes" KeySequence="1"/>
+                        <ItemRef ItemOID="IT.QS.QSTESTCD" OrderNumber="2" Mandatory="Yes" KeySequence="2"/>
+                        <ItemRef ItemOID="IT.QS.QSDTC" OrderNumber="3" Mandatory="Yes" KeySequence="3"/>
+                      </ItemGroupDef>
+                      <ItemDef OID="IT.QS.USUBJID" Name="USUBJID" DataType="text" Length="20"/>
+                      <ItemDef OID="IT.QS.QSCAT" Name="QSCAT" DataType="text" Length="40"/>
+                      <ItemDef OID="IT.QS.QSTESTCD" Name="QSTESTCD" DataType="text" Length="8"/>
+                      <ItemDef OID="IT.QS.QSDTC" Name="QSDTC" DataType="text" Length="19"/>
+                    </MetaDataVersion>
+                  </Study>
+                </ODM>
+                """;
+        ODM odm;
+        try (InputStream in = new java.io.ByteArrayInputStream(
+                xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        {
+            odm = new DefineXmlParser().parse(in);
+        }
+        OdmDefineXMLProvider split = new OdmDefineXMLProvider(odm);
+        assertEquals(List.of("USUBJID", "QSTESTCD", "QSDTC"), split.getKeyVariables("QSMM"),
+                "QSMM's own ItemGroupDef, not the first one whose Domain is QS");
+        assertEquals(List.of("USUBJID", "QSCAT"), split.getKeyVariables("QSCG"));
+        assertEquals(List.of("USUBJID", "QSCAT"), split.getKeyVariables("QS"),
+                "the Domain fallback: the first ItemGroupDef of the domain");
+        assertTrue(split.declaresDataset("QSMM"));
+        assertTrue(split.declaresDataset("QS"));
+        assertFalse(split.declaresDataset("QSXX"));
+    }
+
+
     @Test
     void enumeratedItems_carryExtendedValues() throws IOException
     {

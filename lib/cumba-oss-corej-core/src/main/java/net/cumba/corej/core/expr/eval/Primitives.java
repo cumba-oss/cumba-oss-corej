@@ -2360,9 +2360,11 @@ public final class Primitives
      * double directly never had the hazard.
      * </p>
      * <p>
-     * Behaviour is unchanged for every cell shape. A character cell still takes the string path —
-     * {@code DataValueString.getValueAsDouble()} is a hard {@code NaN} by contract — and so does a
-     * numeric cell holding {@code NaN}, which the string path rejects exactly as before.
+     * A character cell takes the string path, and so does a numeric cell holding {@code NaN}, which
+     * the string path rejects. ⚠ "Character" is decided by the cell's TYPE, not by whether
+     * {@code getValueAsDouble()} parses: a list element ({@code DataValues.of}, {@code split_by})
+     * is STRING-typed yet its {@code getValueAsDouble()} parses, so routing by the parse let
+     * {@code " 150"} through as a number ({@code PLAN-corej-engine-gaps-send} G-206, GS4 (b)).
      * </p>
      *
      * @param dv

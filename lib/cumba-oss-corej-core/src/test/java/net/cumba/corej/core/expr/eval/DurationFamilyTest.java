@@ -48,15 +48,20 @@ class DurationFamilyTest
     /** {@code --DTC} / {@code --ENDTC} / {@code --DUR} rows for the between-instants hull. */
     private static IDataTable spans()
     {
+        // rows 10-11 (J-a fold, R1 EB1): an hour-precision start with a half-hour offset is the
+        // whole local hour 08:00-08:59 at +05:30 = [02:30:00, 03:29:59]Z; the end 09:30+05:30 is
+        // the minute [04:00:00, 04:00:59]Z, so the duration hull is [PT30M1S, PT1H30M59S] — it
+        // holds PT45M (10) and excludes PT2H (11)
         return RealTables.of("XX")
-                .str("DOMAIN", "XX", "XX", "XX", "XX", "XX", "XX", "XX", "XX", "XX")
+                .str("DOMAIN", "XX", "XX", "XX", "XX", "XX", "XX", "XX", "XX", "XX", "XX", "XX")
                 .str("XXDTC", "2020-01-01T00:00", "2020-01-01T00:00", "2020-01", "2020-01",
                         "2020-01-01", "2020-01-05", "2020-01-01", "2020-01-01T00:00:00",
-                        "2020-01-01")
+                        "2020-01-01", "2020-01-01T08+05:30", "2020-01-01T08+05:30")
                 .str("XXENDTC", "2020-01-02T12:00", "2020-01-02T12:00", "2020-02-15", "2020-02-15",
-                        "2020-01-03", "2020-01-03", "", "2020-01-02T12:00:00", "2020-01-02T10:00")
+                        "2020-01-03", "2020-01-03", "", "2020-01-02T12:00:00", "2020-01-02T10:00",
+                        "2020-01-01T09:30+05:30", "2020-01-01T09:30+05:30")
                 .str("XXDUR", "P1DT12H", "P2D", "P1M", "P60D", "P2D", "-P2D", "P1D", "P1DT12H",
-                        "PT34H")
+                        "PT34H", "PT45M", "PT2H")
                 .build();
     }
 
@@ -145,8 +150,12 @@ class DurationFamilyTest
         // [14 d, 46 d] meets P1M; 4's P60D is disjoint from it; 5's two dates span
         // [P1DT1S, P2DT23H59M59S], which holds P2D; 6 likewise -P2D; 8's two second-precision
         // instants are a point, P1DT12H; 9: 2020-01-01 to 2020-01-02T10:00 spans
-        // [PT10H1S, P1DT10H59S], which holds PT34H
-        assertEquals(List.of(2L, 4L),
+        // [PT10H1S, P1DT10H59S], which holds PT34H; 10-11 (EB1, J-a fold): the hour 08 at +05:30
+        // is the whole local hour [02:30:00, 03:29:59]Z, the end 09:30+05:30 the minute
+        // [04:00:00, 04:00:59]Z, so the hull [PT30M1S, PT1H30M59S] holds PT45M (10) and excludes
+        // PT2H (11) — the one-minute start hull of IV7's first cut gave [PT1H29M1S, PT1H30M59S],
+        // which excluded both
+        assertEquals(List.of(2L, 4L, 11L),
                 fired(spans(), populated + "duration(XXDUR) != duration_between(XXDTC, XXENDTC)"));
         // == needs two equal points: only the second-precision pair is one
         assertEquals(List.of(8L),
@@ -158,7 +167,7 @@ class DurationFamilyTest
                 fired(spans(), populated + "duration_between(XXDTC, XXENDTC) > \"P1D\""));
         assertEquals(List.of(6L),
                 fired(spans(), populated + "duration_between(XXDTC, XXENDTC) < \"P0D\""));
-        assertEquals(List.of(2L, 4L),
+        assertEquals(List.of(2L, 4L, 11L),
                 fired(spans(), populated + "XXDUR != duration_between(XXDTC, XXENDTC)"),
                 "the hull operand alone selects the family");
         // the carrier: a point renders as a point duration, a range as lower/upper
@@ -171,6 +180,9 @@ class DurationFamilyTest
                 "str(duration_between(XXDTC, XXENDTC)) == \"P14DT1S/P45DT23H59M59S\""));
         assertEquals(List.of(5L), fired(spans(),
                 "str(duration_between(XXDTC, XXENDTC)) == \"P1DT1S/P2DT23H59M59S\""));
+        assertEquals(List.of(10L, 11L),
+                fired(spans(), "str(duration_between(XXDTC, XXENDTC)) == \"PT30M1S/PT1H30M59S\""),
+                "an hour-precision start with a half-hour offset spans its whole local hour");
         // a blank instant: the computed missing
         assertEquals(List.of(7L), fired(spans(), "empty(duration_between(XXDTC, XXENDTC))"));
         // Stage A: a duration
@@ -186,12 +198,12 @@ class DurationFamilyTest
         // result — written in place, inside a duration(…) marker, or through a binding holding it
         // (bound ≡ inline, read per run) — and nowhere else
         String populated = "not empty(XXDTC) and not empty(XXENDTC) and not empty(XXDUR) and ";
-        assertEquals(List.of(2L, 4L), fired(spans(),
+        assertEquals(List.of(2L, 4L, 11L), fired(spans(),
                 populated + "duration(XXDUR) != duration(duration_between(XXDTC, XXENDTC))"));
         assertEquals(List.of(3L, 4L), fired(spans(),
                 "latest_possible(duration(duration_between(XXDTC, XXENDTC))) == \"P45DT23H59M59S\""));
-        assertEquals(List.of(2L, 4L), firedWith(spans(), populated + "duration(XXDUR) != $d", "$d",
-                "duration_between(XXDTC, XXENDTC)"));
+        assertEquals(List.of(2L, 4L, 11L), firedWith(spans(), populated + "duration(XXDUR) != $d",
+                "$d", "duration_between(XXDTC, XXENDTC)"));
     }
 
 
