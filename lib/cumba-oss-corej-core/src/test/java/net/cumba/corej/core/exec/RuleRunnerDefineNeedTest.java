@@ -257,6 +257,29 @@ class RuleRunnerDefineNeedTest
         assertNoDefineSkip(noDefine(unguarded), "an unguarded inline DEFINE call");
     }
 
+
+    /**
+     * CJ-2 CB3: the overload without a presence argument derives it from the define provider —
+     * {@code ABSENT} with none, {@code PARSED} with one — and {@code define_available()} reads
+     * exactly that, so the guard's no-Define arm fires only without a Define (a swapped derivation
+     * inverts both verdicts).
+     */
+    @Test
+    void theDerivingOverloadTakesThePresenceFromTheProvider() throws IOException
+    {
+        Rule rule = check("CB3-DERIVED", "not define_available() and AETERM == \"X\"");
+        RuleExecutionResult none = RuleRunner.execute(rule, ae(), _ -> null, "AE", null, null, null,
+                Integer.MAX_VALUE, null, null, null, Set.of(), Set.of(),
+                EngineLimits.DEFAULT_SEVERITY_THRESHOLD);
+        assertRuns(none, "no Define: the guarded arm runs");
+        assertEquals(1, none.getViolationCount(), "no Define: ABSENT, the no-Define arm fires");
+        RuleExecutionResult with = RuleRunner.execute(rule, ae(), _ -> null, "AE", null, null,
+                define(), Integer.MAX_VALUE, null, null, null, Set.of(), Set.of(),
+                EngineLimits.DEFAULT_SEVERITY_THRESHOLD);
+        assertRuns(with, "with a Define");
+        assertEquals(0, with.getViolationCount(), "with a Define: PARSED, define_available()");
+    }
+
     // ---- the forecast IS the run ----------------------------------------------------------------
 
 

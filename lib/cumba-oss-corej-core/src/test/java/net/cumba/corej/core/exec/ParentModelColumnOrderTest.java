@@ -26,8 +26,8 @@ class ParentModelColumnOrderTest
 
     /**
      * W4 M1: one unopenable UNRELATED dataset in the inventory must not turn the parent lookup into
-     * a rule ERROR. Pre-fix {@code WithInventory.tablesForDomain} resolved every entry unguarded,
-     * so the broken entry's exception escaped for every SUPP-- dataset.
+     * a rule ERROR. Pre-fix the member walk resolved every entry unguarded, so the broken entry's
+     * exception escaped for every SUPP-- dataset.
      */
     @Test
     void anUnopenableUnrelatedDatasetDoesNotBreakAnExactParent()

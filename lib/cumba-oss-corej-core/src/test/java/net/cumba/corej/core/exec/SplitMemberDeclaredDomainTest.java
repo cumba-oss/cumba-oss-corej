@@ -98,7 +98,7 @@ class SplitMemberDeclaredDomainTest
         assertSame(face, SplitDomainResolution.resolveTableOrNull(declared, "FA", null),
                 "the one member is the domain");
         // the sibling readers of a member's domain read the same declaration
-        assertEquals(List.of(face), List.copyOf(declared.tablesForDomain("FA")));
+        assertEquals(List.of(face), SplitDomainResolution.membersOf(declared, "FA", null));
         assertEquals(Set.of("FA"), declared.availableDomains());
     }
 

@@ -6154,7 +6154,8 @@ public final class RulePackageLoader
         {
         case net.cumba.corej.core.expr.ast.Expr.Ref ref -> "the column reference " + ref.name();
         case net.cumba.corej.core.expr.ast.Expr.Lit lit -> "the "
-                + lit.kind().name().toLowerCase(java.util.Locale.ROOT) + " literal " + lit.value();
+                + lit.kind().name().toLowerCase(java.util.Locale.ROOT) + " literal "
+                + net.cumba.corej.core.expr.eval.ExprCompiler.literalSpelling(lit);
         case net.cumba.corej.core.expr.ast.Expr.Call c -> "the call " + c.name() + "(…)";
         default -> "an expression";
         };

@@ -137,19 +137,17 @@ class StageACheckerMessageTest
     @Test
     void aLiteralAtAColumnListSlotCarriesNoSpliceRemark()
     {
-        // the element's number is matched as either spelling: today it renders as 1.0, which is
-        // cj2-main-bugs.md C38 (lit.value() bypasses canonicalNumberText) - not pinned; the
-        // whole rest of the message, and the absence of any splice remark, stays exact
-        List<String> messages = messages("is_inconsistent_across_dataset(AETERM, keys=[1])");
-        assertEquals(1, messages.size(), messages.toString());
-        assertTrue(java.util.regex.Pattern
-                .compile(java.util.regex.Pattern.quote(
-                        "Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset' takes"
-                                + " list<column-reference>, not number at element 1 (")
-                        + "1(\\.0)?"
-                        + java.util.regex.Pattern
-                                .quote(") (is_inconsistent_across_dataset(AETERM, keys=[1]))"))
-                .matcher(messages.get(0)).matches(), messages.get(0));
+        // C38 + C2: the element is spelled as the author wrote it (1, never the Double's 1.0)
+        assertEquals(
+                List.of("Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset'"
+                        + " takes list<column-reference>, not number at element 1 (1)"
+                        + " (is_inconsistent_across_dataset(AETERM, keys=[1]))"),
+                messages("is_inconsistent_across_dataset(AETERM, keys=[1])"));
+        // and so is a number literal at a single column-reference slot
+        List<String> single = messages("date_diff_days(5, AESTDTC) > 1");
+        assertTrue(single.stream().anyMatch(m -> m.contains("not the literal 5 ")),
+                single.toString());
+        assertTrue(single.stream().noneMatch(m -> m.contains("5.0")), single.toString());
     }
 
 

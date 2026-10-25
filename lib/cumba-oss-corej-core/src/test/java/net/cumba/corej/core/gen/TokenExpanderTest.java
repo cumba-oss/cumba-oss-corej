@@ -391,7 +391,8 @@ class TokenExpanderTest
     @Test
     void sharedVariablesUnionsTheMembersOfASplitDomain()
     {
-        // metasOf falls back to tablesForDomain for a two-character domain code, so a split
+        // metasOf falls back to the split-domain member walk for a two-character domain code, so a
+        // split
         // domain contributes every member's columns.
         IDataTable adlb = MockTable.of().name("ADLB").col("USUBJID", "U").col("LBORRES", "1")
                 .col("LBSTRESC", "x").build();

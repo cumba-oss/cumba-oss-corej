@@ -124,12 +124,12 @@ public final class ParentModelColumnOrder
      * data-driven domain is {@code domain} (D2), in upper-cased member-name order.
      *
      * <p>
-     * ⚠ The member walk is {@link SplitDomainResolution#membersOf}, never
-     * {@code WithInventory.tablesForDomain}: the latter resolves every inventory entry unguarded,
-     * so one unopenable <em>unrelated</em> dataset turned every {@code SUPP--} rule using this
-     * function into an ERROR (W4 M1), and it iterates in the inventory's order, which for the
-     * production resolver is a {@code Map.copyOf} key set that differs per JVM (W4 L2). The shared
-     * walk skips an unreadable entry, sorts, and is memoised per run.
+     * ⚠ The member walk is {@link SplitDomainResolution#membersOf}, never an unguarded walk of the
+     * inventory: one that resolves every entry unguarded let one unopenable <em>unrelated</em>
+     * dataset turn every {@code SUPP--} rule using this function into an ERROR (W4 M1), and it
+     * iterates in the inventory's order, which for the production resolver is a {@code Map.copyOf}
+     * key set that differs per JVM (W4 L2). The shared walk skips an unreadable entry, sorts, and
+     * is memoised per run.
      * </p>
      */
     private static List<IDataTable> parentTables(DatasetResolver resolver, String domain,

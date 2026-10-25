@@ -559,6 +559,26 @@ class StageACheckerTest
     }
 
 
+    /**
+     * CJ-2 C3 (D88b): a bare flag as a condition-taking keyword argument stands where a boolean is
+     * expected — a grouped aggregate's {@code filter=} is a condition, and a keyword whose declared
+     * parameter is BOOLEAN takes a boolean — so it is the flag D88b permits, as {@code joined()}'s
+     * argument is; inside a comparison it is still a value.
+     */
+    @Test
+    void aBareFlagAsABooleanKeywordArgumentIsABooleanPosition()
+    {
+        Rule rule = ruleJoining("AE", "left", "USUBJID");
+        assertEquals(List.of(), kinds(check(rule, "record_count(filter=AE._matched_) > 0")),
+                "MATCHED_FLAG_INVALID (\"not a value\") before C3");
+        assertEquals(List.of(), kinds(
+                check(rule, "record_count(filter=(AE._matched_ and not empty(AE.AETERM))) > 0")));
+        // control: a flag compared inside the filter is a value read
+        assertEquals(List.of(StageAErrorKind.MATCHED_FLAG_INVALID),
+                kinds(check(rule, "record_count(filter=(AE._matched_ == true)) > 0")));
+    }
+
+
     @Test
     void matchedFlagWithNoDefiningEntryIsInvalid()
     {

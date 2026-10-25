@@ -205,23 +205,56 @@ class StoreMetadataProviderFactoryAdamTest
     }
 
 
+    /** A pickled CT package: one codelist {@code name} holding {@code terms}. */
+    private static void writeCt(Path dir, String id, String name, String... terms)
+        throws IOException
+    {
+        List<Map<String, Object>> termList = new java.util.ArrayList<>();
+        for (String t : terms)
+        {
+            Map<String, Object> term = new LinkedHashMap<>();
+            term.put("submissionValue", t);
+            term.put("conceptId", "C-" + t);
+            termList.add(term);
+        }
+        Map<String, Object> codelist = new LinkedHashMap<>();
+        codelist.put("submissionValue", name);
+        codelist.put("conceptId", "C-" + name);
+        codelist.put("extensible", "false");
+        codelist.put("terms", termList);
+        Map<String, Object> ct = new LinkedHashMap<>();
+        ct.put("package", id);
+        ct.put("codelists", List.of(codelist));
+        Files.write(dir.resolve(id + ".pkl"), new Pickler().dumps(ct));
+    }
+
+
+    /**
+     * The forSdtm parity: the configured ADaM and SDTM CT package ids, seeded from the corpus
+     * directory, feed {@code CdiscLibraryMetadataLibrary.fromStoredAdam} — the ADaM CT answers its
+     * own codelist and the SDTM CT behind it answers as the fallback (CJ-2 CB5: the test used to
+     * write its CT pickles AFTER the store was seeded and asserted only structure keys, so no CT
+     * ever flowed and nothing could see it).
+     */
     @Test
     void ctPackagesFlowIntoTheStoreAdamProvider(@TempDir Path dir) throws IOException
     {
-        // The forSdtm parity: configured ADaM and SDTM CT package ids are seeded from the
-        // corpus directory and feed CdiscLibraryMetadataLibrary.fromStoredAdam.
+        writeCt(dir, "adamct-9999-01-01", "PARAMCD", "TEMP");
+        writeCt(dir, "sdtmct-9999-01-01", "SEX", "F", "M");
         StoreMetadataProviderFactory factory = factory(dir, bothProducts());
-        Map<String, Object> ct = new LinkedHashMap<>();
-        ct.put("name", "ct");
-        Files.write(dir.resolve("adamct-9999-01-01.pkl"), new Pickler().dumps(ct));
-        Files.write(dir.resolve("sdtmct-9999-01-01.pkl"), new Pickler().dumps(ct));
 
         MetadataProvider p = factory.forAdam("adamig", "9-9", List.of(OCCDS_KEY),
                 List.of("adamct-9999-01-01"), List.of("sdtmct-9999-01-01")).orElseThrow();
 
+        assertEquals(List.of("TEMP"), p.getCodelistTerms("PARAMCD"), "the ADaM CT itself");
+        assertEquals(List.of("F", "M"), p.getCodelistTerms("SEX"), "the SDTM CT fallback");
         assertEquals(List.of(OCCDS_KEY), p.declaredStructureKeyedProducts());
         assertEquals(List.of("USUBJID", "CMTRT"),
                 p.getRequiredVariablesForStructure(OCCDS_TOKEN, List.of()));
+        // control: the same store with no package declared answers no CT
+        MetadataProvider none = factory
+                .forAdam("adamig", "9-9", List.of(OCCDS_KEY), List.of(), List.of()).orElseThrow();
+        assertEquals(List.of(), none.getCodelistTerms("PARAMCD"));
     }
 
     // ------------------------------------------------------------------

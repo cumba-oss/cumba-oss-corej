@@ -402,7 +402,8 @@ public final class GroupedAggregate
         if (target instanceof Expr.Lit lit)
         {
             throw new ExpressionException("argument '" + NAME_PARAMETER + "' of '" + fn
-                    + "' takes a column reference, not the literal " + lit.value()
+                    + "' takes a column reference, not the literal "
+                    + ExprCompiler.literalSpelling(lit)
                     + " — a quoted name is a string, never a column");
         }
         if (target instanceof Expr.Ref ref && ref.kind() != OperandKind.OPERATION_REF)
@@ -462,7 +463,8 @@ public final class GroupedAggregate
         if (e instanceof Expr.Lit lit)
         {
             throw new ExpressionException("argument '" + parameter + "' of '" + fn
-                    + "' takes a column reference, not the literal " + lit.value()
+                    + "' takes a column reference, not the literal "
+                    + ExprCompiler.literalSpelling(lit)
                     + " — a quoted name is a string, never a column");
         }
         throw new ExpressionException(

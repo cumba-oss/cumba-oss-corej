@@ -284,7 +284,7 @@ class ScopeMatcherQualifiedTest
     void splitDomainQualifierUnionsItsMembers()
     {
         // No dataset literally named LB; the domain is split across lbch/lbhe, and only lbch
-        // carries LBORRES. tablesForDomain reads each member's DOMAIN cell.
+        // carries LBORRES. The member walk reads each member's DOMAIN cell.
         IDataTable lbch = MockTable.of().name("lbch").col("DOMAIN", "LB").col("LBORRES", "5")
                 .build();
         IDataTable lbhe = MockTable.of().name("lbhe").col("DOMAIN", "LB").col("LBTEST", "t")
@@ -362,7 +362,7 @@ class ScopeMatcherQualifiedTest
     @Test
     void splitDomainUnionIsNotAttemptedForALongQualifier()
     {
-        // Review M3: tablesForDomain resolves EVERY dataset in the inventory (in production that
+        // Review M3: the member walk resolves EVERY dataset in the inventory (in production that
         // loads and parses each one). It can only match a 2-char DOMAIN code, so a longer absent
         // qualifier must be answered without touching the inventory.
         AtomicInteger resolveCalls = new AtomicInteger();

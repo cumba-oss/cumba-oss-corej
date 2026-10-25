@@ -2162,7 +2162,7 @@ public final class StageAChecker
             find(StageAErrorKind.PARAMETER_TYPE,
                     attr.functionName() + " " + ExprCompiler.STEM_KEYWORD
                             + "= takes a published *-stem as a string literal (\"*DT\"), not "
-                            + (stem instanceof Expr.Lit lit ? String.valueOf(lit.value())
+                            + (stem instanceof Expr.Lit lit ? ExprCompiler.literalSpelling(lit)
                                     : "a computed value"));
         }
     }
@@ -2831,7 +2831,7 @@ public final class StageAChecker
         if (arg instanceof Expr.Lit lit)
         {
             String literal = lit.kind() == Expr.LitKind.LIST ? "a list literal"
-                    : String.valueOf(lit.value());
+                    : ExprCompiler.literalSpelling(lit);
             find(StageAErrorKind.PARAMETER_TYPE,
                     "argument '" + param.name() + "' of '" + c.name()
                             + "' takes a column reference, not the literal " + literal
@@ -3127,7 +3127,9 @@ public final class StageAChecker
                 continue;
             }
             String spelled = element.node() instanceof Expr.Ref ref ? " (" + ref.name() + ")"
-                    : element.node() instanceof Expr.Lit lit ? " (" + lit.value() + ")" : "";
+                    : element.node() instanceof Expr.Lit lit
+                            ? " (" + ExprCompiler.literalSpelling(lit) + ")"
+                            : "";
             find(StageAErrorKind.PARAMETER_TYPE,
                     "argument '" + param.name() + "' of '" + c.name()
                             + "' takes list<column-reference>, not " + type.describe()
@@ -4678,9 +4680,29 @@ public final class StageAChecker
             // is a boolean position, so `any(joined(J._matched_ and …))` is the bare flag
             boolean condition = JoinedRowFold.JOINED.equals(c.name());
             c.args().forEach(a -> collectMatchedFlags(a, condition, flags, misused));
-            c.kwargs().values().forEach(a -> collectMatchedFlags(a, false, flags, misused));
+            // CJ-2 C3 (D88b): a keyword that takes a condition — a grouped aggregate's filter=,
+            // or any parameter declared BOOLEAN — is a boolean position too
+            c.kwargs().forEach((key, a) -> collectMatchedFlags(a, isBooleanKeyword(c.name(), key),
+                    flags, misused));
         }
         }
+    }
+
+
+    /**
+     * C3: whether keyword {@code key} of call {@code fn} takes a condition — the grouped
+     * aggregates' {@code filter=} (compiled as a row condition), or a parameter the registry
+     * declares {@link Primitive#BOOLEAN}.
+     */
+    private static boolean isBooleanKeyword(String fn, String key)
+    {
+        if (net.cumba.corej.core.exec.GroupedAggregate.FILTER_PARAMETER.equals(key))
+        {
+            return true;
+        }
+        FunctionDescriptor d = FunctionRegistry.descriptor(fn);
+        Parameter p = d == null ? null : d.parameter(key);
+        return p != null && p.type() == Primitive.BOOLEAN;
     }
 
 

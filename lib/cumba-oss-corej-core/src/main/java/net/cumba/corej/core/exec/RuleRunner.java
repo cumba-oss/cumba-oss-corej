@@ -868,8 +868,8 @@ public final class RuleRunner
             // B5 review MED-2 (coordinator ruling, parity with the same call in a Check — the
             // eager binding arm below): a Match_Datasets Filter whose Library / Define / dictionary
             // call has no usable data skips the rule, visibly, with the same wording; it used to
-            // escape the per-rule catch as an exception
-            logKeyDropWarnings(keyDropWarnings);
+            // escape the per-rule catch as an exception. CJ-2 C59: a SKIP, so the rule never ran
+            // and reports no key it "ignored" — no key-drop WARNING, as for Stage B's skip
             return unusableProviderSkip(unusable, libraryProvider, ruleId, message, table);
         }
         catch (RuntimeException e)
@@ -883,143 +883,169 @@ public final class RuleRunner
         RuleExecutionResult stageBOutcome = stageBGate(rule, table, varWildcardPrefix != null,
                 ruleId, message, foreignInventory(resolver, ruleId), stageBSuppressed,
                 mergedView != null ? mergedView.view().getMetaData() : null);
-        if (stageBOutcome == null || stageBOutcome.getStatus() != RuleExecutionStatus.SKIPPED)
-        {
-            logKeyDropWarnings(keyDropWarnings);
-        }
         if (stageBOutcome != null)
         {
+            if (stageBOutcome.getStatus() != RuleExecutionStatus.SKIPPED)
+            {
+                logKeyDropWarnings(keyDropWarnings);
+            }
             return stageBOutcome;
         }
-        if (mergedView != null)
-        {
-            evalTable = mergedView.table();
-            // OD-7 / MET #15: a rule that references a merged column the data cannot supply
-            // (a MERGE_ERROR on the column) ERRORs; every other rule on the dataset runs.
-            RuleExecutionResult flagged = mergeErrorGate(rule, mergedView, ruleId, message, table);
-            if (flagged != null)
-            {
-                return flagged;
-            }
-        }
-
-        // ⭐ Wave 0 (PLAN-binding-expressions R10): every binding sits in the variables map, in
-        // authored order (Rule.bindingOrder), as a BindingValue — evaluated lazily in the reading
-        // context, never before it is read (D-W0-3). The no-provider arms read ProviderNeeds over
-        // the bindings' calls' capabilities. (Until runbook W8 an operation binding sat beside it
-        // as a memoised supplier over the executor; the operation kind is gone with the carrier.)
-        Map<String, Object> variables = Map.of();
-        HierarchyGaps hierarchyGaps = hierarchyCapabilitySkip(rule, ruleId, message, evalTable,
-                dictionaryProvider, runnableLevels, declaredLevels);
-        if (hierarchyGaps.wholeRuleSkip() != null)
-        {
-            return hierarchyGaps.wholeRuleSkip();
-        }
-        List<net.cumba.corej.core.model.CompiledBinding> compiledBindings = rule.bindingOrder();
-        if (!compiledBindings.isEmpty())
-        {
-            RuleExecutionResult noProvider = noProviderSkip(ProviderNeeds.ofBindings(rule), ruleId,
-                    message, evalTable, libraryProvider, dictionaryProvider);
-            if (noProvider != null)
-            {
-                return noProvider;
-            }
-            Map<String, Object> lazyVars = new LinkedHashMap<>();
-            // The bindings' static types ride along as the finding's type source for a binding
-            // that answers no value (PLAN-output-variable-null-key-provenance H3,
-            // BindingValue.reportedHandOver).
-            Map<String, net.cumba.corej.core.expr.typed.ExprType> bindingTypes = rule
-                    .staticBindingTypes();
-            // P3 review MED-1: and whether a binding's value is the type of a column it reads —
-            // the type source of a binding stage A leaves unknown (read_value, max, …).
-            Set<String> columnTyped = net.cumba.corej.core.expr.typed.StageAChecker
-                    .columnTypedBindings(compiledBindings);
-            Map<String, Expr> bindingExpressions = new HashMap<>();
-            compiledBindings.forEach(b -> bindingExpressions.put(b.name(), b.expression()));
-            for (net.cumba.corej.core.model.CompiledBinding compiled : compiledBindings)
-            {
-                net.cumba.corej.core.expr.typed.ExprType staticType = bindingTypes
-                        .get(compiled.name());
-                if (staticType == null
-                        || staticType == net.cumba.corej.core.expr.typed.ExprType.Unknown.UNKNOWN)
-                {
-                    // runbook W2 E5: a lifted call over a $ value keeps the scalar function's
-                    // declared result as its type source (StageAChecker.liftedTypeSource) — the
-                    // one the load gate accepted it on
-                    net.cumba.corej.core.expr.typed.ExprType lifted = net.cumba.corej.core.expr.typed.StageAChecker
-                            .liftedTypeSource(compiled.expression(), bindingExpressions::get,
-                                    bindingExpressions.size());
-                    if (lifted != null)
-                    {
-                        staticType = lifted;
-                    }
-                }
-                lazyVars.put(compiled.name(), new BindingValue(compiled, staticType,
-                        columnTyped.contains(compiled.name())));
-            }
-            variables = lazyVars;
-        }
-
-        // (Phase 2a2 — the Dataset-Metadata-Check variable injection of dataset_name /
-        // dataset_label / record_count / dataset_domain / define_dataset_* / library_dataset_* /
-        // DOMAIN — is gone: phase 6 of PLAN-leaf-scope-domain-inference.md. Every bareword
-        // canonicalises to its ds_* accessor for every rule, the output-value projection reads the
-        // same accessors (ExprCompiler.datasetScopeOperandValue), and no binding ever read
-        // the injected entries. Measured 2026-08-22: no shipped rule reads any of those names as a
-        // context variable, and the SD0004 DOMAIN-column shape evaluates identically with and
-        // without the injection.)
-
-        // Phase 2c is gone (D77): the Check tree — every level of it — was resolved by the
-        // specialisation stage at the top of this method, under the same EC-36 policy this site
-        // used to apply per execution. The tree read here is already concrete.
-        CheckCondition check = rule.getCheck();
-
-        net.cumba.corej.core.expr.typed.TypeExpectations expectations = typeExpectations(rule);
-        EvaluationContext ctx = EvaluationContext.builder().table(evalTable).variables(variables)
-                .numericExpectedColumns(expectations.numericDefaultColumns())
-                .numericExpectedDynamicSites(expectations.numericDynamicSites())
-                .defineProvider(defineProvider).vlmResolver(vlmResolver)
-                .definePresence(definePresence).ruleId(ruleId).datasetResolver(resolver)
-                .domainPrefix(domainPrefix).variableWildcardPrefix(varWildcardPrefix)
-                .suppMerge(rule.isSuppMergeEnabled())
-                .sharedIndexCache(joinCache != null ? joinCache.getSharedIndexCache() : null)
-                .domainName(evalTable.getMetaData().getName())
-                .evaluationDomain(rule.getEvaluationDomain()).maxErrorsPerRule(maxErrorsPerRule)
-                .libraryProvider(libraryProvider).dictionaryProvider(dictionaryProvider)
-                .exprCache(exprCache).checkExprOverride(absentSkip.effectiveCheckExpr())
-                .severityThreshold(severityThreshold)
-                // PLAN-stopped-rule-engine-fixes SR6 (a): the Check's own keyword forms of the
-                // operand-backed calls, so the projection reports what the Check counted
-                .operandForms(rule.operandForms())
-                // PLAN-identity-safe-join-caches D4: the run's wildcard column cache, so every rule
-                // of a validation run shares it; without a run cache the context's own default is
-                // used (per-execute scope, still cached).
-                .wildcardColumns(runWildcardColumns(joinCache)).mergedView(mergedView).build();
+        // CJ-2 C59: the WARNINGs also wait for every later skip arm (the hierarchy, the
+        // no-provider and the eager unusable-provider SKIPs): logged once the rule evaluates or
+        // ends in an ERROR, never for a rule a skip stopped
         try
         {
-            // The rule's joins and its context are built BEFORE the eager "answered but unusable"
-            // arms force anything, so every binding has the context it evaluates in.
-            if (!compiledBindings.isEmpty())
+            if (mergedView != null)
             {
-                RuleExecutionResult unusable = eagerCompiledBindingSkip(compiledBindings, ctx,
-                        ruleId, message, libraryProvider);
-                if (unusable != null)
+                evalTable = mergedView.table();
+                // OD-7 / MET #15: a rule that references a merged column the data cannot supply
+                // (a MERGE_ERROR on the column) ERRORs; every other rule on the dataset runs.
+                RuleExecutionResult flagged = mergeErrorGate(rule, mergedView, ruleId, message,
+                        table);
+                if (flagged != null)
                 {
-                    return unusable;
+                    logKeyDropWarnings(keyDropWarnings);
+                    return flagged;
                 }
             }
-            // ⭐ `null` for every single-level rule — the entire shipped corpus — so executeAgainst
-            // takes the same branch, with the same arguments, that it took before this plan.
-            List<CheckLevelPlan> levels = levelSkips == null ? null
-                    : buildLevelPlans(rule, runnableLevels, declaredLevels, levelSkips,
-                            hierarchyGaps.levelGaps(), check, ctx);
-            return executeAgainst(rule, ruleId, message, check, ctx, levels);
+
+            // ⭐ Wave 0 (PLAN-binding-expressions R10): every binding sits in the variables map, in
+            // authored order (Rule.bindingOrder), as a BindingValue — evaluated lazily in the
+            // reading
+            // context, never before it is read (D-W0-3). The no-provider arms read ProviderNeeds
+            // over
+            // the bindings' calls' capabilities. (Until runbook W8 an operation binding sat beside
+            // it
+            // as a memoised supplier over the executor; the operation kind is gone with the
+            // carrier.)
+            Map<String, Object> variables = Map.of();
+            HierarchyGaps hierarchyGaps = hierarchyCapabilitySkip(rule, ruleId, message, evalTable,
+                    dictionaryProvider, runnableLevels, declaredLevels);
+            if (hierarchyGaps.wholeRuleSkip() != null)
+            {
+                return hierarchyGaps.wholeRuleSkip();
+            }
+            List<net.cumba.corej.core.model.CompiledBinding> compiledBindings = rule.bindingOrder();
+            if (!compiledBindings.isEmpty())
+            {
+                RuleExecutionResult noProvider = noProviderSkip(ProviderNeeds.ofBindings(rule),
+                        ruleId, message, evalTable, libraryProvider, dictionaryProvider);
+                if (noProvider != null)
+                {
+                    return noProvider;
+                }
+                Map<String, Object> lazyVars = new LinkedHashMap<>();
+                // The bindings' static types ride along as the finding's type source for a binding
+                // that answers no value (PLAN-output-variable-null-key-provenance H3,
+                // BindingValue.reportedHandOver).
+                Map<String, net.cumba.corej.core.expr.typed.ExprType> bindingTypes = rule
+                        .staticBindingTypes();
+                // P3 review MED-1: and whether a binding's value is the type of a column it reads —
+                // the type source of a binding stage A leaves unknown (read_value, max, …).
+                Set<String> columnTyped = net.cumba.corej.core.expr.typed.StageAChecker
+                        .columnTypedBindings(compiledBindings);
+                Map<String, Expr> bindingExpressions = new HashMap<>();
+                compiledBindings.forEach(b -> bindingExpressions.put(b.name(), b.expression()));
+                for (net.cumba.corej.core.model.CompiledBinding compiled : compiledBindings)
+                {
+                    net.cumba.corej.core.expr.typed.ExprType staticType = bindingTypes
+                            .get(compiled.name());
+                    if (staticType == null
+                            || staticType == net.cumba.corej.core.expr.typed.ExprType.Unknown.UNKNOWN)
+                    {
+                        // runbook W2 E5: a lifted call over a $ value keeps the scalar function's
+                        // declared result as its type source (StageAChecker.liftedTypeSource) — the
+                        // one the load gate accepted it on
+                        net.cumba.corej.core.expr.typed.ExprType lifted = net.cumba.corej.core.expr.typed.StageAChecker
+                                .liftedTypeSource(compiled.expression(), bindingExpressions::get,
+                                        bindingExpressions.size());
+                        if (lifted != null)
+                        {
+                            staticType = lifted;
+                        }
+                    }
+                    lazyVars.put(compiled.name(), new BindingValue(compiled, staticType,
+                            columnTyped.contains(compiled.name())));
+                }
+                variables = lazyVars;
+            }
+
+            // (Phase 2a2 — the Dataset-Metadata-Check variable injection of dataset_name /
+            // dataset_label / record_count / dataset_domain / define_dataset_* / library_dataset_*
+            // /
+            // DOMAIN — is gone: phase 6 of PLAN-leaf-scope-domain-inference.md. Every bareword
+            // canonicalises to its ds_* accessor for every rule, the output-value projection reads
+            // the
+            // same accessors (ExprCompiler.datasetScopeOperandValue), and no binding ever read
+            // the injected entries. Measured 2026-08-22: no shipped rule reads any of those names
+            // as a
+            // context variable, and the SD0004 DOMAIN-column shape evaluates identically with and
+            // without the injection.)
+
+            // Phase 2c is gone (D77): the Check tree — every level of it — was resolved by the
+            // specialisation stage at the top of this method, under the same EC-36 policy this site
+            // used to apply per execution. The tree read here is already concrete.
+            CheckCondition check = rule.getCheck();
+
+            net.cumba.corej.core.expr.typed.TypeExpectations expectations = typeExpectations(rule);
+            EvaluationContext ctx = EvaluationContext.builder().table(evalTable)
+                    .variables(variables)
+                    .numericExpectedColumns(expectations.numericDefaultColumns())
+                    .numericExpectedDynamicSites(expectations.numericDynamicSites())
+                    .defineProvider(defineProvider).vlmResolver(vlmResolver)
+                    .definePresence(definePresence).ruleId(ruleId).datasetResolver(resolver)
+                    .domainPrefix(domainPrefix).variableWildcardPrefix(varWildcardPrefix)
+                    .suppMerge(rule.isSuppMergeEnabled())
+                    .sharedIndexCache(joinCache != null ? joinCache.getSharedIndexCache() : null)
+                    .domainName(evalTable.getMetaData().getName())
+                    .evaluationDomain(rule.getEvaluationDomain()).maxErrorsPerRule(maxErrorsPerRule)
+                    .libraryProvider(libraryProvider).dictionaryProvider(dictionaryProvider)
+                    .exprCache(exprCache).checkExprOverride(absentSkip.effectiveCheckExpr())
+                    .severityThreshold(severityThreshold)
+                    // PLAN-stopped-rule-engine-fixes SR6 (a): the Check's own keyword forms of the
+                    // operand-backed calls, so the projection reports what the Check counted
+                    .operandForms(rule.operandForms())
+                    // PLAN-identity-safe-join-caches D4: the run's wildcard column cache, so every
+                    // rule
+                    // of a validation run shares it; without a run cache the context's own default
+                    // is
+                    // used (per-execute scope, still cached).
+                    .wildcardColumns(runWildcardColumns(joinCache)).mergedView(mergedView).build();
+            try
+            {
+                // The rule's joins and its context are built BEFORE the eager "answered but
+                // unusable"
+                // arms force anything, so every binding has the context it evaluates in.
+                if (!compiledBindings.isEmpty())
+                {
+                    RuleExecutionResult unusable = eagerCompiledBindingSkip(compiledBindings, ctx,
+                            ruleId, message, libraryProvider);
+                    if (unusable != null)
+                    {
+                        return unusable;
+                    }
+                }
+                // ⭐ `null` for every single-level rule — the entire shipped corpus — so
+                // executeAgainst
+                // takes the same branch, with the same arguments, that it took before this plan.
+                List<CheckLevelPlan> levels = levelSkips == null ? null
+                        : buildLevelPlans(rule, runnableLevels, declaredLevels, levelSkips,
+                                hierarchyGaps.levelGaps(), check, ctx);
+                logKeyDropWarnings(keyDropWarnings);
+                return executeAgainst(rule, ruleId, message, check, ctx, levels);
+            }
+            finally
+            {
+                // EC-43: exactly one aggregated INFO line per (rule, dataset), whatever the outcome
+                // (finding, SKIPPED, or a propagating evaluation error). See logAbsentColumnFolds.
+                logAbsentColumnFolds(ruleId, evalTable, ctx);
+            }
         }
-        finally
+        catch (RuntimeException e)
         {
-            // EC-43: exactly one aggregated INFO line per (rule, dataset), whatever the outcome
-            // (finding, SKIPPED, or a propagating evaluation error). See logAbsentColumnFolds.
-            logAbsentColumnFolds(ruleId, evalTable, ctx);
+            logKeyDropWarnings(keyDropWarnings);
+            throw e;
         }
     }
 
@@ -2182,7 +2208,8 @@ public final class RuleRunner
 
     /**
      * Logs the {@code REG-Q3} key-drop WARNINGs {@link MergedEvaluation#build} collected for an
-     * execution that Stage B did not skip.
+     * execution no skip stopped (it evaluates, or ends in an ERROR), then empties the list, so a
+     * later call — an ERROR raised after the rule began to evaluate — logs nothing twice.
      *
      * @param warnings
      *            the WARNING texts, each naming its rule
@@ -2193,6 +2220,7 @@ public final class RuleRunner
         {
             LOGGER.log(System.Logger.Level.WARNING, warning);
         }
+        warnings.clear();
     }
 
 

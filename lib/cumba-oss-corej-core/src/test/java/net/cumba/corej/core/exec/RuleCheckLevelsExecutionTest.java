@@ -380,7 +380,7 @@ class RuleCheckLevelsExecutionTest
 
 
     @Test
-    @DisplayName("two columns firing on one row are two units, even with variable_name unprojected")
+    @DisplayName("two columns firing on one row are two units: the column is part of the unit")
     void twoColumnsOnOneRowAreTwoUnits() throws IOException
     {
         Rule rule = rule("""
@@ -392,18 +392,23 @@ class RuleCheckLevelsExecutionTest
                     expression: >-
                       value() == "x" or value() == "a"
                 """);
-        // Output_Variables is ["A"] (the rule() fixture), so variable_name is NOT projected and
-        // the violations of columns B and C materialise identical values maps.
+        // Output_Variables is ["A"] (the rule() fixture); the per-variable projection adds
+        // variable_name / variable_value beside it, so the values maps differ too — the claim
+        // pinned here is the UNIT's: each finding is keyed on (column, row), so B and C on row 0
+        // stay two findings whatever the projection prints (CJ-2 CB5: this comment used to say
+        // variable_name was not projected and the maps were identical).
         IDataTable threeCols = RealTables.of("AE").str("A", "a").str("B", "x").str("C", "x")
                 .build();
         RuleExecutionResult r = run(rule, threeCols, Severity.INFO);
 
         assertEquals(3, r.getViolationCount(),
                 "⛔ ERROR on column B, ERROR on column C and INFO on column A are THREE findings — "
-                        + "the column identity is part of the unit even when the author excludes "
-                        + "variable_name from the projection");
+                        + "the column identity is part of the unit");
         assertEquals(List.of(Severity.ERROR, Severity.ERROR, Severity.INFO),
                 r.getViolations().stream().map(Violation::getLevel).toList());
+        assertEquals(List.of(new Violation.Unit.Column("B", 0, null),
+                new Violation.Unit.Column("C", 0, null), new Violation.Unit.Column("A", 0, null)),
+                r.getViolations().stream().map(Violation::getUnit).toList());
     }
 
     // ------------------------------------------------------------------ within-level claims (5b)

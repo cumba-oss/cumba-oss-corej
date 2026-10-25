@@ -459,8 +459,10 @@ public class MatchDataset
     /**
      * Per key element, its qualifier ({@link #qualifierOf}) — {@code null} for an unqualified bare
      * string and for every sided element (a dotted side inside a sided element is a load error,
-     * {@code D-SIDED}, never a qualifier). Index-aligned with {@link #getKeys()} for a well-formed
-     * list; empty when no keys are declared.
+     * {@code D-SIDED}, never a qualifier). Index-aligned with {@link #getKeys()} for every list: an
+     * element {@code getKeys()} skips (a sided element without a textual {@code left}, refused at
+     * load by {@code checkSidedKeys}) contributes no qualifier either (CJ-2 C137); empty when no
+     * keys are declared.
      *
      * @return the qualifiers, position-wise
      */
@@ -480,7 +482,11 @@ public class MatchDataset
             }
             else if (n.isObject())
             {
-                out.add(null);
+                JsonNode left = n.get("left");
+                if (left != null && left.isTextual())
+                {
+                    out.add(null);
+                }
             }
         }
         return out;

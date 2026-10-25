@@ -47,4 +47,21 @@ class MatchDatasetQualifierOfTest
                 MatchDataset.class);
         assertEquals(Arrays.asList("DM", null, null, "DM"), md.keyQualifiers());
     }
+
+
+    /**
+     * CJ-2 C137: a sided element without a textual {@code left} contributes no key to
+     * {@link MatchDataset#getKeys()}, so it contributes no qualifier either — the two lists stay
+     * aligned for a malformed list too, and the qualified key after it is judged under its own name
+     * ({@code checkSidedKeys} refuses the element itself).
+     */
+    @Test
+    void aSidedElementWithoutALeftKeepsTheListsAligned() throws IOException
+    {
+        MatchDataset md = new ObjectMapper().readValue(
+                "{\"Name\":\"TP\",\"Keys\":[{\"right\":\"TPSEQ\"},\"DM.RPATHCD\",\"STUDYID\"]}",
+                MatchDataset.class);
+        assertEquals(Arrays.asList("DM.RPATHCD", "STUDYID"), md.getKeys());
+        assertEquals(Arrays.asList("DM", null), md.keyQualifiers());
+    }
 }

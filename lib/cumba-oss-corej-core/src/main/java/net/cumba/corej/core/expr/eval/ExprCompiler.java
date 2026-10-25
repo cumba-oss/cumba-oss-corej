@@ -4529,7 +4529,7 @@ public final class ExprCompiler
         if (e instanceof Expr.Lit lit)
         {
             throw unsupported("argument '" + parameter + "' of '" + function
-                    + "' takes a column reference, not the literal " + lit.value()
+                    + "' takes a column reference, not the literal " + literalSpelling(lit)
                     + " — a quoted name is a string, never a column");
         }
         if (e instanceof Expr.Ref r && r.kind() == OperandKind.DOTTED_REF)
@@ -7034,7 +7034,7 @@ public final class ExprCompiler
             if (item instanceof Expr.Lit lit)
             {
                 throw unsupported("argument '" + parameter + "' of '" + fn
-                        + "' takes a column reference, not the literal " + lit.value()
+                        + "' takes a column reference, not the literal " + literalSpelling(lit)
                         + " — a quoted name is a string, never a column");
             }
             if (item instanceof Expr.Ref ref && ref.kind() == OperandKind.DOTTED_REF)
@@ -11418,6 +11418,23 @@ public final class ExprCompiler
 
 
     /**
+     * A literal as the author wrote it, for a diagnostic: a number through
+     * {@link #canonicalNumberText} ({@code 1}, never the parsed {@code Double}'s {@code 1.0} — CJ-2
+     * C38 / C2), anything else as its value's text.
+     *
+     * @param lit
+     *            the literal
+     * @return its spelling
+     */
+    public static String literalSpelling(Expr.Lit lit)
+    {
+        return lit.kind() == Expr.LitKind.NUMBER && lit.value() instanceof Number n
+                ? canonicalNumberText(n)
+                : String.valueOf(lit.value());
+    }
+
+
+    /**
      * Canonical {@code Number} → {@code String} rendering — the single source of truth used
      * wherever a numeric value is rendered where a {@code String} is expected (a numeric-literal
      * operand in a string position, the {@code numberText} literal path, the D5 substring needle,
@@ -11533,7 +11550,7 @@ public final class ExprCompiler
                 if (columnSlot && bound.get(i) instanceof Expr.Lit lit)
                 {
                     throw unsupported("argument '" + param.name() + "' of '" + descriptor.name()
-                            + "' takes a column reference, not the literal " + lit.value()
+                            + "' takes a column reference, not the literal " + literalSpelling(lit)
                             + " — a quoted name is a string, never a column");
                 }
             }
@@ -12168,7 +12185,7 @@ public final class ExprCompiler
 
     private static String describe(Expr e)
     {
-        return e instanceof Expr.Lit lit ? "the literal " + lit.value()
+        return e instanceof Expr.Lit lit ? "the literal " + literalSpelling(lit)
                 : e instanceof Expr.Ref ref ? "the reference " + ref.name()
                         : e.getClass().getSimpleName();
     }

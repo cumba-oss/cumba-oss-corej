@@ -28,11 +28,11 @@ import org.jspecify.annotations.Nullable;
  * silent drop): the column is <b>explicit and required</b> now, as {@link ReferencedDomainClass}
  * made it in wave 3. The answer per row is carried verbatim: the union of the column names of every
  * dataset member whose data-driven domain is the value (a split family — J7,
- * {@link DatasetResolver.WithInventory#tablesForDomain}), or the one dataset of that name for a
- * resolver without an inventory; a missing or blank cell, or a value no dataset carries, answers
- * the <b>empty list</b> (the retired grouped result's declared SET codomain — a list-valued
- * function has no missing, W4's precedent), so {@code IDVAR not in $vars} fires and
- * {@code IDVAR in $vars} does not. One inventory question per distinct value, not per row.
+ * {@link SplitDomainResolution#membersOf}), or the one dataset of that name for a resolver without
+ * an inventory; a missing or blank cell, or a value no dataset carries, answers the <b>empty
+ * list</b> (the retired grouped result's declared SET codomain — a list-valued function has no
+ * missing, W4's precedent), so {@code IDVAR not in $vars} fires and {@code IDVAR in $vars} does
+ * not. One inventory question per distinct value, not per row.
  * </p>
  *
  * <p>
@@ -175,8 +175,7 @@ public final class ReferencedDatasetVariables
         // lbur for a split LB) answers null for it — a dataset named exactly like the domain is
         // used alone; otherwise the members whose data-driven domain matches, through the
         // fault-tolerant sorted walk (combined review of runbook W2–W8, W4 M1's twin: an
-        // unopenable UNRELATED study dataset must not ERROR this read — tablesForDomain resolved
-        // every inventory entry unguarded).
+        // unopenable UNRELATED study dataset must not ERROR this read).
         // T1 of PLAN-merged-evaluation-table: the one dataset-name resolution (case-insensitive)
         if (resolver instanceof DatasetResolver.WithInventory inventory
                 && SplitDomainResolution.isSuppFamilyName(domain))

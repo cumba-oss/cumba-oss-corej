@@ -457,15 +457,55 @@ class MatchFilterExecutionTest
     }
 
 
+    /**
+     * CJ-2 C59: the unusable-provider SKIP of a Filter's provider read follows the same principle —
+     * the rule never ran, so it reports no key it "ignored". Same one-side key as above; the Filter
+     * reads the Library and the run has none.
+     */
+    @Test
+    @DisplayName("an unusable-provider SKIP logs no key-drop WARNING (C59)")
+    void anUnusableProviderSkipLogsNoKeyDropWarning() throws IOException
+    {
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "P1", "P2").str("AESPID", "S1", "S2")
+                .str("AEOUT", "MILD", "FATAL").build();
+        List<RuleExecutionResult> skipped = new ArrayList<>(1);
+        List<String> warnings = JoinKeyDropWarningTest
+                .warnings(() -> skipped.add(runOneSideKey("AEOUT in required_variables()", ae)));
+        assertEquals(RuleExecutionStatus.SKIPPED, skipped.get(0).getStatus(),
+                String.valueOf(skipped.get(0).getStatusMessage()));
+        assertEquals("Rule skipped — library returned no data for required_variables",
+                skipped.get(0).getStatusMessage());
+        assertEquals(List.of(), warnings, "a skipped rule logs no key-drop WARNING");
+        // the later skip arms keep the same silence: a binding reading the Library the run lacks
+        List<RuleExecutionResult> noLibrary = new ArrayList<>(1);
+        List<String> noLibraryWarnings = JoinKeyDropWarningTest.warnings(
+                () -> noLibrary.add(runOneSideKey("AEOUT != \"X\"", ae, "required_variables()")));
+        assertEquals(RuleExecutionStatus.SKIPPED, noLibrary.get(0).getStatus(),
+                String.valueOf(noLibrary.get(0).getStatusMessage()));
+        assertEquals(List.of(), noLibraryWarnings, "a skipped rule logs no key-drop WARNING");
+    }
+
+
     /** DM over AE keyed {@code [USUBJID, AESPID]} — AESPID on AE only — with {@code filter}. */
     private static RuleExecutionResult runOneSideKey(String filter, IDataTable ae)
     {
+        return runOneSideKey(filter, ae, null);
+    }
+
+
+    /** As above, with a binding {@code $r} of {@code binding}, read by the Check, when given. */
+    private static RuleExecutionResult runOneSideKey(String filter, IDataTable ae,
+            @Nullable String binding)
+    {
         String body = "{\"rules\":{\"R1\":{\"Core\":{\"Id\":\"TEST-FLT\"},"
                 + "\"Sensitivity\":\"Record\","
+                + (binding == null ? ""
+                        : "\"Bindings\":[{\"name\":\"$r\",\"expression\":\"" + binding + "\"}],")
                 + "\"Requirements\":{\"Variables\":{\"Any\":[\"AE.AEBOGUS\",\"DTHFL\"]}},"
                 + "\"Match_Datasets\":[{\"Name\":\"AE\",\"Keys\":[\"USUBJID\",\"AESPID\"],"
                 + "\"Join_Type\":\"left\",\"Filter\":\"" + filter.replace("\"", "\\\"") + "\"}],"
-                + "\"Check\":{\"expression\":\"not AE._matched_\"},"
+                + "\"Check\":{\"expression\":\"not AE._matched_"
+                + (binding == null ? "" : " and DTHFL in $r") + "\"},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}";
         Rule r;
         try

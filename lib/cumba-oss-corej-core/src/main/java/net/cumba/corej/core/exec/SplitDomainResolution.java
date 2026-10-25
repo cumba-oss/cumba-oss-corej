@@ -46,8 +46,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * <b>The bound is load-bearing — three shapes, nothing else walks.</b> It mirrors
- * {@code ScopeVariableSource} ("Review M3 — bound the walk"):
- * {@link DatasetResolver.WithInventory#tablesForDomain(String)}'s default calls
+ * {@code ScopeVariableSource} ("Review M3 — bound the walk"): the member walk calls
  * {@code resolve(name)} for <em>every</em> inventory entry, i.e. it loads the whole submission.
  * Without the bound it would fire once per distinct <em>absent</em> dataset name any rule names
  * ({@code ADSL}, typos), not once per split domain or family. The supplemental arm additionally
@@ -94,8 +93,8 @@ public final class SplitDomainResolution
 
     /**
      * Length of an SDTM domain code — the only name shape for which the split-domain union can
-     * possibly match, since {@code tablesForDomain} compares against each table's {@code DOMAIN}
-     * cell (else the unsplit member name).
+     * possibly match, since the member walk compares against each table's {@code DOMAIN} cell (else
+     * the unsplit member name).
      */
     private static final int DOMAIN_CODE_LENGTH = 2;
 
@@ -688,8 +687,8 @@ public final class SplitDomainResolution
     private static List<IDataTable> walkMembers(DatasetResolver.WithInventory inv, String domain,
             @Nullable String ruleId)
     {
-        // Same walk as DatasetResolver.WithInventory.tablesForDomain, but fault-tolerant per
-        // entry: a dataset whose supplier throws (a corrupt file) simply cannot be a member.
+        // Fault-tolerant per entry: a dataset whose supplier throws (a corrupt file) simply
+        // cannot be a member.
         // Load-bearing for the study-anchor pass — a presence rule's ds_exists("DM") must keep
         // answering "absent" on a study whose other datasets fail to open, not convert the walk's
         // load failure into a rule ERROR (StudyAnchorPassTest.studyRulesFireWhenEveryDataset

@@ -9,7 +9,6 @@ import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
@@ -28,13 +27,15 @@ import org.jspecify.annotations.Nullable;
  * <b>Which entries can differ.</b> Two merged rows of one real row read the same primary record, so
  * every primary column, every dataset fact and every metadata value is the same cell on both — the
  * real row decides them, and with it {@code USUBJID}, {@code SEQ} and the EC-40 keys, all read from
- * the primary's own columns (which is why they are not in the key: the real row is). What can
+ * the primary's own columns (which is why they are not in the key: the real row is), and a
+ * {@code SUPP--} qualifier, which attaches to its parent record (a second qualifier row for one
+ * record and {@code QNAM} is the merge's duplicate, never a second merged row — CJ-2 C54). What can
  * differ is what the merge put beside the record: a qualified {@code J.X} (the related record's
- * cell), a {@code SUPP--} qualifier (read through the same merge), and a per-row {@code $} binding
- * (which may read either). For those the key carries the <b>cell's identity</b>, read at the emit
- * site — a missing is its {@link MissingValue} (so {@code MIS} and {@code MIS_A} are two values,
- * D11), a present value its text, a collection the collection itself — never the rendered string,
- * which makes a missing and a literal {@code "."} equal (P-4, P-18).
+ * cell) and a per-row {@code $} binding (which may read it). For those the key carries the
+ * <b>cell's identity</b>, read at the emit site — a missing is its {@link MissingValue} (so
+ * {@code MIS} and {@code MIS_A} are two values, D11), a present value its text, a collection the
+ * collection itself — never the rendered string, which makes a missing and a literal {@code "."}
+ * equal (P-4, P-18).
  * </p>
  *
  * <p>
@@ -86,18 +87,6 @@ final class FindingIdentity
                 return ABSENT;
             }
             return cellIdentity(lookup.lookupValue(table, row, column, false));
-        }
-    }
-
-
-    /** A bare {@code SUPP--} qualifier column. */
-    private record Qualifier(IDataTableColumn column) implements Entry
-    {
-
-        @Override
-        public Object identityAt(IDataTable table, int row)
-        {
-            return cellIdentity(column.getDataValue(row));
         }
     }
 
@@ -154,11 +143,10 @@ final class FindingIdentity
         {
             return new FindingIdentity(new Entry[0]);
         }
-        IDataTable table = ctx.getTable();
         List<Entry> out = new ArrayList<>();
         for (String name : RuleRunner.resolveOutputEntries(outputVars, ctx))
         {
-            Entry entry = entryOf(ctx, table, name);
+            Entry entry = entryOf(ctx, name);
             if (entry != null)
             {
                 out.add(entry);
@@ -168,7 +156,7 @@ final class FindingIdentity
     }
 
 
-    private static @Nullable Entry entryOf(EvaluationContext ctx, IDataTable table, String name)
+    private static @Nullable Entry entryOf(EvaluationContext ctx, String name)
     {
         if (name.startsWith("$"))
         {
@@ -186,12 +174,8 @@ final class FindingIdentity
             return lookup == null ? null
                     : new Joined(lookup, name.substring(qualifier.length() + 1));
         }
-        if (table.getMetaData().getColumnIndex(name) >= 0)
-        {
-            return null; // a primary column: decided by the real row
-        }
-        IDataTableColumn column = ctx.suppQualifier(name);
-        return column == null ? null : new Qualifier(column);
+        // a primary column or a SUPP-- qualifier: decided by the real row (class javadoc)
+        return null;
     }
 
 

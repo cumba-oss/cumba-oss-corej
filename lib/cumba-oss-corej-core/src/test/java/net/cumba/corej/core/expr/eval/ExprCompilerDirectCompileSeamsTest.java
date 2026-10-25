@@ -157,12 +157,10 @@ class ExprCompilerDirectCompileSeamsTest
     {
         String error = compileError(
                 "referenced_key_is_unique(RDOMAIN, key_variable=[\"ASEQ\", 1]) == false");
-        // the number is matched as either spelling: today the literal renders as 1.0, which is
-        // cj2-main-bugs.md C38 (lit.value() bypasses canonicalNumberText) - not pinned
-        assertTrue(java.util.regex.Pattern.compile(".*argument 'key_variable' of"
-                + " 'referenced_key_is_unique' takes a column name or a list of candidate names as"
-                + " strings, not the literal 1(\\.0)? at a member").matcher(error).matches(),
-                error);
+        // C38: the number is spelled as the author wrote it (1, never the Double's 1.0)
+        assertTrue(error.endsWith("argument 'key_variable' of 'referenced_key_is_unique' takes a"
+                + " column name or a list of candidate names as strings, not the literal 1 at a"
+                + " member"), error);
     }
 
 

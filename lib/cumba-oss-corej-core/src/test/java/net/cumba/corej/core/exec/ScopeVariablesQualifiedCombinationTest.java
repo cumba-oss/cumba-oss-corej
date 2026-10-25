@@ -272,9 +272,9 @@ class ScopeVariablesQualifiedCombinationTest
 
     /**
      * A3: a two-character qualifier that no dataset is NAMED after still resolves through the
-     * data-driven split-domain union ({@code DatasetResolver.WithInventory.tablesForDomain}), so
-     * {@code "DM.*"} is satisfied by a member table whose {@code DOMAIN} cell is {@code DM}. The
-     * design must not assume the study names its file {@code DM}.
+     * data-driven split-domain union ({@code SplitDomainResolution.membersOf}), so {@code "DM.*"}
+     * is satisfied by a member table whose {@code DOMAIN} cell is {@code DM}. The design must not
+     * assume the study names its file {@code DM}.
      */
     @Test
     void a3_qualifiedGlob_resolvesViaSplitDomainUnion()

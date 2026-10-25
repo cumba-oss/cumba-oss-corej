@@ -65,10 +65,10 @@ public interface DatasetResolver
          * ({@link #declaredDomainOf}) — the one wiring of the Define arm, shared by the production
          * resolver ({@code LibraryValidator}) and the {@code .cdt} harness. A {@code null} define
          * returns {@code inventory} itself (nothing is declared). The wrapper forwards
-         * {@code resolve} and {@code availableDatasets}; the derived views
-         * ({@link #availableDomains}, {@link #tablesForDomain}) are this interface's defaults, so
-         * they read the declared domains too — wrap only an inventory that does not override them
-         * (neither the production nor the harness resolver does).
+         * {@code resolve} and {@code availableDatasets}; the derived view
+         * ({@link #availableDomains}) is this interface's default, so it reads the declared domains
+         * too — wrap only an inventory that does not override it (neither the production nor the
+         * harness resolver does).
          *
          * @param inventory
          *            the resolver to wrap
@@ -143,32 +143,6 @@ public interface DatasetResolver
                 domains.add("");
             }
             return domains;
-        }
-
-
-        /**
-         * J7: every available table whose data-driven domain equals {@code domain}
-         * (case-insensitive) — unions split members so a {@code $rdomain_variables} lookup over
-         * {@code LB} sees the columns of all of {@code lbch}/{@code lbhe}/{@code lbur}.
-         *
-         * @param domain
-         *            the data-driven domain to collect tables for
-         * @return the matching tables (empty when none)
-         */
-        default java.util.Collection<IDataTable> tablesForDomain(String domain)
-        {
-            java.util.List<IDataTable> tables = new java.util.ArrayList<>();
-            for (String name : availableDatasets())
-            {
-                IDataTable table = resolve(name);
-                if (table != null
-                        && domain.equalsIgnoreCase(net.cumba.corej.core.metadata.CdiscDomainResolver
-                                .cdiscDomainOf(table, this)))
-                {
-                    tables.add(table);
-                }
-            }
-            return tables;
         }
 
     }

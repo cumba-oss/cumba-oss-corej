@@ -447,7 +447,7 @@ public final class ScopeVariableSource
         // (LB -> lbch/lbhe/lbur) — the seam's own member walk (SplitDomainResolution.membersOf:
         // memoised per run, sorted, fault-tolerant per entry, so an unreadable UNRELATED dataset
         // never throws through the scope gate — PLAN-split-supp-resolution confirmation look
-        // side (a); tablesForDomain resolved every entry unguarded).
+        // side (a)).
         //
         // Review M3 — bound the walk. The walk resolves EVERY dataset in the inventory and
         // reads a DOMAIN cell from each; in production `resolve` loads and parses the dataset, so
