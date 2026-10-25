@@ -3,8 +3,6 @@ package net.cumba.corej.core.metadata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import java.lang.reflect.Field;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -23,11 +21,9 @@ class UsageRestrictionsCacheTest
 {
 
     @Test
-    void aRepeatedTextIsTheSameInstanceWhileTheCacheHasRoom() throws ReflectiveOperationException
+    void aRepeatedTextIsTheSameInstanceWhileTheCacheHasRoom()
     {
-        Field field = UsageRestrictions.class.getDeclaredField("CACHE");
-        field.setAccessible(true);
-        ((Map<?, ?>) field.get(null)).clear();
+        UsageRestrictions.resetForTesting();
 
         UsageRestrictions first = UsageRestrictions.parse("CM domain only");
         assertSame(first, UsageRestrictions.parse(String.join(" ", "CM", "domain", "only")));

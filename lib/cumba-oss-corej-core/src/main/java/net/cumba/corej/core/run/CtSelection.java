@@ -105,14 +105,16 @@ public record CtSelection(Source source, List<String> packageIds,
 
 
         /**
-         * The TS values a package id came from, or {@code null} when it is not one of
-         * {@link #refs}.
+         * The TS values a package id came from. Both callers ask only for ids of a TS-source
+         * selection, which {@code resolve} builds exactly from these {@link #refs} (CJ-2 C127).
          *
          * @param aPackageId
-         *            a CT package id
-         * @return the evidence, or {@code null}
+         *            a CT package id of this evidence
+         * @return the evidence
+         * @throws IllegalArgumentException
+         *             for an id the evidence does not hold (only a hand-built mismatch)
          */
-        public @Nullable String evidenceFor(String aPackageId)
+        public String evidenceFor(String aPackageId)
         {
             for (TsRef ref : refs)
             {
@@ -121,7 +123,7 @@ public record CtSelection(Source source, List<String> packageIds,
                     return ref.evidence();
                 }
             }
-            return null;
+            throw new IllegalArgumentException(aPackageId + " is no package of this TS evidence");
         }
     }
 

@@ -361,11 +361,14 @@ final class SeedRun
         }
         try
         {
-            if (existing.product(aKey).isPresent())
+            // a product key the manifest lists always has its bytes: the lookup is present or
+            // throws (CJ-2 C48)
+            if (existing.product(aKey).isEmpty())
             {
-                return null;
+                throw new IllegalStateException(
+                        aKey + " is listed by the existing store but has no bytes");
             }
-            return aKey + ": its source-served copy is unreadable" + replaces;
+            return null;
         }
         catch (java.io.UncheckedIOException e)
         {

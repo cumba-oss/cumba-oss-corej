@@ -487,21 +487,6 @@ public class MatchDataset
     }
 
 
-    /** {@code true} when at least one key element is a bare qualified string ({@code Q.V}). */
-    @JsonIgnore
-    public boolean hasQualifiedKeys()
-    {
-        for (String q : keyQualifiers())
-        {
-            if (q != null)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-
     /**
      * The first sided {@code {left, right}} element whose {@code left} or {@code right} is a dotted
      * name, as its text — or {@code null} when there is none. The qualified form is a <b>bare

@@ -56,11 +56,4 @@ public final class LocalPickleSource implements PickleSource
     {
         // Intentionally empty: LocalPickleSource never owns the directory it points at.
     }
-
-
-    @Override
-    public String toString()
-    {
-        return "LocalPickleSource[" + dir + "]";
-    }
 }

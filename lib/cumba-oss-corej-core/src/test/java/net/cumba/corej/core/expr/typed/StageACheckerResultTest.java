@@ -442,9 +442,9 @@ class StageACheckerResultTest
     void thePreconditionPassFilesItsOwnUnclaimedBindingElements()
     {
         assertEquals(List.of("HETEROGENEOUS_LIST: Precondition: the list literal holds the binding"
-                + " $codes as an element ([\"A\", $codes]) — a $ binding is never a list element:"
-                + " the evaluator would read it as the text \"$codes\", so the condition could"
-                + " never match — bind the whole list instead (write $codes alone as the operand)"
+                + " $codes as an element ([\"A\", $codes]) — a $ binding is never a list element"
+                + " (the evaluator refuses it too) — bind the whole list instead (write $codes"
+                + " alone as the operand)"
                 + " or spell the values in the literal; a $ binding of column names is spliced only"
                 + " in record_count's group=, is_(not_)unique_set's members and values' columns"),
                 precondition(withBindings("$codes", "upper(AETERM)"), "AETERM in [\"A\", $codes]"));

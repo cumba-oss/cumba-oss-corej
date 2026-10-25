@@ -70,9 +70,20 @@ public final class FunctionRegistry
         }
     }
 
+    /**
+     * The providers the project SPI discovers. Package-private — the test seam (C73 / BF-Q5 (a)):
+     * it runs in production only inside {@code FunctionRegistry.<clinit>}, so the test asserts the
+     * scan directly.
+     */
+    static List<FunctionProvider> discoveredProviders()
+    {
+        return new ProviderFactory().getSuppliers();
+    }
+
+
     private static void loadProviders()
     {
-        for (FunctionProvider provider : new ProviderFactory().getSuppliers())
+        for (FunctionProvider provider : discoveredProviders())
         {
             for (FunctionDescriptor descriptor : provider.functions())
             {

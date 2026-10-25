@@ -107,13 +107,20 @@ public final class UsageRestrictions
      */
     private static final Map<String, UsageRestrictions> CACHE = new ConcurrentHashMap<>();
 
+    /**
+     * Clears the process-wide memo — the test seam (CB-Q1 / BF-Q6 (a)) that replaced a reflective
+     * clear of {@link #CACHE}; clearing a memo changes no answer.
+     */
+    static void resetForTesting()
+    {
+        CACHE.clear();
+    }
+
     /** The most texts {@link #CACHE} holds — far above the measured vocabulary. */
     static final int CACHE_LIMIT = 512;
 
-    private static final UsageRestrictions UNRESTRICTED = new UsageRestrictions(null,
-            List.of(Form.NONE), Set.of(), Set.of(), Set.of());
-
-    private final @Nullable String text;
+    private static final UsageRestrictions UNRESTRICTED = new UsageRestrictions(List.of(Form.NONE),
+            Set.of(), Set.of(), Set.of());
 
     private final List<Form> forms;
 
@@ -123,10 +130,10 @@ public final class UsageRestrictions
 
     private final Set<String> notClasses;
 
-    private UsageRestrictions(@Nullable String aText, List<Form> aForms, Set<String> aOnlyDomains,
-            Set<String> aNotDomains, Set<String> aNotClasses)
+    // (the source text, read only by a debug toString nothing called, is not kept: CJ-2 C122)
+    private UsageRestrictions(List<Form> aForms, Set<String> aOnlyDomains, Set<String> aNotDomains,
+            Set<String> aNotClasses)
     {
-        text = aText;
         forms = List.copyOf(aForms);
         onlyDomains = Collections.unmodifiableSet(new LinkedHashSet<>(aOnlyDomains));
         notDomains = Collections.unmodifiableSet(new LinkedHashSet<>(aNotDomains));
@@ -180,7 +187,7 @@ public final class UsageRestrictions
         {
             forms.add(Form.NONE);
         }
-        return new UsageRestrictions(aText, forms, only, not, notClasses);
+        return new UsageRestrictions(forms, only, not, notClasses);
     }
 
 
@@ -352,12 +359,5 @@ public final class UsageRestrictions
     public Set<String> notClasses()
     {
         return notClasses;
-    }
-
-
-    @Override
-    public String toString()
-    {
-        return "UsageRestrictions[" + text + " -> " + forms + "]";
     }
 }

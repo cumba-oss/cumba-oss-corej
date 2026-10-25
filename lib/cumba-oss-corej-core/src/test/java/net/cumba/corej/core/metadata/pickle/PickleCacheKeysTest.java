@@ -77,6 +77,21 @@ class PickleCacheKeysTest
     }
 
 
+    /**
+     * CJ-2 C139: a dot-file beside a CT package (macOS AppleDouble {@code ._sdtmct-….pkl}) is no
+     * package — it yielded the empty stem, and the seeder warned about a nameless package id.
+     */
+    @Test
+    void aDotFileIsNoPublishedCtPackage(@TempDir Path dir) throws IOException
+    {
+        java.nio.file.Files.write(dir.resolve("sdtmct-2020-03-27.pkl"), new byte[0]);
+        java.nio.file.Files.write(dir.resolve("._sdtmct-2020-03-27.pkl"), new byte[0]);
+
+        assertEquals(java.util.List.of("sdtmct-2020-03-27"),
+                PickleCache.open(dir).publishedCtPackages());
+    }
+
+
     /** An absent file yields an empty set rather than throwing — callers degrade. */
     @Test
     void missingFilesYieldEmptyKeySets(@TempDir Path dir)

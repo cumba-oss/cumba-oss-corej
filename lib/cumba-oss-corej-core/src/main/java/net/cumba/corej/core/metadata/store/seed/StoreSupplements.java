@@ -425,7 +425,12 @@ public final class StoreSupplements
     }
 
 
-    private static Set<String> keysOf(StoreSupplements aRegister)
+    /**
+     * The keys of {@code aRegister}. Package-private — the test seam (C11 / BF-Q4 (a)): it runs in
+     * production only inside {@code Shipped.<clinit>}, where Pitest can never reach it, so the test
+     * asserts {@code keysOf(load())} directly.
+     */
+    static Set<String> keysOf(StoreSupplements aRegister)
     {
         Set<String> keys = new LinkedHashSet<>();
         aRegister.supplements().forEach(s -> keys.add(s.key()));

@@ -2751,8 +2751,16 @@ public final class StudyValidationService
         {
             return null;
         }
-        int slash = path.lastIndexOf('/');
-        return slash >= 0 && slash < path.length() - 1 ? path.substring(slash + 1) : path;
+        // the last non-empty segment: a directory member's path ends in '/' (CJ-2 C140: the whole
+        // path was reported)
+        int end = path.length();
+        while (end > 1 && path.charAt(end - 1) == '/')
+        {
+            end--;
+        }
+        String trimmed = path.substring(0, end);
+        int slash = trimmed.lastIndexOf('/');
+        return slash >= 0 && slash < trimmed.length() - 1 ? trimmed.substring(slash + 1) : trimmed;
     }
 
     // ------------------------------------------------------------------

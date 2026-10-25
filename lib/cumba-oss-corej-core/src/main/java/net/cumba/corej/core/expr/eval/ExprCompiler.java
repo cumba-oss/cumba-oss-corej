@@ -741,11 +741,11 @@ public final class ExprCompiler
     private static ExprProgram.BoolPlan compileNot(Expr.Not n, boolean parentPure)
     {
         // not equalsIgnoreCase(X, v) is the not_equal_to_case_insensitive surface, NOT a structural
-        // negation: the legacy operator treats both-missing as "equal" (no violation), so a literal
-        // [0,rowCount) flip would turn both-missing rows into spurious violations. Map it straight
-        // to
-        // the negated case-insensitive equality (parent-plan micro-decision (i) / Q1), as the
-        // retired ExprLowering.lowerNot did.
+        // negation, mapped straight to the negated case-insensitive equality (parent-plan
+        // micro-decision (i) / Q1), as the retired ExprLowering.lowerNot did. CJ-2 C75 (measured):
+        // on a both-blank row equalsIgnoreCase answers TRUE and its negation FALSE, so a flip would
+        // agree there; the one row a [0,rowCount) flip would get wrong is an operand that resolves
+        // to NO vector ($absent) — the native negative decides no row, a flip would fire every one.
         if (isCaseInsensitiveEqualityCall(n.inner()))
         {
             return compileCaseInsensitiveEquality((Expr.Call) n.inner(), true);
@@ -11397,6 +11397,14 @@ public final class ExprCompiler
         }
         if (e instanceof Expr.Ref ref)
         {
+            if (ref.kind() == OperandKind.OPERATION_REF)
+            {
+                // BF-Q8 (a), owner 2026-10-24: a $ reference is never a list member outside a
+                // splice slot — refused, never read as the text "$x" (stage A refuses the shape
+                // first: HETEROGENEOUS_LIST; this closes a stage-A-bypassing seam)
+                throw unsupported("a $ binding (" + ref.name() + ") is never a list member — bind"
+                        + " the whole list or spell the values in the literal");
+            }
             return ref.name();
         }
         throw unsupported("expected a literal or reference operand");

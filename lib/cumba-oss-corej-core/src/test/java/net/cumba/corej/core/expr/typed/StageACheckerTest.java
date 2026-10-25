@@ -2103,7 +2103,8 @@ class StageACheckerTest
             assertEquals(List.of(StageAErrorKind.HETEROGENEOUS_LIST), kinds(report), expression);
             assertEquals(1, report.armedFindings().size(), expression);
             String message = report.findings().get(0).message();
-            assertTrue(message.contains("never a list element") && message.contains("\"$")
+            assertTrue(message.contains("never a list element")
+                    && message.contains("the evaluator refuses it too")
                     && message.contains("bind the whole list"), message);
         }
         // the splice slots are the only legal homes — since W1b SK (O16 #3) is_sorted_by's by=

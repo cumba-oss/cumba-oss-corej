@@ -37,6 +37,22 @@ class CountingInputStreamTest
     }
 
 
+    /**
+     * CJ-2 C121 (kept, tested directly): a skip counts the bytes it skipped, so the
+     * decompression-ratio guard stays honest whatever a future reader of the stream does (the JDK's
+     * GZIPInputStream never calls skip today).
+     */
+    @Test
+    void aSkipCountsTheBytesSkipped() throws IOException, ReflectiveOperationException
+    {
+        try (FilterInputStream in = counting(new ByteArrayInputStream(new byte[5])))
+        {
+            assertEquals(3L, in.skip(3));
+            assertEquals(3L, count(in));
+        }
+    }
+
+
     @Test
     void singleByteReadsCountEachByteDeliveredAndNotTheEndOfStream()
         throws IOException, ReflectiveOperationException

@@ -324,9 +324,9 @@ final class ZipMetadataStore implements MetadataStore
      */
     private static byte[] fixedPart(Map<String, byte[]> aEntries, String aName)
     {
-        return java.util.Objects.requireNonNull(aEntries.get(aName),
-                () -> "metadata store part " + aName + " is missing after verifyParts accepted "
-                        + "the store; the fixed-part inventory and the readers disagree");
+        // verifyParts has proved every fixed part present (CJ-2 C123: the message supplier was
+        // unreachable); the part name is the message
+        return java.util.Objects.requireNonNull(aEntries.get(aName), aName);
     }
 
 

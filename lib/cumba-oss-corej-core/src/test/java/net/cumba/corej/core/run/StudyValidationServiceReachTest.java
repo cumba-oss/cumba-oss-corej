@@ -177,6 +177,23 @@ class StudyValidationServiceReachTest
 
 
     /**
+     * CJ-2 C140: a directory member (a URI path ending in {@code /}) is named by its last non-empty
+     * segment — Dataset_Details reported the whole absolute path.
+     */
+    @Test
+    void aDirectoryMemberIsNamedByItsLastSegment() throws IOException
+    {
+        IDataTableManager dir = StudyValidationServiceLogTest.Fake.manager(Map.of(),
+                "DM=file:///data/study/dm.parquet/");
+
+        ReportAssembler.DatasetInfo dm = run(customRun(dir, customRules()).build()).datasets()
+                .get(0);
+
+        assertEquals("dm.parquet", dm.filename());
+    }
+
+
+    /**
      * CJ-2 W7 (lane F): the filter key of a name that is only an extension ({@code .xpt}) is empty
      * — the part before the last dot, as {@code FolderMember} names such a file.
      */

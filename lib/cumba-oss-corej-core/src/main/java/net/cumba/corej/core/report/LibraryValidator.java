@@ -1093,14 +1093,15 @@ public final class LibraryValidator
     }
 
 
-    private static int findingsCountFor(ValidationReport report, @Nullable String domain,
+    private static int findingsCountFor(ValidationReport report, String domain,
             @Nullable String fileName)
     {
+        // the one caller passes a DatasetResult domain, which Builder.targetDataset
+        // requireNonNull's (CJ-2 C126: the null arm and the over-wide @Nullable are gone)
         int count = 0;
         for (ValidationReportMember m : report.getMembers())
         {
-            boolean sameDomain = domain == null ? m.getDomain() == null
-                    : domain.equalsIgnoreCase(m.getDomain());
+            boolean sameDomain = domain.equalsIgnoreCase(m.getDomain());
             boolean sameFile = Objects.equals(fileName, m.getFileName());
             if (sameDomain && sameFile)
             {

@@ -16,6 +16,21 @@ import org.junit.jupiter.api.Test;
 class FunctionRegistryTest
 {
 
+    /**
+     * C73 (BF-Q5 (a)): the SPI scan {@code FunctionRegistry.<clinit>} runs, asserted directly —
+     * both bundled providers are discovered, each once.
+     */
+    @Test
+    void theProviderScanDiscoversBothBundledProvidersOnce()
+    {
+        assertEquals(
+                List.of("net.cumba.corej.core.expr.eval.spi.BuiltinFunctions",
+                        "net.cumba.corej.core.expr.eval.spi.CompilerDispatchedCalls"),
+                FunctionRegistry.discoveredProviders().stream().map(p -> p.getClass().getName())
+                        .sorted().toList());
+    }
+
+
     @Test
     void serviceLoaderDiscoversBuiltins()
     {

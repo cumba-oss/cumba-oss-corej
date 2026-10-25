@@ -2997,9 +2997,9 @@ public final class StageAChecker
             findings.add(new StageAFinding(StageAErrorKind.HETEROGENEOUS_LIST, entry.getValue()[1]
                     + ": the list literal holds the binding " + name + " as an element"
                     + at(entry.getKey())
-                    + " — a $ binding is never a list element: the evaluator would read it as"
-                    + " the text \"" + name + "\", so the condition could never match — bind the"
-                    + " whole list instead (write " + name + " alone as the operand) or spell the"
+                    + " — a $ binding is never a list element (the evaluator refuses it too)"
+                    + " — bind the" + " whole list instead (write " + name
+                    + " alone as the operand) or spell the"
                     + " values in the literal; a $ binding of column names is spliced only in"
                     + " record_count's group=, is_(not_)unique_set's members and values'"
                     + " columns"));

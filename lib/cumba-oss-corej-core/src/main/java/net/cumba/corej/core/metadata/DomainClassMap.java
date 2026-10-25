@@ -52,6 +52,26 @@ public final class DomainClassMap
 
     private static volatile @Nullable DomainClassMap instance;
 
+    /**
+     * Drops the cached instance so the next {@link #getInstance()} loads again — the test seam
+     * (CB-Q1 / BF-Q6 (a)) that replaced a reflective write of {@link #instance}.
+     *
+     * @return the instance dropped, for {@link #restoreForTesting}
+     */
+    static @Nullable DomainClassMap resetForTesting()
+    {
+        DomainClassMap previous = instance;
+        instance = null;
+        return previous;
+    }
+
+
+    /** Puts back an instance {@link #resetForTesting} dropped, so no other test sees the reset. */
+    static void restoreForTesting(@Nullable DomainClassMap aPrevious)
+    {
+        instance = aPrevious;
+    }
+
     /** family (lower-case) -&gt; (domain upper-case -&gt; class name). */
     private final Map<String, Map<String, String>> byFamily;
 
@@ -104,21 +124,18 @@ public final class DomainClassMap
     static DomainClassMap loadFrom(@Nullable Path overrideFile)
     {
         Map<String, Map<String, String>> data = new LinkedHashMap<>();
-        try (InputStream in = DomainClassMap.class.getResourceAsStream(RESOURCE))
+        // The bundled map is a classpath constant of this module: a missing or unreadable copy is
+        // a packaging defect and fails loudly (CJ-2 C37: the former WARNING arms let a run go on
+        // with no domain classes at all)
+        try (InputStream in = java.util.Objects.requireNonNull(
+                DomainClassMap.class.getResourceAsStream(RESOURCE),
+                () -> "the bundled domain-class map " + RESOURCE + " is missing"))
         {
-            if (in != null)
-            {
-                merge(data, MAPPER.readTree(in));
-            }
-            else
-            {
-                LOGGER.log(System.Logger.Level.WARNING,
-                        "Bundled domain-class map not found on classpath: {0}", RESOURCE);
-            }
+            merge(data, MAPPER.readTree(in));
         }
         catch (IOException e)
         {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to read bundled domain-class map", e);
+            throw new IllegalStateException("the bundled domain-class map is unreadable", e);
         }
 
         if (overrideFile != null)

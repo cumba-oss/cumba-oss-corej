@@ -1453,31 +1453,16 @@ public class Rule
 
 
     /**
-     * Replace the load warning with one entry ({@code null} clears it).
-     *
-     * @param aLoadWarning
-     *            the warning, or {@code null}
-     */
-    public void setLoadWarning(@Nullable String aLoadWarning)
-    {
-        loadWarning = aLoadWarning;
-        loadWarningEntries = aLoadWarning == null ? null : new ArrayList<>(List.of(aLoadWarning));
-    }
-
-
-    /**
-     * File one more load warning, as {@link #addLoadError}.
+     * File one more load warning. (Unlike {@link #addLoadError} there is no {@code null} spelling:
+     * both callers pass a built message, CJ-2 C118; the replacing {@code setLoadWarning} had no
+     * production caller and is gone, C117.)
      *
      * @param aWarning
      *            the warning
      */
-    public void addLoadWarning(@Nullable String aWarning)
+    public void addLoadWarning(String aWarning)
     {
-        if (aWarning == null && loadWarning == null)
-        {
-            return;
-        }
-        String entry = String.valueOf(aWarning);
+        String entry = aWarning;
         loadWarning = loadWarning == null ? entry : loadWarning + "; " + entry;
         if (loadWarningEntries == null)
         {

@@ -109,6 +109,30 @@ class RulePackageLoaderBoundaryTest
 
 
     /**
+     * CJ-2 C138, BF-Q2 (a): the alias walk is bounded by the binding count, not by 64 hops — a
+     * legal, acyclic chain of 70 aliases is still a condition (it was refused as "not a boolean
+     * condition": the walk stopped holding a {@code $} reference).
+     */
+    @Test
+    void aConditionBehind70AliasHopsIsAccepted() throws IOException
+    {
+        Rule rule = loaded();
+        List<CompiledBinding> chain = new ArrayList<>();
+        chain.add(binding("$c0", "AESEQ > 1"));
+        for (int k = 1; k <= 70; k++)
+        {
+            chain.add(binding("$c" + k, "$c" + (k - 1)));
+        }
+        rule.setCompiledBindings(chain);
+        assertFalse(
+                RulePackageLoader.rerunSeamsUnjudged(rule,
+                        List.of(CheckExpressionParser.parse("not $c70")), null),
+                rule.getLoadError());
+        assertNull(rule.getLoadError());
+    }
+
+
+    /**
      * A cyclic alias pair (stage A's error, which the re-run path did not see) ends the walk at the
      * bound: the held reference is no condition and the bare reference is refused — the walk
      * terminates.

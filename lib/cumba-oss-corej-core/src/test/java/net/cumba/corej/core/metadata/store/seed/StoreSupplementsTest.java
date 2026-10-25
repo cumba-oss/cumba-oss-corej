@@ -97,6 +97,8 @@ class StoreSupplementsTest
         assertEquals(DART_12, dart.key());
         assertEquals("E14 owner 2026-10-07", dart.approval());
         assertEquals(Set.of(DART_12), StoreSupplements.shippedKeys());
+        // C11 (BF-Q4 (a)): the holder's keysOf, asserted directly over the loaded register
+        assertEquals(Set.of(DART_12), StoreSupplements.keysOf(register));
         assertEquals(
                 HexFormat.of()
                         .formatHex(MessageDigest.getInstance("SHA-256").digest(resourceBytes())),

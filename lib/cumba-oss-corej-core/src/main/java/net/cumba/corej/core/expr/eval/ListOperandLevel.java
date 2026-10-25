@@ -508,11 +508,14 @@ public final class ListOperandLevel
      * fold, review L1-L2): a list literal, a call whose declared result is a list
      * ({@code ElementTable}), {@code colref}'s list form, an element-wise lift over such a value,
      * or a {@code $} binding holding one. Anything the shape cannot tell stays unjudged here; the
-     * run time refuses a list cell ({@code GroupReadTable}'s value column).
+     * run time refuses a list cell ({@code GroupReadTable}'s value column). BF-Q2 (a), C81: no
+     * depth cap — the call tree is finite; only the binding hops are bounded, by the binding count
+     * (a nine-lift-deep member used to load unjudged).
      */
-    private static boolean staticallyList(Expr e, Rule rule, int depth)
+    private static boolean staticallyList(Expr e, Rule rule, int bindingHops)
     {
-        if (depth > 8)
+        int limit = rule.getCompiledBindings() == null ? 0 : rule.getCompiledBindings().size();
+        if (bindingHops > limit)
         {
             return false;
         }
@@ -522,7 +525,7 @@ public final class ListOperandLevel
         case Expr.Ref ref when ref.kind() == OperandKind.OPERATION_REF ->
         {
             CompiledBinding bound = rule.compiledBinding(ref.name());
-            yield bound != null && staticallyList(bound.expression(), rule, depth + 1);
+            yield bound != null && staticallyList(bound.expression(), rule, bindingHops + 1);
         }
         case Expr.Call call ->
         {
@@ -530,7 +533,7 @@ public final class ListOperandLevel
             if (("colref".equals(call.name()) || (d != null && d.elementwise()))
                     && !call.args().isEmpty())
             {
-                yield staticallyList(call.args().get(0), rule, depth + 1);
+                yield staticallyList(call.args().get(0), rule, bindingHops);
             }
             yield d != null && net.cumba.corej.core.expr.typed.ElementTable.resultType(
                     call.name()) instanceof net.cumba.corej.core.expr.typed.ExprType.ListOf;
@@ -703,7 +706,9 @@ public final class ListOperandLevel
     private static Expr.@Nullable Ref boundColumn(Expr.Ref ref, Rule rule)
     {
         Expr e = ref;
-        for (int hops = 0; hops <= 64 && e instanceof Expr.Ref r
+        // BF-Q2 (a), C141: bounded by the binding count (any acyclic chain), not by 64 hops
+        int limit = rule.getCompiledBindings() == null ? 0 : rule.getCompiledBindings().size();
+        for (int hops = 0; hops <= limit && e instanceof Expr.Ref r
                 && r.kind() == OperandKind.OPERATION_REF; hops++)
         {
             CompiledBinding bound = rule.compiledBinding(r.name());

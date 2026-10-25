@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -18,14 +17,10 @@ class DomainClassMapSingletonTest
 
     @Test
     void theFirstCallLoadsTheMapAndLaterCallsReturnTheSameInstance()
-        throws ReflectiveOperationException
     {
-        Field field = DomainClassMap.class.getDeclaredField("instance");
-        field.setAccessible(true);
-        Object previous = field.get(null);
+        DomainClassMap previous = DomainClassMap.resetForTesting();
         try
         {
-            field.set(null, null);
             DomainClassMap first = DomainClassMap.getInstance();
             assertNotNull(first, "the first call must load, not return the empty cache");
             assertEquals("SPECIAL PURPOSE", first.classFor("sdtm", "DM"));
@@ -33,7 +28,7 @@ class DomainClassMapSingletonTest
         }
         finally
         {
-            field.set(null, previous);
+            DomainClassMap.restoreForTesting(previous);
         }
     }
 }

@@ -117,7 +117,7 @@ class DomainWildcardPrefixLoadWarningTest
         rule.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
                 net.cumba.corej.core.expr.CheckExpressionParser.parse("USUBJID == \"x\""),
                 "USUBJID == \"x\""));
-        rule.setLoadWarning("an earlier warning");
+        rule.addLoadWarning("an earlier warning");
         RulePackageLoader.validateEnumFields(rule);
         assertNull(rule.getLoadError(), "a broken `--` token is not a load error");
         assertNotNull(rule.getLoadWarning());

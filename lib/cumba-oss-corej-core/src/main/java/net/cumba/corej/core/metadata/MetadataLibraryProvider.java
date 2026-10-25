@@ -1371,10 +1371,8 @@ public final class MetadataLibraryProvider implements MetadataProvider
         {
             return null;
         }
-        if (aTable == null)
-        {
-            return null;
-        }
+        // (no aTable == null arm: the parameter is not @Nullable and every caller passes the
+        // evaluated dataset, CJ-2 C120)
         // Fix #59: same CDISC-domain resolution as the names-only entry point.
         String domain = CdiscDomainResolver.cdiscDomainOf(aTable);
         if (domain == null || domain.isEmpty())
@@ -2596,11 +2594,9 @@ public final class MetadataLibraryProvider implements MetadataProvider
     /** True when the loaded SDTM product owns a dataset with the given name. */
     private boolean sdtmProductHasDomain(String aDomain)
     {
-        if (sdtmProduct == null || aDomain == null)
-        {
-            return false;
-        }
-        for (StoredClass klass : sdtmProduct.classes())
+        // every caller has already checked sdtmProduct != null (CJ-2 C47)
+        for (StoredClass klass : java.util.Objects
+                .requireNonNull(sdtmProduct, "callers check the SDTM product first").classes())
         {
             for (StoredDataset ds : klass.datasets())
             {

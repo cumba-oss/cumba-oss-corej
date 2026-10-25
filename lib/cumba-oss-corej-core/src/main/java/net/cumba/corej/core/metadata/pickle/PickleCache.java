@@ -102,7 +102,9 @@ public final class PickleCache
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String f : files)
         {
-            if (f.contains("ct-"))
+            // CJ-2 C139: a dot-file (macOS AppleDouble `._sdtmct-….pkl`) is no CT package — its
+            // stem was empty, and the seeder warned about a nameless package id
+            if (f.contains("ct-") && !f.startsWith("."))
             {
                 // Strip the file extension: the package stem is the name up to the first dot
                 // (e.g. sdtmct-2020-03-27.pkl -> sdtmct-2020-03-27).

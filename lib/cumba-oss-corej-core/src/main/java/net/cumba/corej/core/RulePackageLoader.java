@@ -3136,9 +3136,14 @@ public final class RulePackageLoader
             net.cumba.corej.core.expr.ast.Expr.Ref ref, Rule rule)
     {
         net.cumba.corej.core.expr.ast.Expr e = ref;
+        // BF-Q2 (a), C138: bounded by the binding count, as BindingInliner.boundExpression and
+        // StageAChecker.liftedTypeSource are — any acyclic chain resolves (a 64-hop cap refused a
+        // legal 65-alias chain as "not a boolean condition"), a cycle stops
+        int limit = rule.getCompiledBindings() == null ? 0 : rule.getCompiledBindings().size();
         int hops = 0;
         while (e instanceof net.cumba.corej.core.expr.ast.Expr.Ref r
-                && r.kind() == net.cumba.corej.core.expr.OperandKind.OPERATION_REF && hops++ <= 64)
+                && r.kind() == net.cumba.corej.core.expr.OperandKind.OPERATION_REF
+                && hops++ <= limit)
         {
             net.cumba.corej.core.model.CompiledBinding bound = rule.compiledBinding(r.name());
             if (bound == null)
@@ -8707,9 +8712,10 @@ public final class RulePackageLoader
             {
                 errors.add("Expansion over '" + name + "' does not take " + switch (selector)
                 {
-                case WITH -> "a 'with' dataset name";
-                case PATTERN -> "a 'pattern'";
-                case KNOWN_DOMAIN_ONLY -> "'known_domain_only'";
+                // the keys read from the one source, ExpansionSource.Selector (CJ-2 C115)
+                case WITH -> "a '" + selector.getJsonKey() + "' dataset name";
+                case PATTERN -> "a '" + selector.getJsonKey() + "'";
+                case KNOWN_DOMAIN_ONLY -> "'" + selector.getJsonKey() + "'";
                 });
             }
         }

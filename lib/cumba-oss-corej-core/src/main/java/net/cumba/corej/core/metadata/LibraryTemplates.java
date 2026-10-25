@@ -417,7 +417,9 @@ public final class LibraryTemplates
 
         private @Nullable String lastTemplate;
 
-        private Predicate<String> lastMatcher = _ -> false;
+        // null until the first matches() call compiles one (CJ-2 C124: a placeholder lambda
+        // that could never be invoked stood here)
+        private @Nullable Predicate<String> lastMatcher;
 
         /**
          * As {@link LibraryTemplates#matches}.
@@ -430,12 +432,14 @@ public final class LibraryTemplates
          */
         public boolean matches(String aLabel, String aTemplate)
         {
-            if (!aTemplate.equals(lastTemplate))
+            Predicate<String> current = lastMatcher;
+            if (current == null || !aTemplate.equals(lastTemplate))
             {
-                lastMatcher = matcher(aTemplate);
+                current = matcher(aTemplate);
+                lastMatcher = current;
                 lastTemplate = aTemplate;
             }
-            return lastMatcher.test(aLabel);
+            return current.test(aLabel);
         }
     }
 
