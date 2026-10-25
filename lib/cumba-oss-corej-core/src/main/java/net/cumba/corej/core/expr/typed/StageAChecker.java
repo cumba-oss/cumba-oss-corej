@@ -706,13 +706,9 @@ public final class StageAChecker
             // own type is unknown (a binding nobody typed) stays unknown, as a lift does
             result = left.type() == Unknown.UNKNOWN ? Unknown.UNKNOWN : Primitive.STRING;
         }
-        if (!(right.node() instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.SUBSTITUTION)
-        {
-            find(StageAErrorKind.PARAMETER_TYPE,
-                    "the right-hand side of ~ must be a /pattern/replacement/ literal" + at(b));
-            return result;
-        }
-        Expr.Substitution literal = (Expr.Substitution) lit.value();
+        // the parser builds a `~` only with a SUBSTITUTION literal on the right, and no other
+        // Expr producer changes a literal's kind (CJ-2 C62)
+        Expr.Substitution literal = (Expr.Substitution) ((Expr.Lit) right.node()).value();
         java.util.regex.Pattern pattern;
         try
         {
@@ -2038,19 +2034,9 @@ public final class StageAChecker
         {
             return Level.VARIABLE_METADATA;
         }
-        String argName;
-        if (arg instanceof Expr.Ref r)
-        {
-            argName = r.name();
-        }
-        else if (arg instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
-        {
-            argName = (String) lit.value();
-        }
-        else
-        {
-            return Level.DATASET;
-        }
+        // isExistsCall / isBroadcastColumnPredicate admit only a Ref, a STRING literal or the
+        // current-variable name (answered above), CJ-2 C63
+        String argName = arg instanceof Expr.Ref r ? r.name() : (String) ((Expr.Lit) arg).value();
         return argName.contains("${") ? Level.RECORD : Level.DATASET;
     }
 
@@ -2704,23 +2690,12 @@ public final class StageAChecker
             if (isNameListRef(arg) && isColumnReferenceList(declared))
             {
                 // D1-A (W1a E2): the whole operand is a name-list binding — the names at a
-                // splice slot (f($keys) ≡ f([$keys]), C5); a name slot that does not splice
-                // refuses it exactly as it refuses a spliced string list. Either way the
+                // splice slot (f($keys) ≡ f([$keys]), C5). Every list<column-reference>
+                // parameter of the registry splices (tuple's collector is judged at its element
+                // type), so there is no non-splicing slot to refuse it at (CJ-2 C66). The
                 // reference is claimed here, so the value-position hint is not filed for it.
                 admittedNameListReads.add(arg);
-                if (splices(c, param))
-                {
-                    findDomainPrefixMember(c, arg);
-                }
-                else
-                {
-                    find(StageAErrorKind.PARAMETER_TYPE,
-                            "argument '" + param.name() + "' of '" + c.name()
-                                    + "' takes list<column-reference>, and the binding "
-                                    + ((Expr.Ref) arg).name()
-                                    + " holds column names — a spliced list of names is read"
-                                    + " only by " + SPLICING_READERS + at(c));
-                }
+                findDomainPrefixMember(c, arg);
                 continue;
             }
             if (isColumnReferenceList(declared) && arg instanceof Expr.Lit lit
@@ -3112,22 +3087,10 @@ public final class StageAChecker
             }
             if (isNameListRef(element.node()))
             {
-                // D1-A (W1a E2): a name-list binding as a member — spliced where the reader
-                // splices, the same refusal as a string-list member elsewhere
+                // D1-A (W1a E2): a name-list binding as a member — spliced, as every
+                // list<column-reference> parameter of the registry splices (CJ-2 C66)
                 admittedNameListReads.add(element.node());
-                if (splicing)
-                {
-                    findDomainPrefixMember(c, element.node());
-                }
-                else
-                {
-                    find(StageAErrorKind.PARAMETER_TYPE,
-                            "argument '" + param.name() + "' of '" + c.name()
-                                    + "' takes list<column-reference>, and element " + position
-                                    + " (" + ((Expr.Ref) element.node()).name()
-                                    + ") is a binding of column names — a spliced list of names"
-                                    + " is read only by " + SPLICING_READERS + at(c));
-                }
+                findDomainPrefixMember(c, element.node());
                 continue;
             }
             if (splicing && admitsValueMember(c, param)
@@ -3247,22 +3210,10 @@ public final class StageAChecker
             // descriptor naming a column.
             return new TypedExpr(c, Primitive.COLUMN_REFERENCE, joinChildren(children), children);
         }
-        if (registeredAtAnyArity(name))
-        {
-            find(StageAErrorKind.ARITY, "'" + name + "' does not accept " + c.args().size()
-                    + " positional argument(s)");
-        }
-        else
-        {
-            find(StageAErrorKind.UNKNOWN_ELEMENT, "unknown element '" + name + "'");
-        }
+        // reached only when descriptor(name) is null, and the registry is keyed by name, so no
+        // arity of the name is registered either (CJ-2 C64)
+        find(StageAErrorKind.UNKNOWN_ELEMENT, "unknown element '" + name + "'");
         return new TypedExpr(c, Unknown.UNKNOWN, joinChildren(children), children);
-    }
-
-
-    private static boolean registeredAtAnyArity(String name)
-    {
-        return FunctionRegistry.all().stream().anyMatch(d -> d.name().equals(name));
     }
 
     // ------------------------------------------------------------------
@@ -3298,24 +3249,15 @@ public final class StageAChecker
 
     /**
      * The level of a grouped registry call (W5–W7's {@code group=} readers): {@code group(K)} over
-     * its keys — the excluded {@code group(K) × cursor} cell (D67) is found exactly as the retired
-     * inline operations' was — or {@link Level#RECORD} when the keys are empty.
+     * its keys, cursor absent (the excluded {@code group(K) × cursor} cell, D67, is met only when
+     * this level is joined with a cursor level, by {@link #join}) — or {@link Level#RECORD} when
+     * the keys are empty.
      */
     private Level groupedLevel(Set<String> groupKeys)
     {
-        if (!groupKeys.isEmpty())
-        {
-            try
-            {
-                return new Level(new Granularity.Group(groupKeys), Cursor.ABSENT);
-            }
-            catch (ExcludedLevelCellException ex)
-            {
-                find(StageAErrorKind.LEVEL_EXCLUDED_GROUP_CURSOR, messageOf(ex));
-                return EXCLUDED_CELL_RECOVERY;
-            }
-        }
-        return Level.RECORD;
+        // Level throws only for Group x PRESENT, so a Group x ABSENT level never does (CJ-2 C65)
+        return groupKeys.isEmpty() ? Level.RECORD
+                : new Level(new Granularity.Group(groupKeys), Cursor.ABSENT);
     }
 
 

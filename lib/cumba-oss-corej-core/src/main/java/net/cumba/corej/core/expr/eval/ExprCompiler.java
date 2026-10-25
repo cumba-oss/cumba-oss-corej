@@ -430,12 +430,10 @@ public final class ExprCompiler
         ValuePlan values = boolListRefused(valueRefPlan(name), name);
         return run ->
         {
-            Vector v = values.eval(run);
+            // valueRefPlan never answers null (an absent $x is ConstVector.of(null)), and
+            // boolListRefused passes its vector through (CJ-2 C39)
+            Vector v = Objects.requireNonNull(values.eval(run), "a value reference has a vector");
             BitSet bits = new BitSet();
-            if (v == null)
-            {
-                return bits;
-            }
             for (int r = 0; r < run.rowCount(); r++)
             {
                 Object cell = v.value(r).resolved();
@@ -1224,11 +1222,10 @@ public final class ExprCompiler
             {
                 return tv.cell();
             }
-            String text = TextFunctions.text(tv);
-            if (text == null)
-            {
-                return ScalarSemantics.computedMissing();
-            }
+            // text() is null only for a Collection payload, and a list-shaped subject is lifted
+            // before this kernel (CJ-2 C40)
+            String text = Objects.requireNonNull(TextFunctions.text(tv),
+                    "a substitution subject is scalar");
             Matcher m = pattern.matcher(text);
             if (!m.find())
             {
@@ -2506,12 +2503,8 @@ public final class ExprCompiler
 
 
     /** An operand as the author wrote it, for a refusal message; never throws. */
-    private static String spelled(@Nullable Expr e)
+    private static String spelled(Expr e)
     {
-        if (e == null)
-        {
-            return "nothing";
-        }
         try
         {
             return ExpressionPrinter.print(e);
@@ -3547,7 +3540,8 @@ public final class ExprCompiler
             return singleton(quantifier, verdict, rowCount);
         }
         throw new RuleDefinitionException(BoolListVector.boundArgumentError(quantifierName, binding,
-                v == null ? "no value" : "a value of type " + v.declaredType()));
+                "a value of type " + Objects.requireNonNull(v, "a value reference has a vector")
+                        .declaredType()));
     }
 
 
@@ -3588,7 +3582,9 @@ public final class ExprCompiler
         {
             throw unsupported(messageOf(ex));
         }
-        rejectLiteralColumnArguments(descriptor, bound);
+        // No rejectLiteralColumnArguments here: only the element-wise BOOLEAN descriptors of
+        // BuiltinFunctions.predicate(...) reach this plan, and none of their parameters (x,
+        // negative) is a column reference the check reads (CJ-2 C24).
         EvalFunction fn = descriptor.fn();
         if (fn == null || bound.isEmpty())
         {
@@ -6257,11 +6253,8 @@ public final class ExprCompiler
         {
             for (Object item : list)
             {
-                if (item instanceof Collection<?> inner)
-                {
-                    inner.forEach(n -> all.add(String.valueOf(n)));
-                }
-                else if (item != null)
+                // every caller passes name lists (CJ-2 C9: no nested collection reaches here)
+                if (item != null)
                 {
                     all.add(String.valueOf(item));
                 }
@@ -9574,11 +9567,10 @@ public final class ExprCompiler
      */
     private static boolean isScalarPredicateCall(Expr.Call c)
     {
-        FunctionDescriptor d = FunctionRegistry.descriptor(c.name());
-        if (d == null)
-        {
-            return false;
-        }
+        // the one caller ran isElementwisePredicate(c) first, which required the descriptor
+        // (CJ-2 C42)
+        FunctionDescriptor d = Objects.requireNonNull(FunctionRegistry.descriptor(c.name()),
+                "an element-wise predicate is registered");
         try
         {
             Expr value = ArgumentBinder.bind(d, c).get(0);
@@ -9599,10 +9591,8 @@ public final class ExprCompiler
      */
     private static boolean allStaticallyScalar(List<@Nullable Expr> bound)
     {
-        if (bound.isEmpty() || bound.get(0) == null)
-        {
-            return false;
-        }
+        // both callers guarantee argument 0 (a lifted function has no optional parameter 0, and
+        // registryAnswerPlan requires it), so the list is never empty here (CJ-2 C1)
         for (Expr arg : bound)
         {
             if (arg != null && !isStaticallyScalar(arg))
@@ -10010,10 +10000,6 @@ public final class ExprCompiler
         if (attr.isList())
         {
             List<String> decoded = DefineMetadataListCodec.decode(raw);
-            if (decoded == null)
-            {
-                return NO_METADATA;
-            }
             // Register NNL §1 — the birth site of a per-row list value.
             net.cumba.corej.core.exec.ListValueGuard.requireNoNullElement(decoded,
                     () -> "list accessor " + attr.functionName());
@@ -10870,14 +10856,12 @@ public final class ExprCompiler
         {
             out.replaceAll((_, v) -> substitutePlaceholder(v, parent));
         }
-        // ⛔⛔ NEVER hand back a TEMPLATE as though it were a value. Without this, a 0-row or
-        // RDOMAIN-less SUPPAE answers ds_label("LIBRARY") with the literal
-        // "Supplemental Qualifiers for [domain name]", and the first rule to compare it against
-        // ds_label("DATA") fires on CONFORMING data. Dropping the key leaves the accessor's
-        // documented "null = could not resolve", and the non-templated keys (className,
-        // datasetStructure) still answer. Same rule retires a CDISC reword the placeholder no
-        // longer matches — which substitutePlaceholder has already WARNED about.
-        out.values().removeIf(v -> BRACKETED_TOKEN.matcher(v).find());
+        // ⛔⛔ NEVER hand back a TEMPLATE as though it were a value: a 0-row or RDOMAIN-less SUPPAE
+        // would answer ds_label("LIBRARY") with the literal "Supplemental Qualifiers for [domain
+        // name]". The level-wide withoutTemplates drop every LIBRARY answer takes after this
+        // removes a still-bracketed value (the key's documented "null = could not resolve"),
+        // including a CDISC reword substitutePlaceholder has already WARNED about; a second
+        // drop here was redundant (CJ-2 C45).
         return Collections.unmodifiableMap(out);
     }
 

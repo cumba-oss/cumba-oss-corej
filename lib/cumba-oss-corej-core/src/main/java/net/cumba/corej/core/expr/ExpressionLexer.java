@@ -464,7 +464,6 @@ public final class ExpressionLexer
         int start = pos;
         while (pos < src.length())
         {
-            int at = pos;
             char c = src.charAt(pos);
             // A '${...}' operand-substitution template is consumed whole (its inner ':', '%', ...
             // are not identifier characters but are preserved verbatim in the token text).
@@ -491,11 +490,8 @@ public final class ExpressionLexer
             {
                 break;
             }
-            if (pos <= at)
-            {
-                throw new IllegalStateException(
-                        "Lexer made no progress at position " + at + " in: " + src);
-            }
+            // every arm above advances (a substitution >= 3, an expansion token to its end, an
+            // identifier character by 1) or throws (CJ-2 C17: the progress guard was dead)
         }
         String text = src.substring(start, pos);
         // KW (O21): the keyword lookup folds the letter case; the token keeps the text as written

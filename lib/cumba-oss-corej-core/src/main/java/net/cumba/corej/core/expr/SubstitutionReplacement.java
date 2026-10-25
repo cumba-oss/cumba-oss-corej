@@ -92,21 +92,9 @@ public final class SubstitutionReplacement
                 return "the replacement refers to $" + number + " but the pattern defines " + groups
                         + " group" + (groups == 1 ? "" : "s");
             }
-            while (j < n)
-            {
-                char d = replacement.charAt(j);
-                if (d < '0' || d > '9')
-                {
-                    break;
-                }
-                int wider = number * 10 + d - '0';
-                if (wider > groups)
-                {
-                    break;
-                }
-                number = wider;
-                j++;
-            }
+            // the digits after the first are literals to the loop above and never produce a
+            // message, so they need no widening here (CJ-2 C135: the widened number was never
+            // read)
             i = j;
         }
         return null;

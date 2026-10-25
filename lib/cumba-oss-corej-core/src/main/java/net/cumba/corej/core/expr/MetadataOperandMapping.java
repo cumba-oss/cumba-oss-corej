@@ -500,16 +500,12 @@ public final class MetadataOperandMapping
      * place for the Output_Variables derivation (EC-37); the cursor and VLM branches deliberately
      * mirror {@code ExprCompiler}'s accessor dispatch.
      */
-    public static @Nullable String reverseAnyAccessor(Expr e)
+    public static @Nullable String reverseAnyAccessor(Expr.Call c)
     {
-        String operand = reverseToOperand(e);
+        String operand = reverseToOperand(c);
         if (operand != null)
         {
             return operand;
-        }
-        if (!(e instanceof Expr.Call c))
-        {
-            return null;
         }
         if (c.args().isEmpty() && c.kwargs().isEmpty())
         {

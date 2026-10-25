@@ -58,10 +58,10 @@ public final class DefineMetadataListCodec
         {
             return MAPPER.writeValueAsString(list);
         }
-        catch (com.fasterxml.jackson.core.JsonProcessingException _)
+        catch (com.fasterxml.jackson.core.JsonProcessingException e)
         {
-            // String lists never fail to serialise; fall back to an empty list rather than throw.
-            return "[]";
+            // a list of strings cannot fail to serialise (CJ-2 C46)
+            throw new IllegalStateException("a string list did not serialise", e);
         }
     }
 
@@ -122,10 +122,10 @@ public final class DefineMetadataListCodec
         {
             return MAPPER.writeValueAsString(map);
         }
-        catch (com.fasterxml.jackson.core.JsonProcessingException _)
+        catch (com.fasterxml.jackson.core.JsonProcessingException e)
         {
-            // String maps never fail to serialise; fall back to an empty map rather than throw.
-            return "{}";
+            // a map of strings cannot fail to serialise (CJ-2 C46)
+            throw new IllegalStateException("a string map did not serialise", e);
         }
     }
 

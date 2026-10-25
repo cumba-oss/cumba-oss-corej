@@ -82,10 +82,13 @@ public sealed interface Vector
      * </p>
      *
      * @return {@code true} only for an authored column known to be blank in every row
+     * @throws UnsupportedOperationException
+     *             on a vector with no {@link #gatedName()}: the gate asks only a gated vector, and
+     *             every vector with a gated name answers it (CJ-2 C77)
      */
     default boolean isBlank()
     {
-        return false;
+        throw new UnsupportedOperationException("isBlank is asked only of a gated vector");
     }
 
 

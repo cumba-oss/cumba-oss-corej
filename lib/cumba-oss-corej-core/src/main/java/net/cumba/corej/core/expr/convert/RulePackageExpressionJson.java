@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import net.cumba.corej.core.expr.CheckToExpr;
 import net.cumba.corej.core.expr.ExpressionPrinter;
-import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.model.CheckCondition;
 import net.cumba.corej.core.model.Rule;
 
@@ -83,20 +82,11 @@ public final class RulePackageExpressionJson
                 JsonNode sub = obj.get(field);
                 if (sub != null && !sub.isNull())
                 {
-                    try
-                    {
-                        obj.set(field, raiseSubtree(sub));
-                    }
-                    catch (RuntimeException e)
-                    {
-                        // Defensive: raiseSubtree keeps unraisable shapes old-style itself, but an
-                        // unexpected failure must not lose the rule — keep the original (legacy)
-                        // subtree for this field.
-                        LOGGER.log(System.Logger.Level.WARNING,
-                                "Expression rendering of ''{0}'' failed — keeping the legacy"
-                                        + " subtree: {1}",
-                                field, e.toString());
-                    }
+                    // raiseSubtree keeps an unraisable shape old-style itself (its raise sits in
+                    // its
+                    // own catch; the level-map arm only builds ObjectNodes), so it cannot throw
+                    // here (CJ-2 C31)
+                    obj.set(field, raiseSubtree(sub));
                 }
             }
             // PLAN-binding-expressions R23: rendered from the ONE ordered binding view,
@@ -203,19 +193,12 @@ public final class RulePackageExpressionJson
         }
         try
         {
-            CheckCondition bound = MAPPER.treeToValue(sub, CheckCondition.class);
-            if (bound == null)
-            {
-                return sub;
-            }
-            Expr raised = CheckToExpr.toExpr(bound);
-            String printed = ExpressionPrinter.print(raised);
-            if (printed.isBlank())
-            {
-                // An empty composite ({"all": []} — the unimplemented-rule placeholder) prints
-                // to nothing; keep the placeholder shape rather than emitting a blank expression.
-                return sub;
-            }
+            // treeToValue binds an object or throws, never answers null; and since D121 an empty
+            // composite ({"all": []}) is refused when bound, so it ends in the catch below and a
+            // blank print cannot occur (CJ-2 C70)
+            CheckCondition bound = java.util.Objects
+                    .requireNonNull(MAPPER.treeToValue(sub, CheckCondition.class));
+            String printed = ExpressionPrinter.print(CheckToExpr.toExpr(bound));
             ObjectNode out = MAPPER.createObjectNode();
             out.put("expression", printed);
             return out;

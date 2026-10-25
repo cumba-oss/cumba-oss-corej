@@ -18,8 +18,6 @@ public final class UngatedProviderReachException extends RuntimeException
 
     private static final long serialVersionUID = 1L;
 
-    private final String function;
-
     /**
      * @param aFunction
      *            the function that was reached
@@ -28,20 +26,8 @@ public final class UngatedProviderReachException extends RuntimeException
      */
     public UngatedProviderReachException(String aFunction, String aDetail)
     {
-        super(aFunction + " reached " + aDetail
+        super(Objects.requireNonNull(aFunction) + " reached " + aDetail
                 + " — the provider gate should have skipped this rule before any row was read");
-        this.function = Objects.requireNonNull(aFunction);
-    }
-
-
-    /**
-     * The function that was reached.
-     *
-     * @return the function name as authored
-     */
-    public String function()
-    {
-        return function;
     }
 
 }

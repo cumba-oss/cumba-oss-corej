@@ -239,10 +239,8 @@ public final class Primitives
         IDataValue cell = target.sourceCell();
         if (cell != null)
         {
-            if (cell.isMissingOrInvalid())
-            {
-                return null;
-            }
+            // a cell-backed value carries missingIdentityOf(cell), non-null for every
+            // isMissingOrInvalid() cell, so isMissing() has already answered (CJ-2 C83)
             double d = cell.getValueAsDouble();
             if (!Double.isNaN(d))
             {
@@ -735,11 +733,9 @@ public final class Primitives
             {
                 return missingVerdict(lhsMissing, rhsMissing, direction, orEqual, negate);
             }
-            Object resolved = target.resolved();
-            if (resolved == null)
-            {
-                return negate;
-            }
+            // a null resolved() implies missing() != null, handled above (CJ-2 C71)
+            Object resolved = java.util.Objects.requireNonNull(target.resolved(),
+                    "a present target resolves to a value");
             return IsoDurationComparison.fires(left.hull(dv.getValueAsString()),
                     right.hull(resolved.toString()), direction, orEqual, negate);
         });
@@ -2506,7 +2502,9 @@ public final class Primitives
      */
     private static boolean isParsableNumber(String s)
     {
-        if (s == null || s.isEmpty() || ScalarSemantics.isJdkOnlyNumberForm(s))
+        // the one caller returns first on a missing (so an empty) cell, and parseDouble refuses
+        // "" anyway (CJ-2 C72)
+        if (ScalarSemantics.isJdkOnlyNumberForm(s))
         {
             return false;
         }

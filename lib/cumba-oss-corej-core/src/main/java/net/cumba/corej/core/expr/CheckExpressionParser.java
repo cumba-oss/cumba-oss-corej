@@ -471,19 +471,21 @@ public final class CheckExpressionParser
     }
 
 
+    /**
+     * The token {@code ahead} positions on. The list ends in EOF, and the one look-ahead
+     * ({@code peekAt(1)}) is asked only while {@link #peek()} is no EOF, so it never runs past the
+     * end (CJ-2 C134).
+     */
     private Token peekAt(int ahead)
     {
-        int i = idx + ahead;
-        return i < tokens.size() ? tokens.get(i) : tokens.get(tokens.size() - 1);
+        return tokens.get(idx + ahead);
     }
 
 
+    /** Moves past the current token — always a matched non-EOF token (CJ-2 C134). */
     private void advance()
     {
-        if (idx < tokens.size() - 1)
-        {
-            idx++;
-        }
+        idx++;
     }
 
 }

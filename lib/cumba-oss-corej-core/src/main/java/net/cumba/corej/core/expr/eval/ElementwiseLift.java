@@ -301,7 +301,9 @@ final class ElementwiseLift
             {
                 out.add(result(folded.value(i), elements.get(i)));
             }
-            return ConstVector.of(out, () -> name);
+            // every element is a result(...) answer, never null, so the vector needs no producer
+            // label for a null element (CJ-2 C84)
+            return ConstVector.of(out);
         }
 
 
@@ -493,13 +495,14 @@ final class ElementwiseLift
 
     /**
      * The name of parameter {@code slot} of the lifted function {@code name}, for a message — the
-     * registered descriptor's, else a positional label (a synthetic lift).
+     * registered descriptor's (the binder enforces arity and no lifted descriptor declares a
+     * collector, so the slot is always a declared one, CJ-2 C85), else a positional label (a
+     * synthetic lift).
      */
     private static String parameterName(String name, int slot)
     {
         FunctionDescriptor d = FunctionRegistry.descriptor(name);
-        return d != null && slot < d.parameters().size() ? d.parameters().get(slot).name()
-                : slot == 0 ? "x" : "#" + (slot + 1);
+        return d != null ? d.parameters().get(slot).name() : slot == 0 ? "x" : "#" + (slot + 1);
     }
 
 

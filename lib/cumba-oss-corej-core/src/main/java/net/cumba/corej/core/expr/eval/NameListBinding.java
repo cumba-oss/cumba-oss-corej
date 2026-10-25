@@ -159,10 +159,8 @@ public final class NameListBinding
      */
     public static @Nullable String stringListSpliceRefusal(Expr.Call call, Map<String, Expr> bound)
     {
-        if (bound.isEmpty())
-        {
-            return null;
-        }
+        // the one caller (RulePackageLoader.rejectStringListSplices) returns first on an empty
+        // map (CJ-2 C82)
         for (GroupSplice.Slot slot : GroupSplice.spliceSlots(call))
         {
             for (Expr member : slot.operands())

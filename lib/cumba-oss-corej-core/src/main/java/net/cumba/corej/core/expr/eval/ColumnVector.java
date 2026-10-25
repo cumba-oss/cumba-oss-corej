@@ -66,12 +66,6 @@ public record ColumnVector(@Nullable String name, IDataTableColumn column,
         private static final byte FILLED = 2;
 
         private byte state = UNKNOWN;
-
-        @Override
-        public String toString()
-        {
-            return state == UNKNOWN ? "unscanned" : state == BLANK ? "blank" : "filled";
-        }
     }
 
     @Override
