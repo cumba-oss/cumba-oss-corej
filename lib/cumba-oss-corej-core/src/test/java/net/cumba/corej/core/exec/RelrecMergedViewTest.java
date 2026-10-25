@@ -266,6 +266,48 @@ class RelrecMergedViewTest
                 "the record with no relationship is the finding of `not RELREC._matched_`");
     }
 
+
+    /**
+     * J-a fold R2 MED (by precedent — inner semantics; {@code PLAN-corej-engine-followups-0e} EF2
+     * (a), DL9): a <b>dataset-level</b> RELREC link ({@code IDVARVAL} blank) never pairs a record
+     * whose link variable is blank (SDTMIG 3.4 §8.3 relates the records that have the same value of
+     * {@code IDVAR}). Such a record is not addressed by the link: under the entry's default inner
+     * join it leaves the view like any unaddressed record; under {@code Join_Type: LEFT} it stays,
+     * unmatched and not {@code _matched_}. Pinned at the engine level through a forward RELREC
+     * entry (the datatable's {@code MergedTableRelrecTest} pins the pairing itself).
+     */
+    @Test
+    void datasetLevelLink_aBlankLinkedRecordLeavesTheInnerViewAndStaysUnmatchedOnTheLeft()
+    {
+        IDataTable aeGrp = RealTableFixture.of("AE").str("STUDYID", "S1", "S1")
+                .str("DOMAIN", "AE", "AE").str("USUBJID", "01", "01").lng("AESEQ", 1L, 2L)
+                .str("AEGRPID", "G1", "").str("AETERM", "HEADACHE", "RASH").build();
+        IDataTable cmGrp = RealTableFixture.of("CM").str("STUDYID", "S1", "S1")
+                .str("DOMAIN", "CM", "CM").str("USUBJID", "01", "01").lng("CMSEQ", 1L, 2L)
+                .str("CMGRPID", "G1", "").str("CMTRT", "ASPIRIN", "IBUPROFEN").build();
+        IDataTable rr = relrec("AE|AEGRPID||R1", "CM|CMGRPID||R1");
+        DatasetResolver r = resolver(aeGrp, cmGrp, rr);
+        Rule inner = rule(RELREC_ENTRY, "not empty(AETERM)", "\"AETERM\"", null);
+        MergedEvaluation.Built built = view(inner, aeGrp, r);
+        assertEquals(1, built.table().getRowCount(),
+                "inner: the AE record with a blank AEGRPID is addressed by no link and leaves");
+        assertEquals("ASPIRIN", built.lookups().get("CM").lookup(built.table(), 0, "CMTRT"),
+                "G1 pairs G1 only — never the blank CM record");
+        assertEquals(Set.of(0L), rows(RuleRunnerCalls.execute(inner, aeGrp, r)),
+                "the rule sees one AE row");
+
+        Rule left = rule("{\"Name\":\"RELREC\",\"Join_Type\":\"left\"}", "not RELREC._matched_",
+                "\"AETERM\"", null);
+        MergedEvaluation.Built leftView = view(left, aeGrp, r);
+        assertEquals(2, leftView.table().getRowCount(), "left: the blank-linked record stays");
+        JoinLookup any = leftView.lookups().get("RELREC");
+        assertNotNull(any);
+        assertTrue(any.matchedRow(leftView.table(), 0));
+        assertFalse(any.matchedRow(leftView.table(), 1), "…unmatched: a blank never pairs");
+        assertNull(leftView.lookups().get("CM").lookup(leftView.table(), 1, "CMTRT"));
+        assertEquals(Set.of(1L), rows(RuleRunnerCalls.execute(left, aeGrp, r)));
+    }
+
     // ------------------------------------------------------------------ OD-3 SEND
 
 

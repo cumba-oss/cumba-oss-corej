@@ -160,11 +160,14 @@ public class MatchDataset
      * register row <i>"A RELREC dataset-level link never pairs a blank link value"</i>): a RELREC
      * <b>dataset-level</b> link ({@code IDVARVAL} blank) never pairs a record whose link variable
      * is blank, because SDTMIG 3.4 §8.3 relates the records that have the same value of
-     * {@code IDVAR}; such a record stays in the view, unmatched and not {@code _matched_}, so no
-     * row is removed and {@code JKM R4} holds. Record-level RELREC, SUPP-- and Child keep every
-     * blank key as before — so authoring the flag on such an entry (or on a nameless or keyless
-     * one) with the non-default {@code false} is a <b>load error</b> saying it has no effect — an
-     * authored {@code true} states what they do and is accepted —
+     * {@code IDVAR}; such a record is <em>not addressed</em> by the link, so under the entry's
+     * default inner join ({@code Join_Type} omitted — every shipped forward-RELREC rule) it leaves
+     * the view like any unaddressed record, and under {@code Join_Type: LEFT} it stays, unmatched
+     * and not {@code _matched_} (J-a fold R2, by precedent: inner semantics; this is the ruled
+     * RELREC exception that overrides {@code JKM R4}'s "no row removed"). Record-level RELREC,
+     * SUPP-- and Child keep every blank key as before — so authoring the flag on such an entry (or
+     * on a nameless or keyless one) with the non-default {@code false} is a <b>load error</b>
+     * saying it has no effect — an authored {@code true} states what they do and is accepted —
      * ({@code RulePackageLoader.checkKeepMissingsOnUngovernedEntry}, the sibling of the
      * {@code Join_As_String} gate on the same predicate). Zero corpus entries author the flag.
      * </p>

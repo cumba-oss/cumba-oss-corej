@@ -427,17 +427,18 @@ class FoldCapabilityTest
                 + ") and (not empty(AETERM) and empty(AEBDSYCD) or empty(AETERM) and not empty(AEBDSYCD))",
                 "", ""));
         assertTrue(capped.any(), "over the cap the triggers stand: " + capped);
-        // under the trigger gate's own cap (above ENUMERATION_CAP) the same pair IS judged: both
-        // leaves blank fold the Check FALSE under every assignment, so no trigger
+        // under the trigger gate's cap the same pair IS judged (here with 11 killers, more than
+        // the 10 the gate enumerated before the J-a fold): both leaves blank fold the Check FALSE
+        // under every assignment, so no trigger
         StringBuilder fewer = new StringBuilder();
-        for (int i = 1; i <= FoldCapability.ENUMERATION_CAP + 1; i++)
+        for (int i = 1; i <= 11; i++)
         {
             fewer.append(i > 1 ? " or " : "").append("var_exists(\\\"Z").append(i).append("\\\")");
         }
         FoldCapability.Triggers judged = triggers(record("(" + fewer
                 + ") and (not empty(AETERM) and empty(AEBDSYCD) or empty(AETERM) and not empty(AEBDSYCD))",
                 "", ""));
-        assertFalse(judged.any(), "between the two caps the gate enumerates: " + judged);
+        assertFalse(judged.any(), "under the gate's cap it enumerates: " + judged);
     }
 
 

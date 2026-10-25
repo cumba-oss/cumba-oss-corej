@@ -71,16 +71,21 @@ public final class FoldCapability
     /**
      * Above this many enumerated (dataset-constant) leaves the census stops enumerating and counts
      * the rule as absent-TRUE-capable — the safe direction (the key is demanded, never withheld).
+     * 20 since the J-a fold (2026-10-25; was 10): the census folds one tree per assignment, which
+     * stays cheap at 2<sup>20</sup>, and at 10 the two catalog rules with 12 and 18 presence facts
+     * ({@code COREJ-SDTM-0039}, {@code COREJ-ADAM-0297}) were "capable" by policy alone — measured
+     * with the trigger gate's cap raised first: their triggers fell, their demand stood on this
+     * cap.
      */
-    public static final int ENUMERATION_CAP = 10;
+    public static final int ENUMERATION_CAP = 20;
 
     /**
      * The trigger gate's own cap ({@link #jointlyReportable}): above this many branch-killing
-     * leaves the triggers stand unexamined (the demand side errs toward demanding). Higher than
-     * {@link #ENUMERATION_CAP} on purpose (J-a fold, 2026-10-25): the gate folds one tree per
-     * assignment, which stays cheap at 2<sup>20</sup>, and the two catalog rules the lower cap kept
-     * alive by policy alone ({@code COREJ-SDTM-0039}, 13 presence facts; {@code COREJ-ADAM-0297},
-     * 18) can then be judged by the census rather than waved through.
+     * leaves the triggers stand unexamined (the demand side errs toward demanding). Its own
+     * constant (J-a fold, 2026-10-25) because the gate enumerates a different leaf set — every
+     * branch-killer, not only the absent-decided census leaves — and may be tuned apart; both are
+     * 20 today, the value at which the catalog rules {@code COREJ-SDTM-0039} (12 facts) and
+     * {@code COREJ-ADAM-0297} (18) are judged on both sides rather than waved through.
      */
     public static final int TRIGGER_ENUMERATION_CAP = 20;
 
