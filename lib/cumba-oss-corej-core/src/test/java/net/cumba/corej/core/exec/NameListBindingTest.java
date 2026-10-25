@@ -111,6 +111,17 @@ class NameListBindingTest
     }
 
 
+    /** {@link #loadError} with {@code DM} a declared, key-declared entry of the rule (EB5 (2)). */
+    private static String loadErrorJoinedToDm(String check, String... bindings)
+    {
+        String rule = json(check, List.of("USUBJID"), bindings).replaceFirst(
+                "\"Sensitivity\":\"Record\"",
+                "\"Sensitivity\":\"Record\",\"Match_Datasets\":[{\"Name\":\"DM\","
+                        + "\"Keys\":[\"USUBJID\"]}]");
+        return String.valueOf(load(rule).getLoadError());
+    }
+
+
     private static void assertHint(String what, String error)
     {
         assertTrue(error.contains(HINT), () -> what + " → " + error);
@@ -281,25 +292,41 @@ class NameListBindingTest
 
 
     /**
-     * A QUALIFIED member of a name list spliced into a {@code group=} under {@code domain=} loads
-     * since {@code REG-Q4} (plan §5 Q7: no load gate is left to judge it — D-SRC's kind / join-type
-     * refusal is withdrawn for group members, D-REGEX aligned); until then the T2 fold (review
-     * L1-L1) refused it at load, on stage A's path and on the loader's seam alike. Still refused: a
-     * {@code --} inside a qualified name (it resolves against different datasets on the two sides,
-     * as an authored {@code DM.--SEQ} member is refused) and a qualified name spliced into a
-     * {@code by=} sort key (a sort key is a column of the ordered table, written bare).
+     * A QUALIFIED member of a name list spliced into a {@code group=} under {@code domain=} is
+     * judged as the authored member is: since {@code REG-Q4} (plan §5 Q7) no kind / join-type gate
+     * refuses it (D-SRC's kind / join-type refusal is withdrawn for group members, D-REGEX aligned;
+     * until then the T2 fold, review L1-L1, refused it at load), so with its qualifier a declared
+     * entry of the rule it loads — and a qualifier naming NO entry is D-SRC's load error on both
+     * spellings. ⚑ {@code PLAN-bugfix-engine-leftovers} EB5 (2): until then the loader's
+     * qualified-source seam read the authored Check only, so the SPLICED member escaped that
+     * refusal and this test pinned it loading without any {@code DM} entry (it then read an absent
+     * column at run time); the binding-substitutability rulings (D3 / D16: the bound form answers
+     * as the form it holds) put the two spellings on one verdict. Still refused: a {@code --}
+     * inside a qualified name (it resolves against different datasets on the two sides, as an
+     * authored {@code DM.--SEQ} member is refused) and a qualified name spliced into a {@code by=}
+     * sort key (a sort key is a column of the ordered table, written bare).
      */
     @Test
-    void aQualifiedGroupMemberSplicedUnderDomainLoadsButADashedOneAndASortKeyDoNot()
+    void aQualifiedGroupMemberSplicedUnderDomainIsJudgedAsTheAuthoredOne()
     {
         for (String member : List.of("DM.USUBJID", "AE.USUBJID"))
         {
-            for (String check : List.of("record_count(domain=DM, group=$keys) > 0",
-                    "read_value(AESEQ, domain=DM, group=$keys, mode=\"FIRST\") > 0"))
+            for (String check : List.of("record_count(domain=DM, group=%s) > 0",
+                    "read_value(AESEQ, domain=DM, group=%s, mode=\"FIRST\") > 0"))
             {
-                assertEquals("null", loadError(check, "$keys", "[USUBJID, " + member + "]"),
-                        check + " / " + member);
+                String spliced = loadError(String.format(check, "$keys"), "$keys",
+                        "[USUBJID, " + member + "]");
+                String authored = loadError(String.format(check, "[USUBJID, " + member + "]"));
+                assertTrue(authored.contains("names no Match_Datasets entry"), authored);
+                assertEquals(authored, spliced, check + " / " + member);
             }
+        }
+        // with DM a declared entry, the spliced member loads (no kind / join-type gate, REG-Q4)
+        for (String check : List.of("record_count(domain=DM, group=$keys) > 0",
+                "read_value(AESEQ, domain=DM, group=$keys, mode=\"FIRST\") > 0"))
+        {
+            assertEquals("null", loadErrorJoinedToDm(check, "$keys", "[USUBJID, DM.USUBJID]"),
+                    check);
         }
         for (String check : List.of("record_count(domain=DM, group=$keys) > 0",
                 "read_value(AESEQ, domain=DM, group=$keys, mode=\"FIRST\") > 0"))
@@ -320,8 +347,12 @@ class NameListBindingTest
                             && sortKey.contains("by= sort keys"),
                     () -> "by=" + by + " -> " + sortKey);
         }
-        // control: without domain= a qualified member is a column of the evaluation table
-        assertEquals("null", loadError("max(AESEQ, group=$keys) > 0", "$keys", "[DM.USUBJID]"));
+        // control: without domain= a qualified member is a column of the evaluation table — read
+        // from the declared DM entry; an undeclared one is refused on both spellings (EB5 (2))
+        assertEquals("null",
+                loadErrorJoinedToDm("max(AESEQ, group=$keys) > 0", "$keys", "[DM.USUBJID]"));
+        assertEquals(loadError("max(AESEQ, group=[DM.USUBJID]) > 0"),
+                loadError("max(AESEQ, group=$keys) > 0", "$keys", "[DM.USUBJID]"));
     }
 
 
