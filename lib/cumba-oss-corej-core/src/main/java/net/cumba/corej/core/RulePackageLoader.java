@@ -3926,6 +3926,9 @@ public final class RulePackageLoader
             // `&NAME&` token the rule does not declare would otherwise reach the run as a column
             // literally named `&FOO&`, which the absent-column doctrine evaluates silently.
             validateDeclaredExpansionTokens(rule, errors);
+            // C128 / C129 (owner 2026-10-23): no column name may start or end with a dot — one
+            // load error for both ends, on every surface that names a column
+            validateDotEndedNames(rule, errors);
             // (The library_dataset_* / define_dataset_* operand gate is gone, CJ-2 C7: since
             // leaf-scope phase 6 every Check is a native expression whose dataset metadata is read
             // through the ds_* accessors, so its only leaf arm was empty and it never reported.)
@@ -7398,7 +7401,14 @@ public final class RulePackageLoader
                         + "': the IDVAR / IDVARVAL pair compares the evaluated column IDVAR names"
                         + " with IDVARVAL and takes no left side — write it bare");
             }
-            if (k.left().indexOf('.') >= 0 || k.right().indexOf('.') >= 0)
+            String dotEnded = dotEndedName(k.left()) != null ? dotEndedName(k.left())
+                    : dotEndedName(k.right());
+            if (dotEnded != null)
+            {
+                // C128 / C129: the one dot-ended-name refusal, never "the qualified column"
+                errors.add(id + " " + dotEnded);
+            }
+            else if (k.left().indexOf('.') >= 0 || k.right().indexOf('.') >= 0)
             {
                 errors.add(id + " names the qualified column '"
                         + (k.left().indexOf('.') >= 0 ? k.left() : k.right())
@@ -7767,6 +7777,98 @@ public final class RulePackageLoader
         {
             errors.add("[" + ruleId(rule) + "] " + where + " " + member + " " + error);
         }
+    }
+
+
+    /**
+     * CJ-2 C128 / C129 (owner 2026-10-23: <i>"no column name should start with a dot"</i>, <i>"A,
+     * load error as well"</i> for the trailing end): a column / qualified name that starts or ends
+     * with a dot ({@code .X}, {@code `.--SEQ`}, {@code AE.}, {@code SUPP--.}) is a load error on
+     * every surface that names a column — a reference in the Check, a binding, a
+     * {@code Match_Datasets} filter, the name slot of {@code colref} / {@code var_exists} /
+     * {@code var_not_exists}, a {@code Match_Datasets} key. Until then such a name was read three
+     * ways (unqualified, split with an empty dataset half, refused as qualified); it subsumes C136
+     * (a {@code colref(".AEOUT")} in a filter, judged by neither stage).
+     */
+    private static void validateDotEndedNames(Rule rule, List<String> errors)
+    {
+        java.util.Set<String> messages = new java.util.LinkedHashSet<>();
+        java.util.function.Consumer<net.cumba.corej.core.expr.ast.Expr> walk = e -> collectDotEnded(
+                e, messages);
+        rule.checkConditions().forEach(condition -> walkCheckExpressions(condition, walk));
+        if (rule.getCompiledBindings() != null)
+        {
+            rule.getCompiledBindings().forEach(b -> walk.accept(b.expression()));
+        }
+        if (rule.getMatchDatasets() != null)
+        {
+            for (net.cumba.corej.core.model.MatchDataset match : rule.getMatchDatasets())
+            {
+                net.cumba.corej.core.expr.ast.Expr filter = match.filterExpr();
+                if (filter != null)
+                {
+                    walk.accept(filter);
+                }
+                for (String key : java.util.Objects.requireNonNullElse(match.getKeys(),
+                        List.<String> of()))
+                {
+                    String error = dotEndedName(key);
+                    if (error != null)
+                    {
+                        messages.add("Match_Datasets key " + error);
+                    }
+                }
+            }
+        }
+        messages.forEach(m -> errors.add("[" + ruleId(rule) + "] " + m));
+    }
+
+    /** The name-slot calls whose first positional, a quoted string, IS a column name. */
+    private static final java.util.Set<String> QUOTED_COLUMN_NAME_CALLS = java.util.Set.of("colref",
+            "var_exists", "var_not_exists");
+
+    private static void collectDotEnded(net.cumba.corej.core.expr.ast.Expr e,
+            java.util.Set<String> out)
+    {
+        if (e instanceof net.cumba.corej.core.expr.ast.Expr.Ref ref
+                && ref.kind() != net.cumba.corej.core.expr.OperandKind.OPERATION_REF)
+        {
+            String error = dotEndedName(ref.name());
+            if (error != null)
+            {
+                out.add(error);
+            }
+        }
+        if (e instanceof net.cumba.corej.core.expr.ast.Expr.Call call
+                && QUOTED_COLUMN_NAME_CALLS.contains(call.name()) && !call.args().isEmpty()
+                && call.args().get(0) instanceof net.cumba.corej.core.expr.ast.Expr.Lit lit
+                && lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.STRING)
+        {
+            String error = dotEndedName(String.valueOf(lit.value()));
+            if (error != null)
+            {
+                out.add(error);
+            }
+        }
+        childrenOf(e).forEach(child -> collectDotEnded(child, out));
+    }
+
+
+    /**
+     * The refusal of a column name that starts or ends with a dot, or {@code null} for any other
+     * name.
+     */
+    private static @Nullable String dotEndedName(String aName)
+    {
+        String name = aName.strip();
+        if (!name.startsWith(".") && !name.endsWith("."))
+        {
+            return null;
+        }
+        return "names the column '" + name + "', which "
+                + (name.startsWith(".") ? "starts" : "ends")
+                + " with a dot — no column name may start or end with '.' (a qualified"
+                + " name is DATASET.VARIABLE)";
     }
 
 

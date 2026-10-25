@@ -352,8 +352,9 @@ class RulePackageLoaderMessageTest
 
 
     /**
-     * A qualified right side is named when the left side is plain, and a dot at the very start of
-     * the left side already qualifies it.
+     * A qualified right side is named when the left side is plain; a dot at the very start of the
+     * left side is the dot-ended-name load error (CJ-2 C128: no column name may start with a dot),
+     * never "the qualified column".
      */
     @Test
     void aQualifiedSuppKeyNamesTheQualifiedSide() throws IOException
@@ -362,8 +363,9 @@ class RulePackageLoaderMessageTest
                 + " only — write the column unqualified";
         assertEquals("[" + ID + "] Supp_Keys names the qualified column 'SUPPAE.USUBJID" + tail,
                 suppKeysError("USUBJID", "SUPPAE.USUBJID"));
-        assertEquals("[" + ID + "] Supp_Keys names the qualified column '.USUBJID" + tail,
-                suppKeysError(".USUBJID", "USUBJID"));
+        assertEquals("[" + ID + "] Supp_Keys names the column '.USUBJID', which starts with a dot"
+                + " — no column name may start or end with '.' (a qualified name is"
+                + " DATASET.VARIABLE)", suppKeysError(".USUBJID", "USUBJID"));
     }
 
     // -----------------------------------------------------------------------

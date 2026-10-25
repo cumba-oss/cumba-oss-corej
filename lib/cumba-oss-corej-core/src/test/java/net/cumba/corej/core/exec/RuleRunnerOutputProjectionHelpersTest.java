@@ -447,19 +447,6 @@ class RuleRunnerOutputProjectionHelpersTest
 
 
     /**
-     * A column whose name begins with a dot is NOT a dataset-qualified reference ({@code dotIdx >
-     * 0}, strictly): it resolves through the plain column lookup. The boundary mutant would send it
-     * down the join branch and drop it from the finding.
-     */
-    @Test
-    void leadingDotNameResolvesAsPlainColumn()
-    {
-        IDataTable t = MockTable.of().name("AE").col(".X", "val").build();
-        assertEquals(Map.of(".X", "val"), extract(t, ctx(t), List.of(".X"), 0));
-    }
-
-
-    /**
      * Plain column projection: on the record-level projection a present cell reports its value and
      * a blank cell reports empty; a row beyond the row count is a programming error there (every
      * record-level site iterates real rows), while the non-record projection lists the column by
