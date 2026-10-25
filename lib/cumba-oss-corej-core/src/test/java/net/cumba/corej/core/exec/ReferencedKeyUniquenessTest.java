@@ -147,6 +147,26 @@ class ReferencedKeyUniquenessTest
     }
 
 
+    /**
+     * J-a fold 2 (LOW): an absent KEY column takes the same D34 #3 reading as the absent pointer —
+     * the constant {@code ""} on every record, so under {@code keep_missings=false} every record
+     * carries a blank component and drops (all-or-none, functions.md); under the default it is one
+     * shared component and the pointer alone partitions, as dropping the column did.
+     */
+    @Test
+    void anAbsentKeyColumnDropsEveryRecordUnderTheDroppingPolicy()
+    {
+        IDataTable pointer = RealTableFixture.of("RELREC").str("RDOMAIN", "AE").str("USUBJID", "")
+                .str("IDVAR", "AELNKID").build();
+        IDataTable noUsubjid = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE")
+                .str("AESEQ", "1", "2").str("AELNKID", "A1", "A1").build();
+        assertEquals(List.of(false), rows(CALL, pointer, noUsubjid),
+                "the default: the shared constant leaves AELNKID to decide — A1 twice (unchanged)");
+        assertEquals(List.of(true), rows(DROP, pointer, noUsubjid),
+                "keep_missings=false: every record carries the blank USUBJID component and drops");
+    }
+
+
     @Test
     void withoutKeysTheNamedColumnAloneIsTheTuple()
     {
