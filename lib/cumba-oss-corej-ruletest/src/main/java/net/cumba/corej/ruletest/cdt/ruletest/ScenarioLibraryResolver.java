@@ -166,7 +166,8 @@ public final class ScenarioLibraryResolver
                                 + "rules SKIP",
                         aRef.getStandard(), aRef.getVersion(),
                         aCompanions == null ? "the host has no packaging data"
-                                : "the scenario declines it");
+                                : aRef.declinesCompanion() ? "the scenario declines it"
+                                        : "the package declares none");
                 return adam;
             }
             return adam.map(base -> CompanionSdtmDefaults.wrap(base, declared, c -> aFactory

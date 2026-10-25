@@ -145,11 +145,15 @@ class BindingSubstitutabilityCensusTest
      * binding is the level refusal and the inline column loads); {@code is_sorted_by} {@code by} —
      * both spellings refuse the positional sort key ("takes its sort keys by keyword"), the hint
      * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline.</li>
-     * <li><b>{@code referenced_key_is_unique} {@code keep_missings} (EF1 (b), PACK J 2026-10-24),
-     * by design:</b> the switch is literal-only, as the grouped functions' {@code keep_missings=};
-     * a {@code $} binding there is refused with the literal hint, and the inline plant fails on the
-     * {@code keys} slot first — both refuse, with their own sentences (the
-     * {@code is_inconsistent_across_dataset} {@code keep_missings} row's shape).</li>
+     * <li><b>{@code referenced_key_is_unique} {@code keep_missings} (EF1 (b), PACK J 2026-10-24), a
+     * declared literal-only exception:</b> the switch takes a boolean literal, as the grouped
+     * functions' {@code keep_missings=} does — a {@code $} binding there is refused with the
+     * literal hint while the inline literal {@code true} is admitted (the switch accepts it), like
+     * the regex rows. The census's inline arm does not reach the switch: its {@code [X]} filler at
+     * the {@code keys} slot fails first ("takes a column reference"), so the row records two
+     * refusals with their own sentences. The {@code is_inconsistent_across_dataset}
+     * {@code include_empty} / {@code keep_missings} rows ([3] / [4]) are the same shape: the
+     * binding refused as positional, the inline arm failing on {@code keys}.</li>
      * </ul>
      * Everything else the census visits (static strings, static lists, closed vocabularies,
      * {@code external_dictionary_type}, the list-set operands since U3, the splice slots, every

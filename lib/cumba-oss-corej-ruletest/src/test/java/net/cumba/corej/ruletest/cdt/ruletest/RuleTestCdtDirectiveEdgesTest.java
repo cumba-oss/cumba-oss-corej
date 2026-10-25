@@ -188,8 +188,9 @@ class RuleTestCdtDirectiveEdgesTest
         assertEquals("s.cdt:3: #library: unknown scalar key '' (expected 'standard' or 'version')",
                 refusal("#test CORE-1 expect=noViolation domain=AE\n#library standard=s =x"));
         assertEquals(
+                // the documented key list; `companion` since PLAN-corej-engine-followups-0e D11
                 "s.cdt:3: #library-ref: unknown key '' (expected standard, version, ct,"
-                        + " substandard)",
+                        + " substandard, companion)",
                 refusal("#test CORE-1 expect=noViolation domain=AE\n#library-ref =x"));
     }
 
