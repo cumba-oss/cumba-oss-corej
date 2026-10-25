@@ -712,11 +712,30 @@ public final class RuleRunner
         // -----------------------------------------------------------------------
         IDataTable evalTable = table;
 
+        // ⭐ The ONE Define-XML gate (PLAN-bugfix-engine-leftovers EB4, G-30; owner ruling EB-Q1
+        // (c), 2026-10-24): a rule SKIPs for want of a Define by its provider NEED, and a
+        // define_available() guard discharges the need — on every path alike, before any of them
+        // is chosen, so the row path, the per-variable / broadcast metadata paths and the
+        // per-(variable, row) path cannot answer differently, and the pre-run forecast
+        // (ProviderRequirements.forecast) reads the same DefineNeed. Every surface is in it: the
+        // accessor and per-record reads, the bare define_* operand, a registry function's DEFINE
+        // capability (in a level or in a binding the level reads) and the Define variable
+        // universe. Until EB4 each path decided alone: the row path gated the bare operand only
+        // (a var_*("DEFINE") read ran against nothing), the metadata paths gated every read (a
+        // guarded rule's no-Define arm never ran), with three different skip texts (EB5 (1)).
+        if (defineProvider == null && DefineNeed.of(rule).skips(false, definePresence))
+        {
+            return RuleExecutionResult.builder().ruleId(ruleId).message(message)
+                    .violations(List.of()).totalRows(RealRows.count(evalTable))
+                    .status(RuleExecutionStatus.SKIPPED).statusMessage(DefineNeed.SKIP_MESSAGE)
+                    .build();
+        }
+
         // Operand-based not-available gate (PLAN-coreJ-cdisc-provider). A rule whose Check
-        // references define_* / library_* operands needs the matching provider. Operand-only rules
-        // (no library-dependent Operation, e.g. CDISC-CG0010) are not caught by the operation-based
-        // probe below, so detect them here by scanning the Check tree and report SKIPPED when the
-        // referenced level's provider is absent.
+        // references library_* operands needs the Library provider. Operand-only rules (no
+        // library-dependent Operation) are not caught by the operation-based probe below, so
+        // detect them here by scanning the Check tree and report SKIPPED when the provider is
+        // absent. (The define_* half of this gate is the DefineNeed gate above since EB4.)
         // ⚑ Plan C §3.3: EVERY declared level. A define_*/library_* operand in a weaker level
         // needs its provider just as much as one in the strictest — reading getCheck() alone would
         // let the rule run with no provider and report a silent, false PASS.
@@ -734,15 +753,6 @@ public final class RuleRunner
         }
         for (CheckCondition operandCheck : operandSurfaces)
         {
-            if (defineProvider == null && referencesOperandPrefix(operandCheck, "define_"))
-            {
-                return RuleExecutionResult.builder().ruleId(ruleId).message(message)
-                        .violations(List.of()).totalRows(RealRows.count(evalTable))
-                        .status(RuleExecutionStatus.SKIPPED)
-                        .statusMessage("Rule skipped — no Define-XML metadata "
-                                + "(rule requires define_* operands)")
-                        .build();
-            }
             // Fix #369 — libraryAnswerable, not `== null`. A DEGRADED provider is non-null, so a
             // bare null-check let every library_* operand rule fall through and read the STUDY
             // library instead: `var_role("DEFINE") != var_role("LIBRARY")` then compares the define
@@ -909,7 +919,7 @@ public final class RuleRunner
         if (!compiledBindings.isEmpty())
         {
             RuleExecutionResult noProvider = noProviderSkip(ProviderNeeds.ofBindings(rule), ruleId,
-                    message, evalTable, libraryProvider, defineProvider, dictionaryProvider);
+                    message, evalTable, libraryProvider, dictionaryProvider);
             if (noProvider != null)
             {
                 return noProvider;
@@ -1015,8 +1025,9 @@ public final class RuleRunner
 
 
     /**
-     * The no-provider SKIP arms ({@code Fix #36} library, T2-residual define, {@code KDICT-F1} /
-     * {@code Fix #268} dictionary): a rule whose <b>bindings</b> need a provider the run does not
+     * The no-provider SKIP arms ({@code Fix #36} library, {@code KDICT-F1} / {@code Fix #268}
+     * dictionary; the T2-residual define arm is the {@link DefineNeed} gate at the top of
+     * {@code execute} since EB4): a rule whose <b>bindings</b> need a provider the run does not
      * have reports {@code SKIPPED} before any supplier fires. Read through {@link ProviderNeeds},
      * which sees a compiled binding's provider-capable calls alike
      * ({@code PLAN-binding-expressions} R10); for an operation-only rule it answers exactly what
@@ -1038,7 +1049,7 @@ public final class RuleRunner
      */
     private static @Nullable RuleExecutionResult noProviderSkip(ProviderNeeds needs,
             @Nullable String ruleId, @Nullable String message, IDataTable evalTable,
-            @Nullable MetadataProvider libraryProvider, @Nullable MetadataProvider defineProvider,
+            @Nullable MetadataProvider libraryProvider,
             @Nullable RuntimeDictionaryProvider dictionaryProvider)
     {
         if (libraryProvider == null && needs.library())
@@ -1048,20 +1059,10 @@ public final class RuleRunner
                     .status(RuleExecutionStatus.SKIPPED)
                     .statusMessage("Rule skipped — no Library access").build();
         }
-        // T2-residual: a define-set operation (define_variable_names / define_key_variables)
-        // needs the sponsor Define-XML overlay. With no Define-XML supplied the rule SKIPs
-        // (never PASS/FAIL) before any supplier fires — the same input-availability discipline
-        // as the Library gate above and the define_* operand-prefix gate for the attribute
-        // compares.
-        if (defineProvider == null && needs.define())
-        {
-            return RuleExecutionResult.builder().ruleId(ruleId).message(message)
-                    .violations(List.of()).totalRows(RealRows.count(evalTable))
-                    .status(RuleExecutionStatus.SKIPPED)
-                    .statusMessage("Rule skipped — no Define-XML metadata "
-                            + "(rule requires define_* operations)")
-                    .build();
-        }
+        // (T2-residual's define-set operation arm — define_variable_names / define_key_variables
+        // in a binding — is the DefineNeed gate at the top of execute since EB4: the binding's
+        // DEFINE capability is read there under its use site's define_available() guard, with the
+        // one skip text, so it is never re-asked here.)
         Set<String> unavailableDictionaryTypes = new LinkedHashSet<>();
         for (String dictionaryType : needs.dictionaryTypes())
         {
@@ -1267,8 +1268,12 @@ public final class RuleRunner
     {
         for (net.cumba.corej.core.model.CompiledBinding compiled : compiledBindings)
         {
-            if ((compiled.domain() != null && compiled.domain().varCursor())
-                    || ProviderNeeds.ofExpr(compiled.expression()).isEmpty()
+            ProviderNeeds needs = ProviderNeeds.ofExpr(compiled.expression());
+            // EB4: with no Define provider a rule reaching this point passed the DefineNeed gate,
+            // so every Define read it holds sits behind a false define_available() guard — the
+            // Check never evaluates it, and forcing it here would SKIP the guarded rule after all
+            if ((compiled.domain() != null && compiled.domain().varCursor()) || needs.isEmpty()
+                    || (needs.define() && ctx.getDefineProvider() == null)
                     || !(ctx.getVariables().get(compiled.name()) instanceof BindingValue value))
             {
                 continue;
@@ -2502,13 +2507,14 @@ public final class RuleRunner
         // ⭐ Phase 7d (D121): with the operator-leaf model retired, the whole corpus reaches this
         // walker as CheckConditionExpression — and until this arm existed the walker answered
         // FALSE for every expression Check, which silently disarmed the operand gate above for
-        // every shipped rule (vacuous since phase 7a took the lowering off the load path; masked
-        // at study level by StudyValidationService's SkipForecast, which derives the same fact
-        // from ProviderRequirements). ⚠ Deliberately BARE REFERENCES ONLY, exactly the retired
-        // leaf gate's surface: an accessor CALL (var_role("LIBRARY") …) is the metadata-broadcast
-        // path's own gate ({@code evaluateMetadataNative} via MetadataExprScan), and widening
-        // this arm to calls swaps which gate — and which skip message — a pure-accessor rule
-        // reports through.
+        // every shipped rule (vacuous since phase 7a took the lowering off the load path; the
+        // StudyValidationService SkipForecast never masked it — it only LOGS, EB4 review MED-1).
+        // ⚠ Deliberately BARE REFERENCES ONLY, exactly the retired leaf gate's surface: an
+        // accessor CALL (var_role("LIBRARY") …) is the metadata-broadcast path's own LIBRARY gate
+        // ({@code evaluateMetadataNative} via MetadataExprScan). The define_* half is read by
+        // DefineNeed (EB4), which walks calls and bare operands alike under the
+        // define_available() guard; this walker keeps serving the library_* operand gate and
+        // gate R5's derivation.
         case net.cumba.corej.core.model.CheckConditionExpression expression -> exprReferencesPrefix(
                 expression.expr(), prefix);
         // ⭐ NO `default` ARM (terminal review L5, 2026-09-17). CheckCondition is sealed and
@@ -2564,8 +2570,8 @@ public final class RuleRunner
      * {@code variable_name} bound to that column) and yields one finding per failing variable; a
      * dataset-scope rule is evaluated once. Both use
      * {@link net.cumba.corej.core.expr.eval.NativeExprEvaluator#evaluateBroadcast} so the verdict
-     * is row-count-independent. A required-but-absent DEFINE / LIBRARY provider yields SKIPPED
-     * (D7).
+     * is row-count-independent. A required-but-absent LIBRARY provider yields SKIPPED (D7); the
+     * absent DEFINE provider is the {@link DefineNeed} gate's, decided before the path is chosen.
      */
     private static RuleExecutionResult evaluateMetadataNative(Rule rule, @Nullable String ruleId,
             @Nullable String message, List<String> outputVars, EvaluationContext ctx,
@@ -2579,16 +2585,10 @@ public final class RuleRunner
         Expr inlinedCheck = Objects.requireNonNull(
                 net.cumba.corej.core.expr.convert.BindingInliner.inline(checkExpr, rule));
         var needed = MetadataExprScan.providerLevelsUsed(inlinedCheck);
-        // The Define universe iterates the ItemDefs, so it needs the provider even when no leaf
-        // reads the DEFINE level (the `var_exists(varname())` discriminator reads DATA only):
-        // without one the rule is SKIPPED, never silently run over the data columns.
-        boolean defineUniverse = rule
-                .getVariableUniverse() == net.cumba.corej.core.model.VariableUniverse.DEFINE;
-        if ((needed.contains(net.cumba.corej.core.expr.eval.MetadataLevel.DEFINE) || defineUniverse)
-                && ctx.getDefineProvider() == null)
-        {
-            return metadataSkipped(ruleId, message, ctx, "no Define-XML metadata available");
-        }
+        // (No DEFINE arm here since EB4: the DefineNeed gate at the top of execute decided it for
+        // every path — the Define universe, which iterates the ItemDefs, included. A rule that
+        // reaches this point without a Define provider reads the Define only behind a false
+        // define_available() guard, so its no-Define arm runs; until EB4 this arm SKIPPED it.)
         // Fix #369 — libraryAnswerable, not `== null`: a degraded provider is non-null and would
         // otherwise serve var_*("LIBRARY") / ds_*("LIBRARY") from the STUDY library. See the
         // library_* operand gate above for why this surface needs its own check.
@@ -4040,8 +4040,9 @@ public final class RuleRunner
      * per-row findings through {@link #addVariableRowViolations} so the output matches the legacy
      * cascade byte-for-byte. {@code varname()} / metadata operands resolve as broadcast-constant
      * per column (a guard that fails for a variable yields an all-false BitSet ⇒ no findings for
-     * it); {@code value()} resolves to that column's cells. A required-but-absent DEFINE / LIBRARY
-     * provider yields SKIPPED, matching {@link #evaluateMetadataNative}.
+     * it); {@code value()} resolves to that column's cells. A required-but-absent LIBRARY provider
+     * yields SKIPPED, matching {@link #evaluateMetadataNative} (the DEFINE one is the
+     * {@link DefineNeed} gate's).
      */
     private static RuleExecutionResult evaluateVariableValueNative(Rule rule,
             @Nullable String ruleId, @Nullable String message, List<String> outputVars,
@@ -4055,11 +4056,7 @@ public final class RuleRunner
         Expr inlinedCheck = Objects.requireNonNull(
                 net.cumba.corej.core.expr.convert.BindingInliner.inline(checkExpr, rule));
         var needed = MetadataExprScan.providerLevelsUsed(inlinedCheck);
-        if (needed.contains(net.cumba.corej.core.expr.eval.MetadataLevel.DEFINE)
-                && ctx.getDefineProvider() == null)
-        {
-            return metadataSkipped(ruleId, message, ctx, "no Define-XML metadata available");
-        }
+        // (No DEFINE arm here since EB4 — the DefineNeed gate at the top of execute decided it.)
         // Fix #369 — libraryAnswerable, not `== null`: a degraded provider is non-null and would
         // otherwise serve var_*("LIBRARY") / ds_*("LIBRARY") from the STUDY library. See the
         // library_* operand gate above for why this surface needs its own check.

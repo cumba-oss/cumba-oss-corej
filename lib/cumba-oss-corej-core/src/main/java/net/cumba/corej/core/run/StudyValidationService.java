@@ -495,7 +495,7 @@ public final class StudyValidationService
         net.cumba.corej.core.exec.ProviderRequirements.SkipForecast skipForecast = net.cumba.corej.core.exec.ProviderRequirements
                 .forecast(inUseCase,
                         net.cumba.corej.core.exec.LibraryAnswerability.libraryAnswerable(provider),
-                        defineProvider != null);
+                        defineProvider != null, definePresence);
         logSkipForecast(skipForecast);
 
         // Fix #218 — the run-level fact behind cross-standard SKIP. See crossStandardDatasets().

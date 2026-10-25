@@ -358,11 +358,13 @@ class RuleRunnerGatesGroupedAndLevelsTest
 
     /**
      * CJ-2 W5 (RETVAL), T2-residual: a binding calling a define-set function needs the sponsor
-     * Define-XML; with none supplied the rule SKIPs before any supplier fires, naming the missing
-     * input as the define_* OPERATIONS reason — never another gate's wording.
+     * Define-XML; with none supplied the rule SKIPs before any supplier fires. Since
+     * {@code PLAN-bugfix-engine-leftovers} EB5 (1) the reason is the one no-Define text every path
+     * speaks ({@link DefineNeed#SKIP_MESSAGE}); until then this binding arm had its own ("rule
+     * requires define_* operations") beside the operand arm's and the metadata paths'.
      */
     @Test
-    void aDefineSetBindingWithoutADefineSkipsNamingTheOperations() throws Exception
+    void aDefineSetBindingWithoutADefineSkipsWithTheOneText() throws Exception
     {
         Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Record\","
                 + "\"Bindings\":[{\"name\": \"$d\", \"expression\": \"define_variable_names()\"}],"
@@ -372,8 +374,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
         RuleExecutionResult r = RuleRunnerCalls.execute(rule, ae, _ -> null, "AE", null, null,
                 null);
         assertTrue(r.isSkipped(), String.valueOf(r.getStatusMessage()));
-        assertEquals("Rule skipped — no Define-XML metadata (rule requires define_* operations)",
-                r.getStatusMessage());
+        assertEquals(DefineNeed.SKIP_MESSAGE, r.getStatusMessage());
     }
 
 

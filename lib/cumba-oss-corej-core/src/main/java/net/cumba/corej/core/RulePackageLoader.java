@@ -2369,7 +2369,8 @@ public final class RulePackageLoader
         for (CheckCondition condition : rule.checkConditions())
         {
             net.cumba.corej.core.expr.ast.Expr check = tryRaiseToExpr(condition);
-            collectGateTerms(check, check, needed);
+            collectGateTerms(check, check, needed,
+                    net.cumba.corej.core.exec.DefineNeed.guardedCalls(check));
         }
         if (needed.isEmpty())
         {
@@ -2413,25 +2414,27 @@ public final class RulePackageLoader
      */
     private static void collectGateTerms(net.cumba.corej.core.expr.ast.Expr node,
             net.cumba.corej.core.expr.ast.Expr check,
-            Map<String, net.cumba.corej.core.expr.ast.Expr> needed)
+            Map<String, net.cumba.corej.core.expr.ast.Expr> needed,
+            java.util.Set<net.cumba.corej.core.expr.ast.Expr.Call> guarded)
     {
         switch (node)
         {
         case net.cumba.corej.core.expr.ast.Expr.And a -> a.parts()
-                .forEach(part -> collectGateTerms(part, check, needed));
+                .forEach(part -> collectGateTerms(part, check, needed, guarded));
         case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts()
-                .forEach(part -> collectGateTerms(part, check, needed));
-        case net.cumba.corej.core.expr.ast.Expr.Not n -> collectGateTerms(n.inner(), check, needed);
+                .forEach(part -> collectGateTerms(part, check, needed, guarded));
+        case net.cumba.corej.core.expr.ast.Expr.Not n -> collectGateTerms(n.inner(), check, needed,
+                guarded);
         case net.cumba.corej.core.expr.ast.Expr.Binary b ->
         {
-            collectGateTerms(b.left(), check, needed);
-            collectGateTerms(b.right(), check, needed);
+            collectGateTerms(b.left(), check, needed, guarded);
+            collectGateTerms(b.right(), check, needed, guarded);
         }
         case net.cumba.corej.core.expr.ast.Expr.Call c ->
         {
-            gateTermsForCall(c, check, needed);
-            c.args().forEach(arg -> collectGateTerms(arg, check, needed));
-            c.kwargs().values().forEach(v -> collectGateTerms(v, check, needed));
+            gateTermsForCall(c, check, needed, guarded.contains(c));
+            c.args().forEach(arg -> collectGateTerms(arg, check, needed, guarded));
+            c.kwargs().values().forEach(v -> collectGateTerms(v, check, needed, guarded));
         }
         default ->
         {
@@ -2454,7 +2457,7 @@ public final class RulePackageLoader
      */
     private static void gateTermsForCall(net.cumba.corej.core.expr.ast.Expr.Call call,
             net.cumba.corej.core.expr.ast.Expr check,
-            Map<String, net.cumba.corej.core.expr.ast.Expr> needed)
+            Map<String, net.cumba.corej.core.expr.ast.Expr> needed, boolean defineGuarded)
     {
         net.cumba.corej.core.exec.ProviderNeeds needs = net.cumba.corej.core.exec.ProviderNeeds
                 .ofCall(call);
@@ -2481,8 +2484,22 @@ public final class RulePackageLoader
         }
         if (!testsOnlyEmptiness(check, call))
         {
-            addGateTerm(needed, new net.cumba.corej.core.expr.ast.Expr.Call("available",
-                    List.of(call), Map.of()));
+            net.cumba.corej.core.expr.ast.Expr available = new net.cumba.corej.core.expr.ast.Expr.Call(
+                    "available", List.of(call), Map.of());
+            // PLAN-bugfix-engine-leftovers EB4 (EB-Q1 (c)): a DEFINE call behind a
+            // define_available() guard (DefineNeed.guardedCalls) is never evaluated without a
+            // Define, so its gate must not SKIP the rule then either — the guard discharges it
+            // here as in the runner's DefineNeed gate: `not define_available() or
+            // available(<call>)`
+            if (defineGuarded && needs.define())
+            {
+                available = new net.cumba.corej.core.expr.ast.Expr.Or(
+                        List.of(new net.cumba.corej.core.expr.ast.Expr.Not(
+                                new net.cumba.corej.core.expr.ast.Expr.Call("define_available",
+                                        List.of(), Map.of())),
+                                available));
+            }
+            addGateTerm(needed, available);
         }
     }
 

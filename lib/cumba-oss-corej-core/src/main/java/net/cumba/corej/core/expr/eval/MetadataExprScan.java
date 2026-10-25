@@ -263,10 +263,7 @@ public final class MetadataExprScan
             {
                 addLevel(c, out);
             }
-            // VLM accessors (vlm_*, Value Check against Define XML VLM) read the Define-XML
-            // value-level metadata, so they require the DEFINE provider: the rule SKIPs when no
-            // Define-XML is supplied (RuleRunner's DEFINE provider gate), like every define_* rule.
-            if (readsDefinePerRecord(c.name()))
+            if (readsDefineItself(c))
             {
                 out.add(MetadataLevel.DEFINE);
             }
@@ -276,12 +273,6 @@ public final class MetadataExprScan
             if ("library_variable_code_pair_matches".equals(c.name()))
             {
                 out.add(MetadataLevel.LIBRARY);
-            }
-            // Fix #123 — the variable-level paired code/decode match reads the Define-XML ItemDef
-            // codelist, so it requires the DEFINE provider: the rule SKIPs without a define.
-            if ("define_variable_decode_matches".equals(c.name()))
-            {
-                out.add(MetadataLevel.DEFINE);
             }
             c.args().forEach(a -> collectLevels(a, out));
             c.kwargs().values().forEach(a -> collectLevels(a, out));
@@ -308,13 +299,61 @@ public final class MetadataExprScan
                 {
                     out.add(MetadataLevel.LIBRARY);
                 }
-                else if (r.name().startsWith("define_"))
+                else if (readsDefineItself(r))
                 {
                     out.add(MetadataLevel.DEFINE);
                 }
             }
         }
         }
+    }
+
+
+    /**
+     * Whether this call <b>itself</b> — not its arguments — reads the DEFINE level: a {@code var_*}
+     * / {@code ds_*} accessor whose level literal is {@code "DEFINE"}, a per-record Define accessor
+     * ({@link #readsDefinePerRecord}: {@code vlm_*}, {@code codelist_decode}), or
+     * {@code define_variable_decode_matches} (Fix #123). The DEFINE half of
+     * {@link #providerLevelsUsed}'s vocabulary, node by node, so a reader that must know WHERE in
+     * the tree a Define read sits ({@code DefineNeed}, the {@code define_available()} guard
+     * analysis of {@code PLAN-bugfix-engine-leftovers} EB4) asks the same predicate the level scan
+     * does. A registry function's DEFINE capability ({@code define_variable_names()}, …) is
+     * {@code ProviderNeeds}' surface, not this one.
+     *
+     * @param call
+     *            the call node
+     * @return {@code true} when the node reads the Define-XML
+     */
+    public static boolean readsDefineItself(Expr.Call call)
+    {
+        if (MetadataAttribute.fromFunction(call.name()) != null)
+        {
+            Set<MetadataLevel> level = EnumSet.noneOf(MetadataLevel.class);
+            addLevel(call, level);
+            if (level.contains(MetadataLevel.DEFINE))
+            {
+                return true;
+            }
+        }
+        // VLM accessors (vlm_*, Value Check against Define XML VLM) read the Define-XML
+        // value-level metadata, so they require the DEFINE provider; Fix #123 — the
+        // variable-level paired code/decode match reads the Define-XML ItemDef codelist.
+        return readsDefinePerRecord(call.name())
+                || "define_variable_decode_matches".equals(call.name());
+    }
+
+
+    /**
+     * Whether this reference is a bare {@code define_*} operand — served by the DEFINE provider
+     * (the reference half of {@link #readsDefineItself(Expr.Call)}).
+     *
+     * @param ref
+     *            the reference node
+     * @return {@code true} for a {@code define_*} operand
+     */
+    public static boolean readsDefineItself(Expr.Ref ref)
+    {
+        return ref.name().startsWith("define_");
     }
 
 

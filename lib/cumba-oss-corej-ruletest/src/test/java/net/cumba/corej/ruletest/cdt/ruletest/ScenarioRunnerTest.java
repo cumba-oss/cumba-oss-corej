@@ -544,9 +544,10 @@ class ScenarioRunnerTest
     {
         assertEquals(SkipReason.Kind.LIBRARY_UNAVAILABLE,
                 SkipReason.classify("SKIPPED: Rule skipped — no Library access", false).kind());
-        assertEquals(SkipReason.Kind.DEFINE_UNAVAILABLE, SkipReason.classify(
-                "SKIPPED: Rule skipped — no Define-XML metadata (rule requires define_* operands)",
-                false).kind());
+        assertEquals(SkipReason.Kind.DEFINE_UNAVAILABLE,
+                SkipReason
+                        .classify("SKIPPED: Rule skipped — no Define-XML metadata available", false)
+                        .kind());
         assertEquals(SkipReason.Kind.DICTIONARY_UNAVAILABLE, SkipReason
                 .classify("SKIPPED: x (the rule needs this external dictionary)", false).kind());
         assertEquals(SkipReason.Kind.NO_DATA, SkipReason

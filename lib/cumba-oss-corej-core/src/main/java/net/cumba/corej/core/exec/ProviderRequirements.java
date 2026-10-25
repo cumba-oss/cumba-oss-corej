@@ -172,16 +172,26 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
      * prediction of it.
      * </p>
      *
+     * <p>
+     * ⭐ The define half is the RUN-TIME decision, not a lower bound on it
+     * ({@code PLAN-bugfix-engine-leftovers} EB4, ruling EB-Q1 (c)): {@code define} lists exactly
+     * the rules {@link DefineNeed#skips} SKIPs — the decision {@code RuleRunner}'s one Define gate
+     * takes on every path — so a rule whose Define reads all sit behind {@code define_available()}
+     * ({@code CDISC-CG0387}..{@code CG0396}) is define-dependent but not forecast, because it runs
+     * its no-Define arm. Until EB4 every reader was forecast, and the INFO line named rules as
+     * skipped while they executed.
+     * </p>
+     *
      * @param libraryDependent
      *            how many of the inspected rules need the CDISC Library at all
      * @param library
      *            the ids of the library-dependent rules that will skip, sorted; empty when the
      *            library is answerable
      * @param defineDependent
-     *            how many of the inspected rules need a sponsor Define-XML at all
+     *            how many of the inspected rules read a sponsor Define-XML at all (guarded or not)
      * @param define
-     *            the ids of the define-dependent rules that will skip, sorted; empty when a
-     *            Define-XML was supplied
+     *            the ids of the rules that will skip for want of a Define-XML, sorted; empty when a
+     *            Define-XML provider exists
      */
     public record SkipForecast(int libraryDependent, List<String> library, int defineDependent,
             List<String> define)
@@ -221,12 +231,16 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
      *            the rules selected for the run, after filtering
      * @param libraryAnswerable
      *            whether a CDISC Library provider can answer LIBRARY-level reads
-     * @param defineAvailable
-     *            whether a sponsor Define-XML provider was supplied
+     * @param defineProviderPresent
+     *            whether the run has a sponsor Define-XML provider
+     * @param definePresence
+     *            whether a Define-XML was supplied ({@code define_available()}'s fact) — a supplied
+     *            Define that yielded no provider SKIPs the guarded readers too
+     *            ({@link DefineNeed#skips})
      * @return the forecast; a rule with no id contributes to the counts but not to the id lists
      */
     public static SkipForecast forecast(Collection<Rule> rules, boolean libraryAnswerable,
-            boolean defineAvailable)
+            boolean defineProviderPresent, DefinePresence definePresence)
     {
         int libDependent = 0;
         int defDependent = 0;
@@ -244,10 +258,13 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
                     libSkipped.add(id);
                 }
             }
-            if (needs.define())
+            // EB4: the define half reads the runtime gate's own decision (DefineNeed), guard and
+            // all; ProviderRequirements' `define` stays the derived DECLARATION gate R5 compares
+            DefineNeed defineNeed = DefineNeed.of(rule);
+            if (defineNeed.reads())
             {
                 defDependent++;
-                if (!defineAvailable && id != null)
+                if (defineNeed.skips(defineProviderPresent, definePresence) && id != null)
                 {
                     defSkipped.add(id);
                 }

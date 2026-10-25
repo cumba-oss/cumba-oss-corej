@@ -256,25 +256,39 @@ class ProviderRequirementsTest
         id(both, "R-BOTH");
         Rule neither = load("\"Check\":{\"expression\":\"record_count() == 0\"}");
         id(neither, "R-NONE");
-        java.util.List<Rule> rules = java.util.List.of(libraryOnly, defineOnly, both, neither);
+        // EB4 (EB-Q1 (c)): a Define read behind define_available() is define-dependent, but the
+        // rule runs its no-Define arm — it is not forecast as skipped
+        Rule guarded = load("\"Check\":{\"expression\":\"define_available() and "
+                + "var_has_comment(\\\"DEFINE\\\") == false\"}");
+        id(guarded, "R-GUARD");
+        java.util.List<Rule> rules = java.util.List.of(libraryOnly, defineOnly, both, neither,
+                guarded);
 
         ProviderRequirements.SkipForecast nothingAvailable = ProviderRequirements.forecast(rules,
-                false, false);
+                false, false, DefinePresence.ABSENT);
         assertEquals(2, nothingAvailable.libraryDependent());
-        assertEquals(2, nothingAvailable.defineDependent());
+        assertEquals(3, nothingAvailable.defineDependent(), "the guarded reader reads the Define");
         assertEquals(java.util.List.of("R-BOTH", "R-LIB"), nothingAvailable.library());
-        assertEquals(java.util.List.of("R-BOTH", "R-DEF"), nothingAvailable.define());
+        assertEquals(java.util.List.of("R-BOTH", "R-DEF"), nothingAvailable.define(),
+                "the guarded reader runs its no-Define arm: not forecast");
         assertEquals(3, nothingAvailable.skippedRuleCount(),
                 "R-BOTH needs two providers but is ONE skipped rule");
 
         ProviderRequirements.SkipForecast libraryOk = ProviderRequirements.forecast(rules, true,
-                false);
+                false, DefinePresence.ABSENT);
         assertEquals(2, libraryOk.libraryDependent(),
                 "the dependent count is provider-independent");
         assertTrue(libraryOk.library().isEmpty(), "an answerable library skips nothing");
         assertEquals(2, libraryOk.skippedRuleCount());
 
-        ProviderRequirements.SkipForecast allOk = ProviderRequirements.forecast(rules, true, true);
+        // a Define was supplied but yielded no provider: define_available() is true, so the
+        // guarded read would run against nothing — it skips with the unguarded ones
+        ProviderRequirements.SkipForecast unparseable = ProviderRequirements.forecast(rules, true,
+                false, DefinePresence.UNPARSEABLE);
+        assertEquals(java.util.List.of("R-BOTH", "R-DEF", "R-GUARD"), unparseable.define());
+
+        ProviderRequirements.SkipForecast allOk = ProviderRequirements.forecast(rules, true, true,
+                DefinePresence.PARSED);
         assertEquals(0, allOk.skippedRuleCount(), "a fully provisioned run forecasts no skip");
     }
 

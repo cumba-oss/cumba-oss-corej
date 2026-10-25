@@ -200,10 +200,12 @@ class SetOperatorInlineOperandTest
         assertEquals(RuleExecutionStatus.SKIPPED, boundRun.getStatus(),
                 boundRun.getStatusMessage());
         assertEquals(boundRun.getStatus(), inlineRun.getStatus(), inlineRun.getStatusMessage());
-        // ⚑ Observed, pre-existing and not this plan's: the SKIP reason differs by where the
-        // define accessor is written — a binding is classified "requires define_* operations",
-        // a Check read gets the machine-emitted availability precondition ("precondition not
-        // met"); the verdict (SKIPPED) is the same for both spellings.
+        // Both spellings SKIP with the one no-Define text since PLAN-bugfix-engine-leftovers EB4 /
+        // EB5 (1): the DefineNeed gate reads the binding and the inline call alike, before the
+        // inline call's machine-emitted availability precondition is reached (until then the
+        // binding said "requires define_* operations" and the Check read "precondition not met").
+        assertEquals(DefineNeed.SKIP_MESSAGE, boundRun.getStatusMessage());
+        assertEquals(DefineNeed.SKIP_MESSAGE, inlineRun.getStatusMessage());
         // D34 #5-2: a missing member is never satisfied by a present "."
         IDataTable withMissing = MockTable.of().name("AE").col("USUBJID", "S1", "S2")
                 .col("AETERM", "A", "").build();
