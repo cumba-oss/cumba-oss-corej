@@ -207,6 +207,28 @@ public final class BareWordAdvice
      */
     public static String listAdvice(@Nullable Expr e, boolean valuesAlternative)
     {
+        return listAdvice(e, valuesAlternative, null);
+    }
+
+
+    /**
+     * {@link #listAdvice(Expr, boolean)} for a membership whose probe is the fold {@code fold}
+     * ({@code upper} / {@code lower}): the values alternative is folded too —
+     * {@code upper(values([A, B]))} — since a fold probe against an unfolded side is a load error
+     * ({@code PLAN-corej-case-insensitive-compare} CI-Q7; review r3 L1: an advice never names a
+     * spelling that fails to load).
+     *
+     * @param e
+     *            the list operand
+     * @param valuesAlternative
+     *            whether a per-row list is read there
+     * @param fold
+     *            the probe's fold, or {@code null}
+     * @return the advice, or {@code ""}
+     */
+    public static String listAdvice(@Nullable Expr e, boolean valuesAlternative,
+            @Nullable String fold)
+    {
         if (!holdsBareWord(e))
         {
             return "";
@@ -221,8 +243,9 @@ public final class BareWordAdvice
                                 + quoted
                         : quoteAdvice(lit, ""))
                 + (valuesAlternative && names && valuesReadable(lit)
-                        ? "; to read their values write values(" + ExpressionPrinter.print(lit)
-                                + ")"
+                        ? "; to read their values write "
+                                + (fold == null ? "values(" + ExpressionPrinter.print(lit) + ")"
+                                        : fold + "(values(" + ExpressionPrinter.print(lit) + "))")
                         : "");
     }
 

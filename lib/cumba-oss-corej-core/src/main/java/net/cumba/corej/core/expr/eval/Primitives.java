@@ -198,7 +198,151 @@ public final class Primitives
         }
         String a = dvMissing ? "" : dv.getValueAsString();
         String b = targetString(target);
-        return caseInsensitive ? a.equalsIgnoreCase(b) : a.equals(b);
+        // CI-Q2 (a) (PLAN-corej-case-insensitive-compare, owner 2026-10-24): the case-insensitive
+        // arm folds as upper() does — String.equalsIgnoreCase missed the 102 one-to-many upper
+        // mappings (straße / STRASSE) and matched 18 pairs upper() keeps apart (İ / i, K / k, …)
+        return caseInsensitive ? CaseFold.equalsFolded(a, b, true) : a.equals(b);
+    }
+
+
+    /**
+     * ⭐ {@code upper(X) ==|!= other} / {@code lower(X) ==|!= other} <b>recognised</b>
+     * ({@code PLAN-corej-case-insensitive-compare} CI-Q1 (a)): {@code x} is the fold's RAW
+     * argument, compared per cell through {@link CaseFold} — no folded vector, no folded text below
+     * the fast limit. Verdict for verdict the {@link #equality} of the folded vectors: a fold's
+     * missing identity is its input cell's ({@link CaseFold#foldedIdentity}, D36), and a missing on
+     * either side settles the row through {@link #equalsWithMissing}; a present value is its cell's
+     * text, folded; numeric mode never applies (the fold is a STRING vector), and the column-type
+     * gate stays out of it as it does for a computed fold (no gated name).
+     *
+     * @param x
+     *            the fold's argument, raw
+     * @param other
+     *            the other side: a second fold's raw argument ({@code otherRaw}), or a value
+     *            compared as written (a literal, an already folded vector)
+     * @param otherRaw
+     *            whether {@code other} is folded here too
+     * @param upper
+     *            the upper fold ({@code false}: the lower fold)
+     * @param rowCount
+     *            the run's row count
+     * @param negate
+     *            {@code !=}
+     * @return the firing rows
+     */
+    public static BitSet foldEquality(Vector x, Vector other, boolean otherRaw, boolean upper,
+            int rowCount, boolean negate)
+    {
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            TypedValue xv = x.value(r);
+            TypedValue ov = other.value(r);
+            MissingValue xi = CaseFold.foldedIdentity(xv);
+            MissingValue oi = otherRaw ? CaseFold.foldedIdentity(ov) : ov.missing();
+            boolean equal;
+            if (xi != null || oi != null)
+            {
+                equal = equalsWithMissing(xi, oi);
+            }
+            else
+            {
+                String a = xv.cell().getValueAsString();
+                equal = otherRaw ? CaseFold.equalsFolded(a, ov.cell().getValueAsString(), upper)
+                        : CaseFold.foldedEquals(a, targetString(ov), upper);
+            }
+            if (negate != equal)
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+
+    /**
+     * ⭐ {@code upper(X) [not] in members} <b>recognised</b> (CI-Q1 (a)): the fold's raw argument
+     * probed against a {@link CaseFold.Members} set — the {@link #membership} of the folded vector,
+     * member for member, without the folded vector.
+     *
+     * @param x
+     *            the fold's argument, raw
+     * @param members
+     *            the members as written
+     * @param rowCount
+     *            the run's row count
+     * @param negate
+     *            {@code not in}
+     * @return the firing rows
+     */
+    public static BitSet foldMembership(Vector x, CaseFold.Members members, int rowCount,
+            boolean negate)
+    {
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            if (negate != members.contains(x.value(r)))
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+
+    /**
+     * ⭐ {@code upper(X) [not] in upper(L)} <b>recognised</b> (CI-Q1 (a)): the member vector is the
+     * right side's own ({@code upper(L)}, folded once per run as before), the probe the raw
+     * argument — {@code ExprCompiler.boundMembership} for a scalar probe, without the folded probe:
+     * a {@link ConstVector} is one set for the run, any other vector one set per row (the most
+     * recent list instance's kept in one slot).
+     *
+     * @param x
+     *            the fold's argument, raw
+     * @param bound
+     *            the member vector
+     * @param upper
+     *            the probe's fold
+     * @param rowCount
+     *            the run's row count
+     * @param negate
+     *            {@code not in}
+     * @return the firing rows
+     */
+    public static BitSet foldMembership(Vector x, Vector bound, boolean upper, int rowCount,
+            boolean negate)
+    {
+        if (bound instanceof ConstVector constant)
+        {
+            return foldMembership(x, CaseFold.Members.of(constant.memberValue(), upper), rowCount,
+                    negate);
+        }
+        Object lastList = null;
+        CaseFold.Members lastSet = null;
+        BitSet out = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            Object cell = bound.value(r).resolved();
+            CaseFold.Members set;
+            if (cell instanceof Collection<?> && cell == lastList && lastSet != null)
+            {
+                set = lastSet;
+            }
+            else
+            {
+                set = CaseFold.Members.of(cell, upper);
+                if (cell instanceof Collection<?>)
+                {
+                    lastList = cell;
+                    lastSet = set;
+                }
+            }
+            if (negate != set.contains(x.value(r)))
+            {
+                out.set(r);
+            }
+        }
+        return out;
     }
 
 
@@ -1135,12 +1279,24 @@ public final class Primitives
      * ⛔ <b>The retired "decision #1" fold</b>: a null/missing needle used to fold to {@code ""}, so
      * {@code s.contains("")} held and {@code contains(X, MISSINGCOL)} fired on <b>every</b> row.
      * R2-20 replaced it — a genuinely-missing needle now answers {@code false} outright. See
-     * {@link #substring(Vector, Vector, int, SubstringMode)} for the ruling and its consequences.
+     * {@link #substring(Vector, Vector, int, SubstringMode, boolean)} for the ruling and its
+     * consequences.
      * </p>
      */
     public static BitSet contains(Vector v, Vector targets, int rowCount)
     {
-        return substring(v, targets, rowCount, SubstringMode.CONTAINS);
+        return contains(v, targets, rowCount, false);
+    }
+
+
+    /**
+     * {@link #contains(Vector, Vector, int)}, case-insensitively when {@code caseInsensitive}
+     * ({@code contains(…, case_sensitive=false)}, CI-Q6 (a)): both sides under the upper fold,
+     * through {@link CaseFold} — the answer {@code contains(upper(x), upper(needle))} gives.
+     */
+    public static BitSet contains(Vector v, Vector targets, int rowCount, boolean caseInsensitive)
+    {
+        return substring(v, targets, rowCount, SubstringMode.CONTAINS, caseInsensitive);
     }
 
 
@@ -1178,14 +1334,28 @@ public final class Primitives
      */
     public static BitSet startsWith(Vector v, Vector targets, int rowCount)
     {
-        return substring(v, targets, rowCount, SubstringMode.STARTS_WITH);
+        return startsWith(v, targets, rowCount, false);
+    }
+
+
+    /** {@link #startsWith(Vector, Vector, int)}, case-insensitively when asked (CI-Q6 (a)). */
+    public static BitSet startsWith(Vector v, Vector targets, int rowCount, boolean caseInsensitive)
+    {
+        return substring(v, targets, rowCount, SubstringMode.STARTS_WITH, caseInsensitive);
     }
 
 
     /** {@code ends_with} with a per-row needle: fires where the cell ends with the row's target. */
     public static BitSet endsWith(Vector v, Vector targets, int rowCount)
     {
-        return substring(v, targets, rowCount, SubstringMode.ENDS_WITH);
+        return endsWith(v, targets, rowCount, false);
+    }
+
+
+    /** {@link #endsWith(Vector, Vector, int)}, case-insensitively when asked (CI-Q6 (a)). */
+    public static BitSet endsWith(Vector v, Vector targets, int rowCount, boolean caseInsensitive)
+    {
+        return substring(v, targets, rowCount, SubstringMode.ENDS_WITH, caseInsensitive);
     }
 
 
@@ -1265,7 +1435,8 @@ public final class Primitives
      * {@code null} (register {@code NNL §1}) — and it does not make the whole call false.
      * </p>
      */
-    private static BitSet substring(Vector v, Vector targets, int rowCount, SubstringMode mode)
+    private static BitSet substring(Vector v, Vector targets, int rowCount, SubstringMode mode,
+            boolean caseInsensitive)
     {
         return scan(v, rowCount, (dv, r) ->
         {
@@ -1296,9 +1467,19 @@ public final class Primitives
             Collection<?> asCollection = membershipOperand(v, r, mode);
             if (asCollection != null)
             {
-                return containsElement(asCollection, needle);
+                return containsElement(asCollection, needle, caseInsensitive);
             }
             String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
+            if (caseInsensitive)
+            {
+                // CI-Q6 (a): the upper fold on both sides, without a folded copy below the limit
+                return switch (mode)
+                {
+                case CONTAINS -> CaseFold.contains(s, needle);
+                case STARTS_WITH -> CaseFold.startsWith(s, needle);
+                case ENDS_WITH -> CaseFold.endsWith(s, needle);
+                };
+            }
             boolean hit = switch (mode)
             {
             case CONTAINS -> s.contains(needle);
@@ -1376,11 +1557,14 @@ public final class Primitives
      * javadoc (<i>"it simply does not match the needle"</i>).
      * </p>
      */
-    private static boolean containsElement(Collection<?> col, String needle)
+    private static boolean containsElement(Collection<?> col, String needle,
+            boolean caseInsensitive)
     {
         for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(col))
         {
-            if (MemberSet.missingIdentityOfMember(item) == null && needle.equals(item.toString()))
+            if (MemberSet.missingIdentityOfMember(item) == null
+                    && (caseInsensitive ? CaseFold.equalsFolded(needle, item.toString(), true)
+                            : needle.equals(item.toString())))
             {
                 return true;
             }
@@ -1425,6 +1609,17 @@ public final class Primitives
      */
     public static BitSet containsAny(Vector x, Vector list, int rowCount)
     {
+        return containsAny(x, list, rowCount, false);
+    }
+
+
+    /**
+     * {@link #containsAny(Vector, Vector, int)}, case-insensitively when {@code caseInsensitive}
+     * ({@code contains_any(…, case_sensitive=false)}, CI-Q6 (a)): each element under
+     * {@link CaseFold#contains}, the upper fold on both sides.
+     */
+    public static BitSet containsAny(Vector x, Vector list, int rowCount, boolean caseInsensitive)
+    {
         NeedleCache needles = new NeedleCache();
         return scan(x, rowCount, (dv, r) ->
         {
@@ -1444,7 +1639,7 @@ public final class Primitives
             String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
             for (String needle : probes)
             {
-                if (s.contains(needle))
+                if (caseInsensitive ? CaseFold.contains(s, needle) : s.contains(needle))
                 {
                     return true;
                 }
@@ -2147,6 +2342,19 @@ public final class Primitives
      */
     public static BitSet notContainsAllTokens(Vector tokens, Set<?> allowed, int rowCount)
     {
+        return notContainsAllTokens(tokens, allowed, rowCount, false);
+    }
+
+
+    /**
+     * {@link #notContainsAllTokens(Vector, Set, int)}, case-insensitively when
+     * {@code caseInsensitive} ({@code contains_all(…, case_sensitive=false)}, CI-Q9 (a)):
+     * {@code allowed} is then already folded ({@link CaseFold#foldComponents}), each token's
+     * component folded before it is looked up.
+     */
+    public static BitSet notContainsAllTokens(Vector tokens, Set<?> allowed, int rowCount,
+            boolean caseInsensitive)
+    {
         BitSet result = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
@@ -2156,7 +2364,9 @@ public final class Primitives
             }
             for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(list))
             {
-                if (!allowed.contains(keyComponent(item)))
+                Object component = keyComponent(item);
+                if (!allowed
+                        .contains(caseInsensitive ? CaseFold.foldComponent(component) : component))
                 {
                     result.set(r);
                     break;

@@ -354,7 +354,9 @@ class DistinctFunctionTest
         assertEquals(List.of("PLACEBO", "DRUG A"), list("distinct(upper(ARM))", ctx));
         IDataTable dx = RealTableFixture.of("DX").str("DOMAIN", "DX").str("USUBJID", "S9")
                 .str("ARM", "Drug B").build();
-        assertEquals(3, fires("distinct(upper(ARM), domain=DX)", "upper(ARM) not in $v", dm(), dx),
+        // CI-Q7: fold both sides (upper($v) is $v — the members are already folded)
+        assertEquals(3,
+                fires("distinct(upper(ARM), domain=DX)", "upper(ARM) not in upper($v)", dm(), dx),
                 "PLACEBO and DRUG A (three rows) are not in the other dataset's {DRUG B}; the"
                         + " probe is the same expression on the primary");
     }

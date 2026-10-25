@@ -96,8 +96,10 @@ class BareWordIsNeverTextTest
             row("T4 not in", "AETERM not in [A, B]", List.of(), "[A, B]", "[\"A\", \"B\"]",
                     "values([A, B])"),
             row("T4 mixed", "AETERM in [A, \"B\"]", List.of(), "[A, \"B\"]", "[\"A\", \"B\"]"),
+            // CI-Q7 (PLAN-corej-case-insensitive-compare): the values alternative of a fold probe
+            // is folded too
             row("T4 upper", "upper(AETERM) in [A, B]", List.of(), "[A, B]", "[\"A\", \"B\"]",
-                    "values([A, B])"),
+                    "upper(values([A, B]))"),
             row("T4 --", "AETERM in [--TERM, AESEQ]", List.of(), "[--TERM, AESEQ]",
                     "[\"AETERM\", \"AESEQ\"]", "values([--TERM, AESEQ])"),
             row("T4 dotted", "AETERM in [AE.AETERM]", List.of(), "[AE.AETERM]", "[\"AE.AETERM\"]",

@@ -247,7 +247,11 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         // $-operation lists, list-valued metadata accessors and per-row token producers — unknown
         // by the union rule. Their negation is `not <name>(…)`, and their keys= spelling of the
         // values is retired (PLAN-language-retirements P1 / P2).
-        bool(fns, "contains_all", req("source"), req("required"));
+        // PLAN-corej-case-insensitive-compare CI-Q9 (a): case_sensitive=false compares the
+        // members under the upper fold (ListOperandLevel.PER_CALL_PARAMETERS, read once per call)
+        bool(fns, "contains_all", req("source"), req("required"),
+                Parameter.optional(net.cumba.corej.core.expr.eval.CaseFold.CASE_SENSITIVE_PARAMETER,
+                        Primitive.BOOLEAN));
         bool(fns, "has_same_values", req("name"));
         bool(fns, "shares_elements_with", req("name"), req("value"));
         bool(fns, "is_ordered_subset_of", req("name"), req("value"));

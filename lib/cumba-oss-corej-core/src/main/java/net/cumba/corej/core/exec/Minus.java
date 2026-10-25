@@ -155,9 +155,16 @@ public final class Minus
     /**
      * The value a dataset-level list operand carries — a {@code ConstVector}'s member value,
      * otherwise row 0's resolved value; {@code null} for an absent operand or a zero-row
-     * non-constant vector. Read by {@link #listOnly}, the reader {@link Union} shares.
+     * non-constant vector. Read by {@link #listOnly}, the reader {@link Union} shares, and the
+     * per-call {@code case_sensitive=} flag ({@code CaseFold.caseSensitive}).
+     *
+     * @param operand
+     *            the operand's vector, or {@code null} when it is absent
+     * @param rowCount
+     *            the run's row count
+     * @return the carried value, or {@code null}
      */
-    static @Nullable Object rawOperand(@Nullable Vector operand, int rowCount)
+    public static @Nullable Object rawOperand(@Nullable Vector operand, int rowCount)
     {
         if (operand == null)
         {

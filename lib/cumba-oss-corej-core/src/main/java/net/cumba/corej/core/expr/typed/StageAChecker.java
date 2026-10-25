@@ -737,7 +737,11 @@ public final class StageAChecker
         if (b.op() == Expr.BinOp.EQ || b.op() == Expr.BinOp.NEQ)
         {
             foldProbeLiteralCase(b, b.left(), b.right());
-            foldProbeLiteralCase(b, b.right(), b.left());
+            if (caseFoldOf(b.left()) == null)
+            {
+                // a fold on BOTH sides is judged once, from the left (CI-Q7's same-fold rule)
+                foldProbeLiteralCase(b, b.right(), b.left());
+            }
         }
         ExprType lt = left.type().dereference();
         ExprType rt = right.type().dereference();
@@ -777,15 +781,32 @@ public final class StageAChecker
      * never match — {@code upper} / {@code lower} are plain functions since 2026-10-16 (the retired
      * surface folded the members too), so a rule written for the old surface would go silent.
      * Judged for {@code in} / {@code not in} (every string member of a list literal) and {@code ==}
-     * / {@code !=} (a string literal on the other side); a non-literal member source ({@code $set},
-     * {@code upper($set)}, an accessor) and a literal with no cased character pass. "Not in that
-     * case" is {@code Locale.ROOT} upper- / lower-casing, the fold {@code caseFold} applies.
+     * / {@code !=} (a string literal on the other side); a literal with no cased character passes.
+     * "Not in that case" is {@code Locale.ROOT} upper- / lower-casing, the fold {@code caseFold}
+     * applies.
+     *
+     * <p>
+     * ⭐ {@code PLAN-corej-case-insensitive-compare} CI-Q7 (owner 2026-10-24: <i>"Regarding upper,
+     * agreed to the load error. Should be upper on both sides."</i>): a side that is no literal
+     * must be the <b>same fold written explicitly</b> — {@code upper(X) == upper(Y)},
+     * {@code upper(X) in upper($list)}. Anything else — a {@code $} binding (even one defined as
+     * {@code upper(…)}), an accessor, a column, {@code concat(…)}, the opposite fold — is not
+     * provably in the fold's case: a false negative under {@code ==} / {@code in}, every row under
+     * {@code !=} / {@code not in}. CI-Q8 (a) exempts the self-comparison {@code upper(E) ==|!= E}
+     * (the same expression on both sides): a case test ("E is not upper-case"), never a mistaken
+     * fold comparison.
+     * </p>
      */
     private void foldProbeLiteralCase(Expr.Binary b, Expr probe, Expr other)
     {
         Boolean upper = caseFoldOf(probe);
         if (upper == null)
         {
+            return;
+        }
+        if (!(other instanceof Expr.Lit))
+        {
+            foldProbeOtherSide(b, (Expr.Call) probe, upper, other);
             return;
         }
         List<String> literals = new ArrayList<>();
@@ -818,6 +839,41 @@ public final class StageAChecker
                                 + "\", or fold both sides (upper(X) in upper($list))" + at(b));
             }
         }
+    }
+
+
+    /**
+     * CI-Q7 / CI-Q8 (a): the non-literal side of a fold probe's comparison — legal only as the same
+     * fold written explicitly, or (under {@code ==} / {@code !=}) as the probe's own argument.
+     */
+    private void foldProbeOtherSide(Expr.Binary b, Expr.Call probe, boolean upper, Expr other)
+    {
+        Boolean otherFold = caseFoldOf(other);
+        if (otherFold != null && otherFold == upper)
+        {
+            return;
+        }
+        boolean membership = b.op() == Expr.BinOp.IN || b.op() == Expr.BinOp.NOT_IN;
+        if (!membership && other.equals(probe.args().get(0)))
+        {
+            return;
+        }
+        String fold = probe.name();
+        String op = switch (b.op())
+        {
+        case IN -> "in";
+        case NOT_IN -> "not in";
+        case NEQ -> "!=";
+        default -> "==";
+        };
+        String hint = fold + "(X) " + op + " " + fold + (membership ? "($list)" : "(Y)");
+        String why = otherFold != null
+                ? "the opposite fold " + ((Expr.Call) other).name() + "(…), which never matches "
+                        + (upper ? "upper" : "lower") + "-case text"
+                : net.cumba.corej.core.expr.ExpressionPrinter.print(other) + ", which is not "
+                        + (upper ? "upper" : "lower") + "-case by construction";
+        find(StageAErrorKind.FOLD_PROBE_LITERAL_CASE, "the " + fold + "(…) probe is compared with "
+                + why + " — fold both sides: " + hint + " (CI-Q7)" + at(b));
     }
 
 

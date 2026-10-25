@@ -87,7 +87,7 @@ public final class DatasetExpressionCache
         case Expr.Ref r -> r.kind() == OperandKind.COLUMN || r.kind() == OperandKind.WILDCARD_COLUMN
                 || isMergedRef(r);
         case Expr.Lit lit -> isPureLiteral(lit);
-        case Expr.Call c -> PURE_FUNCTIONS.contains(c.name()) && c.kwargs().isEmpty()
+        case Expr.Call c -> PURE_FUNCTIONS.contains(c.name()) && pureKeywords(c)
                 && c.args().stream().allMatch(DatasetExpressionCache::isPure);
         // IN / NOT_IN are pure only against a literal-list RHS — a $-op set or ${*} wildcard RHS is
         // a non-pure operand resolved per row (read beyond the table's own columns).
@@ -100,6 +100,28 @@ public final class DatasetExpressionCache
         case Expr.Or o -> o.parts().stream().allMatch(DatasetExpressionCache::isPure);
         case Expr.Not n -> isPure(n.inner());
         };
+    }
+
+
+    /**
+     * Whether a pure function's keyword arguments read nothing: none, or only a literal
+     * {@code case_sensitive=true|false} ({@code PLAN-corej-case-insensitive-compare} CI-Q6 (a)) —
+     * part of the canonical text, so of the key, which keeps {@code contains(VISIT, "UNSCHEDUL",
+     * case_sensitive=false)} shared across a dataset's rules as {@code contains(upper(VISIT),
+     * "UNSCHEDUL")} was.
+     */
+    private static boolean pureKeywords(Expr.Call c)
+    {
+        for (java.util.Map.Entry<String, Expr> keyword : c.kwargs().entrySet())
+        {
+            if (!CaseFold.CASE_SENSITIVE_PARAMETER.equals(keyword.getKey())
+                    || !(keyword.getValue() instanceof Expr.Lit lit)
+                    || lit.kind() != Expr.LitKind.BOOL)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
 

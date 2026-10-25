@@ -131,24 +131,26 @@ class CallableSurfacePhase3Test
         IDataTable table = MockTable.of().col("VAR1", "a", "B", "c").build();
         ExpressionResultCache cache = new ExpressionResultCache();
 
-        // Rule 1: upper(VAR1) == "A". Both the boolean root and the pure value subtree
-        // upper(VAR1) are cache-keyed.
-        Expr upper = new Expr.Call("upper", List.of(ref("VAR1")), Map.of());
-        Expr rule1 = new Expr.Binary(Expr.BinOp.EQ, upper, new Expr.Lit(Expr.LitKind.STRING, "A"));
+        // Rule 1: trim(VAR1) == "a". Both the boolean root and the pure value subtree
+        // trim(VAR1) are cache-keyed. (Not upper(VAR1): since PLAN-corej-case-insensitive-compare
+        // CI-Q1 a fold compared with a literal builds no folded vector at all —
+        // FoldComparisonRecognitionTest.)
+        Expr upper = new Expr.Call("trim", List.of(ref("VAR1")), Map.of());
+        Expr rule1 = new Expr.Binary(Expr.BinOp.EQ, upper, new Expr.Lit(Expr.LitKind.STRING, "a"));
         BitSet first = eval(rule1, ctx(table, cache));
-        assertEquals(1, first.cardinality(), "row 0 ('a') violates upper(VAR1)=='A'");
+        assertEquals(1, first.cardinality(), "row 0 ('a') violates trim(VAR1)=='a'");
         int afterRule1 = cache.size();
         assertTrue(afterRule1 >= 2,
                 "boolean root AND the pure value subtree are both cached, got " + afterRule1);
 
-        // Rule 2: a DIFFERENT boolean root sharing the same value subtree — the upper(VAR1)
+        // Rule 2: a DIFFERENT boolean root sharing the same value subtree — the trim(VAR1)
         // entry is reused, so exactly one new (boolean) entry appears. This is the single
         // execution the retired LazyValue gave, across rules.
         Expr rule2 = new Expr.Binary(Expr.BinOp.EQ,
-                new Expr.Call("upper", List.of(ref("VAR1")), Map.of()),
+                new Expr.Call("trim", List.of(ref("VAR1")), Map.of()),
                 new Expr.Lit(Expr.LitKind.STRING, "B"));
         BitSet second = eval(rule2, ctx(table, cache));
-        assertEquals(1, second.cardinality(), "row 1 ('B') violates upper(VAR1)=='B'");
+        assertEquals(1, second.cardinality(), "row 1 ('B') violates trim(VAR1)=='B'");
         assertEquals(afterRule1 + 1, cache.size(),
                 "only the new boolean root is added - the value subtree entry is shared");
     }

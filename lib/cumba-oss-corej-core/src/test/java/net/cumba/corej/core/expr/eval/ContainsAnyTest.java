@@ -179,9 +179,12 @@ class ContainsAnyTest
         FunctionDescriptor d = FunctionRegistry.descriptor("contains_any");
         assertNotNull(d, "contains_any is registered");
         assertEquals(FunctionKind.BOOLEAN, d.kind());
-        assertEquals(List.of("x", "list"), d.parameters().stream().map(Parameter::name).toList());
+        // + case_sensitive= (PLAN-corej-case-insensitive-compare CI-Q6 (a))
+        assertEquals(List.of("x", "list", "case_sensitive"),
+                d.parameters().stream().map(Parameter::name).toList());
         assertEquals("string", d.parameters().get(0).type().describe());
         assertEquals("list<string>", d.parameters().get(1).type().describe());
+        assertEquals("boolean", d.parameters().get(2).type().describe());
     }
 
 

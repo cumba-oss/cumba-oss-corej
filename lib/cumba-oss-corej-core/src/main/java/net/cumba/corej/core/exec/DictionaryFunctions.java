@@ -88,7 +88,7 @@ public final class DictionaryFunctions
      * The optional {@code case_sensitive} flag of every dictionary function — since W1a BS1 any
      * dataset-level boolean, bound or inline ({@code PLAN-binding-substitutability} C10).
      */
-    public static final String CASE_SENSITIVE_PARAMETER = "case_sensitive";
+    public static final String CASE_SENSITIVE_PARAMETER = net.cumba.corej.core.expr.eval.CaseFold.CASE_SENSITIVE_PARAMETER;
 
     /** The parameter naming the dictionary level on the membership functions. */
     public static final String LEVEL_PARAMETER = "dictionary_term_type";
@@ -722,22 +722,10 @@ public final class DictionaryFunctions
 
     private static boolean caseSensitive(@Nullable Vector flag, int rowCount)
     {
-        // D-TA-3 / Fix #266: case-SENSITIVE unless the rule authors case_sensitive=false. The
-        // compiler hands an absent optional parameter through as a null slot. Since W1a BS1 the
-        // flag is any dataset-level boolean (PLAN-binding-substitutability C10, Q4): a missing
-        // value is the default, and a computed value of another type — reachable only where
-        // stage A does not type the call — is the rule's ERROR (D35 "written wrong"), never a
-        // silent "case-sensitive".
-        // The value is read through Minus.rawOperand (R5 review A-L3): a zero-row table reads it as
-        // absent — the default — never as row 0.
-        Object value = Minus.rawOperand(flag, rowCount);
-        if (value == null || value instanceof Boolean)
-        {
-            return !Boolean.FALSE.equals(value);
-        }
-        throw new net.cumba.corej.core.expr.RuleDefinitionException(
-                "argument '" + CASE_SENSITIVE_PARAMETER
-                        + "' takes a boolean (true or false), not the value " + value);
+        // D-TA-3 / Fix #266: case-SENSITIVE unless the rule authors case_sensitive=false — the one
+        // reader every function with the flag shares since PLAN-corej-case-insensitive-compare
+        // CI-Q6 (CaseFold.caseSensitive: absent / missing = the default, another type = ERROR).
+        return net.cumba.corej.core.expr.eval.CaseFold.caseSensitive(flag, rowCount);
     }
 
 

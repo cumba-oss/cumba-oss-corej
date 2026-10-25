@@ -210,7 +210,9 @@ class UpperLowerListFormTest
         // D34 #5-2) and not a different one (row 1, .A vs MIS) nor a present "" (row 3, .A vs
         // "") — the fold used to answer "" for every missing, which made rows 1 and 3 fire. Row 2
         // is the ordinary present comparison.
-        Rule rule = load("$u == upper(Q2)", "$u", "upper(QNAM)");
+        // CI-Q7 (PLAN-corej-case-insensitive-compare): fold both sides — upper($u) is $u (an
+        // upper() fold is idempotent and hands a missing's identity through, D36)
+        Rule rule = load("upper($u) == upper(Q2)", "$u", "upper(QNAM)");
         OverlayDataTable supp = OverlayDataTable.empty("SUPPAE", "SUPPAE", 4);
         int qnam = supp.addColumn("QNAM", DataValueType.STRING, "QNAM");
         int q2 = supp.addColumn("Q2", DataValueType.STRING, "Q2");

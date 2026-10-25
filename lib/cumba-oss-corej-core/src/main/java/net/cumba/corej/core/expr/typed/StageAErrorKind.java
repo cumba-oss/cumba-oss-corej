@@ -322,17 +322,25 @@ public enum StageAErrorKind
     JOINED_QUANTIFIER(true),
 
     /**
-     * A case-fold probe — {@code upper(…)} / {@code upper(…)} / {@code lower(…)} / {@code lower(…)}
-     * — compared by {@code in} / {@code not in} / {@code ==} / {@code !=} with a string literal (or
-     * a list-literal member) that is not in the fold's case: {@code upper(X) in ["mild"]} can never
-     * match, since the probe is upper-case text and the member is matched as written
-     * ({@code SVY OQ6}, owner 2026-10-16: <i>"the load error only"</i>; B5 S6). "Not in that case"
-     * is {@code !lit.equals(lit.toUpperCase(Locale.ROOT))} for the upper folds and the lower-case
-     * twin for the lower folds — the locale {@code caseFold} itself uses — so a literal with no
-     * cased character passes and {@code "ß"} (upper-cases to {@code "SS"}) errors. Armed: the
-     * corpus census of 2026-10-16 found no literal compared to a fold probe in the other case (both
-     * corpora), so no shipped rule parks; the kind exists because until SVY OQ6 the surface folded
-     * the members too, and a rule written for that surface would otherwise go silent.
+     * A case-fold probe — {@code upper(…)} / {@code lower(…)} — compared by {@code in} /
+     * {@code not in} / {@code ==} / {@code !=} with a side that is not provably in the fold's case.
+     * Two shapes. (1) A string literal (or a list-literal member) not in that case:
+     * {@code upper(X) in ["mild"]} can never match, since the probe is upper-case text and the
+     * member is matched as written ({@code SVY OQ6}, owner 2026-10-16: <i>"the load error
+     * only"</i>; B5 S6); "not in that case" is {@code !lit.equals(lit.toUpperCase(Locale.ROOT))}
+     * for the upper fold and the lower-case twin for the lower fold — the locale {@code caseFold}
+     * itself uses — so a literal with no cased character passes and {@code "ß"} (upper-cases to
+     * {@code "SS"}) errors. (2) Since {@code PLAN-corej-case-insensitive-compare} CI-Q7 (owner
+     * 2026-10-24: <i>"Should be upper on both sides."</i>) any side that is no literal and not the
+     * SAME fold written explicitly — a {@code $} binding (even one defined as {@code upper(…)}), an
+     * accessor, a column, {@code concat(…)}, the opposite fold: a false negative under {@code ==} /
+     * {@code in}, every row under {@code !=} / {@code not in}; the hint is <i>"fold both
+     * sides"</i>. CI-Q8 (a) exempts the self-comparison {@code upper(E) ==|!= E}, a case test.
+     * Armed. Shape (1) parked no shipped rule (census 2026-10-16, both corpora); shape (2) parks
+     * the six shipped rules the pre-go review counted (14 sites: {@code CDISC-CG0022},
+     * {@code CG9703}, {@code AD9707}, {@code SEND-9449}'s {@code in} half, {@code FDA-SD1076},
+     * {@code PMDA-SD1076}, both corpora) until the plan's corpus round rewrites them to
+     * {@code upper(…)} on both sides, verdict-identically.
      */
     FOLD_PROBE_LITERAL_CASE(true),
 

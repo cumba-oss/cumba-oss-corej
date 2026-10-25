@@ -122,9 +122,10 @@ class CompilerDispatchDriftGateTest
                         + " referenced_key_is_unique of runbook W1b VA)");
         int parameters = new CompilerDispatchedCalls().functions().stream()
                 .mapToInt(d -> d.parameters().size()).sum();
-        assertEquals(129, parameters, "declared parameter surfaces across the 52 descriptors (+2"
+        assertEquals(130, parameters, "declared parameter surfaces across the 52 descriptors (+2"
                 + " column-status predicates, PLAN-present-empty-column-fold;"
-                + " PLAN-corej-engine-followups-0e EF1 (b): +1 keep_missings= on"
+                + " PLAN-corej-case-insensitive-compare CI-Q9 (a): +1 case_sensitive= on"
+                + " contains_all;" + " PLAN-corej-engine-followups-0e EF1 (b): +1 keep_missings= on"
                 + " referenced_key_is_unique) —"
                 + " update deliberately when a signature legitimately changes (W2a: read_value's"
                 + " four; W5: read_value's group / keep_missings, max's five, the two date"

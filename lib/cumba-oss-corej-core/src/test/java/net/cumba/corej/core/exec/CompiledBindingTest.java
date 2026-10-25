@@ -608,11 +608,6 @@ class CompiledBindingTest
                 },
                 {
                         "CSEQ not in", "[\"1\", \"2\"]"
-                },
-                {
-                        // SVY OQ6: a member not in the fold's case is a load error, so the
-                        // literal is written upper-case
-                        "upper(X) in", "[\"A\"]"
                 }
         })
         {
@@ -624,6 +619,13 @@ class CompiledBindingTest
                     verdict(loadClean(shape[0] + " $k", "$l", shape[1], "$k", "$l"), t),
                     "alias: " + shape[0] + " " + shape[1]);
         }
+        // PLAN-corej-case-insensitive-compare CI-Q7: a fold probe against a $ list is a load error
+        // (the inline literal stays legal) — the bound list is folded too: upper(X) in upper($l)
+        loadClean("upper(X) in [\"A\"]", "$u", "upper(X)");
+        assertTrue(load("upper(X) in $l", List.of(), "$l", "[\"A\"]").getLoadError()
+                .contains("fold both sides"));
+        assertEquals(verdict(loadClean("upper(X) in [\"A\"]", "$u", "upper(X)"), t),
+                verdict(loadClean("upper(X) in upper($l)", "$l", "[\"A\"]"), t));
         assertTrue(verdict(loadClean("CSEQ not in $l", "$l", "[1, 2]"), t)
                 .startsWith("ERROR | column-type mismatch"), "E1d: the inline list's gate");
         assertTrue(verdict(loadClean("AESEQ not in $l", "$l", "[\"1\", \"2\"]"), t)

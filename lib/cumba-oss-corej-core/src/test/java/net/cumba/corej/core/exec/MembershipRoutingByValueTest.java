@@ -120,6 +120,16 @@ class MembershipRoutingByValueTest
         assertEquals(expected, fired(bound, with(bindings, "$u", twin)), bound + " / $u: " + twin);
     }
 
+
+    /** CI-Q7: a fold probe against a {@code $} (even one holding a fold) is a load error. */
+    private static void assertRefusedByCiQ7(String bound, String twin, String... bindings)
+    {
+        Rule r = load(json("not empty(USUBJID) and (" + bound + ")", with(bindings, "$u", twin)));
+        assertNotNull(r.getLoadError(), bound + " must fail to load");
+        org.junit.jupiter.api.Assertions.assertTrue(r.getLoadError().contains("CI-Q7"),
+                r.getLoadError());
+    }
+
     // ------------------------------------------------------------------ C17: right-hand calls
 
 
@@ -134,10 +144,13 @@ class MembershipRoutingByValueTest
         assertTwins(List.of(), "\"C\" in upper($n)", "\"C\" in $u", "upper($n)", n);
         assertTwins(List.of(1L, 2L, 3L), "\"C\" not in upper($n)", "\"C\" not in $u", "upper($n)",
                 n);
-        // a column probe against the folded constant set: A = a / missing / c
+        // a column probe against the folded constant set: A = a / missing / c. A fold probe's
+        // bound twin `upper(A) in $u` is CI-Q7's load error (PLAN-corej-case-insensitive-compare:
+        // fold both sides), so its twin is spelled upper($u) — $u's members already folded
         assertTwins(List.of(), "upper(A) in upper($n) and A == \"c\"",
-                "upper(A) in $u and A == \"c\"", "upper($n)", n);
-        assertTwins(List.of(1L), "upper(A) in upper($n)", "upper(A) in $u", "upper($n)", n);
+                "upper(A) in upper($u) and A == \"c\"", "upper($n)", n);
+        assertTwins(List.of(1L), "upper(A) in upper($n)", "upper(A) in upper($u)", "upper($n)", n);
+        assertRefusedByCiQ7("upper(A) in $u", "upper($n)", n);
     }
 
 
@@ -153,7 +166,9 @@ class MembershipRoutingByValueTest
         assertTwins(List.of(2L), "\"Y\" in upper($s)", "\"Y\" in $u", "upper($s)", s);
         assertTwins(List.of(2L, 3L), "\"B\" not in upper($s)", "\"B\" not in $u", "upper($s)", s);
         // a column probe against the row's own set: B = b / y / c
-        assertTwins(List.of(1L, 2L), "upper(B) in upper($s)", "upper(B) in $u", "upper($s)", s);
+        assertTwins(List.of(1L, 2L), "upper(B) in upper($s)", "upper(B) in upper($u)", "upper($s)",
+                s);
+        assertRefusedByCiQ7("upper(B) in $u", "upper($s)", s);
     }
 
 

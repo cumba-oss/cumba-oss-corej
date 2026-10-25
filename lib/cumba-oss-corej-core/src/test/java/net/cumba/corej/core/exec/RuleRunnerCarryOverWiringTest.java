@@ -40,10 +40,10 @@ class RuleRunnerCarryOverWiringTest
              "Check":{
                "ERROR":{"expression":"not empty(library_variable_label_values) and \
             not empty(var_label(\\"DATA\\")) and \
-            upper(normalize_space(var_label(\\"DATA\\"))) not in library_variable_label_values"},
+            upper(normalize_space(var_label(\\"DATA\\"))) not in upper(library_variable_label_values)"},
                "INFO":{"expression":"count(library_variable_label_values) > 1 and \
             not empty(var_label(\\"DATA\\")) and \
-            upper(normalize_space(var_label(\\"DATA\\"))) in library_variable_label_values",
+            upper(normalize_space(var_label(\\"DATA\\"))) in upper(library_variable_label_values)",
                        "Message":"ambiguous label"}},
              "Outcome":{"Message":"label mismatch","Output_Variables":
                ["variable_name","variable_label","library_variable_label_values"]}}""";

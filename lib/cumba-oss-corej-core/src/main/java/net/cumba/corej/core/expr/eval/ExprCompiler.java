@@ -1478,7 +1478,9 @@ public final class ExprCompiler
 
     private static ExprProgram.BoolPlan compileMembershipAsWritten(Expr.Binary b)
     {
-        String bareWords = BareWordAdvice.listAdvice(b.right(), true);
+        // CI-Q7: a fold probe's values alternative is folded too
+        String bareWords = BareWordAdvice.listAdvice(b.right(), true,
+                caseFoldOf(b.left()) != null ? ((Expr.Call) b.left()).name() : null);
         if (!bareWords.isEmpty())
         {
             // BW (owner 2026-10-21): "A bare word should never be treated as text" — a bare
@@ -1655,6 +1657,16 @@ public final class ExprCompiler
         // `upper(X) in upper($list)` (the corpus was rewritten to that idiom first, B5 P5). A fold
         // probe compared with a literal not in its case can never match and is a load error
         // (StageAChecker.foldProbeLiteralCase).
+        if (!listProbe && sharedProbe == null)
+        {
+            // ⭐ PLAN-corej-case-insensitive-compare CI-Q1 (a): upper(X) [not] in an in-case list
+            // literal / upper(L) runs on X itself, no folded vector (compileFoldMembership)
+            ExprProgram.BoolPlan recognised = compileFoldMembership(b, negate);
+            if (recognised != null)
+            {
+                return recognised;
+            }
+        }
         Expr nameExpr = b.left();
         // PLAN-dynamic-column-functions (review round 1 lane A L1, round 2 engine 2): a colref
         // whose argument is a $-binding may yield a list on one row and a name's cell on another;
@@ -3017,6 +3029,173 @@ public final class ExprCompiler
     }
 
 
+    /**
+     * {@code e} when it is a fold the compiler RECOGNISES
+     * ({@code PLAN-corej-case-insensitive-compare} CI-Q1 (a)): a one-argument {@code upper(…)} /
+     * {@code lower(…)} ({@link #caseFoldOf}) whose argument is {@linkplain #isStaticallyScalar
+     * statically scalar} — exactly the argument {@link #valueCallPlan} hands the fold's scalar
+     * kernel directly, so reading it through {@link #argumentPlan} is the fold's own read. Any
+     * other fold (a {@code $} argument, a list) keeps its plan: its shape is decided on the vector.
+     */
+    private static Expr.@Nullable Call recognisedFold(Expr e)
+    {
+        return caseFoldOf(e) != null && isStaticallyScalar(((Expr.Call) e).args().get(0))
+                ? (Expr.Call) e
+                : null;
+    }
+
+
+    /**
+     * ⭐ {@code upper(X) ==|!= "LIT"}, {@code upper(X) ==|!= upper(Y)} (either side the probe;
+     * {@code lower} alike) compiled on the folds' RAW arguments
+     * ({@code PLAN-corej-case-insensitive-compare} CI-Q1 (a), owner 2026-10-24: <i>"This should
+     * avoid to generate a new converted instance on compare."</i>): {@link Primitives#foldEquality}
+     * compares per cell through {@link CaseFold}, so no folded vector is built and no folded text
+     * below the fast limit. Verdict-identical by construction with the plain comparison of the two
+     * folded vectors ({@link #compilePlain}): the same operand reads ({@link #argumentPlan}, the
+     * fold's own — never {@code operandPlan(X,
+     * true)} reached differently), the same evaluation order, an operand that resolves to no vector
+     * the same empty answer (so {@code not (…)} flips it as before), no numeric mode and no
+     * column-type gate (a fold is a computed STRING vector, which neither reaches). The other side
+     * is read as written when it is a string literal (stage A holds it in the fold's case) or a
+     * same-fold call the compiler does not recognise ({@code upper($y)}: its folded vector). Any
+     * other shape — the opposite fold, a column, a {@code $} binding (stage A's CI-Q7 load error),
+     * a number — is {@code null}: today's plan.
+     */
+    private static ExprProgram.@Nullable BoolPlan compileFoldEquality(Expr.Binary b)
+    {
+        Expr.Call leftFold = recognisedFold(b.left());
+        boolean probeLeft = leftFold != null;
+        Expr.Call probe = probeLeft ? leftFold : recognisedFold(b.right());
+        if (probe == null)
+        {
+            return null;
+        }
+        Expr other = probeLeft ? b.right() : b.left();
+        boolean upper = Boolean.TRUE.equals(caseFoldOf(probe));
+        ValuePlan otherP;
+        boolean otherRaw;
+        if (other instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
+        {
+            otherP = valuePlan(other);
+            otherRaw = false;
+        }
+        else if (Boolean.valueOf(upper).equals(caseFoldOf(other)))
+        {
+            Expr.Call otherFold = recognisedFold(other);
+            otherRaw = otherFold != null;
+            otherP = otherFold != null ? argumentPlan(otherFold.args().get(0)) : valuePlan(other);
+        }
+        else
+        {
+            return null;
+        }
+        ValuePlan xP = argumentPlan(probe.args().get(0));
+        boolean raw = otherRaw;
+        boolean negate = b.op() == Expr.BinOp.NEQ;
+        return run ->
+        {
+            Vector xv;
+            Vector ov;
+            if (probeLeft)
+            {
+                xv = xP.eval(run);
+                ov = otherP.eval(run);
+            }
+            else
+            {
+                ov = otherP.eval(run);
+                xv = xP.eval(run);
+            }
+            if (xv == null || ov == null)
+            {
+                return new BitSet();
+            }
+            return Primitives.foldEquality(xv, ov, raw, upper, run.rowCount(), negate);
+        };
+    }
+
+
+    /**
+     * ⭐ {@code upper(X) [not] in ["A", …]} and {@code upper(X) [not] in upper(L)} ({@code lower}
+     * alike) compiled on the fold's RAW argument (CI-Q1 (a)): the members as written — a list
+     * literal of string literals only (stage A holds each in the fold's case), or the right side's
+     * own folded member vector ({@code upper(L)}, folded once per run as before) — probed through
+     * {@link CaseFold.Members}, so no folded probe vector is built. Verdict-identical with the
+     * membership of the folded probe: the literal arm is {@link #buildSet}'s set for that literal
+     * (no numeric, temporal or wildcard arm can claim it, and the character gate stays out of it as
+     * it does for a computed fold), the call arm {@link #boundMembership}'s scalar-probe decision.
+     * Any other right side is {@code null}: today's plan.
+     */
+    private static ExprProgram.@Nullable BoolPlan compileFoldMembership(Expr.Binary b,
+            boolean negate)
+    {
+        Expr.Call probe = recognisedFold(b.left());
+        if (probe == null)
+        {
+            return null;
+        }
+        boolean upper = Boolean.TRUE.equals(caseFoldOf(probe));
+        Expr right = b.right();
+        List<String> literal = plainStringMembers(right);
+        if (literal == null && !Boolean.valueOf(upper).equals(caseFoldOf(right)))
+        {
+            return null;
+        }
+        ValuePlan xP = argumentPlan(probe.args().get(0));
+        if (literal != null)
+        {
+            CaseFold.Members members = CaseFold.Members.ofStrings(literal, upper);
+            return run ->
+            {
+                Vector xv = xP.eval(run);
+                return xv == null ? new BitSet()
+                        : Primitives.foldMembership(xv, members, run.rowCount(), negate);
+            };
+        }
+        ValuePlan membersP = valuePlan(right);
+        return run ->
+        {
+            Vector xv = xP.eval(run);
+            if (xv == null)
+            {
+                return new BitSet();
+            }
+            Vector members = membersP.eval(run);
+            return members == null ? new BitSet()
+                    : Primitives.foldMembership(xv, members, upper, run.rowCount(), negate);
+        };
+    }
+
+
+    /**
+     * The members of a non-empty list literal whose every member is a string literal, as written —
+     * {@link #literalMembers}' texts for that shape — or {@code null} for any other right side.
+     */
+    private static @Nullable List<String> plainStringMembers(Expr right)
+    {
+        if (!(right instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST)
+        {
+            return null;
+        }
+        List<Expr> items = listItems(lit);
+        if (items.isEmpty())
+        {
+            return null;
+        }
+        List<String> out = new ArrayList<>(items.size());
+        for (Expr item : items)
+        {
+            if (!(item instanceof Expr.Lit m) || m.kind() != Expr.LitKind.STRING)
+            {
+                return null;
+            }
+            out.add((String) m.value());
+        }
+        return out;
+    }
+
+
     private static ExprProgram.BoolPlan compileComparison(Expr.Binary b)
     {
         // ⭐ PLAN-dynamic-column-functions §2.1 (Q10): str(A) ==/!= str(B) is no longer
@@ -3051,6 +3230,16 @@ public final class ExprCompiler
             }
         }
 
+        if (b.op() == Expr.BinOp.EQ || b.op() == Expr.BinOp.NEQ)
+        {
+            // ⭐ PLAN-corej-case-insensitive-compare CI-Q1 (a): upper(X) ==|!= an in-case literal /
+            // upper(Y) runs on X (and Y) itself, no folded vector (compileFoldEquality)
+            ExprProgram.BoolPlan recognised = compileFoldEquality(b);
+            if (recognised != null)
+            {
+                return recognised;
+            }
+        }
         String family = family(lt, rt);
         // Phase 8a: a num()-marked operand on either side forces numeric-mode equality. Since R10
         // the marker is a CONVERSION and the operand plan below already publishes DOUBLE cells, so
@@ -5504,37 +5693,22 @@ public final class ExprCompiler
         // PACK I E2, review fold H1 / M1: the call in its bound positional form, read by the one
         // classification the stage-A gate runs (setSourceRefusal → containsShape) — a shape it
         // refuses is a load error upstream and never reaches the branches below.
-        ContainsShape shape = containsShape(canonicalCall(c));
+        Expr.Call bound = canonicalCall(c);
+        ContainsShape shape = containsShape(bound);
+        // PLAN-corej-case-insensitive-compare CI-Q9 (a): case_sensitive=false folds both member
+        // sets under upper — the source's once per run, the required members once (a literal) or
+        // once per run, a per-row token on its lookup
+        ValuePlan flagP = caseSensitiveFlagPlan(bound, 2);
+        java.util.function.Function<EvalRun, @Nullable Set<Object>> allowedOf = foldedWhenAsked(
+                allowedSet(shape), flagP);
         String sourceName = shape.sourceName();
         boolean sourceIsBinding = shape.sourceKind() == SourceKind.BINDING;
-        java.util.function.Function<EvalRun, @Nullable Set<Object>> allowedOf = switch (shape
-                .sourceKind())
-        {
-        case ACCESSOR ->
-        {
-            ValuePlan sourceP = operandPlan(shape.source(), true);
-            // Both sides compare as key components (PLAN-member-set-identity-hardening, review
-            // rounds 1-2): a missing member is its MissingMember identity, satisfied only by
-            // the same missing token and never by a present "." (D34 #5-2, W38-A1 part 4).
-            yield run -> listAccessorSet(sourceP, run).asComponents();
-        }
-        case BINDING -> run -> GroupSemantics
-                .distinctOperationValues(run.ctx().resolveVariable(sourceName));
-        case COLUMN -> run -> distinctSourceValues(run.ctx(),
-                resolveDomainPrefix(sourceName, run.ctx()), run.rowCount());
-        case COMPUTED ->
-        {
-            BindingProgram sourceProgram = compileBinding(shape.source());
-            yield run -> GroupSemantics
-                    .distinctOperationValues(net.cumba.corej.core.exec.GroupSplice
-                            .datasetLevelValue(sourceProgram, run.ctx()));
-        }
-        };
         return switch (shape.requiredKind())
         {
         case LIST_LITERAL ->
         {
             List<Object> members = GroupSemantics.operationStringList(shape.literalMembers());
+            List<Object> foldedMembers = CaseFold.foldComponents(members);
             yield run ->
             {
                 EvaluationContext ctx = run.ctx();
@@ -5542,8 +5716,8 @@ public final class ExprCompiler
                 {
                     return new BitSet();
                 }
-                return GroupSemantics.notContainsAllVerdict(allowedOf.apply(run), members,
-                        run.rowCount());
+                return GroupSemantics.notContainsAllVerdict(allowedOf.apply(run),
+                        caseInsensitive(flagP, run) ? foldedMembers : members, run.rowCount());
             };
         }
         case BINDING, COMPUTED ->
@@ -5569,6 +5743,7 @@ public final class ExprCompiler
                 {
                     return new BitSet();
                 }
+                boolean fold = caseInsensitive(flagP, run);
                 Set<Object> allowed = allowedOf.apply(run);
                 if (net.cumba.corej.core.exec.GroupSplice.readsRowCursor(required, ctx))
                 {
@@ -5577,12 +5752,83 @@ public final class ExprCompiler
                     {
                         return new BitSet();
                     }
-                    return Primitives.notContainsAllTokens(tokens, allowed, run.rowCount());
+                    return Primitives.notContainsAllTokens(tokens, allowed, run.rowCount(), fold);
                 }
+                List<Object> requiredMembers = GroupSemantics
+                        .operationStringList(requiredValueOf.apply(ctx));
                 return GroupSemantics.notContainsAllVerdict(allowed,
-                        GroupSemantics.operationStringList(requiredValueOf.apply(ctx)),
+                        fold ? CaseFold.foldComponents(requiredMembers) : requiredMembers,
                         run.rowCount());
             };
+        }
+        };
+    }
+
+
+    /**
+     * The plan of the {@code case_sensitive=} flag at {@code slot} of a call in its bound canonical
+     * form ({@link #canonicalCall}) — {@code null} when the slot is absent (the case-sensitive
+     * default); a condition written in place is read once per run as the binding holding it
+     * ({@link #datasetLevelFlagPlan}), any other operand as a value (CI-Q9 (a), the registry tail's
+     * reading of a per-call flag).
+     */
+    private static @Nullable ValuePlan caseSensitiveFlagPlan(Expr.Call bound, int slot)
+    {
+        if (bound.args().size() <= slot)
+        {
+            return null;
+        }
+        Expr flag = bound.args().get(slot);
+        return isConditionExpr(flag) ? datasetLevelFlagPlan(flag) : valuePlan(flag);
+    }
+
+
+    /** Whether the flag plan asks for a case-insensitive compare in {@code run} (CI-Q9 (a)). */
+    private static boolean caseInsensitive(@Nullable ValuePlan flagP, EvalRun run)
+    {
+        return flagP != null && !CaseFold.caseSensitive(flagP.eval(run), run.rowCount());
+    }
+
+
+    /** {@code allowedOf}, its members folded when the flag asks for it (CI-Q9 (a)). */
+    private static java.util.function.Function<EvalRun, @Nullable Set<Object>> foldedWhenAsked(
+            java.util.function.Function<EvalRun, @Nullable Set<Object>> allowedOf,
+            @Nullable ValuePlan flagP)
+    {
+        if (flagP == null)
+        {
+            return allowedOf;
+        }
+        return run -> caseInsensitive(flagP, run) ? CaseFold.foldComponents(allowedOf.apply(run))
+                : allowedOf.apply(run);
+    }
+
+
+    /** The contains family's allowed set — its source, read once per run ({@link SourceKind}). */
+    private static java.util.function.Function<EvalRun, @Nullable Set<Object>> allowedSet(
+            ContainsShape shape)
+    {
+        String sourceName = shape.sourceName();
+        return switch (shape.sourceKind())
+        {
+        case ACCESSOR ->
+        {
+            ValuePlan sourceP = operandPlan(shape.source(), true);
+            // Both sides compare as key components (PLAN-member-set-identity-hardening, review
+            // rounds 1-2): a missing member is its MissingMember identity, satisfied only by
+            // the same missing token and never by a present "." (D34 #5-2, W38-A1 part 4).
+            yield run -> listAccessorSet(sourceP, run).asComponents();
+        }
+        case BINDING -> run -> GroupSemantics
+                .distinctOperationValues(run.ctx().resolveVariable(sourceName));
+        case COLUMN -> run -> distinctSourceValues(run.ctx(),
+                resolveDomainPrefix(sourceName, run.ctx()), run.rowCount());
+        case COMPUTED ->
+        {
+            BindingProgram sourceProgram = compileBinding(shape.source());
+            yield run -> GroupSemantics
+                    .distinctOperationValues(net.cumba.corej.core.exec.GroupSplice
+                            .datasetLevelValue(sourceProgram, run.ctx()));
         }
         };
     }

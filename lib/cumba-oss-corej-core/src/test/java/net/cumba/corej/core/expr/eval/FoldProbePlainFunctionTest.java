@@ -194,11 +194,13 @@ class FoldProbePlainFunctionTest
 
 
     @Test
-    @DisplayName("literals in the fold's case, with no cased character, or non-literal members load")
+    @DisplayName("literals in the fold's case, with no cased character, or the same fold load")
     void matchingLiteralsAndNonLiteralMembersLoad() throws Exception
     {
+        // PLAN-corej-case-insensitive-compare CI-Q7: `upper(X) in $set` (an un-folded $ source)
+        // left this list — a load error now (CaseInsensitiveCompareTest)
         for (String check : List.of("upper(X) in [\"A\", \"B C\"]", "upper(X) == \"MILD\"",
-                "upper(X) not in [\"1\", \"-\", \"\"]", "lower(X) in [\"a\"]", "upper(X) in $set",
+                "upper(X) not in [\"1\", \"-\", \"\"]", "lower(X) in [\"a\"]",
                 "upper(X) in upper($set)", "upper(X) != upper(Y)", "upper(X) in [upper(\"a\")]",
                 "X in [\"a\"]", "upper(X) in [\"10\"]",
                 // PI-C3 (PACK I E2): the membership over a computed list is supported as written

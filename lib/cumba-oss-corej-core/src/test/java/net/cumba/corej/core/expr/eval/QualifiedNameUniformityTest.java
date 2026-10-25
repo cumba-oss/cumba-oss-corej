@@ -119,10 +119,13 @@ class QualifiedNameUniformityTest
             concat | c | N | V:concat(#S, #S, @S)
             contains | x | N | B:contains(@S, "a")
             contains | value | N | B:contains("zz", @S)
+            contains | case_sensitive | - | static boolean
             contains_any | x | N | B:contains_any(@S, ["a"])
             contains_any | list | N | B:contains_any(#S, split_by(@S, ","))
+            contains_any | case_sensitive | - | static boolean
             contains_all | source | N | B:contains_all(@S, split_by(#S, ","))
             contains_all | required | N | X:list-valued — a $-binding or list accessor (compileNotContainsAll); no column channel in this slot
+            contains_all | case_sensitive | - | static boolean
             count | x | N | V:count(split_by(@S, ","))
             cross_dataset_variable_metadata | name | - | a metadata FIELD name ("label"), not a column
             cross_dataset_variable_metadata | domain | - | a dataset (plan Q1)
@@ -183,6 +186,7 @@ class QualifiedNameUniformityTest
             empty_within_except_last_row | keep_missings | - | static boolean
             ends_with | x | N | B:ends_with(@S, "a")
             ends_with | value | N | B:ends_with("zz", @S)
+            ends_with | case_sensitive | - | static boolean
             equalsIgnoreCase | a | N | B:equalsIgnoreCase(@S, #S)
             equalsIgnoreCase | b | N | B:equalsIgnoreCase(#S, @S)
             expected_variables | - | - | nullary
@@ -342,6 +346,7 @@ class QualifiedNameUniformityTest
             standard_domains | - | - | nullary
             starts_with | x | N | B:starts_with(@S, "a")
             starts_with | value | N | B:starts_with("zz", @S)
+            starts_with | case_sensitive | - | static boolean
             str | x | N | V:str(@N)
             study_domains | - | - | nullary
             substring | x | N | V:substring(@S, 1)
@@ -865,7 +870,7 @@ class QualifiedNameUniformityTest
                         + " PLAN-ct-class-exemption-data-rules CC1; - 26 retired names,"
                         + " PLAN-language-retirements phase 1; - invalid_date / invalid_duration,"
                         + " phase 3b)");
-        assertEquals(286,
+        assertEquals(291,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -884,6 +889,8 @@ class QualifiedNameUniformityTest
                         + " PLAN-date-extreme-precision-tie DT4 (b); + keep_missings on"
                         + " referenced_key_is_unique, PLAN-corej-engine-followups-0e EF1 (b); - 46"
                         + " with the 26 retired names and - 3 retired parameter spellings, + 1"
+                        + " case_sensitive= on contains / starts_with / ends_with / contains_any /"
+                        + " contains_all, PLAN-corej-case-insensitive-compare CI-Q6 / CI-Q9;"
                         + " negative= on is_valid_duration, PLAN-language-retirements; - three with"
                         + " invalid_date / invalid_duration and - the positional value of"
                         + " is_unique_relationship, phase 3b)");
@@ -962,7 +969,9 @@ class QualifiedNameUniformityTest
         // +1 for referenced_key_is_unique's keep_missings (PLAN-corej-engine-followups-0e EF1 (b)).
         // +2 for ds_subclass's name and level (PLAN-corej-engine-followups-0e EF5 (a)).
         // +1 for var_codelist_has_blank_value's level (PLAN-corej-engine-gaps-send G-205).
-        assertEquals(165, rows.stream().filter(r -> !r.name()).count(),
+        // +5 for case_sensitive= on contains / starts_with / ends_with / contains_any /
+        // contains_all (PLAN-corej-case-insensitive-compare CI-Q6 / CI-Q9).
+        assertEquals(170, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 3 var_vlm_has_* levels, SR1; + 2 ct_class_terms, CT CC1;"
                         + " + 1 var_vlm_origin_types level, VO1; + 4 ties, DT4 (b);"
@@ -970,6 +979,7 @@ class QualifiedNameUniformityTest
                         + " + 1 referenced_key_is_unique keep_missings, EF1 (b);"
                         + " + 2 ds_subclass name / level, EF5 (a);"
                         + " + 1 var_codelist_has_blank_value level, gaps-send G-205;"
+                        + " + 5 case_sensitive=, CI-Q6 / CI-Q9;"
                         + " - 14 of the retired names, + 1 is_valid_duration negative=,"
                         + " PLAN-language-retirements; - invalid_duration's negative=, phase 3b)");
     }

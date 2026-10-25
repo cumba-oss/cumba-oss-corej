@@ -161,7 +161,15 @@ public final class ListOperandLevel
             Map.entry(net.cumba.corej.core.exec.DictionaryFunctions.HIERARCHY,
                     Set.of(net.cumba.corej.core.exec.DictionaryFunctions.CASE_SENSITIVE_PARAMETER)),
             // PLAN-language-retirements Q10 (b): the signed-grammar flag of is_valid_duration
-            Map.entry("is_valid_duration", Set.of("negative")));
+            Map.entry("is_valid_duration", Set.of("negative")),
+            // PLAN-corej-case-insensitive-compare CI-Q6 (a): the comparing functions' fold flag
+            Map.entry("contains", Set.of(CaseFold.CASE_SENSITIVE_PARAMETER)),
+            Map.entry("starts_with", Set.of(CaseFold.CASE_SENSITIVE_PARAMETER)),
+            Map.entry("ends_with", Set.of(CaseFold.CASE_SENSITIVE_PARAMETER)),
+            Map.entry("contains_any", Set.of(CaseFold.CASE_SENSITIVE_PARAMETER)),
+            // CI-Q9 (a): a set operator — its fixed slots are SET_OPERATOR_LEVEL_SLOTS', its flag
+            // is judged here (refusals reads both rosters for it)
+            Map.entry("contains_all", Set.of(CaseFold.CASE_SENSITIVE_PARAMETER)));
 
     /**
      * The functions with a {@code filter=(…)} over a target table (the five grouped readers and
@@ -578,17 +586,20 @@ public final class ListOperandLevel
             // the per-call parameters are below
             FunctionDescriptor descriptor = FunctionRegistry.descriptor(c.name());
             List<Parameter> params = descriptor == null ? List.of() : descriptor.parameters();
+            Set<String> flags = PER_CALL_PARAMETERS.getOrDefault(c.name(), Set.of());
             for (int i = 0; i < c.args().size() && i < params.size(); i++)
             {
                 judgeSetOperand(params.get(i).name(), c.args().get(i), levelSlots, c.name(), rule,
                         where, out);
                 judgeRequiredOperand(params.get(i).name(), c.args().get(i), c.name(), rule, where,
                         out);
+                judge(params.get(i).name(), c.args().get(i), flags, c.name(), rule, where, out);
             }
             for (Map.Entry<String, Expr> kw : c.kwargs().entrySet())
             {
                 judgeSetOperand(kw.getKey(), kw.getValue(), levelSlots, c.name(), rule, where, out);
                 judgeRequiredOperand(kw.getKey(), kw.getValue(), c.name(), rule, where, out);
+                judge(kw.getKey(), kw.getValue(), flags, c.name(), rule, where, out);
             }
             return out;
         }

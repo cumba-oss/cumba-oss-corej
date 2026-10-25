@@ -277,7 +277,8 @@ class ReferencedDatasetVariablesTest
                 "the default is the column names alone");
         // the sketch of row B: a QNAM-valued SRCVAR is no longer a finding
         Rule rule = load("referenced_dataset_variables(SRCDOM, qualifiers=true)",
-                "not empty(SRCVAR) and upper(SRCVAR) not in $u");
+                // CI-Q7: fold both sides (upper($u) is $u)
+                "not empty(SRCVAR) and upper(SRCVAR) not in upper($u)");
         assertNull(rule.getLoadError(), rule.getLoadError());
         RuleExecutionResult result = RuleRunnerCalls.execute(rule, adae(),
                 new Inventory(adae(), ae(), suppae(), dm()));

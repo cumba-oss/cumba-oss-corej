@@ -39,9 +39,9 @@ class BuiltinFunctionsRegistrationTest
     /** Every registered descriptor, as {@code name/arity-range/kind}, sorted. */
     private static final List<String> EXPECTED = List.of("abs/1/VALUE", "available/1/BOOLEAN",
             "between/3/BOOLEAN", "ceil/1/VALUE", "char/1/VALUE", "coalesce/2-3/VALUE",
-            "colref/1/VALUE", "concat/2-3/VALUE", "contains/2/BOOLEAN", "count/1/VALUE",
+            "colref/1/VALUE", "concat/2-3/VALUE", "contains/2-3/BOOLEAN", "count/1/VALUE",
             // PLAN-engine-gap-list-elementwise §6.1 Q1 (b) (runbook W1b LE1′)
-            "contains_any/2/BOOLEAN", "date_contains/2/BOOLEAN", "date_overlaps/2/BOOLEAN",
+            "contains_any/2-3/BOOLEAN", "date_contains/2/BOOLEAN", "date_overlaps/2/BOOLEAN",
             "day/1/VALUE",
             // PLAN-engine-gap-define-presence §4 (runbook W1b DP1a): the authorable presence gate
             "define_available/0/BOOLEAN", "dictionary_available/1/BOOLEAN", "dy/2/VALUE",
@@ -50,7 +50,7 @@ class BuiltinFunctionsRegistrationTest
             // wave 3 (PLAN-per-row-functions): the per-row functions ported from their operations
             "dictionary_has_decode/2-3/BOOLEAN", "earliest_possible/1/VALUE", "empty/1/BOOLEAN",
             // PLAN-scalar-date-extremes: the two-value date extremes (SDE D1)
-            "earliest_date/2-3/VALUE", "latest_date/2-3/VALUE", "ends_with/2/BOOLEAN",
+            "earliest_date/2-3/VALUE", "latest_date/2-3/VALUE", "ends_with/2-3/BOOLEAN",
             "equalsIgnoreCase/2/BOOLEAN", "floor/1/VALUE",
             // wave 0 (PLAN-binding-expressions): the list-valued exemplar, ported from the
             // retired GET_CODELIST_ATTRIBUTES operation
@@ -80,7 +80,7 @@ class BuiltinFunctionsRegistrationTest
             "normalize_space/1/VALUE", "prefix/2/VALUE",
             // runbook W1b VA (V3): qualifiers=
             "referenced_dataset_variables/1-2/VALUE", "referenced_domain_class/1/VALUE",
-            "round/1/VALUE", "row_max/1/VALUE", "split_by/2/VALUE", "starts_with/2/BOOLEAN",
+            "round/1/VALUE", "row_max/1/VALUE", "split_by/2/VALUE", "starts_with/2-3/BOOLEAN",
             "substring/2-3/VALUE", "suffix/2/VALUE", "time_contains/2/BOOLEAN",
             "time_overlaps/2/BOOLEAN", "trim/1/VALUE", "tuple/2+/VALUE", "upper/1/VALUE",
             // PLAN-dynamic-column-functions §2.1/§2.2 (owner Q2, Q10): the four conversions,

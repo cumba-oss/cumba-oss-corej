@@ -776,20 +776,39 @@ public final class BuiltinFunctions implements FunctionProvider
         registerScalarFunctions(fns);
 
         // -- BOOLEAN substring -----------------------------------------------
-        bool(fns, "contains", List.of(p("x"), p("value")),
-                (run, args) -> Primitives.contains(args.get(0), args.get(1), run.rowCount()));
-        bool(fns, "starts_with", List.of(p("x"), p("value")),
-                (run, args) -> Primitives.startsWith(args.get(0), args.get(1), run.rowCount()));
-        bool(fns, "ends_with", List.of(p("x"), p("value")),
-                (run, args) -> Primitives.endsWith(args.get(0), args.get(1), run.rowCount()));
+        // PLAN-corej-case-insensitive-compare CI-Q5 (a) / CI-Q6 (a): case_sensitive=false compares
+        // both sides under the upper fold without a folded copy (CaseFold) — the answer
+        // f(upper(x), upper(value)) gives; read once per call
+        // (ListOperandLevel.PER_CALL_PARAMETERS)
+        bool(fns, "contains",
+                List.of(p("x"), p("value"),
+                        opt(net.cumba.corej.core.expr.eval.CaseFold.CASE_SENSITIVE_PARAMETER,
+                                Primitive.BOOLEAN)),
+                (run, args) -> Primitives.contains(args.get(0), args.get(1), run.rowCount(),
+                        caseInsensitive(args, 2, run.rowCount())));
+        bool(fns, "starts_with",
+                List.of(p("x"), p("value"),
+                        opt(net.cumba.corej.core.expr.eval.CaseFold.CASE_SENSITIVE_PARAMETER,
+                                Primitive.BOOLEAN)),
+                (run, args) -> Primitives.startsWith(args.get(0), args.get(1), run.rowCount(),
+                        caseInsensitive(args, 2, run.rowCount())));
+        bool(fns, "ends_with",
+                List.of(p("x"), p("value"),
+                        opt(net.cumba.corej.core.expr.eval.CaseFold.CASE_SENSITIVE_PARAMETER,
+                                Primitive.BOOLEAN)),
+                (run, args) -> Primitives.endsWith(args.get(0), args.get(1), run.rowCount(),
+                        caseInsensitive(args, 2, run.rowCount())));
         // contains_any(x, list) — PLAN-engine-gap-list-elementwise §6.1 Q1 (b), runbook W1b LE1′:
         // x contains any element of list as a substring; contains' kernel per element, its edges
         // (Primitives.containsAny). A plain boolean, NOT element-wise: x is a string (a list there
         // is stage A's PARAMETER_TYPE, never contains' membership arm) and list a list of strings
         // (dataset-level or per row; a scalar is PARAMETER_TYPE). Negation: not contains_any(…).
         bool(fns, "contains_any",
-                List.of(p("x", Primitive.STRING), p("list", new ListOf(Primitive.STRING))),
-                (run, args) -> Primitives.containsAny(args.get(0), args.get(1), run.rowCount()));
+                List.of(p("x", Primitive.STRING), p("list", new ListOf(Primitive.STRING)),
+                        opt(net.cumba.corej.core.expr.eval.CaseFold.CASE_SENSITIVE_PARAMETER,
+                                Primitive.BOOLEAN)),
+                (run, args) -> Primitives.containsAny(args.get(0), args.get(1), run.rowCount(),
+                        caseInsensitive(args, 2, run.rowCount())));
 
         // -- the ordered-list functions (PLAN-engine-gap-row-ordinal R2 / R4 / R6, runbook W1b
         // RO; coordinator D11): ordinary registry functions over vectors — a per-row list
@@ -1647,6 +1666,18 @@ public final class BuiltinFunctions implements FunctionProvider
             List<Parameter> params, EvalFunction fn)
     {
         fns.add(new FunctionDescriptor(name, params, FunctionKind.VALUE, fn).liftingElementwise());
+    }
+
+
+    /**
+     * Whether the {@code case_sensitive=} flag at {@code slot} asks for a case-insensitive compare
+     * (CI-Q6 (a)): {@link net.cumba.corej.core.expr.eval.CaseFold#caseSensitive}'s reading — an
+     * absent slot is the case-sensitive default.
+     */
+    private static boolean caseInsensitive(List<Vector> args, int slot, int rowCount)
+    {
+        return !net.cumba.corej.core.expr.eval.CaseFold
+                .caseSensitive(slot < args.size() ? args.get(slot) : null, rowCount);
     }
 
 
