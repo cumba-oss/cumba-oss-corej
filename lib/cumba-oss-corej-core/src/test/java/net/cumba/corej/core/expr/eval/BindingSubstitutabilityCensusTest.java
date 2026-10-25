@@ -145,6 +145,11 @@ class BindingSubstitutabilityCensusTest
      * binding is the level refusal and the inline column loads); {@code is_sorted_by} {@code by} —
      * both spellings refuse the positional sort key ("takes its sort keys by keyword"), the hint
      * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline.</li>
+     * <li><b>{@code referenced_key_is_unique} {@code keep_missings} (EF1 (b), PACK J 2026-10-24),
+     * by design:</b> the switch is literal-only, as the grouped functions' {@code keep_missings=};
+     * a {@code $} binding there is refused with the literal hint, and the inline plant fails on the
+     * {@code keys} slot first — both refuse, with their own sentences (the
+     * {@code is_inconsistent_across_dataset} {@code keep_missings} row's shape).</li>
      * </ul>
      * Everything else the census visits (static strings, static lists, closed vocabularies,
      * {@code external_dictionary_type}, the list-set operands since U3, the splice slots, every
@@ -163,6 +168,7 @@ class BindingSubstitutabilityCensusTest
             "is_unique_relationship[1] value: bound=argument 'value' of 'is_unique_relationship' takes a column, not the binding ‹arg› — a binding of column names is splice | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
             "is_unique_relationship[2] keys: bound=positional argument 3 of 'is_unique_relationship' is keys — a binding of column names is spliced through keys=[‹arg›] | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
             "prefix_matches[1] pattern: bound=prefix_matches requires a /regex/ literal pattern argument | inline=clean",
+            "referenced_key_is_unique[3] keep_missings: bound=`keep_missings` must be a boolean literal (‹arg›/false) on `referenced_key_is_unique` | inline=binding `$v` has no native expression form: argument 'keys' of 'referenced_key_is_unique' takes a column reference, not ",
             "sequence[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'sequence' in the binding $v reads the per-row or per-variab | inline=clean",
             "suffix_matches[1] pattern: bound=suffix_matches requires a /regex/ literal pattern argument | inline=clean"));
 
