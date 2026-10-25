@@ -29,7 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * <b>The contract under test.</b> An absent column cannot differentiate any row from any other, so
  * every row is homogeneous with respect to that key and it partitions nothing: the column is
  * ignored, and when <em>no</em> declared column is present the whole dataset is one group. Before
- * EC-44 {@link IndexHelper#createIndex} returned {@code null} the moment any one group column was
+ * EC-44 {@code IndexHelper.createIndex} returned {@code null} the moment any one group column was
  * missing, the operation bound to {@code null}, every comparison against the {@code $}-ref
  * evaluated false, and the rule reported SUCCESS with no findings — indistinguishable from "ran and
  * found nothing wrong". Seven shipped TS rules were dead on every study that simply did not collect
@@ -172,11 +172,12 @@ class IndexHelperGroupByPresentTest
      *
      * <p>
      * It is also fragile: it holds only because these evaluators never call
-     * {@link IndexHelper#isBlockKeyMissing}. Anyone "aligning" them with
-     * {@link GroupSemantics#group}'s drop-missing-key behaviour would silently return the five
-     * operations to zero findings, which is the defect EC-44 exists to fix. There is deliberately
-     * <b>no family-2 twin</b> of this test: on the {@code partition} paths a missing key drops the
-     * row (Fix #122 / EC-26 parity), so absence and missingness legitimately differ there.
+     * {@code IndexHelper.isBlockKeyMissing} (now the discarding policy of
+     * {@code IndexHelper.index}). Anyone "aligning" them with {@link GroupSemantics#group}'s
+     * drop-missing-key behaviour would silently return the five operations to zero findings, which
+     * is the defect EC-44 exists to fix. There is deliberately <b>no family-2 twin</b> of this
+     * test: on the {@code partition} paths a missing key drops the row (Fix #122 / EC-26 parity),
+     * so absence and missingness legitimately differ there.
      * </p>
      */
     @Test

@@ -27,7 +27,6 @@ import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
-import net.cumba.datatable.view.IDataTableView;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -390,22 +389,25 @@ class GroupKeyCompositeIdentityTest
     @Test
     void groupKeyIsOneDerivationOnBothSides()
     {
-        // Block side (IndexHelper.buildGroupKey) and per-row lookup side
+        // Group side (IndexHelper.groupByPresent's key of a group's representative row — the
+        // block's first row until PLAN-corej-memory-footprint) and per-row lookup side
         // (GroupKeyIdentity.identityKey — GroupedResult.getForRow's until runbook W8) derive the
         // same key for the same blank-keyed row — they are one function since
         // PLAN-grouping-key-identity — and different keys for the different blank kinds.
         IDataTable t = fiveKinds();
         DataTableMeta meta = t.getMetaData();
         Set<Object> keys = new HashSet<>();
-        for (long r = 0; r < 5; r++)
+        IndexHelper.Grouping grouping = IndexHelper.groupByPresent(t, List.of("K"), null,
+                GroupKeyPolicy.KEEP_MISSING_KEYS);
+        assertEquals(5, grouping.blocks().size(), "five blank kinds — five groups");
+        for (IndexHelper.GroupBlock block : grouping.blocks())
         {
-            IDataTableView block = mock(IDataTableView.class);
-            long row = r;
-            lenient().when(block.getRealRow(t, 0)).thenReturn(row);
-            Object blockKey = IndexHelper.buildGroupKey(block, t, meta, List.of("K"));
-            Object rowKey = GroupKeyIdentity.identityKey(meta, t, List.of("K"), r);
-            assertEquals(blockKey, rowKey, "one derivation at row " + r);
-            keys.add(rowKey);
+            for (int r : block.rows())
+            {
+                Object rowKey = GroupKeyIdentity.identityKey(meta, t, List.of("K"), r);
+                assertEquals(block.key(), rowKey, "one derivation at row " + r);
+                keys.add(rowKey);
+            }
         }
         assertEquals(5, keys.size(), "five identities — five keys");
     }

@@ -154,21 +154,32 @@ class RuleRunnerOutputProjectionHelpersTest
 
 
     /**
-     * The 1M-element OOM backstop: rendering stops at exactly 1_000_000 elements and reports the
-     * true remainder count ({@code size - i}). A mutant flipping the subtraction would report a
-     * fabricated remainder in the finding.
+     * The MO3 (b) cap (owner 2026-10-21, {@code PLAN-corej-memory-footprint} §1.2: <i>"I would even
+     * cap at 20 elements max."</i>): rendering stops at exactly 20 elements and reports the true
+     * remainder count ({@code size - i}). A mutant flipping the subtraction would report a
+     * fabricated remainder in the finding; one moving the cut by one would print 19 or 21.
      */
     @Test
-    void millionElementCollectionIsCappedWithTrueRemainder()
+    void aCollectionIsCappedAtTwentyElementsWithTheTrueRemainder()
     {
         List<String> big = new ArrayList<>(1_000_002);
         for (int i = 0; i < 1_000_002; i++)
         {
-            big.add("x");
+            big.add("e" + (i + 1));
         }
         String rendered = render(big);
-        assertTrue(rendered.startsWith("[x, x, "), rendered.substring(0, 20));
-        assertTrue(rendered.endsWith(", … (2 more)]"), rendered.substring(rendered.length() - 30));
+        StringBuilder expected = new StringBuilder("[");
+        for (int i = 1; i <= 20; i++)
+        {
+            expected.append(i > 1 ? ", " : "").append('e').append(i);
+        }
+        expected.append(", … (999982 more)]");
+        assertEquals(expected.toString(), rendered);
+        assertEquals(
+                "[e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17,"
+                        + " e18, e19, e20]",
+                render(big.subList(0, 20)), "exactly 20 elements print whole");
+        assertTrue(render(big.subList(0, 21)).endsWith(", e20, … (1 more)]"));
     }
 
 

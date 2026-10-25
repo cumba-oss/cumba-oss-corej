@@ -3,8 +3,6 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -420,75 +418,57 @@ class GroupedResultKeyIdentityTest
         assertEquals(List.of(2L, 1L, 2L), counts(List.of("LBSPEC"), union));
     }
 
-    // ---------------------------------------------------------------- the tripwire
+    // ---------------------------------------------------------------- the retired tripwire
 
 
     /**
-     * A block-keyed result refuses a second block with the same key instead of overwriting — the
-     * exact shape of the defect, made loud. Forced here with an index that separates what the
-     * identity merges: every row its own block.
+     * {@code PLAN-corej-memory-footprint} §1.3 item 3: the {@code BlockResults} tripwire refused a
+     * second block with the key of an earlier one — possible only while the grouping was the
+     * pluggable datatable index, which could separate what the identity merges (forced here with an
+     * index that makes every row its own block). The grouping is now the engine's own
+     * {@code GroupIndex}, the identity partition whatever index factory is configured: the same
+     * setting groups S1's two rows together, and the answer equals the run without it.
      */
     @Test
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    void twoBlocksWithOneIdentityAreRefused()
+    void aPluggableIndexFactoryCanNoLongerSplitAnIdentity()
     {
-        String property = DataTableIndexFactory.class.getName();
-        String before = System.getProperty(property);
-        System.setProperty(property, OneBlockPerRowIndexFactory.class.getName());
-        try
-        {
-            IDataTable t = RealTables.of("VS").str("USUBJID", "S1", "S2", "S1").build();
-            IllegalStateException ex = assertThrows(IllegalStateException.class,
-                    () -> counts(List.of("USUBJID"), t));
-            assertTrue(ex.getMessage().contains("two groups share the key S1"), ex.getMessage());
-            assertTrue(ex.getMessage().contains("the block of row 0 and the block of row 2"),
-                    ex.getMessage());
-        }
-        finally
-        {
-            if (before == null)
-            {
-                System.clearProperty(property);
-            }
-            else
-            {
-                System.setProperty(property, before);
-            }
-        }
+        IDataTable t = RealTables.of("VS").str("USUBJID", "S1", "S2", "S1").build();
+        List<@Nullable Object> plain = counts(List.of("USUBJID"), t);
+        assertEquals(List.of(2L, 1L, 2L), plain);
+        assertEquals(plain, withOneBlockPerRowIndex(() -> counts(List.of("USUBJID"), t)));
     }
 
 
     /**
-     * The tripwire claims EVERY block, not only those that write a value (review round 1, M1b): a
-     * block without a result (here: no resolvable date) that shares its key with a value-writing
-     * block used to be invisible, and its rows silently read the other block's value.
+     * The value-writing evaluators (review round 1, M1b's two shapes: {@code max_date} and
+     * {@code distinct}) read the same identity grouping under the same setting: their per-row
+     * answers equal the run without it, where the tripwire used to ERROR the rule.
      */
     @Test
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    void aValueLessBlockSharingAKeyIsRefusedToo()
+    void theValueWritingEvaluatorsReadTheIdentityGroupingToo()
+    {
+        IDataTable t = RealTables.of("VS").str("USUBJID", "S1", "S2", "S1")
+                .str("VSDTC", "", "2020-01-02", "2020-01-03").build();
+        net.cumba.corej.core.model.Rule fn = functionRule("max_date(VSDTC, group=[USUBJID])");
+        String plain = String.valueOf(RuleRunnerCalls.execute(fn, t).getViolations());
+        assertEquals(plain, withOneBlockPerRowIndex(
+                () -> String.valueOf(RuleRunnerCalls.execute(fn, t).getViolations())));
+        List<@Nullable Object> plainLists = lists("distinct(VSDTC, group=[USUBJID])", t);
+        assertEquals(plainLists,
+                withOneBlockPerRowIndex(() -> lists("distinct(VSDTC, group=[USUBJID])", t)));
+    }
+
+
+    private static <T> T withOneBlockPerRowIndex(java.util.function.Supplier<T> aBody)
     {
         String property = DataTableIndexFactory.class.getName();
         String before = System.getProperty(property);
         System.setProperty(property, OneBlockPerRowIndexFactory.class.getName());
         try
         {
-            IDataTable t = RealTables.of("VS").str("USUBJID", "S1", "S2", "S1")
-                    .str("VSDTC", "", "2020-01-02", "2020-01-03").build();
-            // Since W5 max_date is a registry function whose plan claims EVERY block with a
-            // value, so the collision is between two value-writing blocks; the tripwire refuses
-            // it all the same, and the exception leaves the runner exactly as the retired
-            // evaluator's did.
-            net.cumba.corej.core.model.Rule fn = functionRule("max_date(VSDTC, group=[USUBJID])");
-            IllegalStateException fnEx = assertThrows(IllegalStateException.class,
-                    () -> RuleRunnerCalls.execute(fn, t));
-            assertTrue(fnEx.getMessage().contains("the block of row 0 and the block of row 2"),
-                    fnEx.getMessage());
-            // distinct, a registry function since runbook W7, claims every block with its list
-            // through the same BlockResults tripwire.
-            IllegalStateException ex = assertThrows(IllegalStateException.class,
-                    () -> lists("distinct(VSDTC, group=[USUBJID])", t));
-            assertTrue(ex.getMessage().contains("the block of row 0 and the block of row 2"),
-                    ex.getMessage());
+            return aBody.get();
         }
         finally
         {

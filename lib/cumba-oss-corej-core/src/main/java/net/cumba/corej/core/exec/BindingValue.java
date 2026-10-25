@@ -1,6 +1,8 @@
 package net.cumba.corej.core.exec;
 
+import java.util.Collection;
 import java.util.Map;
+import java.util.function.Function;
 import net.cumba.corej.core.expr.eval.BindingProgram;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
@@ -100,6 +102,15 @@ public final class BindingValue
     private int memoTo = -1;
 
     private @Nullable Vector memo;
+
+    /**
+     * The memo {@link #rendered} was rendered from ({@link #reportedText}); the rendering is reused
+     * only while {@link #vector} still answers this very instance.
+     */
+    private @Nullable Vector renderedFor;
+
+    /** The report text of a dataset-level collection binding, rendered once per memo. */
+    private @Nullable String rendered;
 
     /**
      * Re-entrancy depth: a binding that (transitively) reads itself re-enters {@link #vector}
@@ -301,6 +312,47 @@ public final class BindingValue
             return identity;
         }
         return reportedDefault(type);
+    }
+
+
+    /**
+     * The report <b>text</b> of this binding ({@code PLAN-corej-memory-footprint} §2.1, sink A): a
+     * dataset-level binding whose report value is a collection or a map is rendered <b>once per
+     * memoised vector</b> and the same {@code String} instance is handed to every finding of the
+     * execution, so 9 600 findings of one rule share one rendering of a subject list instead of
+     * holding one copy each. Everything else — a per-row binding, a scalar — is rendered on every
+     * call, as before ({@code render} is cheap there).
+     *
+     * <p>
+     * Safe because the rendering is a pure function of the reported value, which for a
+     * dataset-level binding is a function of the memo alone ({@link #vector}: memoised on the
+     * table; one instance per (rule × dataset) execution, never shared across threads): while
+     * {@link #vector} answers the same instance, the reported value is the same value.
+     * </p>
+     *
+     * @param ctx
+     *            the reading context
+     * @param render
+     *            the report rendering of a reported value ({@code RuleRunner.scalarToString})
+     * @return the report text; never {@code null}
+     */
+    public String reportedText(EvaluationContext ctx, Function<Object, String> render)
+    {
+        Object value = reportedHandOver(ctx);
+        if (binding.needsCursor()
+                || !(value instanceof Collection<?> || value instanceof Map<?, ?>))
+        {
+            return render.apply(value);
+        }
+        Vector current = vector(EvalRun.fullRange(ctx));
+        String text = rendered;
+        if (text == null || current != renderedFor)
+        {
+            text = render.apply(value);
+            rendered = text;
+            renderedFor = current;
+        }
+        return text;
     }
 
 

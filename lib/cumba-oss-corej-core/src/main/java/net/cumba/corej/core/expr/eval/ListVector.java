@@ -26,7 +26,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * {@link #elements()} hands the K vectors to a consumer that reads them directly without
  * materialising any row — the lifter's K-kernel-calls case (E4) and {@code count}'s fast path (E9).
- * Not thread-safe: per evaluation, like every memoising vector.
+ * Not thread-safe: per evaluation, like every memoising vector — except the cross-rule cache's
+ * store form ({@link #unmemoised}, {@code PLAN-corej-memory-footprint} §2.4 item 5): its elements
+ * are stored forms and it keeps no row memo, so it holds no mutable state and a row read allocates
+ * only the row's list.
  * </p>
  */
 public final class ListVector implements Vector
@@ -39,6 +42,9 @@ public final class ListVector implements Vector
     /** The rendered rows, allocated on the first {@link #value} read (most readers never ask). */
     private @Nullable TypedValue @Nullable [] rowCache;
 
+    /** Whether rows are memoised ({@code false} only for the store form, {@link #unmemoised}). */
+    private final boolean memoised;
+
     /**
      * @param rowCount
      *            the number of rows the vector spans
@@ -47,8 +53,40 @@ public final class ListVector implements Vector
      */
     public ListVector(int rowCount, List<Vector> elements)
     {
+        this(rowCount, elements, true);
+    }
+
+
+    private ListVector(int rowCount, List<Vector> elements, boolean memoised)
+    {
         this.elements = List.copyOf(elements);
         this.rowCount = rowCount;
+        this.memoised = memoised;
+    }
+
+
+    /**
+     * The cross-rule cache's store form of a list (§2.4 item 5): no row memo, so the instance has
+     * no mutable state to publish and is safe to share across the rule threads. A row read builds
+     * the row's list from the (stored, immutable) element vectors each time — the K cells only, no
+     * per-row array held for the dataset.
+     *
+     * @param rowCount
+     *            the number of rows the vector spans
+     * @param elements
+     *            the K element vectors, each already in its store form (copied)
+     * @return the vector
+     */
+    public static ListVector unmemoised(int rowCount, List<Vector> elements)
+    {
+        return new ListVector(rowCount, elements, false);
+    }
+
+
+    /** The number of rows the vector spans. */
+    public int rowCount()
+    {
+        return rowCount;
     }
 
 
@@ -78,6 +116,10 @@ public final class ListVector implements Vector
     @Override
     public TypedValue value(int row)
     {
+        if (!memoised)
+        {
+            return row(row);
+        }
         @Nullable
         TypedValue[] cache = rowCache;
         if (cache == null)
@@ -90,15 +132,22 @@ public final class ListVector implements Vector
         TypedValue tv = cache[row];
         if (tv == null)
         {
-            List<IDataValue> cells = new ArrayList<>(elements.size());
-            for (Vector element : elements)
-            {
-                cells.add(memberCell(element.value(row)));
-            }
-            tv = TypedValue.resolved(DataValueType.STRING, List.copyOf(cells));
+            tv = row(row);
             cache[row] = tv;
         }
         return tv;
+    }
+
+
+    /** The row's carrier, built from the K element vectors. */
+    private TypedValue row(int row)
+    {
+        List<IDataValue> cells = new ArrayList<>(elements.size());
+        for (Vector element : elements)
+        {
+            cells.add(memberCell(element.value(row)));
+        }
+        return TypedValue.resolved(DataValueType.STRING, List.copyOf(cells));
     }
 
 

@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.util.BitSet;
@@ -148,6 +149,68 @@ class ExprCompilerCacheTest
         assertEquals(a, b);
         a.flip(0, 3); // corrupt the first result -> the second (already returned) is independent
         assertEquals(eval(call("empty", ref("VAR1")), ctx(table, null, Domain.ROW, Map.of())), b);
+    }
+
+
+    /**
+     * {@code PLAN-corej-memory-footprint} §2.3, latent defect 1: the key carries no run range, and
+     * a broadcast fold ({@code NativeExprEvaluator.evaluateBroadcast}, one synthetic row) of a pure
+     * subtree stored its one-row result under the whole-table key, which the next whole-table
+     * reader was then served: {@code {0}} instead of {@code {0, 1, 2}}.
+     */
+    @Test
+    void aBroadcastFoldNeverServesAWholeTableReader()
+    {
+        IDataTable table = MockTable.of().col("VAR1", "a", "b", "c").build();
+        ExpressionResultCache cache = new ExpressionResultCache();
+        EvaluationContext context = ctx(table, cache, Domain.ROW, Map.of());
+        Expr leaf = new Expr.Binary(Expr.BinOp.EQ, call("upper", str("a")), str("A"));
+        assertTrue(NativeExprEvaluator.evaluateBroadcast(leaf, context));
+        BitSet all = new BitSet();
+        all.set(0, 3);
+        assertEquals(all, NativeExprEvaluator.evaluate(leaf, context),
+                "the whole-table run reads every row, not the fold's synthetic one");
+    }
+
+
+    /**
+     * The value side of the same defect: a one-row computed vector stored by the fold was served to
+     * a whole-table reader, which read past its end.
+     */
+    @Test
+    void aBroadcastFoldNeverServesAWholeTableValueReader()
+    {
+        IDataTable table = MockTable.of().col("VAR1", "a", "b", "c").build();
+        ExpressionResultCache cache = new ExpressionResultCache();
+        EvaluationContext context = ctx(table, cache, Domain.ROW, Map.of());
+        // trim, not upper: `upper(X) == "A"` compiles to the case-fold comparison, which never
+        // evaluates upper(X) as a vector
+        Expr trimmed = call("trim", ref("VAR1"));
+        assertTrue(NativeExprEvaluator
+                .evaluateBroadcast(new Expr.Binary(Expr.BinOp.EQ, trimmed, str("a")), context));
+        BitSet expected = new BitSet();
+        expected.set(1);
+        assertEquals(expected, NativeExprEvaluator
+                .evaluate(new Expr.Binary(Expr.BinOp.EQ, trimmed, str("b")), context));
+    }
+
+
+    /** A whole-table reader still caches: the bypass is for partial runs only. */
+    @Test
+    void aWholeTableRunIsStillCached()
+    {
+        IDataTable table = MockTable.of().col("VAR1", "a", "b", "c").build();
+        ExpressionResultCache cache = new ExpressionResultCache();
+        EvaluationContext context = ctx(table, cache, Domain.ROW, Map.of());
+        NativeExprEvaluator.evaluate(
+                new Expr.Binary(Expr.BinOp.EQ, call("upper", ref("VAR1")), str("B")), context);
+        assertTrue(cache.size() >= 1, "the whole-table run stores its pure subtree");
+    }
+
+
+    private static Expr str(String s)
+    {
+        return new Expr.Lit(Expr.LitKind.STRING, s);
     }
 
 

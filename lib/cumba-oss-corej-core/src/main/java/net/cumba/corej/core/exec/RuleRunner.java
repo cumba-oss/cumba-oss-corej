@@ -3567,7 +3567,10 @@ public final class RuleRunner
         {
             return bindingDefaultForColumn(ov, variableName, ctx);
         }
-        return scalarToString(val);
+        // §2.1 (sink A): a dataset-level collection binding renders once per execution
+        return projected instanceof BindingValue compiled
+                ? compiled.reportedText(ctx, RuleRunner::scalarToString)
+                : scalarToString(val);
     }
 
 
@@ -4283,45 +4286,36 @@ public final class RuleRunner
                     .totalRows(RealRows.count(table)).keySource(keySpec.source()).build();
         }
 
-        int[] keyColIndices = IndexHelper.resolveColumnIndices(keyMeta, presentGroupVars);
         // presentGroupVars holds only columns keyTable carries (CJ-2 C61)
-        net.cumba.datatable.index.IDataTableIndex index = IndexHelper.createIndex(keyTable,
-                presentGroupVars.toArray(String[]::new));
-
-        long blockCount = index.getBlockCount();
-        for (long b = 0; b < blockCount; b++)
+        int[] keyColIndices = java.util.Objects.requireNonNull(
+                IndexHelper.resolveColumnIndices(keyMeta, presentGroupVars),
+                "a present grouping column resolves on the key table");
+        // PLAN-corej-memory-footprint §2.5: the rule-level grouping is the engine's one identity
+        // grouping too. Its shipped default discards a group whose key carries a genuine missing
+        // marker (a row with a blank key component joins no group); an authored
+        // `Grouping.keep_missings: true` keeps it.
+        net.cumba.corej.core.exec.group.GroupIndex index = IndexHelper.index(keyTable,
+                keyColIndices, null, groupingPolicy, ruleId);
+        for (int g = 0; g < index.groupCount(); g++)
         {
-            net.cumba.datatable.view.IDataTableView block = index.getBlock(b);
-
-            // The rule-level grouping surface. Its shipped default discards a block whose key
-            // carries a genuine missing marker; an authored `Grouping.keep_missings: true` keeps
-            // it.
-            if (keyColIndices != null && !groupingPolicy.keepMissings() && IndexHelper
-                    .isBlockKeyMissing(block, keyTable, keyColIndices, groupingPolicy))
+            // The group fires when ANY of its rows' verdicts fire — not just the group's first
+            // (representative) row. A minority-flagging operator marks only the outlier rows of an
+            // inconsistent group; under representative-row collection a group whose majority comes
+            // first reported nothing, making the outcome depend on physical record order. Anchor
+            // the single group-level violation at the first flagged row (an actually-offending
+            // record). The group's rows are rows of keyTable, which are the evaluated table's rows
+            // one for one (GroupReadTable): the key cells are read there, the finding on `table`.
+            int size = index.size(g);
+            for (int i = 0; i < size; i++)
             {
-                continue;
-            }
-
-            // The group fires when ANY of its rows' verdicts fire — not just the block's
-            // first (representative) row. A minority-flagging operator marks only the outlier
-            // rows of an inconsistent group; under representative-row collection a group whose
-            // majority comes first reported nothing, making the outcome depend on physical
-            // record order. Anchor the single group-level violation at the first flagged row
-            // (an actually-offending record).
-            // The block's rows are rows of keyTable, which are the evaluated table's rows one
-            // for one (GroupReadTable): the key cells are read there, the finding on `table`.
-            long blockRows = block.getRowCount(keyTable);
-            for (long i = 0; i < blockRows; i++)
-            {
-                long row = block.getRealRow(keyTable, i);
-                if (result.get((int) row))
+                int row = index.rowAt(g, i);
+                if (result.get(row))
                 {
-                    net.cumba.datatable.view.IDataTableView flaggedBlock = block;
+                    int group = g;
                     storeGroupedViolation(table, ctx, outputVars, row, violations, keySpec,
                             groupUnitOf(ctx, keyTable, keyColIndices, row),
                             groupKeyOf(keyTable, presentGroupVars, keyColIndices, row),
-                            () -> blockFlaggedIterator(keyTable, flaggedBlock, blockRows, result),
-                            nonConstantOutputs);
+                            () -> groupFlaggedIterator(index, group, result), nonConstantOutputs);
                     break;
                 }
             }
@@ -4415,24 +4409,28 @@ public final class RuleRunner
 
     }
 
-    /** The flagged rows of {@code block}, in block order, as real row indices. */
-    private static java.util.PrimitiveIterator.OfLong blockFlaggedIterator(IDataTable table,
-            net.cumba.datatable.view.IDataTableView block, long blockRows, BitSet result)
+    /**
+     * The flagged rows of group {@code g} of {@code index}, ascending — the rows of a group finding
+     * ({@code PLAN-corej-memory-footprint} §2.5: read straight off the index's rows, no view).
+     */
+    private static java.util.PrimitiveIterator.OfLong groupFlaggedIterator(
+            net.cumba.corej.core.exec.group.GroupIndex index, int g, BitSet result)
     {
+        int size = index.size(g);
         return new java.util.PrimitiveIterator.OfLong()
         {
 
-            private long i;
+            private int i;
 
             private long next = -1;
 
             @Override
             public boolean hasNext()
             {
-                while (next < 0 && i < blockRows)
+                while (next < 0 && i < size)
                 {
-                    long row = block.getRealRow(table, i++);
-                    if (result.get((int) row))
+                    int row = index.rowAt(g, i++);
+                    if (result.get(row))
                     {
                         next = row;
                     }
@@ -5320,7 +5318,12 @@ public final class RuleRunner
                 }
                 else
                 {
-                    values.put(varName, scalarToString(val));
+                    // PLAN-corej-memory-footprint §2.1 (sink A): a dataset-level collection binding
+                    // is rendered once per execution and every finding shares the String.
+                    values.put(varName,
+                            raw instanceof BindingValue compiled
+                                    ? compiled.reportedText(ctx, RuleRunner::scalarToString)
+                                    : scalarToString(val));
                 }
                 continue;
             }
@@ -5701,15 +5704,15 @@ public final class RuleRunner
         return s.length() > 1024 ? s.substring(0, 1024) + "…" : s;
     }
 
-    // Operation-result Output_Variables (e.g. $allowed_variables from get_model_column_order,
-    // $VALID_TERM_CODES from get_codelist_attributes) are rendered through this path and must
-    // reproduce the Python engine's full list for parity and report fidelity — Python never
-    // truncates. The cap exists only as an OOM backstop for pathological (multi-million-element)
-    // collections; it is set far above any realistic list. get_codelist_attributes "Term CCODE"
-    // over a full CT package legitimately yields ~25k codes (CDISC-CG0288: 25150 for
-    // sdtmct-2024-09-27), so the cap is sized well above that while still bounding a runaway
-    // collection.
-    private static final int MAX_COLLECTION_RENDER_ELEMENTS = 1_000_000;
+    // Every collection rendered into a finding VALUE (a list Output_Variables entry such as
+    // $allowed_variables or a subject list, the D58 distinct set of a group finding, a per-row
+    // collection binding) prints at most this many elements, then ", … (n more)" — owner ruling
+    // MO3 (b), 2026-10-21 (PLAN-corej-memory-footprint §1.2: "I would even cap at 20 elements
+    // max."). A finding is read by a person: a whole CT package's codes (CDISC-CG0288) or a whole
+    // study's subject list in every finding is noise in the report, and on a big study it was the
+    // largest single heap sink (sink A). Only the rendered TEXT is cut: verdicts and the
+    // de-duplication identity never read it (FindingIdentity keys the collection itself).
+    private static final int MAX_COLLECTION_RENDER_ELEMENTS = 20;
 
     private static String renderCollection(java.util.Collection<?> aCollection)
     {

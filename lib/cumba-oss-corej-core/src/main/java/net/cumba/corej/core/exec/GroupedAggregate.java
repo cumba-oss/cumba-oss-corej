@@ -52,13 +52,13 @@ import org.jspecify.annotations.Nullable;
  * resolved ({@code domain=} through {@link SplitDomainResolution}, as {@code read_value}), the
  * target cells and the {@code filter=} mask are evaluated on a table-scoped context, the groups are
  * formed by the engine's one grouper ({@link IndexHelper#groupByPresent}: absent group columns
- * partition nothing, plan 16's {@code GroupKey} identity, the {@link IndexHelper.BlockResults}
- * tripwire, the {@code keep_missings} policies), each block's value is computed by the function's
- * {@link Aggregator}, and the values are returned <b>already broadcast per row of the primary</b>
- * (runbook R2): one identity key per primary row through the ONE derivation both sides use
- * ({@link GroupKeyIdentity#identityKey}), the cross-table key-type check run once per evaluation
- * (GKI Q2 — a Char/Num key pair between the two tables ERRORs the rule). No per-row result object
- * leaves a ported callable.
+ * partition nothing, plan 16's {@code GroupKey} identity — since PLAN-corej-memory-footprint the
+ * identity partition of one {@code GroupIndex} —, the {@code keep_missings} policies), each block's
+ * value is computed by the function's {@link Aggregator}, and the values are returned <b>already
+ * broadcast per row of the primary</b> (runbook R2): one identity key per primary row through the
+ * ONE derivation both sides use ({@link GroupKeyIdentity#identityKey}), the cross-table key-type
+ * check run once per evaluation (GKI Q2 — a Char/Num key pair between the two tables ERRORs the
+ * rule). No per-row result object leaves a ported callable.
  * </p>
  *
  * <p>
@@ -1290,6 +1290,12 @@ public final class GroupedAggregate
         static final Grouped ABSENT_COLUMN = new Grouped(Map.of(), DataValueType.STRING, null, null,
                 true);
 
+        /** The {@link #direct} grouping's one {@code byKey} entry: "a group was formed". */
+        private static final Object ANY_GROUP = new Object();
+
+        private static final IDataValue ANY_GROUP_CELL = new net.cumba.datatable.values.DataValueLong(
+                0L);
+
         /**
          * The grouping takes <b>ownership</b> of {@code byKey} (every builder hands over a map it
          * built for this grouping and never touches again), so it is wrapped, not copied — a copy
@@ -1311,6 +1317,27 @@ public final class GroupedAggregate
         Grouped(Map<Object, IDataValue> byKey, DataValueType type, @Nullable RowKey keyer)
         {
             this(byKey, type, keyer, null);
+        }
+
+
+        /**
+         * A grouping over the evaluated dataset's own rows that answers BY ROW
+         * ({@code PLAN-corej-memory-footprint} §2.5: {@code record_count} over its
+         * {@code GroupIndex}) and keeps no key map: {@code byKey} only tells {@link #broadcast}
+         * whether any group was formed (no group: one constant answer for every row).
+         *
+         * @param type
+         *            the answers' type
+         * @param anyGroup
+         *            whether a group was formed
+         * @param direct
+         *            the answer of each row
+         * @return the grouping
+         */
+        static Grouped direct(DataValueType type, boolean anyGroup, RowAnswers direct)
+        {
+            return new Grouped(anyGroup ? Map.of(ANY_GROUP, ANY_GROUP_CELL) : Map.of(), type, null,
+                    direct);
         }
 
 
@@ -1532,26 +1559,25 @@ public final class GroupedAggregate
         SidedKey sided = foreign ? sidedKey(ctx, fn, table, groupNames) : null;
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : groupNames, logContext(ctx, fn), policy);
-        IndexHelper.BlockResults results = new IndexHelper.BlockResults(grouping);
         List<IndexHelper.GroupBlock> blocks = grouping.blocks();
         IDataValue[] blockValues = new IDataValue[blocks.size()];
+        // Every block writes its key with a value (never skip): a row of the block always reads its
+        // own block's answer. The groups ARE the identity partition (GroupIndex), so two blocks
+        // never share a key (the retired BlockResults tripwire, §1.3 item 3).
+        Map<Object, IDataValue> results = new java.util.LinkedHashMap<>(
+                Math.max(16, blockValues.length * 2));
         for (int b = 0; b < blockValues.length; b++)
         {
-            // Every block claims its key with a value (never skip): a key is never shared silently
-            // (the tripwire), and a row of the block always reads its own block's answer.
             IndexHelper.GroupBlock block = blocks.get(b);
             blockValues[b] = aggregator.aggregate(cellAt, block.rows(), keep, type);
-            results.put(block, blockValues[b]);
+            results.put(block.key(), blockValues[b]);
         }
         if (sided == null)
         {
             // The groups are the evaluated dataset's own (its rows, GroupReadTable's merged
             // columns beside them): every row's answer is written straight from its block (XCUT
             // PERF 3); the key map stays for the empty-grouping test.
-            Map<Object, IDataValue> byKey = new java.util.LinkedHashMap<>(
-                    Math.max(16, blockValues.length * 2));
-            results.results().forEach((k, value) -> byKey.put(k, (IDataValue) value));
-            return new Grouped(byKey, type, null,
+            return new Grouped(results, type, null,
                     Grouped.perRow(Math.toIntExact(table.getRowCount()), noGroup.apply(type),
                             blocks, b -> blockValues[b]));
         }
@@ -1560,10 +1586,7 @@ public final class GroupedAggregate
         // never per row. A qualified member is judged against its merged column's type (C2).
         sided.requireCompatible(table);
         // Built for this grouping and handed over — Grouped wraps it, never copies (W5/W6 L2).
-        Map<Object, IDataValue> byKey = new java.util.LinkedHashMap<>(
-                Math.max(16, blockValues.length * 2));
-        results.results().forEach((k, value) -> byKey.put(k, (IDataValue) value));
-        return new Grouped(byKey, type, sided.keyer());
+        return new Grouped(results, type, sided.keyer());
     }
 
 

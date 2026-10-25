@@ -804,7 +804,12 @@ class ScalarSemanticsComputedMissingTest
     // .QualifiedGroupKey.cell went (-1) with the qualified Grouping path it served — a qualified
     // member's cell is read on the one evaluation table (GroupReadTable.getDataValue, counted
     // already) like a bare member's, so no producer replaced it.
-    private static final int EXPECTED_VALUE_PRODUCERS = 39;
+    // 39 -> 40 (PLAN-corej-memory-footprint phase 3): KeyColumns.cellOf came (+1) — read: the
+    // cell that reads as a key identity (a MissingValue, a String, a Long, a Double), built only
+    // to ask a discarding policy's blankness question of a grouping key component; every identity
+    // a KeyCellReader answers is one of the four, anything else throws. Never null, never a
+    // default.
+    private static final int EXPECTED_VALUE_PRODUCERS = 40;
 
     private static Method declared(Class<?> owner, String name)
     {

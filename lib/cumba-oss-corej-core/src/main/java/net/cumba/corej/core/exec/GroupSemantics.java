@@ -14,16 +14,17 @@ import java.util.function.IntUnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import net.cumba.corej.core.exec.group.GroupIndex;
+import net.cumba.corej.core.exec.group.KeyColumn;
+import net.cumba.corej.core.exec.group.KeyColumns;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
-import net.cumba.datatable.index.DataTableIndexFactory;
 import net.cumba.datatable.index.IDataTableIndex;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
-import net.cumba.datatable.view.IDataTableView;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -126,23 +127,15 @@ public final class GroupSemantics
         {
             keyIdx[i] = meta.getColumnIndex(present.get(i));
         }
-        IDataTableIndex index = DataTableIndexFactory.createInstance().createIndex(table,
-                present.toArray(String[]::new));
-        List<int[]> groups = new ArrayList<>();
-        long blockCount = index.getBlockCount();
-        for (long b = 0; b < blockCount; b++)
+        // PLAN-corej-memory-footprint §2.5: the engine's one identity grouping. The disposition
+        // still lives with the caller's policy: a keep-missings policy never asks the existence
+        // question, a discarding one leaves a row with a blank key component in no group.
+        GroupIndex index = IndexHelper.index(table, keyIdx, null, policy, "group");
+        int count = index.groupCount();
+        List<int[]> groups = new ArrayList<>(count);
+        for (int g = 0; g < count; g++)
         {
-            IDataTableView block = index.getBlock(b);
-            // The disposition lives here, not in the predicate: a keep-missings policy simply never
-            // asks the existence question. isBlockKeyMissing stays a pure blankness test and stays
-            // a
-            // separate function from IndexHelper.buildGroupKey.
-            if (!policy.keepMissings()
-                    && IndexHelper.isBlockKeyMissing(block, table, keyIdx, policy))
-            {
-                continue;
-            }
-            groups.add(IndexHelper.blockRows(block, table));
+            groups.add(index.rowsOf(g));
         }
         return groups;
     }
@@ -1050,85 +1043,66 @@ public final class GroupSemantics
         {
             return new BitSet();
         }
-        List<IDataTableColumn> valueCols = new ArrayList<>(valueColNames.size());
-        for (String colName : valueColNames)
-        {
-            int idx = meta.getColumnIndex(colName);
-            if (idx >= 0)
-            {
-                valueCols.add(table.getColumn(idx));
-            }
-        }
-        if (valueCols.isEmpty())
+        int[] valueIdx = valueColNames.stream().mapToInt(meta::getColumnIndex).filter(c -> c >= 0)
+                .toArray();
+        if (valueIdx.length == 0)
         {
             return new BitSet();
         }
-        IDataTableColumn nameCol = table.getColumn(nameIdx);
-        KeyPart[] aVals = new KeyPart[rowCount];
-        Object[] bVals = new Object[rowCount];
-        boolean[] participates = new boolean[rowCount];
-        for (int r = 0; r < rowCount; r++)
+        // PLAN-corej-memory-footprint §2.5 (sink D's census row 5): the two sides as two identity
+        // GroupIndexes over the PARTICIPATING rows — the name, and the value tuple (component-wise
+        // KeyPart identity, so distinct tuples cannot collide, W38-A1) — instead of a KeyPart, a
+        // List<KeyPart> and two map-of-set entries per row. A row participates when the name and
+        // every value component is PRESENT (a KeyPart TYPE test: a blank or missing cell is a
+        // non-participant, a whitespace-only one participates). A name with more than one
+        // distinct value tuple — or a tuple with more than one name — is exactly a group of one
+        // side whose rows do not all share the other side's group.
+        KeyColumn[] name = KeyColumns.of(table, rowCount, new int[]
         {
-            KeyPart a = keyPart(nameCol, r);
-            boolean ok = a.present();
-            // The value tuple is the per-column KeyPart list — component-wise record equality, so
-            // distinct tuples cannot collide by construction (W38-A1; the SOH-joined string this
-            // replaces was collision-free only for folded cell text).
-            List<KeyPart> tuple = new ArrayList<>(valueCols.size());
-            for (IDataTableColumn valueCol : valueCols)
-            {
-                KeyPart comp = keyPart(valueCol, r);
-                if (!comp.present())
-                {
-                    ok = false;
-                }
-                tuple.add(comp);
-            }
-            aVals[r] = a;
-            bVals[r] = tuple;
-            participates[r] = ok;
-        }
-        return relationshipNotUniqueCore(aVals, bVals, participates, rowCount);
-    }
-
-
-    /**
-     * Shared bidirectional 1:1 core for {@link #relationshipNotUniqueViolations}: given per-row
-     * {@code (name, value)} keys and a participation mask, flags every participating row whose name
-     * maps to multiple values <i>or</i> whose value maps to multiple names. The value side is
-     * {@code Object}-typed because the two overloads key it differently — a single {@link KeyPart}
-     * vs a {@code List<KeyPart>} tuple — and both carry value equality.
-     */
-    private static BitSet relationshipNotUniqueCore(KeyPart[] aVals, Object[] bVals,
-            boolean[] participates, int rowCount)
-    {
-        Map<KeyPart, Set<Object>> aToB = new HashMap<>();
-        Map<Object, Set<KeyPart>> bToA = new HashMap<>();
-        for (int r = 0; r < rowCount; r++)
-        {
-            if (!participates[r])
-            {
-                continue;
-            }
-            aToB.computeIfAbsent(aVals[r], _ -> new HashSet<>()).add(bVals[r]);
-            bToA.computeIfAbsent(bVals[r], _ -> new HashSet<>()).add(aVals[r]);
-        }
-        Set<KeyPart> nonUniqueA = keysWithMultipleDependents(aToB);
-        Set<Object> nonUniqueB = keysWithMultipleDependents(bToA);
-
+                nameIdx
+        }, null, "is_unique_relationship");
+        KeyColumn[] values = KeyColumns.of(table, rowCount, valueIdx, null,
+                "is_unique_relationship");
+        java.util.function.IntPredicate participates = r -> !KeyColumns.anyBlank(name, r,
+                GroupKeyPolicy.FOLD_BLANK_KEYS)
+                && !KeyColumns.anyBlank(values, r, GroupKeyPolicy.FOLD_BLANK_KEYS);
+        GroupIndex byName = GroupIndex.build(rowCount, name, participates);
+        GroupIndex byValues = GroupIndex.build(rowCount, values, r -> byName.groupOf(r) >= 0);
+        boolean[] nameNotUnique = mixedPartner(byName, byValues);
+        boolean[] valuesNotUnique = mixedPartner(byValues, byName);
         BitSet result = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            if (!participates[r])
-            {
-                continue;
-            }
-            if (nonUniqueA.contains(aVals[r]) || nonUniqueB.contains(bVals[r]))
+            int a = byName.groupOf(r);
+            if (a >= 0 && (nameNotUnique[a] || valuesNotUnique[byValues.groupOf(r)]))
             {
                 result.set(r);
             }
         }
         return result;
+    }
+
+
+    /**
+     * Per group of {@code side}: whether its rows fall into more than one group of {@code other} —
+     * the "more than one distinct dependent" of a 1:1 relation's one side, without a set.
+     */
+    private static boolean[] mixedPartner(GroupIndex side, GroupIndex other)
+    {
+        boolean[] mixed = new boolean[side.groupCount()];
+        for (int g = 0; g < mixed.length; g++)
+        {
+            int partner = other.groupOf(side.representative(g));
+            for (int i = 1, n = side.size(g); i < n; i++)
+            {
+                if (other.groupOf(side.rowAt(g, i)) != partner)
+                {
+                    mixed[g] = true;
+                    break;
+                }
+            }
+        }
+        return mixed;
     }
 
     // -------------------------------------------------------------------------
@@ -1223,36 +1197,23 @@ public final class GroupSemantics
         @Nullable
         Pattern[] colPattern = regexColumnPatterns(table, keyColIds, rowCount, regex);
 
-        BitSet duplicates = new BitSet(rowCount);
-        BitSet uniqueCandidates = new BitSet(rowCount);
-        // Both {@code ""} and a genuine missing count as real key components (operator-examples.md
-        // D.1's keep axis) — and since W38-A1 (Fix #249) they are DISTINCT key values, so the
-        // KeyPart-tuple-keyed map now agrees with the raw-value HashLookup, which always treated a
-        // MissingValue and a literal "" as distinct.
-        Map<List<KeyPart>, Integer> firstSeen = new HashMap<>();
+        // PLAN-corej-memory-footprint §2.5 (sink D): the rows partitioned by their folded key's
+        // identity in one GroupIndex — no List<KeyPart> and no map entry per row. Both "" and a
+        // genuine missing are real, DISTINCT key components (operator-examples.md D.1's keep axis,
+        // W38-A1 / Fix #249). A discarding policy takes a row with a blank component out of the
+        // uniqueness question entirely — neither a duplicate nor a unique candidate (never reached
+        // under the shipped FOLD_BLANK_KEYS default).
+        GroupIndex index = IndexHelper.index(table, keyColIds, colPattern, policy, "is_unique_set");
+        BitSet out = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            if (rowKeyDiscarded(table, keyColIds, r, policy))
+            int g = index.groupOf(r);
+            if (g >= 0 && (index.size(g) > 1) == flagDuplicates)
             {
-                // A discarding policy takes the row out of the uniqueness question entirely — it
-                // is neither a duplicate nor a unique candidate. Never reached under the shipped
-                // FOLD_BLANK_KEYS default.
-                continue;
-            }
-            List<KeyPart> key = foldedKey(table, keyColIds, colPattern, r, policy);
-            Integer existing = firstSeen.putIfAbsent(key, r);
-            if (existing == null)
-            {
-                uniqueCandidates.set(r);
-            }
-            else
-            {
-                duplicates.set(existing);
-                duplicates.set(r);
-                uniqueCandidates.clear(existing);
+                out.set(r);
             }
         }
-        return flagDuplicates ? duplicates : uniqueCandidates;
+        return out;
     }
 
 

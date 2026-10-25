@@ -585,7 +585,7 @@ public final class ExprCompiler
                 return (BitSet) bits.clone();
             }
             ExpressionResultCache cache = ctx.getExprCache();
-            if (cache == null || !DatasetExpressionCache.cacheableAt(e, ctx))
+            if (cache == null || !fullRange(run) || !DatasetExpressionCache.cacheableAt(e, ctx))
             {
                 return inner.eval(run);
             }
@@ -9453,32 +9453,55 @@ public final class ExprCompiler
                 return (Vector) hoisted;
             }
             ExpressionResultCache cache = ctx.getExprCache();
-            if (cache == null || !DatasetExpressionCache.cacheableAt(e, ctx))
+            if (cache == null || !fullRange(run) || !DatasetExpressionCache.cacheableAt(e, ctx))
             {
                 return inner.eval(run);
             }
             // Lazy: a null result (missing column) is not stored and falls through uncached by
-            // contract. A ComputedVector is fully materialised BEFORE the store: its internal
-            // memo arrays are not thread-safe, but forcing every row first means the cached
-            // instance is never mutated after the map put — and the ConcurrentHashMap store is
-            // the happens-before publication point for those array writes (review finding 2).
+            // contract. The stored instance is the vector's STORE FORM
+            // (PLAN-corej-memory-footprint §2.4): a ComputedVector frozen into its distinct
+            // carriers + bit-packed codes (or, high-cardinality, fully materialised), a lifted
+            // ListVector rebuilt over its elements' store forms without a row memo — immutable
+            // either way, with no producer left to pin the vectors it was computed from, so it is
+            // safe to share across the rule threads, and the cache's slot is the happens-before
+            // publication point (review finding 2).
             Object stored = cache.computeIfAbsent(DatasetExpressionCache.keyAt(merged, ctx, canon),
-                    () ->
-                    {
-                        Vector v = inner.eval(run);
-                        if (v instanceof ComputedVector)
-                        {
-                            for (int row = 0; row < run.rowCount(); row++)
-                            {
-                                // Force BOTH memos (the row's carrier and its derived cell) so
-                                // the cached instance is never mutated after the map put.
-                                v.value(row).cell();
-                            }
-                        }
-                        return v;
-                    });
+                    () -> storedForm(inner.eval(run), cache));
             return (Vector) stored;
         };
+    }
+
+
+    /**
+     * Whether {@code run} spans the context's whole table ({@code PLAN-corej-memory-footprint}
+     * §2.3, latent defect 1): the cross-rule cache key carries no run range, so only a whole-table
+     * run may read or store it. A broadcast fold evaluates one synthetic row
+     * ({@code NativeExprEvaluator.evaluateBroadcast}: {@code new EvalRun(ctx, 0, 1)}), whose
+     * one-row result used to be stored under the whole-table key and served to the next whole-table
+     * reader — a {@code {0}} violation set for a 3-row table, an
+     * {@code ArrayIndexOutOfBoundsException} for a value. A 0-row table's synthetic row is excluded
+     * the same way.
+     */
+    private static boolean fullRange(EvalRun run)
+    {
+        return run.from() == 0 && run.to() == run.ctx().rowCount();
+    }
+
+
+    /**
+     * The form the cross-rule cache stores a computed value in ({@link ComputedVector#storeForm}),
+     * counted by form for the per-dataset FINE log; {@code null} (a missing column) passes through
+     * and is not stored.
+     */
+    private static @Nullable Vector storedForm(@Nullable Vector v, ExpressionResultCache cache)
+    {
+        if (v == null)
+        {
+            return null;
+        }
+        ComputedVector.Stored stored = ComputedVector.storeForm(v);
+        cache.noteStoredForm(stored.form());
+        return stored.vector();
     }
 
 

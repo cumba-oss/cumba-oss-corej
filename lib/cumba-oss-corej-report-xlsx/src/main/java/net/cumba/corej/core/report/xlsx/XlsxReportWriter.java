@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import net.cumba.corej.core.report.ReportSections;
 import net.cumba.corej.core.report.ReportWriter;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
@@ -77,6 +78,12 @@ public final class XlsxReportWriter implements ReportWriter
     static final String MAX_REPORT_ROWS_ENV = "MAX_REPORT_ROWS";
 
     private static final System.Logger LOGGER = System.getLogger(XlsxReportWriter.class.getName());
+
+    /** Excel 2007+ hard limit for the text of one cell (POI throws past it). */
+    static final int MAX_CELL_TEXT_LENGTH = SpreadsheetVersion.EXCEL2007.getMaxTextLength();
+
+    /** The start of the marker a truncated cell text ends with; the original length follows. */
+    static final String TRUNCATION_MARKER_PREFIX = "… [truncated: ";
 
     private static final String SHEET_CONFORMANCE = "Conformance Details";
 
@@ -536,7 +543,7 @@ public final class XlsxReportWriter implements ReportWriter
                 row = aSheet.createRow(row1 - 1);
             }
             row.getCell(1, MissingCellPolicy.CREATE_NULL_AS_BLANK)
-                    .setCellValue(String.valueOf(value));
+                    .setCellValue(cellText(String.valueOf(value)));
         }
     }
 
@@ -608,7 +615,7 @@ public final class XlsxReportWriter implements ReportWriter
         }
         if (aValue instanceof List<?> list)
         {
-            aCell.setCellValue(joinList(list));
+            aCell.setCellValue(cellText(joinList(list)));
             return;
         }
         if (NUMERIC_COLUMNS.contains(aKey) && aValue instanceof Number number)
@@ -616,7 +623,39 @@ public final class XlsxReportWriter implements ReportWriter
             aCell.setCellValue(number.doubleValue());
             return;
         }
-        aCell.setCellValue(String.valueOf(aValue));
+        aCell.setCellValue(cellText(String.valueOf(aValue)));
+    }
+
+
+    /**
+     * The text a cell can hold ({@code PLAN-corej-memory-footprint} §2.1): POI refuses a cell text
+     * longer than Excel's 32 767-character limit with an {@link IllegalArgumentException}, which
+     * aborted the whole report write on a big study (a CDISC-CG0029 finding's value). A longer text
+     * is cut so that it ends with {@value #TRUNCATION_MARKER_PREFIX}{@code n chars]} ({@code n} the
+     * original length) and the cell is exactly at the limit, and a WARNING names the lengths — the
+     * {@code ExcelTableExporter} pattern. The cut never splits a surrogate pair.
+     *
+     * @param aText
+     *            the cell text
+     * @return {@code aText}, or its truncated form when it is over the limit
+     */
+    static String cellText(String aText)
+    {
+        if (aText.length() <= MAX_CELL_TEXT_LENGTH)
+        {
+            return aText;
+        }
+        String marker = TRUNCATION_MARKER_PREFIX + aText.length() + " chars]";
+        int cut = MAX_CELL_TEXT_LENGTH - marker.length();
+        if (Character.isHighSurrogate(aText.charAt(cut - 1)))
+        {
+            cut--; // never leave half a pair at the end
+        }
+        LOGGER.log(System.Logger.Level.WARNING,
+                "Cell text truncated from {0} to {1} chars (Excel cell limit {2})",
+                String.valueOf(aText.length()), String.valueOf(cut + marker.length()),
+                String.valueOf(MAX_CELL_TEXT_LENGTH));
+        return aText.substring(0, cut) + marker;
     }
 
 

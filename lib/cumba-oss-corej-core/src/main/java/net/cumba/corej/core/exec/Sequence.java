@@ -309,12 +309,14 @@ public final class Sequence
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : names,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
-        IndexHelper.BlockResults results = new IndexHelper.BlockResults(grouping);
+        // The groups ARE the identity partition (GroupIndex), so two blocks never share a key:
+        // the BlockResults tripwire is retired (PLAN-corej-memory-footprint §1.3 item 3).
+        Map<Object, List<Object>> byKey = new LinkedHashMap<>();
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {
             List<Object> values = ordered(cellAt, table, keys, block.rows(), keep);
             ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + block.key());
-            results.put(block, values);
+            byKey.put(block.key(), values);
         }
         if (sided != null)
         {
@@ -322,13 +324,6 @@ public final class Sequence
             // the rule instead of silently matching no row. Once per evaluation, never per row.
             sided.requireCompatible(table);
         }
-        Map<Object, List<Object>> byKey = new LinkedHashMap<>();
-        results.results().forEach((key, value) ->
-        {
-            @SuppressWarnings("unchecked")
-            List<Object> list = (List<Object>) value;
-            byKey.put(key, list);
-        });
         return new GroupedAggregate.KeyedLists(byKey, sided != null ? sided.keyer() : null);
     }
 

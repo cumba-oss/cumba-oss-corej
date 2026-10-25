@@ -120,6 +120,23 @@ public final class GroupReadTable extends AbstractDataTable
 
 
     /**
+     * The table whose column {@code aColumn} this wrapper reads one-for-one — its base, when the
+     * column is a base column (same index, same rows) — or {@code null} for an appended column (a
+     * merged or value member). {@code PLAN-corej-memory-footprint} §2.5: the grouping index
+     * resolves a key column's reader on the base, recursively, so a wrapped base column keeps the
+     * fast reader.
+     *
+     * @param aColumn
+     *            a column index of this table
+     * @return the base table, or {@code null}
+     */
+    public @Nullable IDataTable baseFor(int aColumn)
+    {
+        return aColumn < baseColumns ? base : null;
+    }
+
+
+    /**
      * The table to read {@code names} on — the context's evaluated table itself when every name is
      * its own column or resolves nowhere.
      *

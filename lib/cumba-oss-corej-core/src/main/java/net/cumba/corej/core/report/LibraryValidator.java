@@ -105,6 +105,49 @@ public final class LibraryValidator
             .getBoolean("corej.exprCache.disabled");
 
     /**
+     * System property naming the per-dataset expression cache's byte budget
+     * ({@code PLAN-corej-memory-footprint} §2.3, owner MO1 (b)); see {@link #exprCacheMaxBytes}.
+     */
+    static final String EXPR_CACHE_MAX_BYTES_PROPERTY = "corej.exprCache.maxBytes";
+
+    /**
+     * The per-dataset expression cache's byte budget: {@code -Dcorej.exprCache.maxBytes} when set
+     * to a non-negative number, else an eighth of the heap ({@link Runtime#maxMemory()} / 8). The
+     * cache holds its entries softly within it (the GC may clear any of them first), evicts the
+     * least recently used beyond it, and never stores an entry estimated above a quarter of it.
+     *
+     * @param aProperty
+     *            the property's value, or {@code null} when unset
+     * @return the budget in bytes
+     * @throws IllegalArgumentException
+     *             when the property is set but not a non-negative whole number — a typo must not
+     *             silently size the cache
+     */
+    static long exprCacheMaxBytes(@Nullable String aProperty)
+    {
+        if (aProperty == null || aProperty.isBlank())
+        {
+            return Runtime.getRuntime().maxMemory() / 8;
+        }
+        long value;
+        try
+        {
+            value = Long.parseLong(aProperty.trim());
+        }
+        catch (NumberFormatException e)
+        {
+            throw new IllegalArgumentException(EXPR_CACHE_MAX_BYTES_PROPERTY
+                    + " must be a non-negative number of bytes, got '" + aProperty + "'", e);
+        }
+        if (value < 0)
+        {
+            throw new IllegalArgumentException(EXPR_CACHE_MAX_BYTES_PROPERTY
+                    + " must be a non-negative number of bytes, got '" + aProperty + "'");
+        }
+        return value;
+    }
+
+    /**
      * System property name of the study-anchor kill-switch; see {@link #studyAnchorPassEnabled}.
      */
     private static final String STUDY_ANCHOR_PASS_PROPERTY = "corej.studyAnchorPass";
@@ -261,7 +304,15 @@ public final class LibraryValidator
 
     private final List<Rule> rules;
 
-    private final Map<String, Dataset> targetDatasets;
+    /**
+     * The target datasets in <b>insertion order</b> ({@code PLAN-corej-memory-footprint} §2.2, sink
+     * E): read only in order, never looked up by name, so a {@code List}. The builder's
+     * {@code LinkedHashMap} stays the de-duplication (re-registering a domain replaces it in
+     * place). Until 2026-10 this was a {@code Map.copyOf}, whose iteration order is randomised per
+     * JVM: the dataset run order, the report's member order and the study representative varied
+     * from run to run.
+     */
+    private final List<Dataset> targetDatasets;
 
     private final Map<String, Supplier<IDataTable>> referenceDatasets;
 
@@ -368,8 +419,12 @@ public final class LibraryValidator
         defineParseError = aBuilder.defineParseError;
         dictionaryProvider = aBuilder.dictionaryProvider;
         rules = List.copyOf(aBuilder.rules);
-        targetDatasets = Map.copyOf(aBuilder.targetDatasets);
-        referenceDatasets = Map.copyOf(aBuilder.referenceDatasets);
+        targetDatasets = List.copyOf(aBuilder.targetDatasets.values());
+        // insertion order too: buildResolver appends the references to the inventory in this
+        // order (§2.2; Map.copyOf randomised it per JVM — found by
+        // LibraryValidatorDatasetOrderTest)
+        referenceDatasets = java.util.Collections
+                .unmodifiableMap(new LinkedHashMap<>(aBuilder.referenceDatasets));
         sequential = aBuilder.sequential;
         ruleThreads = aBuilder.ruleThreads;
         runtimeListener = aBuilder.runtimeListener;
@@ -458,7 +513,7 @@ public final class LibraryValidator
         List<StudyRuleResult> anchorResults = runStudyAnchorPass(anchorRules, resolver);
         List<Rule> perDatasetRules = rulesExcluding(anchorRules);
 
-        List<Dataset> orderedTargets = new ArrayList<>(targetDatasets.values());
+        List<Dataset> orderedTargets = new ArrayList<>(targetDatasets);
         List<DatasetResult> datasetResults = new ArrayList<>(orderedTargets.size());
 
         // Live per-dataset progress: a thread-safe completion counter so the parallel path can
@@ -1130,11 +1185,12 @@ public final class LibraryValidator
     }
 
 
-    private DatasetResolver buildResolver()
+    /** Package-private for {@code LibraryValidatorDatasetOrderTest} (the inventory order, §2.2). */
+    DatasetResolver buildResolver()
     {
         Map<String, Supplier<IDataTable>> mutable = new LinkedHashMap<>();
         // Target datasets take precedence — they represent the study under test.
-        for (Dataset d : targetDatasets.values())
+        for (Dataset d : targetDatasets)
         {
             Supplier<IDataTable> raw = d.tableSupplier;
             mutable.put(d.domain.toUpperCase(java.util.Locale.ROOT), raw);
@@ -1145,11 +1201,15 @@ public final class LibraryValidator
             Supplier<IDataTable> raw = e.getValue();
             mutable.putIfAbsent(e.getKey().toUpperCase(java.util.Locale.ROOT), raw);
         }
-        // Freeze the lookup map before publishing it to the resolver so concurrent reads from
-        // rule threads can never observe partial state. The captured reference is safe to share
-        // unsynchronised because the map is immutable and the suppliers it forwards to are
-        // documented to memoise (DatasetEntry, CdiscValidate.memoised — both thread-safe).
-        Map<String, Supplier<IDataTable>> lookup = Map.copyOf(mutable);
+        // Freeze the lookup map before publishing it to the resolver: it is never written after
+        // this line, and the resolver reaches the rule threads through the executor's submission
+        // (a happens-before edge), so concurrent reads never observe partial state; the suppliers
+        // it forwards to are documented to memoise (DatasetEntry, CdiscValidate.memoised — both
+        // thread-safe). ⚠ An unmodifiable VIEW, not Map.copyOf: the inventory
+        // (availableDatasets()) is iterated in order by dataset_names(), the broadcast lists and
+        // availableDomains(), and Map.copyOf randomises that order per JVM
+        // (PLAN-corej-memory-footprint §2.2, review M5) — this keeps insertion order.
+        Map<String, Supplier<IDataTable>> lookup = java.util.Collections.unmodifiableMap(mutable);
         Set<String> inventory = lookup.keySet();
         // PLAN-bugfix-engine-leftovers EB2 (EB-Q2 (c)): the attached Define declares the domain of
         // a zero-row / DOMAIN-less split member (DatasetResolver.WithInventory.declaredDomainOf)
@@ -1303,9 +1363,12 @@ public final class LibraryValidator
         // dataset (PLAN-dataset-expression-cache.md). Strictly per-dataset (keyed on table
         // instance identity); never shared across datasets. Null when disabled via the
         // kill-switch, which is behaviour-identical to the pre-cache engine.
+        // PLAN-corej-memory-footprint §2.3 (sink B): soft, budgeted and single-flight — the GC may
+        // clear any entry under heap pressure and the next request recomputes it.
         net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache = EXPR_CACHE_DISABLED
                 ? null
-                : new net.cumba.corej.core.exec.ExpressionResultCache();
+                : net.cumba.corej.core.exec.ExpressionResultCache
+                        .soft(exprCacheMaxBytes(System.getProperty(EXPR_CACHE_MAX_BYTES_PROPERTY)));
 
         List<Rule> generatedRules = pkg.getRules();
 
@@ -1344,8 +1407,8 @@ public final class LibraryValidator
         if (exprCache != null)
         {
             LOGGER.log(Level.DEBUG,
-                    "Dataset {0}: expression cache held {1} distinct pure leaf result(s).", domain,
-                    exprCache.size());
+                    "Dataset {0}: expression cache held {1} distinct pure leaf result(s); {2}.",
+                    domain, exprCache.size(), exprCache.counters());
         }
 
         // Fire the runtime listener for every input rule that the generator filtered out by

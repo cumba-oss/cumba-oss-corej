@@ -1,12 +1,14 @@
 package net.cumba.corej.core.exec;
 
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import net.cumba.corej.core.exec.group.GroupIndex;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ExpressionPrinter;
 import net.cumba.corej.core.expr.ast.Expr;
@@ -301,6 +303,10 @@ public final class RecordCount
                 ? GroupedAggregate.sidedKey(ctx, NAME, table, names)
                 : null;
         List<String> groupedNames = sided != null ? sided.groupedNames() : names;
+        if (sided == null)
+        {
+            return countOwnRows(ctx, spec, table, groupedNames, keep);
+        }
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table, groupedNames,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
         Pattern regex = spec.regex();
@@ -310,9 +316,6 @@ public final class RecordCount
                 : new Pattern[0];
         List<IndexHelper.GroupBlock> blocks = grouping.blocks();
         Map<Object, IDataValue> byKey = new LinkedHashMap<>(Math.max(16, blocks.size() * 2));
-        // The raw grouping's tripwire (two blocks with one identity key) guards the index, regex
-        // or not; the regex merge below is the one place two raw keys legitimately meet.
-        IndexHelper.BlockResults claims = new IndexHelper.BlockResults(grouping);
         GroupKeyPolicy policy = spec.policy();
         // The key columns resolved once per side, never per row (XCUT PERF 3).
         int[] targetColumns = GroupKeyIdentity.columnIndices(table.getMetaData(), groupedNames);
@@ -323,9 +326,8 @@ public final class RecordCount
             IndexHelper.GroupBlock block = blocks.get(b);
             int[] rows = block.rows();
             long count = keep == null ? rows.length : kept(rows, keep);
-            // One cell per block, claimed and stored alike — no boxed Long beside it (W5/W6 L2).
+            // One cell per block — no boxed Long beside it (W5/W6 L2).
             blockCounts[b] = new DataValueLong(count);
-            claims.put(block, blockCounts[b]);
             if (!normalise)
             {
                 byKey.put(block.key(), blockCounts[b]);
@@ -336,46 +338,75 @@ public final class RecordCount
                 merged.computeIfAbsent(key, _ -> new long[1])[0] += count;
             }
         }
-        GroupedAggregate.RowKey keyer = null;
+        GroupedAggregate.RowKey keyer;
         if (normalise)
         {
             merged.forEach((key, count) -> byKey.put(key, new DataValueLong(count[0])));
-            if (sided != null)
+            // The record side's kept members on its own table (a qualified member's merged
+            // column), each normalised by the pattern its grouped column takes (QK11).
+            IDataTable recordTable = sided.recordTable();
+            int[] recordColumns = sided.recordColumns();
+            keyer = (_, _, row) -> normalisedKey(recordTable, recordColumns, patterns, policy, row);
+        }
+        else
+        {
+            keyer = sided.keyer();
+        }
+        // GKI Q2: a Char/Num key pair between the counted table and the evaluated one ERRORs the
+        // rule instead of silently matching no row. Once per evaluation, never per row.
+        sided.requireCompatible(table);
+        return new GroupedAggregate.Grouped(byKey, DataValueType.LONG, keyer);
+    }
+
+
+    /**
+     * {@code record_count} over the evaluated dataset's OWN rows (no {@code domain=}) —
+     * {@code PLAN-corej-memory-footprint} §2.5, sink D. One {@link GroupIndex} over the group
+     * members (absent members partition nothing), folded by {@code regex=} where a member's column
+     * is gated: the rows of a group ARE the rows that share the (folded) key, so each row's count
+     * is its group's, read by row — no per-group block, key or map entry, no per-row key. Before, a
+     * near-unique key (CDISC-CG0562 on FT) built a block, an {@code int[]}, a {@code GroupKey} and
+     * two map entries per row, and the regex path re-derived a key per row to look its count up. A
+     * discarding policy's row with a blank member, and a row past the counted table, reads
+     * {@link #ZERO} as before. Equal counts share one cell.
+     */
+    private static GroupedAggregate.Grouped countOwnRows(EvaluationContext ctx, Spec spec,
+            IDataTable table, List<String> names, @Nullable BitSet keep)
+    {
+        Pattern regex = spec.regex();
+        @Nullable
+        Pattern[] patterns = regex != null ? columnPatterns(table, names, regex) : null;
+        int[] columns = GroupKeyIdentity.columnIndices(table.getMetaData(), names);
+        GroupIndex index = IndexHelper.index(table, columns, patterns, spec.policy(),
+                GroupedAggregate.logContext(ctx, NAME));
+        int groups = index.groupCount();
+        IDataValue[] cellOfGroup = new IDataValue[groups];
+        Map<Long, IDataValue> cells = new HashMap<>();
+        for (int g = 0; g < groups; g++)
+        {
+            long count = 0;
+            if (keep == null)
             {
-                // The record side's kept members on its own table (a qualified member's merged
-                // column), each normalised by the pattern its grouped column takes (QK11).
-                IDataTable recordTable = sided.recordTable();
-                int[] recordColumns = sided.recordColumns();
-                keyer = (_, _, row) -> normalisedKey(recordTable, recordColumns, patterns, policy,
-                        row);
+                count = index.size(g);
             }
             else
             {
-                // The evaluated rows ARE the counted table's rows: each row's key is read on that
-                // table, where a merged member is a column too (W3c).
-                IDataTable counted = table;
-                keyer = (_, _, row) -> normalisedKey(counted, targetColumns, patterns, policy, row);
+                for (int i = 0, n = index.size(g); i < n; i++)
+                {
+                    if (keep.get(index.rowAt(g, i)))
+                    {
+                        count++;
+                    }
+                }
             }
+            cellOfGroup[g] = cells.computeIfAbsent(count, DataValueLong::new);
         }
-        else if (sided == null)
+        int rows = Math.toIntExact(table.getRowCount());
+        return GroupedAggregate.Grouped.direct(DataValueType.LONG, groups > 0, row ->
         {
-            // The groups are the evaluated dataset's own: every row's count is written straight
-            // from its block, with no key derived per row (XCUT PERF 3).
-            return new GroupedAggregate.Grouped(byKey, DataValueType.LONG, null,
-                    GroupedAggregate.Grouped.perRow(Math.toIntExact(table.getRowCount()), ZERO,
-                            blocks, b -> blockCounts[b]));
-        }
-        if (sided != null)
-        {
-            // GKI Q2: a Char/Num key pair between the counted table and the evaluated one ERRORs
-            // the rule instead of silently matching no row. Once per evaluation, never per row.
-            sided.requireCompatible(table);
-            if (keyer == null)
-            {
-                keyer = sided.keyer();
-            }
-        }
-        return new GroupedAggregate.Grouped(byKey, DataValueType.LONG, keyer);
+            int g = row < rows ? index.groupOf(row) : -1;
+            return g < 0 ? ZERO : cellOfGroup[g];
+        });
     }
 
 

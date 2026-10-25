@@ -1,9 +1,16 @@
 package net.cumba.corej.core.expr.eval;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 
+import net.cumba.datatable.help.CDT;
+import net.cumba.datatable.impl.databuffer.DataBufferFactory;
+import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
@@ -17,11 +24,32 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * Not thread-safe: a single {@code ComputedVector} must not be shared across the rule threads. The
- * native evaluator builds them inside the per-evaluation run state, never caching them across runs.
+ * native evaluator builds them inside the per-evaluation run state, never caching them across runs
+ * — except in the two <b>store forms</b> the cross-rule per-dataset cache keeps
+ * ({@link #storeForm}, {@code PLAN-corej-memory-footprint} §2.4, sink C), which are immutable:
+ * </p>
+ * <ul>
+ * <li><b>frozen</b> — the distinct carriers once ({@code levels}, a string payload canonicalised
+ * through {@link CDT#intern}) plus one bit-packed code per row
+ * ({@link DataBufferFactory#createForRange}); a row read allocates nothing;</li>
+ * <li><b>materialised</b> (the high-cardinality fallback) — every row's carrier, a string payload
+ * canonicalised the same way.</li>
+ * </ul>
+ * <p>
+ * Both drop all three producers and replace the blankness supplier by the one answer it gave at
+ * store time, so a stored vector pins none of the vectors it was computed from (MO2: the soft
+ * reference of the cache entry is then the only thing keeping it).
  * </p>
  */
 public final class ComputedVector implements Vector
 {
+
+    /**
+     * The largest dictionary a frozen form keeps: beyond it (or beyond half the rows, the
+     * datatable's own factor-buffer threshold, {@code DefaultDataBufferFactory.optimize}) the
+     * dictionary would not pay for itself and the vector is stored materialised (§1.3 item 4).
+     */
+    static final int MAX_LEVELS = 500_000;
 
     private final DataValueType declaredType;
 
@@ -56,11 +84,26 @@ public final class ComputedVector implements Vector
      */
     private final @Nullable BooleanSupplier blank;
 
+    /** The number of rows the vector spans. */
+    private final int rowCount;
+
+    /** Whether this is a store form ({@link #storeForm}): frozen or materialised, producer-free. */
+    private final boolean stored;
+
     /**
      * Per-row memo of the produced carrier — one producer call per row, however many channels of
      * the {@link TypedValue} are read (F9: produce ONCE, derive every view from the result).
+     * Allocated on the first {@link #value} (§2.4 item 1: a vector consumed only by
+     * {@link #storeForm} never builds it); complete in the materialised store form; unused in the
+     * frozen form.
      */
-    private final @Nullable TypedValue[] rowCache;
+    private @Nullable TypedValue @Nullable [] rowCache;
+
+    /** The frozen form's distinct carriers, {@code null} otherwise. */
+    private final TypedValue @Nullable [] levels;
+
+    /** The frozen form's per-row index into {@link #levels}, {@code null} otherwise. */
+    private final @Nullable IDataBufferNumeric codes;
 
     /**
      * @param rowCount
@@ -112,7 +155,31 @@ public final class ComputedVector implements Vector
         // an unsafely-published instance reading null would silently exit the column-type gate.
         this.gatedName = gatedName;
         this.blank = blank;
-        this.rowCache = new TypedValue[rowCount];
+        this.rowCount = rowCount;
+        this.stored = false;
+        this.rowCache = null;
+        this.levels = null;
+        this.codes = null;
+    }
+
+
+    /** A store form: frozen ({@code aCodes != null}) or materialised ({@code aRows} complete). */
+    private ComputedVector(int aRowCount, DataValueType aDeclaredType, @Nullable String aGatedName,
+            boolean aBlank, TypedValue @Nullable [] aLevels, @Nullable IDataBufferNumeric aCodes,
+            @Nullable TypedValue @Nullable [] aRows)
+    {
+        this.declaredType = aDeclaredType;
+        // a static method reference captures nothing: a store form pins no vector it came from
+        this.producer = ComputedVector::neverProduces;
+        this.typedProducer = null;
+        this.carrierProducer = null;
+        this.gatedName = aGatedName;
+        this.blank = aBlank ? ComputedVector::blankAtStoreTime : null;
+        this.rowCount = aRowCount;
+        this.stored = true;
+        this.rowCache = aRows;
+        this.levels = aLevels;
+        this.codes = aCodes;
     }
 
 
@@ -270,22 +337,247 @@ public final class ComputedVector implements Vector
     @Override
     public TypedValue value(int row)
     {
-        TypedValue tv = rowCache[row];
+        IDataBufferNumeric frozen = codes;
+        if (frozen != null)
+        {
+            // an explicit bounds check: the codes buffer may hold spare capacity past the last row
+            Objects.checkIndex(row, rowCount);
+            return Objects.requireNonNull(levels)[(int) frozen.getValueAsLong(row)];
+        }
+        @Nullable
+        TypedValue[] cache = rowCache;
+        if (cache == null)
+        {
+            cache = new TypedValue[rowCount];
+            rowCache = cache;
+        }
+        TypedValue tv = cache[row];
         if (tv == null)
         {
-            if (carrierProducer != null)
-            {
-                tv = carrierProducer.apply(row);
-            }
-            else
-            {
-                tv = typedProducer != null
-                        ? TypedValue.typedCell(declaredType, typedProducer.apply(row))
-                        : carrier(declaredType, producer.apply(row));
-            }
-            rowCache[row] = tv;
+            tv = produce(row);
+            cache[row] = tv;
         }
         return tv;
+    }
+
+
+    /** The row's carrier: the memo's when present, else produced — never memoised here. */
+    private TypedValue peek(int row)
+    {
+        @Nullable
+        TypedValue[] cache = rowCache;
+        TypedValue tv = cache != null ? cache[row] : null;
+        return tv != null ? tv : produce(row);
+    }
+
+
+    /** One production, un-memoised (§2.4: compaction reads every row once, building no memo). */
+    private TypedValue produce(int row)
+    {
+        if (carrierProducer != null)
+        {
+            return carrierProducer.apply(row);
+        }
+        return typedProducer != null ? TypedValue.typedCell(declaredType, typedProducer.apply(row))
+                : carrier(declaredType, producer.apply(row));
+    }
+
+
+    /** The number of rows the vector spans. */
+    public int rowCount()
+    {
+        return rowCount;
+    }
+
+
+    /** Whether this is the frozen store form (levels + codes). */
+    public boolean isFrozen()
+    {
+        return codes != null;
+    }
+
+
+    /**
+     * Whether this is a store form ({@link #storeForm}): frozen or materialised — immutable, with
+     * no producer and no blankness supplier left.
+     */
+    public boolean isStored()
+    {
+        return stored;
+    }
+
+
+    /** A store form's producer: never invoked — every row is answered by its levels or its memo. */
+    private static Object neverProduces(int row)
+    {
+        throw new IllegalStateException("a stored ComputedVector never produces (row " + row + ")");
+    }
+
+
+    /** A store form's blankness when the vector was blank at store time. */
+    private static boolean blankAtStoreTime()
+    {
+        return true;
+    }
+
+
+    /**
+     * The size estimate of this vector for the cross-rule cache's byte budget
+     * ({@code SizeEstimate}, §2.3): a frozen form its codes plus its levels; any other form
+     * {@code rows × 110} (the top of the measured 52–110 B per row), plus {@code 80} per row for a
+     * STRING vector's interner entries (§2.4 item 8).
+     *
+     * @return the estimated retained bytes
+     */
+    public long estimatedBytes()
+    {
+        IDataBufferNumeric frozen = codes;
+        if (frozen != null)
+        {
+            return frozen.getEstimatedMemoryBytes() + Objects.requireNonNull(levels).length * 96L
+                    + 64;
+        }
+        return rowCount * (declaredType == DataValueType.STRING ? 190L : 110L) + 64;
+    }
+
+    /**
+     * The form the cross-rule cache stores a vector in, and why ({@link #storeForm}).
+     *
+     * @param vector
+     *            the vector to store
+     * @param form
+     *            {@code "compacted"}, {@code "as-is"} (a vector that is not computed), or the
+     *            reason a computed vector was kept materialised
+     */
+    public record Stored(Vector vector, String form)
+    {
+    }
+
+    /**
+     * The form the cross-rule per-dataset cache stores {@code v} in
+     * ({@code PLAN-corej-memory-footprint} §2.4): a {@link ComputedVector} is compacted
+     * ({@link #compacted}); a {@link ListVector} is rebuilt over its compacted elements and without
+     * a row memo (item 5: no shared mutable state); any other vector is stored as it is.
+     *
+     * @param v
+     *            the computed result
+     * @return the store form and how it was formed
+     */
+    public static Stored storeForm(Vector v)
+    {
+        if (v instanceof ComputedVector cv)
+        {
+            return cv.isStored() ? new Stored(cv, "as-is") : cv.compacted();
+        }
+        if (v instanceof ListVector list)
+        {
+            List<Vector> elements = new ArrayList<>(list.size());
+            String form = "list";
+            for (Vector element : list.elements())
+            {
+                Stored stored = storeForm(element);
+                elements.add(stored.vector());
+                if (!"compacted".equals(stored.form()) && !"as-is".equals(stored.form()))
+                {
+                    form = "list:" + stored.form();
+                }
+            }
+            return new Stored(ListVector.unmemoised(list.rowCount(), elements), form);
+        }
+        return new Stored(v, "as-is");
+    }
+
+
+    /**
+     * This vector in its frozen store form, or — when a row is not internable ({@link InternKey})
+     * or the dictionary would not pay off — in its materialised one (§2.4 items 2, 3, 7, 8, 9).
+     * Every row is produced once (the memo's carrier when the row was already read); the rows
+     * produced before a fallback is decided are taken from the levels, so none is produced twice.
+     */
+    Stored compacted()
+    {
+        int rows = rowCount;
+        int cap = Math.min(MAX_LEVELS, rows / 2);
+        HashMap<InternKey, Integer> dict = new HashMap<>();
+        List<TypedValue> levelList = new ArrayList<>();
+        int[] scratch = new int[rows];
+        String reason = null;
+        int r = 0;
+        for (; r < rows; r++)
+        {
+            TypedValue tv = peek(r);
+            InternKey key = InternKey.of(tv);
+            if (key == null)
+            {
+                reason = "fallback:not-internable";
+                break;
+            }
+            Integer code = dict.get(key);
+            if (code == null)
+            {
+                if (levelList.size() + 1 > cap)
+                {
+                    reason = "fallback:cardinality";
+                    break;
+                }
+                code = levelList.size();
+                levelList.add(canonical(tv));
+                dict.put(key, code);
+            }
+            scratch[r] = code;
+        }
+        boolean blankNow = isBlank();
+        if (reason == null)
+        {
+            TypedValue[] lv = levelList.toArray(TypedValue[]::new);
+            IDataBufferNumeric c = DataBufferFactory.get().createForRange(0,
+                    Math.max(0, lv.length - 1L));
+            c.setExpectedSize(rows);
+            for (int i = 0; i < rows; i++)
+            {
+                c.addValue((long) scratch[i]);
+            }
+            return new Stored(
+                    new ComputedVector(rows, declaredType, gatedName, blankNow, lv, c, null),
+                    "compacted");
+        }
+        // the materialised fallback: producer-free too (MED-1 of the confirmation look), so an
+        // outer entry never pins a cached inner one through its producer
+        TypedValue[] all = new TypedValue[rows];
+        for (int i = 0; i < r; i++)
+        {
+            all[i] = levelList.get(scratch[i]);
+        }
+        for (int i = r; i < rows; i++)
+        {
+            all[i] = canonical(peek(i));
+        }
+        return new Stored(
+                new ComputedVector(rows, declaredType, gatedName, blankNow, null, null, all),
+                reason);
+    }
+
+
+    /**
+     * The stored carrier of a row: a resolved {@code String} payload canonicalised through the
+     * application-global interner ({@link CDT#intern}, weakly held — MO1), so a computed value
+     * equal to a loaded string, or to another stored vector's level, is the same instance; any
+     * other carrier as it is. The derived cell is forced, so the stored carrier is never mutated
+     * after publication.
+     */
+    private static TypedValue canonical(TypedValue tv)
+    {
+        TypedValue out = tv;
+        if (tv.sourceCell() == null && tv.resolved() instanceof String s)
+        {
+            String interned = CDT.intern(s);
+            if (interned != s)
+            {
+                out = TypedValue.resolved(tv.type(), interned);
+            }
+        }
+        out.cell();
+        return out;
     }
 
 

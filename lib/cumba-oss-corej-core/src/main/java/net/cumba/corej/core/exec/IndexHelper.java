@@ -1,22 +1,34 @@
 package net.cumba.corej.core.exec;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.function.IntPredicate;
+import java.util.regex.Pattern;
+import net.cumba.corej.core.exec.group.GroupIndex;
+import net.cumba.corej.core.exec.group.KeyColumn;
+import net.cumba.corej.core.exec.group.KeyColumns;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.index.DataTableIndexFactory;
-import net.cumba.datatable.index.IDataTableIndex;
 import net.cumba.datatable.values.GroupKeyPolicy;
-import net.cumba.datatable.values.IDataValue;
-import net.cumba.datatable.view.IDataTableView;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Shared utilities for using {@link IDataTableIndex} in the CDISC CORE engine. Centralizes index
- * creation, block-to-row extraction, missing-key detection, lookup-compatible key building, and the
- * block-keyed result map ({@link BlockResults}) that refuses two blocks with one key.
+ * The engine's grouping entry points ({@code PLAN-corej-memory-footprint} §2.5, sink D): every
+ * grouped reader partitions its rows through one {@link GroupIndex} — the identity partition, in
+ * first-appearance order, built from primitive arrays — instead of the datatable hash index's
+ * per-block views. {@link #groupByPresent} keeps its {@link Grouping} shape for the readers that
+ * consume one block per group; {@link #index} hands the index itself to the readers that need no
+ * per-group object at all ({@code record_count}, {@code is_unique_set}).
+ *
+ * <p>
+ * ⚑ <b>The {@code BlockResults} tripwire is retired</b> (§1.3 item 3). It refused a second block
+ * with the key of an earlier one — the shape of the defect {@code PLAN-grouping-key-identity}
+ * closed, possible only while the datatable index and the key identity could disagree (Long 2 vs
+ * Double 2.0 formed two blocks with one identity key, and the rule ERRORed). The grouping now IS
+ * the identity, so two groups never share a key; {@code GroupIndexDifferentialTest} is the guard
+ * that replaces the tripwire (memory {@code silent-disarming-guards}: retired by name, never left
+ * disarmed).
+ * </p>
  */
 final class IndexHelper
 {
@@ -25,16 +37,6 @@ final class IndexHelper
 
     private IndexHelper()
     {
-    }
-
-
-    /**
-     * Create a hash-based index on the given columns. All columns must exist in the table (the one
-     * caller passes only present columns).
-     */
-    static IDataTableIndex createIndex(IDataTable table, String... columns)
-    {
-        return DataTableIndexFactory.createInstance().createIndex(table, columns);
     }
 
     /**
@@ -76,8 +78,8 @@ final class IndexHelper
 
         /**
          * The absolute row indices belonging to this group. Not defensively copied —
-         * package-private and consumed read-only by the grouped evaluators, exactly as
-         * {@link IndexHelper#blockRows} is elsewhere.
+         * package-private and consumed read-only by the grouped evaluators, exactly as the
+         * {@link GroupIndex} rows are.
          */
         int[] rows()
         {
@@ -126,7 +128,7 @@ final class IndexHelper
      * therefore exact, not an approximation — and when <b>no</b> declared column is present the
      * whole table is one group, mirroring {@code RuleRunner.executeGrouped} (a pandas
      * {@code groupby} of an empty key list) and the fork's {@code actions.py} fallback. The
-     * alternative — the pre-EC-44 all-or-nothing {@link #createIndex} — silently produced a
+     * alternative — the pre-EC-44 all-or-nothing {@code createIndex} — silently produced a
      * {@code null} operation result, and the rule then reported SUCCESS with no findings on every
      * study that simply did not collect an optional grouping variable.
      * </p>
@@ -134,8 +136,8 @@ final class IndexHelper
      * <p>
      * <b>Missingness is not absence</b> and is deliberately untouched: a <em>missing value</em> in
      * a column that <em>exists</em> is a key that is unknown relative to known peers, and the
-     * callers' existing handling of that (a {@code ""} key here, {@link #isBlockKeyMissing} on the
-     * {@code GroupSemantics} paths) still applies to the surviving columns.
+     * callers' existing handling of that (a {@code ""} key here, a discarding policy's blank key
+     * component in no group, {@link #index}) still applies to the surviving columns.
      * </p>
      *
      * <p>
@@ -159,10 +161,9 @@ final class IndexHelper
      * {@code GroupSemantics.group} in {@code GroupedPredicates}) — a blank key component keys under
      * its own identity ({@code ""} for an empty cell, the {@code MissingValue} constant for a
      * genuine missing — {@code W38-A1} / Fix #249) and the group is still formed. With
-     * {@link GroupKeyPolicy#keepMissings()} {@code false} a block whose representative row carries
-     * a blank key component is dropped instead, which is what lets the {@code group:} surface
-     * answer an authored {@code keep_missings: false} — the half of the fold/discard asymmetry that
-     * lives here.
+     * {@link GroupKeyPolicy#keepMissings()} {@code false} a row whose key carries a blank component
+     * joins no group instead, which is what lets the {@code group:} surface answer an authored
+     * {@code keep_missings: false} — the half of the fold/discard asymmetry that lives here.
      * </p>
      *
      * @param table
@@ -221,24 +222,20 @@ final class IndexHelper
         }
         else
         {
-            IDataTableIndex index = DataTableIndexFactory.createInstance().createIndex(table,
-                    present.toArray(String[]::new));
             int[] presentIdx = new int[present.size()];
             for (int i = 0; i < present.size(); i++)
             {
                 presentIdx[i] = meta.getColumnIndex(present.get(i));
             }
-            long blockCount = index.getBlockCount();
-            List<GroupBlock> blocks = new ArrayList<>((int) blockCount);
-            for (long b = 0; b < blockCount; b++)
+            GroupIndex index = index(table, presentIdx, null, policy, context);
+            int groups = index.groupCount();
+            List<GroupBlock> blocks = new ArrayList<>(groups);
+            for (int g = 0; g < groups; g++)
             {
-                IDataTableView block = index.getBlock(b);
-                if (!policy.keepMissings() && isBlockKeyMissing(block, table, presentIdx, policy))
-                {
-                    continue;
-                }
-                blocks.add(new GroupBlock(buildGroupKey(block, table, meta, groupCols),
-                        blockRows(block, table)));
+                // The key of the group's representative (first) row, over the FULL declared list
+                // (an absent column contributes ""): the derivation the per-row lookups apply.
+                blocks.add(new GroupBlock(GroupKeyIdentity.identityKey(meta, table, groupCols,
+                        index.representative(g)), index.rowsOf(g)));
             }
             grouping = new Grouping(List.copyOf(groupCols), List.copyOf(present), blocks);
         }
@@ -276,173 +273,39 @@ final class IndexHelper
 
 
     /**
-     * Extract real row indices from an {@link IDataTableView} block as an int array.
-     */
-    static int[] blockRows(IDataTableView block, IDataTable table)
-    {
-        int count = (int) block.getRowCount(table);
-        int[] rows = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            rows[i] = (int) block.getRealRow(table, i);
-        }
-        return rows;
-    }
-
-
-    /**
-     * Check whether the representative row (first row) of a block has any blank value in the given
-     * key columns — i.e. <b>whether the group should be formed at all</b>.
+     * The grouping index of {@code table} over {@code columns} ({@code PLAN-corej-memory-footprint}
+     * §2.5): the identity partition of its rows, a discarding policy's rows with a blank key
+     * component in no group. ⚑ <b>Existence vs naming:</b> a row is excluded on the blankness of
+     * its RAW cells under {@code policy} (the question {@code isBlockKeyMissing} asked of a block's
+     * first row — exact per row, because blankness is a function of the component's identity); a
+     * kept group is NAMED by its representative row's identity key elsewhere
+     * ({@link GroupKeyIdentity#identityKey}).
      *
-     * <p>
-     * ⚠⚠ <b>This is not {@link #buildGroupKey} and must never be merged with it.</b> This decides
-     * <em>existence</em>; {@code buildGroupKey} builds the <em>reporting key</em> of a group that
-     * has already been formed. They answer different questions and merely happen to read the same
-     * cells through the same {@link GroupKeyPolicy#isBlankKeyComponent} predicate. A caller that
-     * wants the blank kept asks {@link GroupKeyPolicy#keepMissings()} and simply does not call this
-     * — the predicate itself is disposition-free.
-     * </p>
-     *
-     * <p>
-     * ⚑ <b>The representative-row invariant.</b> Reading only the block's <b>first</b> row is exact
-     * <em>only because</em> every row of a block agrees with the first on the key <b>identity</b>
-     * of every key column: the default index partitions by {@code KeyHashSupport}'s exact,
-     * {@code -0.0}-aware equality ({@code DataTableIndexFactoryImpl} /
-     * {@code KeyHashSupport.RepRowMatcher}), which is the {@code KeyPart} identity on every axis
-     * this stack can produce ({@code PLAN-grouping-key-identity} §3a.1), and blankness is a
-     * function of that identity. The factory is resolved from a <b>system property</b> and is
-     * pluggable: an alternative implementation keying on {@code getValueAsString()} would fold
-     * distinct missing markers into one block and break this invariant <em>silently</em> — the
-     * block would then contain rows that disagree about blankness and the verdict would depend on
-     * physical record order.
-     * </p>
-     *
-     * @param block
-     *            the index block
      * @param table
-     *            the source table
-     * @param keyColIndices
-     *            column indices to check
+     *            the table to partition
+     * @param columns
+     *            column indices of {@code table}, {@code -1} for an absent column (it partitions
+     *            nothing)
+     * @param patterns
+     *            the {@code regex=} fold per column ({@code null} entries: none), or {@code null}
      * @param policy
-     *            supplies the blankness notion via
-     *            {@link GroupKeyPolicy#isBlankKeyComponent(IDataValue)}
-     * @return {@code true} if any key column value is blank in the first row
+     *            the caller's policy: only {@link GroupKeyPolicy#keepMissings()} and its blankness
+     *            are read
+     * @param context
+     *            a label for the FINE reader log
+     * @return the index
      */
-    static boolean isBlockKeyMissing(IDataTableView block, IDataTable table, int[] keyColIndices,
-            GroupKeyPolicy policy)
+    static GroupIndex index(IDataTable table, int[] columns,
+            @Nullable Pattern @Nullable [] patterns, GroupKeyPolicy policy,
+            @Nullable String context)
     {
-        long firstRow = block.getRealRow(table, 0);
-        for (int colIdx : keyColIndices)
-        {
-            IDataValue dv = table.getColumn(colIdx).getDataValue(firstRow);
-            if (policy.isBlankKeyComponent(dv))
-            {
-                return true;
-            }
-        }
-        return false;
+        int n = Math.toIntExact(table.getRowCount());
+        KeyColumn[] keys = KeyColumns.of(table, n, columns, patterns, context);
+        IntPredicate include = policy.keepMissings() ? null
+                : r -> !KeyColumns.anyBlank(keys, r, policy);
+        return GroupIndex.build(n, keys, include);
     }
 
-
-    /**
-     * The lookup-compatible key of a block: the {@link GroupKeyIdentity#identityKey identity key}
-     * of its representative (first) row — ⚑ the very derivation the grouped functions' per-row
-     * lookups apply to every probed row, so a row's lookup always lands on its own block's key
-     * ({@code PLAN-grouping-key-identity}). Until that plan the two sides rendered the key as text,
-     * in lockstep, and two blocks that rendered alike shared a key.
-     *
-     * <p>
-     * A blank component keys under its own identity — {@code ""} for an empty cell, the
-     * {@code MissingValue} constant for a genuine missing ({@code W38-A1} / Fix #249) — so two
-     * groups the grouping distinguishes never share a key. An <em>absent</em> column contributes
-     * {@code ""} (the EC-44 contract: absent-column keys stay compatible with the grouped
-     * functions' per-row lookups).
-     * </p>
-     *
-     * <p>
-     * ⚠⚠ <b>Not {@link #isBlockKeyMissing}.</b> This <em>keeps</em> the group and only has to name
-     * it. See that method's warning; the pair is deliberate.
-     * </p>
-     */
-    static Object buildGroupKey(IDataTableView block, IDataTable table, DataTableMeta meta,
-            List<String> groupCols)
-    {
-        return GroupKeyIdentity.identityKey(meta, table, groupCols, block.getRealRow(table, 0));
-    }
-
-    /**
-     * ⭐ <b>The tripwire</b> ({@code PLAN-grouping-key-identity} §3a.1): the result map of a
-     * block-keyed evaluator, built block by block, that <b>refuses a second block with the same
-     * key</b> instead of overwriting. Two blocks sharing one key is the exact shape of the defect
-     * that plan closed — the later block's value overwrote the earlier one's and the earlier
-     * block's rows read it with nothing logged — so it can never again be silent: the rule ERRORs,
-     * naming the key and both blocks' first rows.
-     *
-     * <p>
-     * ⭐ <b>Every block is claimed with a value</b> (review round 1, M1b): an evaluator writes a
-     * block without a result (no resolvable date, no numeric value, an empty set) as its declared
-     * empty answer, never leaves it out, so a value-writing block under the same key always
-     * collides with it — otherwise the value-less block's rows would silently read the other
-     * block's value. (The placeholder-based {@code skip} that served a value-less claim had no
-     * caller and is gone, CJ-2 C89.)
-     * </p>
-     *
-     * <p>
-     * Cost on the healthy path: nothing beyond the map the evaluator built anyway ({@link Map#put}
-     * already returns the previous value).
-     * </p>
-     */
-    static final class BlockResults
-    {
-
-        private final Grouping grouping;
-
-        private final Map<Object, Object> results = new LinkedHashMap<>();
-
-        BlockResults(Grouping aGrouping)
-        {
-            grouping = aGrouping;
-        }
-
-
-        /**
-         * Writes {@code aValue} as {@code aBlock}'s result.
-         *
-         * @throws IllegalStateException
-         *             when another block of the grouping already claimed the same key
-         */
-        void put(GroupBlock aBlock, Object aValue)
-        {
-            Object previous = results.put(aBlock.key(), aValue);
-            if (previous != null)
-            {
-                int earlierRow = -1;
-                for (GroupBlock other : grouping.blocks())
-                {
-                    if (other != aBlock && other.key().equals(aBlock.key()))
-                    {
-                        earlierRow = other.rows()[0];
-                        break;
-                    }
-                }
-                throw new IllegalStateException("two groups share the key " + aBlock.key()
-                        + " (the block of row " + earlierRow + " and the block of row "
-                        + aBlock.rows()[0] + "): the grouping index and the key identity disagree,"
-                        + " and one group would silently read the other's value");
-            }
-        }
-
-
-        /**
-         * The per-block results.
-         *
-         * @return the result map, in block order
-         */
-        Map<Object, Object> results()
-        {
-            return results;
-        }
-    }
 
     /**
      * Resolve column names to column indices. Returns {@code null} if any column is not found in
