@@ -72,7 +72,17 @@ public final class AuthoringProvenance
     /** Whether this jar was built from a working tree with uncommitted changes. */
     public static boolean dirty()
     {
-        return isDirty(gitPropertiesOf(AuthoringProvenance.class));
+        return dirty(gitPropertiesOf(AuthoringProvenance.class));
+    }
+
+
+    /**
+     * The seam behind {@link #dirty()} (CJ-2 A4, BF-Q3 (a)): whether {@code aProps} records a dirty
+     * build — tested over crafted {@code Properties}, never the build's own {@code git.properties}.
+     */
+    static boolean dirty(Properties aProps)
+    {
+        return isDirty(aProps);
     }
 
 
@@ -175,8 +185,20 @@ public final class AuthoringProvenance
      */
     public static void requireCommit(String aExpectedCommit)
     {
-        check(aExpectedCommit, "authoring", gitPropertiesOf(AuthoringProvenance.class));
-        check(aExpectedCommit, "core", gitPropertiesOf(CheckLevelNodes.class));
+        requireCommit(aExpectedCommit, gitPropertiesOf(AuthoringProvenance.class),
+                gitPropertiesOf(CheckLevelNodes.class));
+    }
+
+
+    /**
+     * The seam behind {@link #requireCommit(String)} (CJ-2 A4, BF-Q3 (a)): the two jars' checks
+     * over the given {@code git.properties}, the authoring jar first — so the order, a stale core
+     * and a dirty core are testable without the environment's own jars.
+     */
+    static void requireCommit(String aExpectedCommit, Properties aAuthoring, Properties aCore)
+    {
+        check(aExpectedCommit, "authoring", aAuthoring);
+        check(aExpectedCommit, "core", aCore);
     }
 
 

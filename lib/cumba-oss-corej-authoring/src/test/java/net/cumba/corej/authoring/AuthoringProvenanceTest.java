@@ -2,6 +2,7 @@ package net.cumba.corej.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -256,6 +257,46 @@ class AuthoringProvenanceTest
                     () -> AuthoringProvenance.requireCommit(ownId));
             assertTrue(stale.getMessage().startsWith("the engine's core jar"), stale.getMessage());
         }
+    }
+
+
+    /**
+     * CJ-2 A4 (BF-Q3 (a)): {@code requireCommit} over crafted {@code Properties} — the authoring
+     * jar is judged first, a stale or dirty core is refused naming the core jar, and two clean jars
+     * of the commit pass — whatever commit this build itself runs from.
+     */
+    @Test
+    void requireCommitJudgesTheAuthoringJarFirstThenTheCore()
+    {
+        String other = "fedcba9876543210fedcba9876543210fedcba98";
+        assertDoesNotThrow(() -> AuthoringProvenance.requireCommit(ID, props(ID, "false"),
+                props(ID, "false")));
+        IllegalStateException both = assertThrows(IllegalStateException.class,
+                () -> AuthoringProvenance.requireCommit(ID, props(other, "false"),
+                        props(other, "false")));
+        assertTrue(both.getMessage().startsWith("the engine's authoring jar"), both.getMessage());
+        IllegalStateException staleCore = assertThrows(IllegalStateException.class,
+                () -> AuthoringProvenance.requireCommit(ID, props(ID, "false"),
+                        props(other, "false")));
+        assertTrue(staleCore.getMessage().startsWith("the engine's core jar"),
+                staleCore.getMessage());
+        IllegalStateException dirtyCore = assertThrows(IllegalStateException.class,
+                () -> AuthoringProvenance.requireCommit(ID, props(ID, "false"), props(ID, "true")));
+        assertTrue(
+                dirtyCore.getMessage().startsWith("the engine's core jar")
+                        && dirtyCore.getMessage().contains("WITH uncommitted changes"),
+                dirtyCore.getMessage());
+    }
+
+
+    /** CJ-2 A4: {@code dirty(Properties)} reads the flag, absent or false meaning clean. */
+    @Test
+    void dirtyReadsTheRecordedFlag()
+    {
+        assertTrue(AuthoringProvenance.dirty(props(ID, "true")));
+        assertTrue(AuthoringProvenance.dirty(props(ID, " true ")));
+        assertFalse(AuthoringProvenance.dirty(props(ID, "false")));
+        assertFalse(AuthoringProvenance.dirty(props(ID, null)));
     }
 
 

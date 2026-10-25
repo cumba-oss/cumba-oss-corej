@@ -278,7 +278,10 @@ public final class YamlLocations
 
     /**
      * The start of a second document: the nearest {@code ---} (or {@code ...}) marker line at or
-     * above the first token Jackson reports for it, else that token.
+     * above the first token Jackson reports for it. There always is one: snakeyaml starts a second
+     * document only behind a {@code ---} line (a bare document after {@code ...} does not parse),
+     * and {@code split("\\R")} counts the line breaks Jackson does (CJ-2 A1: the former token
+     * fallback had no parseable input).
      */
     private static TextRange documentStart(String[] aLines, JsonLocation aToken)
     {
@@ -290,7 +293,8 @@ public final class YamlLocations
                 return TextRange.at(l + 1, 1, 3);
             }
         }
-        return TextRange.at(aToken.getLineNr(), aToken.getColumnNr(), 1);
+        throw new IllegalStateException(
+                "a second YAML document with no marker line above line " + aToken.getLineNr());
     }
 
 
@@ -577,7 +581,8 @@ public final class YamlLocations
                 }
                 c += consumed;
             }
-            return true;
+            // exact match only (CJ-2 A3): the scalar must close right where the text ends
+            return c < aLines[l].length() && aLines[l].charAt(c) == '"';
         }
 
 
@@ -699,7 +704,11 @@ public final class YamlLocations
                 }
                 c++;
             }
-            return true;
+            // exact match only (CJ-2 A3): the scalar must close right where the text ends — a
+            // quote that is not the first of a doubled one
+            String last = aLines[l];
+            return c < last.length() && last.charAt(c) == '\''
+                    && (c + 1 >= last.length() || last.charAt(c + 1) != '\'');
         }
 
 
@@ -733,7 +742,11 @@ public final class YamlLocations
                 }
                 if (done())
                 {
-                    return true;
+                    // exact match only (CJ-2 A3): the scalar must end with the text — at the
+                    // line's content end, a flow indicator (an element of a flow collection) or a
+                    // key's ": "
+                    return c >= end || ",[]{}".indexOf(s.charAt(c)) >= 0 || (s.charAt(c) == ':'
+                            && (c + 1 >= s.length() || isBlank(s.charAt(c + 1))));
                 }
                 l = foldFlowBreak(aLines, l);
                 if (l < 0)

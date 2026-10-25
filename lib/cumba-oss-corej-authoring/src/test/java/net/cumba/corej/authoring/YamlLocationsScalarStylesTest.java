@@ -281,10 +281,22 @@ class YamlLocationsScalarStylesTest
 
 
         /**
+         * CJ-2 A3: only an exact match maps anything, as the class javadoc states — a text that is
+         * a PREFIX of its quoted or plain source (it ends after a non-blank character, where the
+         * scan used to stop and map the prefix) is refused like every other disagreement.
+         */
+        @Test
+        void aTextThatIsOnlyAPrefixOfItsSourceIsRefused()
+        {
+            assertNull(raw("ab", "\"abc\"").rangeAt(0), "double-quoted");
+            assertNull(raw("ab", "'abc'").rangeAt(0), "single-quoted");
+            assertNull(raw("ab", "abc").rangeAt(0), "plain");
+        }
+
+
+        /**
          * More source than text where the text runs out on a blank, a doubled quote, an escape or a
-         * fold: refused, not truncated. (Where the text ends after a non-blank character the scan
-         * stops there and maps the prefix: {@code raw("ab", "\"abc\"")} maps — cj2-main-bugs A3,
-         * deliberately not tested.)
+         * fold: refused, not truncated.
          */
         @Test
         void aQuotedSourceLongerThanTheTextIsRefused()
