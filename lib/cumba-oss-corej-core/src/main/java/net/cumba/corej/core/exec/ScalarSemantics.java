@@ -1017,6 +1017,18 @@ public final class ScalarSemantics
         }
         String stripped = s.substring(0, at);
         String offset = s.substring(at);
+        // J-a fold 2 (LOW): a fraction on the HOUR or MINUTE ("10:30.5", "08.5") is no shape
+        // ISO_OFFSET_DATE_TIME parses, so the catch arm handed the local core back and the offset
+        // was lost. The engine never honours such a fraction (stripFractionalSeconds truncates it
+        // for every reader), so it is truncated here first and the offset applied to the result;
+        // a fraction on the SECOND parses and is rendered as before (a bare time's millisecond
+        // precision included: normalizeBareTimeToUtc keeps it).
+        String truncated = stripFractionalSeconds(stripped);
+        int t = truncated.length();
+        if (t != stripped.length() && (t == 13 || t == 16 || t == 5 || t == 6))
+        {
+            stripped = truncated; // yyyy-MM-ddTHH, yyyy-MM-ddTHH:mm, HH:mm, THH:mm
+        }
         int tier = detectIsoPrecision(stripped);
         if (tier < 13)
         {

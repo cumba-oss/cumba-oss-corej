@@ -502,6 +502,23 @@ class IsoDateBoundsTest
         }
 
 
+        /**
+         * J-a fold 2 (LOW): a fraction on the hour / minute beside an offset — truncated, then
+         * shifted; a fractional hour with a sub-hour offset IS the EB1 shape (the whole local
+         * hour).
+         */
+        @Test
+        void aFractionOnTheHourOrMinuteBesideAnOffsetIsTruncatedThenShifted()
+        {
+            assertEquals("2012-06-15T05:00:00", IsoDateBounds.lower("2012-06-15T10:30.5+05:30"));
+            assertEquals("2012-06-15T05:00:59", IsoDateBounds.upper("2012-06-15T10:30.5+05:30"));
+            assertEquals("2012-06-15T02:30:00", IsoDateBounds.lower("2012-06-15T08.5+05:30"));
+            assertEquals("2012-06-15T03:29:59", IsoDateBounds.upper("2012-06-15T08.5+05:30"),
+                    "the fractional hour is the hour: the EB1 hull");
+            assertEquals("2012-06-15T15:59:59", IsoDateBounds.upper("2012-06-15T10.5-05"));
+        }
+
+
         /** J-a fold R1 LOWs: the ±hh offset is applied; a date-component fraction is malformed. */
         @Test
         void anHoursOnlyOffsetIsAppliedAndADateFractionIsNotPositionable()

@@ -295,6 +295,26 @@ class ScalarSemanticsTimezoneTest
 
 
     /**
+     * J-a fold 2 (LOW): a fraction on the hour or minute of a value WITH an offset lost the offset
+     * — {@code ISO_OFFSET_DATE_TIME} refuses {@code 10:30.5}, the catch arm handed back the local
+     * core and the fraction strip then read it as UTC. The fraction is truncated first (the engine
+     * never honours a fractional hour / minute), then the offset is applied; a fractional second
+     * parsed already and is unchanged.
+     */
+    @Test
+    void normalize_aFractionOnTheHourOrMinuteKeepsTheOffset()
+    {
+        assertEquals("2012-06-15T05:00",
+                ScalarSemantics.normalizeToUtc("2012-06-15T10:30.5+05:30"));
+        assertEquals("2012-06-15T15", ScalarSemantics.normalizeToUtc("2012-06-15T10.5-05"));
+        assertEquals("2012-06-15T02:30", ScalarSemantics.normalizeToUtc("2012-06-15T08.5+05:30"),
+                "a fractional hour with a half-hour offset is the EB1 rendering");
+        assertEquals("2012-06-15T05:00:45",
+                ScalarSemantics.normalizeToUtc("2012-06-15T10:30:45.5+05:30"));
+    }
+
+
+    /**
      * J-a fold, R1 LOW (beside C14): ISO 8601 allows a decimal fraction on the smallest <b>time</b>
      * component only — never on a date component — so a {@code '.'} is a fractional tail only when
      * it follows a time field ({@code 'T'} or {@code ':'}, then two digits). {@code 2003-12-15.5}

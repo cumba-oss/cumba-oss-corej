@@ -137,4 +137,35 @@ class IsoDateComparisonTest
         assertEquals("2003-12-15T02:30", IsoDateComparison.bound(hour, false));
         assertEquals("2003-12-15T03:29", IsoDateComparison.bound(hour, true));
     }
+
+
+    /**
+     * J-a fold 2 (MED, caused by the EB1 hull): the shape is a <b>point at its own grain</b>, the
+     * local hour. Two identical values — or the same hour spelt at two offsets — have equal hulls
+     * that are each one hour of their own tier, so {@code ==} is true and {@code !=} false, as
+     * {@code T08 == T08} and {@code T08+05:00 == T08+05:00} are (the clip at the hour tier makes
+     * those points; the sub-hour shape spans two UTC hour buckets, which the clip cannot express).
+     * Against a minute inside the hour the pair stays indeterminate: not equal, not different.
+     */
+    @Test
+    void twoIdenticalSubHourOffsetHoursAreTheSameHour()
+    {
+        String hour = "2003-12-15T08+05:30";
+        assertTrue(eq(hour, hour), "the same local hour is one hour");
+        assertFalse(ne(hour, hour));
+        assertTrue(eq(hour, "2003-12-15T13+10:30"),
+                "the same instant hull, spelt at another offset");
+        assertFalse(ne(hour, "2003-12-15T13+10:30"));
+        assertTrue(eq("2003-12-15T08+0530", hour), "compact spelling");
+        // controls: the whole-hour neighbours were points already, and stay so
+        assertTrue(eq("2003-12-15T08", "2003-12-15T08"));
+        assertTrue(eq("2003-12-15T08+05:00", "2003-12-15T08+05:00"));
+        assertTrue(eq("2003-12-15T08+05:00", "2003-12-15T03"));
+        // a minute inside the hour: indeterminate both ways
+        assertFalse(eq(hour, "2003-12-15T02:30"));
+        assertFalse(ne(hour, "2003-12-15T02:30"));
+        // two different local hours at the same offset: different
+        assertTrue(ne(hour, "2003-12-15T09+05:30"));
+        assertFalse(eq(hour, "2003-12-15T09+05:30"));
+    }
 }

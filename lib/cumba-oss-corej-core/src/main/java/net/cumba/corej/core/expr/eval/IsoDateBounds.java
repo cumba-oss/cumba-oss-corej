@@ -497,7 +497,7 @@ public final class IsoDateBounds
             return -1; // shorter than yyyy-MM-ddTHH±HHMM: not the shape, and no scan needed
         }
         int at = ScalarSemantics.offsetStart(trimmed);
-        if (at != HOUR_PRECISION || trimmed.charAt(at) == 'Z')
+        if (at < HOUR_PRECISION || trimmed.charAt(at) == 'Z')
         {
             return -1;
         }
@@ -506,7 +506,17 @@ public final class IsoDateBounds
         {
             return -1; // a whole-hour offset: the shifted hour is the hull already
         }
-        return isHourPrecision(trimmed.substring(0, at)) ? at : -1;
+        // J-a fold 2 (LOW): a fractional hour ("…T08.5+05:30") IS the hour — the engine truncates
+        // the fraction for every reader — so the head is read without it (localHour)
+        String head = localHour(trimmed, at);
+        return head.length() == HOUR_PRECISION && isHourPrecision(head) ? at : -1;
+    }
+
+
+    /** The local head of the value before its offset at {@code at}, a fractional hour truncated. */
+    private static String localHour(String trimmed, int at)
+    {
+        return ScalarSemantics.stripFractionalSeconds(trimmed.substring(0, at));
     }
 
 
@@ -518,7 +528,7 @@ public final class IsoDateBounds
      */
     private static String shiftedHourBound(String trimmed, int at, boolean high)
     {
-        String local = trimmed.substring(0, at) + (high ? ":59:59" : ":00:00")
+        String local = localHour(trimmed, at) + (high ? ":59:59" : ":00:00")
                 + trimmed.substring(at);
         return ScalarSemantics.normalizeToUtc(local);
     }

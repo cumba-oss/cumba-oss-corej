@@ -178,6 +178,17 @@ class IsoDateComparisonReadableCoreTest
      * </p>
      *
      * <p>
+     * &#9873; <b>Re-derived 2026-10-25, the J-a fold 2 (a fraction on the hour / minute beside an
+     * offset is truncated before the offset is applied): raw/core 52 &rarr; 34.</b> The raw formula
+     * is computed live through {@code compareIso}, whose {@code normalizeToUtc} now reads
+     * {@code 2012-06-15T10:30.000Z} as the minute {@code 2012-06-15T10:30} (before, the parse of
+     * {@code 10:30.000} failed and the raw reading kept the fraction), so that operand's raw
+     * reading agrees with its core and its 18 ordered pairs (the eight second-tier values of the
+     * minute and {@code .45}, both orders) left the family: 34 &times; 4 = 136 verdicts, 68 up and
+     * 68 down; the union 1 717 / 5 185. The readability family is unchanged.
+     * </p>
+     *
+     * <p>
      * If this list needs editing, say why in
      * {@code plans/done/PLAN-isodatecomparison-readable-core.md} &sect; Results.
      * </p>
@@ -210,19 +221,19 @@ class IsoDateComparisonReadableCoreTest
      * pair carries a {@code '.'}-tail on at least one side and flips to <i>equal</i> under the core
      * reading, so each moves exactly <b>4</b> verdicts — two up, two down.
      */
-    private static final int RAW_CORE_MOVED_PAIRS = 52;
+    private static final int RAW_CORE_MOVED_PAIRS = 34;
 
     /** The raw/core family's moved verdicts: 520 {@code false→true} + 520 {@code true→false}. */
-    private static final int RAW_CORE_MOVED_VERDICTS = 208;
+    private static final int RAW_CORE_MOVED_VERDICTS = 136;
 
     /**
      * The complete differential against the raw pre-Q16 formula — the union of the two disjoint
      * families (2 565 + 260, 7 695 + 1 040).
      */
-    private static final int MOVED_PAIRS = 1735;
+    private static final int MOVED_PAIRS = 1717;
 
     /** Union verdicts: 8 215 {@code true→false} + 520 {@code false→true}. */
-    private static final int MOVED_VERDICTS = 5257;
+    private static final int MOVED_VERDICTS = 5185;
 
     private record Operator(String symbol, int direction, boolean orEqual, boolean negate)
     {

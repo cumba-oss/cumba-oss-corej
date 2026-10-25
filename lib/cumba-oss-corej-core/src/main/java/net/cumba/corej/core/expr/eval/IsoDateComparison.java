@@ -266,7 +266,15 @@ public final class IsoDateComparison
         }
         if (direction == 0)
         {
-            return negate ? disjoint(loA, hiA, loB, hiB) : samePoint(loA, hiA, loB, hiB);
+            // J-a fold 2 (MED): the EB1 shape is a point at its OWN grain, the local hour — two
+            // equal hulls that are each one unit of their tier are the same value (T08+05:30 ==
+            // T08+05:30, == T13+10:30), exactly as the clip at the hour tier makes T08 == T08 a
+            // point; the sub-hour shape spans two UTC hour buckets, so the clip cannot say it.
+            // != stays `disjoint` (equal hulls are not disjoint); a minute inside the hour stays
+            // indeterminate both ways.
+            boolean sameUnit = a.unitHull && b.unitHull && loA.equals(loB) && hiA.equals(hiB);
+            return negate ? disjoint(loA, hiA, loB, hiB)
+                    : sameUnit || samePoint(loA, hiA, loB, hiB);
         }
         boolean verdict = direction > 0 ? orEqual ? loA.compareTo(hiB) >= 0 : loA.compareTo(hiB) > 0
                 : orEqual ? hiA.compareTo(loB) <= 0 : hiA.compareTo(loB) < 0;
@@ -322,6 +330,12 @@ public final class IsoDateComparison
         private final int precision;
 
         /**
+         * EB1: an hour-precision value with a sub-hour offset — its hull is exactly one hour of its
+         * own tier, which the clip at the minute tier cannot express as a point (J-a fold 2).
+         */
+        private final boolean unitHull;
+
+        /**
          * @param aText
          *            the operand's string form
          * @param aPreRead
@@ -335,9 +349,9 @@ public final class IsoDateComparison
             // complete-looking core (2003-12-15T08+05:30 -> 2003-12-15T02:30) but denotes the
             // whole local hour; it is sixty candidates at minute precision, not a point, so it
             // takes the hull path. The shape test is IsoDateBounds' own, never a copy.
+            unitHull = IsoDateBounds.subHourOffsetAt(aText.trim()) >= 0;
             complete = core != null && IsoDateBounds.isReadableCore(core)
-                    && CalendarDates.isCompleteDate(core)
-                    && IsoDateBounds.subHourOffsetAt(aText.trim()) < 0;
+                    && CalendarDates.isCompleteDate(core) && !unitHull;
             read = aPreRead || !complete;
             lower = read ? IsoDateBounds.lower(aText) : null;
             upper = read ? IsoDateBounds.upper(aText) : null;
