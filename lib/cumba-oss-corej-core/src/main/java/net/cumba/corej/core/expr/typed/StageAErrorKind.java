@@ -336,11 +336,12 @@ public enum StageAErrorKind
      * accessor, a column, {@code concat(…)}, the opposite fold: a false negative under {@code ==} /
      * {@code in}, every row under {@code !=} / {@code not in}; the hint is <i>"fold both
      * sides"</i>. CI-Q8 (a) exempts the self-comparison {@code upper(E) ==|!= E}, a case test.
-     * Armed. Shape (1) parked no shipped rule (census 2026-10-16, both corpora); shape (2) parks
-     * the six shipped rules the pre-go review counted (14 sites: {@code CDISC-CG0022},
-     * {@code CG9703}, {@code AD9707}, {@code SEND-9449}'s {@code in} half, {@code FDA-SD1076},
-     * {@code PMDA-SD1076}, both corpora) until the plan's corpus round rewrites them to
-     * {@code upper(…)} on both sides, verdict-identically.
+     * Armed. Shape (1) parked no shipped rule (census 2026-10-16, both corpora); shape (2) parked
+     * six shipped rules, measured on the corpus before the plan's respelling (13 sites:
+     * {@code CDISC-CG0022} ×4, {@code CG9703}, {@code AD9707}, {@code SEND-9449}'s {@code in} half,
+     * {@code FDA-SD1076} / {@code PMDA-SD1076} ×3 each; both corpora), and none since the corpus
+     * round wrote them with {@code upper(…)} on both sides, verdict-identically
+     * ({@code cumba-corej-rules} 449bb185).
      */
     FOLD_PROBE_LITERAL_CASE(true),
 
