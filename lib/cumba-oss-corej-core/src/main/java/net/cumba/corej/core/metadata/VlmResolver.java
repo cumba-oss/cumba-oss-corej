@@ -285,13 +285,26 @@ public final class VlmResolver
         case "NE" -> !checkValues.isEmpty() && !actual.equals(checkValues.get(0));
         case "IN" -> checkValues.contains(actual);
         case "NOTIN" -> !checkValues.contains(actual);
-        // An ordering comparator with no bound (a structurally-broken RangeCheck) never matches.
-        case "LT" -> !checkValues.isEmpty() && numericAware(actual, checkValues) < 0;
-        case "LE" -> !checkValues.isEmpty() && numericAware(actual, checkValues) <= 0;
-        case "GT" -> !checkValues.isEmpty() && numericAware(actual, checkValues) > 0;
-        case "GE" -> !checkValues.isEmpty() && numericAware(actual, checkValues) >= 0;
+        // An ordering comparator with no bound (a structurally-broken RangeCheck) never matches,
+        // and a blank cell satisfies none (C125, owner 2026-10-23 (a)): it is no value to order —
+        // it used to sort before every bound and match every LT / LE. The equality family above
+        // compares it as "" like any value.
+        case "LT" -> ordered(actual, checkValues) && numericAware(actual, checkValues) < 0;
+        case "LE" -> ordered(actual, checkValues) && numericAware(actual, checkValues) <= 0;
+        case "GT" -> ordered(actual, checkValues) && numericAware(actual, checkValues) > 0;
+        case "GE" -> ordered(actual, checkValues) && numericAware(actual, checkValues) >= 0;
         default -> false;
         };
+    }
+
+
+    /**
+     * Whether an ordering RangeCheck can judge {@code actual}: a bound exists and the cell is no
+     * blank.
+     */
+    private static boolean ordered(String actual, List<String> checkValues)
+    {
+        return !checkValues.isEmpty() && !actual.isBlank();
     }
 
 

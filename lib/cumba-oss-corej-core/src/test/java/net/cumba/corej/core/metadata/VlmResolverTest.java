@@ -265,6 +265,28 @@ class VlmResolverTest
 
 
     /**
+     * CJ-2 C125 (RULED 2026-10-23, (a)): a blank cell satisfies NO ordering RangeCheck — it sorted
+     * before every bound and so matched every LT / LE; it is selected only by the equality family
+     * against "" (a blank stays a valid missing value; its validity is the type / CT /
+     * required-value rules' job, not where-clause matching).
+     */
+    @Test
+    void aBlankCellSatisfiesNoOrderingRangeCheck()
+    {
+        for (String comparator : List.of("LT", "LE", "GT", "GE"))
+        {
+            assertMatch(comparator, "", List.of("5"), false);
+            assertMatch(comparator, "", List.of("-5"), false);
+            assertMatch(comparator, "", List.of("A"), false);
+        }
+        assertMatch("EQ", "", List.of(""), true);
+        assertMatch("IN", "", List.of("", "X"), true);
+        assertMatch("NE", "", List.of("X"), true);
+        assertMatch("NOTIN", "", List.of(""), false);
+    }
+
+
+    /**
      * CJ-2 W6 (NULLEMPTY rows of {@code extCodeId}): a value-level codelist's C-code is its
      * {@code nci:ExtCodeID} alias; a codelist with no alias, or with only another context's alias,
      * has none — {@code null}, which {@code vlm_codelist_extensible} reads as "unknown,

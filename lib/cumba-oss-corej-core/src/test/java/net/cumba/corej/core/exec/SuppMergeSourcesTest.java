@@ -550,6 +550,40 @@ class SuppMergeSourcesTest
 
 
     /**
+     * CJ-2 C110 (RULED 2026-10-23, IG-backed — SDTMIG v3.4 §4.1.7 item 7: the SUPP of a split
+     * dataset is split with it, SUPPQS36, SUPPFACM): when the study holds the unsplit {@code LB}
+     * beside the member {@code LBCH}, the exact {@code SUPPLB} qualifies {@code LB} only — LBCH's
+     * SUPP is {@code supplbch}. (A study holding only {@code LBCH} still feeds it {@code SUPPLB},
+     * {@link #aSplitMembersOwnSuppIsFedBeforeTheDomainLevelMember}.)
+     */
+    @Test
+    void anExactSuppBesideTheUnsplitDatasetQualifiesThatDatasetOnly()
+    {
+        IDataTable lbch = lb("lbch", new String[]
+        {
+                "U1"
+        }, new long[]
+        {
+                1
+        });
+        IDataTable unsplit = lb("LB", new String[]
+        {
+                "U2"
+        }, new long[]
+        {
+                2
+        });
+        DatasetResolver.WithInventory inv = inventory(List.of(lbch, unsplit,
+                supp("SUPPLB", "LB", "USUBJID", "U2", "LBSEQ", "2", "LBX", "a"),
+                supp("supplbch", "LB", "USUBJID", "U1", "LBSEQ", "1", "LBCHX", "b")));
+        assertEquals(List.of("supplbch"), chosen(inv, inv.resolve("LBCH")));
+        assertEquals(List.of("SUPPLB"),
+                chosen(inv, inv.resolve("LB")).stream().filter("SUPPLB"::equals).toList(),
+                "LB keeps its own SUPPLB");
+    }
+
+
+    /**
      * CJ-2 W6 (NULL, {@code walkSuppFamily}): the exactly-named family member is found under a
      * spelling neither canonical lookup tries ({@code SuppLb}) — the inventory walk reads it as the
      * exact member.

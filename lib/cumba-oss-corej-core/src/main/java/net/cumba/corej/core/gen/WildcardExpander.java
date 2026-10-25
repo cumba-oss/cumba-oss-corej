@@ -1958,6 +1958,8 @@ public final class WildcardExpander
      * {@code ae.aeSEQ} reads exactly as {@code AE.AESEQ} does;</li>
      * <li>a name the classifier refuses, or answers {@link OperandKind#BUILTIN} for (a lowercase
      * column that happens to spell a built-in), is {@link OperandKind#COLUMN};</li>
+     * <li>a name WILDCARD_COLUMN only by the ADaM capture ({@code MyID}) is
+     * {@link OperandKind#COLUMN} — a concrete bound name is never a wildcard (BF-Q10);</li>
      * <li>any other classification ({@link OperandKind#COLUMN}, and the {@code $} /
      * {@code _matched_} / still-wildcard kinds a substitution cannot produce from a column) is
      * kept.</li>
@@ -1974,7 +1976,7 @@ public final class WildcardExpander
         {
             kind = OperandKind.COLUMN;
         }
-        if (kind == OperandKind.BUILTIN)
+        if (kind == OperandKind.BUILTIN || isAdamCaptureOnly(kind, concrete))
         {
             kind = OperandKind.COLUMN;
         }
@@ -1983,6 +1985,21 @@ public final class WildcardExpander
             return OperandKind.DOTTED_REF;
         }
         return kind;
+    }
+
+
+    /**
+     * CJ-2 C23 / C69 (BF-Q10 (a), owner 2026-10-24): whether {@code kind} is WILDCARD_COLUMN only
+     * because the ADaM wildcard capture ({@code [A-Z](xx|zz|y|w)[A-Z0-9]}) {@code find()}s inside a
+     * concrete bound name — {@code MyID} holds {@code MyI}. A name with no {@code *}, no {@code --}
+     * and no {@code ${…}} is a real column the expansion bound, never a wildcard: COLUMN /
+     * DOTTED_REF by shape, as this class's javadoc says. (Until then the rule ERRORed, "no native
+     * expression form", on a study holding such a mixed-case column.)
+     */
+    private static boolean isAdamCaptureOnly(OperandKind kind, String concrete)
+    {
+        return kind == OperandKind.WILDCARD_COLUMN && concrete.indexOf('*') < 0
+                && !concrete.contains("--") && !concrete.contains("${");
     }
 
 

@@ -436,6 +436,20 @@ class ElementwiseLiftRosterRuleTest
                 fired("abs($n) in [17]", "$n", "split_by(\"-16.99999999997,3\", \",\")"));
     }
 
+
+    /**
+     * CJ-2 C44 (precedent D81d, "any element is a member"): a per-row LIST-valued registry call as
+     * the membership probe is list-LHS membership — {@code split_by(NL, ",") in ["2.5"]} answered
+     * {} (the row's list compared as ONE value) and {@code not in} fired on every row.
+     */
+    @Test
+    void aListValuedCallProbeIsListLhsMembership()
+    {
+        assertEquals(List.of(2L), fired("split_by(NL, \",\") in [\"2.5\"]"));
+        assertEquals(List.of(1L), fired("split_by(NL, \",\") in [\"3\"]"));
+        assertEquals(List.of(1L, 2L), fired("split_by(NL, \",\") not in [\"4\"]"));
+    }
+
     // ------------------------------------------------------------------ membership
 
 

@@ -283,6 +283,24 @@ class CaseInsensitiveTemplateSurfacesTest
 
 
     /**
+     * CJ-2 C23 / C69 (BF-Q10 (a), owner 2026-10-24): a concrete bound name is never a wildcard —
+     * {@code MyID} contains {@code MyI}, which the ADaM wildcard capture {@code [A-Z](xx|zz|y|w)…}
+     * finds, so the bare and the dotted binding classified WILDCARD_COLUMN and the rule ERRORed
+     * ("no native expression form"). They are the COLUMN and the DOTTED_REF their shape says.
+     */
+    @Test
+    void aMixedCaseBoundNameThatLooksLikeAnAdamWildcardIsAColumn()
+    {
+        List<Rule> expanded = expandAd0591(table("ADAE", "STUDYID", "USUBJID", "MyID"),
+                table("ADSL", "STUDYID", "USUBJID", "MyID"));
+        assertEquals(1, expanded.size(), ids(expanded).toString());
+        List<Expr.Ref> refs = refsOf(expanded.get(0));
+        assertEquals(OperandKind.COLUMN, kindOf(refs, "MyID"), refs.toString());
+        assertEquals(OperandKind.DOTTED_REF, kindOf(refs, "ADSL.MyID"), refs.toString());
+    }
+
+
+    /**
      * A bound column that happens to spell a built-in ({@code variable_name}) is a COLUMN, never
      * the built-in (Pack CJ-2 W3, {@code classifyConcrete}'s BUILTIN arm): the classifier's
      * authoring reading of a lowercase name does not apply to a name the expansion bound to a real

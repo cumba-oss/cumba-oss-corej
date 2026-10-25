@@ -463,8 +463,8 @@ public final class SplitDomainResolution
      * Empty for a dataset that has no supplemental ({@link DatasetIdentity#hasNoSupplemental}: a
      * SUPP / SQ / RELREC base) or whose domain is unknown. A resolver without an inventory keeps
      * today's two IG names by exact lookup. The D12 exclusion walks {@code membersOf(domain)} (one
-     * memoised inventory walk per domain) only when it can remove something: the family has a
-     * non-exact member and the base is not its whole domain (F4).
+     * memoised inventory walk per domain) only when it can remove something: the base is not its
+     * whole domain (F4); the exact {@code SUPP<domain>} is judged like every member (C110).
      *
      * <p>
      * Every site that chooses SUPP sources calls this — the merged view's primary and keyed
@@ -529,8 +529,12 @@ public final class SplitDomainResolution
                 continue;
             }
             String memberName = member.getMetaData().getName();
-            boolean exact = memberName != null && memberName.equalsIgnoreCase(family);
-            if (!exact && !wholeDomain)
+            // C110 (owner 2026-10-23, IG-backed: SDTMIG v3.4 §4.1.7 item 7 — a split dataset's
+            // SUPP is split with it): the exact SUPP<domain> is no exception — beside an inventory
+            // dataset named <domain> (LB beside LBCH) it is that dataset's own SUPP and qualifies
+            // it
+            // only; a study holding no <domain> dataset still feeds it to the member
+            if (!wholeDomain)
             {
                 if (siblings == null)
                 {

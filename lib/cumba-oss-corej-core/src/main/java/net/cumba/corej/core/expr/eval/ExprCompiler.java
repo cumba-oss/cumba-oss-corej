@@ -1691,8 +1691,10 @@ public final class ExprCompiler
         // ⭐ And a lifted call over a statically list-shaped value — trim(values([X, Y])),
         // date(split_by(X, ",")) (runbook W2 E5): a list on every row, so any element a member
         // (D81d), never the list's rendering as one probe.
-        boolean listLhs = isListAccessor(nameExpr)
-                || (isColrefCall(nameExpr) && isListValuedFunctionCall(nameExpr))
+        // ⭐ And any list-valued registry call — split_by(AETERM, ",") (CJ-2 C44, D81d: ANY
+        // element is a member): it was compared as ONE value, so `in` answered {} on a row whose
+        // only element matched and `not in` fired on every row.
+        boolean listLhs = isListAccessor(nameExpr) || isListValuedFunctionCall(nameExpr)
                 || isValuesCall(nameExpr) || isLiftedListCall(nameExpr) || dynamicLhs;
         Expr right = b.right();
         // RHS is a list-valued metadata accessor (e.g. var_codelist_coded_values("LIBRARY")): under
@@ -7357,12 +7359,15 @@ public final class ExprCompiler
 
 
     /**
-     * SD1231 — the value's stored length for the value-level {@code dataType}, kept byte-for-byte
-     * in step with the Python {@code ValuesDatasetBuilder.calculate_variable_value_length}: an
-     * {@code integer} strips leading zeros, a {@code float} strips leading zeros and drops the
-     * decimal point, {@code text} is the raw length, and every other type is {@code null}
-     * (unmeasured ⇒ the length compare never fires). A missing value never reaches here
-     * ({@link #vlmValueLengthCell} hands its cell through).
+     * SD1231 — the value's length for the value-level {@code dataType}, as Define-XML 2.1 defines
+     * {@code Length} (owner ruling C18, 2026-10-23; the data-type mapping table): an
+     * {@code integer} is its width ({@code 007} is 1, {@code 0} is 1), a {@code float} its whole
+     * number's width plus its decimal digits, the point not counted ({@code 0.50} is 3); a minus
+     * sign counts in both (the integer note); {@code text} is the raw length, and every other type
+     * is {@code null} (unmeasured ⇒ the length compare never fires). A missing value never reaches
+     * here ({@link #vlmValueLengthCell} hands its cell through). ⚠ Until C18 this mirrored the
+     * retired Python parity builder (leading zeros stripped to nothing: {@code 0} → 0, {@code 0.50}
+     * → 2).
      */
     private static @Nullable Long vlmValueLength(@Nullable String dataType, String value)
     {
@@ -7372,22 +7377,34 @@ public final class ExprCompiler
         }
         return switch (dataType.trim().toLowerCase(Locale.ROOT))
         {
-        case "integer" -> (long) stripLeadingZeros(value).length();
-        case "float" -> (long) stripLeadingZeros(value).replace(".", "").length();
+        case "integer" -> (long) wholeNumberWidth(value);
+        case "float" ->
+        {
+            int point = value.indexOf('.');
+            yield point < 0 ? (long) wholeNumberWidth(value)
+                    : (long) wholeNumberWidth(value.substring(0, point)) + value.length() - point
+                            - 1;
+        }
         case "text" -> (long) value.length();
         default -> null;
         };
     }
 
 
-    private static String stripLeadingZeros(String s)
+    /**
+     * The Define-XML width of a whole number's text: its digits with the leading zeros stripped —
+     * at least one digit when it has any ({@code 000} is 1) — plus one for a minus sign.
+     */
+    private static int wholeNumberWidth(String s)
     {
+        boolean negative = s.startsWith("-");
+        String digits = negative || s.startsWith("+") ? s.substring(1) : s;
         int i = 0;
-        while (i < s.length() && s.charAt(i) == '0')
+        while (i < digits.length() - 1 && digits.charAt(i) == '0')
         {
             i++;
         }
-        return s.substring(i);
+        return digits.length() - i + (negative ? 1 : 0);
     }
 
 
