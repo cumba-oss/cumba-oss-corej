@@ -456,6 +456,28 @@ class ScalarMetadataFunctionsTest
 
 
     /**
+     * CJ-2 C19: the series number is the trailing run of ASCII digits, as the javadoc says —
+     * {@code Character.isDigit} also took non-ASCII digits (Arabic-Indic {@code \u0662} is 2), so
+     * {@code COVAL\u0662} beside the base read as member 2 and the gap at 1 fired. It is no member
+     * now: the base alone is no series.
+     */
+    @Test
+    void onlyAsciiDigitsNumberASeriesMember()
+    {
+        assertEquals(false,
+                value(ScalarMetadataFunctions.columnSeriesMetadata(
+                        run(realTable("CO", "COVAL", "COVAL\u0662"), null),
+                        args("COVAL", "^COVAL.+$", null))),
+                "an Arabic-Indic trailing digit numbers no member");
+        assertEquals(false,
+                value(ScalarMetadataFunctions.columnSeriesMetadata(
+                        run(realTable("CO", "COVAL", "COVAL\uFF12"), null),
+                        args("COVAL", "^COVAL.+$", null))),
+                "a fullwidth trailing digit numbers no member");
+    }
+
+
+    /**
      * CJ-2 W2 (SCAN) — {@code trailingInteger}: a member whose whole name is its number reads that
      * number, the scan running to the name's first character ({@code 1}, {@code 3}: the gap at 2
      * fires; {@code 1}, {@code 2}: contiguous).

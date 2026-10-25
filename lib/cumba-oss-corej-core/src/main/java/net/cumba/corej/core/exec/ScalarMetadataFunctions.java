@@ -439,7 +439,9 @@ public final class ScalarMetadataFunctions
     {
         int end = name.length();
         int i = end;
-        while (i > 0 && Character.isDigit(name.charAt(i - 1)))
+        // ASCII only (CJ-2 C19): Character.isDigit also takes Arabic-Indic / fullwidth digits,
+        // which Integer.valueOf then parses
+        while (i > 0 && name.charAt(i - 1) >= '0' && name.charAt(i - 1) <= '9')
         {
             i--;
         }

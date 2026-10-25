@@ -335,12 +335,12 @@ final class IsoParts
     }
 
 
+    /**
+     * Whether {@code s[from, to)} is all digits; every caller has bounded {@code to} by the length.
+     */
     private static boolean digits(String s, int from, int to)
     {
-        if (to > s.length())
-        {
-            return false;
-        }
+        // no length check here: each caller checks the length first (CJ-2 C12, one guard kept)
         for (int i = from; i < to; i++)
         {
             if (!isDigit(s.charAt(i)))

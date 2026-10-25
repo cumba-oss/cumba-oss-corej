@@ -943,16 +943,10 @@ public final class IsoDateBounds
             }
             int d = day != null ? Integer.parseInt(day)
                     : high ? YearMonth.of(y, m).lengthOfMonth() : 1;
-            if (day != null && month == null && high)
-            {
-                // A masked month with a known day: the latest month that can hold that day still
-                // bounds the set, so clamp rather than reject (2012---31 -> December, not invalid).
-                m = latestMonthHolding(y, d);
-                if (m == 0)
-                {
-                    return null;
-                }
-            }
+            // A masked month with a known day takes the default month (December high, January
+            // low), which holds every day 1..31 — so no clamp is needed (2012---31 -> December),
+            // and a day > 31 is refused below (CJ-2 C80: the former latestMonthHolding clamp
+            // changed no answer).
             LocalDate.of(y, m, d); // leap-aware; rejects 2012-02-30, 2012---32, …
             return "%04d-%02d-%02d%s".formatted(y, m, d, high ? HIGH_TIME : LOW_TIME);
         }
@@ -960,20 +954,6 @@ public final class IsoDateBounds
         {
             return null;
         }
-    }
-
-
-    /** The last month of {@code year} that has at least {@code day} days, or 0 if none does. */
-    private static int latestMonthHolding(int year, int day)
-    {
-        for (int m = 12; m >= 1; m--)
-        {
-            if (YearMonth.of(year, m).lengthOfMonth() >= day)
-            {
-                return m;
-            }
-        }
-        return 0;
     }
 
 

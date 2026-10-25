@@ -370,9 +370,13 @@ public final class CellOrder
         char first = s.charAt(0);
         char last = s.charAt(s.length() - 1);
         // Double.parseDouble trims whitespace and admits type suffixes ("1d", "0x1p3", "NaN",
-        // "Infinity"): a number here is digits, a sign, a point and an exponent, nothing else
+        // "Infinity"): a number here is digits, a sign, a point and an exponent, nothing else. The
+        // first / last character guard alone let a hex float through ("0x1p3" ends in a digit):
+        // the JDK-only forms are refused by the one check is_numeric and isIntegerString use too
+        // (ScalarSemantics.isJdkOnlyNumberForm, GS4 (b); CJ-2 C15)
         if (!(Character.isDigit(first) || first == '-' || first == '+' || first == '.')
-                || !(Character.isDigit(last) || last == '.'))
+                || !(Character.isDigit(last) || last == '.')
+                || ScalarSemantics.isJdkOnlyNumberForm(s))
         {
             return Double.NaN;
         }

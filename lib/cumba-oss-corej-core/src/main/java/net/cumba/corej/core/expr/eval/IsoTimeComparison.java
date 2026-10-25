@@ -107,7 +107,11 @@ public final class IsoTimeComparison
         }
         if (direction == 0)
         {
-            return negate ? disjoint(loA, hiA, loB, hiB) : samePoint(loA, hiA, loB, hiB);
+            // Equality on the hull path is never a single shared point (CJ-2 C79): the path runs
+            // only with an incomplete side, a positionable incomplete time is hour precision, and
+            // both hulls are clipped at minute or finer, so that side is never one candidate. A
+            // positive equality is false; its negation fires exactly when the sets cannot overlap.
+            return negate && disjoint(loA, hiA, loB, hiB);
         }
         boolean verdict = direction > 0 ? orEqual ? loA.compareTo(hiB) >= 0 : loA.compareTo(hiB) > 0
                 : orEqual ? hiA.compareTo(loB) <= 0 : hiA.compareTo(loB) < 0;
@@ -208,13 +212,6 @@ public final class IsoTimeComparison
     private static boolean disjoint(String loA, String hiA, String loB, String hiB)
     {
         return hiA.compareTo(loB) < 0 || loA.compareTo(hiB) > 0;
-    }
-
-
-    /** {@code A == B} — both operands are single candidates, and the same one. */
-    private static boolean samePoint(String loA, String hiA, String loB, String hiB)
-    {
-        return loA.equals(hiA) && loB.equals(hiB) && loA.equals(loB);
     }
 
 }

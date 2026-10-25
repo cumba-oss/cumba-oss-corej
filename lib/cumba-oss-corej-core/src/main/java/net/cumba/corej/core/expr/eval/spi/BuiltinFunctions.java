@@ -1297,37 +1297,26 @@ public final class BuiltinFunctions implements FunctionProvider
         {
             return null;
         }
-        Double lowerStart = epochSeconds(IsoDateBounds.lower(start));
-        Double upperStart = epochSeconds(IsoDateBounds.upper(start));
-        Double lowerEnd = epochSeconds(IsoDateBounds.lower(end));
-        Double upperEnd = epochSeconds(IsoDateBounds.upper(end));
-        if (lowerStart == null || upperStart == null || lowerEnd == null || upperEnd == null)
-        {
-            return null;
-        }
+        // canPosition(s) is lower(s) != null, and lower and upper are null together
+        // (IsoDateBounds.hullOf); a bound is rendered yyyy-MM-ddTHH:mm:ss from a calendar-valid
+        // core, so it always parses (CJ-2 C114)
+        double lowerStart = epochSeconds(IsoDateBounds.lower(start));
+        double upperStart = epochSeconds(IsoDateBounds.upper(start));
+        double lowerEnd = epochSeconds(IsoDateBounds.lower(end));
+        double upperEnd = epochSeconds(IsoDateBounds.upper(end));
         return IsoDurationBounds.renderHull(lowerEnd - upperStart, upperEnd - lowerStart);
     }
 
 
     /**
-     * The epoch seconds of an {@link IsoDateBounds} bound ({@code yyyy-MM-ddTHH:mm:ss}, UTC), or
-     * {@code null} when it does not parse.
+     * The epoch seconds of a positioned {@link IsoDateBounds} bound ({@code yyyy-MM-ddTHH:mm:ss},
+     * UTC).
      */
-    private static @Nullable Double epochSeconds(@Nullable String bound)
+    private static double epochSeconds(@Nullable String bound)
     {
-        if (bound == null)
-        {
-            return null;
-        }
-        try
-        {
-            return (double) java.time.LocalDateTime.parse(bound)
-                    .toEpochSecond(java.time.ZoneOffset.UTC);
-        }
-        catch (java.time.format.DateTimeParseException e)
-        {
-            return null;
-        }
+        return java.time.LocalDateTime
+                .parse(java.util.Objects.requireNonNull(bound, "a positioned value has its bounds"))
+                .toEpochSecond(java.time.ZoneOffset.UTC);
     }
 
 

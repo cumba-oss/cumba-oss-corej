@@ -348,10 +348,10 @@ class CellOrderTest
      * CJ-2 W2 (SCAN) — {@code parse}: the intended contract, as the parser's own comment states it,
      * is that a number here is digits, a sign, a point and an exponent, nothing else; every other
      * spelling {@code Double.parseDouble} admits (a type suffix, {@code Infinity}, {@code NaN}, a
-     * hex float) is text. The rows below are the ones the contract and today's code agree on. ⚠
-     * {@code 0x1p3} is left out: the code only guards the first and last character (a digit, sign
-     * or point first; a digit or point last), so it reads as 8.0 against the contract —
-     * cj2-main-bugs.md C15, not pinned.
+     * hex float) is text. CJ-2 C15: a hex float ({@code 0x1p3}, {@code 0x1.8p1}) passed the first /
+     * last character guard and read as a number; it is text now, by the one JDK-only-form check
+     * {@code ScalarSemantics.isJdkOnlyNumberForm} (GS4 (b)) that {@code is_numeric} and
+     * {@code isIntegerString} use too.
      */
     @ParameterizedTest
     @CsvSource(
@@ -359,7 +359,8 @@ class CellOrderTest
             "5, true", "-5, true", "+5, true", ".5, true", "5., true", "-.5, true", "+0.5, true",
             "1e3, true", "-1E-3, true", "0, true", "1d, false", "1f, false", "NaN, false",
             "-Infinity, false", "Infinity, false", "e5, false", "-, false", "+, false", "., false",
-            "5e, false", "1e999, false", "a5, false", "5a, false", "'', false"
+            "5e, false", "1e999, false", "a5, false", "5a, false", "'', false", "0x1p3, false",
+            "0x1.8p1, false", "-0X1P3, false"
     })
     void aTextIsANumberOnlyInTheDigitsSignPointAndExponentSpelling(String text, boolean numeric)
     {
