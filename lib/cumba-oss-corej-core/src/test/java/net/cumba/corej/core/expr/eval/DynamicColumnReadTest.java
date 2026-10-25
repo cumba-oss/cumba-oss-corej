@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.ExecCalls;
+import net.cumba.corej.core.exec.TextJoinLookups;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ast.Expr;
@@ -144,9 +145,10 @@ class DynamicColumnReadTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
-                return "";
+                return TextJoinLookups.cell("");
             }
 
 

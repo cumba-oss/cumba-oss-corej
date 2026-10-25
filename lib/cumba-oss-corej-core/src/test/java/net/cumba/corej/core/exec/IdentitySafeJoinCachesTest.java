@@ -78,8 +78,8 @@ class IdentitySafeJoinCachesTest
             assertEquals(expansion(primary, md, child, null), expansion(primary, md, child, cache),
                     "one bucket, one SpecKey: only identity may separate the two children");
         }
-        assertEquals(List.of("0:A0", "1:null"), expansion(primary, md, ae1, cache));
-        assertEquals(List.of("0:null", "1:B0", "1:B1"), expansion(primary, md, ae2, cache));
+        assertEquals(List.of("0:A0", "1:"), expansion(primary, md, ae1, cache));
+        assertEquals(List.of("0:", "1:B0", "1:B1"), expansion(primary, md, ae2, cache));
     }
 
 
@@ -94,7 +94,8 @@ class IdentitySafeJoinCachesTest
         List<String> out = new java.util.ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            out.add(t.getRealRowIndex(i) + ":" + lk.lookup(t, i, "ROWID"));
+            out.add(t.getRealRowIndex(i) + ":"
+                    + lk.lookupValue(t, i, "ROWID", false).getValueAsString());
         }
         return out;
     }

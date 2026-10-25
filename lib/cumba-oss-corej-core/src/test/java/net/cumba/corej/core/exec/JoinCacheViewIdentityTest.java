@@ -161,7 +161,9 @@ class JoinCacheViewIdentityTest
         assertEquals(1, cache.mergedViewCount());
         assertSame(seen.get(), resolver.resolve("AE"),
                 "a resolve during the view's life answers the very instance the view reads");
-        assertEquals("NAUSEA", second.lookups().get("AE").lookup(second.table(), 1L, "AETERM"),
+        assertEquals(
+                "NAUSEA", second.lookups().get("AE")
+                        .lookupValue(second.table(), 1L, "AETERM", false).getValueAsString(),
                 "and the view reads that instance's data");
     }
 

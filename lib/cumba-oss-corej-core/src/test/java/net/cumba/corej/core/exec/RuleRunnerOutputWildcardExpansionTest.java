@@ -26,15 +26,16 @@ class RuleRunnerOutputWildcardExpansionTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
                 int ci = adsl.getMetaData().getColumnIndex(columnName);
                 if (ci < 0)
                 {
-                    return null;
+                    return TextJoinLookups.cell(null);
                 }
                 IDataValue dv = adsl.getColumn(ci).getDataValue(0);
-                return dv.isMissingOrInvalid() ? "" : dv.getValueAsString();
+                return TextJoinLookups.cell(dv.isMissingOrInvalid() ? "" : dv.getValueAsString());
             }
 
 

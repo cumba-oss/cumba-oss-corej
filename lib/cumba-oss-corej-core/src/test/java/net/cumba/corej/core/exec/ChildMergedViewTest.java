@@ -143,10 +143,12 @@ class ChildMergedViewTest
         Map<String, JoinLookup> parts = built.lookups();
         assertEquals(Set.of("AE", "CM"), parts.keySet());
         IDataTable t = built.table();
-        assertEquals("N", parts.get("AE").lookup(t, 0, "AESMIE"));
-        assertNull(parts.get("AE").lookup(t, 1, "AESMIE"), "row 1's parent is CM");
-        assertEquals("ASPIRIN", parts.get("CM").lookup(t, 1, "CMTRT"));
-        assertNull(parts.get("CM").lookup(t, 0, "CMTRT"));
+        assertEquals("N", parts.get("AE").lookupValue(t, 0, "AESMIE", false).getValueAsString());
+        assertEquals("", parts.get("AE").lookupValue(t, 1, "AESMIE", false).getValueAsString(),
+                "row 1's parent is CM: the type default");
+        assertEquals("ASPIRIN",
+                parts.get("CM").lookupValue(t, 1, "CMTRT", false).getValueAsString());
+        assertEquals("", parts.get("CM").lookupValue(t, 0, "CMTRT", false).getValueAsString());
         assertTrue(parts.get("AE").matchedRow(t, 0));
         assertFalse(parts.get("AE").matchedRow(t, 1));
         assertTrue(t.getMetaData().getColumnIndex("AESMIE") < 0,
@@ -276,7 +278,9 @@ class ChildMergedViewTest
                     rule("SUPP--", KEYS, AESOSP, null), supp, supp, resolver(supp, ae()), null,
                     "X-1", "AE");
             IDataTable t = java.util.Objects.requireNonNull(built).table();
-            assertEquals("N", built.lookups().get("AE").lookup(t, 0, "AESMIE"), name);
+            assertEquals("N",
+                    built.lookups().get("AE").lookupValue(t, 0, "AESMIE", false).getValueAsString(),
+                    name);
         }
     }
 

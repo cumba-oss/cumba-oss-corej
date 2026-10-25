@@ -27,14 +27,14 @@ import org.jspecify.annotations.Nullable;
  * them; W6 retired those lookups and made this the only production implementation): an absent
  * partner column is the authored absent default ({@link JoinLookup#absentJoinedColumnValue}), an
  * unmatched row reads the partner column's type default (the not-supplied marker, MET #4), a
- * matched row hands the partner's cell through identity and all; the text form renders through
- * {@link ScalarSemantics#resolvedString}; {@code _matched_} is the part's supplied marker.
+ * matched row hands the partner's cell through identity and all; {@code _matched_} is the part's
+ * supplied marker.
  * </p>
  *
  * <p>
  * <b>A flagged column</b> (OD-7, MET #15 — a partner's SUPP qualifier two rows qualify for one
  * record, MQ5; a RELREC related domain lacking the column a relationship names) is never read:
- * every value read — {@link #lookupValue}, {@link #columnReader}, {@link #lookup} — throws
+ * every value read — {@link #lookupValue}, {@link #columnReader} — throws
  * {@link MergeErrorReadException}, the read-time backstop behind {@code RuleRunner}'s static gate
  * for a dynamic read ({@code colref}) no static walk sees (T2 M4). The existence answers
  * ({@link #hasColumn}, {@link #columnMeta}, {@link #declaredTypeOf}) still see the column: it
@@ -277,27 +277,6 @@ final class MergedViewLookup implements JoinLookup
         }
         return row -> view.isSupplied(row, idx) ? view.getDataValue(row, idx)
                 : DataValueSupport.defaultForType(type);
-    }
-
-
-    @Override
-    public @Nullable String lookup(IDataTable primaryTable, long row, String columnName)
-    {
-        if (columnName == null)
-        {
-            return null;
-        }
-        int idx = column(columnName);
-        if (idx < 0)
-        {
-            if (idx < -1)
-            {
-                throw flaggedRead(idx);
-            }
-            return null;
-        }
-        long r = row(row);
-        return view.isSupplied(r, idx) ? ScalarSemantics.resolvedString(view, idx, r) : null;
     }
 
 

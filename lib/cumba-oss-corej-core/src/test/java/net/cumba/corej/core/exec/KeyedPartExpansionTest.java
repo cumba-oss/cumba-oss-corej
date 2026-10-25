@@ -67,7 +67,8 @@ class KeyedPartExpansionTest
         List<String> out = new ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            out.add(t.getRealRowIndex(i) + ":" + lk.lookup(t, i, col));
+            out.add(t.getRealRowIndex(i) + ":"
+                    + lk.lookupValue(t, i, col, false).getValueAsString());
         }
         return out;
     }
@@ -186,13 +187,14 @@ class KeyedPartExpansionTest
                         "P1", "Y"
                 }
         });
-        // explicit left: P2 (no AE) is kept with a null-bound child.
+        // explicit left: P2 (no AE) is kept, its child column reading the type default ""
+        // (unmatched).
         MergedEvaluation.Built exp = ExecCalls.expand(dm, List.of(md("AE", "left", "USUBJID")),
                 resolver(Map.of("AE", ae)), "R");
         assertEquals(2, exp.table().getRowCount());
         List<String> got = collect(exp, "AE", "AESDTH");
         assertTrue(got.contains("0:Y"), got.toString());
-        assertTrue(got.contains("1:null"), got.toString());
+        assertTrue(got.contains("1:"), got.toString());
     }
 
 
@@ -338,12 +340,14 @@ class KeyedPartExpansionTest
         JoinLookup lk = exp.lookups().get("AE");
         IDataTable t = exp.table();
         // The left-joined unmatched primary (P2) keeps the column present (hasColumn true) but
-        // resolves it to null — the present-but-null contract absence/empty checks depend on.
+        // reads the column's type default "" (D72a-1, MET #4) — the present-but-empty contract
+        // absence/empty checks depend on.
         boolean checkedUnmatched = false;
         for (long i = 0; i < t.getRowCount(); i++)
         {
             assertTrue(lk.hasColumn(t, i, "AESDTH"), "child column always reported present");
-            if (lk.lookup(t, i, "AESDTH") == null)
+            if (!lk.matchedRow(t, i)
+                    && "".equals(lk.lookupValue(t, i, "AESDTH", false).getValueAsString()))
             {
                 checkedUnmatched = true;
             }
@@ -380,9 +384,12 @@ class KeyedPartExpansionTest
         assertNotNull(lk);
         IDataTable t = exp.table();
         assertEquals(3, t.getRowCount());
-        assertEquals("res-ch", lk.lookup(t, 0, "LBORRES"), "row bound into lbch");
-        assertEquals("res-he", lk.lookup(t, 1, "LBORRES"), "row bound into lbhe");
-        assertNull(lk.lookup(t, 2, "LBORRES"), "no member matches -> left-kept, null-bound");
+        assertEquals("res-ch", lk.lookupValue(t, 0, "LBORRES", false).getValueAsString(),
+                "row bound into lbch");
+        assertEquals("res-he", lk.lookupValue(t, 1, "LBORRES", false).getValueAsString(),
+                "row bound into lbhe");
+        assertEquals("", lk.lookupValue(t, 2, "LBORRES", false).getValueAsString(),
+                "no member matches -> left-kept, the type default");
     }
 
 

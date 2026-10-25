@@ -73,7 +73,8 @@ class AbsentJoinKeyColumnTest
         List<String> out = new ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            out.add(t.getRealRowIndex(i) + ":" + lk.lookup(t, i, col));
+            out.add(t.getRealRowIndex(i) + ":"
+                    + lk.lookupValue(t, i, col, false).getValueAsString());
         }
         return out;
     }
@@ -149,7 +150,7 @@ class AbsentJoinKeyColumnTest
         assertEquals(List.of("0:HEADACHE", "1:NAUSEA"),
                 rows(expand(dm, ae, List.of(USUBJID, VISIT)), "AETERM"),
                 "R7: VISITNUM is absent on both sides, so it leaves the key and USUBJID decides."
-                        + " ':null' would mean the dropped component still killed the match");
+                        + " ':' would mean the dropped component still killed the match");
     }
 
 
@@ -210,7 +211,7 @@ class AbsentJoinKeyColumnTest
         m.setKeepMissings(Boolean.FALSE);
         assertEquals(FAN_OUT, rows(expand(dmWithoutVisit(), ae, m), AETERM),
                 "keep_missings:false drops blank-keyed rows over the KEPT components; VISITNUM left"
-                        + " the key, so its blank AE cell drops nothing. '[0:null, 1:null]' is the"
+                        + " the key, so its blank AE cell drops nothing. '[0:, 1:]' is the"
                         + " retired default (every primary row blank at VISITNUM)");
     }
 
@@ -229,20 +230,20 @@ class AbsentJoinKeyColumnTest
         MatchDataset kept = md(List.of(USUBJID, VISIT));
         assertTrue(kept.keepMissingKeys(), "JKM R4: an unauthored flag means KEEP");
         assertEquals(List.of("0:HEADACHE", "1:NAUSEA"), rows(expand(dm, ae, kept), AETERM),
-                "KEEP: P1 pairs P1 and \"\" pairs \"\" on USUBJID alone. '0:null' would mean the"
+                "KEEP: P1 pairs P1 and \"\" pairs \"\" on USUBJID alone. '0:' would mean the"
                         + " dropped VISITNUM still keyed (the primary's retired \"\" against \"2\")");
         MatchDataset dropped = md(List.of(USUBJID, VISIT));
         dropped.setKeepMissings(Boolean.FALSE);
-        assertEquals(List.of("0:HEADACHE", "1:null"), rows(expand(dm, ae, dropped), AETERM),
+        assertEquals(List.of("0:HEADACHE", "1:"), rows(expand(dm, ae, dropped), AETERM),
                 "DROP: the blank-USUBJID rows take no part; '1:NAUSEA' would mean the flag was"
                         + " ignored");
     }
 
     /**
      * ⭐⭐ The same one-side cases read through a keyed part's <b>lookup</b>
-     * ({@link JoinLookup#matchedRow} and {@link JoinLookup#lookup}) over a partner with ONE row per
-     * subject (the lookup helper reads primary rows, so the fixture must not fan out): the dropped
-     * column lets a record pair a partner whose value the retired default ({@code ""} /
+     * ({@link JoinLookup#matchedRow} and {@link JoinLookup#lookupValue}) over a partner with ONE
+     * row per subject (the lookup helper reads primary rows, so the fixture must not fan out): the
+     * dropped column lets a record pair a partner whose value the retired default ({@code ""} /
      * {@code MIS}) would not have matched.
      */
     @Nested
@@ -266,7 +267,7 @@ class AbsentJoinKeyColumnTest
             assertTrue(lk.matchedRow(dm, 0L) && lk.matchedRow(dm, 1L),
                     "REG-Q3: VISITNUM left the key, USUBJID pairs. Unmatched is the retired \"\""
                             + " default against \"2\"");
-            assertEquals("HEADACHE", lk.lookup(dm, 0L, AETERM));
+            assertEquals("HEADACHE", lk.lookupValue(dm, 0L, AETERM, false).getValueAsString());
         }
 
 
@@ -280,7 +281,7 @@ class AbsentJoinKeyColumnTest
             JoinLookup lk = lookupOver(dm, ae, List.of(USUBJID, VISIT));
             assertTrue(lk.matchedRow(dm, 0L),
                     "unmatched is the retired MIS default against the present 2");
-            assertEquals("HEADACHE", lk.lookup(dm, 0L, AETERM));
+            assertEquals("HEADACHE", lk.lookupValue(dm, 0L, AETERM, false).getValueAsString());
         }
 
 
@@ -300,7 +301,7 @@ class AbsentJoinKeyColumnTest
                     "IDVAR=AESEQ pairs on USUBJID alone — unmatched is the retired default (the"
                             + " joined side's \"\" against AESEQ)");
             assertTrue(lk.matchedRow(suppae, 1L));
-            assertEquals("HEADACHE", lk.lookup(suppae, 0L, AETERM));
+            assertEquals("HEADACHE", lk.lookupValue(suppae, 0L, AETERM, false).getValueAsString());
         }
 
 
@@ -318,7 +319,7 @@ class AbsentJoinKeyColumnTest
             JoinLookup lk = lookupOver(dm, ae, List.of(USUBJID, VISIT));
             assertTrue(lk.matchedRow(dm, 0L),
                     "unmatched is the retired MIS default against the MIS_A cell");
-            assertEquals("MIS_A", lk.lookup(dm, 0L, AETERM));
+            assertEquals("MIS_A", lk.lookupValue(dm, 0L, AETERM, false).getValueAsString());
         }
 
 
@@ -348,7 +349,7 @@ class AbsentJoinKeyColumnTest
             IDataTable ae = RealTables.of(AE).str(USUBJID, "P1").str("AESTDTC", "2024-01-05")
                     .str(AETERM, "HEADACHE").build();
             JoinLookup lk = lookupOver(dm, ae, List.of(USUBJID, "AESTDTC"));
-            assertEquals("HEADACHE", lk.lookup(dm, 0L, AETERM),
+            assertEquals("HEADACHE", lk.lookupValue(dm, 0L, AETERM, false).getValueAsString(),
                     "null is the retired \"\" default against the present date");
             assertEquals(List.of("0:HEADACHE", "1:HEADACHE"),
                     rows(expand(dm, ae, List.of(USUBJID, "AESTDTC")), AETERM),
@@ -367,8 +368,8 @@ class AbsentJoinKeyColumnTest
             IDataTable ae = MockTable.of().col(USUBJID, "P2", "P1")
                     .col("AETERM", "NAUSEA", "HEADACHE").name(AE).build();
             JoinLookup lk = lookupOver(dm, ae, List.of(USUBJID, VISIT));
-            assertEquals("HEADACHE", lk.lookup(dm, 0L, "AETERM"));
-            assertEquals("NAUSEA", lk.lookup(dm, 1L, "AETERM"));
+            assertEquals("HEADACHE", lk.lookupValue(dm, 0L, "AETERM", false).getValueAsString());
+            assertEquals("NAUSEA", lk.lookupValue(dm, 1L, "AETERM", false).getValueAsString());
         }
     }
 }

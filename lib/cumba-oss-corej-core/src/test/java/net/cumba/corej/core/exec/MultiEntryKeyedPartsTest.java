@@ -42,7 +42,7 @@ class MultiEntryKeyedPartsTest
             for (Map.Entry<String, JoinLookup> e : aExp.lookups().entrySet())
             {
                 sb.append(' ').append(e.getKey()).append('=')
-                        .append(e.getValue().lookup(t, i, "ROWID"));
+                        .append(e.getValue().lookupValue(t, i, "ROWID", false).getValueAsString());
             }
             out.add(sb.toString());
         }

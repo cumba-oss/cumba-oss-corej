@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,9 +22,10 @@ class JoinLookupDefaultsTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
-                return "";
+                return TextJoinLookups.cell("");
             }
 
 
@@ -49,9 +51,10 @@ class JoinLookupDefaultsTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
-                return columnName + row;
+                return TextJoinLookups.cell(columnName + row);
             }
 
 

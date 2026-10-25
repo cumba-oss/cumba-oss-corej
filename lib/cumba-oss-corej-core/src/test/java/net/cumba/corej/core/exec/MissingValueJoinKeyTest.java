@@ -110,7 +110,8 @@ class MissingValueJoinKeyTest
         List<String> out = new ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            out.add(t.getRealRowIndex(i) + ":" + lk.lookup(t, i, col));
+            out.add(t.getRealRowIndex(i) + ":"
+                    + lk.lookupValue(t, i, col, false).getValueAsString());
         }
         return out;
     }
@@ -151,7 +152,7 @@ class MissingValueJoinKeyTest
         var exp = expand("left");
         assertEquals(2, exp.table().getRowCount(), "both primary rows survive");
         assertEquals(List.of("0:HEADACHE", "1:NAUSEA"), rows(exp, "AETERM"),
-                "JKM R4: the missing-key primary row is BOUND now. '1:null' would mean the drop is"
+                "JKM R4: the missing-key primary row is BOUND now. '1:' would mean the drop is"
                         + " back");
     }
 
@@ -193,7 +194,7 @@ class MissingValueJoinKeyTest
         var exp = ExecCalls.expand(dm, List.of(md("left")), Map.of("DM", dm, AE, ae)::get,
                 "R-TEST");
         assertNotNull(exp);
-        assertEquals(List.of("0:HEADACHE", "1:null"), rows(exp, "AETERM"),
+        assertEquals(List.of("0:HEADACHE", "1:"), rows(exp, "AETERM"),
                 "row 0 pairs \".A\" with \".A\"; row 1's \".B\" matches neither \".A\" nor"
                         + " \".\". A '1:NAUSEA' means two different values were folded together");
     }
@@ -222,7 +223,7 @@ class MissingValueJoinKeyTest
         var exp = ExecCalls.expand(dm, List.of(md("left")), Map.of("DM", dm, AE, ae)::get,
                 "R-TEST");
         assertNotNull(exp);
-        assertEquals(List.of("0:HEADACHE", "1:null", "2:null"), rows(exp, "AETERM"),
+        assertEquals(List.of("0:HEADACHE", "1:", "2:"), rows(exp, "AETERM"),
                 "JKM R5: a MissingValue joins neither a present dot nor a present empty string."
                         + " '1:DOTTED' is the stringified-key collision; '2:BLANK' is the"
                         + " empty-string conflation");

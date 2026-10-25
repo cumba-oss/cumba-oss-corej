@@ -8,11 +8,13 @@ import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.ExecCalls;
 import net.cumba.corej.core.exec.JoinLookup;
+import net.cumba.corej.core.exec.TextJoinLookups;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.ast.Expr.BinOp;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,7 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * Verifies the R9-2 resolution: an <b>unqualified</b> name that is absent from the primary table
  * but present in a {@code Match_Datasets} join resolves via the same scalar
- * {@link JoinLookup#lookup} the <b>qualified</b> {@code DS.COL} form uses — so qualified and
+ * {@link JoinLookup#lookupValue} the <b>qualified</b> {@code DS.COL} form uses — so qualified and
  * unqualified foreign references are treated identically. A genuinely-missing name (in neither the
  * primary table nor any join) still yields an empty {@link BitSet} (the missing-column contract).
  */
@@ -57,10 +59,12 @@ class NativeJoinedLhsTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
                 int idx = dm.getMetaData().getColumnIndex(columnName);
-                return idx < 0 ? null : dm.getColumn(idx).getDataValue(row).getValueAsString();
+                return TextJoinLookups.cell(
+                        idx < 0 ? null : dm.getColumn(idx).getDataValue(row).getValueAsString());
             }
 
 
@@ -108,10 +112,12 @@ class NativeJoinedLhsTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
                 int idx = dm.getMetaData().getColumnIndex(columnName);
-                return idx < 0 ? null : dm.getColumn(idx).getDataValue(row).getValueAsString();
+                return TextJoinLookups.cell(
+                        idx < 0 ? null : dm.getColumn(idx).getDataValue(row).getValueAsString());
             }
 
 

@@ -11,6 +11,7 @@ import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -154,9 +155,10 @@ class GroupReadTableTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
-                return carried.contains(columnName) ? columnName + row : null;
+                return TextJoinLookups.cell(carried.contains(columnName) ? columnName + row : null);
             }
 
 

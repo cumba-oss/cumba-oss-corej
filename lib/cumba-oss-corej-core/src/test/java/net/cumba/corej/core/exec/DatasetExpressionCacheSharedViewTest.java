@@ -14,6 +14,7 @@ import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.merge.MergeRequest;
 import net.cumba.datatable.merge.MergedTables;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -34,9 +35,10 @@ class DatasetExpressionCacheSharedViewTest
     {
 
         @Override
-        public String lookup(IDataTable primaryTable, long row, String columnName)
+        public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                boolean numericExpected)
         {
-            return "";
+            return TextJoinLookups.cell("");
         }
 
 

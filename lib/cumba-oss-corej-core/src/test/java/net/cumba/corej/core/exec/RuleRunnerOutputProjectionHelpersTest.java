@@ -12,6 +12,7 @@ import java.util.Map;
 import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -211,9 +212,10 @@ class RuleRunnerOutputProjectionHelpersTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String col)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String col,
+                    boolean numericExpected)
             {
-                return columnName.equals(col) ? value : null;
+                return TextJoinLookups.cell(columnName.equals(col) ? value : null);
             }
 
 
@@ -261,9 +263,10 @@ class RuleRunnerOutputProjectionHelpersTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String col)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String col,
+                    boolean numericExpected)
             {
-                return null;
+                return TextJoinLookups.cell(null);
             }
 
 
@@ -275,8 +278,8 @@ class RuleRunnerOutputProjectionHelpersTest
         };
         EvaluationContext presentButMissing = EvaluationContext.builder().table(t)
                 .mergedView(ExecCalls.joinsView(Map.of("DM", nullValueButPresent))).build();
-        // ⚠ This stub overrides only lookup(), so it inherits JoinLookup's type-blind
-        // lookupValue: a null text becomes ScalarSemantics.computedMissing(), i.e. MIS.
+        // ⚠ This stub answers no text, which TextJoinLookups.cell reads as
+        // ScalarSemantics.computedMissing(), i.e. MIS.
         assertEquals(Map.of("DM.ARM", "."), extract(t, presentButMissing, List.of("DM.ARM"), 0),
                 "present-but-missing keeps the key and prints the MARKER (Q1) — it printed \"\""
                         + " until 2026-09-25");
@@ -287,13 +290,6 @@ class RuleRunnerOutputProjectionHelpersTest
     {
         return new JoinLookup()
         {
-
-            @Override
-            public String lookup(IDataTable primaryTable, long row, String col)
-            {
-                throw new AssertionError("the output projection must read the TYPED channel");
-            }
-
 
             @Override
             public net.cumba.datatable.values.IDataValue lookupValue(IDataTable primaryTable,
@@ -489,9 +485,10 @@ class RuleRunnerOutputProjectionHelpersTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String col)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String col,
+                    boolean numericExpected)
             {
-                return "QVAL".equals(col) ? "joined" : null;
+                return TextJoinLookups.cell("QVAL".equals(col) ? "joined" : null);
             }
 
 
@@ -565,7 +562,8 @@ class RuleRunnerOutputProjectionHelpersTest
                 name -> "SUPPAE".equals(name) ? suppae : null);
         assertEquals(List.of("SUPPAE"), List.copyOf(joins.keySet()),
                 "wildcard names register under the resolved dataset name");
-        assertEquals("yes", joins.get("SUPPAE").lookup(ae, 0, "QVAL"));
+        assertEquals("yes",
+                joins.get("SUPPAE").lookupValue(ae, 0, "QVAL", false).getValueAsString());
 
         MatchDataset nonWildcard = new MatchDataset();
         nonWildcard.setName("SUPPAE");

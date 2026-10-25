@@ -350,12 +350,12 @@ class RuleRunnerSplitJoinTest
         JoinLookup boundLookup = expansion.lookups().get("LB");
         for (long i = 0; i < expanded.getRowCount(); i++)
         {
-            viaExpander.add(
-                    expanded.getRealRowIndex(i) + ":" + boundLookup.lookup(expanded, i, "LBORRES"));
+            viaExpander.add(expanded.getRealRowIndex(i) + ":"
+                    + boundLookup.lookupValue(expanded, i, "LBORRES", false).getValueAsString());
         }
 
         // Unique keys, left join ⇒ one row per primary record, the union's bound values.
-        assertEquals(List.of("0:res-ch-1", "1:res-he-9", "2:null"), viaExpander);
+        assertEquals(List.of("0:res-ch-1", "1:res-he-9", "2:"), viaExpander);
     }
 
 
@@ -373,8 +373,10 @@ class RuleRunnerSplitJoinTest
         assertNotNull(view, "the sided key must resolve the split domain");
         JoinLookup lookup = view.lookups().get("LB");
         assertNotNull(lookup, "the sided key must resolve the split domain");
-        assertEquals("res-ch-1", lookup.lookup(primary, 0, "LBORRES"));
-        assertEquals("res-he-9", lookup.lookup(primary, 1, "LBORRES"));
+        assertEquals("res-ch-1",
+                lookup.lookupValue(primary, 0, "LBORRES", false).getValueAsString());
+        assertEquals("res-he-9",
+                lookup.lookupValue(primary, 1, "LBORRES", false).getValueAsString());
     }
 
     // --------------------------------------------------------------- ruling 1: the ERROR shape

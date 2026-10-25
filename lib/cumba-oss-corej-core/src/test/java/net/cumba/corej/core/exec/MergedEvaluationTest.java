@@ -341,9 +341,8 @@ class MergedEvaluationTest
     /**
      * T2 M4 (OD-7, MQ5): a partner's SUPP qualifier two rows qualify for one record is flagged, and
      * every value read of it through the keyed part — {@code lookupValue}, {@code columnReader},
-     * {@code lookup}, the three channels a dynamic read ({@code colref("DM.RACEOTH")}) takes —
-     * throws, never reads the not-supplied default. Control: the partner's unflagged qualifier and
-     * own column still read.
+     * the channels a dynamic read ({@code colref("DM.RACEOTH")}) takes — throws, never reads the
+     * not-supplied default. Control: the partner's unflagged qualifier and own column still read.
      */
     @Test
     void aFlaggedPartnerSuppQualifierThrowsOnEveryReadChannel()
@@ -367,10 +366,8 @@ class MergedEvaluationTest
                 String.valueOf(ex.getMessage())
                         .startsWith(MergedEvaluation.MERGE_ERROR_MESSAGE_PREFIX + "DM.RACEOTH"),
                 ex.getMessage());
-        assertThrows(MergeErrorReadException.class, () -> dmPart.lookup(t, 0, "RACEOTH"));
         assertTrue(dmPart.hasColumn(t, 0, "RACEOTH"), "the column exists; its values cannot");
         // the planted control: an unflagged qualifier and an own column of the same part read
-        assertEquals("Z", dmPart.lookup(t, 0, "DMOTHER"));
         assertEquals("Z", dmPart.lookupValue(t, 0, "DMOTHER", false).getValueAsString());
         assertEquals("54", dmPart.columnReader(t, "AGE", true).apply(0).getValueAsString());
     }
@@ -581,7 +578,8 @@ class MergedEvaluationTest
         JoinLookup cmPart = built.lookups().get("CM");
         assertNotNull(cmPart, "CM is related to the QS record: " + built.lookups().keySet());
         assertEquals(1, built.table().getRowCount());
-        assertEquals("ASPIRIN", cmPart.lookup(built.table(), 0, "CMTRT"));
+        assertEquals("ASPIRIN",
+                cmPart.lookupValue(built.table(), 0, "CMTRT", false).getValueAsString());
     }
 
 

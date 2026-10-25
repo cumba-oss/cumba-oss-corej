@@ -12,55 +12,31 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
-import net.cumba.datatable.values.DataValueSupport;
-import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * ⭐⭐ Makes {@link JoinLookup}'s own javadoc claim ENFORCEABLE: <i>"this default is reached by TEST
- * doubles only — treat a new production implementation that relies on it as a defect."</i>
+ * ⭐⭐ Makes {@link JoinLookup#lookupValue(IDataTable, long, String, boolean)}'s dotted-parity
+ * contract ENFORCEABLE for every production implementation: for a column absent from the joined
+ * dataset, {@code numericExpected = true} must answer {@code MissingValue.MIS} and {@code false}
+ * the present constant {@code ""} (§9c / D72 / D76 / §1b).
  *
  * <p>
- * ⚠⚠ <b>Three separate lanes verified that claim TRUE by reading the tree, and nothing made it
- * HOLD.</b> A fourth production implementation that overrides only {@link JoinLookup#lookup} (the
- * {@code String} channel) compiles green, passes every gate, and silently drops the DOTTED-PARITY
- * INVARIANT on its own path: the {@link JoinLookup#lookupValue(IDataTable, long, String, boolean)}
- * default cannot honour the three-way non-value contract — it can only answer the computed
- * {@code MIS}, losing a supplied missing identity and reading an absent CHARACTER column as missing
- * where the constant {@code ""} is owed. A verified-by-reading claim is worth nothing next session;
- * only a check is.
+ * ⚑ <b>Re-derived twice.</b> {@code PLAN-retire-dead-multi-match-lookup} U14 (2026-09-25) retired
+ * the three-argument {@code lookupValue} and its wrong-arity control; CJ-2 C106 retired the
+ * {@code String} channel and with it the interface default, so {@code lookupValue} is abstract, the
+ * compiler enforces its declaration, and the "{@code String} channel only" control and the
+ * declaration detector went with it (that shape can no longer be written).
  * </p>
  *
  * <p>
- * ⚑ <b>Re-derived 2026-09-25</b> ({@code PLAN-retire-dead-multi-match-lookup} U14):
- * {@code JoinLookup} used to carry a three-argument {@code lookupValue} beside the
- * expectation-aware one, and this guard's second control was an implementation overriding THAT
- * arity — the wrong one, since the delegating default hands it {@code numericExpected = false}.
- * That form is gone (no production caller), so the wrong-arity shape can no longer be written and
- * its control went with it. What remains is the guard's substance: the two shapes that CAN still be
- * written — overriding only the {@code String} channel, and pasting the default's body into a
- * declared override — and the behavioural probe that catches both.
- * </p>
- *
- * <p>
- * ⛔⛔ <b>A DECLARATION IS NOT A BEHAVIOUR — and the cheapest way to make a declaration-only guard
- * green is to lose the expectation anyway (review round 2, H2).</b> This class asserted only that
- * each implementation <em>declares</em> the four-argument form. The green-buying move that guard
- * invited is to paste {@link JoinLookup}'s own default body into the override:
- * {@code String s = lookup(…); return s == null ? computedMissing() : getAsDataValue(s, STRING);}.
- * The declaration then exists, {@link #probes()} gets bumped by its author, the gate is green, and
- * dotted parity is silently dropped on that path — an absent numeric-expected joined column answers
- * {@code ""} again. Copying the default is exactly what an author does when a guard demands a
- * declaration and nothing demands a behaviour. ⇒ Every discovered implementation is therefore
- * PROBED: {@code lookupValue(table, row, <a column absent from the joined dataset>, true)} must
- * answer a {@link MissingValue} and the same read with {@code false} must answer the present
- * constant {@code ""}. All three branch on the flag in exactly that arm, so a real probe is
- * available and no reflection stands in for it. {@link CopiedInterfaceDefaultLookup} is the
- * permanent control for precisely this shape: it PASSES the declaration check and must FAIL the
- * behavioural one.
+ * ⛔⛔ <b>A DECLARATION IS NOT A BEHAVIOUR.</b> An override that accepts {@code numericExpected} and
+ * throws it away compiles, so every discovered implementation is PROBED:
+ * {@code lookupValue(table, row, <a column absent from the joined dataset>, true)} must answer a
+ * {@link MissingValue} and the same read with {@code false} must answer the present constant
+ * {@code ""}. {@link FlagIgnoringLookup} is the permanent control for that shape: it must FAIL the
+ * behavioural check.
  * </p>
  *
  * <p>
@@ -148,60 +124,34 @@ class JoinLookupProductionOverrideGuardTest
                         + " before bumping this roster — and if one LEFT the module, note that this"
                         + " guard can no longer see it");
 
-        List<String> notDeclared = new ArrayList<>();
         List<String> ignoresTheExpectation = new ArrayList<>();
         for (Class<?> c : impls)
         {
-            if (!declaresExpectationAwareLookupValue(c))
-            {
-                notDeclared.add(c.getSimpleName());
-            }
             if (!honoursTheRuleExpectation(probes.get(c.getSimpleName())))
             {
                 ignoresTheExpectation.add(c.getSimpleName());
             }
         }
-        assertTrue(notDeclared.isEmpty(),
-                "⛔ these production JoinLookup implementations do NOT declare lookupValue(IDataTable,"
-                        + " long, String, boolean) and therefore inherit the interface default,"
-                        + " which cannot honour the three-way non-value contract: an absent CHARACTER"
-                        + " column reads as a computed MissingValue.MIS where the constant \"\" is"
-                        + " owed, and a present-but-missing cell loses its own missing identity."
-                        + " Override it, as MergedViewLookup does: " + notDeclared);
         assertTrue(ignoresTheExpectation.isEmpty(),
-                "⛔⛔ these production JoinLookup implementations DECLARE the expectation-aware"
-                        + " lookupValue and do not HONOUR it: for a column absent from the joined"
-                        + " dataset, numericExpected=true must answer MissingValue.MIS and"
+                "⛔⛔ these production JoinLookup implementations do not HONOUR the expectation-aware"
+                        + " lookupValue: for a column absent from the joined dataset,"
+                        + " numericExpected=true must answer MissingValue.MIS and"
                         + " numericExpected=false the present constant \"\" (dotted parity, §9c /"
-                        + " D72 / D76 / §1b). Answering the same thing for both is what pasting"
-                        + " JoinLookup's own default body into the override produces — see"
-                        + " CopiedInterfaceDefaultLookup: " + ignoresTheExpectation);
+                        + " D72 / D76 / §1b). Answering the same thing for both discards the"
+                        + " expectation — see FlagIgnoringLookup: " + ignoresTheExpectation);
     }
 
 
     /**
-     * ⭐ Sensitivity arm, PERMANENT rather than a one-off sabotage: each detector must classify
-     * every way of losing the expectation as a violation. Without this the checks above could pass
-     * vacuously — a renamed parameter type or a reflection mistake would make
-     * {@code declaresExpectationAwareLookupValue} answer {@code true} for everything, and a probe
-     * built on the wrong column (one the fixture actually declares) would never enter the arm that
-     * reads the flag, so {@code honoursTheRuleExpectation} would report on a branch it never took.
+     * ⭐ Sensitivity arm, PERMANENT rather than a one-off sabotage: the detector must recognise the
+     * real implementation as compliant (a probe built on a column the fixture declares would never
+     * enter the arm that reads the flag) and must classify an implementation that ignores the flag
+     * as a violation.
      */
     @Test
-    void theDetectorsRedOnEveryWayOfLosingTheExpectation()
+    void theDetectorRedsOnAnImplementationIgnoringTheExpectation()
     {
         IDataTable primary = MockTable.of().col("USUBJID", "S1").name("AE").build();
-
-        // --- the DECLARATION detector ------------------------------------------------------
-        assertTrue(declaresExpectationAwareLookupValue(MergedViewLookup.class),
-                "CONTROL FAILED: a real production implementation must be recognised as compliant,"
-                        + " or the guard above is asserting nothing");
-        assertFalse(declaresExpectationAwareLookupValue(StringChannelOnlyLookup.class),
-                "CONTROL FAILED: an implementation overriding only lookup() must be detected as"
-                        + " relying on the interface default. The guard above cannot see the defect"
-                        + " it exists for, and every check in this class passed vacuously.");
-
-        // --- the BEHAVIOURAL detector ------------------------------------------------------
         for (Map.Entry<String, Probe> e : probes().entrySet())
         {
             assertTrue(honoursTheRuleExpectation(e.getValue()),
@@ -210,43 +160,10 @@ class JoinLookupProductionOverrideGuardTest
                             + " probe is not reaching the absent-column arm (wrong column name?)"
                             + " and the behavioural check above reports on a branch never taken");
         }
-        assertFalse(honoursTheRuleExpectation(new Probe(new StringChannelOnlyLookup(), primary, 0)),
-                "CONTROL FAILED: an implementation on the interface default cannot honour the"
-                        + " expectation — it answers a computed MIS for BOTH flags");
-
-        // ⭐⭐ THE THIRD SHAPE, and the reason this test exists in this form: an implementation that
-        // DECLARES the four-argument form and pastes the interface default's own body into it. It
-        // must PASS the declaration check — that is what makes it the likeliest mistake — and FAIL
-        // the behavioural one. Without this control the behavioural check has exactly the weakness
-        // it was added to repair.
-        assertTrue(declaresExpectationAwareLookupValue(CopiedInterfaceDefaultLookup.class),
-                "CONTROL FAILED: the copied-default shape MUST satisfy the declaration check. If it"
-                        + " does not, this control is not the shape it claims to be and says nothing"
-                        + " about the declaration/behaviour gap.");
-        assertFalse(
-                honoursTheRuleExpectation(
-                        new Probe(new CopiedInterfaceDefaultLookup(), primary, 0)),
-                "CONTROL FAILED: an override whose body is the interface default's, copied, ignores"
-                        + " numericExpected and must be detected as NOT honouring the expectation."
-                        + " If this passes, the behavioural check is blind to the cheapest way of"
-                        + " buying a green and the guard is back to checking a declaration.");
-    }
-
-
-    private static boolean declaresExpectationAwareLookupValue(Class<?> c)
-    {
-        try
-        {
-            java.lang.reflect.Method override = c.getDeclaredMethod("lookupValue", IDataTable.class,
-                    long.class, String.class, boolean.class);
-            // ⚠ A bridge or synthetic declaration is the COMPILER's, not the author's, and carries
-            // no implementation of its own — it must not count as an override.
-            return !override.isBridge() && !override.isSynthetic();
-        }
-        catch (NoSuchMethodException e)
-        {
-            return false;
-        }
+        assertFalse(honoursTheRuleExpectation(new Probe(new FlagIgnoringLookup(), primary, 0)),
+                "CONTROL FAILED: an override that ignores numericExpected must be detected as NOT"
+                        + " honouring the expectation. If this passes, the behavioural check is"
+                        + " blind and the guard checks nothing.");
     }
 
 
@@ -271,49 +188,18 @@ class JoinLookupProductionOverrideGuardTest
                 && !character.isMissingOrInvalid() && "".equals(character.getValueAsString());
     }
 
-    /** The defect shape: the {@code String} channel only, inheriting the typed default. */
-    private static final class StringChannelOnlyLookup implements JoinLookup
-    {
-
-        @Override
-        public @Nullable String lookup(IDataTable primaryTable, long row, String columnName)
-        {
-            return null;
-        }
-
-
-        @Override
-        public String getDatasetName()
-        {
-            return "CONTROL";
-        }
-    }
-
-
     /**
-     * ⭐⭐ The likeliest defect shape, and the one a declaration-only guard invites: the
-     * four-argument form IS declared, and its body is {@link JoinLookup}'s own default, COPIED
-     * VERBATIM — so {@code numericExpected} is accepted and thrown away. ⛔ Do not "simplify" this
-     * to delegate to {@code JoinLookup.super.lookupValue(…)}: the point of the control is that the
-     * body is the default's, written out, exactly as an author would paste it.
+     * The defect shape: {@code numericExpected} accepted and thrown away — the computed {@code MIS}
+     * for both flags, which is what the retired interface default answered for an absent column.
      */
-    private static final class CopiedInterfaceDefaultLookup implements JoinLookup
+    private static final class FlagIgnoringLookup implements JoinLookup
     {
-
-        @Override
-        public @Nullable String lookup(IDataTable primaryTable, long row, String columnName)
-        {
-            return null;
-        }
-
 
         @Override
         public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
                 boolean numericExpected)
         {
-            String s = lookup(primaryTable, row, columnName);
-            return s == null ? ScalarSemantics.computedMissing()
-                    : DataValueSupport.getAsDataValue(s, DataValueType.STRING);
+            return ScalarSemantics.computedMissing();
         }
 
 

@@ -171,8 +171,10 @@ class QualifiedMatchKeyTest
         {
             String subject = t.getColumn(t.getMetaData().getColumnIndex("USUBJID")).getDataValue(i)
                     .getValueAsString();
-            out.add(subject + ":" + dm.lookup(t, i, "RPATHCD") + "->" + (tp == null ? "-"
-                    : tp.lookup(t, i, "RPATHCD") + "/" + tp.lookup(t, i, "TPSTGORD")));
+            out.add(subject + ":" + dm.lookupValue(t, i, "RPATHCD", false).getValueAsString() + "->"
+                    + (tp == null ? "-"
+                            : tp.lookupValue(t, i, "RPATHCD", false).getValueAsString() + "/"
+                                    + tp.lookupValue(t, i, "TPSTGORD", false).getValueAsString()));
         }
         return out;
     }
@@ -244,7 +246,7 @@ class QualifiedMatchKeyTest
         List<String> seq = new ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            seq.add(sjLookup.lookup(t, i, "SJSEQ"));
+            seq.add(sjLookup.lookupValue(t, i, "SJSEQ", false).getValueAsString());
         }
         assertEquals(List.of("1", "2", "1", "2"), seq, "DM major, SJ minor — entry order");
     }
@@ -270,7 +272,8 @@ class QualifiedMatchKeyTest
         List<String> rows = new ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            rows.add(tp.lookup(t, i, "TPSTGORD") + "/" + sjLookup.lookup(t, i, "SJSEQ"));
+            rows.add(tp.lookupValue(t, i, "TPSTGORD", false).getValueAsString() + "/"
+                    + sjLookup.lookupValue(t, i, "SJSEQ", false).getValueAsString());
             assertEquals(0L, t.getRealRowIndex(i), "every merged row is BW record 0");
         }
         assertEquals(List.of("1/1", "1/2", "2/1", "2/2"), rows);
@@ -283,7 +286,7 @@ class QualifiedMatchKeyTest
     {
         MergedEvaluation.Built built = view(bw("S1/P1", "S2/P1"),
                 List.of(dmEntry(), tpEntry("left")), resolver(dm("S1/A", "S2/B"), tp("A/1/P1/0")));
-        assertEquals(List.of("S1:A->A/1", "S2:B->null/null"), bindings(built));
+        assertEquals(List.of("S1:A->A/1", "S2:B->/"), bindings(built));
         JoinLookup tp = java.util.Objects.requireNonNull(built).lookups().get("TP");
         IDataTable t = built.table();
         int matched = 0;
@@ -429,7 +432,8 @@ class QualifiedMatchKeyTest
         for (long i = 0; i < t.getRowCount(); i++)
         {
             out.add(t.getColumn(t.getMetaData().getColumnIndex("USUBJID")).getDataValue(i)
-                    .getValueAsString() + ":" + tp.lookup(t, i, "TPSTGORD"));
+                    .getValueAsString() + ":"
+                    + tp.lookupValue(t, i, "TPSTGORD", false).getValueAsString());
         }
         out.sort(null);
         return out;

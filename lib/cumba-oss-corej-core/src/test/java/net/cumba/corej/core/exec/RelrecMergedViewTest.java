@@ -161,7 +161,7 @@ class RelrecMergedViewTest
         IDataTable t = built.table();
         for (long r = 0; r < t.getRowCount(); r++)
         {
-            out.add(lookup.lookup(t, r, column));
+            out.add(lookup.lookupValue(t, r, column, false).getValueAsString());
         }
         return out;
     }
@@ -233,7 +233,8 @@ class RelrecMergedViewTest
         assertEquals(List.of("ASPIRIN", "OMEPRAZOLE"), column(built, "CM", "CMTRT"));
         List<String> lbTest = column(built, "LB", "LBTESTCD");
         assertEquals("ALT", lbTest.get(0));
-        assertNull(lbTest.get(1), "R2 names no LB: the LB part is not supplied on that row");
+        assertEquals("", lbTest.get(1),
+                "R2 names no LB: the LB part is not supplied on that row (the type default)");
         assertTrue(built.lookups().get("LB").matchedRow(built.table(), 0));
         assertFalse(built.lookups().get("LB").matchedRow(built.table(), 1),
                 "LB._matched_ is \"this row carries an LB record\" (P-14)");
@@ -261,7 +262,8 @@ class RelrecMergedViewTest
         assertTrue(any.matchedRow(leftView.table(), 0));
         assertFalse(any.matchedRow(leftView.table(), 1));
         assertFalse(leftView.lookups().get("CM").matchedRow(leftView.table(), 1));
-        assertNull(leftView.lookups().get("CM").lookup(leftView.table(), 1, "CMTRT"));
+        assertEquals("", leftView.lookups().get("CM")
+                .lookupValue(leftView.table(), 1, "CMTRT", false).getValueAsString());
         assertEquals(Set.of(1L), rows(RuleRunnerCalls.execute(left, ae(), r)),
                 "the record with no relationship is the finding of `not RELREC._matched_`");
     }
@@ -291,7 +293,8 @@ class RelrecMergedViewTest
         MergedEvaluation.Built built = view(inner, aeGrp, r);
         assertEquals(1, built.table().getRowCount(),
                 "inner: the AE record with a blank AEGRPID is addressed by no link and leaves");
-        assertEquals("ASPIRIN", built.lookups().get("CM").lookup(built.table(), 0, "CMTRT"),
+        assertEquals("ASPIRIN", built.lookups().get("CM")
+                .lookupValue(built.table(), 0, "CMTRT", false).getValueAsString(),
                 "G1 pairs G1 only — never the blank CM record");
         assertEquals(Set.of(0L), rows(RuleRunnerCalls.execute(inner, aeGrp, r)),
                 "the rule sees one AE row");
@@ -304,7 +307,8 @@ class RelrecMergedViewTest
         assertNotNull(any);
         assertTrue(any.matchedRow(leftView.table(), 0));
         assertFalse(any.matchedRow(leftView.table(), 1), "…unmatched: a blank never pairs");
-        assertNull(leftView.lookups().get("CM").lookup(leftView.table(), 1, "CMTRT"));
+        assertEquals("", leftView.lookups().get("CM")
+                .lookupValue(leftView.table(), 1, "CMTRT", false).getValueAsString());
         assertEquals(Set.of(1L), rows(RuleRunnerCalls.execute(left, aeGrp, r)));
     }
 
@@ -512,7 +516,6 @@ class RelrecMergedViewTest
         assertThrows(MergeErrorReadException.class, () -> cmPart.lookupValue(t, 0, "CMTRT", false));
         assertThrows(MergeErrorReadException.class,
                 () -> cmPart.columnReader(t, "CMTRT", false).apply(0));
-        assertThrows(MergeErrorReadException.class, () -> cmPart.lookup(t, 0, "CMTRT"));
         assertEquals("ALT", column(built, "LB", "LBTESTCD").get(0), "the unflagged part reads");
         RuleExecutionResult flagged = RuleRunnerCalls.execute(rule(RELREC_ENTRY,
                 "AETERM != colref(concat(\\\"CM.\\\", \\\"CMTRT\\\"))", "\"AETERM\"", null), ae(),

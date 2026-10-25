@@ -91,7 +91,7 @@ class JoinKeyTypeIdentityTest
         List<String> out = new ArrayList<>();
         for (long i = 0; i < t.getRowCount(); i++)
         {
-            out.add(String.valueOf(lk.lookup(t, i, col)));
+            out.add(String.valueOf(lk.lookupValue(t, i, col, false).getValueAsString()));
         }
         return out;
     }
@@ -208,9 +208,9 @@ class JoinKeyTypeIdentityTest
         assertTrue(entry.joinKeysAsString(), "the flag must bind");
         var exp = expand(adae, ae, entry);
         assertNotNull(exp, "the flagged entry is still expandable");
-        assertEquals(List.of("HA", "null"), matched(exp, "AETERM"),
+        assertEquals(List.of("HA", ""), matched(exp, "AETERM"),
                 "D4-R3: \"1\" renders \"1\" and joins the numeric 1; \"05\" renders \"05\" and does"
-                        + " not. Two nulls would mean the flag did not reach tuple(); two HAs would"
+                        + " not. Two blanks would mean the flag did not reach tuple(); two HAs would"
                         + " mean it coerced numerically, which D4-R6 forbids");
     }
 
@@ -352,7 +352,7 @@ class JoinKeyTypeIdentityTest
                 .col("AETERM", "HA").name(AE).build();
         var exp = expand(adae, ae, md(AE, List.of(USUBJID, AESEQ)));
         assertNotNull(exp, "same-typed keys stay expandable");
-        assertEquals(List.of("null"), matched(exp, "AETERM"),
+        assertEquals(List.of(""), matched(exp, "AETERM"),
                 "after the reportingForm() drop the two doubles are distinct keys. 'HA' would mean"
                         + " the 12-significant-digit rendering is still deciding the join");
         MatchDataset flagged = bind("{\"Name\":\"AE\",\"Keys\":[\"USUBJID\",\"AESEQ\"],"

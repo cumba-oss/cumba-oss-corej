@@ -14,6 +14,7 @@ import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.ExecCalls;
 import net.cumba.corej.core.exec.OperandSubstitutor;
 import net.cumba.corej.core.exec.ScalarSemantics;
+import net.cumba.corej.core.exec.TextJoinLookups;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.ast.Expr.BinOp;
@@ -239,9 +240,10 @@ class DottedNotSuppliedDefaultTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
-                return "42";
+                return TextJoinLookups.cell("42");
             }
 
 

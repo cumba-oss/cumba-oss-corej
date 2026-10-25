@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -71,10 +72,10 @@ class WildcardValueCollectionTest
 
 
             @Override
-            public @org.jspecify.annotations.Nullable String lookup(IDataTable primaryTable,
-                    long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
-                return byColumn.get(columnName);
+                return TextJoinLookups.cell(byColumn.get(columnName));
             }
 
 

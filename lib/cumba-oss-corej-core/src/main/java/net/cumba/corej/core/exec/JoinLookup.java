@@ -21,21 +21,6 @@ public interface JoinLookup
 {
 
     /**
-     * Looks up a column value from the joined dataset for the given row in the primary table.
-     *
-     * @param primaryTable
-     *            the primary table being evaluated
-     * @param row
-     *            the row index in the primary table
-     * @param columnName
-     *            the column to look up (may include domain prefix)
-     * @return the value, or {@code null} if no match or column not found
-     */
-    @Nullable
-    String lookup(IDataTable primaryTable, long row, String columnName);
-
-
-    /**
      * Returns whether the joined column physically exists for the given primary row. Used to
      * distinguish "the column is absent" (omit the output variable, matching Python's merged-frame
      * semantics) from "the column exists but the value is missing" (keep it as a null/empty value).
@@ -76,20 +61,10 @@ public interface JoinLookup
 
 
     /**
-     * The <b>typed</b> sibling of {@link #lookup}: the matched joined cell as an
-     * {@link IDataValue}, keeping the joined column's own type instead of rendering it to text —
-     * plus the one fact the seam previously could not see, whether the RULE evaluating the operand
-     * expects a number.
-     *
-     * <p>
-     * Step B of {@code PLAN-joined-column-typing} added the typed read <b>beside</b>
-     * {@link #lookup} rather than changing that signature, so the report-text and
-     * wildcard-collection consumers that legitimately want text stayed untouched while each value
-     * reader migrated on its own. ⚑ Until 2026-09-25 a three-argument form without the flag existed
-     * beside this one, delegating with {@code numericExpected = false}; no production code called
-     * it and it was retired ({@code PLAN-retire-dead-multi-match-lookup} U14). This is now the only
-     * typed read.
-     * </p>
+     * The typed read of one joined cell: the matched joined cell as an {@link IDataValue}, keeping
+     * the joined column's own type — plus whether the RULE evaluating the operand expects a number.
+     * It is the only value read (the {@code String} channel went with CJ-2 C106: no production
+     * caller).
      *
      * <p>
      * ⭐⭐ <b>THE DOTTED-PARITY INVARIANT (owner ruling, 2026-09-18,
@@ -127,26 +102,12 @@ public interface JoinLookup
      * </p>
      *
      * <p>
-     * ⛔⛔ <b>The default below CANNOT honour the three-way non-value contract, and that is why every
-     * production implementation overrides it.</b> The rule
-     * ({@link ScalarSemantics#computedMissing()}) is that a value is a real value or a
-     * {@code MissingValue} and never {@code null}, and that <em>which</em> non-value is owed
-     * depends on the case: an absent column owes its rule-expected default (char {@code ""},
-     * numeric {@code MissingValue.MIS}); a present-but-missing cell owes that cell's own missing
-     * identity. {@link #lookup}'s {@code String} channel collapses all of "no such column", "no
-     * match" and "present but missing" into one {@code null}, so this default can only answer the
-     * computed missing {@code MIS} — right in kind, but it loses a supplied identity and reads an
-     * absent CHARACTER column as missing where the constant {@code ""} is owed. ⇒ It therefore also
-     * <b>ignores {@code numericExpected} on purpose</b>: not knowing which case it is in, an
-     * expectation buys it nothing.
-     * </p>
-     *
-     * <p>
-     * ⭐ <b>The production implementation overrides it</b> and rules those cases properly (D72 /
-     * D72a-1 / D75a / §9c): {@link MergedViewLookup} (the retired key-join and expanded lookups did
-     * too, until W5 / W6 of {@code PLAN-merged-evaluation-table}). ⛔ So this default is reached by
-     * TEST doubles only — keep it, but treat a new production implementation that relies on it as a
-     * defect ({@code JoinLookupProductionOverrideGuardTest}).
+     * ⛔ An implementation owes the three-way non-value contract
+     * ({@link ScalarSemantics#computedMissing()}: a value is a real value or a
+     * {@code MissingValue}, never {@code null}): an absent column answers its rule-expected default
+     * ({@link #absentJoinedColumnValue}), a present-but-missing cell that cell's own missing
+     * identity (D72 / D72a-1 / D75a / §9c), as {@link MergedViewLookup} does
+     * ({@code JoinLookupProductionOverrideGuardTest}).
      * </p>
      *
      * @param primaryTable
@@ -164,13 +125,8 @@ public interface JoinLookup
      * @return the typed value — a real value or a {@link net.cumba.datatable.values.MissingValue},
      *         never {@code null}
      */
-    default IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
-            boolean numericExpected)
-    {
-        String s = lookup(primaryTable, row, columnName);
-        return s == null ? ScalarSemantics.computedMissing()
-                : DataValueSupport.getAsDataValue(s, DataValueType.STRING);
-    }
+    IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+            boolean numericExpected);
 
 
     /**
@@ -282,16 +238,15 @@ public interface JoinLookup
      *
      * <p>
      * <b>The default THROWS — deliberately.</b> The flag is a <em>join</em> fact, not a column
-     * read, and there is no honest generic derivation from the value-lookup methods (a {@code null}
-     * from {@link #lookup}, or a missing value from {@link #lookupValue}, can mean "no partner" or
-     * "partner with a missing cell" — conflating those is exactly the {@code empty()} proxy this
-     * flag replaces). A silently-wrong default (always {@code true}, or derived from a cell read)
-     * would make {@code not D._matched_} quietly mis-fire, so an implementation that has not
-     * answered fails LOUD on the rule's ERROR channel instead. The production implementation
-     * answers from the join structure it already holds — {@link MergedViewLookup} from the part's
-     * {@code _matched_} column (its supplied marker) — so the verdict is a by-product of the row
-     * maps the view already built (D88 §3.3), an O(1) read per row, never a repeated per-row key
-     * lookup at evaluation time.
+     * read, and there is no honest generic derivation from the value read (a missing value from
+     * {@link #lookupValue} can mean "no partner" or "partner with a missing cell" — conflating
+     * those is exactly the {@code empty()} proxy this flag replaces). A silently-wrong default
+     * (always {@code true}, or derived from a cell read) would make {@code not D._matched_} quietly
+     * mis-fire, so an implementation that has not answered fails LOUD on the rule's ERROR channel
+     * instead. The production implementation answers from the join structure it already holds —
+     * {@link MergedViewLookup} from the part's {@code _matched_} column (its supplied marker) — so
+     * the verdict is a by-product of the row maps the view already built (D88 §3.3), an O(1) read
+     * per row, never a repeated per-row key lookup at evaluation time.
      * </p>
      *
      * @param primaryTable

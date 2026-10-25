@@ -9,11 +9,13 @@ import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.ExecCalls;
 import net.cumba.corej.core.exec.JoinLookup;
+import net.cumba.corej.core.exec.TextJoinLookups;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.ast.Expr.BinOp;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -48,11 +50,12 @@ class NativeOperandSubstitutionParityTest
         {
 
             @Override
-            public String lookup(IDataTable primaryTable, long row, String columnName)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
                 int idx = foreign.getMetaData().getColumnIndex(columnName);
-                return idx < 0 || row >= foreign.getRowCount() ? null
-                        : valueOrNull(foreign, idx, row);
+                return TextJoinLookups.cell(idx < 0 || row >= foreign.getRowCount() ? null
+                        : valueOrNull(foreign, idx, row));
             }
 
 
