@@ -337,6 +337,19 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     }
 
 
+    /**
+     * EB2 (EB-Q2 (c)): the parsed Define's {@code ItemGroupDef/@Domain} for the dataset; the
+     * datatable-backed fallback is asked only when the ODM half declares nothing.
+     */
+    @Override
+    public @Nullable String getDeclaredDatasetDomain(String datasetName)
+    {
+        String declared = define.getDeclaredDomain(datasetName);
+        return declared != null || fallback == null ? declared
+                : fallback.getDeclaredDatasetDomain(datasetName);
+    }
+
+
     @Override
     public List<String> getCodelistTerms(String codelistCode)
     {

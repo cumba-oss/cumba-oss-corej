@@ -148,4 +148,18 @@ public final class OverridingResolver implements DatasetResolver.WithInventory
         base.removeAll(dropped);
         return Collections.unmodifiableSet(base);
     }
+
+
+    /**
+     * {@code PLAN-bugfix-engine-leftovers} EB2: the underlying inventory's Define declares the
+     * member's domain — a decorator delegates it (a dropped member is not in the inventory, so
+     * nothing asks for it).
+     */
+    @Override
+    public @Nullable String declaredDomainOf(String aMemberName)
+    {
+        return underlying instanceof DatasetResolver.WithInventory wi
+                ? wi.declaredDomainOf(aMemberName)
+                : null;
+    }
 }

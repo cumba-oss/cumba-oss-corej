@@ -628,6 +628,10 @@ public final class ScenarioRunner
         }
 
         List<RuleExecutionResult> results = new ArrayList<>();
+        // PLAN-bugfix-engine-leftovers EB2 (EB-Q2 (c)): the scenario's Define declares the domain
+        // of a zero-row / DOMAIN-less member exactly as the production resolver does
+        // (LibraryValidator.buildResolver) — one wiring, DatasetResolver.WithInventory
+        resolver = DatasetResolver.WithInventory.withDeclaredDomains(resolver, defineProvider);
         EvalOutcome outcome = evaluate(aRule, aPrimary, resolver, aScenario.getDomain(), library,
                 defineProvider, dictionaries, vlm, aScenario.getRunLevel(),
                 Set.copyOf(aScenario.getReportedAbsent()), aObserver, results);

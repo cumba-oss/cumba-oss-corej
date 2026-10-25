@@ -509,6 +509,14 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     }
 
 
+    /** EB2: the Define's declared dataset domain is the base's answer. */
+    @Override
+    public @Nullable String getDeclaredDatasetDomain(String aDatasetName)
+    {
+        return base.getDeclaredDatasetDomain(aDatasetName);
+    }
+
+
     @Override
     public List<String> getDatasetNames()
     {

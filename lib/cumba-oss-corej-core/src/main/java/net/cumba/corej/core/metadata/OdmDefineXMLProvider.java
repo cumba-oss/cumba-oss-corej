@@ -683,6 +683,37 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
     }
 
 
+    /**
+     * EB2 (EB-Q2 (c)): the {@code Domain} attribute of the {@code ItemGroupDef} NAMED
+     * {@code datasetName} — exact name first, then ignoring case (owner 2026-09-28: dataset names
+     * match case-insensitively); a blank attribute is no declaration.
+     */
+    @Override
+    public @Nullable String getDeclaredDomain(String datasetName)
+    {
+        MetaDataVersion mdv = mdv();
+        if (mdv == null || mdv.getItemGroupDefs() == null || datasetName == null)
+        {
+            return null;
+        }
+        ItemGroupDef named = null;
+        for (ItemGroupDef igd : mdv.getItemGroupDefs())
+        {
+            if (datasetName.equals(igd.getName()))
+            {
+                named = igd;
+                break;
+            }
+            if (named == null && datasetName.equalsIgnoreCase(igd.getName()))
+            {
+                named = igd;
+            }
+        }
+        String domain = named != null ? named.getDomain() : null;
+        return domain == null || domain.isBlank() ? null : domain.strip();
+    }
+
+
     /** Fix #119: the effective {@code def:Class} (2.1 element preferred over 2.0 attribute). */
     @Override
     public @Nullable String getDeclaredClass(String datasetName)

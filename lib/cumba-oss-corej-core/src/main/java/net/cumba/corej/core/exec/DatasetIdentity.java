@@ -567,7 +567,9 @@ public final class DatasetIdentity
         if (n.length() >= 2)
         {
             IDataTable t = resolver.resolve(memberName);
-            return t != null ? net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(t)
+            // EB2: the member's Define-declared domain when its DOMAIN cell cannot say
+            return t != null
+                    ? net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(t, resolver)
                     : n.substring(0, 2);
         }
         return n;

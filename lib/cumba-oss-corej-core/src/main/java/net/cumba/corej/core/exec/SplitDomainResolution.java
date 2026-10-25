@@ -696,8 +696,11 @@ public final class SplitDomainResolution
             try
             {
                 IDataTable table = inv.resolve(dsName);
-                if (table != null && domain.equalsIgnoreCase(
-                        net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table)))
+                // EB2 (EB-Q2 (c)): a zero-row / DOMAIN-less member is the domain its Define
+                // declares (the resolver's declaredDomainOf), never one guessed from its name
+                if (table != null
+                        && domain.equalsIgnoreCase(net.cumba.corej.core.metadata.CdiscDomainResolver
+                                .cdiscDomainOf(table, inv)))
                 {
                     members.add(table);
                 }

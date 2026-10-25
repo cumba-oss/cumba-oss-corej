@@ -134,6 +134,26 @@ public interface DefineXMLProvider
 
 
     /**
+     * {@code PLAN-bugfix-engine-leftovers} EB2 (ruling EB-Q2 (c)): the {@code Domain} attribute of
+     * the {@code ItemGroupDef} whose {@code Name} is {@code datasetName} (compared ignoring case),
+     * or {@code null} when no such group exists or it carries no {@code Domain}. For a split
+     * dataset it is the parent domain ({@code QSCG} / {@code QSMM} → {@code QS}); for a
+     * supplemental qualifiers dataset, by the Define-XML 2.1 business rule, it is the parent too
+     * ({@code SUPPAE} → {@code AE}) — which is why the dataset-domain reader that consults it
+     * ({@code CdiscDomainResolver}) never applies it to a supplemental or relationship dataset.
+     * Unlike {@link #getKeyVariables} it matches the {@code Name} only: the member IS the dataset.
+     *
+     * @param datasetName
+     *            the dataset (member) name, e.g. {@code FACE}
+     * @return the declared domain, or {@code null}
+     */
+    default @Nullable String getDeclaredDomain(String datasetName)
+    {
+        return null;
+    }
+
+
+    /**
      * The active {@code MetaDataVersion} of the parsed Define-XML, or {@code null} when this
      * provider is not backed by a parsed ODM model (a datatable- or stub-backed provider).
      * <p>

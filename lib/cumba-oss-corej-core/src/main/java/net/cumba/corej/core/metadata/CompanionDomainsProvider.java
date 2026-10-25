@@ -207,6 +207,14 @@ public final class CompanionDomainsProvider implements MetadataProvider
     }
 
 
+    /** EB2: the define's declared dataset domain is the base's answer. */
+    @Override
+    public @Nullable String getDeclaredDatasetDomain(String datasetName)
+    {
+        return base.getDeclaredDatasetDomain(datasetName);
+    }
+
+
     @Override
     public List<String> getDatasetNames()
     {

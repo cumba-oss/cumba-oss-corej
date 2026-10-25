@@ -1,9 +1,11 @@
 package net.cumba.corej.core.metadata;
 
+import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.SplitDatasetUtil;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.IDataValue;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Fix #59 — single canonical helper for "what is the CDISC domain code of this dataset?"
@@ -74,6 +76,42 @@ public final class CdiscDomainResolver
      */
     public static String cdiscDomainOf(IDataTable aTable)
     {
+        return cdiscDomainOf(aTable, null);
+    }
+
+
+    /**
+     * {@link #cdiscDomainOf(IDataTable)} for an inventory member, with the run's Define-XML between
+     * the {@code DOMAIN} cell and the name ({@code PLAN-bugfix-engine-leftovers} EB2, ruling EB-Q2
+     * (c), 2026-10-24):
+     * <ol>
+     * <li>the {@code DOMAIN} cell on row 0, as before;</li>
+     * <li>when the member has no such cell (zero rows, no or a blank {@code DOMAIN} column) and the
+     * resolver's Define declares the member
+     * ({@link DatasetResolver.WithInventory#declaredDomainOf}), the declared {@code Domain} — a
+     * zero-row {@code FACE} with {@code Domain="FA"} is part of {@code FA};</li>
+     * <li>else the name, as before ({@link SplitDatasetUtil#unsplitName}) — no Define, no
+     * declaration: the member stays what its name says, never a guessed prefix (the "else (a)" half
+     * of the ruling; {@code SplitDomainResolution}'s class contract).</li>
+     * </ol>
+     *
+     * <p>
+     * ⚠ The declaration is <b>never</b> read for a supplemental or relationship dataset (one with
+     * an {@code RDOMAIN} column, or named {@code SUPP…} / {@code SQ…}): Define-XML 2.1 requires its
+     * {@code Domain} to be the PARENT's ({@code SUPPFA} → {@code FA}), so reading it would make the
+     * supplemental dataset a member of its parent domain.
+     * </p>
+     *
+     * @param aTable
+     *            the dataset; may be {@code null} (returns empty string)
+     * @param aResolver
+     *            the run's resolver, or {@code null} — only a {@link DatasetResolver.WithInventory}
+     *            can declare a domain
+     * @return the CDISC domain code, or {@code ""} when nothing can be resolved
+     */
+    public static String cdiscDomainOf(@Nullable IDataTable aTable,
+            @Nullable DatasetResolver aResolver)
+    {
         if (aTable == null)
         {
             return "";
@@ -97,7 +135,29 @@ public final class CdiscDomainResolver
         {
             return "";
         }
+        if (aResolver instanceof DatasetResolver.WithInventory inventory
+                && !isSupplementalOrRelationship(aTable, name))
+        {
+            String declared = inventory.declaredDomainOf(name);
+            if (declared != null && !declared.isBlank())
+            {
+                return declared;
+            }
+        }
         return SplitDatasetUtil.unsplitName(name);
+    }
+
+
+    /**
+     * A supplemental qualifiers or relationship dataset: it carries {@code RDOMAIN}, or is named
+     * {@code SUPP…} / {@code SQ…} (the name pre-filter {@code SplitDomainResolution}'s family arm
+     * uses). Its Define {@code Domain} names the parent, so it is no member of that domain.
+     */
+    private static boolean isSupplementalOrRelationship(IDataTable aTable, String aName)
+    {
+        String upper = aName.toUpperCase(java.util.Locale.ROOT);
+        return aTable.getMetaData().getColumnIndex("RDOMAIN") >= 0 || upper.startsWith("SUPP")
+                || upper.startsWith("SQ");
     }
 
 }

@@ -37,6 +37,79 @@ public interface DatasetResolver
 
 
         /**
+         * {@code PLAN-bugfix-engine-leftovers} EB2 (ruling EB-Q2 (c), 2026-10-24): the domain the
+         * run's attached Define-XML declares for the inventory member {@code memberName} — its
+         * {@code ItemGroupDef/@Domain} ({@link MetadataProvider#getDeclaredDatasetDomain}) — or
+         * {@code null} when no Define is attached or it does not declare the member. Read by
+         * {@code CdiscDomainResolver.cdiscDomainOf(IDataTable, DatasetResolver)} for a member whose
+         * own {@code DOMAIN} cell cannot say (zero rows, no or a blank {@code DOMAIN} column).
+         *
+         * <p>
+         * ⚠⚠ <b>A decorator must delegate this method</b> ({@code OverridingResolver} does): the
+         * default means "no Define attached", and a wrapper inheriting it silently turns a zero-row
+         * split member back into an absent domain.
+         * </p>
+         *
+         * @param memberName
+         *            the inventory member's name, as the inventory lists it
+         * @return the declared domain, or {@code null}
+         */
+        default @Nullable String declaredDomainOf(String memberName)
+        {
+            return null;
+        }
+
+
+        /**
+         * EB2: {@code inventory} with the domains {@code define} declares for its members
+         * ({@link #declaredDomainOf}) — the one wiring of the Define arm, shared by the production
+         * resolver ({@code LibraryValidator}) and the {@code .cdt} harness. A {@code null} define
+         * returns {@code inventory} itself (nothing is declared). The wrapper forwards
+         * {@code resolve} and {@code availableDatasets}; the derived views
+         * ({@link #availableDomains}, {@link #tablesForDomain}) are this interface's defaults, so
+         * they read the declared domains too — wrap only an inventory that does not override them
+         * (neither the production nor the harness resolver does).
+         *
+         * @param inventory
+         *            the resolver to wrap
+         * @param define
+         *            the run's Define-XML provider, or {@code null}
+         * @return the resolver answering {@link #declaredDomainOf} from {@code define}
+         */
+        static WithInventory withDeclaredDomains(WithInventory inventory,
+                @Nullable MetadataProvider define)
+        {
+            if (define == null)
+            {
+                return inventory;
+            }
+            return new WithInventory()
+            {
+
+                @Override
+                public @Nullable IDataTable resolve(String domainName)
+                {
+                    return inventory.resolve(domainName);
+                }
+
+
+                @Override
+                public Set<String> availableDatasets()
+                {
+                    return inventory.availableDatasets();
+                }
+
+
+                @Override
+                public @Nullable String declaredDomainOf(String memberName)
+                {
+                    return define.getDeclaredDatasetDomain(memberName);
+                }
+            };
+        }
+
+
+        /**
          * J7: the data-driven SDTM <em>domains</em> across all datasets — the {@code DOMAIN} cell
          * (via {@link DatasetIdentity#domainOfDataset}), not the member names. So split members
          * ({@code lbch}/{@code lbhe}/{@code lbur}) collapse to their domain ({@code LB}), and
@@ -88,8 +161,9 @@ public interface DatasetResolver
             for (String name : availableDatasets())
             {
                 IDataTable table = resolve(name);
-                if (table != null && domain.equalsIgnoreCase(
-                        net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table)))
+                if (table != null
+                        && domain.equalsIgnoreCase(net.cumba.corej.core.metadata.CdiscDomainResolver
+                                .cdiscDomainOf(table, this)))
                 {
                     tables.add(table);
                 }

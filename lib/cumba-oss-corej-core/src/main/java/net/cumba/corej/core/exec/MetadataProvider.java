@@ -393,6 +393,32 @@ public interface MetadataProvider
 
 
     /**
+     * {@code PLAN-bugfix-engine-leftovers} EB2 (ruling EB-Q2 (c), 2026-10-24): the domain the study
+     * Define-XML declares for the dataset named {@code datasetName} — its {@code ItemGroupDef}'s
+     * {@code Domain} attribute ({@code FACE} → {@code FA}) — or {@code null}. It is what lets a
+     * zero-row or DOMAIN-less split member resolve to its domain
+     * ({@code CdiscDomainResolver.cdiscDomainOf(IDataTable, DatasetResolver)}) when a Define is
+     * attached; without one the member stays unresolved — never a guess from the name. Only a
+     * Define provider answers; the default is {@code null}.
+     *
+     * <p>
+     * ⚠⚠ <b>Decorators must delegate this method.</b> The default means "not declared", and a
+     * decorator that inherits it hides the Define it wraps: the member falls back to its name and
+     * {@code ds_exists("FA")} answers absent again
+     * ({@code MetadataProviderDecoratorDelegationGuardTest}).
+     * </p>
+     *
+     * @param datasetName
+     *            the dataset (member) name, e.g. {@code FACE}
+     * @return the declared domain, or {@code null}
+     */
+    default @Nullable String getDeclaredDatasetDomain(String datasetName)
+    {
+        return null;
+    }
+
+
+    /**
      * EC-13 — the union of variable NAMES across every dataset the run's IG standard defines (Java
      * mirror of the Python reference engine's {@code variable_names} operation). Only the
      * CDISC-Library product provider serves a meaningful list; the default is {@code null} so other

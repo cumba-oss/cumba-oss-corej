@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PLAN-bugfix-engine-leftovers EB2 (EB-Q2 (c)): FACE is a split member of FA (Domain="FA"),
+     SUPPFA a supplemental qualifiers dataset whose Domain is its parent's (Define-XML 2.1). -->
+<ODM ODMVersion="1.3.2" FileType="Snapshot" FileOID="DEF.EB2"
+     CreationDateTime="2026-10-25T00:00:00">
+  <Study OID="S1">
+    <MetaDataVersion OID="MDV.1" Name="Split member domain" DefineVersion="2.1.0"
+                     StandardName="SDTM-IG" StandardVersion="3.4">
+      <ItemGroupDef OID="IG.FACE" Name="FACE" Domain="FA" Repeating="Yes" Purpose="Tabulation"
+                    SASDatasetName="FACE">
+        <ItemRef ItemOID="IT.FACE.STUDYID" OrderNumber="1" Mandatory="Yes" Role="Identifier"/>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.SUPPFA" Name="SUPPFA" Domain="FA" Repeating="Yes"
+                    Purpose="Tabulation" SASDatasetName="SUPPFA">
+        <ItemRef ItemOID="IT.SUPPFA.STUDYID" OrderNumber="1" Mandatory="Yes" Role="Identifier"/>
+      </ItemGroupDef>
+      <ItemDef OID="IT.FACE.STUDYID" Name="STUDYID" DataType="text" Length="20">
+        <Description><TranslatedText xml:lang="en">Study Identifier</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.SUPPFA.STUDYID" Name="STUDYID" DataType="text" Length="20">
+        <Description><TranslatedText xml:lang="en">Study Identifier</TranslatedText></Description>
+      </ItemDef>
+    </MetaDataVersion>
+  </Study>
+</ODM>

@@ -1150,7 +1150,9 @@ public final class LibraryValidator
         // documented to memoise (DatasetEntry, CdiscValidate.memoised — both thread-safe).
         Map<String, Supplier<IDataTable>> lookup = Map.copyOf(mutable);
         Set<String> inventory = lookup.keySet();
-        return new DatasetResolver.WithInventory()
+        // PLAN-bugfix-engine-leftovers EB2 (EB-Q2 (c)): the attached Define declares the domain of
+        // a zero-row / DOMAIN-less split member (DatasetResolver.WithInventory.declaredDomainOf)
+        return DatasetResolver.WithInventory.withDeclaredDomains(new DatasetResolver.WithInventory()
         {
 
             @Override
@@ -1170,7 +1172,7 @@ public final class LibraryValidator
             {
                 return inventory;
             }
-        };
+        }, defineProvider);
     }
 
 
