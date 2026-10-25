@@ -852,11 +852,9 @@ public final class RulePackageLoader
         {
             validateInlineMissingValues(level, bound);
         }
-        // The Precondition is judged as authored (Map.of()): inlineBoundNames never inlines it, so
-        // a seam judging an inlined form would admit what then runs un-inlined (confirmation look
-        // of the review fold; an authored Precondition is refused anyway,
-        // validateNoAuthoredPrecondition).
-        validateInlineMissingValues(rule.getPrecondition(), Map.of());
+        // The Precondition is not walked (CJ-2 CB2): gate R8 (validateNoAuthoredPrecondition)
+        // refuses every Precondition that is not the engine's availability gate, which holds none
+        // of the inline shapes judged here, so a walk could only add a second error to R8's.
         // PLAN-binding-expressions R2: an inline call INSIDE a compiled binding is on the inline
         // surface too, and gets the same value / operator rejections.
         List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
@@ -928,7 +926,7 @@ public final class RulePackageLoader
         {
             rejectInlinePerVariableCalls(level);
         }
-        rejectInlinePerVariableCalls(rule.getPrecondition());
+        // (no Precondition walk: R8 refuses an authored one, CJ-2 CB2)
         if (compiled != null)
         {
             compiled.forEach(binding -> rejectInlinePerVariableCalls(binding.expression(), true));
@@ -1931,7 +1929,7 @@ public final class RulePackageLoader
         {
             validateTupleCorrespondence(level, setColumns);
         }
-        validateTupleCorrespondence(rule.getPrecondition(), setColumns);
+        // (no Precondition walk: R8 refuses an authored one, CJ-2 CB2)
     }
 
 
@@ -2078,21 +2076,12 @@ public final class RulePackageLoader
 
     /**
      * The statically-readable column list of a binding expression, or {@code null} when it is not
-     * one. ⚠ An expression that does not parse contributes nothing rather than failing here: the
-     * parse error is raised by the operation materialisation, which is the code that owns it, and
-     * re-raising it from a narrow membership guard would misattribute the cause.
+     * one. The expression parses: this guard runs only after the operation materialisation, which
+     * owns the parse error, refused an unparseable binding (CJ-2 C113, measured).
      */
     private static @Nullable List<String> staticListColumns(String expression)
     {
-        try
-        {
-            return listTargetColumns(
-                    net.cumba.corej.core.expr.CheckExpressionParser.parse(expression));
-        }
-        catch (RuntimeException _)
-        {
-            return null;
-        }
+        return listTargetColumns(net.cumba.corej.core.expr.CheckExpressionParser.parse(expression));
     }
 
 
@@ -2111,18 +2100,12 @@ public final class RulePackageLoader
         {
             return null;
         }
-        if (!(lit.value() instanceof List<?> items))
-        {
-            return null;
-        }
+        // every producer of a LIST literal builds a List<Expr> (CJ-2 C112)
+        List<?> items = (List<?>) lit.value();
         List<net.cumba.corej.core.expr.ast.Expr> exprs = new ArrayList<>(items.size());
         for (Object item : items)
         {
-            if (!(item instanceof net.cumba.corej.core.expr.ast.Expr element))
-            {
-                return null;
-            }
-            exprs.add(element);
+            exprs.add((net.cumba.corej.core.expr.ast.Expr) item);
         }
         return columnNames(exprs);
     }
@@ -2131,14 +2114,12 @@ public final class RulePackageLoader
     /**
      * The names of a list of expressions when <b>every</b> one is a plain column reference, else
      * {@code null} — a computed probe argument is not statically known and the guard stands down.
+     * The list is never empty: {@code tuple()} and {@code distinct([])} are refused before this
+     * guard runs (CJ-2 C113).
      */
     private static @Nullable List<String> columnNames(
             List<net.cumba.corej.core.expr.ast.Expr> exprs)
     {
-        if (exprs.isEmpty())
-        {
-            return null;
-        }
         List<String> names = new ArrayList<>(exprs.size());
         for (net.cumba.corej.core.expr.ast.Expr e : exprs)
         {
@@ -3430,13 +3411,16 @@ public final class RulePackageLoader
     }
 
 
-    /** The compiler's refusal of {@code expr} (only called once {@code isSupported} said no). */
+    /**
+     * The compiler's refusal of {@code expr} (only called once {@code isSupported} said no, i.e.
+     * the deterministic compile threw — so it throws again, CJ-2 C67).
+     */
     private static String nativeRefusal(net.cumba.corej.core.expr.ast.Expr expr)
     {
         try
         {
             net.cumba.corej.core.expr.eval.ExprCompiler.compile(expr);
-            return "the compiler gave no reason";
+            throw new IllegalStateException("the compiler refused and then accepted " + expr);
         }
         catch (net.cumba.corej.core.expr.ExpressionException ex)
         {
@@ -3767,13 +3751,13 @@ public final class RulePackageLoader
      * by the native {@code OperatorRegistry.exists}: dataset presence for a Domain-Presence rule,
      * column presence for the metadata families (the dominant VMC variable-presence shape), with
      * dotted and {@code --}-prefix forms handled in the compiled closure;</li>
-     * <li>a {@code $}-variable ({@link net.cumba.corej.core.expr.OperandKind#OPERATION_REF})
-     * compared to a literal (e.g. {@code $MIDS_EXISTS == true}, {@code $multiple_race >= 1}) —
-     * resolved from the row-independent operation results;</li>
-     * <li>literals and the {@code and}/{@code or}/{@code not} combinators of the above.</li>
+     * <li>a dataset-fact boolean call and the availability-gate calls
+     * ({@code BroadcastFold.isDatasetFactBoolCall} / {@code isLibraryGateCall});</li>
+     * <li>the {@code and}/{@code or}/{@code not} combinators of the above.</li>
      * </ul>
-     * Any per-row data operand — a bare {@code COLUMN} reference in comparison position, or a
-     * non-{@code exists} function call — declines.
+     * Anything else — a comparison, a bare reference, a literal, any other call — declines (a
+     * comparison or a bare reference can reach here only in an authored Precondition, which R8
+     * refuses: CJ-2 C20).
      */
     private static boolean isBroadcastVerdictExpr(net.cumba.corej.core.expr.ast.Expr expr)
     {
@@ -3784,35 +3768,14 @@ public final class RulePackageLoader
         case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts().stream()
                 .allMatch(RulePackageLoader::isBroadcastVerdictExpr);
         case net.cumba.corej.core.expr.ast.Expr.Not n -> isBroadcastVerdictExpr(n.inner());
-        case net.cumba.corej.core.expr.ast.Expr.Binary b ->
-        {
-            boolean factPair = isDatasetPresenceOperand(b.left())
-                    && isDatasetPresenceOperand(b.right());
-            // A broadcast verdict compared to a BOOL literal (e.g. `var_exists(X) == true`) is
-            // itself a broadcast verdict — `== true` / `!= false` is the identity, `== false` /
-            // `!= true` the negation. Runtime mirror: BroadcastFold.isDatasetConstantLeaf.
-            boolean eq = b.op() == net.cumba.corej.core.expr.ast.Expr.BinOp.EQ
-                    || b.op() == net.cumba.corej.core.expr.ast.Expr.BinOp.NEQ;
-            boolean boolEqVerdict = eq
-                    && ((isBoolLiteral(b.left()) && isBroadcastVerdictExpr(b.right()))
-                            || (isBoolLiteral(b.right()) && isBroadcastVerdictExpr(b.left())));
-            yield factPair || boolEqVerdict;
-        }
         case net.cumba.corej.core.expr.ast.Expr.Call c -> isExistsCall(c)
                 || net.cumba.corej.core.expr.eval.BroadcastFold.isDatasetFactBoolCall(c)
-                || net.cumba.corej.core.expr.eval.BroadcastFold.isLibraryGateCall(c);// A bare
-                                                                                     // boolean
-                                                                                     // reference
-                                                                                     // verdict is
-                                                                                     // only
-                                                                                     // broadcast-safe
-                                                                                     // when it is a
-                                                                                     // $-operation
-                                                                                     // result;
-        // a bare COLUMN/DOTTED/WILDCARD reference reads per-row data and declines.
-        case net.cumba.corej.core.expr.ast.Expr.Ref r -> r
-                .kind() == net.cumba.corej.core.expr.OperandKind.OPERATION_REF;
-        case net.cumba.corej.core.expr.ast.Expr.Lit _ -> false;
+                || net.cumba.corej.core.expr.eval.BroadcastFold.isLibraryGateCall(c);
+        // CJ-2 C20: since gate R8 the only Precondition that reaches here is the engine-written
+        // availability gate (an AND of library_available() / dictionary_available(t) /
+        // available(<call>), isAvailabilityGateOnly), so a comparison or a bare reference never
+        // does — the former Binary / Ref arms served only an authored Precondition R8 refuses.
+        case net.cumba.corej.core.expr.ast.Expr.Binary _,net.cumba.corej.core.expr.ast.Expr.Ref _,net.cumba.corej.core.expr.ast.Expr.Lit _ -> false;
         };
     }
 
@@ -3821,27 +3784,6 @@ public final class RulePackageLoader
     private static boolean isExistsCall(net.cumba.corej.core.expr.ast.Expr.Call c)
     {
         return net.cumba.corej.core.expr.eval.BroadcastFold.isExistsCall(c);
-    }
-
-
-    /**
-     * A broadcast-safe <b>dataset-fact</b> operand — everything the retired
-     * {@code CheckConditionOptimizer.evaluateDatasetLeaf} folded at dataset level (R-P2,
-     * {@code plans/done/PLAN-native-engine-residuals.md}). Single source:
-     * {@link net.cumba.corej.core.expr.eval.BroadcastFold#isDatasetFactOperand}, shared with the
-     * runtime tri-state fold so the load-time flag and the fold can never drift.
-     */
-    private static boolean isDatasetPresenceOperand(net.cumba.corej.core.expr.ast.Expr e)
-    {
-        return net.cumba.corej.core.expr.eval.BroadcastFold.isDatasetFactOperand(e);
-    }
-
-
-    /** Whether {@code e} is a BOOL literal ({@code true} or {@code false}). */
-    private static boolean isBoolLiteral(net.cumba.corej.core.expr.ast.Expr e)
-    {
-        return e instanceof net.cumba.corej.core.expr.ast.Expr.Lit lit
-                && lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.BOOL;
     }
 
 
@@ -3972,10 +3914,9 @@ public final class RulePackageLoader
             // `&NAME&` token the rule does not declare would otherwise reach the run as a column
             // literally named `&FOO&`, which the absent-column doctrine evaluates silently.
             validateDeclaredExpansionTokens(rule, errors);
-            // A library_dataset_* / define_dataset_* operand no ds_* accessor serves is
-            // definitionally wrong — fail at load (the former "outside Dataset Metadata Check"
-            // half of this gate died with the rule type, leaf-scope phase 6).
-            validateDatasetProviderOperands(rule, errors);
+            // (The library_dataset_* / define_dataset_* operand gate is gone, CJ-2 C7: since
+            // leaf-scope phase 6 every Check is a native expression whose dataset metadata is read
+            // through the ds_* accessors, so its only leaf arm was empty and it never reported.)
             // PLAN-underscore-field-retirement: the `_`-prefixed spellings are gone. The mapper
             // is lenient, so a stale `_wildcards:` would bind to nothing and the rule would
             // expand UNFILTERED — a silent behaviour change worse than the rename. ⚑ Fix #366
@@ -6057,13 +5998,13 @@ public final class RulePackageLoader
             return;
         }
         List<String> findings = new ArrayList<>();
-        // ⚑ Every declared level, plus the Precondition — the same surfaces the wildcard guard
-        // walks, for the same reason: an inline operation never reaches rule.getOperations().
+        // ⚑ Every declared level — the same surfaces the wildcard guard walks, for the same
+        // reason: an inline operation never reaches rule.getOperations(). Not the Precondition:
+        // gate R8 refuses every one that is not the engine's availability gate (CJ-2 CB2).
         for (CheckCondition level : rule.checkConditions())
         {
             collectInlineTypelessDictionaryOps(level, "the Check", findings);
         }
-        collectInlineTypelessDictionaryOps(rule.getPrecondition(), "the Precondition", findings);
         // PLAN-binding-expressions R8: a dictionary call nested in a COMPILED binding is on the
         // inline surface too.
         List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
@@ -8287,74 +8228,6 @@ public final class RulePackageLoader
 
 
     /**
-     * Guard-residual disposition ({@code PLAN-native-runtime-guard-residual}, user decision
-     * 2026-06-12, option c), re-grounded by phase 6 of {@code PLAN-leaf-scope-domain-inference.md}:
-     * a {@code library_dataset_*} / {@code define_dataset_*} operand is resolvable only through the
-     * native {@code ds_*} accessor it canonicalises to
-     * ({@link net.cumba.corej.core.expr.MetadataOperandMapping}); the phase-2a2 injection that once
-     * served the bare name on one rule type is gone. An operand no accessor serves can never mean
-     * what its author intended — tag it with a load error, mirroring the P1b
-     * non-executable-operator precedent; the {@code ds_*} form carries the proper
-     * SKIPPED-when-provider-absent contract on every rule. Checked on the NAME side of Check and
-     * Precondition leaves; textual VALUE sides follow the universal var-or-literal resolution
-     * contract and stay valid.
-     */
-    private static void validateDatasetProviderOperands(Rule rule, List<String> errors)
-    {
-        // Phase 6 of PLAN-leaf-scope-domain-inference.md: the former "only on the
-        // dataset-metadata family" gate is gone — every rule canonicalises a library_dataset_* /
-        // define_dataset_* operand to its ds_*("LIBRARY" / "DEFINE") accessor. What remains is the
-        // error on an operand NO accessor serves.
-        // ⚑ Plan C §3.3: every declared level.
-        for (CheckCondition level : rule.checkConditions())
-        {
-            collectDatasetProviderOperands(level, "Check", errors, ruleId(rule));
-        }
-        if (rule.getPrecondition() != null)
-        {
-            collectDatasetProviderOperands(rule.getPrecondition(), "Precondition", errors,
-                    ruleId(rule));
-        }
-    }
-
-
-    private static void collectDatasetProviderOperands(CheckCondition condition, String path,
-            List<String> errors, String ruleId)
-    {
-        if (condition == null)
-        {
-            return;
-        }
-        switch (condition)
-        {
-        case CheckConditionAll all ->
-        {
-            for (int i = 0; i < all.getConditions().size(); i++)
-            {
-                collectDatasetProviderOperands(all.getConditions().get(i), path + ".all[" + i + "]",
-                        errors, ruleId);
-            }
-        }
-        case CheckConditionAny any ->
-        {
-            for (int i = 0; i < any.getConditions().size(); i++)
-            {
-                collectDatasetProviderOperands(any.getConditions().get(i), path + ".any[" + i + "]",
-                        errors, ruleId);
-            }
-        }
-        case CheckConditionNot not -> collectDatasetProviderOperands(not.getCondition(),
-                path + ".not", errors, ruleId);
-        case net.cumba.corej.core.model.CheckConditionExpression _ ->
-        {
-            // native-only expression — dataset provider metadata is read via the ds_* accessors,
-            // which are valid on every eligible type (compiler-validated)
-        }
-        }
-    }
-
-
-    /**
      * Fix #24: walks the rule's {@code wildcards} map and tags the rule with a load error for any
      * group key that doesn't appear as a captured marker ({@code xx}, {@code zz}, {@code y},
      * {@code w}, or {@code *}) in at least one leaf wildcard name. Filter values themselves are
@@ -8810,22 +8683,11 @@ public final class RulePackageLoader
                 }
             }
         }
-        List<net.cumba.corej.core.gen.ExpansionSurfaces.Surface> surfaces;
-        try
-        {
-            surfaces = net.cumba.corej.core.gen.ExpansionSurfaces.surfaces(rule);
-        }
-        catch (RuntimeException ex)
-        {
-            // Fail closed, as validateTokenSpelling does; reported once per rule from here even
-            // when that gate did not run (it runs on Expansion rules only).
-            if (rule.getExpansion() == null || rule.getExpansion().isEmpty())
-            {
-                errors.add("[" + ruleId(rule)
-                        + "] could not collect the rule's expansion surfaces: " + ex.getMessage());
-            }
-            return;
-        }
+        // ExpansionSurfaces.surfaces cannot throw for a Jackson-bound rule (every surface reader
+        // is null-guarded, valueToTree(MatchDataset) reads plain getters), so the former
+        // fail-closed catch had no reachable cause (CJ-2 C21)
+        List<net.cumba.corej.core.gen.ExpansionSurfaces.Surface> surfaces = net.cumba.corej.core.gen.ExpansionSurfaces
+                .surfaces(rule);
         java.util.Set<String> reported = new java.util.HashSet<>();
         for (net.cumba.corej.core.gen.ExpansionSurfaces.Surface surface : surfaces)
         {

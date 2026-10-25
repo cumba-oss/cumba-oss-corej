@@ -1465,6 +1465,29 @@ class RequirementsLoadGateTest
                     + " must not launder it past R8");
             assertTrue(error.contains("'Precondition' is not an authorable field"), error);
         }
+
+
+        /**
+         * CB2 (CJ-2 B2, PLAN-bugfix-corej-test-strength-findings): the inline-surface validators no
+         * longer walk the Precondition — R8 already refuses every Precondition that is not the
+         * engine's availability gate, which holds none of the shapes they look for, so their only
+         * effect was a second error on a rule R8 rejects. The sensitivity arm: an authored
+         * Precondition carrying a typeless dictionary call (the shape
+         * {@code collectInlineTypelessDictionaryOps} files) is still rejected — by R8, with exactly
+         * one error.
+         */
+        @Test
+        @DisplayName("CB2 — an authored Precondition is rejected by R8 alone, with one error")
+        void anAuthoredPreconditionIsDiagnosedOnceByR8() throws IOException
+        {
+            Rule rule = load("\"Precondition\":{\"expression\":"
+                    + "\"valid_external_dictionary_value(AEDECOD, dictionary_term_type="
+                    + "\\\"PT\\\", external_dictionary_type=AETERM) == false\"}," + CHECK);
+            List<String> errors = rule.getLoadErrors();
+            assertEquals(1, errors.size(), "one diagnosis, R8's: " + errors);
+            assertTrue(errors.get(0).contains("'Precondition' is not an authorable field"),
+                    errors.get(0));
+        }
     }
 
     // ------------------------------------------------------------------

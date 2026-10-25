@@ -103,33 +103,32 @@ class RulePackageLoaderResultTest
 
 
     /**
-     * {@code isDatasetPresenceOperand}: a comparison of two dataset facts — an ungrouped
-     * {@code record_count()} and a literal — is a broadcast verdict, installed natively.
+     * CJ-2 C20: a comparison is no broadcast gate — not of two dataset facts, not of a verdict and
+     * a BOOL literal, not of a verdict and a per-row condition. Since gate R8 the only Precondition
+     * a loaded rule carries is the engine-written availability gate (an AND of
+     * {@code library_available()} / {@code dictionary_available(t)} / {@code available(<call>)}),
+     * so the former comparison arms of {@code isBroadcastVerdictExpr} served only this seam; the
+     * gate shapes themselves stay native ({@link #anAvailabilityGateIsInstalledNatively}).
      */
     @Test
-    void aComparisonOfTwoDatasetFactsIsABroadcastGate()
+    void aComparisonIsNoBroadcastGate()
     {
-        Rule rule = withPrecondition("record_count() > 0");
-        assertNull(rule.getLoadError(), rule.getLoadError());
-        assertEquals("record_count() > 0", nativePrecondition(rule));
+        for (String comparison : List.of("record_count() > 0", "var_exists(AETERM) == true",
+                "var_exists(AETERM) != false", "(AESEQ > 1) == var_exists(AETERM)"))
+        {
+            Rule rule = withPrecondition(comparison);
+            assertNull(rule.getLoadError(), comparison + ": " + rule.getLoadError());
+            assertNull(nativePrecondition(rule), comparison);
+        }
     }
 
 
-    /**
-     * {@code isBoolLiteral}: a broadcast verdict compared to a BOOL literal (by {@code ==} or
-     * {@code !=}) is one; compared to a per-row condition it is not, and the gate stays off the
-     * native tier.
-     */
+    /** The engine-written gate shape is a broadcast verdict, installed natively. */
     @Test
-    void onlyABoolLiteralMakesAComparedVerdictABroadcastGate()
+    void anAvailabilityGateIsInstalledNatively()
     {
-        assertEquals("var_exists(AETERM) == true",
-                nativePrecondition(withPrecondition("var_exists(AETERM) == true")));
-        assertEquals("var_exists(AETERM) != false",
-                nativePrecondition(withPrecondition("var_exists(AETERM) != false")));
-        Rule perRow = withPrecondition("(AESEQ > 1) == var_exists(AETERM)");
-        assertNull(perRow.getLoadError(), perRow.getLoadError());
-        assertNull(nativePrecondition(perRow));
+        assertEquals("library_available() and var_exists(AETERM)",
+                nativePrecondition(withPrecondition("library_available() and var_exists(AETERM)")));
     }
 
 

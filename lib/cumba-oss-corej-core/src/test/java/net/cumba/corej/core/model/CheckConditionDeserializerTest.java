@@ -41,4 +41,27 @@ class CheckConditionDeserializerTest
         assertTrue(refused.getMessage().contains("unknown key(s) 'Extra' beside 'not'"),
                 refused.getMessage());
     }
+
+
+    /**
+     * CB1 (CJ-2 B1, PLAN-bugfix-corej-test-strength-findings): a CHECK-LEVEL map bound straight to
+     * {@link CheckCondition} — a direct binding (a tool, a round-trip writer's {@code treeToValue})
+     * or an authored {@code Precondition} level map ({@code PreconditionDeserializer} hands its
+     * node to the same binder) — is refused, naming the levels, and never binds as an all-null
+     * leaf. Kills the {@code RuleCheckDeserializer.levelNames} survivors: an always-empty
+     * {@code levelNames} lets the map fall through to "no condition key" instead.
+     */
+    @Test
+    void aLevelMapBoundAsAConditionIsRefusedNamingItsLevels()
+    {
+        MismatchedInputException refused = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue(
+                        "{\"ERROR\": {\"expression\": \"A == 1\"},"
+                                + " \"WARNING\": {\"expression\": \"B == 1\"}}",
+                        CheckCondition.class));
+        assertTrue(
+                refused.getMessage()
+                        .contains("check level(s) [ERROR, WARNING] cannot bind as a condition"),
+                refused.getMessage());
+    }
 }
