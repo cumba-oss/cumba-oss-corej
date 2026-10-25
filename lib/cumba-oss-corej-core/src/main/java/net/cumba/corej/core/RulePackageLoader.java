@@ -7707,7 +7707,17 @@ public final class RulePackageLoader
         // warning): a qualified member in a weaker level is judged as strictly (review round 1 of
         // PLAN-rprfdy-offset-tp-join, lane 2 M1 — an undeclared qualifier there ERRORed at run
         // time, a `left` source keyed its unmatched rows on the type default).
-        rule.checkConditions().forEach(condition -> walkCheckExpressions(condition, walk));
+        // ⭐ PLAN-bugfix-engine-leftovers EB5 (2) (T7 / OP-13): each level is read THROUGH its
+        // bindings (BindingInliner), so a binding holding a dotted name — `$x: AE.AETERM` read as
+        // has_mixed_emptiness_within_group($x, …) — is judged as the inline AE.AETERM is. Walking
+        // the binding expressions alone (below) never sees it: the dotted name sits outside any
+        // group operator there, and the operator's operand in the Check is the bare `$x`.
+        Map<String, net.cumba.corej.core.expr.ast.Expr> compiledBindings = net.cumba.corej.core.expr.convert.BindingInliner
+                .compiledExpressions(rule);
+        rule.checkConditions()
+                .forEach(condition -> walkCheckExpressions(condition,
+                        e -> walk.accept(net.cumba.corej.core.expr.convert.BindingInliner.inline(e,
+                                compiledBindings))));
         if (rule.getCompiledBindings() != null)
         {
             rule.getCompiledBindings().forEach(b -> walk.accept(b.expression()));

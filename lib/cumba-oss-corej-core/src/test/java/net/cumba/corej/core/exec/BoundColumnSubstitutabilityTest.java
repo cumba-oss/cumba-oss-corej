@@ -40,8 +40,27 @@ class BoundColumnSubstitutabilityTest
     }
 
 
+    /** {@link #load} with a declared {@code Match_Datasets} entry for {@code DM} (EB5 (2)). */
+    private static Rule loadJoined(String check, String... bindings) throws Exception
+    {
+        return loadWith(
+                "\"Match_Datasets\":[{\"Name\":\"DM\",\"Keys\":[\"USUBJID\"]}],"
+                        + "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\"],"
+                        + "\"All_Or_None\":[[\"USUBJID\",\"DM.USUBJID\"]]}},",
+                check, null, bindings);
+    }
+
+
     private static Rule loadIn(@Nullable String check, @Nullable String precondition,
             String... bindings)
+        throws Exception
+    {
+        return loadWith("", check, precondition, bindings);
+    }
+
+
+    private static Rule loadWith(String extraMembers, @Nullable String check,
+            @Nullable String precondition, String... bindings)
         throws Exception
     {
         StringBuilder b = new StringBuilder();
@@ -55,7 +74,8 @@ class BoundColumnSubstitutabilityTest
                     .append(bindings[i + 1].replace("\"", "\\\"")).append("\"}");
         }
         String body = "{\"Core\":{\"Id\":\"BF2-1\"},\"Sensitivity\":\"Record\","
-                + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}},\"Bindings\":[" + b + "],"
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}}," + extraMembers
+                + "\"Bindings\":[" + b + "],"
                 + (check == null ? ""
                         : "\"Check\":{\"expression\":\"" + check.replace("\"", "\\\"") + "\"},")
                 + (precondition == null ? ""
@@ -123,14 +143,27 @@ class BoundColumnSubstitutabilityTest
         // an alias of a binding holding a column
         alike("has_mixed_emptiness_within_group($y, group=[USUBJID])", inline, Set.of(1L, 2L), "$x",
                 "AETERM", "$y", "$x");
-        // a dotted reference is moved as a dotted reference (its OperandKind kept): the moved
-        // form loads as a binding holding AE.AETERM loads anywhere. ⚑ Pre-existing, not widened:
-        // the loader's qualified-source seam ("names no Match_Datasets entry") judges the
-        // AUTHORED Check operands only, so the unjoined inline AE.AETERM is its load error while
-        // the binding-held one is not (the same held true before the move, read as a value).
+        // a dotted reference is moved as a dotted reference (its OperandKind kept), and the
+        // loader's qualified-source seam judges it as the inline one: PLAN-bugfix-engine-leftovers
+        // EB5 (2) — until then the seam read the AUTHORED Check operands only, so the unjoined
+        // inline AE.AETERM was its load error while the binding-held one loaded (this test pinned
+        // that gap with assertNull). The seam now reads the Check through its bindings.
+        Rule dottedInline = load("has_mixed_emptiness_within_group(AE.AETERM, group=[USUBJID])");
         Rule dotted = load("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x",
                 "AE.AETERM");
-        assertNull(dotted.getLoadError(), dotted.getLoadError());
+        assertNotNull(dottedInline.getLoadError(), "the unjoined inline AE.AETERM refuses");
+        assertNotNull(dotted.getLoadError(), "the unjoined binding-held AE.AETERM refuses alike");
+        assertTrue(
+                dotted.getLoadError().contains("AE.AETERM")
+                        && dotted.getLoadError().contains("names no Match_Datasets entry"),
+                dotted.getLoadError());
+        // …and both load once AE is a declared entry of the rule (the planted control: the
+        // refusal is the source judgement, not the binding)
+        assertNull(
+                loadJoined("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x", "DM.ARM")
+                        .getLoadError());
+        assertNotNull(load("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x", "DM.ARM")
+                .getLoadError(), "DM undeclared: refused");
         // qualifying_any_populated= members
         alike("has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=[$q])",
                 "has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=[AEDECOD])",
