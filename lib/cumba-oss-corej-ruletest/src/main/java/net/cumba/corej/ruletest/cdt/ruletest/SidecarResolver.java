@@ -288,13 +288,13 @@ public final class SidecarResolver
     }
 
 
-    /** A path inside the root, shown relative to it ({@code .} for the root itself). */
+    /**
+     * A path inside the root, shown relative to it ({@code .} for the root itself). Every caller
+     * passes a path inside the root by construction (realBase refuses a base outside it, the walk
+     * resolves below the root, label checks first), CJ-2 R4.
+     */
     private String shown(Path aPath)
     {
-        if (!aPath.startsWith(root))
-        {
-            return String.valueOf(aPath.getFileName());
-        }
         String rel = root.relativize(aPath).toString().replace('\\', '/');
         return rel.isEmpty() ? "." : rel;
     }

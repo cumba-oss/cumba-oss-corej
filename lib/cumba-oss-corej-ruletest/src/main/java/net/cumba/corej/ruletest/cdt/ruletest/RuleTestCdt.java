@@ -350,9 +350,12 @@ public final class RuleTestCdt
         String testDomain = Objects.requireNonNull(domain, "domain set by #test");
 
         // Slice the body: replace the prelude with blank lines so CdtParseException line
-        // numbers still match the original file.
+        // numbers still match the original file. With no dataset region the prelude is the whole
+        // file, whose n elements are n - 1 line breaks — one blank line fewer, or the CDT parser's
+        // end-of-input error lands one line too far (CJ-2 R6).
         StringBuilder body = new StringBuilder();
-        for (int i = 0; i < datasetRegionStart; i++)
+        int blankLines = datasetRegionStart == lines.length ? lines.length - 1 : datasetRegionStart;
+        for (int i = 0; i < blankLines; i++)
         {
             body.append('\n');
         }
@@ -1848,7 +1851,9 @@ public final class RuleTestCdt
         {
             String tok = aRest.get(i);
             int colon = tok.indexOf(':');
-            if (colon < 0)
+            // an empty NAME (`:ROLE`) is refused like parseKeyValues' `=value` (F-corej-L3-05: an
+            // empty key must not be silently absorbed), CJ-2 R2
+            if (colon <= 0)
             {
                 throw error(aSource, aLineIdx,
                         "#library " + aKind + ": expected NAME:ROLE, got '" + tok + "'");

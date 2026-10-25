@@ -336,11 +336,10 @@ public final class ViolationLocationCheck
         {
             return false;
         }
+        // IDataTable.getDataValue is non-null by contract, and every primary the harness builds is
+        // a
+        // CdtLoader OverlayDataTable whose every path returns a value (CJ-2 R1)
         IDataValue dv = aTable.getDataValue(aRow, idx);
-        if (dv == null)
-        {
-            return false;
-        }
         net.cumba.datatable.values.MissingValue m = net.cumba.corej.core.expr.eval.TypedValue
                 .missingIdentityOf(dv);
         return m != null && m.toString().equals(aWant);
@@ -581,7 +580,7 @@ public final class ViolationLocationCheck
             return null;
         }
         IDataValue dv = aTable.getDataValue(aRow, idx);
-        return (dv == null || dv.isMissingOrInvalid()) ? null : dv.getValue();
+        return dv.isMissingOrInvalid() ? null : dv.getValue(); // non-null by contract (CJ-2 R1)
     }
 
     // ---- Value canonicalisation ----------------------------------------------------

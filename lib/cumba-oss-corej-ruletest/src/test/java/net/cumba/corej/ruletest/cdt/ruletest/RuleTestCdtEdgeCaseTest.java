@@ -267,6 +267,23 @@ class RuleTestCdtEdgeCaseTest
     class ErrorLineNumbers
     {
 
+        /**
+         * CJ-2 R6: a file with no dataset region reports the CDT parser's line — the one it reports
+         * for the same lines read as comments ({@code "#\n#\n"} is line 4, without the trailing
+         * newline line 3); the prelude slice gave one line too many.
+         */
+        @Test
+        void noDatasetRegion_reportsTheCdtParsersLine()
+        {
+            Exception withNewline = assertThrows(Exception.class, () -> RuleTestCdt
+                    .parse("#!RuleTest\n#test CORE-1 expect=violation domain=AE\n", "s.cdt", null));
+            assertTrue(withNewline.getMessage().contains("s.cdt:4:"), withNewline.getMessage());
+            Exception without = assertThrows(Exception.class, () -> RuleTestCdt
+                    .parse("#!RuleTest\n#test CORE-1 expect=violation domain=AE", "s.cdt", null));
+            assertTrue(without.getMessage().contains("s.cdt:3:"), without.getMessage());
+        }
+
+
         @Test
         void directiveErrorOnLine3_reportsLine3()
         {
@@ -459,6 +476,24 @@ class RuleTestCdtEdgeCaseTest
 
             assertEquals(1, s.getLibrary().getModelVariables("AE").size());
             assertEquals("AETERM", s.getLibrary().getModelVariables("AE").get(0).get("name"));
+        }
+
+
+        /**
+         * CJ-2 R2: a {@code :ROLE} token with an empty NAME is refused, as {@code parseKeyValues}
+         * refuses {@code =value} (F-corej-L3-05: an empty key must not be silently absorbed) — it
+         * was stored as a variable named {@code ""}.
+         */
+        @Test
+        void library_anEmptyVariableNameIsRefused()
+        {
+            String content = scenario("""
+                    #test CORE-1 expect=violation domain=AE
+                    #library domain-variables AE :Topic""");
+            RuleTestCdtException ex = assertThrows(RuleTestCdtException.class,
+                    () -> RuleTestCdt.parse(content, "t", null));
+            assertTrue(ex.getMessage().contains("expected NAME:ROLE, got ':Topic'"),
+                    ex.getMessage());
         }
 
 

@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -908,10 +907,14 @@ public final class ScenarioRunner
             RuleExecutionResult r = execute(aRule, aPrimary, aResolver, aDomain, aLibrary, aDefine,
                     aDictionaries, aVlm, aRunLevel, aReportedDatasets, aObserver);
             aResults.add(r);
-            List<Violation> v = r.getViolations() != null ? r.getViolations() : List.of();
+            // R5 (owner 2026-10-22): an errored run's error carrier (`__error__`) is no violation
+            // and is not counted — the run is reported as errored
+            List<Violation> v = r.isError() || r.getViolations() == null ? List.of()
+                    : r.getViolations();
             boolean ran = !(r.isSkipped() || r.isError());
-            yield new EvalOutcome(r.hasViolations(), ran, r.isError(), v, r.getViolationCount(),
-                    r.isTruncated(), ran ? null : r.getStatus() + ": " + r.getStatusMessage());
+            yield new EvalOutcome(!r.isError() && r.hasViolations(), ran, r.isError(), v,
+                    r.isError() ? 0 : r.getViolationCount(), !r.isError() && r.isTruncated(),
+                    ran ? null : r.getStatus() + ": " + r.getStatusMessage());
         }
         // No matching column: the rule does not apply to this fixture, so nothing was exercised.
         // Reported as not-executed so an expect=noViolation scenario cannot pass vacuously when
@@ -952,6 +955,13 @@ public final class ScenarioRunner
                         // First non-executing expansion explains the set when NONE executes.
                         notExecuted = res.getStatus() + ": " + res.getStatusMessage();
                     }
+                }
+                if (res.isError())
+                {
+                    // R5 (owner 2026-10-22): an errored expansion's error carrier is no violation
+                    // of the set, nor counted in its total — a set whose every expansion errored
+                    // is not violated, it is reported as errored
+                    continue;
                 }
                 if (res.hasViolations())
                 {
@@ -1067,10 +1077,4 @@ public final class ScenarioRunner
         });
     }
 
-
-    /** The equality the old harness used for the primary's identity in messages. */
-    static String describe(RuleTestScenario aScenario)
-    {
-        return Objects.requireNonNullElse(aScenario.getSource(), aScenario.getCoreId());
-    }
 }

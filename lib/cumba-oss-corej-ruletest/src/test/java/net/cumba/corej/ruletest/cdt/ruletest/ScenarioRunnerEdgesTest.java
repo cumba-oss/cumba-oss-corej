@@ -140,6 +140,11 @@ class ScenarioRunnerEdgesTest
         assertTrue(results.get(0).isError());
         assertTrue(o.executed());
         assertTrue(o.errored(), "an errored expansion taints the set");
+        // R5: only the executed expansion's findings fold into the set; the errored one's error
+        // carrier is no violation
+        assertTrue(o.violations().stream().noneMatch(v -> v.getValues().containsKey("__error__")),
+                String.valueOf(o.violations()));
+        assertEquals(o.violations().size(), o.totalCount());
         assertNull(o.notExecutedReason());
     }
 
@@ -161,6 +166,11 @@ class ScenarioRunnerEdgesTest
         assertTrue(results.stream().allMatch(RuleExecutionResult::isError));
         assertFalse(o.executed());
         assertTrue(o.errored());
+        // R5 (owner 2026-10-22): a set whose every expansion errored is not violated — it is
+        // reported as errored; an error carrier is no violation, nor counted in the total
+        assertFalse(o.violated(), "an all-errored set is not violated");
+        assertEquals(List.of(), o.violations());
+        assertEquals(0, o.totalCount());
         RuleExecutionResult first = results.get(0);
         assertTrue(first.isError());
         assertEquals(first.getStatus() + ": " + first.getStatusMessage(), o.notExecutedReason());
