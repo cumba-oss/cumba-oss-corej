@@ -92,6 +92,39 @@ class CaseFoldTest
 
 
     @Test
+    @DisplayName("upper is idempotent over every code point, so upper($x_upper) is $x_upper")
+    void theUpperFoldIsIdempotent()
+    {
+        // the corpus respelling of FDA / PMDA-SD1076 folds an already folded binding again
+        // (upper($ig_req), CI-Q7 — no raw binding exists there): verdict-identical only because
+        // upper(upper(s)) is upper(s) for every s; ROOT upper-casing has no context rule, so the
+        // per-code-point sweep covers every string. And no fold shrinks a code point, which the
+        // fast paths' "a string that runs out first folds to the shorter text" rests on.
+        int notIdempotent = 0;
+        int shrinking = 0;
+        for (int cp = 0; cp <= Character.MAX_CODE_POINT; cp++)
+        {
+            if (Character.isSurrogate((char) cp) && cp <= 0xFFFF)
+            {
+                continue;
+            }
+            String s = new String(Character.toChars(cp));
+            String once = upper(s);
+            if (!upper(once).equals(once))
+            {
+                notIdempotent++;
+            }
+            if (once.length() < s.length() || lower(s).length() < s.length())
+            {
+                shrinking++;
+            }
+        }
+        assertEquals(0, notIdempotent, "code points whose upper fold is not a fixed point");
+        assertEquals(0, shrinking, "code points whose fold is shorter than themselves");
+    }
+
+
+    @Test
     @DisplayName("equalsFolded / foldedEquals: the named pairs, both folds")
     void theNamedPairs()
     {
