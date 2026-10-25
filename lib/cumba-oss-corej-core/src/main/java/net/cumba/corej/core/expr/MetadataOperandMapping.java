@@ -91,10 +91,11 @@ public final class MetadataOperandMapping
      * the rule's load error ({@code RulePackageLoader}'s seam pass) with
      * {@link #retiredOperandHint} as the remedy; every one stays registered
      * ({@link BuiltinRegistry}) and stays a legal {@code Output_Variables} report column, which
-     * {@link #forwardOperand} keeps resolving. The other 20 operands of {@link BuiltinRegistry}
-     * ({@code record_count}, {@code variable_size}, the {@code define_vlm_*} family, ...) have no
-     * accessor spelling at a level and stay. Written out, never derived: {@code variable_size} also
-     * lowers to an accessor ({@code var_length}) and is kept (§4.3).
+     * {@link #forwardOperand} keeps resolving. The other operands of {@link BuiltinRegistry} have
+     * no accessor spelling at a level; seventeen of them are retired in expressions too, by
+     * {@code PLAN-language-retirements} O1 ({@link #RETIRED_BARE_OPERANDS}); three stay
+     * ({@code dataset_metadata}, {@code library_variable_label_values},
+     * {@code library_variable_data_type_values}).
      */
     private static final Set<String> RETIRED_OPERANDS = Set.of("dataset_class", "dataset_domain",
             "dataset_label", "dataset_name", "define_dataset_class", "define_dataset_label",
@@ -113,6 +114,29 @@ public final class MetadataOperandMapping
             "library_variable_core", "library_variable_data_type", "library_variable_label",
             "library_variable_length", "library_variable_name", "library_variable_ordinal",
             "library_variable_role", LIBRARY_LABEL_TEMPLATE);
+
+    /**
+     * {@code PLAN-language-retirements} O1 (owner 2026-10-24, re-opening MA6's "stay" list, Q5):
+     * the second roster of bare operands retired in expressions — the current-variable anchor
+     * {@code variable_name} ({@code varname()}) and the row value {@code variable_value}
+     * ({@code value()}), both live BUILTIN operands with their own readers, and the fifteen the
+     * loader lowered to a call ({@code variable_size} {@code var_length()},
+     * {@code variable_max_size} {@code max_value_length()}, the {@code define_vlm_*} family and
+     * {@code variable_value_length} {@code vlm_<x>()}, bare {@code record_count}
+     * {@code record_count()}, {@code library_variable_code_pair_matches} /
+     * {@code define_variable_decode_matches} written as the call of the same name). The same
+     * refusal as {@link #RETIRED_OPERANDS} (the loader's per-rule seam on the RAW tree, so the
+     * {@code variable_name} anchor {@link #forwardOperand} synthesises stays legal internally), and
+     * the same {@code Output_Variables} legality: they stay registered report columns.
+     * {@code BuiltinRegistry} and the operand readers are kept (MA6's precedent: once the refusal
+     * lands no authored expression reaches them; the engine's own trees still build the anchor).
+     */
+    private static final Set<String> RETIRED_BARE_OPERANDS = Set.of(VARIABLE_NAME, "variable_value",
+            "variable_size", "variable_max_size", "variable_value_length", "record_count",
+            "define_vlm_data_type", "define_vlm_length", "define_vlm_mandatory",
+            "define_vlm_codelist_coded_values", "define_vlm_codelist_coded_codes",
+            "define_vlm_type_conforms", "define_vlm_codelist_extensible", "define_vlm_has_codelist",
+            "define_vlm_decode_matches", LIBRARY_CODE_PAIR_MATCHES, DEFINE_VARIABLE_DECODE_MATCHES);
 
     private MetadataOperandMapping()
     {
@@ -133,6 +157,32 @@ public final class MetadataOperandMapping
 
 
     /**
+     * The second roster of bare operands retired in expressions ({@link #RETIRED_BARE_OPERANDS},
+     * {@code PLAN-language-retirements} O1), read-only.
+     *
+     * @return the 17 retired operand names (unmodifiable)
+     */
+    public static Set<String> retiredBareOperands()
+    {
+        return RETIRED_BARE_OPERANDS;
+    }
+
+
+    /**
+     * Whether {@code operand} is retired in expressions — a member of either roster (MA6's metadata
+     * aliases, {@link #retiredOperands}; O1's bare operands, {@link #retiredBareOperands}).
+     *
+     * @param operand
+     *            an operand name
+     * @return {@code true} when a reference to it in an expression is a load error
+     */
+    public static boolean isRetiredInExpressions(String operand)
+    {
+        return RETIRED_OPERANDS.contains(operand) || RETIRED_BARE_OPERANDS.contains(operand);
+    }
+
+
+    /**
      * The accessor spelling that replaces a retired alias (runbook W4 MA6) — rendered from
      * {@link #forwardOperand}, the one table the alias lowered through, with the current-variable
      * anchor ({@code variable_name}) and the default level ({@code "DATA"}, P1) elided:
@@ -140,7 +190,12 @@ public final class MetadataOperandMapping
      * {@code var_label()}, {@code define_variable_codelist_coded_codes} &rarr;
      * {@code var_codelist_coded_codes("DEFINE")} (the one-argument level form, O15 / V12),
      * {@code library_variable_label_template} &rarr; {@code label_template("LIBRARY")}. The
-     * respelling W3 MA-r2 applied to the corpus is exactly this form.
+     * respelling W3 MA-r2 applied to the corpus is exactly this form. O1's roster
+     * ({@code PLAN-language-retirements}) renders the same way ({@code variable_size} &rarr;
+     * {@code var_length()}, {@code define_vlm_length} &rarr; {@code vlm_length()}); the three with
+     * no lowering are written out: {@code variable_name} &rarr; {@code varname()},
+     * {@code variable_value} &rarr; {@code value()}, {@code record_count} &rarr;
+     * {@code record_count()}.
      *
      * @param operand
      *            an operand name
@@ -148,7 +203,18 @@ public final class MetadataOperandMapping
      */
     public static @Nullable String retiredOperandHint(String operand)
     {
-        if (!RETIRED_OPERANDS.contains(operand)
+        String written = switch (operand)
+        {
+        case VARIABLE_NAME -> "varname()";
+        case "variable_value" -> "value()";
+        case "record_count" -> "record_count()";
+        default -> null;
+        };
+        if (written != null)
+        {
+            return written;
+        }
+        if (!isRetiredInExpressions(operand)
                 || !(forwardOperand(operand) instanceof Expr.Call call))
         {
             return null;
@@ -166,6 +232,26 @@ public final class MetadataOperandMapping
             args.remove(args.size() - 1);
         }
         return ExpressionPrinter.print(new Expr.Call(call.name(), args, call.kwargs()));
+    }
+
+
+    /**
+     * What the hint's spelling means against the retired operand, for the load error's parenthesis:
+     * {@code same value} for every retired operand but {@code variable_value}, which read a MISSING
+     * value in an expression on every row (it was never bound as the row value there; measured,
+     * {@code RetiredBareOperandDifferentialTest}) — {@code value()} reads the row value, so the
+     * respelling changes such a rule's meaning.
+     *
+     * @param operand
+     *            a retired operand name
+     * @return the remark, without parentheses
+     */
+    public static String retiredOperandMeaning(String operand)
+    {
+        return "variable_value".equals(operand)
+                ? "the current variable's row value \u2014 the bare operand read a missing value in"
+                        + " an expression, on every row"
+                : "same value";
     }
 
 
@@ -278,7 +364,7 @@ public final class MetadataOperandMapping
      * <p>
      * This is the load-time bridge (Epic B4) that lets an operand-based Variable-Metadata-Check
      * rule whose operands were raised to bare references in non-comparison positions — inside
-     * {@code len(variable_label)}, a regex match on {@code variable_label}, a {@code non_empty}
+     * {@code len(variable_label)}, a regex match on {@code variable_label}, a {@code not empty}
      * predicate, a membership LHS, etc., where the retired {@code CheckToExpr} raise emitted a
      * plain {@code ref(name)} rather than the metadata-preferring {@code migratingRef} — still
      * route to the native metadata-broadcast path, exactly as a rule whose operand sat in a plain

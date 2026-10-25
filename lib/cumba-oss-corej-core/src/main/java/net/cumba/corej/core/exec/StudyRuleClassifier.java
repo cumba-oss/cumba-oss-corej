@@ -69,7 +69,7 @@ public final class StudyRuleClassifier
      * Calls whose result cannot depend on the dataset under evaluation — they interrogate the study
      * inventory, not the primary table.
      */
-    private static final Set<String> STUDY_SAFE_CALLS = Set.of("ds_exists", "ds_not_exists");
+    private static final Set<String> STUDY_SAFE_CALLS = Set.of("ds_exists");
 
     /**
      * Calls that read a dataset but accept an explicit {@code domain=} naming which one. They are
@@ -334,7 +334,7 @@ public final class StudyRuleClassifier
             return anyReadsPrimaryDataset(call.args(), rule)
                     || anyReadsPrimaryDataset(List.copyOf(call.kwargs().values()), rule);
         }
-        if ("var_exists".equals(name) || "var_not_exists".equals(name))
+        if ("var_exists".equals(name))
         {
             // Study-safe only when the argument names its dataset (DM.ARM); a bare column asks
             // about the dataset under evaluation.

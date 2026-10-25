@@ -117,45 +117,6 @@ class NativeExprEvaluatorTest
 
 
     @Test
-    void imatchesBooleanFunctionCompilesAndEvaluates()
-    {
-        // C1 batch 2: imatches(X, /ell/) is a top-level case-insensitive regex search; the 2nd arg
-        // is a /regex/ literal bound as a broadcast const (LITERAL_ARG1 path).
-        IDataTable t = MockTable.of().col("X", "Hello", "WORLD", "yellow").build();
-        Expr e = call("imatches", ref("X"), new Expr.Lit(Expr.LitKind.REGEX, "ell"));
-        assertEquals(bits(0, 2), NativeExprEvaluator.evaluate(e, ctx(t)),
-                "imatches(X, /ell/) case-insensitive find");
-    }
-
-
-    @Test
-    void regexFunctionsRejectNonRegexPattern()
-    {
-        // Phase 2a: imatches / prefix_matches / suffix_matches require a /regex/ literal pattern.
-        // A "string" literal (or any non-REGEX shape) is a definitional error at compile time.
-        IDataTable t = MockTable.of().col("X", "Hello").build();
-        for (String fn : List.of("imatches", "prefix_matches", "suffix_matches"))
-        {
-            // the /regex/ form compiles fine
-            Expr ok = call(fn, ref("X"), new Expr.Lit(Expr.LitKind.REGEX, "ell"));
-            NativeExprEvaluator.evaluate(ok, ctx(t));
-            // a "string" pattern is rejected
-            Expr badString = call(fn, ref("X"), s("ell"));
-            RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
-                    () -> NativeExprEvaluator.evaluate(badString, ctx(t)),
-                    fn + "(X, \"ell\") must be a definitional error");
-            assertTrue(ex.getMessage().contains("/regex/"),
-                    "message should mention /regex/: " + ex.getMessage());
-            // a column pattern is rejected too
-            Expr badCol = call(fn, ref("X"), ref("X"));
-            assertThrows(RuleDefinitionException.class,
-                    () -> NativeExprEvaluator.evaluate(badCol, ctx(t)),
-                    fn + "(X, COL) must be a definitional error");
-        }
-    }
-
-
-    @Test
     void regexOperatorRejectsNonRegexPattern()
     {
         // Phase 2c: the =~ / !~ grammar operator is /regex/-only. X =~ /ell/ works; X =~ "ell"
@@ -456,8 +417,8 @@ class NativeExprEvaluatorTest
     {
         IDataTable t = MockTable.of().col("X", "HELLO", "", "HELP").build();
         // contains("EL") AND non_empty — both "HELLO" and "HELP" contain "EL"
-        Expr e = new Expr.And(
-                List.of(call("contains", ref("X"), s("EL")), call("non_empty", ref("X"))));
+        Expr e = new Expr.And(List.of(call("contains", ref("X"), s("EL")),
+                new Expr.Not(call("empty", ref("X")))));
         assertEquals(bits(0, 2), NativeExprEvaluator.evaluate(e, ctx(t)));
         // len(X) > 3
         assertEquals(bits(0, 2),
@@ -476,7 +437,7 @@ class NativeExprEvaluatorTest
                 NativeExprEvaluator.evaluate(call("contains", ref("X"), ref("NEEDLE")), ctx(t)));
         // does_not_contain is the polarity inverse of the same per-row needle.
         assertEquals(bits(1), NativeExprEvaluator
-                .evaluate(call("does_not_contain", ref("X"), ref("NEEDLE")), ctx(t)));
+                .evaluate(new Expr.Not(call("contains", ref("X"), ref("NEEDLE"))), ctx(t)));
     }
 
 
@@ -494,8 +455,8 @@ class NativeExprEvaluatorTest
                 NativeExprEvaluator.evaluate(bin(BinOp.GT, call("len", ref("X")), num(0)), ctx(t)));
 
         // non_empty(X) and len(X) > 0 — the documented opt-out keeps the same result.
-        Expr optOut = new Expr.And(
-                List.of(call("non_empty", ref("X")), bin(BinOp.GT, call("len", ref("X")), num(0))));
+        Expr optOut = new Expr.And(List.of(new Expr.Not(call("empty", ref("X"))),
+                bin(BinOp.GT, call("len", ref("X")), num(0))));
         assertEquals(bits(0), NativeExprEvaluator.evaluate(optOut, ctx(t)));
 
         // longer_than 0 (len(X) > 0): empty/missing do not fire.
@@ -524,7 +485,7 @@ class NativeExprEvaluatorTest
         EvaluationContext c = EvaluationContext.builder().table(t).build();
         assertEquals(bits(0, 1), NativeExprEvaluator.evaluate(call("var_exists", ref("AESEV")), c));
         assertEquals(bits(0, 1),
-                NativeExprEvaluator.evaluate(call("var_not_exists", ref("GHOST")), c));
+                NativeExprEvaluator.evaluate(new Expr.Not(call("var_exists", ref("GHOST"))), c));
         assertEquals(new BitSet(),
                 NativeExprEvaluator.evaluate(call("var_exists", ref("GHOST")), c));
     }
@@ -596,11 +557,11 @@ class NativeExprEvaluatorTest
         IDataTable t = MockTable.of().col("DUR", "P1Y", "BAD", "P2M", "", "-P1D", "-P2M", "--P1Y")
                 .build();
         // negative absent → default true (accept signed grammar).
-        assertParity("invalid_duration(DUR)", t);
+        assertParity("not is_valid_duration(DUR, negative=true)", t);
         // negative true → accept signed grammar (the kwarg-drop regression case).
-        assertParity("invalid_duration(DUR, negative=true)", t);
+        assertParity("not is_valid_duration(DUR, negative=true)", t);
         // negative false → reject the leading sign.
-        assertParity("invalid_duration(DUR, negative=false)", t);
+        assertParity("not is_valid_duration(DUR, negative=false)", t);
     }
 
 
@@ -701,7 +662,7 @@ class NativeExprEvaluatorTest
         String notPresent = "not present_on_multiple_rows_within(AETERM, within=USUBJID)";
         assertParity(notPresent, t);
         assertEquals(bits(2, 3), NativeExprEvaluator.evaluate(px(notPresent), ctx(t)),
-                "not_present_on_multiple_rows_within (Q1 not present(...) surface)");
+                "not_present_on_multiple_rows_within (Q1 empty(...) surface)");
     }
 
 
@@ -756,7 +717,7 @@ class NativeExprEvaluatorTest
     {
         // is_not_unique_relationship: A=x maps to both 1 and 2 -> rows {0,1}.
         IDataTable rel = MockTable.of().col("A", "x", "x", "y").col("B", "1", "2", "3").build();
-        String relExpr = "not is_unique_relationship(A, B)";
+        String relExpr = "not is_unique_relationship(A, keys=[B])";
         assertParity(relExpr, rel);
         assertEquals(bits(0, 1), NativeExprEvaluator.evaluate(px(relExpr), ctx(rel)),
                 "is_not_unique_relationship");
@@ -792,15 +753,15 @@ class NativeExprEvaluatorTest
     {
         // not_contains_all: TSPARMCD distinct {INTMODEL,INTTYPE} lacks PCLASS -> all rows flagged.
         IDataTable miss = MockTable.of().col("TSPARMCD", "INTMODEL", "INTTYPE").build();
-        String nca = "not contains_all(TSPARMCD, keys=[\"INTMODEL\", \"INTTYPE\", \"PCLASS\"])";
+        String nca = "not contains_all(TSPARMCD, [\"INTMODEL\", \"INTTYPE\", \"PCLASS\"])";
         assertParity(nca, miss);
         assertEquals(bits(0, 1), NativeExprEvaluator.evaluate(px(nca), ctx(miss)),
-                "not_contains_all (missing required value)");
+                "not contains_all(missing required value)");
         // Contains all -> no violation.
         IDataTable full = MockTable.of().col("TSPARMCD", "INTMODEL", "INTTYPE", "PCLASS").build();
         assertParity(nca, full);
         assertEquals(new BitSet(), NativeExprEvaluator.evaluate(px(nca), ctx(full)),
-                "not_contains_all (contains all)");
+                "not contains_all(contains all)");
 
         // has_same_values: all MHCAT identical -> all rows flagged; mixed -> none.
         IDataTable same = MockTable.of().col("MHCAT", "GENERAL", "GENERAL", "GENERAL").build();
@@ -932,65 +893,6 @@ class NativeExprEvaluatorTest
 
 
     @Test
-    void hasEqualLengthPolymorphicLength()
-    {
-        // Phase 3: the length operand of has_equal_length / has_not_equal_length is now per-row.
-        // X cells have lengths 5, 3, 0(missing). LENCOL holds a numeric length — its old
-        // col(...) declaration was a fixture bug (the comments always called it numeric;
-        // PLAN-column-type-conformance Phase 2). SLEN is a char "5", read through num(SLEN)
-        // since the column-type gate reds the raw Char read of a length operand.
-        IDataTable t = MockTable.of().col("X", "ABCDE", "QWE", "").colLong("LENCOL", 5L, 5L, 3L)
-                .col("SLEN", "5", "5", "5").build();
-
-        // Numeric literal (regression): has_equal_length(X, 5) — only the length-5 cell fires.
-        assertEquals(bits(0),
-                NativeExprEvaluator.evaluate(call("has_equal_length", ref("X"), num(5)), ctx(t)),
-                "has_equal_length(X, 5) numeric literal");
-        // String literal "5" parses to 5 (legacy asInt parity).
-        assertEquals(bits(0),
-                NativeExprEvaluator.evaluate(call("has_equal_length", ref("X"), s("5")), ctx(t)),
-                "has_equal_length(X, \"5\") string literal parses");
-        // Non-parseable string "abc" folds to length 0 (legacy asInt) — only the missing/empty
-        // cell (length 0) fires.
-        assertEquals(bits(2),
-                NativeExprEvaluator.evaluate(call("has_equal_length", ref("X"), s("abc")), ctx(t)),
-                "has_equal_length(X, \"abc\") folds to length-0 comparison");
-        // Per-row numeric column: LENCOL = [5,5,3]; X lengths = [5,3,0] → only row0 matches.
-        assertEquals(
-                bits(0), NativeExprEvaluator
-                        .evaluate(call("has_equal_length", ref("X"), ref("LENCOL")), ctx(t)),
-                "has_equal_length(X, LENCOL) numeric column per-row");
-        // Per-row char column holding "5" through num(): only the length-5 row0 fires.
-        assertEquals(bits(0),
-                NativeExprEvaluator.evaluate(
-                        call("has_equal_length", ref("X"), call("num", ref("SLEN"))), ctx(t)),
-                "has_equal_length(X, num(SLEN)) converted char column parses per-row");
-
-        // has_not_equal_length polarity = complement on every shape.
-        assertEquals(
-                bits(1, 2), NativeExprEvaluator
-                        .evaluate(call("has_not_equal_length", ref("X"), num(5)), ctx(t)),
-                "has_not_equal_length(X, 5)");
-        assertEquals(
-                bits(1, 2), NativeExprEvaluator
-                        .evaluate(call("has_not_equal_length", ref("X"), s("5")), ctx(t)),
-                "has_not_equal_length(X, \"5\")");
-        assertEquals(
-                bits(0, 1), NativeExprEvaluator
-                        .evaluate(call("has_not_equal_length", ref("X"), s("abc")), ctx(t)),
-                "has_not_equal_length(X, \"abc\") (length-0 complement)");
-        assertEquals(
-                bits(1, 2), NativeExprEvaluator
-                        .evaluate(call("has_not_equal_length", ref("X"), ref("LENCOL")), ctx(t)),
-                "has_not_equal_length(X, LENCOL)");
-        assertEquals(bits(1, 2),
-                NativeExprEvaluator.evaluate(
-                        call("has_not_equal_length", ref("X"), call("num", ref("SLEN"))), ctx(t)),
-                "has_not_equal_length(X, num(SLEN))");
-    }
-
-
-    @Test
     void affixRegexLengthBoundedNativeMatchesLegacy()
     {
         // not_prefix_matches_regex with prefix:2 raises to not prefix_matches(X, /(AP|FA)/, 2)
@@ -1000,13 +902,13 @@ class NativeExprEvaluatorTest
         String source = "prefix(X, 2) !~ /^(AP|FA)$/";
         assertParity(source, t);
         assertEquals(bits(2, 3), NativeExprEvaluator.evaluate(px(source), ctx(t)),
-                "not prefix_matches(X, /(AP|FA)/, 2)");
+                "not (prefix(X, 2) =~ /^(?:(AP|FA))$/)");
         // positive suffix form: suffix_matches_regex with suffix:3 fires the matching rows only.
         IDataTable s = MockTable.of().col("Y", "IDSEQ", "IDSEX", "").build();
         String pos = "suffix(Y, 3) =~ /^SEQ$/";
         assertParity(pos, s);
         assertEquals(bits(0), NativeExprEvaluator.evaluate(px(pos), ctx(s)),
-                "suffix_matches(Y, /SEQ/, 3)");
+                "suffix(Y, 3) =~ /^(?:SEQ)$/");
     }
 
 
@@ -1025,9 +927,9 @@ class NativeExprEvaluatorTest
                         .evaluate(px("not shares_elements_with($datasets, $disjoint)"), c),
                 "disjoint sets → all rows flagged");
         // keys=[…] literal-array form (the arity-1 raise): $datasets vs ["DM"] → shared → none.
-        assertEquals(new BitSet(),
-                NativeExprEvaluator
-                        .evaluate(px("not shares_elements_with($datasets, keys=[\"DM\"])"), c),
+        assertEquals(
+                new BitSet(), NativeExprEvaluator
+                        .evaluate(px("not shares_elements_with($datasets, [\"DM\"])"), c),
                 "keys-form literal array shares DM → not flagged");
         // unresolvable NAME (a non-$ name never resolves for this operator) → all rows (legacy
         // null contract).

@@ -155,7 +155,7 @@ class DefineColumnNameCaseTest
     private static int decodeMismatches(IDataTable aXx)
     {
         Rule r = rule("CIT1-DECODE", "{\"all\":[{\"expression\": \"not empty(value())\"},"
-                + "{\"expression\": \"define_variable_decode_matches(variable_name) == false\"}]}",
+                + "{\"expression\": \"define_variable_decode_matches(varname()) == false\"}]}",
                 "\"variable_name\",\"variable_value\"");
         return RuleRunnerCalls.execute(r, aXx, _ -> null, "XX", null, null, decodeDefine, null)
                 .getViolationCount();
@@ -215,7 +215,7 @@ class DefineColumnNameCaseTest
     void aValueLevelRuleResolvesOnALowercaseDataset()
     {
         Rule r = rule("CIT1-VLM", "{\"all\":[{\"expression\": \"not empty(value())\"},"
-                + "{\"expression\": \"vlm_value_length(variable_name) > vlm_length(variable_name)\"}]}",
+                + "{\"expression\": \"vlm_value_length(varname()) > vlm_length(varname())\"}]}",
                 "\"variable_name\",\"variable_value\"");
         for (List<String> names : List.of(List.of("LBTESTCD", "LBSPEC", "LBSTRESC"),
                 List.of("lbtestcd", "lbspec", "lbstresc")))

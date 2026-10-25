@@ -289,7 +289,7 @@ class RulePackageLoaderMessageTest
         assertEquals(
                 "[" + ID + "] Check operator mismatch: name=`PH${*}SDT`: operator `null` is"
                         + " not allowed for `${*}` in name position; only `exists` / `not_exists` /"
-                        + " `var_exists` / `var_not_exists` are list-aware in this position",
+                        + " `var_exists` are list-aware in this position",
                 load(body("PH${*}SDT + 1 == 2")).getLoadError());
     }
 

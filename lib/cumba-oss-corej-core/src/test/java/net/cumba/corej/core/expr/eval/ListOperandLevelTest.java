@@ -133,8 +133,6 @@ class ListOperandLevelTest
     void eachSetFunctionNamesItsOperation()
     {
         assertEquals("a set intersection", ListOperandLevel.setOperation("shares_elements_with"));
-        assertEquals("a set intersection",
-                ListOperandLevel.setOperation("shares_no_elements_with"));
         assertEquals("a set union", ListOperandLevel.setOperation("union"));
         assertEquals("a set difference", ListOperandLevel.setOperation("minus"));
     }

@@ -286,8 +286,6 @@ class OperandSubstitutorTest
         assertInstanceOf(Wildcard.class, wild);
         // Acceptance is not throwing.
         assertDoesNotThrow(() -> OperandSubstitutor.validate(wild, "var_exists", Position.NAME));
-        assertDoesNotThrow(
-                () -> OperandSubstitutor.validate(wild, "var_not_exists", Position.NAME));
     }
 
 

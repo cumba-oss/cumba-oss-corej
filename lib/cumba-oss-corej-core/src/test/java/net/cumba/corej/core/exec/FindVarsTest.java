@@ -257,9 +257,12 @@ class FindVarsTest
                 "APERIOD 1 → ADSL.TRT01P exists (DatasetResolver); 2 → TRT02P does not; a"
                         + " missing APERIOD fires for neither polarity");
         assertEquals(List.of(2L), fired("not " + computed + " and not empty(APERIOD)"));
-        assertEquals(List.of(2L),
-                fired("var_not_exists(concat(\"ADSL.TRT\", printf(\"%02d\", APERIOD), \"P\"))"),
-                "var_not_exists: the missing driver row stays unset too");
+        // PLAN-language-retirements F8: the retired var_not_exists left the missing driver row
+        // unset too ([2]); its replacement `not var_exists` fires there — the hint names it, and
+        // the guarded spelling above keeps the old reading
+        assertEquals(List.of(2L, 3L),
+                fired("not var_exists(concat(\"ADSL.TRT\", printf(\"%02d\", APERIOD), \"P\"))"),
+                "not var_exists: the missing driver row fires");
         assertEquals(fired("var_exists(\"ADSL.TRT01P\") and APERIOD == 1"),
                 fired(computed + " and APERIOD == 1"), "identical to the literal form");
     }

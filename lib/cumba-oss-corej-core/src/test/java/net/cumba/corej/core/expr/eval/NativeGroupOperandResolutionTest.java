@@ -76,8 +76,8 @@ class NativeGroupOperandResolutionTest
         // AETESTCD 1 and 2 -> rows {0,1}.
         IDataTable t = MockTable.of().col("AETEST", "x", "x", "y").col("AETESTCD", "1", "2", "3")
                 .build();
-        assertEquals(bits(0, 1),
-                assertPrefixedParity("not is_unique_relationship(--TEST, --TESTCD)", t, "AE"));
+        assertEquals(bits(0, 1), assertPrefixedParity(
+                "not is_unique_relationship(--TEST, keys=[--TESTCD])", t, "AE"));
     }
 
 
@@ -123,7 +123,7 @@ class NativeGroupOperandResolutionTest
         // D77: the SAME raised template specialises per domain — one authored rule, one concrete
         // program per domain — and the raw template reaching the evaluator is an error (D77b),
         // never an in-closure substitution (the pre-D77 contract this test used to pin).
-        Expr raw = px("not is_unique_relationship(--TEST, --TESTCD)");
+        Expr raw = px("not is_unique_relationship(--TEST, keys=[--TESTCD])");
         IDataTable ae = MockTable.of().col("AETEST", "x", "x").col("AETESTCD", "1", "2").build();
         IDataTable lb = MockTable.of().col("LBTEST", "x", "y").col("LBTESTCD", "1", "1").build();
         assertEquals(bits(0, 1),

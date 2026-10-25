@@ -192,7 +192,7 @@ class VariableScopeLibraryAccessorTest
     {
         IDataTable zz = MockTable.of().name("ZZ").col("DOMAIN", "ZZ").col("ZZTERM", "x").build();
 
-        assertFalse(holds("non_empty(var_label(\"LIBRARY\"))", zz, "ZZTERM"),
+        assertFalse(holds("not empty(var_label(\"LIBRARY\"))", zz, "ZZTERM"),
                 "ZZ is not a Library dataset and unsplitName leaves it unchanged");
     }
 
@@ -203,7 +203,7 @@ class VariableScopeLibraryAccessorTest
     {
         IDataTable qsco = MockTable.of().name("qsco").col("DOMAIN", "QS").col("QSXX", "1").build();
 
-        assertFalse(holds("non_empty(var_label(\"LIBRARY\"))", qsco, "QSXX"),
+        assertFalse(holds("not empty(var_label(\"LIBRARY\"))", qsco, "QSXX"),
                 "tier 2 resolves the DOMAIN, but QS publishes no QSXX — the read must stay empty");
     }
 
@@ -228,7 +228,7 @@ class VariableScopeLibraryAccessorTest
                 .build();
 
         assertFalse(
-                eval("non_empty(var_label(\"DEFINE\"))", ctx(qsco, "QSORRES", define, library()))
+                eval("not empty(var_label(\"DEFINE\"))", ctx(qsco, "QSORRES", define, library()))
                         .get(0),
                 "DEFINE is member-keyed BY DESIGN: an undeclared split member must read EMPTY, "
                         + "never borrow the parent's declaration. A fallback here would make "

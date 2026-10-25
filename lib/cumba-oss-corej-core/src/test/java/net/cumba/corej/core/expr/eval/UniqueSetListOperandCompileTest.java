@@ -92,7 +92,7 @@ class UniqueSetListOperandCompileTest
                         primitive(t, List.of("USUBJID"), null, true, fold)),
                 new Case("is_unique_set([EPOCH, USUBJID])",
                         primitive(t, List.of("EPOCH", "USUBJID"), null, false, fold)),
-                new Case("is_not_unique_set([EPOCH, USUBJID])",
+                new Case("not is_unique_set([EPOCH, USUBJID])",
                         primitive(t, List.of("EPOCH", "USUBJID"), null, true, fold)),
                 new Case("not is_unique_set([DSDTC, USUBJID], regex=\"" + date + "\")",
                         primitive(t, List.of("DSDTC", "USUBJID"), date, true, fold)),
@@ -194,14 +194,12 @@ class UniqueSetListOperandCompileTest
     void theUniqueValueAdapterIsUntouched()
     {
         IDataTable t = ds();
-        assertEquals(bits(0, 1, 2), eval("is_not_unique_value(USUBJID)", t));
-        assertEquals(bits(3), eval("is_unique_value(USUBJID)", t));
-        assertEquals(eval("is_not_unique_value(USUBJID)", t),
-                eval("not is_unique_value(USUBJID)", t));
+        assertEquals(bits(0, 1, 2), eval("not is_unique_set([USUBJID])", t));
+        assertEquals(bits(3), eval("is_unique_set([USUBJID])", t));
         // D-5: never flattened — a list is not a legal operand, nor is keys=.
-        assertThrows(ExpressionException.class, () -> eval("is_not_unique_value([USUBJID])", t));
+        assertThrows(ExpressionException.class, () -> eval("not is_unique_set([[USUBJID]])", t));
         assertThrows(ExpressionException.class,
-                () -> eval("is_not_unique_value(USUBJID, keys=[EPOCH])", t));
+                () -> eval("not is_unique_set([USUBJID], keys=[EPOCH])", t));
     }
 
 
@@ -214,7 +212,7 @@ class UniqueSetListOperandCompileTest
         IDataTable t = ds();
         for (String retired : List.of("not is_unique_set(EPOCH, keys=[USUBJID, DSSCAT])",
                 "not is_unique_set(EPOCH, USUBJID)", "not is_unique_set(EPOCH)",
-                "is_not_unique_set(EPOCH, keys=[USUBJID])",
+                "not is_unique_set(EPOCH, keys=[USUBJID])",
                 "not is_unique_set(EPOCH, keys=[USUBJID], regex=\"^x\")"))
         {
             ExpressionException e = assertThrows(ExpressionException.class, () -> eval(retired, t),

@@ -72,18 +72,16 @@ public final class GroupReadTable extends AbstractDataTable
      * the group operators too"</i> — the ordinary / {@code inner} half, {@code MET D-SRC-ops} — was
      * withdrawn 2026-10-09, {@code REG-Q4} QK12). {@code read_value} is not listed: its
      * {@code domain=} names the dataset itself (W3c), and a call carrying {@code domain=} is not
-     * judged for any member. The positive twins {@code is_unique_value} /
-     * {@code is_unique_relationship} read through the same readers as their negatives (T2 review,
-     * lane 2 M2), so they are judged too.
+     * judged for any member. The negations ({@code not is_unique_set(…)}, …) are the same calls
+     * under {@code not}, judged alike.
      */
     public static final java.util.Set<String> GROUP_OPERATORS = java.util.Set.of("is_unique_set",
-            "is_not_unique_set", "has_multiple_values_for", "present_on_multiple_rows_within",
-            "is_inconsistent_across_dataset", "is_not_unique_relationship",
-            "is_unique_relationship", "is_not_unique_value", "is_unique_value", "has_same_values",
+            "has_multiple_values_for", "present_on_multiple_rows_within",
+            "is_inconsistent_across_dataset", "is_unique_relationship", "has_same_values",
             "empty_within_except_last_row", "has_next_corresponding_record", "is_sorted_by",
             "is_last_in_group", "has_mixed_emptiness_within_group", "contains_all",
-            "not_contains_all", "inconsistent_enumerated_columns", "max", "max_date", "min_date",
-            "record_count", "distinct", "sequence", GroupSplice.NOT_UNIQUE_MEMBER_SET);
+            "inconsistent_enumerated_columns", "max", "max_date", "min_date", "record_count",
+            "distinct", "sequence", GroupSplice.NOT_UNIQUE_MEMBER_SET);
 
     /**
      * The prefix of a value member's reserved column name (runbook W1b UC1, coordinator D3). No

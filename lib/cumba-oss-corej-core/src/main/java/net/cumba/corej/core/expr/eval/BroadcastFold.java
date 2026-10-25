@@ -503,33 +503,32 @@ public final class BroadcastFold
     // ------------------------------------------------------------------
 
     /**
-     * The exists-family call names — the {@code ds_}/{@code var_} twins. All four are dataset-level
+     * The exists-family call names — {@code ds_exists} / {@code var_exists}. Both are dataset-level
      * presence facts broadcast to every row, so they participate in the dataset-level folds
-     * identically. (The generic {@code exists}/{@code not_exists} pair is retired and rejected at
-     * load.)
+     * identically. (The generic {@code exists}/{@code not_exists} pair and the negative twins
+     * {@code ds_not_exists} / {@code var_not_exists} are retired and rejected at load.)
      */
-    private static final Set<String> EXISTS_CALLS = Set.of("ds_exists", "ds_not_exists",
-            "var_exists", "var_not_exists");
+    private static final Set<String> EXISTS_CALLS = Set.of("ds_exists", "var_exists");
 
     /**
      * An exists-family call on a single bare reference or string-literal name (the two argument
      * forms are equivalent by definition).
      *
      * <p>
-     * ⭐ A {@code $}-binding handed to {@code var_exists} / {@code var_not_exists} answers as its
-     * expression written inline ({@code PLAN-binding-substitutability} G1; D3 / D16). A binding
-     * holding a NAME FORM (a bare column, {@code DS.X}, a {@code ${…}} template, a string literal,
-     * {@code varname()}) never reaches this predicate as a {@code $}-reference: the loader rewrites
-     * the call to {@code var_exists(<name>)} first ({@code BindingInliner.inlineNameSlotBindings},
-     * T2 review MEDIUM-2), so it is an exists call here like the inline one. A {@code $}-reference
-     * that is still here holds a COMPUTED name ({@code PLAN-dynamic-column-corpus-respelling} §6.2,
-     * owner ruling (a), 2026-10-04): exactly like {@code var_exists(<computed string>)} it is an
-     * ordinary registered BOOLEAN call for every consumer of this predicate — the broadcast
-     * verdicts, the absent-leaf fold, the dotted-reference walk, {@code TypeExpectations},
-     * {@code DomainScan} and stage A's level — and {@code ExprCompiler.compileExists} evaluates it
-     * per row through the computed-name path. ({@code ds_exists($x)} is not covered by the ruling:
-     * a name-form binding is written inline there too — every name slot,
-     * {@code PLAN-string-literal-prefix-rewrite} S8 — and a computed one keeps the name reading.)
+     * ⭐ A {@code $}-binding handed to {@code var_exists} answers as its expression written inline
+     * ({@code PLAN-binding-substitutability} G1; D3 / D16). A binding holding a NAME FORM (a bare
+     * column, {@code DS.X}, a {@code ${…}} template, a string literal, {@code varname()}) never
+     * reaches this predicate as a {@code $}-reference: the loader rewrites the call to
+     * {@code var_exists(<name>)} first ({@code BindingInliner.inlineNameSlotBindings}, T2 review
+     * MEDIUM-2), so it is an exists call here like the inline one. A {@code $}-reference that is
+     * still here holds a COMPUTED name ({@code PLAN-dynamic-column-corpus-respelling} §6.2, owner
+     * ruling (a), 2026-10-04): exactly like {@code var_exists(<computed string>)} it is an ordinary
+     * registered BOOLEAN call for every consumer of this predicate — the broadcast verdicts, the
+     * absent-leaf fold, the dotted-reference walk, {@code TypeExpectations}, {@code DomainScan} and
+     * stage A's level — and {@code ExprCompiler.compileExists} evaluates it per row through the
+     * computed-name path. ({@code ds_exists($x)} is not covered by the ruling: a name-form binding
+     * is written inline there too — every name slot, {@code PLAN-string-literal-prefix-rewrite} S8
+     * — and a computed one keeps the name reading.)
      * </p>
      */
     public static boolean isExistsCall(Expr.Call c)
@@ -567,9 +566,8 @@ public final class BroadcastFold
      * column's <em>distinct values</em> and broadcast a single boolean.
      *
      * <p>
-     * Both polarities are listed because the corpus historically spelled both: the retired
-     * operator-leaf form said {@code not_contains_all}, while the expression form spells the same
-     * thing {@code Not(contains_all(…))}.
+     * The negation is {@code Not(contains_all(…))} (the negative twins are retired,
+     * {@code PLAN-language-retirements}).
      * </p>
      *
      * <p>
@@ -579,8 +577,7 @@ public final class BroadcastFold
      * </p>
      */
     public static final Set<String> WHOLE_COLUMN_VERDICT_OPERATORS = Set.of("has_same_values",
-            "shares_no_elements_with", "shares_elements_with", "is_ordered_subset_of",
-            "is_not_ordered_subset_of", "contains_all", "not_contains_all");
+            "shares_elements_with", "is_ordered_subset_of", "contains_all");
 
     /**
      * Whether {@code c} is a {@linkplain #WHOLE_COLUMN_VERDICT_OPERATORS whole-column} verdict
@@ -594,7 +591,7 @@ public final class BroadcastFold
     }
 
     /** The contains family — the one whole-column operator with a per-row branch. */
-    private static final Set<String> CONTAINS_FAMILY = Set.of("contains_all", "not_contains_all");
+    private static final Set<String> CONTAINS_FAMILY = Set.of("contains_all");
 
     /**
      * {@code PLAN-set-operator-computed-operand} SO-X1 (review L4, traced): whether {@code c} is a
@@ -748,8 +745,8 @@ public final class BroadcastFold
     }
 
     /** Pure value-function wrappers that preserve broadcast-constancy of their fact operands. */
-    private static final Set<String> PURE_FACT_WRAPPERS = Set.of("str", "len", "length", "upper",
-            "upcase", "lower", "lowcase", "trim", "prefix", "suffix");
+    private static final Set<String> PURE_FACT_WRAPPERS = Set.of("str", "len", "upper", "lower",
+            "trim", "prefix", "suffix");
 
     /**
      * A broadcast-safe <b>dataset-fact</b> operand by shape: a literal, a {@code $}-operation

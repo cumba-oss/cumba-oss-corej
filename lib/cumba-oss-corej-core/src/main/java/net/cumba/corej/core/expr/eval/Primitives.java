@@ -930,7 +930,7 @@ public final class Primitives
     }
 
     // -------------------------------------------------------------------------
-    // Presence (empty / non_empty)
+    // Presence (empty / not empty)
     // -------------------------------------------------------------------------
 
 
@@ -964,21 +964,15 @@ public final class Primitives
     }
 
 
-    /** Present, non-empty ⇒ violation. */
-    public static BitSet nonEmpty(Vector v, int rowCount)
-    {
-        return scan(v, rowCount, (dv, _) -> !isEmptyValue(dv));
-    }
-
-
     /**
-     * Emptiness for {@code empty()}/{@code non_empty()}: a collection-valued operand (a list
-     * metadata accessor such as {@code var_codelist_extended_values}, or any {@code $}-list/set
-     * operation result) is empty iff it has no elements — cardinality, not the string form —
-     * matching the Python engine's collection-aware {@code check_empty} (set/list/dict). This
-     * resolved the NRI-008 review's F2 divergence, where the Java gate tested the never-empty
-     * {@code toString()}. Scalar cells keep the {@link ScalarSemantics#isMissing} contract. Reads
-     * the raw object off the already materialised {@code dv} (no second vector read).
+     * Emptiness for {@code empty()} (and so {@code not empty()}): a collection-valued operand (a
+     * list metadata accessor such as {@code var_codelist_extended_values}, or any
+     * {@code $}-list/set operation result) is empty iff it has no elements — cardinality, not the
+     * string form — matching the Python engine's collection-aware {@code check_empty}
+     * (set/list/dict). This resolved the NRI-008 review's F2 divergence, where the Java gate tested
+     * the never-empty {@code toString()}. Scalar cells keep the {@link ScalarSemantics#isMissing}
+     * contract. Reads the raw object off the already materialised {@code dv} (no second vector
+     * read).
      */
     private static boolean isEmptyValue(IDataValue dv)
     {
@@ -1048,76 +1042,6 @@ public final class Primitives
 
 
     /**
-     * Anchored {@code matches()} over an extracted prefix / suffix.
-     *
-     * <p>
-     * ⭐ <b>D13 / SPEC §4(4), the regex limb — identical to {@link #regexFind}</b>: a genuine
-     * {@link MissingValue} is not a string and matches <b>no</b> pattern, so it answers
-     * {@code negate} outright; the affix is never cut and the pattern is never applied. ⚠ This
-     * javadoc used to state the OPPOSITE (the retired "a missing cell folds to {@code ""} and the
-     * extracted affix is evaluated against the pattern" behaviour) directly above the limb that
-     * implements the ruling, which is how a maintainer asking whether
-     * {@code suffix(IDVAR, 3) !~ /^SEQ$/} ({@code FDA}/{@code PMDA-SD1026}, {@code CDISC-CG0419})
-     * fires on a marker-missing {@code IDVAR} would have read the contract and got the wrong
-     * answer. Corrected R2 / L1-2.
-     * </p>
-     *
-     * <p>
-     * ⚑ A <em>blank</em> cell is not missing (D96c): it still folds to {@code ""}, the affix of
-     * {@code ""} is {@code ""}, and the pattern is applied to it.
-     * </p>
-     */
-    public static BitSet affixRegex(Vector v, Pattern pattern, int rowCount, boolean isPrefix,
-            @Nullable Integer affixLen, boolean negate)
-    {
-        return scan(v, rowCount, (dv, _) ->
-        {
-            if (TypedValue.missingIdentityOf(dv) != null)
-            {
-                return negate; // D13, regex limb — see regexFind
-            }
-            String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
-            String sub = isPrefix ? extractPrefix(s, affixLen) : extractSuffix(s, affixLen);
-            return negate != pattern.matcher(sub).matches();
-        });
-    }
-
-
-    /**
-     * Per-row affix-length overload of {@link #affixRegex}: the length is read from
-     * {@code affixLen} at each row via the shared exact-integer {@code integral} (a numeric column,
-     * a char column parsing to an int, or a string/number literal). A missing / non-integral /
-     * infinite length folds to {@code null}, i.e. the whole string (same edge semantics as the
-     * {@link Integer}-arg overload).
-     *
-     * <p>
-     * ⭐ The <b>D13 regex limb applies here too</b>, on the same terms as the {@link Integer}-arg
-     * overload: a genuine {@link MissingValue} in {@code v} answers {@code negate} before any cut
-     * or match, whatever the per-row length resolves to. Spelled out because this overload's
-     * javadoc never mentioned the limb (R2 / L1-2).
-     * </p>
-     */
-    public static BitSet affixRegex(Vector v, Pattern pattern, int rowCount, boolean isPrefix,
-            Vector affixLen, boolean negate)
-    {
-        // Hoisted out of integral(): the gate is a pure function of the VECTOR, so calling it
-        // per row asked the same question rowCount times to get the same answer.
-        ColumnTypeGate.requireNumericRead(affixLen, "an integer-length operand");
-        return scan(v, rowCount, (dv, r) ->
-        {
-            if (TypedValue.missingIdentityOf(dv) != null)
-            {
-                return negate; // D13, regex limb — see regexFind
-            }
-            String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
-            Integer n = integral(affixLen, r);
-            String sub = isPrefix ? extractPrefix(s, n) : extractSuffix(s, n);
-            return negate != pattern.matcher(sub).matches();
-        });
-    }
-
-
-    /**
      * The {@code num(X)} conversion (R2/R10, PLAN-column-type-conformance §10): reads {@code v} as
      * a number, per cell, publishing {@link net.cumba.datatable.values.DataValueType#DOUBLE} — the
      * type the column-type gate interrogates, which is how an explicit {@code num()} satisfies the
@@ -1169,28 +1093,6 @@ public final class Primitives
 
 
     /**
-     * The integral value of {@code v} at {@code row}, or {@code null} when missing, non-numeric, or
-     * not an exact (finite) integer. Mirrors {@code BuiltinFunctions.integral}. A resolved
-     * {@code Char} column here is a numeric read of character data and errors through
-     * {@link ColumnTypeGate#requireNumericRead} (R3/R4) — a literal, a computed value or a
-     * {@code num(...)} conversion pass.
-     */
-    private static @Nullable Integer integral(Vector v, int row)
-    {
-        if (v.isMissing(row))
-        {
-            return null;
-        }
-        double d = v.asDouble(row);
-        if (Double.isNaN(d) || Double.isInfinite(d) || Double.compare(d, Math.rint(d)) != 0)
-        {
-            return null;
-        }
-        return (int) d;
-    }
-
-
-    /**
      * The first {@code prefixLen} characters of {@code value}; the whole string when the length is
      * {@code null}, non-positive, or longer than the value (mirrors the whole string).
      */
@@ -1218,7 +1120,7 @@ public final class Primitives
     }
 
     // -------------------------------------------------------------------------
-    // Substring containment (contains / does_not_contain / starts_with / ends_with)
+    // Substring containment (contains / starts_with / ends_with)
     // -------------------------------------------------------------------------
 
     private enum SubstringMode
@@ -1232,14 +1134,13 @@ public final class Primitives
      * <p>
      * ⛔ <b>The retired "decision #1" fold</b>: a null/missing needle used to fold to {@code ""}, so
      * {@code s.contains("")} held and {@code contains(X, MISSINGCOL)} fired on <b>every</b> row.
-     * R2-20 replaced it — a genuinely-missing needle now answers {@code negate} outright. See
-     * {@link #substring(Vector, Vector, int, SubstringMode, boolean)} for the ruling and its
-     * consequences.
+     * R2-20 replaced it — a genuinely-missing needle now answers {@code false} outright. See
+     * {@link #substring(Vector, Vector, int, SubstringMode)} for the ruling and its consequences.
      * </p>
      */
-    public static BitSet contains(Vector v, Vector targets, int rowCount, boolean negate)
+    public static BitSet contains(Vector v, Vector targets, int rowCount)
     {
-        return substring(v, targets, rowCount, SubstringMode.CONTAINS, negate);
+        return substring(v, targets, rowCount, SubstringMode.CONTAINS);
     }
 
 
@@ -1277,14 +1178,14 @@ public final class Primitives
      */
     public static BitSet startsWith(Vector v, Vector targets, int rowCount)
     {
-        return substring(v, targets, rowCount, SubstringMode.STARTS_WITH, false);
+        return substring(v, targets, rowCount, SubstringMode.STARTS_WITH);
     }
 
 
     /** {@code ends_with} with a per-row needle: fires where the cell ends with the row's target. */
     public static BitSet endsWith(Vector v, Vector targets, int rowCount)
     {
-        return substring(v, targets, rowCount, SubstringMode.ENDS_WITH, false);
+        return substring(v, targets, rowCount, SubstringMode.ENDS_WITH);
     }
 
 
@@ -1315,10 +1216,10 @@ public final class Primitives
      * ⭐⭐ <b>R2-20 / D13, the substring limb</b> (owner, 2026-09-17): <i>"all three return false
      * once one (or more) parameter is missing."</i> {@code contains} / {@code starts_with} /
      * {@code ends_with} are the fifth, sixth and seventh sites of D13's principle — <b>a
-     * {@link MissingValue} is not a string</b> — joining {@link #regexFind}, {@link #affixRegex},
-     * {@link #isMember} and the {@code len()} builtin ({@code BuiltinFunctions}, D13's len limb). A
-     * genuine missing in <b>either</b> operand answers {@code negate} outright: the predicate is
-     * <b>false</b>, and {@code negate} flips it exactly as the regex limb does.
+     * {@link MissingValue} is not a string</b> — joining {@link #regexFind}, {@link #isMember} and
+     * the {@code len()} builtin ({@code BuiltinFunctions}, D13's len limb). A genuine missing in
+     * <b>either</b> operand answers <b>false</b> outright, and its negation {@code not contains(…)}
+     * therefore fires.
      *
      * <p>
      * ⚠⚠ <b>The boundary is {@link TypedValue#missingIdentityOf} / {@link TypedValue#missing()},
@@ -1364,8 +1265,7 @@ public final class Primitives
      * {@code null} (register {@code NNL §1}) — and it does not make the whole call false.
      * </p>
      */
-    private static BitSet substring(Vector v, Vector targets, int rowCount, SubstringMode mode,
-            boolean negate)
+    private static BitSet substring(Vector v, Vector targets, int rowCount, SubstringMode mode)
     {
         return scan(v, rowCount, (dv, r) ->
         {
@@ -1375,7 +1275,7 @@ public final class Primitives
                 // R2-20 / D13, the substring limb — see this method's javadoc, above. Both
                 // operands are tested on the GENUINE-missing boundary (D96c); a blank cell is a
                 // present "" and falls through to the literal probe below.
-                return negate;
+                return false;
             }
             // Non-null by TypedValue.resolved()'s contract: it answers null iff the carrier is
             // missing, and that row returned above.
@@ -1387,7 +1287,7 @@ public final class Primitives
             if (raw instanceof Collection<?>)
             {
                 throw new net.cumba.corej.core.expr.RuleDefinitionException(
-                        ListArgument.needle(needleFunction(mode, negate), "a list"));
+                        ListArgument.needle(needleFunction(mode), "a list"));
             }
             // D5: a numeric-literal needle resolves to a boxed Number; render it canonically so
             // contains(CODE, 100) probes "100" (not "100.0"). A String needle (column / quoted
@@ -1396,7 +1296,7 @@ public final class Primitives
             Collection<?> asCollection = membershipOperand(v, r, mode);
             if (asCollection != null)
             {
-                return negate != containsElement(asCollection, needle);
+                return containsElement(asCollection, needle);
             }
             String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
             boolean hit = switch (mode)
@@ -1405,17 +1305,17 @@ public final class Primitives
             case STARTS_WITH -> s.startsWith(needle);
             case ENDS_WITH -> s.endsWith(needle);
             };
-            return negate != hit;
+            return hit;
         });
     }
 
 
-    /** The registered name of a substring probe ({@link #substring}'s mode and negation). */
-    private static String needleFunction(SubstringMode mode, boolean negate)
+    /** The registered name of a substring probe ({@link #substring}'s mode). */
+    private static String needleFunction(SubstringMode mode)
     {
         return switch (mode)
         {
-        case CONTAINS -> negate ? "does_not_contain" : "contains";
+        case CONTAINS -> "contains";
         case STARTS_WITH -> "starts_with";
         case ENDS_WITH -> "ends_with";
         };
@@ -1432,7 +1332,7 @@ public final class Primitives
      * ({@code check_operators/helpers.py:275-283}): against a {@code str} cell that is a substring
      * test, against a {@code list}/{@code set} cell it is membership. Java previously rendered the
      * collection with {@code getValueAsString()} and probed the resulting {@code "[Y, N]"} text, so
-     * {@code does_not_contain "Y"} was silenced by any embedding element ({@code "YES"}) —
+     * {@code not contains "Y"} was silenced by any embedding element ({@code "YES"}) —
      * under-reporting, plus a silent parity divergence.
      * </p>
      *
@@ -1596,34 +1496,8 @@ public final class Primitives
     }
 
     // -------------------------------------------------------------------------
-    // Length comparison (longer_than / shorter_than)
-    // -------------------------------------------------------------------------
-
-    /**
-     * Mirrors {@code evalHasEqualLength}/{@code evalHasNotEqualLength}: fires where the cell's
-     * string length equals (or, when {@code negate}, does not equal) the per-row target length,
-     * read from {@code lengthVec} via the shared exact-integer {@code integral}. A missing /
-     * non-integral length folds to {@code 0} (legacy {@code asInt} parity, decision #5), so a blank
-     * length cell compares against length 0. A missing name cell folds to {@code ""} (length 0), so
-     * {@code len("")=0} (operator-examples.md A.5).
-     */
-    public static BitSet lengthEquality(Vector v, Vector lengthVec, int rowCount, boolean negate)
-    {
-        // Hoisted out of integral() — see the note in the affix scan above.
-        ColumnTypeGate.requireNumericRead(lengthVec, "an integer-length operand");
-        return scan(v, rowCount, (dv, r) ->
-        {
-            Integer length = integral(lengthVec, r); // exact int; missing/non-integral ⇒ null
-            int target = length == null ? 0 : length; // fold to 0 (legacy asInt)
-            int len = ScalarSemantics.isMissing(dv) ? 0 : dv.getValueAsString().length();
-            return negate != (len == target);
-        });
-    }
-
-    // -------------------------------------------------------------------------
     // Membership (is_contained_by / is_not_contained_by [/ case-insensitive])
     // -------------------------------------------------------------------------
-
 
     /**
      * ⭐ Phase 6b — <b>D81: {@code in} IS a disjunction of {@code ==}</b>, so this probe routes
@@ -1669,7 +1543,7 @@ public final class Primitives
 
     /**
      * A {@link MissingValue} standing as a <b>component</b> of a composite value — an element of a
-     * {@code tuple(…)} key or its reference set, a {@code not_contains_all} source / required /
+     * {@code tuple(…)} key or its reference set, a {@code not contains_all} source / required /
      * token member, a group-unit stamp component — kept as an <b>identity</b>, never as a string.
      *
      * <p>
@@ -1871,7 +1745,7 @@ public final class Primitives
         /**
          * This set as {@linkplain #keyComponent key components}: the present members as strings,
          * each missing member as its {@link MissingMember} — the element domain a
-         * {@code not_contains_all} verdict compares in.
+         * {@code not contains_all} verdict compares in.
          *
          * @return the members as components
          */
@@ -2256,13 +2130,13 @@ public final class Primitives
 
 
     /**
-     * Per-row {@code not_contains_all(allowed, tokens)} verdict — the token-list form used by the
+     * Per-row {@code not contains_all(allowed, tokens)} verdict — the token-list form used by the
      * T9 delimiter-split membership rules
-     * ({@code $codelist not_contains_all split_by(--VAR, "…")}). For each row whose {@code tokens}
+     * ({@code $codelist not contains_all split_by(--VAR, "…")}). For each row whose {@code tokens}
      * cell is a {@code List} (e.g. produced by the native {@code split_by} value function), the row
      * fires when <b>any</b> token is <b>not</b> a member of {@code allowed} — i.e. the allowed set
      * does not contain every token. This mirrors the Python reference engine's
-     * {@code not_contains_all} on two columns of iterables
+     * {@code not contains_all} on two columns of iterables
      * ({@code ~all(is_in(item, allowed) for item in tokens)}, proven per-row by CoreIssue890): a
      * single valid token passes, one invalid token fires. A null / non-list / empty-list cell never
      * fires ({@code all([])} is {@code True} ⇒ contained ⇒ no violation). Matching is
@@ -2322,18 +2196,18 @@ public final class Primitives
     }
 
     // -------------------------------------------------------------------------
-    // Integer (is_integer / is_not_integer)
+    // Integer (is_integer)
     // -------------------------------------------------------------------------
 
 
     /**
-     * Mirrors {@code evalIsInteger}/{@code evalIsNotInteger}. Empty-string literal fix: a missing
-     * cell folds to {@code ""}, which is not an integer, so {@code is_integer} stays {@code false}
-     * and {@code is_not_integer} fires on a blank.
+     * Mirrors {@code evalIsInteger}. Empty-string literal fix: a missing cell folds to {@code ""},
+     * which is not an integer, so {@code is_integer} stays {@code false} and {@code not is_integer}
+     * fires on a blank.
      */
-    public static BitSet isInteger(Vector v, int rowCount, boolean negate)
+    public static BitSet isInteger(Vector v, int rowCount)
     {
-        return scan(v, rowCount, (dv, _) -> isIntegerCell(dv) != negate);
+        return scan(v, rowCount, (dv, _) -> isIntegerCell(dv));
     }
 
 
@@ -2633,53 +2507,21 @@ public final class Primitives
         return false;
     }
 
-    // -------------------------------------------------------------------------
-    // Duration (invalid_duration)
-    // -------------------------------------------------------------------------
-
 
     /**
-     * Mirrors {@code evalInvalidDuration}. Empty-string literal fix: a missing cell folds to
-     * {@code ""}, which is not a valid duration, so {@code invalid_duration} fires on a blank.
-     */
-    public static BitSet invalidDuration(Vector v, int rowCount, boolean allowNegative)
-    {
-        return scan(v, rowCount, (dv, _) -> ScalarSemantics.isInvalidDuration(
-                ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString(), allowNegative));
-    }
-
-
-    /**
-     * {@code invalid_date} as the native engine registers it: calendar-validating (a
-     * calendar-impossible value such as {@code 2023-02-29} is invalid — see
-     * {@code BuiltinFunctionsTest.dateFamilyRejectsImpossibleDay}) AND firing on a missing/blank
-     * cell, since a blank is not a date at all (so an empty value is not silently hidden — it is
-     * reported as invalid, matching the legacy operator's blank handling). (A purely structural
-     * {@code invalidDateStructural} twin — differing only on calendar-impossible-but-structural
-     * inputs, both firing on a blank — had no caller and was retired 2026-09-25, U3 / B7.)
-     */
-    public static BitSet invalidDateCalendar(Vector v, int rowCount)
-    {
-        return scan(v, rowCount, (dv, _) -> ScalarSemantics.isMissing(dv)
-                || !CalendarDates.isValidDate(dv.getValueAsString()));
-    }
-
-
-    /**
-     * {@code is_complete_date_part} ({@code negate=false}) / {@code is_not_complete_date_part}
-     * ({@code negate=true}) — Fix #157. Empty-string literal fix, exactly as
-     * {@link #isInteger(Vector, int, boolean)}: a missing cell folds to {@code ""}, whose date
-     * portion is not complete, so the positive form stays {@code false} on a blank and the negative
-     * form fires on it. Under the EC-43 contract an absent column is all-missing, so the negative
-     * form fires on every row of one — it is a negative leaf and needs a guard exactly like
-     * {@code is_not_integer}.
+     * {@code is_complete_date_part} — Fix #157. Empty-string literal fix, exactly as
+     * {@link #isInteger(Vector, int)}: a missing cell folds to {@code ""}, whose date portion is
+     * not complete, so the function stays {@code false} on a blank and its negation fires on it.
+     * Under the EC-43 contract an absent column is all-missing, so
+     * {@code not is_complete_date_part(X)} fires on every row of one — a negative leaf that needs a
+     * guard exactly like {@code not is_integer}.
      *
      * @see CalendarDates#isCompleteDatePart(String)
      */
-    public static BitSet isCompleteDatePart(Vector v, int rowCount, boolean negate)
+    public static BitSet isCompleteDatePart(Vector v, int rowCount)
     {
-        return scan(v, rowCount, (dv, _) -> CalendarDates.isCompleteDatePart(
-                ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString()) != negate);
+        return scan(v, rowCount, (dv, _) -> CalendarDates
+                .isCompleteDatePart(ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString()));
     }
 
 }

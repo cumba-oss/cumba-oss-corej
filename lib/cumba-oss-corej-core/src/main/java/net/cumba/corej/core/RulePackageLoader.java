@@ -893,8 +893,12 @@ public final class RulePackageLoader
                 {
                     // runbook W4 MA6: the cached Filter is canonicalised (an alias already lowered
                     // to its accessor, V11), so the retired-alias walk reads the AUTHORED text
-                    validateRetiredOperands(net.cumba.corej.core.expr.CheckExpressionParser
-                            .parse(java.util.Objects.requireNonNull(match.getFilter())));
+                    net.cumba.corej.core.expr.ast.Expr authored = net.cumba.corej.core.expr.CheckExpressionParser
+                            .parse(java.util.Objects.requireNonNull(match.getFilter()));
+                    // PLAN-language-retirements: a retired function or parameter spelling in a
+                    // Filter is the rule's load error with its hint, as in a Check or a binding
+                    validateRetiredFunctionNames(authored);
+                    validateRetiredOperands(authored);
                     validateRegistryCallSeams(filter, false);
                     // runbook W4 KM: a Filter never meets validateInlineCallShapes
                     rejectKeepMissingsWithoutWithinAnywhere(filter);
@@ -1115,10 +1119,9 @@ public final class RulePackageLoader
         validateRetiredFunctionNames(expr);
         validateRetiredOperands(expr);
         // PLAN-binding-substitutability-e6-gaps G2 (BF-C2): the call shapes are judged on the tree
-        // with every name-form AND bare-column binding written in place — so W4-D3's positional-
-        // key refusal (rejectPositionalBindingKey) sees a bare-column $k as the column it holds
-        // and keeps refusing a string or name-list $k, exactly as installNativeExpr's
-        // inlineBoundNames will have rewritten the tree before stage A and the compiler
+        // with every name-form AND bare-column binding written in place, exactly as
+        // installNativeExpr's inlineBoundNames will have rewritten the tree before stage A and the
+        // compiler
         validateInlineCallShapes(net.cumba.corej.core.expr.convert.BindingInliner
                 .inlineNameSlotBindings(expr, bound));
         rejectStringListSplices(expr, bound);
@@ -1132,39 +1135,40 @@ public final class RulePackageLoader
         validateRegistryCallSeams(expr, true, bound);
     }
 
-    /**
-     * Retired function names, each mapped to its replacement — a call to one is a load error with
-     * the hint, never an alias ({@code PLAN-present-empty-column-fold} D10, owner 2026-10-05:
-     * {@code var_is_null} was renamed to {@code var_is_empty} because the old name contradicts the
-     * never-null doctrine; same semantics).
-     */
-    private static final Map<String, String> RETIRED_FUNCTION_NAMES = Map.of("var_is_null",
-            "var_is_empty");
 
     /**
-     * The retired call names with their replacements ({@link #RETIRED_FUNCTION_NAMES}), read-only —
-     * for the language surface ({@code RuleLanguage}, {@code PLAN-engine-language-runbook} §6.0 G).
+     * The retired function names with their full hints
+     * ({@link net.cumba.corej.core.expr.RetiredSpellings#functions()},
+     * {@code PLAN-language-retirements} section 3.4), read-only — for the language surface
+     * ({@code RuleLanguage}).
      */
     static Map<String, String> retiredFunctionNames()
     {
-        return RETIRED_FUNCTION_NAMES;
+        return net.cumba.corej.core.expr.RetiredSpellings.functions();
     }
 
 
     /**
-     * A call to a {@linkplain #RETIRED_FUNCTION_NAMES retired function name}, at any depth, is a
-     * load error naming the replacement. Before the generic registry seam check, so the author
-     * reads the rename rather than "no native function".
+     * A call to a {@linkplain net.cumba.corej.core.expr.RetiredSpellings retired function name} or
+     * a retired parameter spelling, at any depth, is a load error whose message is the register's
+     * full hint ({@code PLAN-language-retirements} section 3.4; first instance {@code var_is_null},
+     * {@code PLAN-present-empty-column-fold} D10). Before the generic registry seam check, so the
+     * author reads the replacement rather than "no native function" or a binder's "no parameter".
      */
     private static void validateRetiredFunctionNames(net.cumba.corej.core.expr.ast.Expr expr)
     {
-        if (expr instanceof net.cumba.corej.core.expr.ast.Expr.Call call
-                && RETIRED_FUNCTION_NAMES.containsKey(call.name()))
+        if (expr instanceof net.cumba.corej.core.expr.ast.Expr.Call call)
         {
-            throw new net.cumba.corej.core.expr.RuleDefinitionException(
-                    "retired function '" + call.name() + "': " + call.name() + " was renamed to "
-                            + RETIRED_FUNCTION_NAMES.get(call.name()) + " (same semantics) — spell "
-                            + RETIRED_FUNCTION_NAMES.get(call.name()) + "(…)");
+            String refusal = net.cumba.corej.core.expr.RetiredSpellings
+                    .functionRefusal(call.name());
+            if (refusal == null)
+            {
+                refusal = net.cumba.corej.core.expr.RetiredSpellings.parameterRefusal(call);
+            }
+            if (refusal != null)
+            {
+                throw new net.cumba.corej.core.expr.RuleDefinitionException(refusal);
+            }
         }
         childrenOf(expr).forEach(RulePackageLoader::validateRetiredFunctionNames);
     }
@@ -1179,22 +1183,28 @@ public final class RulePackageLoader
      * per-rule seam pass on the RAW expression, and never in the parser: a parse refusal aborts the
      * whole package (Jackson), while this parks one rule, as {@code var_is_null} does. The alias
      * stays a legal {@code Output_Variables} report column — no path parses those entries as an
-     * expression.
+     * expression. {@code PLAN-language-retirements} O1 adds the second roster
+     * ({@link net.cumba.corej.core.expr.MetadataOperandMapping#retiredBareOperands()}:
+     * {@code variable_name}, {@code variable_value} and the fifteen lowered operands) to the same
+     * walk; the RAW tree is what keeps the {@code variable_name} anchor the canonicalisation
+     * synthesises legal.
      */
     private static void validateRetiredOperands(net.cumba.corej.core.expr.ast.Expr expr)
     {
         if (expr instanceof net.cumba.corej.core.expr.ast.Expr.Ref ref
                 && ref.kind() == net.cumba.corej.core.expr.OperandKind.BUILTIN
-                && net.cumba.corej.core.expr.MetadataOperandMapping.retiredOperands()
-                        .contains(ref.name()))
+                && net.cumba.corej.core.expr.MetadataOperandMapping
+                        .isRetiredInExpressions(ref.name()))
         {
-            throw new net.cumba.corej.core.expr.RuleDefinitionException(
-                    "retired operand '" + ref.name()
-                            + "': the metadata aliases were retired in expressions \u2014 write "
-                            + net.cumba.corej.core.expr.MetadataOperandMapping
-                                    .retiredOperandHint(ref.name())
-                            + " (same value); '" + ref.name()
-                            + "' stays valid as an Output_Variables report column");
+            throw new net.cumba.corej.core.expr.RuleDefinitionException("retired operand '"
+                    + ref.name()
+                    + "': the bare metadata operands were retired in expressions \u2014 write "
+                    + net.cumba.corej.core.expr.MetadataOperandMapping
+                            .retiredOperandHint(ref.name())
+                    + " ("
+                    + net.cumba.corej.core.expr.MetadataOperandMapping
+                            .retiredOperandMeaning(ref.name())
+                    + "); '" + ref.name() + "' stays valid as an Output_Variables report column");
         }
         childrenOf(expr).forEach(RulePackageLoader::validateRetiredOperands);
     }
@@ -1240,7 +1250,6 @@ public final class RulePackageLoader
                 validateInlineDurationMarkers(call);
             }
             validateInlineUniqueSetShape(call);
-            rejectPositionalBindingKey(call);
         }
         childrenOf(expr).forEach(RulePackageLoader::validateInlineCallShapes);
     }
@@ -1279,27 +1288,6 @@ public final class RulePackageLoader
             rejectKeepMissingsWithoutWithin(call);
         }
         childrenOf(expr).forEach(RulePackageLoader::rejectKeepMissingsWithoutWithinAnywhere);
-    }
-
-
-    /**
-     * Runbook W4 KP ({@code PLAN-binding-substitutability} C6 note, coordinator W4-D3): a
-     * positional {@code $} key of {@code is_(not_)unique_relationship} ({@code value}) or
-     * {@code is_inconsistent_across_dataset} ({@code key}) is a load error with the hint that a
-     * binding of column names is spliced through {@code keys=[$k]}. The compiler passed it RAW as a
-     * column name, which the lookup missed, so the key was silently dropped like an absent column.
-     * Here, in the seam pass that runs on every Check level, the Precondition and every binding of
-     * every rule before stage A, so one message holds on every path (a name-list {@code $k} too —
-     * stage A's value-position hint never runs once the rule is refused). A {@code Match_Datasets}
-     * Filter cannot read a {@code $} at all ({@code rejectFilterBindingReference} / stage A).
-     */
-    private static void rejectPositionalBindingKey(net.cumba.corej.core.expr.ast.Expr.Call call)
-    {
-        String refusal = net.cumba.corej.core.expr.eval.ExprCompiler.positionalBindingKey(call);
-        if (refusal != null)
-        {
-            throw new net.cumba.corej.core.expr.RuleDefinitionException(refusal);
-        }
     }
 
 
@@ -1690,7 +1678,7 @@ public final class RulePackageLoader
 
     /** The uniqueness pair whose canonical authored form is {@code f([A, B, …])} (2026-08-23). */
     private static final java.util.Set<String> UNIQUE_SET_OPERATORS = java.util.Set
-            .of("is_unique_set", "is_not_unique_set");
+            .of("is_unique_set");
 
     /**
      * Owner requirement #1 (2026-08-23,
@@ -1759,10 +1747,10 @@ public final class RulePackageLoader
      * the same set it always did.
      */
     private static final java.util.Set<String> CHECK_KEEP_MISSINGS_OPERATORS = java.util.Set.of(
-            "has_multiple_values_for", "is_inconsistent_across_dataset", "is_not_unique_set",
-            "is_unique_set", "present_on_multiple_rows_within",
-            "not_present_on_multiple_rows_within", "does_not_have_next_corresponding_record",
-            "has_next_corresponding_record", "empty_within_except_last_row", "is_sorted_by",
+            "has_multiple_values_for", "is_inconsistent_across_dataset", "is_unique_set",
+            "present_on_multiple_rows_within", "not_present_on_multiple_rows_within",
+            "does_not_have_next_corresponding_record", "has_next_corresponding_record",
+            "empty_within_except_last_row", "is_sorted_by",
             // wave 1 (PLAN-function-surface-wave1 D-W1-4): the two grouped callables ported from
             // the Operation surface consume keep_missings= as registry functions now.
             "is_last_in_group", "has_mixed_emptiness_within_group",
@@ -2714,7 +2702,7 @@ public final class RulePackageLoader
         // re-spelled every site as the compiled binding `var_exists("X")`, PLAN-operation-
         // replacements §2.4.)
         // ⭐ D3 / D16 (T2 review of PLAN-dynamic-column-corpus-respelling's S2 round, MEDIUM-2):
-        // var_exists($x) / var_not_exists($x) over a binding holding a NAME FORM — a bare column,
+        // var_exists($x) over a binding holding a NAME FORM — a bare column,
         // DS.X, a ${…} template, a string literal, varname() — IS the inline spelling
         // var_exists(<name>): rewritten here, before canonicalisation, stage A, the compiler and
         // the domain scan, so every reader sees one tree and the computed path keeps only the
@@ -2734,7 +2722,7 @@ public final class RulePackageLoader
         // Epic B4, uniform since leaf-scope phase 4: canonicalize bare metadata-operand
         // references (variable_label, library_variable_*, define_variable_*, dataset_*, …) that
         // CheckToExpr left as plain refs in non-comparison positions (inside len()/regex/
-        // non_empty/membership) into their var_*/ds_* accessor form, so they are recognised by
+        // not empty/membership) into their var_*/ds_* accessor form, so they are recognised by
         // MetadataExprScan.containsMetadataFunction and by DomainScan. The per-row variable_value
         // operand is preserved verbatim (it reverses to null); the variable_name anchor is
         // preserved and handled as a per-variable cursor (P4b). Measured 2026-08-22 on the
@@ -4018,6 +4006,14 @@ public final class RulePackageLoader
             "wildcardPairCatalogue", "_skipIfLibraryDefined", "skipIfLibraryDefined");
 
     /**
+     * {@code PLAN-language-retirements} R1 (owner 2026-10-24): the flat rule-level grouping key,
+     * retired in favour of the {@code Grouping:} block. {@link Rule} binds it no more, so it
+     * reaches {@link Rule#getUnknownKeys()} and {@link #validateRetiredUnderscoreKeys} names the
+     * block.
+     */
+    private static final String RETIRED_GROUPING_VARIABLES_KEY = "Grouping_Variables";
+
+    /**
      * Retired rule keys with no successor: the field itself is gone, so the only remedy is
      * deletion.
      *
@@ -4072,7 +4068,13 @@ public final class RulePackageLoader
         for (String key : rule.getUnknownKeys())
         {
             String replacement = RETIRED_KEYS_RENAMED.get(key);
-            if (RETIRED_KEYS_REMOVED.contains(key))
+            if (RETIRED_GROUPING_VARIABLES_KEY.equals(key))
+            {
+                // PLAN-language-retirements R1: a restructure, not a rename
+                errors.add("retired rule field 'Grouping_Variables': write the block"
+                        + " Grouping: {Variables: [\u2026]} (the same grouping key)");
+            }
+            else if (RETIRED_KEYS_REMOVED.contains(key))
             {
                 // Ordered ahead of the rename branch on purpose: the template-steering trio does
                 // have a non-underscore spelling, but it is not a legal one anywhere any more.
@@ -4095,6 +4097,13 @@ public final class RulePackageLoader
      * {@code Scope} arm must not also report generically.
      */
     private static final String RETIRED_SCOPE_VARIABLES_KEY = "Variables";
+
+    /**
+     * {@code PLAN-language-retirements} R2 (owner 2026-10-24): the spaced spelling of
+     * {@code Scope.Data_Structures}, a silent Jackson alias until then — reported by name in
+     * {@link #validateRetiredScopeVariables}, so the generic {@code Scope} arm skips it too.
+     */
+    private static final String RETIRED_SCOPE_DATA_STRUCTURES_KEY = "Data Structures";
 
     /**
      * Gate R1 — the retired {@code Scope.Variables} spelling.
@@ -4121,6 +4130,11 @@ public final class RulePackageLoader
     private static void validateRetiredScopeVariables(Rule rule, List<String> errors)
     {
         Scope scope = rule.getScope();
+        if (scope != null && scope.getUnknownKeys().contains(RETIRED_SCOPE_DATA_STRUCTURES_KEY))
+        {
+            errors.add("[" + ruleId(rule) + "] retired field 'Scope.Data Structures': rename it to"
+                    + " 'Scope.Data_Structures' (the same scope)");
+        }
         if (scope == null || !scope.getUnknownKeys().contains(RETIRED_SCOPE_VARIABLES_KEY))
         {
             return;
@@ -4319,7 +4333,9 @@ public final class RulePackageLoader
             // generic unknown-key message cannot.
             reportUnknownKeys(rule, "Scope", scope, BoundRuleKeys.SCOPE,
                     scope.getUnknownKeys().stream()
-                            .filter(key -> !RETIRED_SCOPE_VARIABLES_KEY.equals(key)).toList(),
+                            .filter(key -> !RETIRED_SCOPE_VARIABLES_KEY.equals(key)
+                                    && !RETIRED_SCOPE_DATA_STRUCTURES_KEY.equals(key))
+                            .toList(),
                     errors);
             if (scope.getDatasets() != null)
             {
@@ -4383,7 +4399,7 @@ public final class RulePackageLoader
     private static boolean isTopLevelKeyReportedByName(String key)
     {
         return RETIRED_KEYS_RENAMED.containsKey(key) || RETIRED_KEYS_REMOVED.contains(key)
-                || THRESHOLD_KEYS.contains(key);
+                || RETIRED_GROUPING_VARIABLES_KEY.equals(key) || THRESHOLD_KEYS.contains(key);
     }
 
 
@@ -6810,7 +6826,7 @@ public final class RulePackageLoader
 
 
     /**
-     * Gate 3b — <b>{@code Grouping_Variables} ⟺ {@code Sensitivity: Group}</b>
+     * Gate 3b — <b>{@code Grouping.Variables} ⟺ {@code Sensitivity: Group}</b>
      * ({@code PLAN-derive-rule-type-sensitivity} §2.4).
      *
      * <p>
@@ -6831,13 +6847,13 @@ public final class RulePackageLoader
         if (rule.getSensitivity() == Sensitivity.GROUP && !hasGrouping)
         {
             errors.add("[" + ruleId(rule) + "] Sensitivity `Group` requires a non-empty"
-                    + " Grouping_Variables: without it Java silently evaluates the rule ungrouped"
+                    + " Grouping.Variables: without it Java silently evaluates the rule ungrouped"
                     + " and Python reports a configuration error");
         }
         if (hasGrouping && rule.getSensitivity() != null
                 && rule.getSensitivity() != Sensitivity.GROUP)
         {
-            errors.add("[" + ruleId(rule) + "] Grouping_Variables " + grouping
+            errors.add("[" + ruleId(rule) + "] Grouping.Variables " + grouping
                     + " requires Sensitivity `Group`, not `" + rule.getSensitivity().getJsonValue()
                     + "`: any other value discards the grouping and reports at the wrong"
                     + " granularity");
@@ -6846,19 +6862,11 @@ public final class RulePackageLoader
 
 
     /**
-     * Rejects a malformed rule-level grouping declaration. The engine accepts <b>both</b> the flat
-     * {@code Grouping_Variables:} and the {@code Grouping: { Variables:, keep_missings: }} block so
-     * the corpus is never ahead of the engine during the migration, but two things are always
-     * errors:
-     *
-     * <ol>
-     * <li><b>declaring both shapes</b> — {@code effectiveGroupingVariables()} would silently prefer
-     * the block and discard the flat list, so a rule whose two lists disagree would run on a key
-     * its author never sees;</li>
-     * <li><b>a block carrying {@code keep_missings} with no {@code Variables}</b> — a grouping-key
-     * disposition with no grouping key. The nesting was chosen to make this state unrepresentable,
-     * but YAML can still express it, so it is rejected rather than ignored.</li>
-     * </ol>
+     * Rejects a malformed rule-level grouping declaration: a {@code Grouping:} block carrying
+     * {@code keep_missings} with no {@code Variables} — a grouping-key disposition with no grouping
+     * key. The nesting was chosen to make this state unrepresentable, but YAML can still express
+     * it, so it is rejected rather than ignored. (The flat {@code Grouping_Variables:} key is
+     * retired — {@link #validateRetiredUnderscoreKeys}, {@code PLAN-language-retirements} R1.)
      */
     private static void checkGroupingShape(Rule rule, List<String> errors)
     {
@@ -6868,12 +6876,6 @@ public final class RulePackageLoader
             return;
         }
         boolean blockHasVars = block.getVariables() != null && !block.getVariables().isEmpty();
-        if (rule.getGroupingVariables() != null && !rule.getGroupingVariables().isEmpty())
-        {
-            errors.add("[" + ruleId(rule) + "] declares both `Grouping:` and the flat"
-                    + " `Grouping_Variables:`; use one — the block wins, so the flat list would be"
-                    + " silently discarded");
-        }
         if (!blockHasVars && block.getKeepMissings() != null)
         {
             errors.add("[" + ruleId(rule) + "] `Grouping.keep_missings` requires a non-empty"
@@ -7797,7 +7799,7 @@ public final class RulePackageLoader
      * with a dot ({@code .X}, {@code `.--SEQ`}, {@code AE.}, {@code SUPP--.}) is a load error on
      * every surface that names a column — a reference in the Check, a binding, a
      * {@code Match_Datasets} filter, the name slot of {@code colref} / {@code var_exists} /
-     * {@code var_not_exists}, a {@code Match_Datasets} key. Until then such a name was read three
+     * {@code not var_exists}, a {@code Match_Datasets} key. Until then such a name was read three
      * ways (unqualified, split with an empty dataset half, refused as qualified); it subsumes C136
      * (a {@code colref(".AEOUT")} in a filter, judged by neither stage).
      */
@@ -7836,7 +7838,7 @@ public final class RulePackageLoader
 
     /** The name-slot calls whose first positional, a quoted string, IS a column name. */
     private static final java.util.Set<String> QUOTED_COLUMN_NAME_CALLS = java.util.Set.of("colref",
-            "var_exists", "var_not_exists");
+            "var_exists");
 
     private static void collectDotEnded(net.cumba.corej.core.expr.ast.Expr e,
             java.util.Set<String> out)
@@ -9542,9 +9544,7 @@ public final class RulePackageLoader
                 // is validated like the bare-reference spelling.
                 if (i == 0 && arg instanceof net.cumba.corej.core.expr.ast.Expr.Lit lit
                         && lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.STRING
-                        && ("var_exists".equals(call.name()) || "var_not_exists".equals(call.name())
-                                || "ds_exists".equals(call.name())
-                                || "ds_not_exists".equals(call.name())))
+                        && ("var_exists".equals(call.name()) || "ds_exists".equals(call.name())))
                 {
                     validateSubstitutionOperand((String) lit.value(), call.name(), false, path,
                             errors, ruleId);
@@ -9617,8 +9617,8 @@ public final class RulePackageLoader
      * The retired generic presence operators. Their meaning depended on the rule's
      * {@code Rule_Type} (column presence on a data rule, dataset presence on a Domain Presence
      * Check) — the one disambiguation the type used to carry. Owner ruling 1 (2026-08-13) dropped
-     * them: an authored rule spells the fact it means, {@code var_exists} / {@code var_not_exists}
-     * for column presence and {@code ds_exists} / {@code ds_not_exists} for dataset presence.
+     * them: an authored rule spells the fact it means, {@code var_exists} / {@code not var_exists}
+     * for column presence and {@code ds_exists} / {@code not ds_exists} for dataset presence.
      */
     static final java.util.Set<String> GENERIC_PRESENCE_OPERATORS = java.util.Set.of("exists",
             "not_exists");
@@ -9626,8 +9626,8 @@ public final class RulePackageLoader
     static String genericPresenceError(String ruleId, String path, String operator)
     {
         return "[" + ruleId + "] " + path + " uses the retired generic presence operator '"
-                + operator + "' — spell the fact the rule means: var_exists(X) / var_not_exists(X)"
-                + " for column presence, ds_exists(X) / ds_not_exists(X) for dataset presence";
+                + operator + "' — spell the fact the rule means: var_exists(X) / not var_exists(X)"
+                + " for column presence, ds_exists(X) / not ds_exists(X) for dataset presence";
     }
 
 

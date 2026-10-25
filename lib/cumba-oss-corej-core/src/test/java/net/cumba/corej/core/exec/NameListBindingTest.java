@@ -359,12 +359,13 @@ class NameListBindingTest
     @Test
     void aPositionalSpliceSlotReadsTheNameListAsItsKeywordDoes()
     {
-        // R5 review BS2b MED-1: is_last_in_group binds group= positionally too (bindStrict), so the
-        // loader's seams read the slot by parameter index — the positional spelling of a binding
-        // beside a neutral Check loads exactly as the keyword one does (it was decision 9's
-        // value-read hint)
-        for (String call : List.of("is_last_in_group(AESEQ, group=$keys)",
-                "is_last_in_group(AESEQ, $keys)"))
+        // R5 review BS2b MED-1: a group= slot bound positionally (bindStrict) is read by parameter
+        // index by the loader's seams — the positional spelling of a binding beside a neutral
+        // Check loads exactly as the keyword one does (it was decision 9's value-read hint). Since
+        // PLAN-language-retirements P5 is_last_in_group's sort key is keyword-only, so the
+        // positional group slot is has_mixed_emptiness_within_group's.
+        for (String call : List.of("has_mixed_emptiness_within_group(AETERM, group=$keys)",
+                "has_mixed_emptiness_within_group(AETERM, $keys)"))
         {
             Rule r = load(
                     json(NEUTRAL_CHECK, List.of("USUBJID"), "$keys", "[USUBJID]", "$v", call));

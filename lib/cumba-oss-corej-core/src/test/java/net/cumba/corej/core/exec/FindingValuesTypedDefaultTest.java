@@ -170,7 +170,7 @@ class FindingValuesTypedDefaultTest
         Rule rule = load(
                 """
                         {"Core":{"Id":"R1"},"Sensitivity":"Record",
-                         "Check":{"expression": "var_type(\\"DATA\\") == \\"Char\\" and var_length(\\"DATA\\") != max_value_length(variable_name)"},
+                         "Check":{"expression": "var_type(\\"DATA\\") == \\"Char\\" and var_length(\\"DATA\\") != max_value_length(varname())"},
                          "Outcome":{"Message":"m","Output_Variables":["variable_size","variable_max_size"]}}""");
         IDataTable ae = MockTable.of().name("AE").col("AETERM", "ab", "abcd")
                 .colMeta("AETERM", "Term", 10, null).build();
@@ -191,7 +191,7 @@ class FindingValuesTypedDefaultTest
         Rule rule = load(
                 """
                         {"Core":{"Id":"R1"},"Sensitivity":"Record",
-                         "Check":{"expression": "var_type(\\"DATA\\") == \\"Char\\" and max_value_length(variable_name) > 2"},
+                         "Check":{"expression": "var_type(\\"DATA\\") == \\"Char\\" and max_value_length(varname()) > 2"},
                          "Outcome":{"Message":"m","Output_Variables":["variable_size","variable_max_size"]}}""");
         IDataTable ae = MockTable.of().name("AE").col("AETERM", "ab", "abcd").build();
 
@@ -232,15 +232,14 @@ class FindingValuesTypedDefaultTest
     void m3TheReportedLengthIsInTheChecksUnit() throws Exception
     {
         Map<String, String> bytes = single(RuleRunnerCalls.execute(lengthRule(
-                "var_type(\"DATA\") == \"Char\" and var_length(\"DATA\") != max_value_length(variable_name, unit=\"bytes\")"),
+                "var_type(\"DATA\") == \"Char\" and var_length(\"DATA\") != max_value_length(varname(), unit=\"bytes\")"),
                 utf8Micromol()));
         assertEquals("4", bytes.get("variable_size"), bytes.toString());
         assertEquals("5", bytes.get("variable_max_size"),
                 "the bytes the Check counted, not the characters of the plain form: " + bytes);
 
         Map<String, String> chars = single(RuleRunnerCalls.execute(
-                lengthRule(
-                        "var_type(\"DATA\") == \"Char\" and max_value_length(variable_name) > 3"),
+                lengthRule("var_type(\"DATA\") == \"Char\" and max_value_length(varname()) > 3"),
                 utf8Micromol()));
         assertEquals("4", chars.get("variable_max_size"),
                 "a plain-form Check keeps the character count: " + chars);
@@ -251,8 +250,8 @@ class FindingValuesTypedDefaultTest
     @Test
     void m3TheFirstKeywordFormOfAnOperandWins() throws Exception
     {
-        Rule rule = lengthRule("max_value_length(variable_name, unit=\"bytes\") > 4"
-                + " and max_value_length(variable_name, unit=\"bytes\", encoding=\"ISO-8859-1\") > 0");
+        Rule rule = lengthRule("max_value_length(varname(), unit=\"bytes\") > 4"
+                + " and max_value_length(varname(), unit=\"bytes\", encoding=\"ISO-8859-1\") > 0");
         assertEquals(1, rule.operandForms().size(), rule.operandForms().toString());
         net.cumba.corej.core.expr.ast.Expr.Call form = (net.cumba.corej.core.expr.ast.Expr.Call) rule
                 .operandForms().get("variable_max_size");
@@ -275,7 +274,7 @@ class FindingValuesTypedDefaultTest
     void m3AnUnusableEncodingReportsTheMissingByteCount() throws Exception
     {
         Rule rule = lengthRule(
-                "var_type(\"DATA\") == \"Char\" and var_length(\"DATA\") != max_value_length(variable_name, unit=\"bytes\")");
+                "var_type(\"DATA\") == \"Char\" and var_length(\"DATA\") != max_value_length(varname(), unit=\"bytes\")");
         IDataTable mixed = MockTable.of().name("LB").metaValue("Encoding", "MIXED")
                 .col("LBSTRESC", "abcd", "g/L").colMeta("LBSTRESC", "Result", 4, null).build();
         IDataTable undeclared = MockTable.of().name("LB").col("LBSTRESC", "abcd", "g/L")

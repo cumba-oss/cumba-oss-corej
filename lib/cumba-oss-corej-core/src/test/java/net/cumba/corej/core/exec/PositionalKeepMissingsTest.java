@@ -54,7 +54,7 @@ class PositionalKeepMissingsTest
         // within / by) by position, which they refuse. The negation-dispatched pair compiles
         // only under `not`.
         for (String check : List.of("is_unique_set([A, B], \\\"x\\\", true)",
-                "is_not_unique_set([A, B], \\\"x\\\", false)",
+                "not is_unique_set([A, B], \\\"x\\\", false)",
                 "is_inconsistent_across_dataset(A, K, [B], false, true)",
                 "empty_within_except_last_row(A, G, O, true)",
                 "present_on_multiple_rows_within(A, W, true)",
@@ -74,7 +74,7 @@ class PositionalKeepMissingsTest
     {
         for (String check : List.of("has_multiple_values_for(A, K, within=W, keep_missings=true)",
                 "is_unique_set([A, B], keep_missings=true)",
-                "is_inconsistent_across_dataset(A, K, keep_missings=true)",
+                "is_inconsistent_across_dataset(A, keys=[K], keep_missings=true)",
                 "empty_within_except_last_row(A, G, by=O, keep_missings=true)",
                 "present_on_multiple_rows_within(A, within=W, keep_missings=true)"))
         {

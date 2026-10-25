@@ -134,8 +134,8 @@ class RulePackageLoaderGateSiblingTest
     void aRetiredFunctionNameIsRefusedWithItsReplacement() throws IOException
     {
         assertEquals(
-                "retired function 'var_is_null': var_is_null was renamed to var_is_empty"
-                        + " (same semantics) — spell var_is_empty(…)",
+                "retired function 'var_is_null': renamed to var_is_empty"
+                        + " (same semantics) — write var_is_empty(…)",
                 loadError("var_is_null(AETERM)"));
     }
 
@@ -234,17 +234,17 @@ class RulePackageLoaderGateSiblingTest
         return Stream.of(
                 // the exists family judges a template in its string-literal name …
                 Arguments.of("var_exists(\"${\")", templateParseError("var_exists")),
-                Arguments.of("var_not_exists(\"${\")", templateParseError("var_not_exists")),
+                Arguments.of("not var_exists(\"${\")", templateParseError("var_exists")),
                 Arguments.of("ds_exists(\"${\")", templateParseError("ds_exists")),
-                Arguments.of("ds_not_exists(\"${\")", templateParseError("ds_not_exists")),
+                Arguments.of("not ds_exists(\"${\")", templateParseError("ds_exists")),
                 // … and at the NAME position under its own operator: ${*} is list-aware there
                 Arguments.of("var_exists(\"PH${*}SDT\")", null),
                 Arguments.of("var_exists(PH${*}SDT)", null),
                 Arguments.of("ds_exists(\"AE${*}\")",
                         "[T-SIBLING] Check operator mismatch: name=`AE${*}`, operator=`ds_exists`:"
                                 + " operator `ds_exists` is not allowed for `${*}` in name"
-                                + " position; only `exists` / `not_exists` / `var_exists` /"
-                                + " `var_not_exists` are list-aware in this position"),
+                                + " position; only `exists` / `not_exists` / `var_exists` are"
+                                + " list-aware in this position"),
                 // a later argument is a VALUE position under the enclosing operator
                 Arguments.of("coalesce(AETERM, PH${*}SDT) == \"x\"",
                         "[T-SIBLING] Check operator mismatch: value=`PH${*}SDT`,"
@@ -315,9 +315,9 @@ class RulePackageLoaderGateSiblingTest
 
     static Stream<Arguments> pairCatalogues()
     {
-        return Stream.of(Arguments.of("var_exists(*N) and var_not_exists(*)", null),
-                Arguments.of("var_exists(*C) and var_not_exists(*)", null),
-                Arguments.of("var_not_exists(*)",
+        return Stream.of(Arguments.of("var_exists(*N) and not var_exists(*)", null),
+                Arguments.of("var_exists(*C) and not var_exists(*)", null),
+                Arguments.of("not var_exists(*)",
                         "wildcardPairCatalogue requires a bare '*' primary leaf and a '*N'/'*C'"
                                 + " secondary leaf (present: [*])"));
     }

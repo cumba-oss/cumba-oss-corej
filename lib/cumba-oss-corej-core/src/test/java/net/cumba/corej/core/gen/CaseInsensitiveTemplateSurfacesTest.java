@@ -85,7 +85,7 @@ class CaseInsensitiveTemplateSurfacesTest
     private static Rule pairCatalogueTemplate()
     {
         Rule template = rule("PMDA-AD1012A", new CheckConditionAny(List.of(new CheckConditionAll(
-                List.of(expr("var_not_exists(\"*\")"), expr("var_exists(\"*N\")"))))));
+                List.of(expr("not var_exists(\"*\")"), expr("var_exists(\"*N\")"))))));
         template.setWildcardPairCatalogue(true);
         return template;
     }

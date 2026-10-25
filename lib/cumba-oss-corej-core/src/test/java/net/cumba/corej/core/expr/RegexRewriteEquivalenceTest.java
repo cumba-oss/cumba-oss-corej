@@ -152,7 +152,7 @@ class RegexRewriteEquivalenceTest
         IDataTable t = MockTable.of().col("X", "P1Y", "P2M3D", "PT1H", "P1YT2H", "garbage", "P", "")
                 .build();
         BitSet regex = eval("X !~ /" + re + "/", t);
-        BitSet rewrite = eval("invalid_duration(X)", t);
+        BitSet rewrite = eval("not is_valid_duration(X, negative=true)", t);
         // DOCUMENTED divergence: the legacy regex's leading lookahead
         // (?=\d+[YMWD]) requires a date component immediately after P, so it rejects a time-only
         // ISO-8601 duration such as "PT1H" (row 2) — firing the not_matches form. invalid_duration
@@ -172,7 +172,7 @@ class RegexRewriteEquivalenceTest
         // lookahead `(?=\d+[HMS])` does not admit a fractional second). invalid_duration accepts
         // them as valid, so it does NOT fire on them. Assert the NEW behaviour explicitly.
         IDataTable t = MockTable.of().col("X", "PT1H", "PT1M30S", "PT1.5S", "garbage", "").build();
-        BitSet rewrite = eval("invalid_duration(X)", t);
+        BitSet rewrite = eval("not is_valid_duration(X, negative=true)", t);
         // PT1H, PT1M30S, PT1.5S are all valid ISO-8601 durations -> NO fire (rows 0-2).
         // "garbage" and "" are invalid -> fire (rows 3,4).
         BitSet expected = new BitSet();

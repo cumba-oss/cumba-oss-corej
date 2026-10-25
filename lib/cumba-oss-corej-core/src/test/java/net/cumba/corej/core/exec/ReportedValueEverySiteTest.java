@@ -12,6 +12,7 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -107,7 +108,7 @@ class ReportedValueEverySiteTest
         Rule rule = new Rule();
         rule.setId("TEST-G1");
         rule.setSensitivity(Sensitivity.GROUP);
-        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID")));
         rule.setCheckExpr(CheckExpressionParser.parse("FLAG == \"Y\""));
         rule.setCheck(new net.cumba.corej.core.model.CheckConditionExpression(
                 CheckExpressionParser.parse("FLAG == \"Y\""), "FLAG == \"Y\""));
@@ -174,7 +175,7 @@ class ReportedValueEverySiteTest
     void aMissingGroupKeyPrintsItsMarker()
     {
         Rule rule = groupRule();
-        rule.setGroupingVariables(null);
+        rule.setGrouping(null);
         net.cumba.corej.core.model.GroupingSpec grouping = new net.cumba.corej.core.model.GroupingSpec();
         grouping.setVariables(List.of("GRP"));
         grouping.setKeepMissings(Boolean.TRUE); // a missing key forms a group only when kept

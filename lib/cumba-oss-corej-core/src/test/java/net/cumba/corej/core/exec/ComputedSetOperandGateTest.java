@@ -27,11 +27,12 @@ import org.junit.jupiter.api.Test;
  * bound and inline (D3 / D16). What stays a load error is ONE predicate
  * ({@code ExprCompiler.setSourceRefusal}) shared by the compiler and the armed stage-A kind
  * {@code COMPUTED_SET_OPERAND} — the <em>shape</em> refusals: a quoted name or a scalar literal as
- * a source / name / value, a number as the required operand, a non-list {@code keys=}, an accessor
- * source with {@code keys=} alone. A per-row operand is {@code ListOperandLevel}'s level refusal
- * and a scalar-typed one stage A's type refusal, each for both spellings
- * ({@code SetOperatorInlineOperandTest}). Until E2 a refused shape loaded silently and ERRORed at
- * run; until this plan the inline computed operand was refused with the advice to bind it.
+ * a source / name / value, a number as the required operand (the {@code keys=} spelling of the
+ * values is retired, {@code PLAN-language-retirements} P1). A per-row operand is
+ * {@code ListOperandLevel}'s level refusal and a scalar-typed one stage A's type refusal, each for
+ * both spellings ({@code SetOperatorInlineOperandTest}). Until E2 a refused shape loaded silently
+ * and ERRORed at run; until this plan the inline computed operand was refused with the advice to
+ * bind it.
  */
 class ComputedSetOperandGateTest
 {
@@ -57,8 +58,8 @@ class ComputedSetOperandGateTest
         // and compile — the binding's expression written in place (SO-C1 / SO-C2 / SO-C3 a)
         for (String check : List.of("contains_all(upper($x), $y)",
                 "not contains_all(upper(var_codelist_coded_values(\"LIBRARY\")), $y)",
-                "not_contains_all(upper($x), $y)", "is_ordered_subset_of(upper($x), $y)",
-                "is_ordered_subset_of($x, upper($y))", "is_not_ordered_subset_of(upper($x), $y)"))
+                "not contains_all(upper($x), $y)", "is_ordered_subset_of(upper($x), $y)",
+                "is_ordered_subset_of($x, upper($y))", "not is_ordered_subset_of(upper($x), $y)"))
         {
             Rule r = load(check);
             assertNull(r.getLoadError(), check + ": " + r.getLoadError());
@@ -76,39 +77,23 @@ class ComputedSetOperandGateTest
     }
 
 
-    /**
-     * Review L6: a list-valued accessor as the source with {@code keys=} instead of a second
-     * operand is the shape the compiler's {@code args.size() >= 2} arm refuses — a load error too.
-     */
-    @Test
-    @DisplayName("a list accessor source without a second operand (keys=) is a load error")
-    void aListAccessorSourceWithKeysIsALoadError() throws Exception
-    {
-        Rule r = load("contains_all(var_codelist_coded_values(\"LIBRARY\"), keys=[\"A\"])");
-        assertNotNull(r.getLoadError(), "must fail to load");
-        assertTrue(r.getLoadError().contains("contains_all's source list"), r.getLoadError());
-        assertTrue(r.getLoadError().contains("second operand"), r.getLoadError());
-    }
-
-
     @Test
     @DisplayName("the supported shapes load and compile")
     void theSupportedShapesLoad() throws Exception
     {
         for (String check : List.of("not contains_all(var_codelist_coded_values(\"LIBRARY\"), $y)",
                 "contains_all($x, $y)", "contains_all(AETERM, $y)",
-                "contains_all(AETERM, keys=[\"A\"])",
                 // CDISC-SEND-0049's shape: a per-row token producer as the REQUIRED side
                 "not contains_all(var_codelist_coded_values(\"LIBRARY\"), split_by(value(), \";\"))",
                 // review fold H1: the accessor-source arm, keyword-spelled, binds the same way
-                "not_contains_all(source=var_codelist_coded_values(\"LIBRARY\"), required=$y)",
+                "not contains_all(source=var_codelist_coded_values(\"LIBRARY\"), required=$y)",
                 // the bound route and its inline twin (SO-C1 / SO-C2)
                 "contains_all($src, $y)",
                 "contains_all(upper(var_codelist_coded_values(\"LIBRARY\")), $y)",
-                "is_ordered_subset_of($x, $y)", "is_not_ordered_subset_of($x, [\"A\"])",
+                "is_ordered_subset_of($x, $y)", "not is_ordered_subset_of($x, [\"A\"])",
                 // SO-C3 c: a list literal as the required operand, both branches
                 "contains_all(AETERM, [\"A\", \"B\"])",
-                "not_contains_all(source=AETERM, required=[\"A\"])",
+                "not contains_all(source=AETERM, required=[\"A\"])",
                 "contains_all(var_codelist_coded_values(\"LIBRARY\"), [\"A\"])",
                 // PI-C3: the membership over a computed list compiles natively
                 "upper(value()) in upper(var_codelist_coded_values(\"LIBRARY\"))"))
@@ -147,7 +132,7 @@ class ComputedSetOperandGateTest
      * {@code checkExpr} (ERROR every run) and the mixed {@code contains_all(AETERM, required=$y)}
      * dropped {@code required=} (a wrong verdict). Now the compile normalises the call to its bound
      * positional form once, through the same binding stage A uses: the three spellings of all four
-     * operators compile and give the SAME verdict on one fixture, {@code keys=} included.
+     * operators compile and give the SAME verdict on one fixture.
      */
     @Test
     @DisplayName("keyword, mixed and positional spellings compile and give the same verdict")
@@ -159,22 +144,19 @@ class ComputedSetOperandGateTest
         assertEquals(1, containsAll, "the fixture's contains_all verdict fires");
         assertEquals(containsAll, violations("contains_all(source=AETERM, required=$y)"));
         assertEquals(containsAll, violations("contains_all(AETERM, required=$y)"));
-        assertEquals(containsAll, violations("contains_all(AETERM, keys=[\"A\"])"));
-        assertEquals(containsAll, violations("contains_all(source=AETERM, keys=[\"A\"])"));
-        int notContainsAll = violations("not_contains_all(AETERM, $y)");
+        int notContainsAll = violations("not contains_all(AETERM, $y)");
         assertEquals(0, notContainsAll, "the negated operator is the complement");
-        assertEquals(notContainsAll, violations("not_contains_all(source=AETERM, required=$y)"));
-        assertEquals(notContainsAll, violations("not_contains_all(AETERM, required=$y)"));
-        assertEquals(notContainsAll, violations("not_contains_all(source=AETERM, keys=[\"A\"])"));
+        assertEquals(notContainsAll, violations("not contains_all(source=AETERM, required=$y)"));
+        assertEquals(notContainsAll, violations("not contains_all(AETERM, required=$y)"));
         // ordered-subset family: [A, B] is not an ordered subset of [A]
         int ordered = violations("is_ordered_subset_of($x, $y)");
         assertEquals(0, ordered, "the fixture's is_ordered_subset_of verdict flags no row");
         assertEquals(ordered, violations("is_ordered_subset_of(name=$x, value=$y)"));
         assertEquals(ordered, violations("is_ordered_subset_of($x, value=$y)"));
-        int notOrdered = violations("is_not_ordered_subset_of($x, $y)");
+        int notOrdered = violations("not is_ordered_subset_of($x, $y)");
         assertEquals(1, notOrdered, "the negated operator is the complement");
-        assertEquals(notOrdered, violations("is_not_ordered_subset_of(name=$x, value=$y)"));
-        assertEquals(notOrdered, violations("is_not_ordered_subset_of($x, value=$y)"));
+        assertEquals(notOrdered, violations("not is_ordered_subset_of(name=$x, value=$y)"));
+        assertEquals(notOrdered, violations("not is_ordered_subset_of($x, value=$y)"));
     }
 
     // ------------------------------------------------------------------
@@ -198,7 +180,6 @@ class ComputedSetOperandGateTest
         // a number is no list of values (a positional list literal is admitted since
         // PLAN-set-operator-computed-operand SO-C3 c — theSupportedShapesLoad)
         refused.put("contains_all(AETERM, 1)", "required operand must be a list of values, not 1");
-        refused.put("contains_all(AETERM, keys=\"A\")", "keys= must be a list of values");
         // a quoted name is a string literal, never a column (W8 R1): refused as the source kind
         refused.put("contains_all(\"AETERM\", $y)", "source list must be a column");
         refused.put("not contains_all(\"AETERM\", split_by(AETERM, \";\"))", "not \"AETERM\"");
@@ -208,7 +189,7 @@ class ComputedSetOperandGateTest
                 "value operand must be a list, not \"a\" — a quoted value is no list: write the"
                         + " list [\"a\"]");
         // review r2 M2: a column is no list — it resolved to nothing, a silent constant
-        refused.put("is_not_ordered_subset_of(AETERM, $y)",
+        refused.put("not is_ordered_subset_of(AETERM, $y)",
                 "name operand must be a list, not the column AETERM");
         refused.put("is_ordered_subset_of($x, AETERM)",
                 "value operand must be a list, not the column AETERM");
@@ -216,7 +197,7 @@ class ComputedSetOperandGateTest
         // a quoted value is no list either — both used to be read as value text
         refused.put("contains_all(AETERM, AEDECOD)",
                 "required operand must be a list of values, not the column AEDECOD");
-        refused.put("not_contains_all(source=$x, required=--TERM)",
+        refused.put("not contains_all(source=$x, required=--TERM)",
                 "required operand must be a list of values, not the column --TERM");
         refused.put("contains_all(AETERM, \"A\")",
                 "required operand must be a list of values, not \"A\" — a quoted value is no list:"
@@ -271,15 +252,12 @@ class ComputedSetOperandGateTest
     void aCheckLessBindingMeetsTheShapeRefusals() throws Exception
     {
         Map<String, String> refused = new LinkedHashMap<>();
-        refused.put("is_not_ordered_subset_of($v, \"a\")", "a quoted value is no list");
+        refused.put("not is_ordered_subset_of($v, \"a\")", "a quoted value is no list");
         refused.put("not contains_all(\"AETERM\", $v)", "source list must be a column");
         refused.put("not contains_all(5, $v)", "source list must be a column");
         refused.put("not contains_all($v, 5)", "required operand must be a list of values, not 5");
-        refused.put("not contains_all($v, keys=AETERM)", "keys= must be a list of values");
-        refused.put("not contains_all(var_codelist_coded_values(\"LIBRARY\"), keys=[\"A\"])",
-                "needs the required list as the second operand");
-        refused.put("is_not_ordered_subset_of(AETERM, $v)", "not the column AETERM");
-        refused.put("is_not_ordered_subset_of($c, $v)", "not the column AETERM");
+        refused.put("not is_ordered_subset_of(AETERM, $v)", "not the column AETERM");
+        refused.put("not is_ordered_subset_of($c, $v)", "not the column AETERM");
         refused.put("not contains_all($v, AETERM)", "not the column AETERM");
         refused.put("not contains_all($v, \"Q\")", "a quoted value is no list");
         refused.put("not contains_all()", "has no source list operand");
@@ -296,9 +274,8 @@ class ComputedSetOperandGateTest
             assertNoCheck(loadWith(null, e.getKey()).getLoadError());
         }
         // the controls: the shapes the compiler takes still load beside a neutral Check
-        for (String ok : List.of("not contains_all($v, [\"Q\"])",
-                "not contains_all($v, keys=[\"Q\"])", "is_ordered_subset_of($v, $v)",
-                "not contains_all(AETERM, $v)", "not empty(AETERM) and contains_all($v)"))
+        for (String ok : List.of("not contains_all($v, [\"Q\"])", "is_ordered_subset_of($v, $v)",
+                "not contains_all(AETERM, $v)"))
         {
             assertNull(loadWith(NEUTRAL_CHECK, ok).getLoadError(), ok);
         }

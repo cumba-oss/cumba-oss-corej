@@ -254,22 +254,6 @@ public final class BareWordAdvice
     }
 
 
-    /**
-     * The refusal of a {@code keys=} list holding a bare word: {@code keys=} takes text.
-     *
-     * @param function
-     *            the set operator
-     * @param keys
-     *            its {@code keys=} list literal
-     * @return the sentence
-     */
-    public static String keysRefusal(String function, Expr.Lit keys)
-    {
-        return function + "'s keys= takes text, and a bare word names a column, never text: "
-                + quoteAdvice(keys, "keys=");
-    }
-
-
     private static boolean holdsTemplate(Expr e)
     {
         if (!(e instanceof Expr.Lit lit) || !(lit.value() instanceof List<?> items))

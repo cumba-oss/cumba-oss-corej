@@ -155,9 +155,9 @@ class ColumnTypeGateTest
         assertThrows(ColumnTypeMismatchException.class, () -> eval("AVAL != BASE / DOSE", c));
         assertThrows(ColumnTypeMismatchException.class, () -> eval("AVAL != DOSE / BASE", c));
         assertThrows(ColumnTypeMismatchException.class, () -> eval("DOSE != BASE / AVAL", c));
-        // The length operand of has_equal_length is a numeric read too (Primitives.integral).
+        // The length operand of prefix is a numeric read too (BuiltinFunctions.integral).
         assertThrows(ColumnTypeMismatchException.class,
-                () -> eval("has_equal_length(DOSE, DOSE)", c));
+                () -> eval("prefix(DOSE, DOSE) == \"1\"", c));
         assertEquals(bits(0, 1), eval("abs(num(DOSE)) >= 10", c));
         assertEquals(bits(0, 1), eval("between(num(DOSE), 5, 30)", c));
         // num() inside an arithmetic operand: rows 0/1 differ (10 != 10/10, 25 != 20/25) and
@@ -172,8 +172,9 @@ class ColumnTypeGateTest
     /**
      * Every numeric operand of {@code between} gates, not only {@code x}, and so does a per-row
      * affix length (Pack CJ-2 W3: the hoisted gates of {@code between}'s {@code lo} / {@code hi}
-     * and of {@code Primitives.affixRegex}'s per-row length) — each refusal names the Char column
-     * and the position that reads it.
+     * and, since the retired {@code prefix_matches} read its {@code n} the same way, of
+     * {@code prefix}'s per-row length) — each refusal names the Char column and the position that
+     * reads it.
      */
     @Test
     @DisplayName("between's lo / hi and a per-row affix length gate a raw Char column")
@@ -188,13 +189,10 @@ class ColumnTypeGateTest
         assertEquals(numericOperand, assertThrows(ColumnTypeMismatchException.class,
                 () -> eval("between(AVAL, 5, DOSE)", c)).getMessage(), "hi");
         assertEquals(bits(0, 1), eval("between(AVAL, 5, num(DOSE))", c), "num() satisfies");
-        assertEquals(
-                "column-type mismatch: DOSE is declared Char (STRING) but an integer-length"
-                        + " operand expects a numeric value — author num(DOSE) if the rule means a"
-                        + " numeric read of its content",
-                assertThrows(ColumnTypeMismatchException.class,
-                        () -> eval("prefix_matches(DOSE, /1.*/, DOSE)", c)).getMessage());
-        assertEquals(bits(0), eval("prefix_matches(DOSE, /1.*/, BASE)", c),
+        // the per-row affix length of prefix (prefix_matches' retired n= read the same column)
+        assertEquals(numericOperand, assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("prefix(DOSE, DOSE) =~ /^(?:1.*)$/", c)).getMessage());
+        assertEquals(bits(0), eval("prefix(DOSE, BASE) =~ /^(?:1.*)$/", c),
                 "a Num length: the first BASE characters of DOSE");
     }
 
@@ -263,7 +261,7 @@ class ColumnTypeGateTest
     {
         EvaluationContext c = ctxOf(table());
         assertThrows(ColumnTypeMismatchException.class, () -> eval("AVAL != \"0\"", c));
-        assertEquals(bits(1, 2), eval("AVAL != 10 and non_empty(AVAL)", c));
+        assertEquals(bits(1, 2), eval("AVAL != 10 and not empty(AVAL)", c));
     }
 
     // ---- §10 F9: where the gate must stay silent --------------------------------

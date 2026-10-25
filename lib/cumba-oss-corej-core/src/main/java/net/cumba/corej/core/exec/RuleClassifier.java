@@ -165,20 +165,20 @@ public final class RuleClassifier
     // ------------------------------------------------------------------
 
     /** Explicit dataset-presence assertions — the only decidable Domain-Presence-Check signal. */
-    private static final Set<String> DATASET_PRESENCE = Set.of("ds_exists", "ds_not_exists");
+    private static final Set<String> DATASET_PRESENCE = Set.of("ds_exists");
 
     /** Explicit variable-presence assertions. */
-    private static final Set<String> VARIABLE_PRESENCE = Set.of("var_exists", "var_not_exists");
+    private static final Set<String> VARIABLE_PRESENCE = Set.of("var_exists");
 
     /**
      * Operators whose verdict is a dataset-wide fact even though their operands look like columns.
-     * Grounded in {@code ExprCompiler}: {@code shares_no_elements_with} is documented as "a
+     * Grounded in {@code ExprCompiler}: {@code not shares_elements_with} is documented as "a
      * broadcast set-intersection verdict over {@code $}-operation lists" and
-     * {@code is_not_ordered_subset_of} as "a broadcast order-preserving subsequence verdict" —
+     * {@code not is_ordered_subset_of} as "a broadcast order-preserving subsequence verdict" —
      * neither reads a row.
      *
      * <p>
-     * {@code contains_all} / {@code not_contains_all} are here for the same reason: both engines
+     * {@code contains_all} / {@code not contains_all} are here for the same reason: both engines
      * evaluate them over the source column's <em>distinct values</em> and broadcast one verdict.
      * Java — "flags every row when the distinct values of the source do not contain all required
      * values"; Python — {@code set(values).issubset(set(self.value[target].unique()))}, a scalar
@@ -260,8 +260,7 @@ public final class RuleClassifier
      * index the frame by the comparator) and {@code ExprCompiler.keyColumns} on the Java side.
      */
     private static final Set<String> VALUE_IS_COLUMN = Set.of("is_inconsistent_across_dataset",
-            "is_not_unique_set", "is_unique_set", "is_not_unique_relationship",
-            "is_unique_relationship", "has_multiple_values_for",
+            "is_unique_set", "is_unique_relationship", "has_multiple_values_for",
             // runbook W1b SS1: its operands arrive through the declared members= / group= lists
             // (declaredColumnOperands), both columns
             GroupSplice.NOT_UNIQUE_MEMBER_SET);
@@ -271,8 +270,7 @@ public final class RuleClassifier
      * ({@code is_unique_set([A, B, …])}, 2026-08-23) — the one call shape whose operands sit inside
      * a LIST literal rather than in the positional slots {@link #atom} reads.
      */
-    private static final Set<String> UNIQUE_SET_LIST_OPERATORS = Set.of("is_unique_set",
-            "is_not_unique_set");
+    private static final Set<String> UNIQUE_SET_LIST_OPERATORS = Set.of("is_unique_set");
 
     // ------------------------------------------------------------------
     // Call scope (§4.9) — the scope a registry function's result resolves at
@@ -632,7 +630,7 @@ public final class RuleClassifier
      * Classifies one {@link Expr} predicate/operand node into an {@link Atom} — operator token,
      * operand name and value — collecting any {@link CallUsage} its operands denote as it goes. The
      * vocabularies apply unchanged: {@code CheckToExpr} emits the operator as the call name, so the
-     * tokens they match on ({@code is_not_unique_set}, {@code has_same_values}, …) are the same in
+     * tokens they match on ({@code not is_unique_set}, {@code has_same_values}, …) are the same in
      * every corpus form.
      */
     private static Positioned atom(Expr expr, boolean negated, boolean entailed)
@@ -780,7 +778,7 @@ public final class RuleClassifier
 
     /**
      * ⭐ {@code PLAN-dynamic-column-functions}, review round 1 (lane C F9, lane A L7): the usage of
-     * a leaf that reads a column NAMED PER ROW — a {@code var_exists} / {@code var_not_exists} over
+     * a leaf that reads a column NAMED PER ROW — a {@code var_exists} / {@code not var_exists} over
      * a computed name (its verdict varies with the row's name), or a {@code colref} over a list, a
      * list-valued call ({@code find_vars}) or a {@code $}-binding (it reads each row's cells). Its
      * scope is RECORD ({@link #operationScope}), and it outranks the dataset-level reading a
@@ -1284,7 +1282,7 @@ public final class RuleClassifier
         List<String> grouping = rule.effectiveGroupingVariables();
         if (grouping != null && !grouping.isEmpty())
         {
-            return certain(Sensitivity.GROUP, "Grouping_Variables present");
+            return certain(Sensitivity.GROUP, "Grouping.Variables present");
         }
         List<Positioned> leaves = leaves(rule);
         if (leaves.isEmpty())

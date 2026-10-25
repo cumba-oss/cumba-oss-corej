@@ -141,8 +141,8 @@ class RulePackageLoaderResultTest
     {
         Rule rule = withPrecondition("exists(AESEQ)");
         assertEquals("the generic presence operator 'exists' was retired — spell the fact the rule"
-                + " means: var_exists(X) / var_not_exists(X) for column presence, ds_exists(X) /"
-                + " ds_not_exists(X) for dataset presence", rule.getLoadError());
+                + " means: var_exists(X) / not var_exists(X) for column presence, ds_exists(X) /"
+                + " not ds_exists(X) for dataset presence", rule.getLoadError());
         assertNull(nativePrecondition(rule));
     }
 

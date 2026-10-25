@@ -393,12 +393,14 @@ public final class SortKeys
     }
 
     /**
-     * The single-key readers whose compiler arm reads {@code by=} from the KEYWORDS only
-     * ({@code ExprCompiler.orderingMember}); {@code is_last_in_group} reads its bound slot, so its
-     * positional key keeps its meaning (O17's rename in place).
+     * The single-key readers that take {@code by=} by KEYWORD only: the two whose compiler arm
+     * reads it from the keywords ({@code ExprCompiler.orderingMember}), and — since
+     * {@code PLAN-language-retirements} P5 (owner 2026-10-24), one rule for all three —
+     * {@code is_last_in_group}, whose arm reads its bound slot, so its retired positional key is
+     * refused with the same text.
      */
-    private static final java.util.Set<String> KEYWORD_ONLY_READERS = java.util.Set
-            .of("empty_within_except_last_row", "has_next_corresponding_record");
+    private static final java.util.Set<String> KEYWORD_ONLY_READERS = java.util.Set.of(
+            "empty_within_except_last_row", "has_next_corresponding_record", "is_last_in_group");
 
     /** The three single-key readers (O17: exactly one ascending key, a pure rename). */
     private static final List<String> SINGLE_KEY_READERS = List.of("empty_within_except_last_row",
@@ -444,10 +446,9 @@ public final class SortKeys
      * readers, O17): a retired {@code ordering=} refused first ({@link #rejectRetiredOrdering}),
      * then the call bound against its descriptor and its {@code by=} judged by {@link #single} — so
      * {@code desc}, two keys, {@code nulls=} or no key are load errors on the inline Check surface
-     * as on a binding. A POSITIONAL key of {@code empty_within_except_last_row} /
-     * {@code has_next_corresponding_record} is refused naming the keyword (W4 fold, R5 P1-M1):
-     * their arms read {@code by=} by keyword, so it bound here and was then lost there — the rule
-     * degraded; reading it would be a new feature, and O17 is "only a rename".
+     * as on a binding. A POSITIONAL key of any of the three is refused naming the keyword (W4 fold,
+     * R5 P1-M1, for the two whose arms read {@code by=} by keyword — it bound here and was then
+     * lost there; {@code PLAN-language-retirements} P5 for {@code is_last_in_group}).
      *
      * @param call
      *            the authored call

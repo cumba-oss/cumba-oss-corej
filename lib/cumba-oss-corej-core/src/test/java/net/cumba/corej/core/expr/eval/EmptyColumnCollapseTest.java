@@ -56,8 +56,8 @@ class EmptyColumnCollapseTest
     /**
      * {@code absentLeafConstant} (Pack CJ-2 W3, the NC KIND row): over an ABSENT column
      * {@code is_missing} reads MIS where the column is numeric-expected (TRUE) and {@code ""}
-     * elsewhere (FALSE); its sibling {@code non_empty} is FALSE whatever the expectation, and
-     * {@code empty} TRUE.
+     * elsewhere (FALSE), and {@code empty} TRUE (its negation {@code not empty} is a {@code Not}
+     * over it — the {@code non_empty} alias family is retired, {@code PLAN-language-retirements}).
      */
     @Test
     void anAbsentLeafsConstantFollowsItsFunctionAndTheNumericExpectation()
@@ -70,8 +70,8 @@ class EmptyColumnCollapseTest
                 EmptyColumnCollapse.absentLeafConstant("is_missing", "AEDUR", numeric));
         assertEquals(BroadcastFold.Verdict.FALSE,
                 EmptyColumnCollapse.absentLeafConstant("is_missing", "AEDUR", text));
-        assertEquals(BroadcastFold.Verdict.FALSE,
-                EmptyColumnCollapse.absentLeafConstant("non_empty", "AEDUR", numeric));
+        assertEquals(BroadcastFold.Verdict.TRUE,
+                EmptyColumnCollapse.absentLeafConstant("empty", "AEDUR", numeric));
         assertEquals(BroadcastFold.Verdict.TRUE,
                 EmptyColumnCollapse.absentLeafConstant("empty", "AEDUR", text));
     }
@@ -87,7 +87,7 @@ class EmptyColumnCollapseTest
         ColumnContent mixed = new ColumnContent(Fill.EMPTY, Uniformity.MULTI_VALUES);
         ColumnContent missingSingle = new ColumnContent(Fill.MISSING, Uniformity.SINGLE_VALUE);
         ColumnContent missingMulti = new ColumnContent(Fill.MISSING, Uniformity.MULTI_VALUES);
-        for (String f : List.of("empty", "non_empty", "present", "is_present"))
+        for (String f : List.of("empty"))
         {
             assertFalse(EmptyColumnCollapse.rowConstant(f, filled), f + " on FILLED");
             assertTrue(EmptyColumnCollapse.rowConstant(f, allEmptyString), f + " on all \"\"");
@@ -184,7 +184,7 @@ class EmptyColumnCollapseTest
                         ctx, Set.of()),
                 "polarity: not empty(blank) is FALSE on every row and decides nothing in the Or");
         assertEquals(Set.of("AEBLANK"),
-                EmptyColumnCollapse.foldableColumns(parse("not non_empty(AEBLANK)"), ctx, Set.of()),
+                EmptyColumnCollapse.foldableColumns(parse("empty(AEBLANK)"), ctx, Set.of()),
                 "polarity through the Not of the leaf: TRUE on every row, a trigger");
         assertEquals(Set.of(),
                 EmptyColumnCollapse.foldableColumns(parse("empty(AEBLANK) and AESEV == \"SEVERE\""),

@@ -96,7 +96,7 @@ class MessageFoldedLoadGateTest
         assertNotNull(dataset);
         assertTrue(dataset.contains("RECORD-level") && dataset.contains("Dataset"), dataset);
 
-        String group = load("\"Sensitivity\":\"Group\",\"Grouping_Variables\":[\"USUBJID\"],"
+        String group = load("\"Sensitivity\":\"Group\",\"Grouping\":{\"Variables\":[\"USUBJID\"]},"
                 + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]}},"
                 + "\"Check\":{\"expression\":\"empty(AEBDSYCD)\"},"
                 + "\"Outcome\":{\"Message\":\"m\"" + FOLDED + "}").getLoadError();
@@ -139,7 +139,8 @@ class MessageFoldedLoadGateTest
     {
         String error = load(record("var_is_null(AEBDSYCD)", "")).getLoadError();
         assertNotNull(error, "D10: no alias");
-        assertTrue(error.contains("var_is_null was renamed to var_is_empty"), error);
+        assertTrue(error.contains("retired function 'var_is_null': renamed to var_is_empty"),
+                error);
         assertNull(load(record("var_is_empty(AEBDSYCD)", "")).getLoadError(),
                 "the new name loads (control)");
     }

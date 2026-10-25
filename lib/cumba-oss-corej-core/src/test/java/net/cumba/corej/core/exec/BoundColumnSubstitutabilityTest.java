@@ -185,10 +185,11 @@ class BoundColumnSubstitutabilityTest
         alike("has_multiple_values_for(AEDECOD, $k)", "has_multiple_values_for(AEDECOD, USUBJID)",
                 Set.of(3L, 4L), "$k", "USUBJID");
         // key (W4-D3's positional slot: a bare-column $k is moved in before the seam)
-        alike("is_inconsistent_across_dataset(AETERM, $k)",
-                "is_inconsistent_across_dataset(AETERM, AEDECOD)", Set.of(), "$k", "AEDECOD");
-        alike("is_inconsistent_across_dataset($x, USUBJID)",
-                "is_inconsistent_across_dataset(AEDECOD, USUBJID)", Set.of(3L, 4L), "$x",
+        alike("is_inconsistent_across_dataset(AETERM, keys=[$k])",
+                "is_inconsistent_across_dataset(AETERM, keys=[AEDECOD])", Set.of(), "$k",
+                "AEDECOD");
+        alike("is_inconsistent_across_dataset($x, keys=[USUBJID])",
+                "is_inconsistent_across_dataset(AEDECOD, keys=[USUBJID])", Set.of(3L, 4L), "$x",
                 "AEDECOD");
         // target
         alike("has_same_values($x)", "has_same_values(AETERM)", Set.of(), "$x", "AETERM");
@@ -198,8 +199,9 @@ class BoundColumnSubstitutabilityTest
                                                                                                      // reported
                                                                                                      // once
         // relationship: value slot
-        alike("not is_unique_relationship(USUBJID, $v)",
-                "not is_unique_relationship(USUBJID, AEDECOD)", Set.of(3L, 4L), "$v", "AEDECOD");
+        alike("not is_unique_relationship(USUBJID, keys=[$v])",
+                "not is_unique_relationship(USUBJID, keys=[AEDECOD])", Set.of(3L, 4L), "$v",
+                "AEDECOD");
         assertEquals(8, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
@@ -245,10 +247,10 @@ class BoundColumnSubstitutabilityTest
     {
         for (String[] pair : List.of(new String[]
         {
-                "is_not_ordered_subset_of($x, $v)", "is_not_ordered_subset_of(AETERM, $v)", "name"
+                "not is_ordered_subset_of($x, $v)", "not is_ordered_subset_of(AETERM, $v)", "name"
         }, new String[]
         {
-                "is_not_ordered_subset_of($v, $x)", "is_not_ordered_subset_of($v, AETERM)", "value"
+                "not is_ordered_subset_of($v, $x)", "not is_ordered_subset_of($v, AETERM)", "value"
         }, new String[]
         {
                 "not is_ordered_subset_of($x, $v)", "not is_ordered_subset_of(AETERM, $v)", "name"
@@ -265,13 +267,13 @@ class BoundColumnSubstitutabilityTest
             assertEquals(bound, inline, "one sentence for both spellings: " + pair[0]);
         }
         // a -- wildcard column and a dotted reference are columns too
-        String wildcard = loadError("is_not_ordered_subset_of(--TERM, $v)", "$v", "[\"A\"]");
+        String wildcard = loadError("not is_ordered_subset_of(--TERM, $v)", "$v", "[\"A\"]");
         assertTrue(wildcard.contains("not the column --TERM"), wildcard);
-        String bareWildcard = loadError("is_not_ordered_subset_of($x, $v)", "$x", "--TERM", "$v",
+        String bareWildcard = loadError("not is_ordered_subset_of($x, $v)", "$x", "--TERM", "$v",
                 "[\"A\"]");
         assertTrue(bareWildcard.contains("not the column --TERM"), bareWildcard);
         // the control: a list binding and a list expression at both slots still load
-        assertNull(load("is_not_ordered_subset_of($v, [\"A\", \"B\"])", "$v", "[\"A\"]")
+        assertNull(load("not is_ordered_subset_of($v, [\"A\", \"B\"])", "$v", "[\"A\"]")
                 .getLoadError());
     }
 
@@ -290,7 +292,7 @@ class BoundColumnSubstitutabilityTest
     void aBareColumnBindingAsTheRequiredOperandIsRefused() throws Exception
     {
         for (String check : List.of("not contains_all($src, $x)", "contains_all($src, $x)",
-                "not_contains_all($src, $x)", "not contains_all(source=$src, required=$x)",
+                "not contains_all($src, $x)", "not contains_all(source=$src, required=$x)",
                 "not contains_all(AEDECOD, $x)"))
         {
             String error = loadError(check, "$src", "[\"A\"]", "$x", "AETERM");
@@ -356,7 +358,7 @@ class BoundColumnSubstitutabilityTest
                 "contains_all($src, AETERM)", "contains_all($src, $x)"
         }, new String[]
         {
-                "not_contains_all($src, AETERM)", "not_contains_all($src, $x)"
+                "not contains_all($src, AETERM)", "not contains_all($src, $x)"
         }, new String[]
         {
                 "not contains_all($src, required=AETERM)", "not contains_all($src, required=$x)"
@@ -395,14 +397,10 @@ class BoundColumnSubstitutabilityTest
         // the controls: the shapes the advice names load, inline
         for (String ok : List.of("not contains_all($src, distinct(AETERM))",
                 "not contains_all($src, split_by(AETERM, \";\"))",
-                "not contains_all($src, [\"AETERM\"])",
-                "not contains_all($src, keys=[\"AETERM\"])"))
+                "not contains_all($src, [\"AETERM\"])"))
         {
             assertNull(load(ok, "$src", "[\"A\"]").getLoadError(), ok);
         }
-        // BW (owner 2026-10-21): keys= takes values, and a bare word is never text
-        String keysBare = loadError("not contains_all($src, keys=[AETERM])", "$src", "[\"A\"]");
-        assertTrue(keysBare.contains("write keys=[\"AETERM\"]"), keysBare);
     }
 
 
@@ -421,9 +419,11 @@ class BoundColumnSubstitutabilityTest
         String string = loadError("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x",
                 "\"AETERM\"");
         assertTrue(string.contains("takes a column reference, not string"), string);
+        // a positional key is retired (PLAN-language-retirements P4): the binding never reaches the
+        // splice hint, the retired-parameter refusal names keys=
         String key = loadError("is_unique_relationship(AETERM, $k)", "$k", "\"AEDECOD\"");
-        assertTrue(key.contains("takes a column, not the binding $k"), key);
-        assertTrue(key.contains("spliced through keys=[$k]"), key);
+        assertTrue(key.contains("the positional value of is_unique_relationship is retired"), key);
+        assertTrue(key.contains("keys=[Y]"), key);
         String computed = loadError("has_mixed_emptiness_within_group($x, group=[USUBJID])", "$x",
                 "upper(AETERM)");
         assertTrue(computed.contains("takes a column reference, not string"), computed);

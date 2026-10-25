@@ -360,16 +360,16 @@ class MemberSetBuilderIdentityTest
         IDataTable t = MockTable.of().name("DS").col("TOK", "A;.", "A").build();
         EvaluationContext perRow = EvaluationContext.builder().table(t)
                 .variables(Map.of("$allowed", List.of(MissingValue.MIS, "A"))).build();
-        assertEquals(bits(0), eval("not_contains_all($allowed, split_by(TOK, \";\"))", perRow),
+        assertEquals(bits(0), eval("not contains_all($allowed, split_by(TOK, \";\"))", perRow),
                 "row 0's '.' token is not satisfied by the MIS member — it was until 2026-09-26");
 
         EvaluationContext broadcast = EvaluationContext.builder().table(t)
                 .variables(Map.of("$src", List.of(MissingValue.MIS, "A"), "$reqMis",
                         List.of(MissingValue.MIS), "$reqDot", List.of(".")))
                 .build();
-        assertEquals(bits(), eval("not_contains_all($src, $reqMis)", broadcast),
+        assertEquals(bits(), eval("not contains_all($src, $reqMis)", broadcast),
                 "a required MIS IS satisfied by a source MIS (D34 #5-2)");
-        assertEquals(bits(0, 1), eval("not_contains_all($src, $reqDot)", broadcast),
+        assertEquals(bits(0, 1), eval("not contains_all($src, $reqDot)", broadcast),
                 "a required '.' is NOT satisfied by a source MIS — every row fires");
     }
 

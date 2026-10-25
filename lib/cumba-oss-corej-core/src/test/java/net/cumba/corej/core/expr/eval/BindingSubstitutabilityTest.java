@@ -244,7 +244,7 @@ class BindingSubstitutabilityTest
      * and the bare operand (C5: {@code f($keys)} reads as {@code f([$keys])}).
      */
     private static final List<String> SPLICE_SLOTS = List.of("is_unique_set([USUBJID, ‹arg›])",
-            "not is_not_unique_set([USUBJID, ‹arg›])", "record_count(group=[USUBJID, ‹arg›]) > 1",
+            "is_unique_set([USUBJID, ‹arg›])", "record_count(group=[USUBJID, ‹arg›]) > 1",
             "is_unique_set(‹arg›)", "record_count(group=‹arg›) > 1",
             // the third splicing reader (runbook W1a E1): values' columns, list and bare operand
             "\"S1\" in values([USUBJID, ‹arg›])", "\"S1\" in values(‹arg›)",
@@ -268,7 +268,7 @@ class BindingSubstitutabilityTest
             "has_mixed_emptiness_within_group(AETERM, group=[USUBJID, ‹arg›])",
             "has_mixed_emptiness_within_group(AETERM, group=[USUBJID], qualifying_any_populated=‹arg›)",
             "is_unique_relationship(AETERM, keys=[USUBJID, ‹arg›])",
-            "not is_not_unique_relationship(AETERM, keys=‹arg›)",
+            "is_unique_relationship(AETERM, keys=‹arg›)",
             "is_inconsistent_across_dataset(AETERM, keys=[USUBJID, ‹arg›])",
             "is_inconsistent_across_dataset(AETERM, keys=‹arg›)");
 
@@ -326,7 +326,9 @@ class BindingSubstitutabilityTest
                 // W1a BS2b: the loader's seam reads the widened roster too
                 "max(AESEQ, group=[USUBJID, ‹m›])", "distinct(AETERM, group=‹m›)",
                 // R5 review BS2b MED-1: a slot bound by POSITION is read by parameter index
-                "is_last_in_group(AESEQ, [USUBJID, ‹m›])"))
+                // (is_last_in_group's positional sort key is retired, PLAN-language-retirements
+                // P5, so the positional group slot is has_mixed_emptiness_within_group's)
+                "has_mixed_emptiness_within_group(AETERM, [USUBJID, ‹m›])"))
         {
             for (String member : List.of("$k", "upper(AETERM)"))
             {

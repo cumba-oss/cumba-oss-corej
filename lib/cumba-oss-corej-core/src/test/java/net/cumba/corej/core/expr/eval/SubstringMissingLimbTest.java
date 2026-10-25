@@ -86,11 +86,11 @@ class SubstringMissingLimbTest
         Vector absentNeedle = ConstVector.of(""); // what the compiler mints for an absent column
         Vector missingNeedle = missing(MissingValue.MIS);
 
-        assertEquals(bits(0), Primitives.contains(x, blankNeedle, 1, false),
+        assertEquals(bits(0), Primitives.contains(x, blankNeedle, 1),
                 "BLANK needle is a present \"\" — \"HELLO\".contains(\"\") is TRUE (D34 #1)");
-        assertEquals(bits(0), Primitives.contains(x, absentNeedle, 1, false),
+        assertEquals(bits(0), Primitives.contains(x, absentNeedle, 1),
                 "ABSENT needle folds to \"\" (D76) and answers exactly as the blank does");
-        assertEquals(new BitSet(), Primitives.contains(x, missingNeedle, 1, false),
+        assertEquals(new BitSet(), Primitives.contains(x, missingNeedle, 1),
                 "MISSING needle ⇒ FALSE (R2-20/D13) — it was TRUE on every row before the ruling");
 
         assertEquals(bits(0), Primitives.startsWith(x, blankNeedle, 1), "blank control");
@@ -117,9 +117,10 @@ class SubstringMissingLimbTest
     {
         IDataTable t = MockTable.of().col("X", "HELLO").build();
         Vector x = col(t, "X");
-        assertEquals(bits(0), Primitives.contains(x, missing(MissingValue.MIS), 1, true),
+        assertEquals(bits(0),
+                TestBitSets.complement(Primitives.contains(x, missing(MissingValue.MIS), 1), 1),
                 "does_not_contain against a missing needle FIRES (negate flips the false)");
-        assertEquals(new BitSet(), Primitives.contains(x, cells(""), 1, true),
+        assertEquals(new BitSet(), TestBitSets.complement(Primitives.contains(x, cells(""), 1), 1),
                 "…and against a BLANK needle it stays silent — the boundary, in one pair");
     }
 
@@ -135,29 +136,30 @@ class SubstringMissingLimbTest
         Vector subject = cells("HELLO", "", null); // present · blank · genuine missing
         Vector absentSubject = ConstVector.of("");
 
-        assertEquals(bits(0, 1), Primitives.contains(subject, ConstVector.of(""), 3, false),
+        assertEquals(bits(0, 1), Primitives.contains(subject, ConstVector.of(""), 3),
                 "BLANK subject contains \"\" (row 1, D34 #1); the MISSING subject (row 2) does NOT");
         // ⚠⚠ The same triple through the VECTOR-needle overload — which is the ONE the corpus
         // actually reaches (BuiltinFunctions binds all three arities to it). Without this row the
         // D96c boundary in that overload's SUBJECT half is unpinned: widening it from
         // TypedValue.missingIdentityOf to ScalarSemantics.isMissing reds nothing. Measured: that
         // sabotage was GREEN until this assertion existed.
-        assertEquals(bits(0, 1), Primitives.contains(subject, ConstVector.of(""), 3, false),
+        assertEquals(bits(0, 1), Primitives.contains(subject, ConstVector.of(""), 3),
                 "vector-needle overload, same triple: blank yes, missing no");
         assertEquals(bits(0, 1), Primitives.startsWith(subject, ConstVector.of(""), 3),
                 "vector-needle starts_with, same triple");
         assertEquals(bits(0, 1), Primitives.endsWith(subject, ConstVector.of(""), 3),
                 "vector-needle ends_with, same triple");
-        assertEquals(bits(0), Primitives.contains(absentSubject, ConstVector.of(""), 1, false),
+        assertEquals(bits(0), Primitives.contains(absentSubject, ConstVector.of(""), 1),
                 "ABSENT subject folds to \"\" and answers as the blank does");
         assertEquals(bits(0, 1), Primitives.startsWith(subject, ConstVector.of(""), 3),
                 "starts_with, same triple");
         assertEquals(bits(0, 1), Primitives.endsWith(subject, ConstVector.of(""), 3),
                 "ends_with, same triple");
 
-        assertEquals(bits(0), Primitives.contains(subject, ConstVector.of("ELL"), 3, false),
+        assertEquals(bits(0), Primitives.contains(subject, ConstVector.of("ELL"), 3),
                 "unchanged for a non-empty needle: only \"HELLO\" matches");
-        assertEquals(bits(1, 2), Primitives.contains(subject, ConstVector.of("ELL"), 3, true),
+        assertEquals(bits(1, 2),
+                TestBitSets.complement(Primitives.contains(subject, ConstVector.of("ELL"), 3), 3),
                 "…and does_not_contain still fires on BOTH the blank and the missing row");
     }
 
@@ -171,13 +173,14 @@ class SubstringMissingLimbTest
     void collectionBranchTakesTheSameRule()
     {
         ComputedVector sets = new ComputedVector(1, DataValueType.STRING, _ -> List.of("Y", "N"));
-        assertEquals(new BitSet(), Primitives.contains(sets, missing(MissingValue.MIS), 1, false),
+        assertEquals(new BitSet(), Primitives.contains(sets, missing(MissingValue.MIS), 1),
                 "a MISSING needle is a member of no list (R2-20/D13, the collection branch)");
-        assertEquals(bits(0), Primitives.contains(sets, missing(MissingValue.MIS), 1, true),
+        assertEquals(bits(0),
+                TestBitSets.complement(Primitives.contains(sets, missing(MissingValue.MIS), 1), 1),
                 "…so the negated form fires, as everywhere else");
-        assertEquals(bits(0), Primitives.contains(sets, ConstVector.of("Y"), 1, false),
+        assertEquals(bits(0), Primitives.contains(sets, ConstVector.of("Y"), 1),
                 "control: a present needle still runs exact membership (EC-28(a))");
-        assertEquals(new BitSet(), Primitives.contains(sets, cells(""), 1, false),
+        assertEquals(new BitSet(), Primitives.contains(sets, cells(""), 1),
                 "control: a BLANK needle is the empty string, which this list does not hold");
     }
 
@@ -193,13 +196,13 @@ class SubstringMissingLimbTest
     {
         ComputedVector withMissing = new ComputedVector(1, DataValueType.STRING,
                 _ -> List.of("N", MissingValue.MIS));
-        assertEquals(new BitSet(), Primitives.contains(withMissing, ConstVector.of("Y"), 1, false),
+        assertEquals(new BitSet(), Primitives.contains(withMissing, ConstVector.of("Y"), 1),
                 "the missing element does not match \"Y\" — and the call is NOT false-by-ruling");
-        assertEquals(bits(0), Primitives.contains(withMissing, ConstVector.of("N"), 1, false),
+        assertEquals(bits(0), Primitives.contains(withMissing, ConstVector.of("N"), 1),
                 "…proved by the sibling member still matching: the call was evaluated, not shorted");
-        assertEquals(new BitSet(), Primitives.contains(withMissing, ConstVector.of(""), 1, false),
+        assertEquals(new BitSet(), Primitives.contains(withMissing, ConstVector.of(""), 1),
                 "and the missing element is NOT the empty string (D12) — nothing folds it to \"\"");
-        assertEquals(new BitSet(), Primitives.contains(withMissing, ConstVector.of("."), 1, false),
+        assertEquals(new BitSet(), Primitives.contains(withMissing, ConstVector.of("."), 1),
                 "nor is it a present \".\" — its display string is not its identity (D34 #5-2)");
     }
 

@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * <b>Deliberately not gated</b> (recorded so absence is not mistaken for coverage): the
- * {@code str()==str()} type-insensitive surface and the {@code upper}/{@code lowcase} folds the
+ * {@code str()==str()} type-insensitive surface and the {@code upper}/{@code lower} folds the
  * author writes on both sides ({@code upper(X) in upper($v)}, SVY OQ6 — explicit string modes); the
  * {@code date}/{@code date_part}/ {@code time_part} families (their polymorphic numeric-vs-ISO
  * dispatch is type-directed by design); character-function <em>subjects</em>

@@ -96,7 +96,7 @@ class DefineCaseVariantNamesTest
         String json = "{\"rules\":{\"" + id + "\":{\"Core\":{\"Id\":\"" + id + "\"},"
                 + "\"Sensitivity\":\"Record\",\"Check\":{\"all\":["
                 + "{\"expression\": \"not empty(value())\"},"
-                + "{\"expression\": \"define_variable_decode_matches(variable_name) == false\"}]},"
+                + "{\"expression\": \"define_variable_decode_matches(varname()) == false\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"variable_name\"]}}}}";
         try
         {

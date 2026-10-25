@@ -773,13 +773,9 @@ public final class TokenExpander
         // from every expanded rule and its $-references would dangle.
         rule.setCompiledBindings(WildcardExpander
                 .substituteCompiledBindings(template.getCompiledBindings(), rename, TOKEN_POLICY));
-        rule.setGroupingVariables(template.getGroupingVariables() != null
-                ? template.getGroupingVariables().stream().map(rename).toList()
-                : null);
-        // The Grouping: block carries the same key list and needs the same token rename; its
-        // keep_missings disposition is a plain copy. Without this the block would be dropped
-        // silently on every expanded rule (the flat form above is renamed, so a template that
-        // migrated to the block would lose its grouping entirely).
+        // The Grouping: block carries the key list and needs the token rename; its keep_missings
+        // disposition is a plain copy. Without this the block would be dropped silently on every
+        // expanded rule.
         if (template.getGrouping() != null)
         {
             net.cumba.corej.core.model.GroupingSpec src = template.getGrouping();

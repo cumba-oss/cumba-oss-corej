@@ -16,8 +16,8 @@ import org.jspecify.annotations.Nullable;
  * reading consistent with the date family's "definitely" rule): {@code PnM} = [n × 28 d, n × 31 d],
  * {@code PnY} = [n × 365 d, n × 366 d], a conservative envelope. So {@code PT90M}, {@code PT1H30M}
  * and {@code P0.0625D} are the same point, {@code P1W} is {@code P7D}, and {@code P1M} against
- * {@code P30D} is not decided either way. A leading {@code -} negates the hull (the
- * {@code invalid_duration} negative grammar, {@code negative=} default {@code true}).
+ * {@code P30D} is not decided either way. A leading {@code -} negates the hull (the signed grammar
+ * {@code is_valid_duration(x, negative=true)} admits).
  * </p>
  *
  * <p>

@@ -710,8 +710,8 @@ class UnknownKeysGateTest
     @Test
     void aCaseOnlyMatchWinsOverTheAliasOneEditAway() throws IOException
     {
-        // Review P6: data_structures is a case-only miss of Data_Structures and one edit from
-        // the alias "Data Structures"; the nearer wins.
+        // Review P6: data_structures is a case-only miss of Data_Structures (its old alias
+        // "Data Structures", one edit away, is retired since PLAN-language-retirements R2).
         String error = errorOf("\"Core\":{\"Id\":\"T-UKG\"},\"Sensitivity\":\"Record\","
                 + "\"Scope\":{\"Domains\":{\"Include\":[\"AE\"]},\"data_structures\":{\"Include\":[\"BASIC DATA STRUCTURE\"]}},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"AESEQ\"]},"
@@ -757,9 +757,9 @@ class UnknownKeysGateTest
     /**
      * The positive-control package: three rules that together author every bound key of every class
      * (the loader forbids some legal combinations on ONE rule — {@code Expansion} with the
-     * {@code wildcard*} directives or with engine-owned wildcard markers, a {@code Grouping} block
-     * with the flat {@code Grouping_Variables}) plus a {@code standards[]} entry. Also the tree the
-     * generic per-class plant of {@link #everyRosterClassIsWalkedByTheGate} plants into.
+     * {@code wildcard*} directives or with engine-owned wildcard markers) plus a
+     * {@code standards[]} entry. Also the tree the generic per-class plant of
+     * {@link #everyRosterClassIsWalkedByTheGate} plants into.
      */
     private static final String FULL_PACKAGE = "{\"standards\":[{\"id\":\"sdtmig/3-4\","
             + "\"role\":\"primary\"}],\"rules\":{"
@@ -803,7 +803,7 @@ class UnknownKeysGateTest
                       "Scope":{"Domains":{"Include":["ADSL"]}},
                       "wildcards":{"xx":{"min":1,"max":9}},"wildcardExclude":["TRT01P"],
                       "wildcardPairCatalogue":false,"skipIfLibraryDefined":true,
-                      "Grouping_Variables":["USUBJID"],
+                      "Grouping": {"Variables": ["USUBJID"]},
                       "Outcome":{"Message":"m","Output_Variables":["TRTxxP"]},
                       "Check":{"all":[{"expression":"var_exists(\\"TRTxxP\\")"}]}}
                     """
@@ -918,8 +918,7 @@ class UnknownKeysGateTest
      * key" as judged by THIS gate: the keys other gates own are exercised in their well-formed
      * shape only — {@code Requirements.Library} / {@code Define} / {@code Dictionary} (R5, declared
      * ⟺ derived, so omitted here as the corpus omits them), {@code Match_Datasets[].Child} (its own
-     * name / key gates; the entry here is an ordinary join) and the {@code Scope} alias
-     * {@code Data Structures} (an alias of a key already present).
+     * name / key gates; the entry here is an ordinary join).
      */
     @Test
     void everyBoundKeyStillLoads() throws IOException

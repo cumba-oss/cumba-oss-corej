@@ -179,7 +179,7 @@ class InjectInlineOperationGatesTest
         Rule rule = load("{\"Core\":{\"Id\":\"X-1\"},"
                 + "\"Bindings\":[{\"name\":\"$a\",\"expression\":\"[\\\"x\\\"]\"}],"
                 + "\"Check\":{\"expression\":"
-                + "\"shares_no_elements_with($a, value=empty(dataset_class_from_library()))\"}}");
+                + "\"not shares_elements_with($a, value=empty(dataset_class_from_library()))\"}}");
         assertNull(rule.getLoadError());
         assertEquals("library_available()", preconditionText(rule),
                 "the emptiness exemption must apply through a kwarg exactly as through an arg");

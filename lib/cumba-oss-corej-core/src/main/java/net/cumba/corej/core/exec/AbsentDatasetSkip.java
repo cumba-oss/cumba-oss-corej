@@ -48,7 +48,7 @@ import org.jspecify.annotations.Nullable;
  * {@code CDISC-CG0007} / {@code FDA-SD1085}:
  *
  * <pre>
- * all[ any[ (--DTC incomplete) , (DM.RFSTDTC incomplete) ] , --DY non_empty ]
+ * all[ any[ (--DTC incomplete) , (DM.RFSTDTC incomplete) ] , --DY not empty ]
  * </pre>
  *
  * The first disjunct is entirely local — <i>"--DY is populated but --DTC is an incomplete date"</i>
@@ -166,7 +166,7 @@ public final class AbsentDatasetSkip
      * presence test is never a "reference" to that dataset — it is the very question the presence
      * rule answers, so suppressing it would make the mechanism silence its own precondition.
      */
-    private static final Set<String> PRESENCE_CALLS = Set.of("ds_exists", "ds_not_exists");
+    private static final Set<String> PRESENCE_CALLS = Set.of("ds_exists");
 
     /**
      * Calls whose first argument is a <em>name</em> (bareword or the equivalent string literal)
@@ -177,8 +177,8 @@ public final class AbsentDatasetSkip
      * ({@code RulePackageLoader.GENERIC_PRESENCE_OPERATORS}), so no loaded rule carries one
      * ({@code PLAN-string-literal-prefix-rewrite} phase 0).
      */
-    private static final Set<String> NAME_ARG_CALLS = Set.of("var_exists", "var_not_exists",
-            "var_is_empty", "var_is_single_value", "var_is_all_missing");
+    private static final Set<String> NAME_ARG_CALLS = Set.of("var_exists", "var_is_empty",
+            "var_is_single_value", "var_is_all_missing");
 
     // ---------------------------------------------------------------- coverage derivation (K5)
 
@@ -255,7 +255,7 @@ public final class AbsentDatasetSkip
         // third site used to share this test, RuleCohortGrouper, and is retired
         // (PLAN-retire-cohort-runner.md). With two levels the exclusion is also semantic: the
         // strictest
-        // level could read `ds_not_exists(D)` while a weaker level says something else entirely,
+        // level could read `not ds_exists(D)` while a weaker level says something else entirely,
         // so the rule does not report D's absence unconditionally — and this method's whole
         // contract is that it does. ⚑ Vacuous on the shipped corpus.
         if (rule.getCheckLevels() != null && !rule.getCheckLevels().isEmpty())
@@ -293,8 +293,9 @@ public final class AbsentDatasetSkip
         {
             return null;
         }
-        // Assert-absence iff (the call says "not exists") XOR (a `not` wraps it).
-        if ("ds_not_exists".equals(call.name()) == negated)
+        // Assert-absence iff a `not` wraps the presence test (its negative twin not ds_exists is
+        // retired, PLAN-language-retirements F7).
+        if (!negated)
         {
             return null;
         }

@@ -21,12 +21,12 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Runbook W4 E6b ({@code PLAN-engine-gap-list-elementwise} §6.1 Q1, elementwise Q4; coordinator
- * W4-D7): {@code contains} / {@code does_not_contain} / {@code starts_with} / {@code ends_with}
- * take ONE needle at {@code value}. A list there is stage A's {@code PARAMETER_TYPE} with the hint
- * - {@code contains} "use contains_any(x, list)", {@code does_not_contain} "use not contains_any(x,
- * list)", {@code starts_with} / {@code ends_with} "has no list form" - and, when only the run knows
- * it is a list, the rule's ERROR with the same sentence. Before E6b the kernel rendered the list
- * ({@code "[a, b]"}) and probed that text: silently false. The haystack-list path
+ * W4-D7): {@code contains} / {@code starts_with} / {@code ends_with} take ONE needle at
+ * {@code value} ({@code does_not_contain} is retired, {@code not contains(…)} is its spelling). A
+ * list there is stage A's {@code PARAMETER_TYPE} with the hint - {@code contains} "use
+ * contains_any(x, list)", {@code starts_with} / {@code ends_with} "has no list form" - and, when
+ * only the run knows it is a list, the rule's ERROR with the same sentence. Before E6b the kernel
+ * rendered the list ({@code "[a, b]"}) and probed that text: silently false. The haystack-list path
  * ({@code contains($blfl, "Y")}, membership) is unchanged.
  */
 class SubstringNeedleListTest
@@ -102,7 +102,6 @@ class SubstringNeedleListTest
         return switch (function)
         {
         case "contains" -> "use contains_any(x, list)";
-        case "does_not_contain" -> "use not contains_any(x, list)";
         default -> function + " has no list form";
         };
     }
@@ -116,13 +115,9 @@ class SubstringNeedleListTest
         Vector x = cells("HEADACHE");
         Vector needle = ConstVector.of(List.of("ACHE", "SEA"));
         assertHint(
-                assertThrows(RuleDefinitionException.class,
-                        () -> Primitives.contains(x, needle, 1, false)).getMessage(),
+                assertThrows(RuleDefinitionException.class, () -> Primitives.contains(x, needle, 1))
+                        .getMessage(),
                 "contains", "use contains_any(x, list)");
-        assertHint(
-                assertThrows(RuleDefinitionException.class,
-                        () -> Primitives.contains(x, needle, 1, true)).getMessage(),
-                "does_not_contain", "use not contains_any(x, list)");
         assertHint(
                 assertThrows(RuleDefinitionException.class,
                         () -> Primitives.startsWith(x, needle, 1)).getMessage(),
@@ -139,9 +134,9 @@ class SubstringNeedleListTest
     {
         // contains over a list haystack is membership (EC-28(a)); a scalar needle there is legal
         Vector haystack = ConstVector.of(List.of("Y", "N"));
-        BitSet hit = Primitives.contains(haystack, ConstVector.of("Y"), 1, false);
+        BitSet hit = Primitives.contains(haystack, ConstVector.of("Y"), 1);
         assertTrue(hit.get(0));
-        assertTrue(Primitives.contains(haystack, ConstVector.of("YES"), 1, false).isEmpty());
+        assertTrue(Primitives.contains(haystack, ConstVector.of("YES"), 1).isEmpty());
     }
 
     // ---- stage A and the run ----
@@ -150,7 +145,7 @@ class SubstringNeedleListTest
     @Test
     void aStaticListNeedleIsALoadErrorWithTheHint()
     {
-        for (String function : List.of("contains", "does_not_contain", "starts_with", "ends_with"))
+        for (String function : List.of("contains", "starts_with", "ends_with"))
         {
             for (String[] form : new String[][]
             {
@@ -179,8 +174,7 @@ class SubstringNeedleListTest
     {
         try (RegistryTestSeam.Registration _ = RegistryTestSeam.register(probe()))
         {
-            for (String function : List.of("contains", "does_not_contain", "starts_with",
-                    "ends_with"))
+            for (String function : List.of("contains", "starts_with", "ends_with"))
             {
                 Rule rule = load(function + "(AETERM, $u)", "$u", PROBE + "()");
                 assertNull(rule.getLoadError(), rule.getLoadError());

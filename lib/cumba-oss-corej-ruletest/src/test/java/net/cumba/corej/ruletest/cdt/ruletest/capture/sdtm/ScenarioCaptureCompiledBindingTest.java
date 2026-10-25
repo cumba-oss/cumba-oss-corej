@@ -29,11 +29,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@code PLAN-binding-expressions} R28: a <b>compiled</b> binding reads datasets exactly as a
- * declared operation does — a nested call's {@code domain=}, a {@code ds_exists} / {@code
- * ds_not_exists} presence probe, an inventory call — so a captured scenario must carry what the
- * binding reads, or it does not reproduce the run. Before wave 0 the capture walked
- * {@code getOperations()} and the Check only, so each of these siblings was silently dropped (the
- * negative control of every test below: with no compiled binding the sibling is absent).
+ * declared operation does — a nested call's {@code domain=}, a {@code ds_exists} presence probe
+ * (under {@code not} too), an inventory call — so a captured scenario must carry what the binding
+ * reads, or it does not reproduce the run. Before wave 0 the capture walked {@code getOperations()}
+ * and the Check only, so each of these siblings was silently dropped (the negative control of every
+ * test below: with no compiled binding the sibling is absent).
  *
  * <p>
  * The method names follow the capture's own convention ({@code ScenarioCapture.findTestFrame} takes
@@ -164,7 +164,7 @@ class ScenarioCaptureCompiledBindingTest
     {
         // A presence probe inside the binding: the resolver has TS, so it is stubbed; SUPPAE is
         // absent, so it stays absent (the scenario asserts its absence by omitting it).
-        Rule rule = ruleBinding("ds_exists(\"TS\") or ds_not_exists(SUPPAE)");
+        Rule rule = ruleBinding("ds_exists(\"TS\") or not ds_exists(SUPPAE)");
         ScenarioCapture.captureWithSiblings("CDISC-L402", Verdict.NO_VIOLATION, "AE",
                 table("AE", "AETERM", "HEADACHE"), rule, resolver(table("TS", "TSVAL", "V")));
 

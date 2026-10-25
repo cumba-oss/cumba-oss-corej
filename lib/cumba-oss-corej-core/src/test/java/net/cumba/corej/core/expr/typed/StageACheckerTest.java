@@ -1014,7 +1014,7 @@ class StageACheckerTest
     @Test
     void aPlainColumnFilterIsClean()
     {
-        StageAReport report = check(ruleWithFilter("AEOUT == \"FATAL\" and non_empty(AESEQ)"),
+        StageAReport report = check(ruleWithFilter("AEOUT == \"FATAL\" and not empty(AESEQ)"),
                 "not AE._matched_");
         assertEquals(List.of(), report.findings());
     }
@@ -1695,8 +1695,7 @@ class StageACheckerTest
         // `IDVAR not in $rdomain_variables_upper` used to fire "the right operand of 'in' must be
         // a list or set, not string".
         Rule rule = withBindings("$names", "natural_key_variables()", "$upper", "upper($names)",
-                "$lower", "lower($names)", "$upcase", "upcase($names)", "$lowcase",
-                "lowcase($names)");
+                "$lower", "lower($names)", "$upcase", "upper($names)", "$lowcase", "lower($names)");
         for (String expression : List.of("IDVAR not in $upper", "IDVAR in $lower",
                 "IDVAR in $upcase", "IDVAR in $lowcase", "IDVAR in upper(natural_key_variables())",
                 "IDVAR in lower(find_vars(\"--SEQ\"))"))
@@ -1737,8 +1736,8 @@ class StageACheckerTest
         rule.setMatchDatasets(ruleJoining("J", "left", "USUBJID").getMatchDatasets());
         rule.getMatchDatasets().get(0).setCardinality("n:1");
         for (String expression : List.of("is_unique_set([USUBJID, --TESTCD, $nk])",
-                "not is_not_unique_set([USUBJID, $nk])",
-                "record_count(group=[USUBJID, --TESTCD, $nk]) > 1", "record_count(group=$nk) > 1",
+                "is_unique_set([USUBJID, $nk])", "record_count(group=[USUBJID, --TESTCD, $nk]) > 1",
+                "record_count(group=$nk) > 1",
                 // find_vars holding QUALIFIED names: the shape passes Stage A; the splice is the
                 // rule's ERROR at run time by design (GroupSplice, GroupingUniformityTest)
                 "record_count(group=[USUBJID, $fv]) > 1",
@@ -1818,7 +1817,7 @@ class StageACheckerTest
         for (String expression : List.of("is_unique_set([USUBJID, $scalar])",
                 "is_unique_set([USUBJID, upper(AETERM)])", "is_unique_set(upper(AETERM))",
                 "is_unique_set([USUBJID, len(AETERM)])", "is_unique_set([USUBJID, $num])",
-                "is_not_unique_set([USUBJID, $scalar])"))
+                "not is_unique_set([USUBJID, $scalar])"))
         {
             assertEquals(List.of(), check(rule, expression).findings(), expression);
         }
@@ -1852,7 +1851,7 @@ class StageACheckerTest
     {
         // G4 (C1): record_count's regex= is declared REGEX and RecordCount.readRegex accepts a
         // STRING or REGEX literal — CDISC-CG0562's regex="^\d{4}-…" is the one corpus site. Only
-        // that parameter: the affix / imatches patterns compile from a /…/ literal alone.
+        // that parameter.
         assertEquals(List.of(),
                 check("record_count(group=[USUBJID], regex=\"^\\\\d{4}\") > 1").findings());
         assertEquals(List.of(), check("record_count(group=[USUBJID], regex=/^x/) > 1").findings());
@@ -1862,11 +1861,7 @@ class StageACheckerTest
         // RecordCount.readRegex refuses it at compile time)
         assertEquals(List.of(),
                 check("record_count(group=[USUBJID], regex=AETERM) > 1").findings());
-        assertEquals(List.of(StageAErrorKind.PARAMETER_TYPE),
-                kinds(check("imatches(AETERM, \"a\")")));
-        assertEquals(List.of(StageAErrorKind.PARAMETER_TYPE),
-                kinds(check("prefix_matches(AETERM, \"a\")")));
-        assertEquals(List.of(), check("imatches(AETERM, /a/)").findings());
+        assertEquals(List.of(), check("AETERM =~ /(?i)a/").findings());
     }
 
     // ------------------------------------------------------------------
@@ -2674,8 +2669,7 @@ class StageACheckerTest
     @Test
     void aListNeedleIsAFindingWithTheHint()
     {
-        Map<String, String> hints = Map.of("contains", "use contains_any(x, list)",
-                "does_not_contain", "use not contains_any(x, list)", "starts_with",
+        Map<String, String> hints = Map.of("contains", "use contains_any(x, list)", "starts_with",
                 "starts_with has no list form", "ends_with", "ends_with has no list form");
         Rule rule = withBindings("$l", "[\"a\", \"b\"]");
         for (Map.Entry<String, String> hint : hints.entrySet())
@@ -2712,8 +2706,8 @@ class StageACheckerTest
     void theE5RosterLiftsInStageA()
     {
         Map<String, String> rows = new LinkedHashMap<>();
-        for (String number : List.of("len", "length", "abs", "ceil", "floor", "round", "char",
-                "day", "month", "year", "num"))
+        for (String number : List.of("len", "abs", "ceil", "floor", "round", "char", "day", "month",
+                "year", "num"))
         {
             rows.put(number + "(@)", "number");
         }
@@ -3007,7 +3001,7 @@ class StageACheckerTest
     {
         List<ExprNesting.Placed> placed = new ArrayList<>(
                 ExprNesting.operand(hit, partner, NEUTRAL));
-        placed.add(new ExprNesting.Placed("call-arg", "non_empty(" + hit + ")"));
+        placed.add(new ExprNesting.Placed("call-arg", "not empty(" + hit + ")"));
         placed.add(new ExprNesting.Placed("kwarg",
                 "record_count(filter=((" + hit + ") == " + partner + ")) > 0"));
         return placed;

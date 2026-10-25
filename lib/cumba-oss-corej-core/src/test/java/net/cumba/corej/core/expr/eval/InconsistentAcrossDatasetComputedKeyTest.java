@@ -236,7 +236,7 @@ class InconsistentAcrossDatasetComputedKeyTest
         // the roster grew by is_inconsistent_across_dataset's keys= only: the relationship pair
         // shares keyMembers and still refuses the per-row member at load
         String error = String.valueOf(
-                load("is_not_unique_relationship(AEDECOD, keys=[coalesce(AEMODIFY, AETERM)])")
+                load("not is_unique_relationship(AEDECOD, keys=[coalesce(AEMODIFY, AETERM)])")
                         .getLoadError());
         assertTrue(error.contains("cannot splice the per-row member"), error);
     }

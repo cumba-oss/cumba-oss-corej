@@ -1,6 +1,5 @@
 package net.cumba.corej.core.model;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -48,12 +47,12 @@ public class Scope
     private @Nullable String useCase;
 
     /**
-     * ADaM data-structure scope. Canonical house spelling is {@code Data_Structures}; the alias
-     * accepts the upstream CORE authoring spelling {@code "Data Structures"} (the Python engine
-     * normalizes spaces to underscores before reading it).
+     * ADaM data-structure scope, spelled {@code Data_Structures}. The upstream CORE spelling
+     * {@code "Data Structures"} (with a space) was a silent alias until
+     * {@code PLAN-language-retirements} R2: it is no longer bound, and the loader refuses it naming
+     * {@code Data_Structures}.
      */
     @JsonProperty("Data_Structures")
-    @JsonAlias("Data Structures")
     private @Nullable DataStructureScope dataStructures;
 
     /** ADaM subclass scope ({@code Scope.Subclasses}, Define-XML 2.1 subclass vocabulary). */

@@ -19,8 +19,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit BW (owner 2026-10-21: <i>"A bare word should never be treated as text. A text literal should
- * always be in quotation marks."</i>): at every position that read a bare word as its TEXT —
- * {@code contains_all}'s {@code keys=} (T1), {@code shares_*_with}'s {@code keys=} (T2), a
+ * always be in quotation marks."</i>): at every position that read a bare word as its TEXT — (T1 /
+ * T2, the {@code keys=} of {@code contains_all} / {@code shares_*_with}, are retired spellings
+ * since {@code PLAN-language-retirements} P1 / P2, refused before any bare-word reading) a
  * comparison with {@code varname()} (T3), a membership list (T4), {@code contains_all}'s required
  * list (T5) — the bare word is a <b>load error</b> whose advice names the quoted spelling; it is
  * never re-read as a column. A list of bare words at a set operator's operand (T6) was already a
@@ -42,9 +43,9 @@ import org.junit.jupiter.api.Test;
  * <li><b>L2</b> — the bound forms name the quoted spelling too; {@code $v == AETERM} with
  * {@code $v: varname()} reads the column AETERM (a bare word is a column) and is pinned so.</li>
  * <li><b>L3</b> — the F14 refusals in a Match_Datasets Filter are load errors.</li>
- * <li>Speculative, probed: a reference that is no bare column word ({@code variable_name}) or one
- * under {@code upper(…)} / {@code date(…)} in a membership list was read as its name — refused like
- * the other T4 cases.</li>
+ * <li>Speculative, probed: a reference that is no bare column word
+ * ({@code library_variable_label_values}) or one under {@code upper(…)} / {@code date(…)} in a
+ * membership list was read as its name — refused like the other T4 cases.</li>
  * </ul>
  */
 class BareWordIsNeverTextTest
@@ -76,23 +77,6 @@ class BareWordIsNeverTextTest
     private static final String QUOTE_EACH = "quote each member as the text it stands for";
 
     private static final List<Row> REFUSED = List.of(
-            row("T1", "not contains_all(AETERM, keys=[A, B])", List.of(), "keys=[A, B]",
-                    "keys=[\"A\", \"B\"]"),
-            row("T1 mixed", "not contains_all(AETERM, keys=[\"A\", B])", List.of(),
-                    "keys=[\"A\", B]", "keys=[\"A\", \"B\"]"),
-            // M1: the AE rule's --TERM was read as "AETERM"; "--TERM" would be the text --TERM
-            row("T1 --", "not contains_all(AETERM, keys=[--TERM])", List.of(), "keys=[--TERM]",
-                    "keys=[\"AETERM\"]"),
-            // L1: ["A", 1] is no quoted list, so no spelling is offered
-            generic("T1 number", "not contains_all(AETERM, keys=[A, 1])", List.of(), QUOTE_EACH,
-                    "keys=[A, 1]"),
-            row("T2", "shares_no_elements_with($a, keys=[A, Z])", A, "keys=[A, Z]",
-                    "keys=[\"A\", \"Z\"]"),
-            row("T2 positive", "shares_elements_with($a, keys=[A])", A, "keys=[A]", "keys=[\"A\"]"),
-            row("T2 --", "shares_elements_with($a, keys=[--TERM])", A, "keys=[--TERM]",
-                    "keys=[\"AETERM\"]"),
-            row("T2 dotted", "shares_elements_with($a, keys=[AE.AETERM])", A, "keys=[AE.AETERM]",
-                    "keys=[\"AE.AETERM\"]"),
             row("T3", "varname() == AETERM", List.of(), "varname() == AETERM",
                     "varname() == \"AETERM\""),
             row("T3 !=", "varname() != AETERM", List.of(), "varname() != AETERM",
@@ -125,8 +109,9 @@ class BareWordIsNeverTextTest
             row("T4 SUPP--", "AETERM in [SUPP--.QVAL]", List.of(), "[SUPP--.QVAL]",
                     "[\"SUPPAE.QVAL\"]"),
             // speculative (probed): read as the reference's name by literalText
-            generic("T4 builtin", "AETERM in [variable_name]", List.of(),
-                    "the member variable_name is no quoted value", "[variable_name]"),
+            generic("T4 builtin", "AETERM in [library_variable_label_values]", List.of(),
+                    "the member library_variable_label_values is no quoted value",
+                    "[library_variable_label_values]"),
             generic("T4 upper(A)", "AETERM in [upper(A)]", List.of(),
                     "the member upper(A) is no quoted value", "[upper(A)]"),
             generic("T4 date(A)", "AETERM in [date(A)]", List.of(),
@@ -140,10 +125,10 @@ class BareWordIsNeverTextTest
                     "[\"A\", \"D\"]", "values([A, D])"),
             generic("T5 number", "not contains_all($a, [A, 1])", A, QUOTE_EACH, "[A, 1]"),
             row("T6", "shares_elements_with($a, [A, Z])", A, "[A, Z]", "[\"A\", \"Z\"]"),
-            row("T6 no", "shares_no_elements_with($a, [A, Z])", A, "[A, Z]", "[\"A\", \"Z\"]"),
+            row("T6 no", "not shares_elements_with($a, [A, Z])", A, "[A, Z]", "[\"A\", \"Z\"]"),
             row("T6 ordered name", "is_ordered_subset_of([A, B], $a)", A, "[A, B]",
                     "[\"A\", \"B\"]"),
-            row("T6 ordered value", "is_not_ordered_subset_of($a, [A, B])", A, "[A, B]",
+            row("T6 ordered value", "not is_ordered_subset_of($a, [A, B])", A, "[A, B]",
                     "[\"A\", \"B\"]"),
             generic("T6 number", "shares_elements_with($a, [A, 1])", A, QUOTE_EACH, "[A, 1]"),
             // F14's quoted value, beside the bare forms: its list spelling loads too
@@ -163,8 +148,6 @@ class BareWordIsNeverTextTest
 
     /** The quoted spellings of the same positions load and answer as the text they write. */
     private static final List<Row> QUOTED = List.of(
-            quoted("T1", "not contains_all(AETERM, keys=[\"A\", \"D\"])", List.of(), "[1]"),
-            quoted("T2", "shares_elements_with($a, keys=[\"A\", \"Z\"])", A, "[1]"),
             quoted("T3", "varname() == \"AETERM\"", List.of(), "[2]"),
             quoted("T4", "AETERM in [\"A\", \"B\"]", List.of(), "[1, 2]"),
             quoted("T4 numeric", "AESEQ in [1, 2]", List.of(), "[1, 2]"),
@@ -444,9 +427,6 @@ class BareWordIsNeverTextTest
                         "AEOUT in [FATAL]", "[\"FATAL\"]"
                 },
                 {
-                        "not contains_all(AEOUT, keys=[FATAL])", "keys=[\"FATAL\"]"
-                },
-                {
                         // L3: F14's bare column at the required operand
                         "not contains_all(AEOUT, FATAL)", "not the column FATAL"
                 },
@@ -456,7 +436,8 @@ class BareWordIsNeverTextTest
                 },
                 {
                         // speculative: an engine value in a membership list
-                        "AEOUT in [variable_name]", "the member variable_name is no quoted value"
+                        "AEOUT in [library_variable_label_values]",
+                        "the member library_variable_label_values is no quoted value"
                 }
         })
         {

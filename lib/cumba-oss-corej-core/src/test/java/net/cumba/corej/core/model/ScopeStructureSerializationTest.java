@@ -54,10 +54,11 @@ class ScopeStructureSerializationTest
 
 
     @Test
-    void upstreamSpaceSpelling_acceptedOnRead() throws Exception
+    void upstreamSpaceSpelling_isNoLongerBound() throws Exception
     {
-        // Upstream CORE YAML authors the field as "Data Structures" (with a space); the Python
-        // engine normalizes spaces to underscores — the Java model accepts it via @JsonAlias.
+        // Upstream CORE YAML authors the field as "Data Structures" (with a space); the silent
+        // alias is retired (PLAN-language-retirements R2): the key binds nothing and reaches the
+        // unknown keys, where the loader refuses it naming Data_Structures.
         String yaml = """
                 Classes:
                   Include:
@@ -70,8 +71,10 @@ class ScopeStructureSerializationTest
                   - "TIME-TO-EVENT"
                 """;
         Scope scope = YAML.readValue(yaml, Scope.class);
-        assertNotNull(scope.getDataStructures());
-        assertEquals(List.of("BASIC DATA STRUCTURE"), scope.getDataStructures().getInclude());
+        org.junit.jupiter.api.Assertions.assertNull(scope.getDataStructures());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                scope.getUnknownKeys().contains("Data Structures"),
+                scope.getUnknownKeys().toString());
         assertNotNull(scope.getSubclasses());
         assertEquals(List.of("TIME-TO-EVENT"), scope.getSubclasses().getInclude());
     }

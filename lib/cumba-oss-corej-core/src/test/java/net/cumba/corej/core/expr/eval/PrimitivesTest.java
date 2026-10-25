@@ -232,12 +232,11 @@ class PrimitivesTest
 
 
     @Test
-    void emptyAndNonEmpty()
+    void empty()
     {
         IDataTable t = MockTable.of().col("X", "x", "", (String) null).build();
         ColumnVector x = col(t, "X");
         assertEquals(bits(1, 2), Primitives.empty(x, 3));
-        assertEquals(bits(0), Primitives.nonEmpty(x, 3));
     }
 
 
@@ -274,37 +273,6 @@ class PrimitivesTest
         assertEquals(bits(1, 2), Primitives.regexFind(x, yn, 3, true));
     }
 
-
-    @Test
-    void affixRegex_anchored()
-    {
-        IDataTable t = MockTable.of().col("X", "ABCDEF").build();
-        ColumnVector x = col(t, "X");
-        assertEquals(bits(0),
-                Primitives.affixRegex(x, Pattern.compile("[A-Z]{3}"), 1, true, 3, false));
-        assertEquals(bits(0), Primitives.affixRegex(x, Pattern.compile("EF"), 1, false, 2, false));
-        // affix shorter than required length -> whole string used; "ABCDEF" != "EF"
-        assertEquals(bits(), Primitives.affixRegex(x, Pattern.compile("EF"), 1, false, 99, false));
-    }
-
-
-    @Test
-    void affixRegex_emptyStringEvaluatedLiterally()
-    {
-        // Empty-string literal fix (A.3): the extracted affix of a BLANK is "", evaluated against
-        // the anchored pattern. "^$" matches the empty affix; "[A-Z]{3}" does not. Row 2 is the
-        // D13 limb — a genuine MissingValue matches no pattern at all (see regexFind above), and
-        // row 1 is the control that proves the boundary is identity and not the blank fold.
-        IDataTable t = MockTable.of().col("X", "ABC", "", (String) null).build();
-        ColumnVector x = col(t, "X");
-        Pattern empty = Pattern.compile("^$");
-        assertEquals(bits(1), Primitives.affixRegex(x, empty, 3, true, 3, false));
-        Pattern three = Pattern.compile("[A-Z]{3}");
-        assertEquals(bits(0), Primitives.affixRegex(x, three, 3, true, 3, false));
-        // not_… (negate) over the empty affix: "^$" fires on the populated row and on the missing.
-        assertEquals(bits(0, 2), Primitives.affixRegex(x, empty, 3, true, 3, true));
-    }
-
     // -----------------------------------------------------------------------
     // EC-28(a) / Fix #131 — contains over a collection operand is exact membership
     // -----------------------------------------------------------------------
@@ -326,9 +294,10 @@ class PrimitivesTest
                 default -> java.util.List.of("N");
                 });
         // contains: only the set that genuinely holds "Y".
-        assertEquals(bits(0), Primitives.contains(sets, ConstVector.of("Y"), 3, false));
+        assertEquals(bits(0), Primitives.contains(sets, ConstVector.of("Y"), 3));
         // does_not_contain: "YES" and "N" both lack the exact element "Y", so both fire.
-        assertEquals(bits(1, 2), Primitives.contains(sets, ConstVector.of("Y"), 3, true));
+        assertEquals(bits(1, 2),
+                TestBitSets.complement(Primitives.contains(sets, ConstVector.of("Y"), 3), 3));
     }
 
 
@@ -340,7 +309,7 @@ class PrimitivesTest
         // membership branch must not touch them.
         IDataTable t = MockTable.of().col("X", "SUDDEN DEATH", "RECOVERED").build();
         ColumnVector x = col(t, "X");
-        assertEquals(bits(0), Primitives.contains(x, ConstVector.of("DEATH"), 2, false));
+        assertEquals(bits(0), Primitives.contains(x, ConstVector.of("DEATH"), 2));
     }
 
 
@@ -363,12 +332,12 @@ class PrimitivesTest
         // or a MissingValue, and a MissingValue is not "" (D12).
         ComputedVector sets = new ComputedVector(1, net.cumba.datatable.values.DataValueType.STRING,
                 _ -> java.util.List.of("N", MissingValue.MIS));
-        assertEquals(bits(), Primitives.contains(sets, ConstVector.of(""), 1, false),
+        assertEquals(bits(), Primitives.contains(sets, ConstVector.of(""), 1),
                 "the missing element does not match \"\"");
-        assertEquals(bits(), Primitives.contains(sets, ConstVector.of("."), 1, false),
+        assertEquals(bits(), Primitives.contains(sets, ConstVector.of("."), 1),
                 "nor a present \".\" — a missing element is its identity, not its display string"
                         + " (D34 #5-2)");
-        assertEquals(bits(0), Primitives.contains(sets, ConstVector.of("N"), 1, false),
+        assertEquals(bits(0), Primitives.contains(sets, ConstVector.of("N"), 1),
                 "baseline must fire: the present sibling still matches");
     }
 
@@ -378,9 +347,10 @@ class PrimitivesTest
     {
         IDataTable t = MockTable.of().col("X", "HELLO", "WORLD", "").build();
         ColumnVector x = col(t, "X");
-        assertEquals(bits(0), Primitives.contains(x, ConstVector.of("ELL"), 3, false));
+        assertEquals(bits(0), Primitives.contains(x, ConstVector.of("ELL"), 3));
         // Empty-string literal fix (A.2): does_not_contain "ELL" now fires on "" (row 2) too.
-        assertEquals(bits(1, 2), Primitives.contains(x, ConstVector.of("ELL"), 3, true)); // does_not_contain
+        assertEquals(bits(1, 2),
+                TestBitSets.complement(Primitives.contains(x, ConstVector.of("ELL"), 3), 3)); // does_not_contain
         assertEquals(bits(0), Primitives.startsWith(x, ConstVector.of("HE"), 3));
         assertEquals(bits(0), Primitives.endsWith(x, ConstVector.of("LO"), 3));
     }
@@ -394,9 +364,10 @@ class PrimitivesTest
         // fires.
         IDataTable t = MockTable.of().col("X", "XY", "", (String) null).build();
         ColumnVector x = col(t, "X");
-        assertEquals(bits(0), Primitives.contains(x, ConstVector.of("X"), 3, false));
-        assertEquals(bits(1, 2), Primitives.contains(x, ConstVector.of("X"), 3, true)); // does_not_contain
-                                                                                        // "X"
+        assertEquals(bits(0), Primitives.contains(x, ConstVector.of("X"), 3));
+        assertEquals(bits(1, 2),
+                TestBitSets.complement(Primitives.contains(x, ConstVector.of("X"), 3), 3)); // does_not_contain
+        // "X"
         assertEquals(bits(0), Primitives.startsWith(x, ConstVector.of("X"), 3));
         assertEquals(bits(), Primitives.endsWith(x, ConstVector.of("X"), 3));
     }
@@ -412,7 +383,7 @@ class PrimitivesTest
         ColumnVector code = col(t, "CODE");
         ConstVector hundred = ConstVector.of(100.0);
         // contains(CODE, 100): rows 0,1,2 all contain "100" (row2 "X100.0Y" contains "100" too).
-        assertEquals(bits(0, 1, 2), Primitives.contains(code, hundred, 4, false));
+        assertEquals(bits(0, 1, 2), Primitives.contains(code, hundred, 4));
         // starts_with(CODE, 100): only "100ABC" starts with "100".
         assertEquals(bits(1), Primitives.startsWith(code, hundred, 4));
         // ends_with(CODE, 100): none ends with "100" (would only fire if the needle were "100").
@@ -422,21 +393,7 @@ class PrimitivesTest
         // only the literal text "100.0" but not "100" — there is no such cell that lacks "100", so
         // build one explicitly: "AB100.0CD" contains "100" (fires), "AB10.0CD" does not.
         IDataTable t2 = MockTable.of().col("CODE", "AB10.0CD").build();
-        assertEquals(bits(), Primitives.contains(col(t2, "CODE"), hundred, 1, false));
-    }
-
-
-    @Test
-    void lengthEquality_emptyAndMissingAreLengthZero()
-    {
-        // operator-examples.md A.5: "" and «missing» fold to length 0.
-        // Row 0 "AB" (len 2), row 1 "" (len 0), row 2 null (len 0).
-        IDataTable t = MockTable.of().col("X", "AB", "", (String) null).build();
-        ColumnVector x = col(t, "X");
-        // has_equal_length 0: the length-0 rows fire.
-        assertEquals(bits(1, 2), Primitives.lengthEquality(x, ConstVector.of(0L), 3, false));
-        // has_not_equal_length 5: all rows differ from 5.
-        assertEquals(bits(0, 1, 2), Primitives.lengthEquality(x, ConstVector.of(5L), 3, true));
+        assertEquals(bits(), Primitives.contains(col(t2, "CODE"), hundred, 1));
     }
 
 
@@ -485,9 +442,9 @@ class PrimitivesTest
         // is_integer stays false on the empty row and is_not_integer now fires on it.
         IDataTable t = MockTable.of().col("X", "5", "5.5", "abc", "", (String) null).build();
         ColumnVector x = col(t, "X");
-        assertEquals(bits(0), Primitives.isInteger(x, 5, false));
+        assertEquals(bits(0), Primitives.isInteger(x, 5));
         // is_not_integer fires on "5.5", "abc", "" (row 3) and the genuine missing (row 4).
-        assertEquals(bits(1, 2, 3, 4), Primitives.isInteger(x, 5, true));
+        assertEquals(bits(1, 2, 3, 4), TestBitSets.complement(Primitives.isInteger(x, 5), 5));
     }
 
 
@@ -561,26 +518,6 @@ class PrimitivesTest
         ColumnVector x = col(t, "X");
         assertEquals(bits(0, 1), Primitives.hasAlpha(x, 6));
         assertEquals(bits(0, 2), Primitives.hasDigit(x, 6));
-    }
-
-
-    @Test
-    void invalidDuration()
-    {
-        // Empty-string literal fix (A.4): "" (row 4) is not a valid duration, so it fires too.
-        IDataTable t = MockTable.of().col("X", "P1Y", "P", "PT24H", "XYZ", "").build();
-        ColumnVector x = col(t, "X");
-        assertEquals(bits(1, 3, 4), Primitives.invalidDuration(x, 5, false));
-    }
-
-
-    @Test
-    void invalidDuration_emptyAndMissingFire()
-    {
-        // Empty-string literal fix (A.4): "" and a genuine missing both fold to "" -> invalid.
-        IDataTable t = MockTable.of().col("X", "P1Y", "", (String) null).build();
-        ColumnVector x = col(t, "X");
-        assertEquals(bits(1, 2), Primitives.invalidDuration(x, 3, false));
     }
 
 

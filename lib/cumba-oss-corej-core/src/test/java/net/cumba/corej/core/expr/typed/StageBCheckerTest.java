@@ -14,6 +14,7 @@ import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.corej.core.model.Rule;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
@@ -974,7 +975,7 @@ class StageBCheckerTest
     {
         IDataTable table = MockTable.of().col("USUBJID", "x").col("AESEQ", "1").build();
         Rule rule = rule(NoCheckAssertions.NEUTRAL_CHECK);
-        rule.setGroupingVariables(List.of("USUBJID", "--GRPID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID", "--GRPID")));
         rule.setEffectiveOutputVariables(List.of("USUBJID", "--SEQ"));
         assertEquals(List.of("--GRPID", "--SEQ"),
                 of(StageBChecker.check(rule, table, true, null, Set.of()),

@@ -61,7 +61,7 @@ class JoinedByteLengthEncodingTest
         assertEquals(List.of(1L), fired("max_value_length(J.S, unit=\"bytes\") == 2"),
                 "J declares UTF-8: é is 2 bytes there (the primary's windows-1252 would say 1)");
         assertEquals(List.of(1L), fired("len(J.S, unit=\"bytes\") == 2"));
-        assertEquals(List.of(1L), fired("length(J.S, unit=\"bytes\") == 2"));
+        assertEquals(List.of(1L), fired("len(J.S, unit=\"bytes\") == 2"));
     }
 
 
@@ -81,7 +81,7 @@ class JoinedByteLengthEncodingTest
                 ruleJson("Record", MATCH + ","
                         + check("empty(max_value_length(J.S, unit=\"bytes\"))"
                                 + " and empty(len(J.S, unit=\"bytes\"))"
-                                + " and empty(length(J.S, unit=\"bytes\"))")
+                                + " and empty(len(J.S, unit=\"bytes\"))")
                         + "," + outcome("K")),
                 true);
         assertEquals(List.of(1L),

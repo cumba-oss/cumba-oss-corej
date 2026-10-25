@@ -413,7 +413,7 @@ class WildcardExpanderTest
     {
         Rule template = buildTemplateRule("CDISC-AD0075",
                 new CheckConditionAll(
-                        List.of(expr("var_exists(TRTxxPN)"), expr("var_not_exists(TRTxxP)"))),
+                        List.of(expr("var_exists(TRTxxPN)"), expr("not var_exists(TRTxxP)"))),
                 List.of("TRTxxPN"));
 
         IDataTable table = MockTable.withColumns("TRT01P", "TRT01PN", "TRT02P", "TRT02PN",
@@ -498,7 +498,7 @@ class WildcardExpanderTest
     @Test
     void containsWildcards_noWildcards()
     {
-        Rule rule = buildTemplateRule("CDISC-AD0001", expr("ds_not_exists(\"ADSL\")"), null);
+        Rule rule = buildTemplateRule("CDISC-AD0001", expr("not ds_exists(\"ADSL\")"), null);
         assertFalse(WildcardExpander.containsWildcards(rule));
     }
 
@@ -546,7 +546,7 @@ class WildcardExpanderTest
         // Both *FN and *FL are pure name substitutions
         Rule template = buildTemplateRule("CDISC-AD0007", Sensitivity.DATASET,
                 new CheckConditionAll(
-                        List.of(expr("var_exists(\"*FN\")"), expr("var_not_exists(\"*FL\")"))),
+                        List.of(expr("var_exists(\"*FN\")"), expr("not var_exists(\"*FL\")"))),
                 List.of("*FN"));
 
         IDataTable table = MockTable.withColumns("SAFFN", "SAFFL", "ITTFN");
@@ -559,7 +559,7 @@ class WildcardExpanderTest
                 .findFirst().orElseThrow();
         CheckConditionAll safCheck = (CheckConditionAll) safRule.getCheck();
         assertEquals("var_exists(\"SAFFN\")", rendered(safCheck.getConditions().get(0)));
-        assertEquals("var_not_exists(\"SAFFL\")", rendered(safCheck.getConditions().get(1)));
+        assertEquals("not var_exists(\"SAFFL\")", rendered(safCheck.getConditions().get(1)));
     }
 
 
@@ -629,7 +629,7 @@ class WildcardExpanderTest
         // not_exists Check has a concrete column name to evaluate against.
         Rule template = buildTemplateRule("CDISC-AD0368", Sensitivity.DATASET,
                 new CheckConditionAll(List.of(expr("var_exists(\"TRxxPGy\")"),
-                        expr("var_exists(\"TRTxxA\")"), expr("var_not_exists(\"TRxxAGy\")"))),
+                        expr("var_exists(\"TRTxxA\")"), expr("not var_exists(\"TRxxAGy\")"))),
                 List.of("TRxxPGy", "TRTxxA", "TRxxAGy"));
 
         IDataTable table = MockTable.withColumns("TR01PG1", "TR02PG1", "TRT01A", "TRT02A");
@@ -647,7 +647,7 @@ class WildcardExpanderTest
                 .filter(r -> r.getCore().getId().equals("CDISC-AD0368-TR01PG1")).findFirst()
                 .orElseThrow();
         CheckConditionAll firstCheck = (CheckConditionAll) first.getCheck();
-        assertEquals("var_not_exists(\"TR01AG1\")", rendered(firstCheck.getConditions().get(2)),
+        assertEquals("not var_exists(\"TR01AG1\")", rendered(firstCheck.getConditions().get(2)),
                 "TRxxAGy in expansion (01,1) should resolve to TR01AG1");
     }
 
@@ -781,7 +781,7 @@ class WildcardExpanderTest
         // wildcards: {xx: {min: 2}} so xx=01 is dropped and only xx=02+
         // expansions are emitted.
         Rule template = buildTemplateRule("CDISC-AD0078", new CheckConditionAll(
-                List.of(expr("var_exists(\"TRTxxP\")"), expr("var_not_exists(\"TRxxSDT\")"))),
+                List.of(expr("var_exists(\"TRTxxP\")"), expr("not var_exists(\"TRxxSDT\")"))),
                 List.of("TRTxxP", "TRxxSDT"));
         net.cumba.corej.core.model.WildcardFilter filter = new net.cumba.corej.core.model.WildcardFilter();
         filter.setMin(2);
@@ -846,7 +846,7 @@ class WildcardExpanderTest
         // Both leaves share the same xx group; the filter applies once for the
         // shared tuple regardless of which leaf carries the wildcard.
         Rule template = buildTemplateRule("MULTI-LEAF", new CheckConditionAll(
-                List.of(expr("var_exists(\"TRTxxP\")"), expr("var_not_exists(\"TRxxSDT\")"))),
+                List.of(expr("var_exists(\"TRTxxP\")"), expr("not var_exists(\"TRxxSDT\")"))),
                 List.of("TRTxxP", "TRxxSDT"));
         net.cumba.corej.core.model.WildcardFilter filter = new net.cumba.corej.core.model.WildcardFilter();
         filter.setMin(2);
@@ -959,9 +959,9 @@ class WildcardExpanderTest
         // are not.
         Rule template = buildTemplateRule("PMDA-AD1012A", new CheckConditionAny(List.of(
                 new CheckConditionAll(
-                        List.of(expr("var_not_exists(\"*\")"), expr("var_exists(\"*N\")"))),
+                        List.of(expr("not var_exists(\"*\")"), expr("var_exists(\"*N\")"))),
                 new CheckConditionAll(
-                        List.of(expr("var_not_exists(\"*\")"), expr("var_exists(\"*C\")"))))),
+                        List.of(expr("not var_exists(\"*\")"), expr("var_exists(\"*C\")"))))),
                 List.of("*"));
         template.setWildcardPairCatalogue(true);
 
@@ -1010,9 +1010,9 @@ class WildcardExpanderTest
         // column (proving the catalogue restriction — not some other filter — drops FOON/BARC).
         Rule template = buildTemplateRule("NOCAT", new CheckConditionAny(List.of(
                 new CheckConditionAll(
-                        List.of(expr("var_not_exists(\"*\")"), expr("var_exists(\"*N\")"))),
+                        List.of(expr("not var_exists(\"*\")"), expr("var_exists(\"*N\")"))),
                 new CheckConditionAll(
-                        List.of(expr("var_not_exists(\"*\")"), expr("var_exists(\"*C\")"))))),
+                        List.of(expr("not var_exists(\"*\")"), expr("var_exists(\"*C\")"))))),
                 List.of("*"));
 
         IDataTable table = MockTable.withColumns("TRTPN", "AVALC", "FOON", "BARC");

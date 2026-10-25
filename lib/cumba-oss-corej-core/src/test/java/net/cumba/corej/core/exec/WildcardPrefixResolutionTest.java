@@ -367,7 +367,7 @@ class WildcardPrefixResolutionTest
                 Core: {Id: "EC36-GROUP"}
                 Description: "flag --TERM = BAD per --CAT group"
                 Sensitivity: "Group"
-                Grouping_Variables: ["--CAT"]
+                Grouping: {Variables: ["--CAT"]}
                 Scope:
                   Domains: {Include: ["ALL"]}
                 Check:
@@ -398,7 +398,7 @@ class WildcardPrefixResolutionTest
                 Core: {Id: "EC36-GROUP-SUPP"}
                 Description: "flag --VAL = BAD per --NAM group"
                 Sensitivity: "Group"
-                Grouping_Variables: ["--NAM"]
+                Grouping: {Variables: ["--NAM"]}
                 Scope:
                   Domains: {Include: ["ALL"]}
                 Check:

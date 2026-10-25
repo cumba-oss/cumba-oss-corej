@@ -228,7 +228,7 @@ public final class BindingInliner
      * read as names; {@code $n: concat(…)} stays a binding reference and is evaluated per row
      * ({@code PLAN-dynamic-column-corpus-respelling} §6.2, T2 review MEDIUM-2). Since
      * {@code PLAN-string-literal-prefix-rewrite} (S8) this is every marked name slot, not the
-     * {@code var_exists} / {@code var_not_exists} pair alone: a binding's STRING literal is a value
+     * {@code var_exists} / {@code not var_exists} pair alone: a binding's STRING literal is a value
      * where it is written (S3), so a name it holds reaches the bind-time {@code --} specialiser
      * only by being moved, here, to the name slot that reads it.
      * </p>

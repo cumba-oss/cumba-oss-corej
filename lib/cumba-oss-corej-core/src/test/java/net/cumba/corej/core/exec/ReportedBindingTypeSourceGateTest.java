@@ -470,18 +470,18 @@ class ReportedBindingTypeSourceGateTest
     void theLoadGatesFoldMessageUnwrapsEveryCaseFold() throws Exception
     {
         // Confirmation look LOW-2: the message's fold unwrap reads StageAChecker.CASE_FOLDS, so a
-        // lowcase over an unpinned key still names extract_metadata's typed keys.
+        // lower over an unpinned key still names extract_metadata's typed keys.
         Rule refused = loadRaw(
                 """
                         {"Core":{"Id":"R1"},"Sensitivity":"Record",
-                         "Bindings":[{"name":"$l","expression":"lowcase(extract_metadata(\\"Compression\\"))"}],
+                         "Bindings":[{"name":"$l","expression":"lower(extract_metadata(\\"Compression\\"))"}],
                          "Check":{"expression": "AETERM != \\"zz\\" and empty($l)"},
                          "Outcome":{"Message":"m","Output_Variables":["AETERM","$l"]}}""");
 
         assertNotNull(refused.getLoadError());
         assertTrue(refused.getLoadError().contains("extract_metadata's typed keys"),
                 refused.getLoadError());
-        assertEquals(Set.of("upper", "upcase", "lower", "lowcase"), StageAChecker.CASE_FOLDS);
+        assertEquals(Set.of("upper", "lower"), StageAChecker.CASE_FOLDS);
     }
 
 

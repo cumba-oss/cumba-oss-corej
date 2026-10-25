@@ -47,7 +47,7 @@ import org.jspecify.annotations.Nullable;
  * <td>TRUE</td>
  * </tr>
  * <tr>
- * <td>{@code non_empty(X)} / {@code present(X)} / {@code is_present(X)} / {@code not empty(X)}</td>
+ * <td>{@code not empty(X)}</td>
  * <td>no</td>
  * <td>FALSE</td>
  * <td>FALSE</td>
@@ -113,11 +113,11 @@ public final class EmptyColumnCollapse
 
     /**
      * The {@code empty} family: the leaves decided from a column's fill. {@code not empty(X)} is
-     * {@code Not} over {@code empty}; the others are {@code empty}'s negation or, for
-     * {@code is_missing}, the strict missing test ({@code D50}).
+     * {@code Not} over {@code empty} (its alias spellings {@code not empty} / {@code present} /
+     * {@code is_present} are retired, {@code PLAN-language-retirements} F20); {@code is_missing} is
+     * the strict missing test ({@code D50}). Both are TRUE over an empty column.
      */
-    public static final Set<String> EMPTY_FAMILY = Set.of("empty", "is_missing", "non_empty",
-            "present", "is_present");
+    public static final Set<String> EMPTY_FAMILY = Set.of("empty", "is_missing");
 
     private EmptyColumnCollapse()
     {
@@ -328,12 +328,11 @@ public final class EmptyColumnCollapse
                 // collapse (the FDA-SD1320 shape)
                 return;
             }
-            // the leaf's polarity: empty / is_missing are TRUE over an empty column, the rest
-            // FALSE; negated once per enclosing Not — only a TRUE-polarity leaf is live
-            boolean positive = "empty".equals(c.name()) || "is_missing".equals(c.name());
-            if (positive == negated)
+            // the leaf's polarity: empty / is_missing are TRUE over an empty column, negated once
+            // per enclosing Not — only a TRUE-polarity leaf is live
+            if (negated)
             {
-                return; // `not empty(X)`, `non_empty(X)`: FALSE over an empty X, decides nothing
+                return; // `not empty(X)`: FALSE over an empty X, decides nothing
             }
             // ⚑ A live leaf plays two roles (PACK 4 confirmation LOW-5): DECIDED (its column absent
             // or blank on every record, constant TRUE-effective) it is a trigger and is named;
@@ -365,8 +364,7 @@ public final class EmptyColumnCollapse
     /**
      * The constant an {@code empty}-family leaf evaluates to over an ABSENT column (the
      * absent-column contract, EC-43 / D76): {@code empty} TRUE; {@code is_missing} TRUE where the
-     * column is numeric-expected (it reads MIS) and FALSE where it reads {@code ""};
-     * {@code non_empty} / {@code present} / {@code is_present} FALSE.
+     * column is numeric-expected (it reads MIS) and FALSE where it reads {@code ""}.
      *
      * @param function
      *            the leaf's function name
@@ -379,24 +377,19 @@ public final class EmptyColumnCollapse
     static BroadcastFold.Verdict absentLeafConstant(String function, String name,
             EvaluationContext ctx)
     {
-        if ("empty".equals(function))
-        {
-            return BroadcastFold.Verdict.TRUE;
-        }
         if ("is_missing".equals(function))
         {
             return ctx.getNumericExpectedColumns().contains(name) ? BroadcastFold.Verdict.TRUE
                     : BroadcastFold.Verdict.FALSE;
         }
-        return BroadcastFold.Verdict.FALSE;
+        return BroadcastFold.Verdict.TRUE; // empty
     }
 
 
     /**
      * The constant a row-constant {@code empty}-family leaf evaluates to over a column of this
      * content ({@link #rowConstant} must hold): {@code empty} TRUE, {@code is_missing} TRUE on a
-     * MISSING fill and FALSE on an all-{@code ""} one (D50), {@code non_empty} / {@code present} /
-     * {@code is_present} FALSE.
+     * MISSING fill and FALSE on an all-{@code ""} one (D50).
      *
      * @param function
      *            the leaf's function name
@@ -406,8 +399,7 @@ public final class EmptyColumnCollapse
      */
     public static boolean leafConstant(String function, ColumnContent content)
     {
-        return "empty".equals(function)
-                || ("is_missing".equals(function) && content.fill() == ColumnContent.Fill.MISSING);
+        return !"is_missing".equals(function) || content.fill() == ColumnContent.Fill.MISSING;
     }
 
 
@@ -474,7 +466,7 @@ public final class EmptyColumnCollapse
             return content.fill() == ColumnContent.Fill.MISSING
                     || content.uniformity() == ColumnContent.Uniformity.SINGLE_VALUE;
         }
-        return true; // empty ⇒ TRUE, non_empty / present / is_present ⇒ FALSE
+        return true; // empty ⇒ TRUE
     }
 
 

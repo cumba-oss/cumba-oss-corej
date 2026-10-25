@@ -56,7 +56,7 @@ class DefineVariableDecodeMatchesE2ETest
     private static Rule draft900025() throws IOException
     {
         String checkJson = "{\"all\":[{\"expression\": \"not empty(value())\"},"
-                + "{\"expression\": \"define_variable_decode_matches(variable_name) == false\"}]}";
+                + "{\"expression\": \"define_variable_decode_matches(varname()) == false\"}]}";
         String json = "{\"Core\":{\"Id\":\"DRAFT-900025\"},"
                 + "\"Sensitivity\":\"Record\",\"Check\":" + checkJson + ","
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"variable_name\",\"variable_value\"]}}";

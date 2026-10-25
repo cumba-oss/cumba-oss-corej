@@ -120,7 +120,7 @@ class DatasetExpressionCacheTest
     void completeDatePartPairIsCacheable()
     {
         assertTrue(DatasetExpressionCache.isPure(call("is_complete_date_part", COL)));
-        assertTrue(DatasetExpressionCache.isPure(call("is_not_complete_date_part", COL)));
+        assertTrue(DatasetExpressionCache.isPure(new Expr.Not(call("is_complete_date_part", COL))));
     }
 
 
@@ -215,7 +215,7 @@ class DatasetExpressionCacheTest
     void existsAndTypeTagFormsAreImpure()
     {
         assertFalse(DatasetExpressionCache.isPure(call("var_exists", COL)));
-        assertFalse(DatasetExpressionCache.isPure(call("var_not_exists", COL)));
+        assertFalse(DatasetExpressionCache.isPure(new Expr.Not(call("var_exists", COL))));
         assertFalse(DatasetExpressionCache.isPure(call("ds_exists", COL)));
         assertFalse(DatasetExpressionCache.isPure(call("str", COL)));
         assertFalse(DatasetExpressionCache.isPure(call("num", COL)));
@@ -498,7 +498,7 @@ class DatasetExpressionCacheTest
     {
         // VAR1 present, VAR2 absent -> the And is not fully local.
         EvaluationContext ctx = gateCtx(Domain.ROW, Map.of(), Map.of(), "AE", "VAR1");
-        Expr leaf = new Expr.And(List.of(call("empty", COL), call("non_empty", COL2)));
+        Expr leaf = new Expr.And(List.of(call("empty", COL), new Expr.Not(call("empty", COL2))));
         assertFalse(DatasetExpressionCache.cacheableAt(leaf, ctx));
     }
 
@@ -512,7 +512,7 @@ class DatasetExpressionCacheTest
                 DatasetExpressionCache.cacheableAt(new Expr.Binary(Expr.BinOp.GT, COL, NUM), ctx));
         // Or / Not over local pure parts.
         assertTrue(DatasetExpressionCache.cacheableAt(
-                new Expr.Or(List.of(call("empty", COL), call("non_empty", COL2))), ctx));
+                new Expr.Or(List.of(call("empty", COL), new Expr.Not(call("empty", COL2)))), ctx));
         assertTrue(DatasetExpressionCache.cacheableAt(new Expr.Not(call("empty", COL)), ctx));
         // Membership against a literal list (list elements are scalar literals).
         Expr list = new Expr.Lit(Expr.LitKind.LIST,

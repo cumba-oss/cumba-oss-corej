@@ -16,12 +16,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@code PLAN-engine-gap-byte-length} §5.1–5.2 (runbook W1b BL1, owner-ruled 2026-10-07): the
- * {@code unit=} / {@code encoding=} parameters of {@code len} / {@code length} and
- * {@code max_value_length}. {@code unit="bytes"} counts the value encoded in {@code encoding};
- * {@code encoding} omitted reads the evaluated table's own {@code Encoding} metadata, and a table
- * without one — or declaring {@code MIXED} — answers <b>missing</b>, never a guess.
- * {@code unit="chars"} is the default and counts code points in both functions ({@code len} since
- * runbook W2 BL2; before it, UTF-16 units).
+ * {@code unit=} / {@code encoding=} parameters of {@code len} and {@code max_value_length}.
+ * {@code unit="bytes"} counts the value encoded in {@code encoding}; {@code encoding} omitted reads
+ * the evaluated table's own {@code Encoding} metadata, and a table without one — or declaring
+ * {@code MIXED} — answers <b>missing</b>, never a guess. {@code unit="chars"} is the default and
+ * counts code points in both functions ({@code len} since runbook W2 BL2; before it, UTF-16 units).
  */
 class ByteLengthTest
 {
@@ -61,8 +60,6 @@ class ByteLengthTest
         assertTrue(eval("len(X, unit=\"bytes\", encoding=\"UTF-8\") == 4", t).get(3));
         assertTrue(eval("len(X, unit=\"bytes\", encoding=\"windows-1252\") == 1", t).get(0),
                 "the same value is one byte in a single-byte charset");
-        assertTrue(eval("length(X, unit=\"bytes\", encoding=\"UTF-8\") == 2", t).get(0),
-                "length is the alias of len, parameters included");
     }
 
 
@@ -77,7 +74,7 @@ class ByteLengthTest
         IDataTable t = MockTable.of().col("X", SMILEY, E_ACUTE, SMILEY + "ab", "").build();
         assertTrue(eval("len(X) == 1", t).get(0));
         assertTrue(eval("len(X, unit=\"chars\") == 1", t).get(0));
-        assertTrue(eval("length(X) == 1", t).get(0), "the alias counts the same");
+        assertTrue(eval("len(X) == 1", t).get(0), "the alias counts the same");
         assertTrue(eval("len(X, unit=\"chars\") == 1", t).get(1));
         assertTrue(eval("len(X) == 3", t).get(2));
         assertTrue(eval("len(X) == 0", t).get(3), "an empty string is still 0");
@@ -195,13 +192,12 @@ class ByteLengthTest
         assertTrue(surface.contains(
                 "\nlen(x:unknown, unit:string?, encoding:string?) kind=value" + " elementwise\n"),
                 surface);
-        assertTrue(surface.contains("\nlength(x:unknown, unit:string?, encoding:string?)"
-                + " kind=value elementwise\n"), surface);
+        assertFalse(surface.contains("\nlength("),
+                "the alias length is retired (PLAN-language-retirements F18)");
         assertTrue(surface.contains("\nmax_value_length(name:unknown@name?, unit:string?,"
                 + " encoding:string?) kind=value\n"), surface);
         assertTrue(surface.contains("\nlen.unit: literal {bytes,chars}\n"), surface);
         assertTrue(surface.contains("\nlen.encoding: literal\n"), surface);
-        assertTrue(surface.contains("\nlength.unit: literal {bytes,chars}\n"), surface);
         assertTrue(surface.contains("\nmax_value_length.unit: literal {bytes,chars}\n"), surface);
         assertTrue(surface.contains("\nmax_value_length.encoding: literal\n"), surface);
         assertEquals(1, surface.split("\nlen\\.unit: ", -1).length - 1, "listed once");

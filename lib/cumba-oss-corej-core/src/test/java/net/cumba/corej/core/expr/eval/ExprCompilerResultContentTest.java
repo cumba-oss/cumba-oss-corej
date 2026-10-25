@@ -119,10 +119,10 @@ class ExprCompilerResultContentTest
                 "duration(Xab) < duration(\"P1D\")", "date_part(Xab) == \"2020\"",
                 // the registry tail (compileBoolCallPlan's null verdict)
                 "contains(Xab, \"a\")",
-                // compileStringPart, compileLengthEquality
-                "does_not_equal_string_part(Xab, Y, regex=\"(.)\")", "has_equal_length(Xab, 3)",
+                // compileStringPart
+                "does_not_equal_string_part(Xab, Y, regex=\"(.)\")",
                 // compileNotContainsAll over an absent binding, both required shapes
-                "not_contains_all($absent, keys=[\"A\"])", "not_contains_all($absent, [\"A\"])",
+                "not contains_all($absent, [\"A\"])", "not contains_all($absent, [\"A\"])",
                 // compileComputedExists over a computed name that answers no vector
                 "var_exists(Xab ~ /a/b/)");
     }
@@ -328,9 +328,9 @@ class ExprCompilerResultContentTest
     void anUnprintableOperandIsNamedAComputedExpression()
     {
         assertEquals(
-                "not_contains_all's source list must be a column, a $-binding or a list, not"
+                "contains_all's source list must be a column, a $-binding or a list, not"
                         + " a computed expression",
-                ExprCompiler.setSourceRefusal(new Expr.Call("not_contains_all",
+                ExprCompiler.setSourceRefusal(new Expr.Call("contains_all",
                         List.of(new Expr.Lit(Expr.LitKind.NUMBER, "not a number")), Map.of())));
     }
 

@@ -115,20 +115,20 @@ class NativeEngineSurfaceTest
         m.put("date_part_not_equal_to", "date_part(X) != Y");
         m.put("time_part_equal_to", "time_part(X) == Y");
         m.put("time_part_not_equal_to", "time_part(X) != Y");
-        m.put("invalid_date", "invalid_date(X)");
+        m.put("invalid_date", "not is_valid_date(X)");
         m.put("is_complete_date", "is_complete_date(X)");
-        m.put("is_incomplete_date", "is_incomplete_date(X)");
+        m.put("is_incomplete_date", "is_partial_date(X)");
         m.put("is_complete_date_part", "is_complete_date_part(X)");
         m.put("is_not_complete_date_part", "not is_complete_date_part(X)");
-        m.put("invalid_duration", "invalid_duration(X)");
-        // EC-22: the negative= kwarg form must also compile natively (the arm that parses the
-        // boolean-literal kwarg). Extra matrix key beside the per-operator census.
-        m.put("invalid_duration_negative", "invalid_duration(X, negative=true)");
+        m.put("invalid_duration", "not is_valid_duration(X, negative=true)");
+        // EC-22: the negative= flag at its other value too (both now on is_valid_duration,
+        // PLAN-language-retirements F13). Extra matrix key beside the per-operator census.
+        m.put("invalid_duration_negative", "not is_valid_duration(X, negative=false)");
         // -- existence -------------------------------------------------------------------------
         m.put("ds_exists", "ds_exists(\"DM\")");
-        m.put("ds_not_exists", "ds_not_exists(\"DM\")");
+        m.put("ds_not_exists", "not ds_exists(\"DM\")");
         m.put("var_exists", "var_exists(\"X\")");
-        m.put("var_not_exists", "var_not_exists(\"X\")");
+        m.put("var_not_exists", "not var_exists(\"X\")");
         m.put("var_is_empty", "var_is_empty(X)");
         // -- arithmetic comparisons -------------------------------------------------------------
         m.put("not_equal_to_divide", "X != (A / B)");
@@ -143,13 +143,13 @@ class NativeEngineSurfaceTest
         m.put("does_not_have_next_corresponding_record",
                 "not has_next_corresponding_record(X, Y, by=O, within=W)");
         m.put("target_is_not_sorted_by", "not is_sorted_by(X, by=[asc(O)], within=W)");
-        m.put("is_not_unique_relationship", "not is_unique_relationship(X, Y)");
+        m.put("is_not_unique_relationship", "not is_unique_relationship(X, keys=[Y])");
         m.put("is_not_unique_set", "not is_unique_set([X, K])");
         m.put("is_unique_set", "is_unique_set([X, K])");
         m.put("is_inconsistent_across_dataset", "is_inconsistent_across_dataset(X, keys=[K])");
         m.put("inconsistent_enumerated_columns", "inconsistent_enumerated_columns(X)");
         m.put("has_same_values", "has_same_values(X)");
-        m.put("not_contains_all", "not contains_all(X, keys=[\"A\"])");
+        m.put("not_contains_all", "not contains_all(X, [\"A\"])");
         m.put("shares_no_elements_with", "not shares_elements_with($a, $b)");
         m.put("is_not_ordered_subset_of", "not is_ordered_subset_of($a, $b)");
         return m;
@@ -227,7 +227,7 @@ class NativeEngineSurfaceTest
 
         // RECORD_DATA × Group (hoisted grouped dispatch — B3)
         assertRunsNative(loadRule("{\"Core\":{\"Id\":\"R1\"},"
-                + "\"Sensitivity\":\"Group\",\"Grouping_Variables\":[\"USUBJID\"],"
+                + "\"Sensitivity\":\"Group\",\"Grouping\":{\"Variables\":[\"USUBJID\"]},"
                 + "\"Check\":{\"expression\":\"empty(AETERM)\"},"
                 + "\"Outcome\":{\"Message\":\"m\"}}"), ae);
 
@@ -244,7 +244,7 @@ class NativeEngineSurfaceTest
         // VARIABLE_METADATA_CHECK × Record (variable_name-anchored — P4b; unshipped combination)
         assertRunsNative(loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Record\","
                 + "\"Check\":{\"expression\":"
-                + "\"variable_name not in [\\\"AETERM\\\", \\\"USUBJID\\\", \\\"AESEV\\\"]\"},"
+                + "\"varname() not in [\\\"AETERM\\\", \\\"USUBJID\\\", \\\"AESEV\\\"]\"},"
                 + "\"Outcome\":{\"Message\":\"m\"}}"), ae);
 
         // DATASET_METADATA_CHECK × Dataset (ds_* accessor broadcast)
@@ -255,12 +255,12 @@ class NativeEngineSurfaceTest
         // VALUE_CHECK_WITH_VARIABLE_METADATA × Record (value()+guard per-(variable,row) — B4+)
         assertRunsNative(loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Record\","
                 + "\"Check\":{\"expression\":"
-                + "\"variable_name == \\\"AESEV\\\" and empty(variable_value)\"},"
+                + "\"varname() == \\\"AESEV\\\" and empty(value())\"},"
                 + "\"Outcome\":{\"Message\":\"m\"}}"), ae);
 
         // DOMAIN_PRESENCE_CHECK × Dataset (dataset-existence broadcast — B5)
         assertRunsNative(loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
-                + "\"Check\":{\"expression\":\"ds_not_exists(\\\"SUPPAE\\\")\"},"
+                + "\"Check\":{\"expression\":\"not ds_exists(\\\"SUPPAE\\\")\"},"
                 + "\"Outcome\":{\"Message\":\"m\"}}"), ae);
     }
 

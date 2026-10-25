@@ -101,10 +101,8 @@ class GroupOperatorKeywordSpellingTest
         assertTrue(positional > 0, "TEST differs for TESTCD A");
         assertEquals(positional, violations(
                 "is_inconsistent_across_dataset(name=LBTEST, keys=[LBTESTCD])", tests()));
-        assertEquals(positional,
-                violations("is_inconsistent_across_dataset(LBTEST, LBTESTCD)", tests()));
-        assertEquals(positional,
-                violations("is_inconsistent_across_dataset(name=LBTEST, key=LBTESTCD)", tests()));
+        // the key is keys= only since PLAN-language-retirements P3: a key= (or positional) key is
+        // the retired spelling's load error (RetiredSpellingLoadTest pins its hint)
     }
 
 
@@ -171,14 +169,16 @@ class GroupOperatorKeywordSpellingTest
             "keep_missings", "include_empty", "nulls");
 
     /**
-     * The one clean / load-error split that is a documented grammar, not the silent class: the
-     * unique-set readers take ONE positional list operand ({@code is_unique_set([TARGET, KEY,
+     * The clean / load-error splits that are a documented grammar, not the silent class: the
+     * unique-set reader takes ONE positional list operand ({@code is_unique_set([TARGET, KEY,
      * …])}, the collapsed single-list grammar of 2026-08-23); the loader refuses {@code members=}
      * by keyword with its own message before the compile. A refused spelling is loud.
      */
     private static final Set<String> DOCUMENTED_REFUSALS = Set.of(
-            "is_not_unique_set: {positional=clean, keyword=load error, mixed=clean}",
-            "is_unique_set: {positional=clean, keyword=load error, mixed=clean}");
+            "is_unique_set: {positional=clean, keyword=load error, mixed=clean}",
+            // PLAN-language-retirements P5: is_last_in_group takes its sort key by keyword only,
+            // as its two single-key siblings — a positional by is the load error naming by=
+            "is_last_in_group: {positional=clean, keyword=clean, mixed=load error}");
 
     /** A filler the binder and the compile both take for the parameter's type. */
     private static String filler(Parameter p)

@@ -58,7 +58,7 @@ class ElementwiseLiftRosterRuleTest
     private static Map<String, String[]> calls()
     {
         Map<String, String[]> m = new LinkedHashMap<>();
-        for (String text : List.of("len", "length", "trim", "normalize_space", "char", "str"))
+        for (String text : List.of("len", "trim", "normalize_space", "char", "str"))
         {
             m.put(text, new String[]
             {

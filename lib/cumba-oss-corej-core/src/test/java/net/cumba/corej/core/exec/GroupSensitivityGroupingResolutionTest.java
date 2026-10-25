@@ -61,7 +61,7 @@ class GroupSensitivityGroupingResolutionTest
     private static final String GROUPED_RULE = """
             {"rules":{"G1":{"Core":{"Id":"T-GROUP-STRESU"},"Sensitivity":"Group",
              "Scope":{"Domains":{"Include":["LB"]}},
-             "Grouping_Variables":["--TESTCD","--CAT","--SCAT","--SPEC","--METHOD"],
+             "Grouping": {"Variables": ["--TESTCD","--CAT","--SCAT","--SPEC","--METHOD"]},
              "Check":{"expression":
                "is_inconsistent_across_dataset(--STRESU, keys=[--TESTCD, --CAT, --SCAT, --SPEC, --METHOD])"},
              "Outcome":{"Message":"m","Output_Variables":["--TESTCD","--STRESU"]}}}}""";

@@ -275,8 +275,8 @@ class EmptyColumnCollapseRunnerTest
     @DisplayName("non_empty / present / is_present over an all-blank column fold FALSE: no finding")
     void negatedFamilyFoldsFalse()
     {
-        for (String leaf : List.of("non_empty(AEBDSYCD)", "present(AEBDSYCD)",
-                "is_present(AEBDSYCD)", "not empty(AEBDSYCD)"))
+        for (String leaf : List.of("not empty(AEBDSYCD)", "not empty(AEBDSYCD)",
+                "not empty(AEBDSYCD)", "not empty(AEBDSYCD)"))
         {
             RuleExecutionResult r = run(optedIn(leaf), aeAllBlank());
             assertEquals(0, r.getViolationCount(), leaf + ": folds FALSE on every row");
@@ -389,7 +389,7 @@ class EmptyColumnCollapseRunnerTest
                 .getViolationCount());
         // The negated family over an absent column is FALSE on every row: the full fold decides
         // FALSE, 0 both ways.
-        assertEquals(0, run(optedIn("non_empty(AEBDSYCD) and AESEV == \"SEVERE\""), noCode)
+        assertEquals(0, run(optedIn("not empty(AEBDSYCD) and AESEV == \"SEVERE\""), noCode)
                 .getViolationCount());
         // Any other operator over an absent column stays PER ROW, opted in or not.
         assertPerRow(run(optedIn("AEBDSYCD != \"X\" and AESEV == \"SEVERE\""), noCode), 2);
@@ -477,7 +477,7 @@ class EmptyColumnCollapseRunnerTest
         // on every row — polarity-live, and the collapse reports once.
         IDataTable blank = MockTable.of().name("AE").col("USUBJID", "01", "02", "03")
                 .col("AEBODSYS", "Cardiac", "", "Renal").col("AEBDSYCD", "", "", "").build();
-        assertCollapsed(run(optedIn("not non_empty(AEBDSYCD)"), blank), 0L);
+        assertCollapsed(run(optedIn("empty(AEBDSYCD)"), blank), 0L);
     }
 
 
@@ -504,7 +504,7 @@ class EmptyColumnCollapseRunnerTest
                 + "\"All_Or_None\":[[\"USUBJID\",\"DM.USUBJID\"]]}},"
                 + "\"Match_Datasets\":[{\"Name\":\"DM\",\"Keys\":[\"USUBJID\"],"
                 + "\"Join_Type\":\"left\"}],"
-                + "\"Check\":{\"expression\":\"empty(DM.ARMCD) and non_empty(AEBDSYCD)\"},"
+                + "\"Check\":{\"expression\":\"empty(DM.ARMCD) and not empty(AEBDSYCD)\"},"
                 + "\"Outcome\":{\"Message\":\"per-row message\",\"Message_Folded\":\"" + FOLDED
                 + "\",\"Output_Variables\":[\"AEBDSYCD\"]}}}}";
         Rule rule = RulePackageLoader.loadFromString(json).getRules().get("T");

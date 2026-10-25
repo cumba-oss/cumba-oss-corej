@@ -85,7 +85,7 @@ class DefineNeedTest
         // a binding of a binding inherits the guard
         Rule chained = rule("\"Bindings\":[{\"name\":\"$cl\",\"expression\":"
                 + "\"var_codelist_coded_values(\\\"AESER\\\", \\\"DEFINE\\\")\"},"
-                + "{\"name\":\"$n\",\"expression\":\"size($cl)\"}],"
+                + "{\"name\":\"$n\",\"expression\":\"count($cl)\"}],"
                 + "\"Check\":{\"expression\":\"define_available() and $n > 2\"}");
         assertEquals(new DefineNeed(true, false), DefineNeed.of(chained));
     }

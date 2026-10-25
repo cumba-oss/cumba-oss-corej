@@ -210,10 +210,11 @@ class OutputVariableDeriverTest
     @Test
     void uniquenessKeysAreColumnsMembershipKeysAreValues()
     {
-        Expr uniqueKeys = callKw("is_not_unique_set", List.of(col("AEGRPID")), "keys",
+        Expr uniqueKeys = callKw("is_unique_set", List.of(col("AEGRPID")), "keys",
                 list(col("USUBJID2"), col("AETERM")));
-        Expr valueKeys = callKw("contains_all", List.of(col("TSPARMCD")), "keys",
-                list(col("ADDON"), col("AGEMAX")));
+        // contains_all's required list (its keys= spelling is retired, PLAN-language-retirements
+        // P1) holds values, never derived
+        Expr valueKeys = call("contains_all", col("TSPARMCD"), list(col("ADDON"), col("AGEMAX")));
         assertEquals(List.of("AEGRPID", "USUBJID2", "AETERM"),
                 OutputVariableDeriver.derive(rule(uniqueKeys)));
         assertEquals(List.of("TSPARMCD"), OutputVariableDeriver.derive(rule(valueKeys)));
@@ -231,8 +232,8 @@ class OutputVariableDeriverTest
                 call("is_unique_set", list(col("AEGRPID"), col("USUBJID2"), col("AETERM"))));
         assertEquals(List.of("AEGRPID", "USUBJID2", "AETERM"),
                 OutputVariableDeriver.derive(rule(flattened)));
-        Expr withRef = call("is_not_unique_set",
-                list(col("USUBJID2"), col("--TESTCD"), opRef("$natural_key")));
+        Expr withRef = new Expr.Not(call("is_unique_set",
+                list(col("USUBJID2"), col("--TESTCD"), opRef("$natural_key"))));
         assertEquals(List.of("USUBJID2", "--TESTCD", "$natural_key"),
                 OutputVariableDeriver.derive(rule(withRef)));
         Expr valueKeys = callKw("contains_all", List.of(col("TSPARMCD")), "keys",
@@ -281,8 +282,8 @@ class OutputVariableDeriverTest
     @Test
     void varNotExistsCallSuppressesTheColumn()
     {
-        Rule r = rule(new Expr.And(
-                List.of(call("var_not_exists", col("AESLIFE")), eq(col("AESER"), str("Y")))));
+        Rule r = rule(new Expr.And(List.of(new Expr.Not(call("var_exists", col("AESLIFE"))),
+                eq(col("AESER"), str("Y")))));
         assertEquals(List.of("AESER"), OutputVariableDeriver.derive(r));
     }
 
@@ -567,7 +568,7 @@ class OutputVariableDeriverTest
     {
         Rule r = new Rule();
         r.setCheck(new CheckConditionAll(List.of(expr("empty(AETERM)"),
-                expr("var_not_exists(\"AESLIFE\")"), expr("additional_columns_empty(TSVAL)"))));
+                expr("not var_exists(\"AESLIFE\")"), expr("additional_columns_empty(TSVAL)"))));
         assertEquals(List.of(), OutputVariableDeriver.derive(r));
     }
 

@@ -10,86 +10,67 @@ import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Runbook W4 KP ({@code PLAN-binding-substitutability} C6 note; coordinator W4-D3): a positional
- * {@code $} key of {@code is_unique_relationship} / {@code is_not_unique_relationship} (its
- * {@code value}) and of {@code is_inconsistent_across_dataset} (its {@code key}) is the rule's load
- * error with the hint that a binding of column names is spliced through {@code keys=[$k]}. Before
- * KP the compiler passed the {@code $} name RAW as a column name: the lookup missed it and the key
- * was dropped like an absent column, so the call silently checked fewer keys than written — while
- * {@code keys=[$k]} splices the names the binding holds.
+ * Runbook W4 KP ({@code PLAN-binding-substitutability} C6 note; coordinator W4-D3) refused a
+ * positional {@code $} key of {@code is_unique_relationship} (its {@code value}) and of
+ * {@code is_inconsistent_across_dataset} (its {@code key}) with the hint that a binding of column
+ * names is spliced through {@code keys=[$k]} — before KP the compiler passed the {@code $} name RAW
+ * as a column name and the key was dropped like an absent column. Since
+ * {@code PLAN-language-retirements} P3 / P4 the positional key / value is retired outright: every
+ * positional after the name — a column, a {@code $} of any content, a later slot — is the one
+ * retired-parameter refusal naming {@code keys=}, and {@code keys=[$k]} splices the names the
+ * binding holds.
  */
 class KeyMemberShapeLoadTest
 {
 
-    private static final List<String> CALLS = List.of("is_unique_relationship(AETERM, $k)",
-            "not is_not_unique_relationship(AETERM, $k)",
-            "is_inconsistent_across_dataset(AETERM, $k)");
+    private static final String P4 = "the positional value of is_unique_relationship is retired"
+            + " \u2014 write is_unique_relationship(X, keys=[Y]) (same meaning)";
 
-    private static void assertKp(String error)
-    {
-        assertTrue(error.contains("takes a column, not the binding $k"), error);
-        assertTrue(error.contains("spliced through keys=[$k]"), error);
-    }
-
+    private static final String P3 = "the positional key of is_inconsistent_across_dataset is"
+            + " retired";
 
     @Test
-    void aPositionalBindingKeyIsALoadErrorInACheck()
+    void aPositionalKeyIsTheRetiredParameterRefusalWhateverItHolds()
     {
-        for (String call : CALLS)
+        for (String call : List.of("is_unique_relationship(AETERM, $k)",
+                "not is_unique_relationship(AETERM, $k)"))
         {
-            String error = loadError(call, "$k", "\"AEDECOD\"");
-            assertKp(error);
-            String parameter = call.contains("inconsistent") ? "'key'" : "'value'";
-            assertTrue(error.contains("argument " + parameter), error);
+            for (String holds : List.of("\"AEDECOD\"", "[AEDECOD]", "upper(\"aedecod\")"))
+            {
+                assertEquals(P4, loadError(call, "$k", holds), call + " with $k: " + holds);
+            }
         }
-        // a name-list binding meets the same one message (decision 9's value-position hint is
-        // stage A's, which never runs once the loader refused the rule)
-        assertKp(loadError("is_unique_relationship(AETERM, $k)", "$k", "[AEDECOD]"));
-        // a computed name in the binding: the same
-        assertKp(loadError("is_unique_relationship(AETERM, $k)", "$k", "upper(\"aedecod\")"));
+        assertEquals(P4, loadError("is_unique_relationship(AETERM, AEDECOD)"));
+        assertEquals(P4,
+                loadError("is_unique_relationship(AETERM, AEDECOD, $k)", "$k", "\"AEDECOD\""),
+                "a later positional too");
+        assertTrue(loadError("is_inconsistent_across_dataset(AETERM, $k)", "$k", "\"AEDECOD\"")
+                .contains(P3));
+        assertTrue(loadError("is_inconsistent_across_dataset(AETERM, AEDECOD, [AESEQ], $k)", "$k",
+                "true").contains(P3));
     }
 
 
     @Test
-    void aPositionalBindingKeyIsALoadErrorInABindingAndInACheckLessRule()
+    void aPositionalKeyIsRefusedInABindingAndInACheckLessRule()
     {
-        assertKp(loadError("$b", "$k", "\"AEDECOD\"", "$b", "is_unique_relationship(AETERM, $k)"));
+        assertEquals(P4,
+                loadError("$b", "$k", "\"AEDECOD\"", "$b", "is_unique_relationship(AETERM, $k)"));
         Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$k", "\"AEDECOD\"", "$b",
-                "is_inconsistent_across_dataset(AETERM, $k)");
-        assertKp(String.valueOf(checkless.getLoadError()));
-    }
-
-
-    /**
-     * W4 fold (R5 P1-L1): a positional {@code $} past the declared key slot names the parameter it
-     * binds — the {@code keys=[$k]} hint where that is {@code keys}, the keyword itself otherwise
-     * ({@code include_empty} is a flag, never a key column).
-     */
-    @Test
-    void aLaterPositionalBindingNamesTheParameterItBinds()
-    {
-        String keys = loadError("is_unique_relationship(AETERM, AEDECOD, $k)", "$k", "\"AEDECOD\"");
-        assertTrue(keys.contains("positional argument 3 of 'is_unique_relationship' is keys"
-                + " \u2014 a binding of column names is spliced through keys=[$k]"), keys);
-        String flag = loadError("is_inconsistent_across_dataset(AETERM, AEDECOD, [AESEQ], $k)",
-                "$k", "true");
-        assertTrue(flag.contains("positional argument 4 of 'is_inconsistent_across_dataset' is"
-                + " include_empty \u2014 write include_empty=\u2026"), flag);
-        assertTrue(!flag.contains("keys=[$k]"), flag);
+                "not is_unique_relationship(AETERM, $k)");
+        assertEquals(P4, checkless.getLoadError());
     }
 
 
     @Test
-    void keysSplicesTheBindingAndAWrittenPositionalColumnIsUnchanged()
+    void keysSplicesTheBindingAsTheWrittenColumn()
     {
         IDataTable ae = WithinOrderingSpliceTest.ae();
         List<Long> written = SequenceFunctionTest.fired(ae,
-                "not is_unique_relationship(AETERM, AEDECOD)");
+                "not is_unique_relationship(AETERM, keys=[AEDECOD])");
         assertTrue(!written.isEmpty(), "premise: AETERM A maps to D1 and D2");
         assertEquals(written, SequenceFunctionTest.fired(ae,
-                "not is_unique_relationship(AETERM, keys=[AEDECOD])"));
-        assertEquals(written, SequenceFunctionTest.fired(ae,
                 "not is_unique_relationship(AETERM, keys=[$k])", "$k", "\"AEDECOD\""));
-        assertEquals("null", loadError("is_inconsistent_across_dataset(AETERM, AEDECOD)"));
+        assertEquals("null", loadError("is_inconsistent_across_dataset(AETERM, keys=[AEDECOD])"));
     }
 }

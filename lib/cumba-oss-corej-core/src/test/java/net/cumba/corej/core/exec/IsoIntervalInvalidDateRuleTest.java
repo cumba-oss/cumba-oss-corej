@@ -104,7 +104,7 @@ class IsoIntervalInvalidDateRuleTest
         // load-bearing here — without it the blank cell in the fixture fires too, because
         // isValidDate("") is false. That is the shipped rule, not a quirk of this test.
         rule.setCheck(new CheckConditionAll(
-                List.of(expr("not empty(AESTDTC)"), expr("invalid_date(AESTDTC)"))));
+                List.of(expr("not empty(AESTDTC)"), expr("not is_valid_date(AESTDTC)"))));
         rule.setSensitivity(Sensitivity.RECORD);
         Outcome outcome = new Outcome();
         outcome.setMessage("Invalid ISO 8601 value for a Date/Time (DTC) variable.");

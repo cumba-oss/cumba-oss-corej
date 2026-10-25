@@ -369,32 +369,6 @@ class ExprCompilerReachTest
 
 
     /**
-     * {@code positionalBindingKey}: past the name, a positional {@code $} at a declared slot names
-     * the parameter it binds; one past the declared slots is "positional argument n" taking a
-     * column.
-     */
-    @Test
-    void aPositionalBindingKeyNamesTheSlotItBinds()
-    {
-        assertEquals(
-                "positional argument 3 of 'is_inconsistent_across_dataset' is keys — a"
-                        + " binding of column names is spliced through keys=[$k]",
-                ExprCompiler.positionalBindingKey(
-                        (Expr.Call) parse("is_inconsistent_across_dataset(X, K, $k)")));
-        assertEquals(
-                "positional argument 4 of 'is_unique_relationship' takes a column, not the"
-                        + " binding $k — a binding of column names is spliced through keys=[$k]",
-                ExprCompiler.positionalBindingKey(
-                        (Expr.Call) parse("is_unique_relationship(X, Y, Z, $k)")));
-        assertEquals(
-                "argument 'value' of 'is_unique_relationship' takes a column, not the"
-                        + " binding $k — a binding of column names is spliced through keys=[$k]",
-                ExprCompiler
-                        .positionalBindingKey((Expr.Call) parse("is_unique_relationship(X, $k)")));
-    }
-
-
-    /**
      * {@code compileExists}: {@code var_exists(variable_name)} tests the CURSOR variable's
      * presence, never a column literally named {@code variable_name}.
      */
@@ -406,7 +380,7 @@ class ExprCompilerReachTest
         assertEquals(new BitSet(),
                 eval("var_exists(variable_name)", ctx(ae(), Map.of("variable_name", "NOPE"))));
         assertEquals(rows(0, 1, 2),
-                eval("var_not_exists(variable_name)", ctx(ae(), Map.of("variable_name", "NOPE"))));
+                eval("not var_exists(variable_name)", ctx(ae(), Map.of("variable_name", "NOPE"))));
     }
 
     // ------------------------------------------------------------------

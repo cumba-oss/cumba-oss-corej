@@ -20,6 +20,7 @@ import net.cumba.corej.core.model.Requirements;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.corej.core.model.VariableUniverse;
 import net.cumba.datatable.DataTableMeta;
@@ -101,7 +102,7 @@ class WildcardExpansionRuleFieldsTest
         rule.setSensitivity(Sensitivity.DATASET);
         rule.setVariableUniverse(VariableUniverse.DATA);
         rule.setMatchDatasets(List.of(adslOnUsubjid()));
-        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID")));
         rule.setCompiledBindings(List.of(maxOverTheSiblingColumn()));
 
         VariableRequirement vars = new VariableRequirement();
@@ -227,7 +228,7 @@ class WildcardExpansionRuleFieldsTest
         assertEquals(1, joins.size());
         assertEquals("ADSL", joins.get(0).getName());
         assertEquals(List.of("USUBJID"), joins.get(0).getKeys());
-        assertEquals(List.of("USUBJID"), expanded.getGroupingVariables(),
+        assertEquals(List.of("USUBJID"), expanded.effectiveGroupingVariables(),
                 "the grouping keys decide the verdict granularity; losing them silently makes a "
                         + "grouped rule record-scoped");
     }
@@ -267,7 +268,7 @@ class WildcardExpansionRuleFieldsTest
     {
         Rule template = authoredTemplate();
         template.setSensitivity(null);
-        template.setGroupingVariables(null);
+        template.setGrouping(null);
         GroupingSpec grouping = new GroupingSpec();
         grouping.setVariables(List.of("USUBJID"));
         grouping.setKeepMissings(Boolean.TRUE);

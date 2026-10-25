@@ -12,6 +12,7 @@ import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.values.DataValueType;
@@ -54,7 +55,7 @@ class GroupBlockOutputTest
         Rule rule = new Rule();
         rule.setId("TEST-G1");
         rule.setSensitivity(Sensitivity.GROUP);
-        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID")));
         rule.setCheckExpr(CheckExpressionParser.parse("AEOUT == \"FATAL\""));
         rule.setCheck(expr("AEOUT == \"FATAL\""));
         Outcome outcome = new Outcome();
@@ -199,7 +200,7 @@ class GroupBlockOutputTest
         AtomicReference<LevelInstrument.GroupOutputObservation> seen = new AtomicReference<>();
         LevelInstrument.setGroupOutputObserver(seen::set);
         Rule rule = fatalRule();
-        rule.setGroupingVariables(List.of("ZZGRP"));
+        rule.setGrouping(TestGrouping.of(List.of("ZZGRP")));
         IDataTable table = ae(new String[]
         {
                 "A", "B"

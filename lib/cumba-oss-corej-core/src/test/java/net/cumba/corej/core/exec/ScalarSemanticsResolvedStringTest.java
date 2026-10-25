@@ -186,13 +186,6 @@ class ScalarSemanticsResolvedStringTest
                 + "exactly the fold the 2026-09-18 ruling does NOT touch");
         assertTrue(empty.get(3), "a raw null is blank under empty() — unchanged");
 
-        // non_empty is the exact complement, and stays so.
-        BitSet nonEmpty = Primitives.nonEmpty(v, 4);
-        for (int r = 0; r < 4; r++)
-        {
-            assertEquals(!empty.get(r), nonEmpty.get(r),
-                    "non_empty must stay the complement of empty at row " + r);
-        }
     }
 
 

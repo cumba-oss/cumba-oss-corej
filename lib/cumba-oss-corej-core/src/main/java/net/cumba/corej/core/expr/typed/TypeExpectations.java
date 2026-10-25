@@ -33,9 +33,8 @@ import net.cumba.corej.core.model.Rule;
  * numeric member set), an equality side whose other side is statically numeric (a numeric literal
  * or a {@code num(...)} conversion — {@code ExprCompiler.staticKind}), and the numeric arguments of
  * {@code between} / {@code abs} / {@code round} / {@code floor} / {@code ceil}, the affix length
- * operand of {@code prefix} / {@code suffix} / {@code prefix_matches} / {@code suffix_matches}, the
- * start and length of {@code substring}, and the length of {@code has_equal_length} /
- * {@code has_not_equal_length} ({@code BuiltinFunctions} / {@code Primitives} hoisted gates).</li>
+ * operand of {@code prefix} / {@code suffix}, and the start and length of {@code substring}
+ * ({@code BuiltinFunctions} hoisted gates).</li>
  * <li><b>CHARACTER</b> — a regex-match subject ({@code ExprCompiler.compileRegex}), a
  * string-literal membership probe, and an equality side whose other side is a string literal or a
  * substitution ({@code X ~ /re/repl/}, a STRING).</li>
@@ -152,11 +151,9 @@ public final class TypeExpectations
      * {@code BuiltinFunctions} / {@code Primitives} raise at vector construction ({@code between};
      * {@code abs} / {@code round} / {@code floor} / {@code ceil} through {@code numericValue}; the
      * {@code n} of {@code prefix} / {@code suffix} through {@code affixValue}; the {@code start} /
-     * {@code length} of {@code substring}; the {@code n} of {@code prefix_matches} /
-     * {@code suffix_matches} through {@code Primitives.affixRegex}; the length of
-     * {@code has_equal_length} / {@code has_not_equal_length} through
-     * {@code Primitives.lengthEquality}). Keep the two in step: a gated argument missing here gets
-     * no D76 absent-column default and no Stage-B finding ({@code NumericArgumentPositionsTest}).
+     * {@code length} of {@code substring}). Keep the two in step: a gated argument missing here
+     * gets no D76 absent-column default and no Stage-B finding
+     * ({@code NumericArgumentPositionsTest}).
      */
     private static final Map<String, int[]> NUMERIC_ARGS = Map
             .ofEntries(Map.entry("between", new int[]
@@ -183,18 +180,6 @@ public final class TypeExpectations
             }), Map.entry("substring", new int[]
             {
                     1, 2
-            }), Map.entry("prefix_matches", new int[]
-            {
-                    2
-            }), Map.entry("suffix_matches", new int[]
-            {
-                    2
-            }), Map.entry("has_equal_length", new int[]
-            {
-                    1
-            }), Map.entry("has_not_equal_length", new int[]
-            {
-                    1
             }));
 
     /** {@code coalesce} — its position passes through to its operands (§6 H2). */

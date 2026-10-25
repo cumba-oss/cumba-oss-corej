@@ -154,11 +154,11 @@ class RuleLoadValidationWildcardsTest
                     "any": [
                       {"all": [
                         {"expression": "var_exists(*N)"},
-                        {"expression": "var_not_exists(*)"}
+                        {"expression": "not var_exists(*)"}
                       ]},
                       {"all": [
                         {"expression": "var_exists(*C)"},
-                        {"expression": "var_not_exists(*)"}
+                        {"expression": "not var_exists(*)"}
                       ]}
                     ]
                   }

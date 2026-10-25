@@ -1,4 +1,4 @@
-LEVEL=7
+LEVEL=8
 functions:
 abs(x:unknown) kind=value elementwise
 all(list:list<boolean>) kind=boolean
@@ -15,7 +15,7 @@ colref(x:unknown@name) kind=value perRow
 column_series_metadata(name:string@name?, name_pattern:string, min_length:number?) kind=value aggregate
 concat(a:unknown, b:unknown, c:unknown?) kind=value
 contains(x:unknown, value:unknown) kind=boolean
-contains_all(source:unknown, required:unknown?, keys:list<unknown>?) kind=boolean
+contains_all(source:unknown, required:unknown) kind=boolean
 contains_any(x:string, list:list<string>) kind=boolean
 count(x:unknown) kind=value
 cross_dataset_variable_metadata(name:string, domain:string@name) kind=value aggregate perVariable
@@ -35,11 +35,9 @@ define_variable_names() kind=value aggregate provider=define
 dictionary_available(type:string) kind=boolean
 dictionary_has_decode(name:column-reference, external_dictionary_type:string, case_sensitive:boolean?) kind=boolean provider=dictionary<external_dictionary_type>
 distinct(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<column-reference>?, keep_missings:boolean?) kind=value
-does_not_contain(x:unknown, value:unknown) kind=boolean
 does_not_equal_string_part(name:unknown, value:unknown, regex:string) kind=boolean
 domain_is_custom() kind=value aggregate provider=library
 ds_exists(name:unknown@name) kind=boolean
-ds_not_exists(name:unknown@name) kind=boolean
 duplicate_label_variables() kind=value aggregate
 duration(x:unknown) kind=value
 duration_between(start:unknown, end:unknown) kind=value
@@ -64,54 +62,37 @@ get_parent_model_column_order(name:column-reference) kind=value provider=library
 get_permitted_column_order() kind=value aggregate provider=library
 has_alpha(x:unknown) kind=boolean elementwise
 has_digit(x:unknown) kind=boolean elementwise
-has_equal_length(name:unknown, length:unknown) kind=boolean
 has_mixed_emptiness_within_group(name:column-reference, group:list<column-reference>?, qualifying_any_populated:list<column-reference>?, keep_missings:boolean?) kind=boolean
 has_multiple_values_for(name:unknown, key:unknown, within:unknown?, keep_missings:boolean?, include_empty:boolean?) kind=boolean
 has_next_corresponding_record(name:unknown, value:unknown, within:unknown, by:unknown, relation:string?, keep_missings:boolean?) kind=boolean
-has_not_equal_length(name:unknown, length:unknown) kind=boolean
 has_same_values(name:unknown) kind=boolean
-imatches(x:unknown, pattern:regex) kind=boolean
 inconsistent_enumerated_columns(name:unknown) kind=boolean
 interval_uncertainty_precision_mismatch(name:column-reference, delimiter:string?) kind=boolean
-invalid_date(x:string) kind=boolean elementwise
-invalid_duration(x:unknown, negative:boolean?) kind=boolean elementwise
 is_complete_date(x:string) kind=boolean elementwise
 is_complete_date_part(x:string) kind=boolean elementwise
-is_incomplete_date(x:string) kind=boolean elementwise
-is_inconsistent_across_dataset(name:unknown, key:unknown?, keys:list<column-reference>?, include_empty:boolean?, keep_missings:boolean?) kind=boolean
+is_inconsistent_across_dataset(name:unknown, keys:list<column-reference>?, include_empty:boolean?, keep_missings:boolean?) kind=boolean
 is_increasing(list:list<unknown>) kind=boolean
 is_integer(x:unknown) kind=boolean elementwise
 is_last_in_group(by:list<column-reference>, group:list<column-reference>, keep_missings:boolean?) kind=boolean
 is_missing(x:unknown) kind=boolean
-is_not_complete_date_part(x:string) kind=boolean elementwise
-is_not_integer(x:unknown) kind=boolean elementwise
-is_not_ordered_subset_of(name:unknown, value:unknown) kind=boolean
-is_not_prefix_of(a:list<unknown>, b:list<unknown>) kind=boolean
 is_not_unique_member_set(members:list<column-reference>, group:list<column-reference>, keep_missings:boolean?) kind=boolean
-is_not_unique_relationship(name:unknown, value:unknown?, keys:list<column-reference>?) kind=boolean
-is_not_unique_set(members:list<column-reference>, regex:string?, keep_missings:boolean?) kind=boolean
-is_not_unique_value(name:unknown) kind=boolean
 is_numeric(x:unknown) kind=boolean elementwise
 is_ordered_subset_of(name:unknown, value:unknown) kind=boolean
 is_partial_date(x:string) kind=boolean elementwise
 is_prefix_of(a:list<unknown>, b:list<unknown>) kind=boolean
-is_present(x:unknown) kind=boolean
 is_sorted_by(target:unknown, by:list<column-reference>, within:unknown?, keep_missings:boolean?) kind=boolean
-is_unique_relationship(name:unknown, value:unknown?, keys:list<column-reference>?) kind=boolean
+is_unique_relationship(name:unknown, keys:list<column-reference>?) kind=boolean
 is_unique_set(members:list<column-reference>, regex:string?, keep_missings:boolean?) kind=boolean
-is_unique_value(name:unknown) kind=boolean
 is_valid_date(x:string) kind=boolean elementwise
-is_valid_duration(x:unknown) kind=boolean elementwise
+is_valid_duration(x:unknown, negative:boolean?) kind=boolean elementwise
 is_valid_name(x:unknown) kind=boolean elementwise
 is_valid_testcd(x:unknown) kind=boolean elementwise
 joined(condition:boolean) kind=value
 latest_date(a:date, b:date, ties:string?) kind=value
 latest_possible(x:unknown) kind=value elementwise
 len(x:unknown, unit:string?, encoding:string?) kind=value elementwise
-length(x:unknown, unit:string?, encoding:string?) kind=value elementwise
 library_available() kind=boolean
 library_variable_code_pair_matches(name:unknown?) kind=value
-lowcase(x:unknown) kind=value elementwise
 lower(x:unknown) kind=value elementwise
 lpad(x:unknown, width:number, fill:string?) kind=value elementwise
 matches_label_template(label:string, template:string) kind=boolean
@@ -122,14 +103,10 @@ min_date(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<co
 minus(value:list<unknown>, subtract:list<unknown>) kind=value aggregate
 month(x:unknown) kind=value elementwise
 natural_key_variables() kind=value aggregate provider=library
-non_empty(x:unknown) kind=boolean
 none(list:list<boolean>) kind=boolean
 normalize_space(x:unknown) kind=value elementwise
-not_contains_all(source:unknown, required:unknown?, keys:list<unknown>?) kind=boolean
 num(x:unknown) kind=value elementwise
 prefix(x:unknown, n:number) kind=value elementwise
-prefix_matches(x:unknown, pattern:regex, n:number?) kind=boolean
-present(x:unknown) kind=boolean
 present_on_multiple_rows_within(name:unknown, within:unknown, keep_missings:boolean?) kind=boolean
 printf(format:string, args:list<unknown>?...) kind=value
 read_value(name:unknown, domain:dataset-reference, filter:unknown?, mode:string, group:list<column-reference>?, keep_missings:boolean?) kind=value
@@ -142,9 +119,7 @@ required_variables() kind=value aggregate provider=library
 round(x:unknown) kind=value elementwise
 row_max(name_pattern:string) kind=value perRow
 sequence(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<column-reference>?, by:list<column-reference>?, keep_missings:boolean?) kind=value
-shares_elements_with(name:unknown, value:unknown?, keys:list<unknown>?) kind=boolean
-shares_no_elements_with(name:unknown, value:unknown?, keys:list<unknown>?) kind=boolean
-size(x:unknown) kind=value
+shares_elements_with(name:unknown, value:unknown) kind=boolean
 split_by(x:unknown, delimiter:string) kind=value
 split_sibling_length_mismatch() kind=value aggregate
 standard_domains() kind=value aggregate provider=library
@@ -153,14 +128,12 @@ str(x:unknown) kind=value elementwise
 study_domains() kind=value aggregate
 substring(x:unknown, start:number, length:number?) kind=value elementwise
 suffix(x:unknown, n:number) kind=value elementwise
-suffix_matches(x:unknown, pattern:regex, n:number?) kind=boolean
 time(x:unknown) kind=value elementwise
 time_contains(outer:time, inner:time) kind=boolean
 time_overlaps(a:time, b:time) kind=boolean
 trim(x:unknown) kind=value elementwise
 tuple(c1:column-reference, c2:column-reference, columns:list<column-reference>?...) kind=value
 union(first:list<unknown>, second:list<unknown>, more:list<list<unknown>>?...) kind=value aggregate
-upcase(x:unknown) kind=value elementwise
 upper(x:unknown) kind=value elementwise
 valid_codelist_dates(ct_package_types:list<string>?) kind=value aggregate provider=library
 valid_external_dictionary_code(name:column-reference, external_dictionary_type:string, dictionary_term_type:string, case_sensitive:boolean?) kind=boolean provider=dictionary<external_dictionary_type>
@@ -173,7 +146,6 @@ var_exists(name:unknown@name) kind=boolean
 var_is_all_missing(name:unknown@name) kind=boolean
 var_is_empty(name:unknown@name) kind=boolean
 var_is_single_value(name:unknown@name) kind=boolean
-var_not_exists(name:unknown@name) kind=boolean
 variable_count(name:string?, name_pattern:string?) kind=value aggregate
 variable_names() kind=value aggregate provider=library
 varname() kind=value
@@ -298,7 +270,42 @@ variable_size
 variable_value
 variable_value_length
 retired:
-var_is_null -> var_is_empty
+does_not_contain -> write not contains(…) (same meaning)
+ds_not_exists -> write not ds_exists(…) (same meaning)
+has_different_values -> write not has_same_values(…)
+has_equal_length -> there is no same-meaning replacement — it read a missing value, and a missing, non-numeric or non-integral length, as 0, while len(x) == n compares the numbers themselves; write len(x) == n and those cases explicitly
+has_not_equal_length -> there is no same-meaning replacement — it read a missing value, and a missing, non-numeric or non-integral length, as 0, while len(x) != n compares the numbers themselves; write len(x) != n and those cases explicitly
+imatches -> write x =~ /(?i)re/ (same meaning for a character x) — on a numeric x it read the number's text, while =~ refuses a numeric column
+invalid_date -> write not is_valid_date(x) (same meaning; a missing value is not a valid date)
+invalid_duration -> write not is_valid_duration(x, negative=B) (same meaning) — invalid_duration defaulted to negative=true, is_valid_duration defaults to negative=false; write negative= explicitly
+is_incomplete_date -> renamed to is_partial_date (same semantics) — write is_partial_date(…)
+is_not_complete_date_part -> write not is_complete_date_part(x) (same meaning); over a list, not all(is_complete_date_part(L))
+is_not_integer -> write not is_integer(x) (same meaning); over a list, not all(is_integer(L))
+is_not_ordered_subset_of -> write not is_ordered_subset_of(…) (same meaning)
+is_not_prefix_of -> there is no same-meaning replacement — it answered false on a missing list both ways, while not is_prefix_of(a, b) fires on one; write the missing case explicitly
+is_not_unique_relationship -> write not is_unique_relationship(X, keys=[Y]) (same meaning)
+is_not_unique_set -> write not is_unique_set(…) (same meaning)
+is_not_unique_value -> write not is_unique_set([X]) (same meaning)
+is_present -> write not empty(…) (same meaning)
+is_unique_value -> write is_unique_set([X]) (same meaning)
+length -> renamed to len (same semantics) — write len(…)
+lowcase -> renamed to lower (same semantics) — write lower(…)
+non_empty -> write not empty(…) (same meaning)
+not_contains_all -> write not contains_all(…) (same meaning)
+prefix_matches -> write prefix(x, n) =~ /^(?:re)$/ (same meaning); without n, x =~ /^(?:re)$/ (the same for a character x) — on a numeric x it read the number's text, while =~ refuses a numeric column
+present -> write not empty(…) (same meaning)
+shares_no_elements_with -> write not shares_elements_with(…) (same meaning)
+size -> renamed to count (same semantics) — write count(…)
+suffix_matches -> write suffix(x, n) =~ /^(?:re)$/ (same meaning); without n, x =~ /^(?:re)$/ (the same for a character x) — on a numeric x it read the number's text, while =~ refuses a numeric column
+upcase -> renamed to upper (same semantics) — write upper(…)
+var_is_null -> renamed to var_is_empty (same semantics) — write var_is_empty(…)
+var_not_exists -> write not var_exists(…) (same meaning for a name written in place) — over a computed or ${…} name it left a row whose name is missing unset, while not var_exists(…) fires on it; guard the name (not empty(X) and …) for that reading
+retired-parameters:
+contains_all keys= -> keys= on contains_all is retired — write the values as the required operand or required=[…] (same meaning)
+is_inconsistent_across_dataset positional key -> the positional key of is_inconsistent_across_dataset is retired — write is_inconsistent_across_dataset(N, keys=[K]) (same meaning)
+is_unique_relationship positional value -> the positional value of is_unique_relationship is retired — write is_unique_relationship(X, keys=[Y]) (same meaning)
+present_on_multiple_rows_within min_count= -> min_count= on present_on_multiple_rows_within is retired with no replacement — the function fires on more than one occurrence; remove the argument
+shares_elements_with keys= -> keys= on shares_elements_with is retired — write the values as its value list: shares_elements_with(x, ["A", …]) (same meaning)
 retired-operands:
 dataset_class -> ds_class()
 dataset_domain -> ds_domain()
@@ -314,6 +321,7 @@ define_variable_codelist_coded_values -> var_codelist_coded_values("DEFINE")
 define_variable_codelist_extended_values -> var_codelist_extended_values("DEFINE")
 define_variable_core -> var_core("DEFINE")
 define_variable_data_type -> var_type("DEFINE")
+define_variable_decode_matches -> define_variable_decode_matches()
 define_variable_external_dictionary -> var_external_dictionary("DEFINE")
 define_variable_external_dictionary_version -> var_external_dictionary_version("DEFINE")
 define_variable_has_codelist -> var_has_codelist("DEFINE")
@@ -325,10 +333,20 @@ define_variable_name -> var_name("DEFINE")
 define_variable_ordinal -> var_ordinal("DEFINE")
 define_variable_origin_type -> var_origin_type("DEFINE")
 define_variable_role -> var_role("DEFINE")
+define_vlm_codelist_coded_codes -> vlm_codelist_coded_codes()
+define_vlm_codelist_coded_values -> vlm_codelist_coded_values()
+define_vlm_codelist_extensible -> vlm_codelist_extensible()
+define_vlm_data_type -> vlm_data_type()
+define_vlm_decode_matches -> vlm_decode_matches()
+define_vlm_has_codelist -> vlm_has_codelist()
+define_vlm_length -> vlm_length()
+define_vlm_mandatory -> vlm_mandatory()
+define_vlm_type_conforms -> vlm_type_conforms()
 library_dataset_class -> ds_class("LIBRARY")
 library_dataset_label -> ds_label("LIBRARY")
 library_dataset_name -> ds_name("LIBRARY")
 library_variable_ccode -> var_ccode("LIBRARY")
+library_variable_code_pair_matches -> library_variable_code_pair_matches()
 library_variable_codelist -> var_codelist("LIBRARY")
 library_variable_codelist_coded_codes -> var_codelist_coded_codes("LIBRARY")
 library_variable_codelist_coded_values -> var_codelist_coded_values("LIBRARY")
@@ -341,10 +359,16 @@ library_variable_length -> var_length("LIBRARY")
 library_variable_name -> var_name("LIBRARY")
 library_variable_ordinal -> var_ordinal("LIBRARY")
 library_variable_role -> var_role("LIBRARY")
+record_count -> record_count()
 variable_data_type -> var_type()
 variable_format -> var_format()
 variable_label -> var_label()
 variable_length -> var_length()
+variable_max_size -> max_value_length()
+variable_name -> varname()
+variable_size -> var_length()
+variable_value -> value()
+variable_value_length -> vlm_value_length()
 static-parameters:
 codelist_terms.level: literal {codelist,term}
 codelist_terms.returntype: literal {code,pref_term,synonym,value}
@@ -367,14 +391,11 @@ has_next_corresponding_record.keep_missings: literal boolean plan-build
 is_inconsistent_across_dataset.keep_missings: literal boolean plan-build
 is_last_in_group.keep_missings: literal boolean plan-build
 is_not_unique_member_set.keep_missings: literal boolean plan-build
-is_not_unique_set.keep_missings: literal boolean plan-build
 is_sorted_by.keep_missings: literal boolean plan-build
 is_unique_set.keep_missings: literal boolean plan-build
 latest_date.ties: literal {hull,precise}
 len.encoding: literal
 len.unit: literal {bytes,chars}
-length.encoding: literal
-length.unit: literal {bytes,chars}
 max.keep_missings: literal boolean plan-build
 max_date.keep_missings: literal boolean plan-build
 max_value_length.encoding: literal
@@ -401,7 +422,7 @@ sort-keys:
 descriptors: asc(column, nulls=?),desc(column, nulls=?)
 bare-column: asc
 nulls: first,last (static string literal; default first)
-keyword-only: empty_within_except_last_row,has_next_corresponding_record,is_sorted_by
+keyword-only: empty_within_except_last_row,has_next_corresponding_record,is_last_in_group,is_sorted_by
 single-key: empty_within_except_last_row,has_next_corresponding_record,is_last_in_group (one ascending key)
 keyed-results:
 cross_dataset_variable_metadata: data_type:string,format:string,label:string,length:number
@@ -425,10 +446,10 @@ NEVER_HINTED: Operations,Rule_Type,id
 OUTCOME: Keep_Row_Findings,Message,Message_Folded,Output_Variables
 REFERENCE: Citations,Origin,Rule_Identifier,Version
 REQUIREMENTS: Datasets,Define,Dictionary,Library,Variables
-RULE: Authorities,Bindings,Check,Core,Description,Executability,ExecutabilityHint,Expansion,Grouping,Grouping_Variables,Match_Datasets,Operations,Outcome,Precondition,Requirements,Rule_Type,Scope,Sensitivity,Severity,Supp_Keys,Supp_Merge,Variable_Universe,id,skipIfLibraryDefined,wildcardExclude,wildcardPairCatalogue,wildcards
+RULE: Authorities,Bindings,Check,Core,Description,Executability,ExecutabilityHint,Expansion,Grouping,Match_Datasets,Operations,Outcome,Precondition,Requirements,Rule_Type,Scope,Sensitivity,Severity,Supp_Keys,Supp_Merge,Variable_Universe,id,skipIfLibraryDefined,wildcardExclude,wildcardPairCatalogue,wildcards
 RULE_IDENTIFIER: Id,Version
 RULE_PACKAGE: rules,standards
-SCOPE: Classes,Data Structures,Data_Structures,Datasets,Domains,Subclasses,Use_Case
+SCOPE: Classes,Data_Structures,Datasets,Domains,Subclasses,Use_Case
 STANDARD_REF: id,role
 SUBCLASS_SCOPE: Exclude,Include
 VARIABLE_REQUIREMENT: All,All_Or_None,Any,None

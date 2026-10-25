@@ -57,7 +57,7 @@ class RuleRunnerEmptyDatasetTest
     private static Rule trtsdtNotExistsRule(String coreId, List<String> outputVars)
     {
         net.cumba.corej.core.model.CheckConditionExpression leaf = expr(
-                "var_not_exists(\"TRTSDT\")");
+                "not var_exists(\"TRTSDT\")");
         Rule rule = new Rule();
         RuleCore core = new RuleCore();
         core.setId(coreId);

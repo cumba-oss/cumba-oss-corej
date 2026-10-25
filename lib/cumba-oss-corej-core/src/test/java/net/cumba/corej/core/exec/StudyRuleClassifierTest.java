@@ -87,8 +87,8 @@ class StudyRuleClassifierTest
     {
         assertTrue(StudyRuleClassifier.isAnchorEligible(studyRule("not ds_exists(\\\"DM\\\")")),
                 "not ds_exists(DM) — the FDA-SD1020 shape");
-        assertTrue(StudyRuleClassifier.isAnchorEligible(studyRule("ds_not_exists(\\\"ADSL\\\")")),
-                "ds_not_exists(ADSL) — the CDISC-AD0001 shape");
+        assertTrue(StudyRuleClassifier.isAnchorEligible(studyRule("not ds_exists(\\\"ADSL\\\")")),
+                "not ds_exists(ADSL) — the CDISC-AD0001 shape");
         assertTrue(
                 StudyRuleClassifier.isAnchorEligible(
                         studyRule("not ds_exists(\\\"TT\\\") or not ds_exists(\\\"TP\\\")"
@@ -200,8 +200,7 @@ class StudyRuleClassifierTest
     @Test
     void aBuiltinMetadataRefIsRejected() throws Exception
     {
-        assertFalse(
-                StudyRuleClassifier.isAnchorEligible(studyRule("variable_name == \\\"USUBJID\\\"")),
+        assertFalse(StudyRuleClassifier.isAnchorEligible(studyRule("varname() == \\\"USUBJID\\\"")),
                 "every variable_/dataset_ fact is relative to the dataset under evaluation");
     }
 

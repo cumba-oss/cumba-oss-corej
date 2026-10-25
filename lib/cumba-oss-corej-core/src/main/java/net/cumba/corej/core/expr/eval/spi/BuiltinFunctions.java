@@ -57,24 +57,22 @@ import org.jspecify.annotations.Nullable;
  * {@code num}/{@code str}/{@code date}/{@code time} (registered; {@code num}/{@code date}/
  * {@code time} keep their compiler routing, which selects a comparison family), {@code printf} and
  * {@code lpad} ({@link TextFunctions}).</li>
- * <li><b>VALUE transforms</b>: {@code lower}/{@code lowcase}, {@code upper}/{@code upcase},
- * {@code len}/{@code length} (integer length), {@code colref} (the dynamic column read,
- * {@link DynamicColumnRead}), and the native-only helpers
+ * <li><b>VALUE transforms</b>: {@code lower}, {@code upper}, {@code len} (integer length),
+ * {@code colref} (the dynamic column read, {@link DynamicColumnRead}), and the native-only helpers
  * {@code abs}/{@code round}/{@code floor}/{@code ceil} (numeric), {@code trim}, {@code concat}
  * (arity 2/3), {@code coalesce} (arity 2/3), {@code substring} (arity 2/3, 1-based start),
  * {@code prefix}/{@code suffix} (arity 2 — the first/last n characters, the legacy
  * {@code prefix_*}/{@code suffix_*} comparison operand), and the ISO-8601 date-component extractors
  * {@code year}/{@code month}/{@code day} (LONG).</li>
  * <li><b>BOOLEAN predicates</b>: {@code empty} (missing or {@code ""}), {@code is_missing} (a
- * {@code MissingValue} only — register D50, owner 2026-10-05), {@code non_empty}/{@code present}/
- * {@code is_present}, {@code contains}, {@code does_not_contain}, {@code starts_with},
- * {@code ends_with}, {@code equalsIgnoreCase}, {@code prefix_matches}/{@code suffix_matches} (arity
- * 2 = whole operand; arity 3 = length-bounded affix), {@code imatches} (case-insensitive regex
- * search), {@code is_integer}, {@code is_not_integer}, {@code invalid_duration},
+ * {@code MissingValue} only — register D50, owner 2026-10-05), {@code contains},
+ * {@code starts_with}, {@code ends_with}, {@code equalsIgnoreCase}, {@code is_integer},
  * {@code is_valid_duration}, and the three-predicate calendar-validating date family
- * {@code is_valid_date}/ {@code is_complete_date}/{@code is_partial_date} (alias
- * {@code is_incomplete_date}) plus {@code invalid_date} (= not valid) and the date-portion-only
- * pair {@code is_complete_date_part}/{@code is_not_complete_date_part} (Fix #157).</li>
+ * {@code is_valid_date}/ {@code is_complete_date}/{@code is_partial_date} plus the
+ * date-portion-only {@code is_complete_date_part} (Fix #157). The negations are written
+ * {@code not <name>(…)}; the aliases and negative twins (among them {@code invalid_date} and
+ * {@code invalid_duration}) are retired ({@code RetiredSpellings},
+ * {@code PLAN-language-retirements}).</li>
  * </ul>
  *
  * <p>
@@ -128,10 +126,8 @@ public final class BuiltinFunctions implements FunctionProvider
         // its type-source meaning).
         EvalFunction lower = (run, args) -> caseFold(run.rowCount(), args.get(0), true);
         elementwise(fns, "lower", lower);
-        elementwise(fns, "lowcase", lower);
         EvalFunction upper = (run, args) -> caseFold(run.rowCount(), args.get(0), false);
         elementwise(fns, "upper", upper);
-        elementwise(fns, "upcase", upper);
         EvalFunction len = (run, args) ->
         {
             Vector x = args.get(0);
@@ -183,10 +179,9 @@ public final class BuiltinFunctions implements FunctionProvider
         List<Parameter> lenParameters = List.of(p("x"), opt(UNIT_PARAMETER, Primitive.STRING),
                 opt(ENCODING_PARAMETER, Primitive.STRING));
         // ⭐ Element-wise (runbook W2 E5, PLAN-elementwise-list-functions Q13): len lifts — the
-        // per-element length of a list at x; count / size stay the list's cardinality.
+        // per-element length of a list at x; count stays the list's cardinality.
         elementwise(fns, "len", lenParameters, len);
-        elementwise(fns, "length", lenParameters, len);
-        // count(x) / size(x): the number of ELEMENTS in a list-valued operand — 1 for a present
+        // count(x): the number of ELEMENTS in a list-valued operand — 1 for a present
         // scalar, 0 for a missing one.
         //
         // ⛔⛔ This exists because `len` is STRING length and silently answers nonsense on a list.
@@ -223,7 +218,6 @@ public final class BuiltinFunctions implements FunctionProvider
             });
         };
         value(fns, "count", count);
-        value(fns, "size", count);
         // normalize_space(x): trim, then collapse every internal run of whitespace to one space.
         //
         // ⛔ Review finding R-12 — the whitespace defence was ASYMMETRIC. The engine normalised the
@@ -513,11 +507,11 @@ public final class BuiltinFunctions implements FunctionProvider
         // split_by(x, delimiter): the per-row token LIST produced by splitting x on the literal
         // delimiter, keeping trailing empty tokens — mirroring the Python reference engine's
         // split_by operation (pandas Series.str.split, which keeps trailing empties). Each row's
-        // cell is a List<String>, so a list-consuming operator (the per-row not_contains_all token
+        // cell is a List<String>, so a list-consuming operator (the per-row not contains_all token
         // branch) reads it element-wise. The delimiter is a broadcast literal (2nd positional arg).
         // A missing x yields that missing, its own cell — a scalar, not a list (D85c; no tokens ⇒
         // no violation); a present "" the one-token list [""] (SVY OQ2). Populated rows are the
-        // only ones a split rule targets (its non_empty Precondition gates blanks). This is the
+        // only ones a split rule targets (its not empty Precondition gates blanks). This is the
         // native
         // lowering of a split_by OPERATION (the retired inliner): coreJ never had a SPLIT_BY
         // operation
@@ -606,10 +600,6 @@ public final class BuiltinFunctions implements FunctionProvider
         // D50 (owner 2026-10-05): is_missing is for missing, empty for missing or "" — no alias.
         bool(fns, "is_missing", List.of(p("x")),
                 (run, args) -> Primitives.isMissing(args.get(0), run.rowCount()));
-        EvalFunction nonEmpty = (run, args) -> Primitives.nonEmpty(args.get(0), run.rowCount());
-        bool(fns, "non_empty", List.of(p("x")), nonEmpty);
-        bool(fns, "present", List.of(p("x")), nonEmpty);
-        bool(fns, "is_present", List.of(p("x")), nonEmpty);
 
         // -- BOOLEAN library skip-gate (§9.C) --------------------------------
         // library_available(): true iff a Library MetadataProvider is configured AND — Fix #369 —
@@ -786,10 +776,8 @@ public final class BuiltinFunctions implements FunctionProvider
         registerScalarFunctions(fns);
 
         // -- BOOLEAN substring -----------------------------------------------
-        bool(fns, "contains", List.of(p("x"), p("value")), (run, args) -> Primitives
-                .contains(args.get(0), args.get(1), run.rowCount(), false));
-        bool(fns, "does_not_contain", List.of(p("x"), p("value")),
-                (run, args) -> Primitives.contains(args.get(0), args.get(1), run.rowCount(), true));
+        bool(fns, "contains", List.of(p("x"), p("value")),
+                (run, args) -> Primitives.contains(args.get(0), args.get(1), run.rowCount()));
         bool(fns, "starts_with", List.of(p("x"), p("value")),
                 (run, args) -> Primitives.startsWith(args.get(0), args.get(1), run.rowCount()));
         bool(fns, "ends_with", List.of(p("x"), p("value")),
@@ -810,10 +798,7 @@ public final class BuiltinFunctions implements FunctionProvider
         List<Parameter> twoLists = List.of(p("a", new ListOf(Unknown.UNKNOWN)),
                 p("b", new ListOf(Unknown.UNKNOWN)));
         bool(fns, "is_prefix_of", twoLists, (run, args) -> net.cumba.corej.core.exec.OrderedLists
-                .isPrefixOf(args.get(0), args.get(1), run.rowCount(), false));
-        bool(fns, "is_not_prefix_of", twoLists,
-                (run, args) -> net.cumba.corej.core.exec.OrderedLists.isPrefixOf(args.get(0),
-                        args.get(1), run.rowCount(), true));
+                .isPrefixOf(args.get(0), args.get(1), run.rowCount()));
         bool(fns, "is_increasing", List.of(p("list", new ListOf(Unknown.UNKNOWN))),
                 (run, args) -> net.cumba.corej.core.exec.OrderedLists.isIncreasing(args.get(0),
                         run.rowCount()));
@@ -836,26 +821,6 @@ public final class BuiltinFunctions implements FunctionProvider
                 (run, args) -> Primitives.matchesLabelTemplate(args.get(0), args.get(1),
                         run.rowCount()));
 
-        // -- BOOLEAN affix regex (anchored full-match) -----------------------
-        // prefix_matches(x, /re/[, n]) / suffix_matches(x, /re/[, n]): anchored full-match on the
-        // whole operand, or — when the optional n (raised from a (not_)(prefix|suffix)_
-        // matches_regex leaf carrying an affix length) is bound — on the first/last n characters
-        // (a value shorter than n, or a non-integral n, uses the whole string). ⭐ Phase 6b
-        // (D19a/D59): the former arity-2/arity-3 overloads are ONE descriptor with `n` optional;
-        // an absent n is byte-identical to the retired arity-2 registration.
-        List<Parameter> affixParams = List.of(p("x"), p("pattern", Primitive.REGEX),
-                opt("n", Primitive.NUMBER));
-        bool(fns, "prefix_matches", affixParams, (run, args) -> args.get(2) == null
-                ? Primitives.affixRegex(args.get(0), Pattern.compile(constString(args.get(1))),
-                        run.rowCount(), true, (Integer) null, false)
-                : Primitives.affixRegex(args.get(0), Pattern.compile(constString(args.get(1))),
-                        run.rowCount(), true, args.get(2), false));
-        bool(fns, "suffix_matches", affixParams, (run, args) -> args.get(2) == null
-                ? Primitives.affixRegex(args.get(0), Pattern.compile(constString(args.get(1))),
-                        run.rowCount(), false, (Integer) null, false)
-                : Primitives.affixRegex(args.get(0), Pattern.compile(constString(args.get(1))),
-                        run.rowCount(), false, args.get(2), false));
-
         // -- VALUE affix substrings (prefix / suffix) -------------------------
         // prefix(x, n) / suffix(x, n): the first/last n characters of x, raised from the legacy
         // prefix_/suffix_(not_)equal_to / _is_(not_)contained_by comparison leaves. Semantics
@@ -871,21 +836,9 @@ public final class BuiltinFunctions implements FunctionProvider
                 (run, args) -> affixValue(run.rowCount(), args.get(0), args.get(1), false))
                         .liftingElementwise());
 
-        // -- BOOLEAN case-insensitive regex search (native-only) -------------
-        // imatches(x, /regex/): unanchored case-insensitive search (Matcher.find with
-        // Pattern.CASE_INSENSITIVE), mirroring the `=~` operator's find() semantics. A missing x
-        // never fires. The 2nd arg is a /regex/ literal bound to a broadcast const string (see
-        // ExprCompiler.LITERAL_ARG1).
-        bool(fns, "imatches", List.of(p("x"), p("pattern", Primitive.REGEX)),
-                (run, args) -> Primitives.regexFind(args.get(0),
-                        Pattern.compile(constString(args.get(1)), Pattern.CASE_INSENSITIVE),
-                        run.rowCount(), false));
-
         // -- BOOLEAN integer -------------------------------------------------
         predicate(fns, "is_integer", List.of(p("x")),
-                (run, args) -> Primitives.isInteger(args.get(0), run.rowCount(), false));
-        predicate(fns, "is_not_integer", List.of(p("x")),
-                (run, args) -> Primitives.isInteger(args.get(0), run.rowCount(), true));
+                (run, args) -> Primitives.isInteger(args.get(0), run.rowCount()));
 
         // -- BOOLEAN numeric -------------------------------------------------
         // is_numeric(x): the cell is a number, or its text parses as a finite one
@@ -917,23 +870,21 @@ public final class BuiltinFunctions implements FunctionProvider
                 (run, args) -> Primitives.hasDigit(args.get(0), run.rowCount()));
 
         // -- BOOLEAN duration ------------------------------------------------
-        // EC-20/EC-22: absent negative= defaults to true (accept the signed grammar), matching the
-        // Python reference engine and the aligned legacy operator. The arity-1 form is the fallback
-        // for a bare invalid_duration(X); ExprCompiler.compileBoolCall intercepts the
-        // kwarg-carrying
-        // form and passes the parsed negative= flag through explicitly.
-        // invalid_duration(x[, negative=]): the compiler intercepts the kwarg-carrying arity-1
-        // form (EC-22) and routes the parsed flag explicitly; this registered fn consumes a BOUND
-        // negative argument too (a positional/named boolean literal compiled to a broadcast
-        // constant), so both spellings share one default (DEFAULT_NEGATIVE = accept the signed
-        // grammar, EC-20 alignment).
-        predicate(fns, "invalid_duration", List.of(p("x"), opt("negative", Primitive.BOOLEAN)),
-                (run, args) -> Primitives.invalidDuration(args.get(0), run.rowCount(),
-                        args.get(1) == null
-                                || !(args.get(1).value(0).resolved() instanceof Boolean b) || b));
-        predicate(fns, "is_valid_duration", List.of(p("x")),
-                (run, args) -> Primitives.stringPredicate(args.get(0), run.rowCount(),
-                        s -> !ScalarSemantics.isInvalidDuration(s, false)));
+        // is_valid_duration(x[, negative=]): a present ISO 8601 duration; negative=true admits the
+        // signed grammar too. PLAN-language-retirements Q10: default false — the fixed reading
+        // until then, so no existing call moves (a); a literal or a dataset-level condition in
+        // place (b, ListOperandLevel.PER_CALL_PARAMETERS — the per-call boolean flags' one rule,
+        // BF-Q1 (a)). Its negation is the retired invalid_duration(x, negative=B) at both values
+        // (F13; invalid_duration defaulted to negative=true): a missing or "" cell is no valid
+        // duration either way (durationMatch("") is null).
+        predicate(fns, "is_valid_duration", List.of(p("x"), opt("negative", Primitive.BOOLEAN)),
+                (run, args) ->
+                {
+                    boolean allowNegative = args.get(1) != null
+                            && args.get(1).value(0).resolved() instanceof Boolean b && b;
+                    return Primitives.stringPredicate(args.get(0), run.rowCount(),
+                            s -> !ScalarSemantics.isInvalidDuration(s, allowNegative));
+                });
 
         // -- BOOLEAN date validity (calendar-validating, decision #4) --------
         predicate(fns, "is_valid_date", List.of(p("x", Primitive.STRING)), (run, args) -> Primitives
@@ -941,27 +892,21 @@ public final class BuiltinFunctions implements FunctionProvider
         predicate(fns, "is_complete_date", List.of(p("x", Primitive.STRING)),
                 (run, args) -> Primitives.stringPredicate(args.get(0), run.rowCount(),
                         CalendarDates::isCompleteDate));
-        EvalFunction partialDate = (run, args) -> Primitives.stringPredicate(args.get(0),
-                run.rowCount(), CalendarDates::isPartialDate);
-        predicate(fns, "is_partial_date", List.of(p("x", Primitive.STRING)), partialDate);
-        predicate(fns, "is_incomplete_date", List.of(p("x", Primitive.STRING)), partialDate);
-        // invalid_date: calendar-validating AND firing on a missing/blank cell. The previous
-        // stringPredicate wiring carried a !isMissing guard that silently SUPPRESSED the blank case
-        // (a blank is not a valid date, so it must be reported — never hidden); invalidDateCalendar
-        // drops that guard while keeping calendar validation (decision in BuiltinFunctionsTest).
-        predicate(fns, "invalid_date", List.of(p("x", Primitive.STRING)),
-                (run, args) -> Primitives.invalidDateCalendar(args.get(0), run.rowCount()));
-        // is_complete_date_part(x) / is_not_complete_date_part(x) — Fix #157. Judges ONLY the
-        // leading YYYY-MM-DD date portion, so a truncated time ("2020-01-01T10") is complete here
-        // while is_complete_date rejects it and is_incomplete_date fires on it. Equivalent to
-        // is_complete_date(prefix(x, 10)) without the magic number. A missing/"" cell folds to ""
-        // (not a complete date part), so the negative form fires on a blank — mirrors
-        // is_integer/is_not_integer, NOT the is_complete_date/is_incomplete_date pair (which is
-        // deliberately non-exhaustive: an invalid date is neither).
+        predicate(fns, "is_partial_date", List.of(p("x", Primitive.STRING)),
+                (run, args) -> Primitives.stringPredicate(args.get(0), run.rowCount(),
+                        CalendarDates::isPartialDate));
+        // (invalid_date, calendar-validating and firing on a missing / blank cell, is retired:
+        // not is_valid_date(x) is the same answer — is_valid_date is false on a missing value —
+        // PLAN-language-retirements F12.)
+        // is_complete_date_part(x) — Fix #157. Judges ONLY the leading YYYY-MM-DD date portion,
+        // so a truncated time ("2020-01-01T10") is complete here while is_complete_date rejects it
+        // and is_partial_date fires on it. Equivalent to is_complete_date(prefix(x, 10)) without
+        // the magic number. A missing/"" cell folds to "" (not a complete date part), so
+        // `not is_complete_date_part(x)` fires on a blank — as is_integer, NOT the
+        // is_complete_date/is_partial_date pair (which is deliberately non-exhaustive: an invalid
+        // date is neither).
         predicate(fns, "is_complete_date_part", List.of(p("x", Primitive.STRING)),
-                (run, args) -> Primitives.isCompleteDatePart(args.get(0), run.rowCount(), false));
-        predicate(fns, "is_not_complete_date_part", List.of(p("x", Primitive.STRING)),
-                (run, args) -> Primitives.isCompleteDatePart(args.get(0), run.rowCount(), true));
+                (run, args) -> Primitives.isCompleteDatePart(args.get(0), run.rowCount()));
 
         // -- VALUE date hull bounds (earliest_possible / latest_possible) -----
         // Q16's escape hatch. A `date_*` comparison means "definitely" — it quantifies over EVERY

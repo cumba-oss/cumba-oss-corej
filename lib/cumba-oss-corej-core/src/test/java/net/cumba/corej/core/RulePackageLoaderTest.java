@@ -246,8 +246,8 @@ class RulePackageLoaderTest
     {
         Rule rule = rulePackage.getRules().get("72fc8a45-adcc-423b-b782-ffaabf9535e8");
         assertNotNull(rule);
-        assertNotNull(rule.getGroupingVariables());
-        assertFalse(rule.getGroupingVariables().isEmpty());
+        assertNotNull(rule.effectiveGroupingVariables());
+        assertFalse(rule.effectiveGroupingVariables().isEmpty());
     }
 
 

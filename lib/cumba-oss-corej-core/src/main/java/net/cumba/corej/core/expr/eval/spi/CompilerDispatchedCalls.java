@@ -67,24 +67,21 @@ import net.cumba.corej.core.expr.typed.ExprType.Unknown;
  * <li>{@code asc} / {@code desc} — {@code is_sorted_by}'s sort-key descriptor literals inside
  * {@code by=[…]}, consumed structurally by {@code compileTargetIsNotSortedBy}; they are not
  * callables in their own right (stage A types them as column references).</li>
- * <li>{@code min_count=} on {@code present_on_multiple_rows_within} — the parser and printer
- * round-trip it, but <b>no</b> compiler plan reads it (the Python reference engine's knob; Java
- * fires on &gt;1 occurrence unconditionally) and no shipped rule spells it. Declaring it would
- * bless a silently-dropped kwarg — the exact FDA-SD1078 shape this model exists to reject — so it
- * stays undeclared and a rule spelling it now errors at stage A instead of being ignored.</li>
+ * <li>{@code min_count=} on {@code present_on_multiple_rows_within} — <b>no</b> compiler plan reads
+ * it (the Python reference engine's knob; Java fires on &gt;1 occurrence unconditionally) and no
+ * shipped rule spells it. Declaring it would bless a silently-dropped kwarg — the exact FDA-SD1078
+ * shape this model exists to reject — so it stays undeclared, and a rule spelling it is the load
+ * error with the hint "remove the argument" ({@code RetiredSpellings},
+ * {@code PLAN-language-retirements} X1).</li>
  * <li>{@code has_different_values} — a leaf-era spelling with <b>no home left at all</b>; the
  * compiler has no arm for it (the expression corpus spells {@code not has_same_values(…)}) and it
  * appears nowhere in either corpus. ⚑ The reason this entry is written down, preserved and
  * re-pointed (R2-5): it used to survive in {@code BroadcastFold.WHOLE_COLUMN_VERDICT_OPERATORS},
  * and {@code D121} removed it from that set — leaving the name typeable nowhere. It is listed here
- * so a future reader meeting the spelling in an old rule learns that it now errors at stage A
- * ({@code StageAChecker} consults {@code isWholeColumnVerdictCall} to type such a call <em>without
- * a descriptor</em>; with the set entry gone it falls through to a descriptor lookup that has none)
- * rather than being silently accepted, and does not "restore" it by declaring a descriptor for a
- * name no plan can compile.</li>
- * <li>{@code invalid_duration} — dispatched by the cascade too (its arity-1 kwarg-carrying arm),
- * but it is a <em>registered</em> function with an implementation and was declared in
- * {@link BuiltinFunctions} ({@code negative=}, D119f) — one descriptor per name.</li>
+ * so a future reader meeting the spelling in an old rule learns that it is the load error with the
+ * hint "write not has_same_values(…)" ({@code RetiredSpellings}, {@code PLAN-language-retirements}
+ * X1) rather than being silently accepted, and does not "restore" it by declaring a descriptor for
+ * a name no plan can compile.</li>
  * </ul>
  */
 public final class CompilerDispatchedCalls implements FunctionProvider
@@ -184,9 +181,7 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         // varname() and the ${...} per-row template form) — hence unknown, not column-reference.
         // ⭐ A NAME SLOT (PLAN-string-literal-prefix-rewrite S2): the quoted spelling is the name.
         bool(fns, "ds_exists", reqName("name"));
-        bool(fns, "ds_not_exists", reqName("name"));
         bool(fns, "var_exists", reqName("name"));
-        bool(fns, "var_not_exists", reqName("name"));
         // The column-status predicates (PLAN-present-empty-column-fold D10): one dataset-wide fact
         // about a NAMED column, read off its content status — column reference, string, or
         // varname(). var_is_empty is the rename of var_is_null (same semantics; the old name is a
@@ -196,10 +191,6 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         bool(fns, "var_is_all_missing", reqName("name"));
         // Legacy string-part comparison: capture group 1 of regex= extracted from VALUE per row.
         bool(fns, "does_not_equal_string_part", req("name"), req("value"), regex(true));
-        // String-length (in)equality against a per-row integral operand (literal, numeric column,
-        // or char column parsing to an int — legacy asInt parity), hence unknown.
-        bool(fns, "has_not_equal_length", req("name"), req("length"));
-        bool(fns, "has_equal_length", req("name"), req("length"));
         // Group operators (GroupSemantics). within= admits a single reference, a list, or EC-24's
         // coalesced list-of-lists — unknown by the union rule above.
         bool(fns, "has_multiple_values_for", req("name"), req("key"), within(), keepMissings(),
@@ -233,15 +224,14 @@ public final class CompilerDispatchedCalls implements FunctionProvider
                 Parameter.optional("qualifying_any_populated",
                         new ListOf(Primitive.COLUMN_REFERENCE)),
                 keepMissings());
-        // Relationship uniqueness: the comparator side is ONE extra positional or the keys= list
-        // (GroupSemantics treats the key list as a value tuple) — at least one, which a
-        // requiredness flag cannot express; compileNotUniqueRelationship enforces it.
-        bool(fns, "is_not_unique_relationship", req("name"), opt("value"), columnKeys());
-        bool(fns, "is_unique_relationship", req("name"), opt("value"), columnKeys());
+        // Relationship uniqueness: the comparator side is the keys= list (GroupSemantics treats the
+        // key list as a value tuple) — at least one member, which a requiredness flag cannot
+        // express; compileNotUniqueRelationship enforces it. PLAN-language-retirements P4: the
+        // positional value is retired (RetiredSpellings).
+        bool(fns, "is_unique_relationship", req("name"), columnKeys());
         // Tuple uniqueness: ONE positional list literal of members (the collapsed single-list
         // grammar, 2026-08-23); the pre-2026-08-23 keys= spelling is refused at load and stays
         // undeclared here on purpose.
-        bool(fns, "is_not_unique_set", members(), regex(false), keepMissings());
         bool(fns, "is_unique_set", members(), regex(false), keepMissings());
         // Runbook W1b SS1 (PLAN-engine-gap-set-of-sets Q1–Q5): group against group — every row
         // of a group whose SET of distinct member tuples equals another group's. Both lists are
@@ -249,21 +239,17 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         bool(fns, net.cumba.corej.core.exec.GroupSplice.NOT_UNIQUE_MEMBER_SET, members(),
                 Parameter.required("group", new ListOf(Primitive.COLUMN_REFERENCE)),
                 keepMissings());
-        bool(fns, "is_not_unique_value", req("name"));
-        bool(fns, "is_unique_value", req("name"));
-        bool(fns, "is_inconsistent_across_dataset", req("name"), opt("key"), columnKeys(),
-                includeEmpty(), keepMissings());
+        // PLAN-language-retirements P3: the key is keys= only (the positional key is retired)
+        bool(fns, "is_inconsistent_across_dataset", req("name"), columnKeys(), includeEmpty(),
+                keepMissings());
         bool(fns, "inconsistent_enumerated_columns", req("name"));
         // Whole-column set verdicts. The source/required/value operands admit column references,
         // $-operation lists, list-valued metadata accessors and per-row token producers — unknown
-        // by the union rule; keys= members are VALUES (raised as references from JSON arrays, or
-        // quoted literals in authored text), hence list<unknown>.
-        bool(fns, "not_contains_all", req("source"), opt("required"), valueKeys());
-        bool(fns, "contains_all", req("source"), opt("required"), valueKeys());
+        // by the union rule. Their negation is `not <name>(…)`, and their keys= spelling of the
+        // values is retired (PLAN-language-retirements P1 / P2).
+        bool(fns, "contains_all", req("source"), req("required"));
         bool(fns, "has_same_values", req("name"));
-        bool(fns, "shares_no_elements_with", req("name"), opt("value"), valueKeys());
-        bool(fns, "shares_elements_with", req("name"), opt("value"), valueKeys());
-        bool(fns, "is_not_ordered_subset_of", req("name"), req("value"));
+        bool(fns, "shares_elements_with", req("name"), req("value"));
         bool(fns, "is_ordered_subset_of", req("name"), req("value"));
         // PLAN-cg0218-transition-day-precision C1: the quantifiers over joined(…) (class javadoc).
         for (String quantifier : QUANTIFIERS)
@@ -518,16 +504,6 @@ public final class CompilerDispatchedCalls implements FunctionProvider
     private static Parameter columnKeys()
     {
         return Parameter.optional("keys", new ListOf(Primitive.COLUMN_REFERENCE));
-    }
-
-
-    /**
-     * {@code keys=[…]} of values (set operators): quoted values — a bare member is a load error
-     * since unit BW (owner 2026-10-21: "A bare word should never be treated as text").
-     */
-    private static Parameter valueKeys()
-    {
-        return Parameter.optional("keys", new ListOf(Unknown.UNKNOWN));
     }
 
 

@@ -118,7 +118,7 @@ class LoadConsistencyGateTest
 
 
     @Nested
-    @DisplayName("3b — Grouping_Variables ⟺ Sensitivity: Group")
+    @DisplayName("3b — Grouping.Variables ⟺ Sensitivity: Group")
     class GroupConsistency
     {
 
@@ -129,7 +129,7 @@ class LoadConsistencyGateTest
         void groupWithGroupingVariables()
         {
             assertNull(validate(rule("\"Sensitivity\":\"Group\","
-                    + "\"Grouping_Variables\":[\"USUBJID\"]," + CHECK)));
+                    + "\"Grouping\":{\"Variables\":[\"USUBJID\"]}," + CHECK)));
         }
 
 
@@ -139,7 +139,7 @@ class LoadConsistencyGateTest
         {
             String error = validate(rule("\"Sensitivity\":\"Group\"," + CHECK));
             assertNotNull(error);
-            assertTrue(error.contains("requires a non-empty Grouping_Variables"), error);
+            assertTrue(error.contains("requires a non-empty Grouping.Variables"), error);
         }
 
 
@@ -148,7 +148,7 @@ class LoadConsistencyGateTest
         void groupingVariablesWithoutGroupSensitivity()
         {
             String error = validate(rule("\"Sensitivity\":\"Record\","
-                    + "\"Grouping_Variables\":[\"USUBJID\"]," + CHECK));
+                    + "\"Grouping\":{\"Variables\":[\"USUBJID\"]}," + CHECK));
             assertNotNull(error);
             assertTrue(error.contains("requires Sensitivity `Group`"), error);
         }
@@ -158,7 +158,7 @@ class LoadConsistencyGateTest
         @DisplayName("grouping variables with no Sensitivity pass — the post-strip normal case")
         void groupingVariablesWithNoSensitivity()
         {
-            assertNull(validate(rule("\"Grouping_Variables\":[\"USUBJID\"]," + CHECK)));
+            assertNull(validate(rule("\"Grouping\":{\"Variables\":[\"USUBJID\"]}," + CHECK)));
         }
     }
 

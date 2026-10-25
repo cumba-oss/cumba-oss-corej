@@ -30,8 +30,8 @@ class RulePackageLoaderInlineNestingTest
 
     private static final String RETIRED = "var_is_null(AETERM)";
 
-    private static final String RETIRED_REFUSAL = "retired function 'var_is_null': var_is_null was"
-            + " renamed to var_is_empty (same semantics)";
+    private static final String RETIRED_REFUSAL = "retired function 'var_is_null': renamed to"
+            + " var_is_empty (same semantics)";
 
     private static final String SIDED = "{left: ACTARMCD, right: ARMCD}";
 

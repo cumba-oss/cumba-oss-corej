@@ -22,9 +22,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Native-compiler tests for the exists family modes (Phase 1 of
- * {@code plans/done/PLAN-extend-expression-engine.md}): {@code ds_exists}/{@code ds_not_exists}
- * (dataset presence), {@code var_exists}/{@code var_not_exists} (column presence), and the
- * string-literal argument form now accepted by all six exists-family functions.
+ * {@code plans/done/PLAN-extend-expression-engine.md}): {@code ds_exists} (dataset presence),
+ * {@code var_exists} (column presence) — each negated by {@code not} — and the string-literal
+ * argument form now accepted by all six exists-family functions.
  */
 @ExtendWith(MockitoExtension.class)
 class ExprCompilerExistsModesTest
@@ -61,13 +61,13 @@ class ExprCompilerExistsModesTest
         DatasetResolver resolver = name -> "DM".equals(name) ? dm : null;
         EvaluationContext c = recordDataCtx(ae, resolver);
 
-        for (String fn : List.of("ds_exists", "ds_not_exists"))
+        for (String fn : List.of("ds_exists", "not ds_exists"))
         {
             assertEquals(NativeExprEvaluator.evaluate(parse(fn + "(DM)"), c),
                     NativeExprEvaluator.evaluate(parse(fn + "(\"DM\")"), c),
                     fn + ": bareword and string-literal arguments must agree");
         }
-        for (String fn : List.of("var_exists", "var_not_exists"))
+        for (String fn : List.of("var_exists", "not var_exists"))
         {
             assertEquals(NativeExprEvaluator.evaluate(parse(fn + "(AESTDTC)"), c),
                     NativeExprEvaluator.evaluate(parse(fn + "(\"AESTDTC\")"), c),
@@ -91,13 +91,12 @@ class ExprCompilerExistsModesTest
         assertTrue(NativeExprEvaluator.evaluate(parse("ds_exists(EX)"), c).isEmpty(),
                 "EX absent → ds_exists is false");
 
-        // Structural negation `not ds_exists(X)` ≡ ds_not_exists(X) — broadcast verdict flips.
-        assertEquals(NativeExprEvaluator.evaluate(parse("ds_not_exists(EX)"), c),
-                NativeExprEvaluator.evaluate(parse("not ds_exists(EX)"), c),
-                "not ds_exists(EX) must equal ds_not_exists(EX)");
-        assertEquals(NativeExprEvaluator.evaluate(parse("ds_not_exists(DM)"), c),
-                NativeExprEvaluator.evaluate(parse("not ds_exists(DM)"), c),
-                "not ds_exists(DM) must equal ds_not_exists(DM)");
+        // Structural negation `not ds_exists(X)` — the broadcast verdict flips (the retired twin
+        // ds_not_exists answered the same, PLAN-language-retirements F7).
+        assertEquals(allRows(2), NativeExprEvaluator.evaluate(parse("not ds_exists(EX)"), c),
+                "EX absent → not ds_exists fires every row");
+        assertTrue(NativeExprEvaluator.evaluate(parse("not ds_exists(DM)"), c).isEmpty(),
+                "DM present → not ds_exists is false");
     }
 
 
@@ -151,8 +150,8 @@ class ExprCompilerExistsModesTest
                 "the specialised var_exists(AESEQ) fires every row");
         assertEquals(allRows(2),
                 NativeExprEvaluator.evaluate(net.cumba.corej.core.exec.ExprPrefixResolver
-                        .resolve(parse("var_not_exists(--ENDTC)"), "AE", "AE"), c),
-                "the specialised var_not_exists(AEENDTC) fires — the column is missing");
+                        .resolve(parse("not var_exists(--ENDTC)"), "AE", "AE"), c),
+                "the specialised not var_exists(AEENDTC) fires — the column is missing");
         assertThrows(ExpressionException.class,
                 () -> NativeExprEvaluator.evaluate(parse("var_exists(--SEQ)"), c),
                 "an unspecialised --SEQ reaching the evaluator is an error (D77b)");
@@ -195,7 +194,7 @@ class ExprCompilerExistsModesTest
         assertThrows(ExpressionException.class, () -> ExprCompiler.compile(listArg),
                 "list literal must be rejected");
         assertThrows(ExpressionException.class,
-                () -> ExprCompiler.compile(parse("var_not_exists(7)")),
+                () -> ExprCompiler.compile(parse("not var_exists(7)")),
                 "number literal must be rejected on the negated twin too");
     }
 
@@ -215,7 +214,7 @@ class ExprCompilerExistsModesTest
                 () -> ExprCompiler.compile(parse("ds_exists(\"AP${APERIOD}SDT\")")),
                 "${...} substitution must be rejected");
         assertThrows(ExpressionException.class,
-                () -> ExprCompiler.compile(parse("ds_not_exists(\"--DM\")")),
+                () -> ExprCompiler.compile(parse("not ds_exists(\"--DM\")")),
                 "-- prefix must be rejected");
 
         // The same shapes stay legal on the column-form family.
@@ -245,8 +244,8 @@ class ExprCompilerExistsModesTest
                 BroadcastFold.fold(parse("var_exists(\"AESTDTC\")"), c, false),
                 "var_exists with a string-literal arg folds like exists");
         assertEquals(BroadcastFold.Verdict.TRUE,
-                BroadcastFold.fold(parse("var_not_exists(AEENDTC)"), c, false),
-                "var_not_exists on a missing column folds TRUE");
+                BroadcastFold.fold(parse("not var_exists(AEENDTC)"), c, false),
+                "not var_exists on a missing column folds TRUE");
     }
 
     // ---- ${...} placeholder names evaluate PER ROW (review F3) -----------------
@@ -274,17 +273,13 @@ class ExprCompilerExistsModesTest
                     c);
             assertEquals(row0Only, nativeBits, fn + ": only row 0 resolves an existing column");
         }
-        for (String fn : List.of("var_not_exists"))
+        for (String fn : List.of("not var_exists"))
         {
             BitSet nativeBits = NativeExprEvaluator.evaluate(parse(fn + "(\"AP${APERIOD}SDT\")"),
                     c);
             assertEquals(row1Only, nativeBits, fn + ": only row 1 resolves a missing column");
         }
 
-        // Structural negation agrees with the negated twin on the per-row path too.
-        assertEquals(NativeExprEvaluator.evaluate(parse("var_not_exists(\"AP${APERIOD}SDT\")"), c),
-                NativeExprEvaluator.evaluate(parse("not var_exists(\"AP${APERIOD}SDT\")"), c),
-                "not var_exists(${...}) must equal var_not_exists(${...})");
     }
 
 
@@ -295,7 +290,7 @@ class ExprCompilerExistsModesTest
                 List.of(new Expr.Lit(Expr.LitKind.STRING, "AESTDTC")), Map.of());
         assertTrue(BroadcastFold.isExistsCall(litCall),
                 "string-literal argument is an exists-call shape");
-        Expr.Call refCall = new Expr.Call("ds_not_exists",
+        Expr.Call refCall = new Expr.Call("ds_exists",
                 List.of(new Expr.Ref("DM", OperandKind.COLUMN)), Map.of());
         assertTrue(BroadcastFold.isExistsCall(refCall), "bare reference stays an exists-call");
 

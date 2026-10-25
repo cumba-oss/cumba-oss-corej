@@ -80,7 +80,7 @@ class RuleInsightEdgesTest
      * ⚠ The column-argument cases read core's {@code FunctionRegistry} descriptors as they are at
      * the base commit: {@code has_mixed_emptiness_within_group}'s parameter 0 typed
      * {@code COLUMN_REFERENCE}, {@code is_last_in_group}'s parameter 0 a
-     * {@code list<column-reference>}, {@code is_unique_value}'s single untyped parameter, and no
+     * {@code list<column-reference>}, {@code has_same_values}' single untyped parameter, and no
      * {@code no_such_function}. A signature change to one of those moves this test, not
      * {@code RuleInsight}.
      * </p>
@@ -102,7 +102,7 @@ class RuleInsightEdgesTest
                 // a list<column-reference> parameter is not a column-reference one
                 call("is_last_in_group", str("AESTDTC")),
                 // an untyped parameter, then an argument past the declared parameters
-                call("is_unique_value", str("A1"), str("A2")),
+                call("has_same_values", str("A1"), str("A2")),
                 // no descriptor at all
                 call("no_such_function", str("Q")))));
         assertEquals(List.of(new VariableRef("AESEQ", "Check", false),

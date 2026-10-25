@@ -229,7 +229,7 @@ class CompiledBindingTest
     @Test
     void aForwardReferenceAcrossBindingKindsIsAStageAError() throws Exception
     {
-        Rule readsALaterDistinct = load("$a > 0", List.of(), "$a", "size($b) + 1", "$b",
+        Rule readsALaterDistinct = load("$a > 0", List.of(), "$a", "count($b) + 1", "$b",
                 "distinct(AETERM)");
         assertNotNull(readsALaterDistinct.getLoadError());
         assertTrue(readsALaterDistinct.getLoadError().contains("declared later"),
@@ -277,8 +277,8 @@ class CompiledBindingTest
         // the binding path and be read per row by the Check.
         // `$dup == true` over a condition binding means the condition itself (the compiler's
         // unified boolean surface), so it is compared with the bare inline call.
-        Rule bound = loadClean("$dup == true", "$dup", "is_not_unique_set([USUBJID])");
-        Rule inline = loadClean("is_not_unique_set([USUBJID])");
+        Rule bound = loadClean("$dup == true", "$dup", "not is_unique_set([USUBJID])");
+        Rule inline = loadClean("not is_unique_set([USUBJID])");
         Set<Long> inlineRows = firedRows(run(inline, ae()));
         assertEquals(Set.of(0L, 1L), inlineRows, "S1 is duplicated on rows 0 and 1");
         assertEquals(inlineRows, firedRows(run(bound, ae())));

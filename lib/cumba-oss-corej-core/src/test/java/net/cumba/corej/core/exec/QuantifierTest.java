@@ -138,8 +138,10 @@ class QuantifierTest
         assertEquals(List.of(1L, 2L, 4L), fired("any(is_valid_date(values([A, B])))"));
         assertEquals(List.of(1L), fired("all(is_valid_date(values([A, B])))"));
         assertEquals(List.of(3L), fired("none(is_valid_date(values([A, B])))"));
-        // the negated predicate: invalid_date fires on a blank, so row 4 has an invalid element
-        assertEquals(List.of(1L), fired("none(invalid_date(values([A, B])))"));
+        // the negated predicate (the retired invalid_date, PLAN-language-retirements F12) moves
+        // outside the quantifier: none(invalid_date(L)) was all(is_valid_date(L)) — a blank is no
+        // valid date, so row 4 has an invalid element
+        assertEquals(List.of(1L), fired("all(is_valid_date(values([A, B])))"));
         // under not / and / or as any condition
         assertEquals(List.of(2L, 3L, 4L), fired("not all(is_valid_date(values([A, B])))"));
     }

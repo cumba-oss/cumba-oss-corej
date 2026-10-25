@@ -198,7 +198,7 @@ class AbsentFoldOptInRunnerTest
                     return method.invoke(real, args);
                 });
         RuleExecutionResult r = run(
-                rule("Q6-FALSE", "non_empty(AEBDSYCD) and AESEV == \"x\"", null), counting);
+                rule("Q6-FALSE", "not empty(AEBDSYCD) and AESEV == \"x\"", null), counting);
         assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
         assertEquals(0, r.getViolationCount(), r.toString());
         assertEquals(0, cellReads.get(), "the fold decided FALSE: no row was read");

@@ -1357,9 +1357,11 @@
       },
       "Description": "When Death flag (DTHFL) in the DM dataset is populated as 'Y' then a record should be present in the AE dataset where AEOUT = 'FATAL' and AESDTH = 'Y' for the corresponding subject.",
       "Executability": "Fully Executable",
-      "Grouping_Variables": [
-        "USUBJID"
-      ],
+      "Grouping": {
+        "Variables": [
+          "USUBJID"
+        ]
+      },
       "Match_Datasets": [
         {
           "Keys": [

@@ -225,14 +225,18 @@ class RuleRunnerQualifiedGroupingTest
     }
 
 
+    /**
+     * The flat form agreed with the block until {@code PLAN-language-retirements} R1 retired it: it
+     * is now the rule's load error naming the block.
+     */
     @Test
-    void theFlatAndTheBlockFormAgree()
+    void theFlatFormIsTheRetiredLoadErrorNamingTheBlock()
     {
-        IDataTable table = bw("S1/P1/BAD", "S2/P1/BAD", "S3/P1/BAD");
-        IDataTable dmTable = dm("S1/A", "S2/B", "S3/A");
-        assertEquals(anchors(run(loadClean(BLOCK_GROUPING), table, dmTable)),
-                anchors(run(loadClean(FLAT_GROUPING), table, dmTable)));
-        assertEquals(2, run(loadClean(FLAT_GROUPING), table, dmTable).getViolations().size());
+        String error = load(ruleJson(FLAT_GROUPING, DM_ENTRY, DM_REQUIREMENTS, BAD)).getLoadError();
+        assertTrue(String.valueOf(error).contains("retired rule field 'Grouping_Variables': write"
+                + " the block Grouping: {Variables: [\u2026]}"), error);
+        assertEquals(2, run(loadClean(BLOCK_GROUPING), bw("S1/P1/BAD", "S2/P1/BAD", "S3/P1/BAD"),
+                dm("S1/A", "S2/B", "S3/A")).getViolations().size());
     }
 
     // -----------------------------------------------------------------------

@@ -45,9 +45,9 @@ class NumericArgumentPositionsTest
      */
     static List<String> gatedPositions()
     {
-        return List.of("prefix_matches(X, /^A/, N)", "suffix_matches(X, /^A/, N)",
-                "has_equal_length(X, N)", "has_not_equal_length(X, N)", "prefix(X, N) == \"A\"",
-                "suffix(X, N) == \"A\"", "substring(X, N) == \"A\"", "substring(X, 1, N) == \"A\"");
+        return List.of("prefix(X, N) =~ /^(?:^A)$/", "suffix(X, N) =~ /^(?:^A)$/",
+                "prefix(X, N) == \"A\"", "suffix(X, N) == \"A\"", "substring(X, N) == \"A\"",
+                "substring(X, 1, N) == \"A\"");
     }
 
 

@@ -15,6 +15,7 @@ import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -118,7 +119,7 @@ class RuleRunnerReachTest
     @Test
     void aGroupedFindingCarriesItsAnchorsRecordKey() throws IOException
     {
-        Rule rule = load("\"Sensitivity\":\"Group\",\"Grouping_Variables\":[\"USUBJID\"],"
+        Rule rule = load("\"Sensitivity\":\"Group\",\"Grouping\":{\"Variables\":[\"USUBJID\"]},"
                 + "\"Check\":{\"expression\":\"empty(QVAL)\"},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}");
         RuleExecutionResult result = withKeyMode("define",
@@ -369,7 +370,7 @@ class RuleRunnerReachTest
         Rule rule = new Rule();
         rule.setId("TEST-W7-G");
         rule.setSensitivity(Sensitivity.GROUP);
-        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID")));
         rule.setCheckExpr(CheckExpressionParser.parse("AEOUT == \"FATAL\""));
         rule.setCheck(new CheckConditionExpression(
                 CheckExpressionParser.parse("AEOUT == \"FATAL\""), "AEOUT == \"FATAL\""));

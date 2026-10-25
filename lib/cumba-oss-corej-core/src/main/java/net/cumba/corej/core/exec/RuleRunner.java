@@ -538,7 +538,7 @@ public final class RuleRunner
         // rather than derived from the resolvers, so it was wrong in BOTH directions: a `--`
         // inside a data literal ("DOSE NOT CHANGED--SEE CRF") or a dot-qualified `RELREC.**DECOD`
         // made whole rules skip and DELETED genuine findings (CDISC-CG0174, CG0601-0603), while
-        // `within` / array-valued `value` / Grouping_Variables were invisible to it. Now that the
+        // `within` / array-valued `value` / Grouping.Variables were invisible to it. Now that the
         // prefix is anchored to the caller-supplied domain code it is null only when there is no
         // domain at all — a degraded or synthetic context — where the callers already substitute
         // nothing, exactly as before EC-36. Re-introducing a skip is a separate change and needs a
@@ -1426,7 +1426,7 @@ public final class RuleRunner
         }
 
         // Group sensitivity is orthogonal — handle separately.
-        // Grouping_Variables is the single driver (plan §2.4, Q5): load gate 3b makes the two
+        // Grouping.Variables is the single driver (plan §2.4, Q5): load gate 3b makes the two
         // fields agree by construction — Group without grouping variables, or grouping variables
         // under any other Sensitivity, is now a load error — so testing Sensitivity as well would
         // only restate what the gate already guarantees, and would silently ignore the grouping on
@@ -4180,7 +4180,7 @@ public final class RuleRunner
 
 
     /**
-     * Executes a rule with Group sensitivity. Iterates unique groups defined by Grouping_Variables,
+     * Executes a rule with Group sensitivity. Iterates unique groups defined by Grouping.Variables,
      * evaluates the Check once per group using aggregated $-variables, and produces one violation
      * per failing group.
      */
@@ -4875,9 +4875,10 @@ public final class RuleRunner
      * <p>
      * The selection rule is the leaf walker's, transcribed: the <b>left</b> operand of a comparison
      * and a predicate call's <b>first</b> argument are the leaf's {@code name} slot; the existence
-     * predicates whose name is not a projectable column are skipped; and
-     * {@code additional_columns_*} keeps its numeric-suffix expansion against the table metadata,
-     * which is the whole reason EC-37 left this inference at runtime.
+     * predicates whose name is not a projectable column — {@code ds_exists}, and {@code var_exists}
+     * under {@code not} — are skipped; and {@code additional_columns_*} keeps its numeric-suffix
+     * expansion against the table metadata, which is the whole reason EC-37 left this inference at
+     * runtime.
      * </p>
      */
     private static void collectExprLeafTargets(@Nullable Expr expr, DataTableMeta meta,
@@ -4902,6 +4903,12 @@ public final class RuleRunner
             {
                 collectExprLeafTargets(part, meta, out);
             }
+        }
+        case Expr.Not not when not.inner() instanceof Expr.Call c
+                && "var_exists".equals(c.name()) ->
+        {
+            // the negated presence fact names a column the rule asserts ABSENT — not projectable,
+            // as the retired var_not_exists spelling was skipped (PLAN-language-retirements F8)
         }
         case Expr.Not not -> collectExprLeafTargets(not.inner(), meta, out);
         case Expr.Binary binary -> addExprTarget(binary.left(), meta, null, out);
@@ -4934,8 +4941,7 @@ public final class RuleRunner
     private static void addExprTarget(Expr operand, DataTableMeta meta, @Nullable String operator,
             java.util.SequencedSet<String> out)
     {
-        if ("var_not_exists".equals(operator) || "ds_not_exists".equals(operator)
-                || "ds_exists".equals(operator))
+        if ("ds_exists".equals(operator))
         {
             return;
         }
@@ -5167,7 +5173,7 @@ public final class RuleRunner
      * joined and primary output columns, {@code variable_value} (both arms), the group finding's
      * distinct set and grouping key, the row identity ({@code USUBJID} / {@code SEQ}) and the EC-40
      * record key ({@code RecordKeyResolver.readRowKeys}). Where a value is an IDENTITY (the
-     * group-unit stamp, composite membership keys, {@code not_contains_all} members) a missing is a
+     * group-unit stamp, composite membership keys, {@code not contains_all} members) a missing is a
      * {@code Primitives.MissingMember} object instead — equal only to the same marker, and
      * rendering as that same marker if it is ever printed (a {@code $}-tuple set in
      * {@code Output_Variables} prints {@code [W1, .]}).

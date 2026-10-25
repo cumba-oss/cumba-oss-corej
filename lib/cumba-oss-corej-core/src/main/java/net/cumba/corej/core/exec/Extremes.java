@@ -82,7 +82,7 @@ public final class Extremes
      * the registry function {@link RowMax} since wave 3, which shares this filter). Providers are
      * expected to right-trim, but a stray blank must not decide a group's extreme.
      * {@code isMissing} itself is left untouched: its 37 call sites carry
-     * {@code empty}/{@code non_empty}, grouping keys and comparison folding, and widening those is
+     * {@code empty}/{@code not empty}, grouping keys and comparison folding, and widening those is
      * not this change.
      * </p>
      *

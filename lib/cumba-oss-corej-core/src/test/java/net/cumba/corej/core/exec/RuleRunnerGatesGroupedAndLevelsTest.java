@@ -191,7 +191,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
     void groupedFindingsAnchorAtFirstFlaggedRowPerGroup() throws Exception
     {
         Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Group\","
-                + "\"Grouping_Variables\":[\"GRP\"],"
+                + "\"Grouping\":{\"Variables\":[\"GRP\"]},"
                 + "\"Check\":{\"all\":[{\"expression\": \"VAL == \\\"BAD\\\"\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"GRP\",\"VAL\"]}}");
         // GRP at column index 0. Groups: A rows 0-1 (row 1 fires), B rows 2-3 (none),
@@ -250,7 +250,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
     {
         Rule rule = load("""
                 {"Core":{"Id":"R1"},"Sensitivity":"Group",
-                 "Grouping_Variables":["GRP"],
+                 "Grouping": {"Variables": ["GRP"]},
                  "Check":{
                    "ERROR":{"expression":"VAL == \\"BAD\\""},
                    "INFO":{"expression":"VAL == \\"MEH\\" or VAL == \\"BAD\\"",
@@ -286,7 +286,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
     {
         Rule rule = load("""
                 {"Core":{"Id":"R1"},"Sensitivity":"Group",
-                 "Grouping_Variables":["ABSENT"],
+                 "Grouping": {"Variables": ["ABSENT"]},
                  "Check":{
                    "ERROR":{"expression":"VAL == \\"BAD\\""},
                    "INFO":{"expression":"VAL == \\"MEH\\" or VAL == \\"BAD\\"",

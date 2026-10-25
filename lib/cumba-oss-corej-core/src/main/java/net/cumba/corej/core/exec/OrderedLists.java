@@ -14,13 +14,13 @@ import org.jspecify.annotations.Nullable;
 /**
  * Runbook W1b RO ({@code PLAN-engine-gap-row-ordinal} §5 R2 / R4, §6.2 R6; coordinator D11) — the
  * kernels of the ordered-list registry functions, over vectors so a per-row list
- * ({@code sequence}'s output) and a dataset-level list are read alike: {@code is_prefix_of(a, b)} /
- * {@code is_not_prefix_of(a, b)} ({@code a}'s elements equal {@code b}'s first {@code |a|} elements
- * — element identity is the set operation's, {@link Minus#setElement}: text exact, a missing by its
- * marker), {@code is_increasing(list)} (every element strictly greater than its predecessor —
- * numerically iff every element is a number, else as text; an empty or one-element list is
- * increasing; a list holding a missing element answers {@code true} — vacuously, as the empty list
- * does: the owner ruled a missing element <i>"answers missing, so no finding"</i>
+ * ({@code sequence}'s output) and a dataset-level list are read alike: {@code is_prefix_of(a, b)}
+ * ({@code a}'s elements equal {@code b}'s first {@code |a|} elements — element identity is the set
+ * operation's, {@link Minus#setElement}: text exact, a missing by its marker),
+ * {@code is_increasing(list)} (every element strictly greater than its predecessor — numerically
+ * iff every element is a number, else as text; an empty or one-element list is increasing; a list
+ * holding a missing element answers {@code true} — vacuously, as the empty list does: the owner
+ * ruled a missing element <i>"answers missing, so no finding"</i>
  * ({@code PLAN-engine-gap-row-ordinal} §6.2), the two-valued BOOLEAN kind has no missing, and the
  * authored {@code not is_increasing(…)} must then give no finding — coordinator D22, runbook W1b
  * P5a) and {@code collapse_runs(list)} (adjacent duplicates collapsed, {@code [S, T, T, F, T]} to
@@ -41,7 +41,9 @@ public final class OrderedLists
 
 
     /**
-     * {@code is_prefix_of(a, b)} per row, negated for {@code is_not_prefix_of}.
+     * {@code is_prefix_of(a, b)} per row. A missing list answers false, so
+     * {@code not is_prefix_of(a, b)} fires on one (the retired {@code is_not_prefix_of} did not —
+     * {@code PLAN-language-retirements} F14).
      *
      * @param a
      *            the candidate prefix
@@ -49,11 +51,9 @@ public final class OrderedLists
      *            the list it is tested against
      * @param rowCount
      *            the run's row count
-     * @param negate
-     *            {@code true} for {@code is_not_prefix_of}
      * @return the rows on which the verdict holds
      */
-    public static BitSet isPrefixOf(Vector a, Vector b, int rowCount, boolean negate)
+    public static BitSet isPrefixOf(Vector a, Vector b, int rowCount)
     {
         BitSet out = new BitSet(rowCount);
         for (int row = 0; row < rowCount; row++)
@@ -66,7 +66,7 @@ public final class OrderedLists
             }
             boolean verdict = prefix.size() <= whole.size()
                     && prefix.equals(whole.subList(0, prefix.size()));
-            if (verdict != negate)
+            if (verdict)
             {
                 out.set(row);
             }

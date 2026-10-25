@@ -44,7 +44,8 @@ class PositiveGroupFunctionsTest
         // "x" maps to both 1 and 2 -> not_unique rows {0,1}; unique -> {2}.
         IDataTable t = MockTable.of().col("A", "x", "x", "y").col("B", "1", "2", "3").build();
         EvaluationContext c = EvaluationContext.builder().table(t).build();
-        assertComplement("is_not_unique_relationship(A, B)", "is_unique_relationship(A, B)", c, 3);
+        assertComplement("not is_unique_relationship(A, keys=[B])",
+                "is_unique_relationship(A, keys=[B])", c, 3);
     }
 
 
@@ -59,7 +60,7 @@ class PositiveGroupFunctionsTest
                 .variables(Map.of("$src", List.of("INTMODEL", "INTTYPE"), "$required",
                         List.of("INTMODEL", "INTTYPE", "PCLASS")))
                 .build();
-        assertComplement("not_contains_all($src, $required)", "contains_all($src, $required)", c,
+        assertComplement("not contains_all($src, $required)", "contains_all($src, $required)", c,
                 2);
     }
 
@@ -72,7 +73,7 @@ class PositiveGroupFunctionsTest
                 .variables(Map.of("$datasets", List.of("DM", "AE"), "$disjoint", List.of("XX")))
                 .build();
         // disjoint -> shares_no_elements_with fires all rows; shares_elements_with fires none.
-        assertComplement("shares_no_elements_with($datasets, $disjoint)",
+        assertComplement("not shares_elements_with($datasets, $disjoint)",
                 "shares_elements_with($datasets, $disjoint)", c, 2);
     }
 
@@ -85,7 +86,7 @@ class PositiveGroupFunctionsTest
                 Map.of("$outOfOrder", List.of("C", "A"), "$library", List.of("A", "B", "C")))
                 .build();
         // out of order -> is_not_ordered_subset_of fires all rows; is_ordered_subset_of fires none.
-        assertComplement("is_not_ordered_subset_of($outOfOrder, $library)",
+        assertComplement("not is_ordered_subset_of($outOfOrder, $library)",
                 "is_ordered_subset_of($outOfOrder, $library)", c, 2);
     }
 
@@ -97,7 +98,7 @@ class PositiveGroupFunctionsTest
         // not_unique rows {0,1}; is_unique_value -> {2}.
         IDataTable t = MockTable.of().col("U", "S1", "S1", "S2").build();
         EvaluationContext c = EvaluationContext.builder().table(t).build();
-        assertComplement("is_not_unique_value(U)", "is_unique_value(U)", c, 3);
+        assertComplement("not is_unique_set([U])", "is_unique_set([U])", c, 3);
     }
 
 }

@@ -47,9 +47,9 @@ class CollectCheckLeafColumnsTest
     @Test
     void skipsNotExistsTargets()
     {
-        // MS exists AND MB not_exists -> only MS (Python skips not_exists targets).
+        // MS exists AND MB does not -> only MS: a negated presence fact names no projectable column
         var check = new CheckConditionAll(
-                List.of(expr("var_exists(MS)"), expr("var_not_exists(MB)")));
+                List.of(expr("var_exists(MS)"), expr("not var_exists(MB)")));
         assertEquals(List.of("MS"),
                 List.copyOf(RuleRunner.collectCheckLeafColumns(check, meta("MS"))));
     }

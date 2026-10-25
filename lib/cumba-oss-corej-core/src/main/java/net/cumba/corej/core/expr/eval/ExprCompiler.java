@@ -229,13 +229,6 @@ public final class ExprCompiler
     private static final Set<String> WARNED_TEMPLATE_LABELS = ConcurrentHashMap.newKeySet();
 
     /**
-     * Boolean predicates whose second argument is a literal text / regex (legacy {@code
-      * resolveLiteral} semantics), not a per-row value operand.
-     */
-    private static final Set<String> LITERAL_ARG1 = Set.of("prefix_matches", "suffix_matches",
-            "imatches");
-
-    /**
      * Boolean predicates that fire on a wholly-absent operand column. An absent column carries no
      * data, so it is empty for every row — {@code empty} therefore flags all rows rather than
      * taking the no-rows missing-column short-circuit. Follows the empty-operator absent-column
@@ -271,14 +264,6 @@ public final class ExprCompiler
     // Deliberate package-private test seam: AbsentColumnContractTest flips it; nothing else writes.
     @SuppressWarnings("PMD.MutableStaticState")
     static boolean absentFoldEnabled = true;
-
-    /**
-     * Default for the {@code invalid_duration} {@code negative=} kwarg when the call omits it.
-     * {@code true} accepts the signed (leading-minus) ISO&nbsp;8601 duration grammar, matching the
-     * Python reference engine's absent-default (EC-20) and the aligned legacy operator (the
-     * invalid-duration operator).
-     */
-    private static final boolean DEFAULT_NEGATIVE = true;
 
     /**
      * Phase 7 (D119h): the message fragment of the descriptor↔dispatch drift sentinel —
@@ -1664,7 +1649,7 @@ public final class ExprCompiler
         // own. Until then it was the (is_)(not_)contained_by_case_insensitive surface — the probe
         // unwrapped to the bare column, the MEMBERS folded too, every set-builder below threaded a
         // caseInsensitive flag — so `upper(X)` meant two things: a value function everywhere, and
-        // a membership mode that also folded the right side. Now upper / upcase / lower / lowcase
+        // a membership mode that also folded the right side. Now upper / lower
         // are plain functions: the probe is the folded VALUE, the members are matched as written,
         // and a rule that wants a case-insensitive membership folds both sides itself —
         // `upper(X) in upper($list)` (the corpus was rewritten to that idiom first, B5 P5). A fold
@@ -2085,12 +2070,11 @@ public final class ExprCompiler
 
 
     /**
-     * The four whole-column set operators whose operand shapes {@link #setSourceRefusal} judges.
+     * The two whole-column set operators whose operand shapes {@link #setSourceRefusal} judges.
      */
     private static boolean isSetOperator(String fn)
     {
-        return "contains_all".equals(fn) || "not_contains_all".equals(fn)
-                || "is_ordered_subset_of".equals(fn) || "is_not_ordered_subset_of".equals(fn);
+        return "contains_all".equals(fn) || "is_ordered_subset_of".equals(fn);
     }
 
 
@@ -2101,9 +2085,8 @@ public final class ExprCompiler
      * / {@link #orderedSubsetShape}, on the call's bound positional form {@link #canonicalCall})
      * and reports what that reading refuses, so the compiler and the stage-A gate
      * ({@code StageAErrorKind.COMPUTED_SET_OPERAND}, armed) cannot drift: the shape that is refused
-     * here is a load error naming the function <em>as written</em> ({@code c.name()} — the guide
-     * documents {@code not_contains_all} and {@code is_not_ordered_subset_of}), never a rule that
-     * loads silently and ERRORs at run.
+     * here is a load error naming the function <em>as written</em> ({@code c.name()}), never a rule
+     * that loads silently and ERRORs at run.
      *
      * <p>
      * Since {@code PLAN-set-operator-computed-operand} (SO-C1 / SO-C3 / SO-C5) the fixed slots —
@@ -2140,7 +2123,7 @@ public final class ExprCompiler
         Expr.Call bound = canonicalCall(c); // a binder failure passes the call through unchanged
         try
         {
-            if ("contains_all".equals(fn) || "not_contains_all".equals(fn))
+            if ("contains_all".equals(fn))
             {
                 containsShape(bound);
             }
@@ -2278,8 +2261,6 @@ public final class ExprCompiler
     /** How the contains family reads its REQUIRED operand ({@link #containsShape}). */
     private enum RequiredKind
     {
-        /** the {@code keys=} values ({@link #keyValues}), no positional required operand */
-        VALUES,
         /** a {@code $}-binding, handed over by the context; its branch is chosen by level at run */
         BINDING,
         /** a positional list literal, the list its binding would hold (SO-C3 c, F2) */
@@ -2297,15 +2278,12 @@ public final class ExprCompiler
      * @param sourceName
      *            {@code BINDING}: the {@code $} name; {@code COLUMN}: the raw column name (resolved
      *            against the run's domain prefix inside the plan); else {@code ""}
-     * @param valueTexts
-     *            {@code VALUES}: the value texts ({@link #keyValues}); else empty
      * @param literalMembers
      *            {@code LIST_LITERAL}: the literal's members ({@link #listLiteralValues}); else
      *            empty
      */
     private record ContainsShape(SourceKind sourceKind, Expr source, String sourceName,
-            RequiredKind requiredKind, @Nullable Expr required, List<String> valueTexts,
-            List<Object> literalMembers)
+            RequiredKind requiredKind, @Nullable Expr required, List<Object> literalMembers)
     {
     }
 
@@ -2318,10 +2296,10 @@ public final class ExprCompiler
      * <b>shape</b> refusals only: a quoted name or a scalar literal as the source (W8 R1: a quoted
      * name is a string, never a column), a scalar literal as the required operand (a number, a
      * quoted value), a bare word as the required operand (F14, owner 2026-10-21: a bare word names
-     * a column, and the required operand is a list), a {@code keys=} that is not a list of values
-     * ({@link #keyValues}), a list-valued accessor source with {@code keys=} alone (review L6), and
-     * {@link #groupOperandName}'s strictness on a column source. Any other operand is admitted: its
-     * <em>level</em> is {@code ListOperandLevel}'s judgement (a per-row source is the
+     * a column, and the required operand is a list), a missing required operand (its {@code keys=}
+     * spelling is retired, {@code PLAN-language-retirements} P1), and {@link #groupOperandName}'s
+     * strictness on a column source. Any other operand is admitted: its <em>level</em> is
+     * {@code ListOperandLevel}'s judgement (a per-row source is the
      * {@code OPERATION_READS_CURSOR_BINDING} load error, bound and inline alike — SO-C4), its
      * <em>type</em> stage A's ({@code PARAMETER_TYPE}: a scalar-typed operand at a fixed slot,
      * bound and inline alike — SO-C5).
@@ -2343,13 +2321,6 @@ public final class ExprCompiler
         String sourceName = "";
         if (isListAccessor(source))
         {
-            if (required == null)
-            {
-                throw unsupported(fn + "'s source list " + spelled(source)
-                        + " is a list-valued var_* accessor, which needs the required list as the"
-                        + " second operand (a $-binding, a list accessor or a per-row list such as"
-                        + " split_by(…)), not keys=");
-            }
             sourceKind = SourceKind.ACCESSOR;
         }
         else if (source instanceof Expr.Ref ref && ref.name().startsWith("$"))
@@ -2371,15 +2342,15 @@ public final class ExprCompiler
         {
             sourceKind = SourceKind.COMPUTED;
         }
-        RequiredKind requiredKind;
-        List<String> valueTexts = List.of();
-        List<Object> literalMembers = List.of();
         if (required == null)
         {
-            requiredKind = RequiredKind.VALUES;
-            valueTexts = keyValues(bound);
+            // PLAN-language-retirements P1: the keys= spelling of the required values is retired
+            // (RetiredSpellings), so the required operand is the one source of them
+            throw unsupported(fn + " has no required operand");
         }
-        else if (required instanceof Expr.Ref ref && ref.name().startsWith("$"))
+        RequiredKind requiredKind;
+        List<Object> literalMembers = List.of();
+        if (required instanceof Expr.Ref ref && ref.name().startsWith("$"))
         {
             requiredKind = RequiredKind.BINDING;
         }
@@ -2420,7 +2391,7 @@ public final class ExprCompiler
         {
             requiredKind = RequiredKind.COMPUTED;
         }
-        return new ContainsShape(sourceKind, source, sourceName, requiredKind, required, valueTexts,
+        return new ContainsShape(sourceKind, source, sourceName, requiredKind, required,
                 literalMembers);
     }
 
@@ -3023,13 +2994,13 @@ public final class ExprCompiler
 
 
     /**
-     * The case fold {@code e} applies when it is a one-argument {@code upper(…)} /
-     * {@code upcase(…)} ({@code true}: to upper case) or {@code lower(…)} / {@code lowcase(…)}
-     * ({@code false}), else {@code null}. Since {@code SVY OQ6} (B5 S6, 2026-10-16) the four are
-     * plain value functions — the case-insensitive membership surface that read {@code isUpperCall}
-     * at three places (the probe unwrap, the members' fold flag, an {@code upper("…")} member) is
-     * gone; the one reader left is {@link #setTerm}, which constant-folds a {@code upper("…")}
-     * member to the function's own answer, as the plain function would compute it.
+     * The case fold {@code e} applies when it is a one-argument {@code upper(…)} ({@code true}: to
+     * upper case) or {@code lower(…)} ({@code false}), else {@code null}. Since {@code SVY OQ6} (B5
+     * S6, 2026-10-16) the two are plain value functions — the case-insensitive membership surface
+     * that read {@code isUpperCall} at three places (the probe unwrap, the members' fold flag, an
+     * {@code upper("…")} member) is gone; the one reader left is {@link #setTerm}, which
+     * constant-folds a {@code upper("…")} member to the function's own answer, as the plain
+     * function would compute it.
      */
     private static @Nullable Boolean caseFoldOf(Expr e)
     {
@@ -3039,8 +3010,8 @@ public final class ExprCompiler
         }
         return switch (c.name())
         {
-        case "upper", "upcase" -> Boolean.TRUE;
-        case "lower", "lowcase" -> Boolean.FALSE;
+        case "upper" -> Boolean.TRUE;
+        case "lower" -> Boolean.FALSE;
         default -> null;
         };
     }
@@ -3123,7 +3094,7 @@ public final class ExprCompiler
         // EC-49 (Fix #148): an affix NEQ fires on an empty left operand, exactly like every other
         // negative leaf. The `Primitives.nonEmpty(lv)` mask that used to sit here was the engine's
         // last operator-level exception to the absent-column contract, and both justifications
-        // written for it were false — see register §45. `non_empty(X)` is the author's opt-out, and
+        // written for it were false — see register §45. `not empty(X)` is the author's opt-out, and
         // it now actually does something for this family.
         //
         // The interception itself SURVIVES the mask: family() falls back to the RIGHT operand's
@@ -3607,8 +3578,7 @@ public final class ExprCompiler
      * The two registry length functions and the dispatched one that take {@code unit=} /
      * {@code encoding=} (BL1).
      */
-    private static final Set<String> BYTE_LENGTH_FUNCTIONS = Set.of("len", "length",
-            "max_value_length");
+    private static final Set<String> BYTE_LENGTH_FUNCTIONS = Set.of("len", "max_value_length");
 
     /**
      * Runbook W1b BL1 (coordinator decision, W2 R2): the default encoding of a byte count is
@@ -3736,12 +3706,12 @@ public final class ExprCompiler
     /**
      * The registry tail's evaluation of a BOOLEAN predicate with at least one parameter: the value
      * operand at parameter 0 ({@code operandPlan}, the availability gate's unusable-answer wrap),
-     * the other arguments as values (a regex literal at {@link #LITERAL_ARG1}'s slot 1), the
-     * function applied per run — {@code null} when the value operand did not resolve, else the
-     * kernel's {@link BitSet} or, for an element-wise predicate over a list, its
-     * {@link BoolListVector}. An element-wise predicate over a <b>statically scalar</b> operand is
-     * called through its kernel ({@link ElementwiseLift#kernelOf}), as {@link #valueCallPlan} does
-     * for a lifted value function: the hot scalar path pays nothing for the lift.
+     * the other arguments as values, the function applied per run — {@code null} when the value
+     * operand did not resolve, else the kernel's {@link BitSet} or, for an element-wise predicate
+     * over a list, its {@link BoolListVector}. An element-wise predicate over a <b>statically
+     * scalar</b> operand is called through its kernel ({@link ElementwiseLift#kernelOf}), as
+     * {@link #valueCallPlan} does for a lifted value function: the hot scalar path pays nothing for
+     * the lift.
      */
     private static AnswerPlan registryAnswerPlan(Expr.Call c, List<@Nullable Expr> bound,
             EvalFunction registered)
@@ -3758,7 +3728,6 @@ public final class ExprCompiler
         ValuePlan arg0 = AVAILABILITY_GATE.equals(name) ? unusableAsUnavailable(compiledArg0)
                 : compiledArg0;
         List<@Nullable ValuePlan> rest = new ArrayList<>(Math.max(0, bound.size() - 1));
-        boolean literalArg1 = LITERAL_ARG1.contains(name);
         FunctionDescriptor descriptor = FunctionRegistry.descriptor(name);
         for (int i = 1; i < bound.size(); i++)
         {
@@ -3766,12 +3735,10 @@ public final class ExprCompiler
             // A null slot is an optional parameter left absent: the implementation receives null
             // at its position and applies its documented default (the retired arity overload).
             rest.add(arg == null ? tableEncodingOperand(descriptor, bound, i)
-                    : literalArg1 && i == 1 ? regexLiteralPlan(name, arg)
-                            : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
-                                    ? datasetLevelFlagPlan(arg)
-                                    : isListLiteralAtListParameter(descriptor, i, arg)
-                                            ? argumentPlan(arg)
-                                            : valuePlan(arg));
+                    : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
+                            ? datasetLevelFlagPlan(arg)
+                            : isListLiteralAtListParameter(descriptor, i, arg) ? argumentPlan(arg)
+                                    : valuePlan(arg));
         }
         return run ->
         {
@@ -3945,7 +3912,7 @@ public final class ExprCompiler
             // caller).
             throw new RuleDefinitionException("the generic presence operator '" + name
                     + "' was retired — spell the fact the rule means: var_exists(X) /"
-                    + " var_not_exists(X) for column presence, ds_exists(X) / ds_not_exists(X)"
+                    + " not var_exists(X) for column presence, ds_exists(X) / not ds_exists(X)"
                     + " for dataset presence");
         }
         // Phase 7 (D119h): a name the cascade below dispatches MUST be declared — either a
@@ -3957,70 +3924,38 @@ public final class ExprCompiler
         // DISPATCH_DRIFT_SENTINEL, held by CompilerDispatchDriftGateTest.)
         if (FunctionRegistry.descriptor(name) == null)
         {
-            if ("var_is_null".equals(name))
-            {
-                // D10 (PLAN-present-empty-column-fold, owner 2026-10-05): a load error with a
-                // hint, no alias — the old name contradicts the never-null doctrine.
-                throw unsupported("no native function 'var_is_null' — var_is_null was renamed to"
-                        + " var_is_empty (same semantics: the column is absent, or present and"
-                        + " blank on every record); spell var_is_empty(…)");
-            }
-            throw unsupported("no native function '" + name + "'");
+            // PLAN-language-retirements (first instance var_is_null, D10): a retired name is no
+            // alias — a direct caller reads the register's hint, as the loader's seam does
+            String retired = net.cumba.corej.core.expr.RetiredSpellings.functionRefusal(name);
+            throw unsupported(retired != null ? "no native function '" + name + "' — " + retired
+                    : "no native function '" + name + "'");
+        }
+        String retiredParameter = net.cumba.corej.core.expr.RetiredSpellings.parameterRefusal(c);
+        if (retiredParameter != null)
+        {
+            // PLAN-language-retirements P1-P3, X1: the same refusal as the loader's seam
+            throw unsupported(retiredParameter);
         }
         if (net.cumba.corej.core.exec.JoinedRowFold.isQuantifier(name))
         {
             return compileQuantifier(c);
         }
-        if (("ds_exists".equals(name) || "ds_not_exists".equals(name)) && arity == 1)
+        if ("ds_exists".equals(name) && arity == 1)
         {
-            return compileExists(c, "ds_not_exists".equals(name), ExistsMode.DATASET);
+            return compileExists(c, ExistsMode.DATASET);
         }
-        if (("var_exists".equals(name) || "var_not_exists".equals(name)) && arity == 1)
+        if ("var_exists".equals(name) && arity == 1)
         {
-            return compileExists(c, "var_not_exists".equals(name), ExistsMode.VARIABLE);
+            return compileExists(c, ExistsMode.VARIABLE);
         }
         if (("var_is_empty".equals(name) || "var_is_single_value".equals(name)
                 || "var_is_all_missing".equals(name)) && arity == 1)
         {
             return compileColumnStatus(c, ColumnStatus.of(name));
         }
-        if ("invalid_duration".equals(name) && arity == 1)
-        {
-            // EC-22: the lowering emits invalid_duration(NAME, negative=<bool>) but the generic
-            // boolean tail neither consumes nor rejects kwargs, so the kwarg was silently dropped
-            // and the arity-1 builtin hardwired a default. Parse the negative= boolean-literal
-            // kwarg here and route to Primitives.invalidDuration so the native lane matches the
-            // legacy operator (and Python). Absent ⇒ DEFAULT_NEGATIVE (EC-20 alignment).
-            boolean allowNegative = DEFAULT_NEGATIVE;
-            Expr neg = c.kwargs().get("negative");
-            if (neg != null)
-            {
-                if (!(neg instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.BOOL)
-                {
-                    throw unsupported("invalid_duration negative= must be a boolean literal");
-                }
-                allowNegative = (Boolean) lit.value();
-            }
-            ValuePlan operand = operandPlan(c.args().get(0), true);
-            boolean allow = allowNegative;
-            return run ->
-            {
-                Vector v = operand.eval(run);
-                return v == null ? new BitSet()
-                        : Primitives.invalidDuration(v, run.rowCount(), allow);
-            };
-        }
         if ("does_not_equal_string_part".equals(name))
         {
             return compileStringPart(c);
-        }
-        if ("has_not_equal_length".equals(name))
-        {
-            return compileLengthNotEqual(c);
-        }
-        if ("has_equal_length".equals(name))
-        {
-            return compileLengthEquality(c, false);
         }
         if ("has_multiple_values_for".equals(name))
         {
@@ -4042,14 +3977,6 @@ public final class ExprCompiler
         {
             return compileHasMixedEmptiness(c);
         }
-        if ("is_not_unique_relationship".equals(name))
-        {
-            return compileNotUniqueRelationship(c);
-        }
-        if ("is_not_unique_set".equals(name))
-        {
-            return compileUniqueSet(c, true);
-        }
         if ("is_unique_set".equals(name))
         {
             return compileUniqueSet(c, false);
@@ -4057,18 +3984,6 @@ public final class ExprCompiler
         if (net.cumba.corej.core.exec.GroupSplice.NOT_UNIQUE_MEMBER_SET.equals(name))
         {
             return compileNotUniqueMemberSet(c);
-        }
-        // Task ED: is_not_unique_value(X) is the single-column tuple-uniqueness check — exactly
-        // is_not_unique_set(X) with no keys (flags rows whose X value is duplicated). Its positive
-        // twin is_unique_value(X) is the logical complement (change #1, like the Task EA
-        // positives).
-        if ("is_not_unique_value".equals(name))
-        {
-            return compileUniqueSet(c, true);
-        }
-        if ("is_unique_value".equals(name))
-        {
-            return invert(compileUniqueSet(c, true));
         }
         if ("is_inconsistent_across_dataset".equals(name))
         {
@@ -4078,27 +3993,14 @@ public final class ExprCompiler
         {
             return compileInconsistentEnumeratedColumns(c);
         }
-        if ("not_contains_all".equals(name))
-        {
-            return compileNotContainsAll(c);
-        }
         if ("has_same_values".equals(name))
         {
             return compileHasSameValues(c);
         }
-        if ("shares_no_elements_with".equals(name))
-        {
-            return compileSharesNoElementsWith(c);
-        }
-        if ("is_not_ordered_subset_of".equals(name))
-        {
-            return compileIsNotOrderedSubsetOf(c);
-        }
-        // The four positive group functions (change #1): each is the logical complement of the
-        // existing negative operator plan above (operand resolution reused unchanged). The
-        // retired converter emitted not <positive>(…), which double-inverts back to the negative; a
-        // bare
-        // <positive>(…) is the natural positive.
+        // The four positive group functions (change #1): each is the logical complement of its
+        // negative operator plan (operand resolution reused unchanged); since
+        // PLAN-language-retirements the negative is spelled only `not <positive>(…)`, which
+        // double-inverts back to the negative plan.
         if ("is_unique_relationship".equals(name))
         {
             return invert(compileNotUniqueRelationship(c));
@@ -4269,46 +4171,6 @@ public final class ExprCompiler
                         : target.toString();
                 return ScalarSemantics.differsFromStringPart(lhs, targetText, pattern);
             });
-        };
-    }
-
-
-    /**
-     * Native plan for the {@code has_not_equal_length(NAME, len)} surface: fires where the cell's
-     * string length differs from the integer literal {@code len} (legacy {@code resolveIntValue}
-     * truncates, so does the cast). Missing ⇒ no violation.
-     */
-    private static ExprProgram.BoolPlan compileLengthNotEqual(Expr.Call c)
-    {
-        return compileLengthEquality(c, true);
-    }
-
-
-    /**
-     * Shared plan for {@code has_equal_length} ({@code negate == false}) and
-     * {@code has_not_equal_length} ({@code true}): string-length (in)equality against a numeric
-     * literal; missing ⇒ no violation on BOTH polarities (the legacy operators' contract).
-     */
-    private static ExprProgram.BoolPlan compileLengthEquality(Expr.Call c, boolean negate)
-    {
-        if (c.args().size() < 2)
-        {
-            throw unsupported(c.name() + " requires a length operand");
-        }
-        // Phase 3: the length is a per-row operand read via the shared exact-integer integral —
-        // a numeric/string literal ("5"), a numeric column, or a char column parsing to an int.
-        // A missing / non-integral length folds to 0 (legacy asInt parity).
-        ValuePlan nameP = operandPlan(c.args().get(0), true);
-        ValuePlan lenP = valuePlan(c.args().get(1));
-        return run ->
-        {
-            Vector v = nameP.eval(run);
-            Vector lenV = lenP.eval(run);
-            if (v == null || lenV == null)
-            {
-                return new BitSet();
-            }
-            return Primitives.lengthEquality(v, lenV, run.rowCount(), negate);
         };
     }
 
@@ -5151,26 +5013,24 @@ public final class ExprCompiler
 
 
     /**
-     * Native plan for {@code is_not_unique_relationship(NAME, VALUE)}: flags rows whose NAME/VALUE
-     * pair is not a 1:1 mapping, via the shared {@link GroupSemantics}.
+     * Native plan for {@code not is_unique_relationship(NAME, …)} (the positive is its
+     * {@link #invert}): flags rows whose NAME/VALUE pair is not a 1:1 mapping, via the shared
+     * {@link GroupSemantics}.
      */
     private static ExprProgram.BoolPlan compileNotUniqueRelationship(Expr.Call c)
     {
         if (c.args().isEmpty())
         {
-            throw unsupported("is_not_unique_relationship requires a name operand");
+            throw unsupported(c.name() + " requires a name operand");
         }
         String rawName = groupOperandName(c.args().get(0));
-        // The comparator side is every operand after the name: extra positional args plus a
-        // keys=[…] list. The single-column form is_(not_)unique_relationship(NAME, VALUE) yields
-        // one entry (backward-compatible with the original two-positional plan); the multi-column
-        // form is_(not_)unique_relationship(NAME, keys=[A, B, …]) yields the whole key list, which
-        // GroupSemantics treats as a value tuple (mirroring Python's list-comparator form).
+        // The comparator side is the keys=[…] list: one member is the single-column relationship,
+        // several are a value tuple to GroupSemantics (mirroring Python's list-comparator form).
+        // PLAN-language-retirements P4: the positional value is retired (keyMembers refuses it).
         List<net.cumba.corej.core.exec.GroupSplice.Member> keyMembers = keyMembers(c);
         if (keyMembers.isEmpty())
         {
-            throw unsupported(
-                    "is_not_unique_relationship requires a value operand (positional or keys=[…])");
+            throw unsupported(c.name() + " requires keys=[…]");
         }
         return run ->
         {
@@ -5185,11 +5045,10 @@ public final class ExprCompiler
 
 
     /**
-     * Native plan for {@code is_not_unique_set} ({@code flagDuplicates == true}) / {@code
-     * is_unique_set} ({@code false}) and the single-column {@code is_(not_)unique_value} pair: the
-     * key tuple is the member list ({@link #uniqueSetMembers}), checked for tuple (non-)uniqueness
-     * via the shared {@link GroupSemantics}. No member is privileged — an absent or unresolved
-     * member is dropped uniformly, wherever it sits (D-4).
+     * Native plan for {@code not is_unique_set} ({@code flagDuplicates == true}) / {@code
+     * is_unique_set} ({@code false}): the key tuple is the member list ({@link #uniqueSetMembers}),
+     * checked for tuple (non-)uniqueness via the shared {@link GroupSemantics}. No member is
+     * privileged — an absent or unresolved member is dropped uniformly, wherever it sits (D-4).
      */
     private static ExprProgram.BoolPlan compileUniqueSet(Expr.Call c, boolean flagDuplicates)
     {
@@ -5333,15 +5192,6 @@ public final class ExprCompiler
         {
             throw unsupported(c.name() + " requires a member operand");
         }
-        if ("is_unique_value".equals(c.name()) || "is_not_unique_value".equals(c.name()))
-        {
-            if (c.args().size() != 1 || c.kwargs().containsKey("keys"))
-            {
-                throw unsupported(c.name() + " takes exactly one column operand");
-            }
-            return List.of(new net.cumba.corej.core.exec.GroupSplice.Name(
-                    groupOperandName(c.args().get(0))));
-        }
         if (c.args().size() != 1 || c.kwargs().containsKey("keys"))
         {
             throw unsupported(c.name() + " takes one list operand: " + c.name() + "([A, B, …])");
@@ -5473,7 +5323,7 @@ public final class ExprCompiler
      *
      * <p>
      * ⚠ The {@code base} argument carries the family's <b>default</b>, and those defaults are not
-     * uniform — {@code is_not_unique_set} and {@code target_is_not_sorted_by} fold a blank key
+     * uniform — {@code not is_unique_set} and {@code target_is_not_sorted_by} fold a blank key
      * while the {@code within:}-keyed operators and {@code is_inconsistent_across_dataset} discard
      * it. Pass each call site's own default; do not standardise it here, or this phase would move
      * findings.
@@ -5609,10 +5459,10 @@ public final class ExprCompiler
 
 
     /**
-     * Native plan for the contains family — {@code not_contains_all(SOURCE, REQUIRED)},
-     * {@code not_contains_all(NAME, keys=[…])} and the {@code $}-operation form
-     * {@code not_contains_all($a, $b)} — via the shared {@link GroupSemantics} / {@link Primitives}
-     * verdicts, from the {@linkplain #containsShape one classification} the stage-A gate runs.
+     * Native plan for the negation of the contains family — {@code contains_all(SOURCE, REQUIRED)}
+     * is its {@link #invert}, and the {@code $}-operation form {@code contains_all($a, $b)} — via
+     * the shared {@link GroupSemantics} / {@link Primitives} verdicts, from the
+     * {@linkplain #containsShape one classification} the stage-A gate runs.
      *
      * <p>
      * <b>The source</b> is the allowed set, resolved once per run ({@link SourceKind}): a column's
@@ -5628,19 +5478,18 @@ public final class ExprCompiler
      * </p>
      *
      * <p>
-     * <b>The required operand's branch is chosen by LEVEL, never by syntax</b> (SO-C3 b): the
-     * {@code keys=} values and a positional bare word / string literal are value texts
-     * ({@link #keyValues}); a positional list literal is {@link #listLiteralValues} — the very list
-     * its binding would hold, in every branch (confirmation look F2; SO-C3 c, SEND-0112.1's shape);
-     * a {@code $}-binding or any other expression is read at run by its level
-     * ({@code GroupSplice.readsRowCursor} over the installed binding domains, the UC1 / D2 read —
-     * computed once per run, never per row, and never at plan-build time, which would carry one
-     * rule's binding domains into another through the structural plan cache): a ROW-cursor operand
-     * ({@code split_by(--SPEC, "/")}, {@code split_by(value(), ";")} or a {@code $} holding one —
-     * the T9 branch) is judged <b>per row</b> through {@link Primitives#notContainsAllTokens} (the
-     * row fires when any of its tokens is outside the allowed set; a null / non-list / empty-list
-     * cell never fires; an absent source ⇒ no row), every other operand (a {@code $}-list, a
-     * per-variable accessor, a computed dataset-level list) is the <b>dataset-level</b> verdict
+     * <b>The required operand's branch is chosen by LEVEL, never by syntax</b> (SO-C3 b): a
+     * positional list literal is {@link #listLiteralValues} — the very list its binding would hold,
+     * in every branch (confirmation look F2; SO-C3 c, SEND-0112.1's shape); a {@code $}-binding or
+     * any other expression is read at run by its level ({@code GroupSplice.readsRowCursor} over the
+     * installed binding domains, the UC1 / D2 read — computed once per run, never per row, and
+     * never at plan-build time, which would carry one rule's binding domains into another through
+     * the structural plan cache): a ROW-cursor operand ({@code split_by(--SPEC, "/")},
+     * {@code split_by(value(), ";")} or a {@code $} holding one — the T9 branch) is judged <b>per
+     * row</b> through {@link Primitives#notContainsAllTokens} (the row fires when any of its tokens
+     * is outside the allowed set; a null / non-list / empty-list cell never fires; an absent source
+     * ⇒ no row), every other operand (a {@code $}-list, a per-variable accessor, a computed
+     * dataset-level list) is the <b>dataset-level</b> verdict
      * {@link GroupSemantics#notContainsAllVerdict} over its
      * {@link GroupSemantics#operationStringList} (an absent source ⇒ every row, an absent required
      * list ⇒ no row). Before SO-C3 a {@code Call} went per row and a {@code $} went dataset-level
@@ -5683,20 +5532,6 @@ public final class ExprCompiler
         };
         return switch (shape.requiredKind())
         {
-        case VALUES ->
-        {
-            List<String> texts = shape.valueTexts();
-            yield run ->
-            {
-                EvaluationContext ctx = run.ctx();
-                if (sourceIsBinding && !ctx.getVariables().containsKey(sourceName))
-                {
-                    return new BitSet();
-                }
-                return GroupSemantics.notContainsAllVerdict(allowedOf.apply(run),
-                        resolveDomainPrefixes(texts, ctx), run.rowCount());
-            };
-        }
         case LIST_LITERAL ->
         {
             List<Object> members = GroupSemantics.operationStringList(shape.literalMembers());
@@ -5774,19 +5609,17 @@ public final class ExprCompiler
 
 
     /**
-     * Native plan for {@code shares_no_elements_with(NAME[, VALUE | keys=[…]])} — a broadcast
-     * set-intersection verdict over {@code $}-operation lists. Operand resolution mirrors the
-     * set-intersection contract exactly: the NAME operand resolves only as a {@code $}-context
-     * variable (a non-{@code $} name is unresolvable); the VALUE side is a {@code $}-variable
-     * reference or the literal {@code keys=[…]} list (raised from a JSON array value); either side
-     * unresolvable ⇒ every row flagged. The verdict itself is
+     * Native plan for the negation of {@code shares_elements_with(NAME, VALUE)} (the positive is
+     * its {@link #invert}) — a broadcast set-intersection verdict over dataset-level lists: the
+     * NAME and VALUE operands each resolve as a {@code $}-context variable or a dataset-level
+     * expression; either side unresolvable ⇒ every row flagged. The verdict itself is
      * {@link GroupSemantics#sharesNoElementsVerdict}.
      */
     private static ExprProgram.BoolPlan compileSharesNoElementsWith(Expr.Call c)
     {
         if (c.args().isEmpty())
         {
-            throw unsupported("shares_no_elements_with requires a name operand");
+            throw unsupported(c.name() + " requires a name operand");
         }
         // Runbook W1b SH (PLAN-binding-substitutability G1; coordinator D21): a $-reference keeps
         // its path (the context's hand-over value); any other operand is the expression a binding
@@ -5794,24 +5627,13 @@ public final class ExprCompiler
         // (GroupSplice.datasetLevelValue) — so the two spellings answer alike. A per-row operand
         // is refused at load (ListOperandLevel), bound and inline alike.
         SetOperand nameOperand = SetOperand.of(c.args().get(0));
-        List<String> literalKeys = c.kwargs().containsKey("keys")
-                ? keyLiterals(c.name(), c.kwargs().get("keys"))
-                : null;
-        java.util.function.Function<EvaluationContext, @Nullable Object> valueSetOf;
-        if (literalKeys != null)
+        if (c.args().size() < 2)
         {
-            valueSetOf = ctx -> literalKeys;
+            // PLAN-language-retirements P2: the keys= spelling of the values is retired
+            throw unsupported(c.name() + " requires a value operand");
         }
-        else
-        {
-            if (c.args().size() < 2)
-            {
-                throw unsupported(
-                        "shares_no_elements_with requires a value operand or a keys= list");
-            }
-            SetOperand valueOperand = SetOperand.of(c.args().get(1));
-            valueSetOf = valueOperand::resolve;
-        }
+        SetOperand valueOperand = SetOperand.of(c.args().get(1));
+        java.util.function.Function<EvaluationContext, @Nullable Object> valueSetOf = valueOperand::resolve;
         return run ->
         {
             EvaluationContext ctx = run.ctx();
@@ -5872,13 +5694,13 @@ public final class ExprCompiler
     }
 
     /**
-     * Native plan for {@code is_not_ordered_subset_of(NAME, VALUE)} — a broadcast order-preserving
-     * subsequence verdict over two dataset-level lists ({@link OrderedSubsetShape}): a
-     * {@code $}-reference keeps its path ({@code ctx.resolveVariable}); any other expression is
-     * read once per run as the binding holding it would be (SO-C3 a); any other reference — a
-     * column — is the shape refusal (review r2 M2). Either side unresolvable (a {@code $} that is
-     * present but answers no list) ⇒ NO row flagged. The verdict itself is
-     * {@link GroupSemantics#isNotOrderedSubsetVerdict}.
+     * Native plan for {@code not is_ordered_subset_of(NAME, VALUE)} (the positive is its
+     * {@link #invert}) — a broadcast order-preserving subsequence verdict over two dataset-level
+     * lists ({@link OrderedSubsetShape}): a {@code $}-reference keeps its path
+     * ({@code ctx.resolveVariable}); any other expression is read once per run as the binding
+     * holding it would be (SO-C3 a); any other reference — a column — is the shape refusal (review
+     * r2 M2). Either side unresolvable (a {@code $} that is present but answers no list) ⇒ NO row
+     * flagged. The verdict itself is {@link GroupSemantics#isNotOrderedSubsetVerdict}.
      */
     private static ExprProgram.BoolPlan compileIsNotOrderedSubsetOf(Expr.Call c)
     {
@@ -5899,92 +5721,6 @@ public final class ExprCompiler
             return GroupSemantics.isNotOrderedSubsetVerdict(name.resolve(ctx), value.resolve(ctx),
                     run.rowCount());
         };
-    }
-
-
-    /**
-     * The quoted string members of a {@code keys=[…]} list on a set operator
-     * ({@code shares_no_elements_with}): each member is a value, written quoted. A bare word names
-     * a column, never text (unit BW, owner 2026-10-21): it is a load error naming the quoted
-     * spelling (it used to contribute its raw name).
-     */
-    private static List<String> keyLiterals(String function, Expr keys)
-    {
-        if (!(keys instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST)
-        {
-            throw unsupported("keys= must be a list");
-        }
-        if (BareWordAdvice.holdsBareWord(lit))
-        {
-            throw new RuleDefinitionException(BareWordAdvice.keysRefusal(function, lit));
-        }
-        @SuppressWarnings("unchecked")
-        List<Expr> items = (List<Expr>) lit.value();
-        List<String> out = new ArrayList<>(items.size());
-        for (Expr item : items)
-        {
-            if (!(item instanceof Expr.Lit l) || l.kind() != Expr.LitKind.STRING)
-            {
-                throw unsupported("keys= member must be a quoted value, not "
-                        + ExpressionPrinter.print(item));
-            }
-            out.add((String) l.value());
-        }
-        return out;
-    }
-
-    /**
-     * The relationship / consistency readers whose positional key members {@link #keyMembers}
-     * reads.
-     */
-    private static final Set<String> POSITIONAL_KEY_READERS = Set.of("is_unique_relationship",
-            "is_not_unique_relationship", "is_inconsistent_across_dataset");
-
-    /**
-     * Runbook W4 KP ({@code PLAN-binding-substitutability} C6 note, coordinator W4-D3): the refusal
-     * of a positional {@code $} key of {@code is_(not_)unique_relationship} /
-     * {@code is_inconsistent_across_dataset} — the loader's seam pass raises it as the rule's load
-     * error ({@code RulePackageLoader}); {@link #keyMembers} refuses the same call (defence in
-     * depth). Before KP the {@code $} name was passed RAW as a column name, which the lookup
-     * missed, so the key was dropped like an absent column; a binding of column names is spliced
-     * through {@code keys=[$k]}.
-     *
-     * @param c
-     *            a call
-     * @return the message, or {@code null} when {@code c} is no such reader or writes no positional
-     *         {@code $} key
-     */
-    public static @Nullable String positionalBindingKey(Expr.Call c)
-    {
-        if (!POSITIONAL_KEY_READERS.contains(c.name()))
-        {
-            return null;
-        }
-        for (int i = 1; i < c.args().size(); i++)
-        {
-            if (c.args().get(i) instanceof Expr.Ref r && r.kind() == OperandKind.OPERATION_REF)
-            {
-                // every positional after the name is read as a key column (keyMembers), the
-                // declared value / key slot and any later positional alike; past the declared key
-                // slot the message names the parameter the position binds (W4 fold, R5 P1-L1)
-                FunctionDescriptor d = FunctionRegistry.descriptor(c.name());
-                String splice = "a binding of column names is spliced through keys=[" + r.name()
-                        + "]";
-                if (i >= 2 && d != null && i < d.parameters().size())
-                {
-                    String parameter = d.parameters().get(i).name();
-                    return "positional argument " + (i + 1) + " of '" + c.name() + "' is "
-                            + parameter + " \u2014 " + ("keys".equals(parameter) ? splice
-                                    : "write " + parameter + "=\u2026");
-                }
-                String argument = i == 1 && d != null && d.parameters().size() > 1
-                        ? "argument '" + d.parameters().get(1).name() + "'"
-                        : "positional argument " + (i + 1);
-                return argument + " of '" + c.name() + "' takes a column, not the binding "
-                        + r.name() + " \u2014 " + splice;
-            }
-        }
-        return null;
     }
 
     /**
@@ -6085,11 +5821,10 @@ public final class ExprCompiler
 
 
     /**
-     * The key members of a relationship / consistency call: any positional operands beyond the
-     * first (each a plain column or {@code --}-prefix reference; a positional {@code $} is refused
-     * since runbook W4 KP, {@link #positionalBindingKey} — it was passed through RAW and dropped
-     * like an absent column), followed by the {@code keys=} list, whose members splice since W1a
-     * BS2b ({@code PLAN-binding-substitutability} C6, ruled Q2): a {@code $} reference or a
+     * The key members of a relationship / consistency call: the {@code keys=} list (a positional
+     * key / value after the name is retired, {@code PLAN-language-retirements} P3 / P4 — refused
+     * here too, as the loader and {@code compileBoolCall} refuse it), whose members splice since
+     * W1a BS2b ({@code PLAN-binding-substitutability} C6, ruled Q2): a {@code $} reference or a
      * computed expression ({@code GroupSplice.spliced}) is spliced at evaluation
      * ({@link #spliceMembers}) into the column names it holds, and the bare {@code keys=$names} /
      * {@code keys=<expression>} is the one-member list (C5); a bare column keeps the load error. At
@@ -6099,17 +5834,12 @@ public final class ExprCompiler
      */
     private static List<net.cumba.corej.core.exec.GroupSplice.Member> keyMembers(Expr.Call c)
     {
-        String positionalBinding = positionalBindingKey(c);
-        if (positionalBinding != null)
+        String retiredPositional = net.cumba.corej.core.expr.RetiredSpellings.parameterRefusal(c);
+        if (retiredPositional != null)
         {
-            throw unsupported(positionalBinding);
+            throw unsupported(retiredPositional);
         }
         List<net.cumba.corej.core.exec.GroupSplice.Member> members = new ArrayList<>();
-        for (int i = 1; i < c.args().size(); i++)
-        {
-            members.add(new net.cumba.corej.core.exec.GroupSplice.Name(
-                    groupOperandName(c.args().get(i))));
-        }
         Expr keys = c.kwargs().get(net.cumba.corej.core.exec.GroupSplice.KEYS_PARAMETER);
         // PLAN-engine-per-row-key-expression: at a value-admitting keys= slot
         // (is_inconsistent_across_dataset) a spliced member is a Value member — spliced as names
@@ -6152,51 +5882,6 @@ public final class ExprCompiler
     {
         return valueMembers ? net.cumba.corej.core.exec.GroupSplice.Value.of(item)
                 : net.cumba.corej.core.exec.GroupSplice.spliced(item);
-    }
-
-
-    /**
-     * The {@code keys=} list of a VALUE-keyed reader ({@code not_contains_all(NAME, keys=[…])}):
-     * its members are <b>values</b> the distinct column values are held to, not columns, so each is
-     * a quoted value: a bare {@code AGEU} names a column, never text (unit BW, owner 2026-10-21),
-     * and is a load error naming {@code keys=["AGEU"]}.
-     */
-    private static List<String> keyValues(Expr.Call c)
-    {
-        // read only without a positional required operand (containsShape refuses a bare word or a
-        // quoted value there since F14), so keys= is the one source of value texts
-        List<String> values = new ArrayList<>();
-        Expr keys = c.kwargs().get("keys");
-        if (keys instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
-        {
-            // BW (owner 2026-10-21): a bare word names a column, never text — it used to be read
-            // as its name (keys=[AGEU] ≡ keys=["AGEU"])
-            if (BareWordAdvice.holdsBareWord(lit))
-            {
-                throw new RuleDefinitionException(BareWordAdvice.keysRefusal(c.name(), lit));
-            }
-            @SuppressWarnings("unchecked")
-            List<Expr> items = (List<Expr>) lit.value();
-            for (Expr item : items)
-            {
-                values.add(valueMemberText(item));
-            }
-        }
-        else if (keys != null)
-        {
-            throw unsupported("keys= must be a list of values");
-        }
-        return values;
-    }
-
-
-    private static String valueMemberText(Expr e)
-    {
-        if (e instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
-        {
-            return (String) lit.value();
-        }
-        throw unsupported("keys= member must be a quoted value, not " + ExpressionPrinter.print(e));
     }
 
 
@@ -6275,8 +5960,8 @@ public final class ExprCompiler
 
 
     /**
-     * The distinct values of a column-named {@code contains_all} / {@code not_contains_all} source,
-     * read on the rule's one evaluation table (W3c: a qualified or a SUPP-delivered source too).
+     * The distinct values of a column-named {@code contains_all} source, read on the rule's one
+     * evaluation table (W3c: a qualified or a SUPP-delivered source too).
      */
     private static @Nullable Set<Object> distinctSourceValues(EvaluationContext ctx, String name,
             int rowCount)
@@ -6417,15 +6102,15 @@ public final class ExprCompiler
      */
     private enum ExistsMode
     {
-        /** Dataset presence ({@code ds_exists}/{@code ds_not_exists}). */
+        /** Dataset presence ({@code ds_exists}). */
         DATASET,
         /**
-         * Column presence on the evaluated dataset ({@code var_exists} / {@code var_not_exists}).
+         * Column presence on the evaluated dataset ({@code var_exists}).
          */
         VARIABLE
     }
 
-    private static ExprProgram.BoolPlan compileExists(Expr.Call c, boolean negate, ExistsMode mode)
+    private static ExprProgram.BoolPlan compileExists(Expr.Call c, ExistsMode mode)
     {
         // §3.7 of PLAN-leaf-scope-domain-inference.md: var_exists(varname()) is the universe
         // discriminator — column presence of the CURSOR variable (absent from the data under the
@@ -6437,7 +6122,7 @@ public final class ExprCompiler
                 Object cursor = run.ctx().resolveVariable("variable_name");
                 boolean exists = cursor != null
                         && OperatorRegistry.existsAsVariable(run.ctx(), cursor.toString());
-                boolean fire = negate != exists;
+                boolean fire = exists;
                 BitSet result = new BitSet(run.rowCount());
                 if (fire && run.rowCount() > 0)
                 {
@@ -6446,7 +6131,7 @@ public final class ExprCompiler
                 return result;
             };
         }
-        // PLAN-dynamic-column-functions §2.5 (S2): var_exists / var_not_exists over a COMPUTED
+        // PLAN-dynamic-column-functions §2.5 (S2): var_exists over a COMPUTED
         // string — a per-row name, resolved exactly as the literal form resolves it.
         Expr nameArg = c.args().get(0);
         // A literal is never computed: a number / regex / list literal stays the compile error it
@@ -6464,7 +6149,7 @@ public final class ExprCompiler
         if (mode == ExistsMode.VARIABLE && (BroadcastFold.isBindingReference(nameArg)
                 || (!(nameArg instanceof Expr.Ref) && !(nameArg instanceof Expr.Lit))))
         {
-            return compileComputedExists(nameArg, negate);
+            return compileComputedExists(nameArg);
         }
         // The whole exists family accepts a bareword/backtick reference or — equivalent by
         // definition — a string literal carrying the same name.
@@ -6494,7 +6179,7 @@ public final class ExprCompiler
             // introduce nor remove a placeholder. DATASET mode never reaches here (rejected
             // above).
             return run -> OperatorRegistry.existsPerRowBits(run.ctx(),
-                    resolveDomainPrefix(rawName, run.ctx()), !negate);
+                    resolveDomainPrefix(rawName, run.ctx()), true);
         }
         return run ->
         {
@@ -6511,7 +6196,7 @@ public final class ExprCompiler
             case VARIABLE -> OperatorRegistry.existsAsVariable(run.ctx(),
                     resolveDomainPrefix(rawName, run.ctx()));
             };
-            boolean fire = negate != exists;
+            boolean fire = exists;
             BitSet result = new BitSet(rc);
             if (fire && rc > 0)
             {
@@ -6523,21 +6208,23 @@ public final class ExprCompiler
 
 
     /**
-     * ⭐ {@code var_exists(<string>)} / {@code var_not_exists(<string>)} over a <b>computed</b> name
+     * ⭐ {@code var_exists(<string>)} over a <b>computed</b> name
      * ({@code PLAN-dynamic-column-functions} §2.5, S2): per row, the name the argument yields is
      * tested by {@link OperatorRegistry#existsAsVariable} — the very entry point the literal form
      * uses, so a dotted {@code DS.X} resolves through the {@code DatasetResolver} (split union
      * included) with the SUPP-QNAM pivot, and a bare name sees the primary's SUPP pivot, exactly as
      * {@code var_exists("DS.X")} does. A missing argument — or a present non-string value, which
-     * names no column — leaves the row unset for BOTH polarities, as a missing {@code ${…}} driver
-     * does ({@code existsPerRowBits}). The verdict is memoised by name for the evaluation, so a
-     * name shared by many rows is resolved once. A {@code $}-binding argument holding a computed
-     * name takes this path too ({@code PLAN-dynamic-column-corpus-respelling} §6.2): its value is
-     * read through {@link #valuePlan} like any operand, so {@code var_exists($n)} answers as the
+     * names no column — leaves the row unset, as a missing {@code ${…}} driver does
+     * ({@code existsPerRowBits}); its negation {@code not var_exists(…)} therefore fires there (the
+     * retired {@code var_not_exists} left it unset too — {@code PLAN-language-retirements}, its
+     * hint names the difference). The verdict is memoised by name for the evaluation, so a name
+     * shared by many rows is resolved once. A {@code $}-binding argument holding a computed name
+     * takes this path too ({@code PLAN-dynamic-column-corpus-respelling} §6.2): its value is read
+     * through {@link #valuePlan} like any operand, so {@code var_exists($n)} answers as the
      * expression {@code $n} holds written inline. (A binding holding a name form was rewritten to
      * the inline name at load and takes the literal path.)
      */
-    private static ExprProgram.BoolPlan compileComputedExists(Expr nameArg, boolean negate)
+    private static ExprProgram.BoolPlan compileComputedExists(Expr nameArg)
     {
         ValuePlan names = valuePlan(nameArg);
         return run ->
@@ -6568,7 +6255,7 @@ public final class ExprCompiler
                 // spelled that way, so it answers as any absent name.
                 boolean exists = memo.computeIfAbsent(name, n -> !isDomainPrefixWildcard(n)
                         && OperatorRegistry.existsAsVariable(ctx, n));
-                if (exists != negate)
+                if (exists)
                 {
                     result.set(r);
                 }
@@ -9679,26 +9366,14 @@ public final class ExprCompiler
      * {@code value}/{@code varname}/{@code record_count}/{@code colref}, the {@code var_*}/
      * {@code ds_*} metadata accessors, and inline operations — all of which read {@code run.ctx()}.
      */
-    private static final Set<String> PURE_FOLDABLE = Set.of("lower", "lowcase", "upper", "upcase",
-            "len", "length", "trim", "abs", "round", "floor", "ceil", "year", "month", "day",
-            "concat", "coalesce", "substring", "prefix", "suffix");
+    private static final Set<String> PURE_FOLDABLE = Set.of("lower", "upper", "len", "trim", "abs",
+            "round", "floor", "ceil", "year", "month", "day", "concat", "coalesce", "substring",
+            "prefix", "suffix");
 
     /** Whether {@code name} is a pure value function eligible for literal-only constant folding. */
     private static boolean isPureFoldable(String name)
     {
         return PURE_FOLDABLE.contains(name);
-    }
-
-
-    /** The pattern operand of a regex predicate: STRICTLY a /regex/ literal. */
-    private static ValuePlan regexLiteralPlan(String fn, Expr e)
-    {
-        if (e instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.REGEX)
-        {
-            ConstVector cv = ConstVector.of((String) lit.value());
-            return _ -> cv;
-        }
-        throw new RuleDefinitionException(fn + " requires a /regex/ literal pattern argument");
     }
 
     // ---------------------------------------------------------------------
@@ -11819,8 +11494,6 @@ public final class ExprCompiler
             // runbook W1b BL1 (PLAN-engine-gap-byte-length §5.2): the charset name of a byte
             // count is a literal, validated as one (rejectNonLiteralStaticStrings)
             "len", Set.of(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.ENCODING_PARAMETER),
-            "length",
-            Set.of(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.ENCODING_PARAMETER),
             "max_value_length",
             Set.of(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.ENCODING_PARAMETER),
             net.cumba.corej.core.exec.DictionaryFunctions.VALUE,
@@ -11851,11 +11524,8 @@ public final class ExprCompiler
      */
     private static final Map<String, Map<String, @Nullable Set<String>>> STATIC_STRING_VOCABULARIES = Map
             .ofEntries(
-                    // runbook W1b BL1: unit= of the two length functions spells bytes or chars
+                    // runbook W1b BL1: unit= of the length functions spells bytes or chars
                     Map.entry("len",
-                            map1(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNIT_PARAMETER,
-                                    net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNITS)),
-                    Map.entry("length",
                             map1(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNIT_PARAMETER,
                                     net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNITS)),
                     Map.entry("max_value_length",

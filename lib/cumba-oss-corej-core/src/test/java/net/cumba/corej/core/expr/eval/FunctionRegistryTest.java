@@ -37,7 +37,7 @@ class FunctionRegistryTest
         assertNotNull(FunctionRegistry.descriptor("lower"));
         assertNotNull(FunctionRegistry.descriptor("contains"));
         assertNotNull(FunctionRegistry.descriptor("is_valid_date"));
-        assertNotNull(FunctionRegistryCalls.resolve("non_empty"));
+        assertNotNull(FunctionRegistryCalls.resolve("empty"));
         assertEquals(FunctionKind.VALUE, FunctionRegistry.descriptor("len").kind());
         assertEquals(FunctionKind.BOOLEAN, FunctionRegistry.descriptor("contains").kind());
     }

@@ -27,9 +27,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * A string binding stays a string (W8 R1: a quoted name is never a column — the reader's own
- * refusal applies), a string or name-list {@code $k} at a positional key keeps W4-D3's hint
- * ({@code ExprCompiler.positionalBindingKey}), a computed binding keeps its own refusal — the move
- * admits bare column references alone.
+ * refusal applies), a computed binding keeps its own refusal — the move admits bare column
+ * references alone. (The positional keys of {@code is_unique_relationship} /
+ * {@code is_inconsistent_across_dataset} are retired, {@code PLAN-language-retirements} P3 / P4.)
  * </p>
  */
 public final class StrictColumnSlots
@@ -43,17 +43,12 @@ public final class StrictColumnSlots
             Map.entry("empty_within_except_last_row", Set.of("name")),
             Map.entry("has_next_corresponding_record", Set.of("name", "value")),
             Map.entry("is_sorted_by", Set.of("target")),
-            Map.entry("is_unique_relationship", Set.of("name", "value")),
-            Map.entry("is_not_unique_relationship", Set.of("name", "value")),
-            Map.entry("is_inconsistent_across_dataset", Set.of("name", "key")),
+            Map.entry("is_unique_relationship", Set.of("name")),
+            Map.entry("is_inconsistent_across_dataset", Set.of("name")),
             Map.entry("inconsistent_enumerated_columns", Set.of("name")),
             Map.entry("has_same_values", Set.of("name")),
-            Map.entry("is_unique_value", Set.of("name")),
-            Map.entry("is_not_unique_value", Set.of("name")),
             Map.entry("contains_all", Set.of("source")),
-            Map.entry("not_contains_all", Set.of("source")),
-            Map.entry("is_ordered_subset_of", Set.of("name", "value")),
-            Map.entry("is_not_ordered_subset_of", Set.of("name", "value")));
+            Map.entry("is_ordered_subset_of", Set.of("name", "value")));
 
     private StrictColumnSlots()
     {

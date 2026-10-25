@@ -53,7 +53,7 @@ class KeepMissingsDeclarationTest
     void bothRuleShapesResolveToTheSameGroupingKey()
     {
         Rule flat = load("{\"Core\":{\"Id\":\"X-1\"},\"Sensitivity\":\"Group\","
-                + "\"Grouping_Variables\":[\"USUBJID\",\"PARAMCD\"],"
+                + "\"Grouping\":{\"Variables\":[\"USUBJID\",\"PARAMCD\"]},"
                 + "\"Check\":{\"expression\":\"AVAL > 1\"}}");
         Rule block = load("{\"Core\":{\"Id\":\"X-1\"},\"Sensitivity\":\"Group\","
                 + "\"Grouping\":{\"Variables\":[\"USUBJID\",\"PARAMCD\"]},"
@@ -99,19 +99,6 @@ class KeepMissingsDeclarationTest
                 .withDeclared(silent.groupingKeepMissings());
         assertEquals(GroupKeyPolicy.DROP_MISSING_KEYS, effective);
         assertFalse(effective.keepMissings(), "the rule-level default must still discard");
-    }
-
-
-    @Test
-    void declaringBothGroupingShapesIsALoadError()
-    {
-        Rule rule = load("{\"Core\":{\"Id\":\"X-1\"},\"Sensitivity\":\"Group\","
-                + "\"Grouping_Variables\":[\"USUBJID\"],"
-                + "\"Grouping\":{\"Variables\":[\"PARAMCD\"]},"
-                + "\"Check\":{\"expression\":\"AVAL > 1\"}}");
-        assertNotNull(rule.getLoadError(), "two disagreeing grouping keys must not load silently");
-        assertTrue(rule.getLoadError().contains("both `Grouping:`"),
-                "expected the both-shapes rejection, got: " + rule.getLoadError());
     }
 
 
@@ -173,9 +160,9 @@ class KeepMissingsDeclarationTest
     void theInlineCheckSurfaceRejectsANonGroupingOperator()
     {
         Rule rule = load("{\"Core\":{\"Id\":\"X-1\"},\"Check\":{\"expression\":"
-                + "\"length(AVAL, keep_missings=true)\"}}");
+                + "\"len(AVAL, keep_missings=true)\"}}");
         assertNotNull(rule.getLoadError());
-        assertTrue(rule.getLoadError().contains("not supported by `length`"),
+        assertTrue(rule.getLoadError().contains("not supported by `len`"),
                 "expected the group-aware-operator rejection, got: " + rule.getLoadError());
         assertFalse(rule.getLoadError().contains("unknown operation function"),
                 "⚠⚠ MISROUTING: a Check operator was handed to the OPERATION parser.");

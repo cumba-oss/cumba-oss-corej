@@ -61,8 +61,8 @@ class RuleClassifierTest
     {
         String expression = switch (operator)
         {
-        case "ds_not_exists" -> "ds_not_exists(\\\"" + name + "\\\")";
-        case "var_not_exists" -> "var_not_exists(\\\"" + name + "\\\")";
+        case "ds_not_exists" -> "not ds_exists(\\\"" + name + "\\\")";
+        case "var_not_exists" -> "not var_exists(\\\"" + name + "\\\")";
         case "var_is_empty" -> "var_is_empty(" + name + ")";
         case "var_is_single_value" -> "var_is_single_value(" + name + ")";
         case "var_is_all_missing" -> "var_is_all_missing(" + name + ")";
@@ -212,7 +212,7 @@ class RuleClassifierTest
             // dataset_names() interrogates the study inventory, so nothing reads the dataset
             // under evaluation and the finding has no dataset to attach to.
             assertEquals(Sensitivity.STUDY, sensitivity("{\"Check\":{\"expression\":"
-                    + "\"not_contains_all(dataset_names(), dataset_names())\"}}"));
+                    + "\"not contains_all(dataset_names(), dataset_names())\"}}"));
         }
 
     }
@@ -226,7 +226,7 @@ class RuleClassifierTest
         void groupingVariablesMakeItGroup()
         {
             assertEquals(Sensitivity.GROUP,
-                    sensitivity("{\"Grouping_Variables\":[\"USUBJID\"],\"Check\":{\"all\":[{"
+                    sensitivity("{\"Grouping\":{\"Variables\":[\"USUBJID\"]},\"Check\":{\"all\":[{"
                             + "\"expression\":\"not empty(AVAL)\"}]}}"));
         }
 
@@ -243,7 +243,7 @@ class RuleClassifierTest
         {
             assertEquals(Sensitivity.DATASET,
                     sensitivity("{\"Check\":{\"all\":[{\"expression\": \"ds_exists(\\\"MS\\\")\"},"
-                            + "{\"expression\": \"ds_not_exists(\\\"MB\\\")\"}]}}"));
+                            + "{\"expression\": \"not ds_exists(\\\"MB\\\")\"}]}}"));
         }
 
 
@@ -270,7 +270,7 @@ class RuleClassifierTest
             assertEquals(Sensitivity.DATASET,
                     sensitivity(
                             "{\"Check\":{\"all\":[{\"expression\": \"var_exists(\\\"TRTPGy\\\")\"},"
-                                    + "{\"expression\": \"var_not_exists(\\\"TRTPGyN\\\")\"}]}}"));
+                                    + "{\"expression\": \"not var_exists(\\\"TRTPGyN\\\")\"}]}}"));
         }
 
 
@@ -429,7 +429,7 @@ class RuleClassifierTest
         void reportsTheNamedAnchorDatasets()
         {
             Rule r = rule("{\"Check\":{\"all\":[{\"expression\": \"ds_exists(\\\"TA\\\")\"},"
-                    + "{\"expression\": \"ds_not_exists(\\\"EX\\\")\"}]}}");
+                    + "{\"expression\": \"not ds_exists(\\\"EX\\\")\"}]}}");
             assertEquals(List.of("TA"), RuleClassifier.datasetAnchors(r));
         }
 
@@ -620,7 +620,7 @@ class RuleClassifierTest
         void aNonColumnPositionalInPredicatePositionReadsTheKeywordColumns()
         {
             RuleClassifier.Derived<Sensitivity> s = RuleClassifier.deriveSensitivity(
-                    rule("{\"Check\":{\"expression\":\"is_last_in_group(1, group=[G])\"}}"));
+                    rule("{\"Check\":{\"expression\":\"is_last_in_group(by=1, group=[G])\"}}"));
             assertEquals(Sensitivity.RECORD, s.value(), s.rationale());
             assertTrue(s.rationale().contains("G is a per-record column"), s.rationale());
         }
@@ -630,7 +630,7 @@ class RuleClassifierTest
         void aNonColumnPositionalInOperandPositionReadsTheKeywordColumns()
         {
             RuleClassifier.Derived<Sensitivity> s = RuleClassifier.deriveSensitivity(rule(
-                    "{\"Check\":{\"expression\":\"is_last_in_group(1, group=[G]) == true\"}}"));
+                    "{\"Check\":{\"expression\":\"is_last_in_group(by=1, group=[G]) == true\"}}"));
             assertEquals(Sensitivity.RECORD, s.value(), s.rationale());
             assertTrue(s.rationale().contains("G is a per-record column"), s.rationale());
         }
@@ -687,7 +687,7 @@ class RuleClassifierTest
             // No existing classification moves: a call whose first positional IS a column keeps
             // naming it, and its keyword columns are not consulted.
             RuleClassifier.Derived<Sensitivity> s = RuleClassifier.deriveSensitivity(
-                    rule("{\"Check\":{\"expression\":\"is_last_in_group(ORD, group=[G])\"}}"));
+                    rule("{\"Check\":{\"expression\":\"is_last_in_group(by=ORD, group=[G])\"}}"));
             assertEquals(Sensitivity.RECORD, s.value(), s.rationale());
             assertTrue(s.rationale().contains("ORD is a per-record column"), s.rationale());
         }

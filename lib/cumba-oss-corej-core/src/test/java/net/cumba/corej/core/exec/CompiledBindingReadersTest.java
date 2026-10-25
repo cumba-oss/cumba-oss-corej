@@ -240,13 +240,13 @@ class CompiledBindingReadersTest
         // `$dup == true` over a condition binding reads as the condition itself — the identity the
         // compiler applies (boolEqLiteral) — so it derives what the bare inline call derives, not
         // the UNRESOLVED worst case a miss against getOperations() used to degrade to.
-        Rule bound = loadClean("$dup == true", "$dup", "is_not_unique_set([USUBJID])");
-        Rule inline = loadClean("is_not_unique_set([USUBJID])");
+        Rule bound = loadClean("$dup == true", "$dup", "not is_unique_set([USUBJID])");
+        Rule inline = loadClean("not is_unique_set([USUBJID])");
         assertNotNull(inline.getSensitivity());
         assertEquals(inline.getSensitivity(), bound.getSensitivity(),
                 "R19: the derived Sensitivity reads the binding like the inline leaf");
-        Rule negated = loadClean("$dup == false", "$dup", "is_not_unique_set([USUBJID])");
-        Rule negatedInline = loadClean("not is_not_unique_set([USUBJID])");
+        Rule negated = loadClean("$dup == false", "$dup", "not is_unique_set([USUBJID])");
+        Rule negatedInline = loadClean("is_unique_set([USUBJID])");
         assertEquals(negatedInline.getSensitivity(), negated.getSensitivity());
     }
 

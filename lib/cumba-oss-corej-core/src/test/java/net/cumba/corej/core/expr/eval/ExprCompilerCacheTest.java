@@ -78,9 +78,10 @@ class ExprCompilerCacheTest
     {
         IDataTable table = MockTable.of().col("VAR1", "a", "", "c").colDouble("N", 1.0, 5.0, 9.0)
                 .build();
-        List<Expr> leaves = List.of(call("empty", ref("VAR1")), call("non_empty", ref("VAR1")),
+        List<Expr> leaves = List.of(call("empty", ref("VAR1")),
+                new Expr.Not(call("empty", ref("VAR1"))),
                 new Expr.Binary(Expr.BinOp.GT, ref("N"), new Expr.Lit(Expr.LitKind.NUMBER, 4.0)),
-                new Expr.And(List.of(call("non_empty", ref("VAR1")),
+                new Expr.And(List.of(new Expr.Not(call("empty", ref("VAR1"))),
                         new Expr.Binary(Expr.BinOp.GT, ref("N"),
                                 new Expr.Lit(Expr.LitKind.NUMBER, 4.0)))),
                 new Expr.Not(call("empty", ref("VAR1"))));

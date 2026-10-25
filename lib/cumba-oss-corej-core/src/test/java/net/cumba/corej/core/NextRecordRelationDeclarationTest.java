@@ -147,24 +147,24 @@ class NextRecordRelationDeclarationTest
     @Test
     void theUnloweredInlineSurfaceRejectsTheSameThreeShapes()
     {
-        String unknown = loadCheck(SHIPPED.replace("\"<=\"", "\"=<\"") + " and length(SJENDTC) > 3")
+        String unknown = loadCheck(SHIPPED.replace("\"<=\"", "\"=<\"") + " and len(SJENDTC) > 3")
                 .getLoadError();
         assertNotNull(unknown, "an unknown relation on the unlowered surface must be a load error");
         assertTrue(unknown.contains("unknown `relation` `=<`"), "got: " + unknown);
 
         String wrongOp = loadCheck("has_multiple_values_for(AVAL, PARAMCD, relation=\"<=\", "
-                + "within=USUBJID) and length(AVAL) > 3").getLoadError();
+                + "within=USUBJID) and len(AVAL) > 3").getLoadError();
         assertNotNull(wrongOp);
         assertTrue(wrongOp.contains("not supported by `has_multiple_values_for`"),
                 "got: " + wrongOp);
 
-        String nonString = loadCheck(SHIPPED.replace("\"<=\"", "1") + " and length(SJENDTC) > 3")
+        String nonString = loadCheck(SHIPPED.replace("\"<=\"", "1") + " and len(SJENDTC) > 3")
                 .getLoadError();
         assertNotNull(nonString);
         assertTrue(nonString.contains("must be a string literal"), "got: " + nonString);
 
         // And the valid spelling still loads through the same arm.
-        Rule ok = loadCheck(SHIPPED + " and length(SJENDTC) > 3");
+        Rule ok = loadCheck(SHIPPED + " and len(SJENDTC) > 3");
         assertNull(ok.getLoadError(), "got: " + ok.getLoadError());
         assertTrue(ok.getCheck() instanceof net.cumba.corej.core.model.CheckConditionExpression,
                 "the fixture must have stayed UNLOWERED, or this test exercises the wrong arm: "

@@ -412,7 +412,7 @@ public final class OperandSubstitutor
      * <ul>
      * <li>{@link Scalar} in either position — any operator.</li>
      * <li>{@link Wildcard} in {@link Position#NAME} — only {@code exists} / {@code not_exists} /
-     * {@code var_exists} / {@code var_not_exists}.</li>
+     * {@code var_exists} / {@code not var_exists}.</li>
      * <li>{@link Wildcard} in {@link Position#VALUE} — only list-aware operators
      * ({@code is_contained_by}, {@code is_not_contained_by},
      * {@code is_contained_by_case_insensitive}, {@code is_not_contained_by_case_insensitive}).</li>
@@ -430,14 +430,14 @@ public final class OperandSubstitutor
         // Wildcard
         if (position == Position.NAME)
         {
-            // var_exists/var_not_exists inherit the column-form exists surface incl. the
-            // wildcard name position; ds_exists/ds_not_exists take a plain dataset name only.
+            // var_exists inherits the column-form exists surface incl. the wildcard name
+            // position; ds_exists takes a plain dataset name only.
             if (!"exists".equals(operator) && !"not_exists".equals(operator)
-                    && !"var_exists".equals(operator) && !"var_not_exists".equals(operator))
+                    && !"var_exists".equals(operator))
             {
                 throw new OperatorMismatchException(
                         "operator `" + operator + "` is not allowed for `${*}` in name position;"
-                                + " only `exists` / `not_exists` / `var_exists` / `var_not_exists`"
+                                + " only `exists` / `not_exists` / `var_exists`"
                                 + " are list-aware in this position");
             }
             return;

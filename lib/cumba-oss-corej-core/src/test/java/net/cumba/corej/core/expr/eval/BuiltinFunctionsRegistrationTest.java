@@ -16,21 +16,21 @@ import org.junit.jupiter.api.Test;
  * {@link BuiltinFunctions#functions()} runs exactly once per JVM, from the {@code static}
  * initialiser of {@link FunctionRegistry}. Behavioural tests therefore reach the registrations only
  * indirectly, and a deleted registration is invisible to them unless some test happens to resolve
- * that particular name. Measured: deleting {@code value(fns, "lowcase", lower)} left all 43
- * {@code BuiltinFunctionsTest} cases green, and mutation testing reported 54 surviving "removed
- * call to bool/value" mutants plus a surviving "replaced return value with Collections.emptyList" —
- * i.e. an empty registry passed.
+ * that particular name. Measured: deleting {@code value(fns, "lowcase", lower)} (an alias since
+ * retired) left all 43 {@code BuiltinFunctionsTest} cases green, and mutation testing reported 54
+ * surviving "removed call to bool/value" mutants plus a surviving "replaced return value with
+ * Collections.emptyList" — i.e. an empty registry passed.
  * </p>
  *
  * <p>
  * This test asserts the exact {@code name/arity-range/kind} set instead, so adding or removing any
  * descriptor — or changing its parameter bounds — is a deliberate, reviewed edit to the list below.
  * Phase 6b (D19a): one descriptor per name; the former arity overloads ({@code substring} 2/3,
- * {@code concat} 2/3, {@code coalesce} 2/3, {@code prefix_matches} 2/3, {@code suffix_matches} 2/3,
- * {@code tuple} 2..6) are single descriptors whose optional parameters span the same range —
- * {@code 2-3} below — and {@code tuple}'s trailing collector is unbounded ({@code 2+}). It calls
- * the provider directly rather than reading {@link FunctionRegistry}, so it is immune to
- * programmatic registrations left behind by other tests.
+ * {@code concat} 2/3, {@code coalesce} 2/3, the since-retired {@code prefix_matches} /
+ * {@code suffix_matches} 2/3, {@code tuple} 2..6) are single descriptors whose optional parameters
+ * span the same range — {@code 2-3} below — and {@code tuple}'s trailing collector is unbounded
+ * ({@code 2+}). It calls the provider directly rather than reading {@link FunctionRegistry}, so it
+ * is immune to programmatic registrations left behind by other tests.
  * </p>
  */
 class BuiltinFunctionsRegistrationTest
@@ -44,8 +44,7 @@ class BuiltinFunctionsRegistrationTest
             "contains_any/2/BOOLEAN", "date_contains/2/BOOLEAN", "date_overlaps/2/BOOLEAN",
             "day/1/VALUE",
             // PLAN-engine-gap-define-presence §4 (runbook W1b DP1a): the authorable presence gate
-            "define_available/0/BOOLEAN", "dictionary_available/1/BOOLEAN",
-            "does_not_contain/2/BOOLEAN", "dy/2/VALUE",
+            "define_available/0/BOOLEAN", "dictionary_available/1/BOOLEAN", "dy/2/VALUE",
             // runbook W2b (PLAN-operation-replacements §8): the day count ported from its operation
             "date_diff_days/2/VALUE",
             // wave 3 (PLAN-per-row-functions): the per-row functions ported from their operations
@@ -69,26 +68,21 @@ class BuiltinFunctionsRegistrationTest
             "natural_key_variables/0/VALUE", "required_variables/0/VALUE",
             "split_sibling_length_mismatch/0/VALUE", "standard_domains/0/VALUE",
             "study_domains/0/VALUE", "valid_codelist_dates/0-1/VALUE", "variable_names/0/VALUE",
-            "imatches/2/BOOLEAN", "interval_uncertainty_precision_mismatch/1-2/BOOLEAN",
-            "invalid_date/1/BOOLEAN", "invalid_duration/1-2/BOOLEAN", "is_complete_date/1/BOOLEAN",
-            "is_complete_date_part/1/BOOLEAN", "is_incomplete_date/1/BOOLEAN",
-            "is_integer/1/BOOLEAN", "is_missing/1/BOOLEAN", "is_not_complete_date_part/1/BOOLEAN",
-            "is_not_integer/1/BOOLEAN", "is_numeric/1/BOOLEAN", "is_partial_date/1/BOOLEAN",
-            "is_present/1/BOOLEAN", "is_valid_date/1/BOOLEAN", "is_valid_duration/1/BOOLEAN",
+            "interval_uncertainty_precision_mismatch/1-2/BOOLEAN", "is_complete_date/1/BOOLEAN",
+            "is_complete_date_part/1/BOOLEAN", "is_integer/1/BOOLEAN", "is_missing/1/BOOLEAN",
+            "is_numeric/1/BOOLEAN", "is_partial_date/1/BOOLEAN", "is_valid_date/1/BOOLEAN",
+            "is_valid_duration/1-2/BOOLEAN",
             // PLAN-engine-gap-row-ordinal R2 / R4 / R6 (runbook W1b RO): the ordered-list functions
-            "is_prefix_of/2/BOOLEAN", "is_not_prefix_of/2/BOOLEAN", "is_increasing/1/BOOLEAN",
-            "collapse_runs/1/VALUE", "is_valid_name/1/BOOLEAN", "is_valid_testcd/1/BOOLEAN",
-            "latest_possible/1/VALUE",
+            "is_prefix_of/2/BOOLEAN", "is_increasing/1/BOOLEAN", "collapse_runs/1/VALUE",
+            "is_valid_name/1/BOOLEAN", "is_valid_testcd/1/BOOLEAN", "latest_possible/1/VALUE",
             // PLAN-engine-gap-byte-length §5.2 (runbook W1b BL1): unit= / encoding=
-            "len/1-3/VALUE", "length/1-3/VALUE", "library_available/0/BOOLEAN", "lowcase/1/VALUE",
-            "lower/1/VALUE", "month/1/VALUE", "non_empty/1/BOOLEAN", "normalize_space/1/VALUE",
-            "prefix/2/VALUE", "prefix_matches/2-3/BOOLEAN", "present/1/BOOLEAN",
+            "len/1-3/VALUE", "library_available/0/BOOLEAN", "lower/1/VALUE", "month/1/VALUE",
+            "normalize_space/1/VALUE", "prefix/2/VALUE",
             // runbook W1b VA (V3): qualifiers=
             "referenced_dataset_variables/1-2/VALUE", "referenced_domain_class/1/VALUE",
-            "round/1/VALUE", "row_max/1/VALUE", "size/1/VALUE", "split_by/2/VALUE",
-            "starts_with/2/BOOLEAN", "substring/2-3/VALUE", "suffix/2/VALUE",
-            "suffix_matches/2-3/BOOLEAN", "time_contains/2/BOOLEAN", "time_overlaps/2/BOOLEAN",
-            "trim/1/VALUE", "tuple/2+/VALUE", "upcase/1/VALUE", "upper/1/VALUE",
+            "round/1/VALUE", "row_max/1/VALUE", "split_by/2/VALUE", "starts_with/2/BOOLEAN",
+            "substring/2-3/VALUE", "suffix/2/VALUE", "time_contains/2/BOOLEAN",
+            "time_overlaps/2/BOOLEAN", "trim/1/VALUE", "tuple/2+/VALUE", "upper/1/VALUE",
             // PLAN-dynamic-column-functions §2.1/§2.2 (owner Q2, Q10): the four conversions,
             // registered, and the two formatting functions
             "date/1/VALUE", "find_vars/1/VALUE", "lpad/2-3/VALUE", "num/1/VALUE", "printf/1+/VALUE",

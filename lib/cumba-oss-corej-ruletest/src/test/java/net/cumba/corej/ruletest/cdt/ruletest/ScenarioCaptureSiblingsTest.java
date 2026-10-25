@@ -456,7 +456,7 @@ class ScenarioCaptureSiblingsTest
         // an expression — are stubbed when the resolver has the dataset.
         Rule rule = check(new CheckConditionAll(List.of(
                 new CheckConditionAny(List.of(expression("ds_exists(TA)"),
-                        new CheckConditionNot(expression("ds_not_exists(\"TE\")")))),
+                        new CheckConditionNot(expression("not ds_exists(\"TE\")")))),
                 expression("ds_exists(TI) and (ds_exists(TV) or not ds_exists(TS))"),
                 expression("count(ds_exists(SE)) == ds_exists(SV)"),
                 expression("f(USUBJID, by=ds_exists(SM))"))));
@@ -474,7 +474,7 @@ class ScenarioCaptureSiblingsTest
     {
         // A call that is no presence probe does not make its first operand a dataset, and a
         // presence call without an operand names nothing.
-        Rule rule = check(expression("length(DM) > 0 and ds_exists()"));
+        Rule rule = check(expression("len(DM) > 0 and ds_exists()"));
         ScenarioCapture.captureWithSiblings("CDISC-L515", Verdict.NO_VIOLATION, "AE", ae(), rule,
                 resolver(table("DM", "A", "1")));
         assertEquals(List.of("AE"), capturedDatasets());

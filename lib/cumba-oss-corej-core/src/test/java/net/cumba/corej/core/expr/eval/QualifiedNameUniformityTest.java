@@ -123,7 +123,6 @@ class QualifiedNameUniformityTest
             contains_any | list | N | B:contains_any(#S, split_by(@S, ","))
             contains_all | source | N | B:contains_all(@S, split_by(#S, ","))
             contains_all | required | N | X:list-valued — a $-binding or list accessor (compileNotContainsAll); no column channel in this slot
-            contains_all | keys | N | X:list-valued — keyLiterals over a list-valued binding's key columns; needs a binding fixture (runner level)
             count | x | N | V:count(split_by(@S, ","))
             cross_dataset_variable_metadata | name | - | a metadata FIELD name ("label"), not a column
             cross_dataset_variable_metadata | domain | - | a dataset (plan Q1)
@@ -163,18 +162,13 @@ class QualifiedNameUniformityTest
             sequence | keep_missings | - | static boolean
             is_prefix_of | a | - | a list (a binding, sequence, values), never a column (W1b RO)
             is_prefix_of | b | - | a list (a binding, sequence, values), never a column (W1b RO)
-            is_not_prefix_of | a | - | a list (a binding, sequence, values), never a column (W1b RO)
-            is_not_prefix_of | b | - | a list (a binding, sequence, values), never a column (W1b RO)
             is_increasing | list | - | a list (a binding, sequence, values), never a column (W1b RO)
             collapse_runs | list | - | a list (a binding, sequence, values), never a column (W1b RO)
-            does_not_contain | x | N | B:does_not_contain(@S, "a")
-            does_not_contain | value | N | B:does_not_contain("zz", @S)
             does_not_equal_string_part | name | N | B:does_not_equal_string_part(@S, "ab", regex="^(a).*$")
             does_not_equal_string_part | value | N | B:does_not_equal_string_part("a", @S, regex="^(.).*$")
             does_not_equal_string_part | regex | - | static regex
             domain_is_custom | - | - | nullary
             ds_exists | name | - | a dataset name
-            ds_not_exists | name | - | a dataset name
             duplicate_label_variables | - | - | nullary
             dy | name | N | V:dy(@D, #D)
             dy | reference | N | V:dy(#D, @D)
@@ -210,8 +204,6 @@ class QualifiedNameUniformityTest
             get_parent_model_column_order | name | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:count(get_parent_model_column_order(@S))
             has_alpha | x | N | B:has_alpha(@S)
             has_digit | x | N | B:has_digit(@D)
-            has_equal_length | name | N | B:has_equal_length(@S, 1)
-            has_equal_length | length | N | B:has_equal_length(#S, @L)
             has_mixed_emptiness_within_group | name | N | B:has_mixed_emptiness_within_group(@S, group=[#G])
             has_mixed_emptiness_within_group | group | N | B:has_mixed_emptiness_within_group(#S, group=[@G])
             has_mixed_emptiness_within_group | qualifying_any_populated | N | B:has_mixed_emptiness_within_group(#S, group=[#G], qualifying_any_populated=[@S])
@@ -227,22 +219,13 @@ class QualifiedNameUniformityTest
             has_next_corresponding_record | by | N | B:not has_next_corresponding_record(#S, #S, within=#G, by=@L)
             has_next_corresponding_record | relation | - | static string
             has_next_corresponding_record | keep_missings | - | static boolean
-            has_not_equal_length | name | N | B:has_not_equal_length(@S, 1)
-            has_not_equal_length | length | N | B:has_not_equal_length(#S, @L)
             has_same_values | name | N | B:has_same_values(@S)
-            imatches | x | N | B:imatches(@S, /^a/)
-            imatches | pattern | - | static regex
             inconsistent_enumerated_columns | name | N | B:inconsistent_enumerated_columns(@S)
             interval_uncertainty_precision_mismatch | name | N | B:interval_uncertainty_precision_mismatch(@I)
             interval_uncertainty_precision_mismatch | delimiter | - | static string
-            invalid_date | x | N | B:invalid_date(@D)
-            invalid_duration | x | N | B:invalid_duration(@U)
-            invalid_duration | negative | - | static boolean
             is_complete_date | x | N | B:is_complete_date(@D)
             is_complete_date_part | x | N | B:is_complete_date_part(@D)
-            is_incomplete_date | x | N | B:is_incomplete_date(@D)
             is_inconsistent_across_dataset | name | N | B:is_inconsistent_across_dataset(@S, keys=[#K])
-            is_inconsistent_across_dataset | key | N | B:is_inconsistent_across_dataset(#S, @K)
             is_inconsistent_across_dataset | keys | N | B:is_inconsistent_across_dataset(#S, keys=[@K])
             is_inconsistent_across_dataset | include_empty | - | static boolean
             is_inconsistent_across_dataset | keep_missings | - | static boolean
@@ -251,38 +234,25 @@ class QualifiedNameUniformityTest
             is_last_in_group | group | N | B:is_last_in_group(by=#L, group=[@G])
             is_last_in_group | keep_missings | - | static boolean
             is_missing | x | N | B:is_missing(@S)
-            is_not_complete_date_part | x | N | B:is_not_complete_date_part(@D)
-            is_not_integer | x | N | B:is_not_integer(@N)
-            is_not_ordered_subset_of | name | - | a $-binding holding a list (compileIsNotOrderedSubsetOf), never a column
-            is_not_ordered_subset_of | value | - | a $-binding holding a list, never a column
-            is_not_unique_relationship | name | N | B:is_not_unique_relationship(@S, #K)
-            is_not_unique_relationship | value | N | B:is_not_unique_relationship(#S, @K)
-            is_not_unique_relationship | keys | N | B:is_not_unique_relationship(#S, keys=[@K])
-            is_not_unique_set | members | N | B:is_not_unique_set([@S, #K])
-            is_not_unique_set | regex | - | static regex
-            is_not_unique_set | keep_missings | - | static boolean
             is_not_unique_member_set | members | N | B:is_not_unique_member_set(members=[@S], group=[#K])
             is_not_unique_member_set | group | N | B:is_not_unique_member_set(members=[#S], group=[@K])
             is_not_unique_member_set | keep_missings | - | static boolean
-            is_not_unique_value | name | N | B:is_not_unique_value(@S)
             is_numeric | x | N | B:is_numeric(@N)
             is_ordered_subset_of | name | - | a $-binding holding a list, never a column
             is_ordered_subset_of | value | - | a $-binding holding a list, never a column
             is_partial_date | x | N | B:is_partial_date(@D)
-            is_present | x | N | B:is_present(@S)
             is_sorted_by | target | N | B:not is_sorted_by(@L, by=[asc(#L)], within=#G)
             is_sorted_by | by | N | B:not is_sorted_by(#L, by=[asc(@L)], within=#G)
             is_sorted_by | within | N | B:not is_sorted_by(#L, by=[asc(#L)], within=@G)
             is_sorted_by | keep_missings | - | static boolean
-            is_unique_relationship | name | N | B:is_unique_relationship(@S, #K)
-            is_unique_relationship | value | N | B:is_unique_relationship(#S, @K)
+            is_unique_relationship | name | N | B:is_unique_relationship(@S, keys=[#K])
             is_unique_relationship | keys | N | B:is_unique_relationship(#S, keys=[@K])
             is_unique_set | members | N | B:is_unique_set([@S, #K])
             is_unique_set | regex | - | static regex
             is_unique_set | keep_missings | - | static boolean
-            is_unique_value | name | N | B:is_unique_value(@S)
             is_valid_date | x | N | B:is_valid_date(@D)
             is_valid_duration | x | N | B:is_valid_duration(@U)
+            is_valid_duration | negative | - | static boolean
             is_valid_name | x | N | B:is_valid_name(@S)
             is_valid_testcd | x | N | B:is_valid_testcd(@S)
             joined | condition | - | a boolean condition, fused into any / all / none (PLAN-cg0218 P1); its leaves are probed by their own rows
@@ -293,13 +263,9 @@ class QualifiedNameUniformityTest
             len | x | N | V:len(@S)
             len | unit | - | static string {bytes,chars} (runbook W1b BL1)
             len | encoding | - | static string, a charset name (runbook W1b BL1)
-            length | x | N | V:length(@S)
-            length | unit | - | static string {bytes,chars} (runbook W1b BL1)
-            length | encoding | - | static string, a charset name (runbook W1b BL1)
             library_available | - | - | nullary
             define_available | - | - | nullary (runbook W1b DP1a)
             library_variable_code_pair_matches | name | - | varname() only (compileLibraryCodePairMatches refuses any other argument)
-            lowcase | x | N | V:lowcase(@S)
             lower | x | N | V:lower(@S)
             lpad | x | N | V:lpad(@S, 5)
             lpad | width | N | V:lpad(#S, @L)
@@ -333,19 +299,11 @@ class QualifiedNameUniformityTest
             union | more | - | a $-binding holding a list or a list literal, never a column (the collector)
             month | x | N | V:month(@D)
             natural_key_variables | - | - | nullary
-            non_empty | x | N | B:non_empty(@S)
             none | list | - | the argument is joined(<condition>), never a column (PLAN-cg0218 P1 / P4); the condition's leaves are probed by their own rows
             normalize_space | x | N | V:normalize_space(@S)
-            not_contains_all | source | N | B:not_contains_all(@S, split_by(#S, ","))
-            not_contains_all | required | N | X:list-valued — a $-binding or list accessor; no column channel in this slot
-            not_contains_all | keys | N | X:list-valued — keyLiterals over a list-valued binding's key columns; needs a binding fixture (runner level)
             num | x | N | V:num(@L)
             prefix | x | N | V:prefix(@S, 1)
             prefix | n | N | V:prefix(#S, @L)
-            prefix_matches | x | N | B:prefix_matches(@S, /^a/)
-            prefix_matches | pattern | - | static regex
-            prefix_matches | n | N | B:prefix_matches(#D, /^20/, @L)
-            present | x | N | B:present(@S)
             present_on_multiple_rows_within | name | N | B:present_on_multiple_rows_within(@S, within=#G)
             present_on_multiple_rows_within | within | N | B:present_on_multiple_rows_within(#S, within=@G)
             present_on_multiple_rows_within | keep_missings | - | static boolean
@@ -378,11 +336,6 @@ class QualifiedNameUniformityTest
             row_max | name_pattern | N | X:selector — a regex over the primary's columns (D92b, plan Q2, ruled: closed by find_vars) ; C4:V:row_max(name_pattern="^@S$")
             shares_elements_with | name | - | a $-binding holding a list (compileSharesNoElementsWith), never a column
             shares_elements_with | value | - | a $-binding holding a list, never a column
-            shares_elements_with | keys | N | X:list-valued — keyLiterals over a list-valued binding's key columns; needs a binding fixture (runner level)
-            shares_no_elements_with | name | - | a $-binding holding a list, never a column
-            shares_no_elements_with | value | - | a $-binding holding a list, never a column
-            shares_no_elements_with | keys | N | X:list-valued — keyLiterals over a list-valued binding's key columns; needs a binding fixture (runner level)
-            size | x | N | V:size(split_by(@S, ","))
             split_by | x | N | V:split_by(@S, ",")
             split_by | delimiter | - | static string
             split_sibling_length_mismatch | - | - | nullary
@@ -396,9 +349,6 @@ class QualifiedNameUniformityTest
             substring | length | N | V:substring(#S, 1, @L)
             suffix | x | N | V:suffix(@S, 1)
             suffix | n | N | V:suffix(#S, @L)
-            suffix_matches | x | N | B:suffix_matches(@S, /a$/)
-            suffix_matches | pattern | - | static regex
-            suffix_matches | n | N | B:suffix_matches(#D, /1$/, @L)
             time | x | N | V:time(@T)
             time_contains | outer | N | B:time_contains(time(@T), time(#T))
             time_contains | inner | N | B:time_contains(time(#T), time(@T))
@@ -408,7 +358,6 @@ class QualifiedNameUniformityTest
             tuple | c1 | N | V:tuple(@S, #K)
             tuple | c2 | N | V:tuple(#K, @S)
             tuple | columns | N | V:tuple(#K, #S, @L)
-            upcase | x | N | V:upcase(@S)
             upper | x | N | V:upper(@S)
             valid_codelist_dates | ct_package_types | - | static strings
             valid_external_dictionary_code | name | N | X:provider — operandPlan channel; needs a dictionary fixture ; C4:B:valid_external_dictionary_code(@S, external_dictionary_type="unii", dictionary_term_type="code")
@@ -433,7 +382,6 @@ class QualifiedNameUniformityTest
             var_is_all_missing | name | N | B:var_is_all_missing(@S) ; S:var_is_all_missing("@S")
             var_is_empty | name | N | B:var_is_empty(@S) ; S:var_is_empty("@S")
             var_is_single_value | name | N | B:var_is_single_value(@S) ; S:var_is_single_value("@S")
-            var_not_exists | name | N | B:var_not_exists(@S) ; S:var_not_exists("@S")
             variable_count | name | N | X:selector — a template counted across the inventory (D92a, plan Q2) ; C4:V:variable_count("@S")
             variable_count | name_pattern | N | X:selector — a regex over the primary's columns (D92b, plan Q2) ; C4:V:variable_count(name_pattern="^@S$")
             variable_names | - | - | nullary
@@ -603,7 +551,7 @@ class QualifiedNameUniformityTest
             // carry the same columns (J is in the inventory with S), so the answer is the same
             // with and without the join. Their sensitivity (a partner's SUPP qualifier the
             // inventory table lacks) is QualifiedNamePhase3FixesTest's MQ9 case.
-            "var_exists/name", "var_not_exists/name",
+            "var_exists/name",
             // Since SVY OQ2 (2026-10-16, B5 S2) split_by("") is the one-token list [""]. Row 6's
             // S value "c,d" (B5 review ① L3) is the multi-token value that lets count / size — and
             // the contains_all probes below — tell the join's split from the split of the absent
@@ -643,8 +591,8 @@ class QualifiedNameUniformityTest
             "has_multiple_values_for/key", "has_multiple_values_for/name",
             "has_multiple_values_for/within", "has_same_values/name",
             "inconsistent_enumerated_columns/name", "is_inconsistent_across_dataset/name",
-            "is_not_unique_set/members", "is_unique_set/members", "is_sorted_by/by",
-            "is_sorted_by/target", "is_sorted_by/within", "present_on_multiple_rows_within/name",
+            "is_unique_set/members", "is_sorted_by/by", "is_sorted_by/target",
+            "is_sorted_by/within", "present_on_multiple_rows_within/name",
             // sequence's sort key places a blank / missing cell FIRST since the W2 fold (R5 PC-1,
             // is_sorted_by's placement): the unmatched row's missing J.L now sorts where the
             // absent default's all-blank tie keeps it, so this fixture's by= answers alike with
@@ -901,7 +849,7 @@ class QualifiedNameUniformityTest
     {
         // +1 descriptor / +2 parameters / +1 accessor since PLAN-library-template-label-resolution
         // (matches_label_template(label, template) and label_template(…, "LIBRARY")).
-        assertEquals(191, FunctionRegistry.all().size(),
+        assertEquals(163, FunctionRegistry.all().size(),
                 "registered descriptors (165 + any / all / none / joined, PLAN-cg0218; + 2"
                         + " column-status predicates, PLAN-present-empty-column-fold; + the nullary"
                         + " get_permitted_column_order, PLAN-permitted-addition-position; + union,"
@@ -914,8 +862,10 @@ class QualifiedNameUniformityTest
                         + " runbook W1b RO; + duration / duration_between, runbook W1b DO;"
                         + " + is_not_unique_member_set, runbook W1b SS1; + referenced_record_count /"
                         + " referenced_key_is_unique, runbook W1b VA; + ct_class_terms,"
-                        + " PLAN-ct-class-exemption-data-rules CC1)");
-        assertEquals(338,
+                        + " PLAN-ct-class-exemption-data-rules CC1; - 26 retired names,"
+                        + " PLAN-language-retirements phase 1; - invalid_date / invalid_duration,"
+                        + " phase 3b)");
+        assertEquals(286,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -932,7 +882,11 @@ class QualifiedNameUniformityTest
                         + " ct_class_terms, PLAN-ct-class-exemption-data-rules CC1; + ties on"
                         + " min_date / max_date / earliest_date / latest_date,"
                         + " PLAN-date-extreme-precision-tie DT4 (b); + keep_missings on"
-                        + " referenced_key_is_unique, PLAN-corej-engine-followups-0e EF1 (b))");
+                        + " referenced_key_is_unique, PLAN-corej-engine-followups-0e EF1 (b); - 46"
+                        + " with the 26 retired names and - 3 retired parameter spellings, + 1"
+                        + " negative= on is_valid_duration, PLAN-language-retirements; - three with"
+                        + " invalid_date / invalid_duration and - the positional value of"
+                        + " is_unique_relationship, phase 3b)");
         assertEquals(35, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
@@ -947,7 +901,7 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(288, nameClass,
+        assertEquals(250, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -957,11 +911,15 @@ class QualifiedNameUniformityTest
                         + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
                         + " value-addressed parameters of referenced_record_count /"
                         + " referenced_key_is_unique, W1b VA; - the three ordering= rows, W4 OR2;"
-                        + " + var_codelist_has_blank_value's name, gaps-send G-205)");
-        assertEquals(229, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
+                        + " + var_codelist_has_blank_value's name, gaps-send G-205;"
+                        + " - the 35 rows of the retired names and parameter spellings,"
+                        + " PLAN-language-retirements; - invalid_date's x, invalid_duration's x and"
+                        + " is_unique_relationship's value, phase 3b)");
+        assertEquals(196, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
-                + " value-addressed parameters, W1b VA; - the three ordering= rows, W4 OR2)");
+                + " value-addressed parameters, W1b VA; - the three ordering= rows, W4 OR2;"
+                + " - 30 with the retired names, PLAN-language-retirements; - 3, phase 3b)");
         // T2 r1 L2: every unprobed name-bearing row states one of the three admitted reasons.
         List<String> unprobed = new ArrayList<>();
         for (Row r : rows)
@@ -974,12 +932,13 @@ class QualifiedNameUniformityTest
                 unprobed.add(r.id());
             }
         }
-        assertEquals(59, unprobed.size(), "unprobed name-bearing rows (53 + the three"
+        assertEquals(54, unprobed.size(), "unprobed name-bearing rows (53 + the three"
                 + " provider-backed var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
                 + " + var_vlm_origin_types, PLAN-vlm-origin-value-accessor VO1;"
                 + " + var_vlm_origin_types_without_method, PLAN-vlm-unmethoded-origin-accessor"
-                + " VU1; + var_codelist_has_blank_value, PLAN-corej-engine-gaps-send G-205): "
-                + unprobed);
+                + " VU1; + var_codelist_has_blank_value, PLAN-corej-engine-gaps-send G-205;"
+                + " - the five list-valued / binding-only rows of the retired names,"
+                + " PLAN-language-retirements): " + unprobed);
         // T2 r2 L5: the non-name class is pinned too — a row that flips to '-' to dodge a probe
         // moves this count. +1 for label_template's stem= keyword (R2-3), a static selector.
         // +4 for the quantifier family (PLAN-cg0218): any / all / none take joined(…), joined
@@ -1003,14 +962,16 @@ class QualifiedNameUniformityTest
         // +1 for referenced_key_is_unique's keep_missings (PLAN-corej-engine-followups-0e EF1 (b)).
         // +2 for ds_subclass's name and level (PLAN-corej-engine-followups-0e EF5 (a)).
         // +1 for var_codelist_has_blank_value's level (PLAN-corej-engine-gaps-send G-205).
-        assertEquals(179, rows.stream().filter(r -> !r.name()).count(),
+        assertEquals(165, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 3 var_vlm_has_* levels, SR1; + 2 ct_class_terms, CT CC1;"
                         + " + 1 var_vlm_origin_types level, VO1; + 4 ties, DT4 (b);"
                         + " + 1 var_vlm_origin_types_without_method level, VU1;"
                         + " + 1 referenced_key_is_unique keep_missings, EF1 (b);"
                         + " + 2 ds_subclass name / level, EF5 (a);"
-                        + " + 1 var_codelist_has_blank_value level, gaps-send G-205)");
+                        + " + 1 var_codelist_has_blank_value level, gaps-send G-205;"
+                        + " - 14 of the retired names, + 1 is_valid_duration negative=,"
+                        + " PLAN-language-retirements; - invalid_duration's negative=, phase 3b)");
     }
 
     // ------------------------------------------------------------------
@@ -2053,7 +2014,9 @@ class QualifiedNameUniformityTest
             }
         }
         assertEquals(List.of(), invalid);
-        assertEquals(229, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
-                + " +7 the value-addressed parameters (W1b VA); -3 ordering= (W4 OR2)");
+        assertEquals(196, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
+                + " +7 the value-addressed parameters (W1b VA); -3 ordering= (W4 OR2); -30 the"
+                + " retired names (PLAN-language-retirements); -3 invalid_date / invalid_duration /"
+                + " is_unique_relationship's value (phase 3b)");
     }
 }

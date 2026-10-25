@@ -225,7 +225,7 @@ class AbsentColumnFoldTest
         // The unguarded half is the mask-sensitive one — it goes red the moment the mask returns.
         assertEquals(bits(1, 2), eval("prefix(TSVAL, 2) != \"20\"", affixMixed()),
                 "unguarded: the blank row 2 fires");
-        assertEquals(bits(1), eval("non_empty(TSVAL) and prefix(TSVAL, 2) != \"20\"", affixMixed()),
+        assertEquals(bits(1), eval("not empty(TSVAL) and prefix(TSVAL, 2) != \"20\"", affixMixed()),
                 "guarded: non_empty gates row 2 back out — the author's opt-out does work again");
     }
 

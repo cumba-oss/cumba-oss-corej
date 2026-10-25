@@ -44,6 +44,19 @@ class BuiltinFunctionsTest
 
 
     /**
+     * {@code not <predicate>} over {@code rowCount} rows — the spelling of the retired negative
+     * twins ({@code invalid_date}, {@code invalid_duration}, {@code PLAN-language-retirements} F12
+     * / F13).
+     */
+    private static BitSet not(BitSet answer, int rowCount)
+    {
+        BitSet out = (BitSet) answer.clone();
+        out.flip(0, rowCount);
+        return out;
+    }
+
+
+    /**
      * Phase 6b: implementations receive one (possibly null = absent optional) vector per declared
      * parameter — what {@code ArgumentBinder} + the compiler hand them — so the test pads the
      * positional arguments the same way (a collector descriptor stays flat).
@@ -97,7 +110,7 @@ class BuiltinFunctionsTest
         assertPresentEmpty(lo, 2); // lower("") -> "" (present, not missing)
         assertMissing(lo, 3, MissingValue.MIS); // lower(MIS) -> MIS
         assertMissing(lo, 4, MissingValue.MIS_A); // lower(.A) -> .A, not a fresh MIS
-        Vector up = value("upcase", 5, col(t, "X")); // alias
+        Vector up = value("upper", 5, col(t, "X")); // alias
         assertEquals("XYZ", up.asString(1));
         assertPresentEmpty(up, 2); // upper("") -> ""
         assertMissing(up, 3, MissingValue.MIS);
@@ -143,8 +156,9 @@ class BuiltinFunctionsTest
 
         // And the whole point: the folded collection reaches exact membership, so "Y" does NOT
         // match the element "YES" the way a substring probe on "[YES, N]" would have.
-        assertEquals(bits(1), Primitives.contains(up, ConstVector.of("Y"), 2, false));
-        assertEquals(bits(0), Primitives.contains(up, ConstVector.of("Y"), 2, true)); // does_not_contain
+        assertEquals(bits(1), Primitives.contains(up, ConstVector.of("Y"), 2));
+        assertEquals(bits(0),
+                TestBitSets.complement(Primitives.contains(up, ConstVector.of("Y"), 2), 2)); // does_not_contain
     }
 
 
@@ -157,7 +171,7 @@ class BuiltinFunctionsTest
         // re-expected rather than deleted so the boundary between the two stays visible: the pair
         // of rows below IS the ruling.
         IDataTable t = MockTable.of().col("X", "abcd", "", "z", (String) null).build();
-        Vector l = value("length", 4, col(t, "X")); // alias of len
+        Vector l = value("len", 4, col(t, "X")); // alias of len
         assertEquals(4.0, l.asDouble(0));
         assertFalse(l.isMissing(1));
         assertEquals(0.0, l.asDouble(1)); // "" -> length 0 (a present value)
@@ -354,7 +368,7 @@ class BuiltinFunctionsTest
     {
         IDataTable t = MockTable.of().col("X", "v", "", (String) null).build();
         assertEquals(bits(1, 2), bool("empty", 3, col(t, "X")));
-        assertEquals(bits(0), bool("non_empty", 3, col(t, "X")));
+        assertEquals(bits(0), TestBitSets.complement(bool("empty", 3, col(t, "X")), 3));
         assertEquals(bits(2), bool("is_missing", 3, col(t, "X")),
                 "is_missing is strict (D50): \"\" is present, only the null cell is missing");
     }
@@ -388,7 +402,8 @@ class BuiltinFunctionsTest
         IDataTable t = MockTable.of().col("X", "HELLO", "WORLD", "").build();
         assertEquals(bits(0), bool("contains", 3, col(t, "X"), ConstVector.of("ELL")));
         // Empty-string literal fix (A.2): does_not_contain "ELL" now fires on the "" row (2) too.
-        assertEquals(bits(1, 2), bool("does_not_contain", 3, col(t, "X"), ConstVector.of("ELL")));
+        assertEquals(bits(1, 2),
+                TestBitSets.complement(bool("contains", 3, col(t, "X"), ConstVector.of("ELL")), 3));
         assertEquals(bits(0), bool("starts_with", 3, col(t, "X"), ConstVector.of("HE")));
         assertEquals(bits(0), bool("ends_with", 3, col(t, "X"), ConstVector.of("LO")));
     }
@@ -405,7 +420,8 @@ class BuiltinFunctionsTest
         // row 2 "ABCDE".contains("ABC") = true.
         assertEquals(bits(0, 2), bool("contains", 3, col(t, "X"), col(t, "NEEDLE")));
         // does_not_contain is the polarity inverse of contains (decision #1 / #5).
-        assertEquals(bits(1), bool("does_not_contain", 3, col(t, "X"), col(t, "NEEDLE")));
+        assertEquals(bits(1),
+                TestBitSets.complement(bool("contains", 3, col(t, "X"), col(t, "NEEDLE")), 3));
         // starts_with: row 2 "ABCDE".startsWith("ABC") = true; the others false.
         assertEquals(bits(2), bool("starts_with", 3, col(t, "X"), col(t, "NEEDLE")));
         // ends_with: none of the cells end with their row's needle.
@@ -430,7 +446,8 @@ class BuiltinFunctionsTest
         assertEquals(bits(), bool("contains", 2, col(t, "X"), col(t, "NEEDLE")));
         assertEquals(bits(), bool("starts_with", 2, col(t, "X"), col(t, "NEEDLE")));
         assertEquals(bits(), bool("ends_with", 2, col(t, "X"), col(t, "NEEDLE")));
-        assertEquals(bits(0, 1), bool("does_not_contain", 2, col(t, "X"), col(t, "NEEDLE")));
+        assertEquals(bits(0, 1),
+                TestBitSets.complement(bool("contains", 2, col(t, "X"), col(t, "NEEDLE")), 2));
     }
 
 
@@ -444,7 +461,8 @@ class BuiltinFunctionsTest
         assertEquals(bits(0, 1), bool("contains", 2, col(t, "X"), ConstVector.of("")));
         assertEquals(bits(0, 1), bool("starts_with", 2, col(t, "X"), ConstVector.of("")));
         assertEquals(bits(0, 1), bool("ends_with", 2, col(t, "X"), ConstVector.of("")));
-        assertEquals(bits(), bool("does_not_contain", 2, col(t, "X"), ConstVector.of("")));
+        assertEquals(bits(),
+                TestBitSets.complement(bool("contains", 2, col(t, "X"), ConstVector.of("")), 2));
     }
 
 
@@ -453,102 +471,6 @@ class BuiltinFunctionsTest
     {
         IDataTable t = MockTable.of().col("X", "abc", "ABC", "xyz").build();
         assertEquals(bits(0, 1), bool("equalsIgnoreCase", 3, col(t, "X"), ConstVector.of("ABC")));
-    }
-
-
-    @Test
-    void affixMatches()
-    {
-        IDataTable t = MockTable.of().col("X", "AB12", "9999", "").build();
-        // anchored full-match over whole operand (no affix length in expression surface)
-        assertEquals(bits(0),
-                bool("prefix_matches", 3, col(t, "X"), ConstVector.of("[A-Z]{2}\\d{2}")));
-        assertEquals(bits(1), bool("suffix_matches", 3, col(t, "X"), ConstVector.of("\\d{4}")));
-    }
-
-
-    @Test
-    void affixMatchesLengthBounded()
-    {
-        // prefix_matches(x, /re/, n): anchored match of the FIRST n characters (legacy
-        // prefix_matches_regex with a prefix length). "FAKE" → prefix 2 = "FA" matches (AP|FA);
-        // "AP01" → "AP" matches; "XFA1" → "XF" does not. A value shorter than n uses the whole
-        // string ("F" vs (AP|FA) → no match). Missing never fires (negate=false).
-        IDataTable t = MockTable.of().col("X", "FAKE", "AP01", "XFA1", "F", "").build();
-        assertEquals(bits(0, 1), bool("prefix_matches", 5, col(t, "X"), ConstVector.of("(AP|FA)"),
-                ConstVector.of(2.0)));
-        // suffix_matches(x, /re/, n): anchored match of the LAST n characters. "IDSEQ" → "SEQ"
-        // matches; "IDSEX" → "SEX" does not; "EQ" (shorter than 3) → whole string, no match.
-        IDataTable s = MockTable.of().col("Y", "IDSEQ", "IDSEX", "EQ", "").build();
-        assertEquals(bits(0),
-                bool("suffix_matches", 4, col(s, "Y"), ConstVector.of("SEQ"), ConstVector.of(3.0)));
-    }
-
-
-    @Test
-    void affixMatchesPerRowLength()
-    {
-        // Phase 2b: the arity-3 affix length is read PER ROW (was row-0 only). A per-row column
-        // window must produce a different prefix per row. "ABCD" → prefix 1 = "A" matches /A+/;
-        // "ABCD" with prefix 4 = "ABCD" does NOT match /A+/ (has BCD); a numeric column carries
-        // the per-row length 1, 4, 1 → rows 0 and 2 fire, row 1 does not.
-        IDataTable t = MockTable.of().col("X", "ABCD", "ABCD", "ABCD").colLong("N", 1L, 4L, 1L)
-                .build();
-        assertEquals(bits(0, 2),
-                bool("prefix_matches", 3, col(t, "X"), ConstVector.of("A+"), col(t, "N")));
-    }
-
-
-    @Test
-    void affixMatchesLengthOperandShapesParity()
-    {
-        // All four length operand shapes are parity with the numeric literal 2.0: a numeric column,
-        // a CHAR column whose cells parse to "2", a "2" string literal, and the numeric literal.
-        IDataTable t = MockTable.of().col("X", "FAKE", "AP01", "XFA1", "F", "").build();
-        BitSet expected = bits(0, 1); // prefix 2: "FA"/"AP" match (AP|FA); "XF" no; "F"/"" whole
-        Vector x = col(t, "X");
-        String re = "(AP|FA)";
-        // (a) numeric literal 2.0 — the reference
-        assertEquals(expected,
-                bool("prefix_matches", 5, x, ConstVector.of(re), ConstVector.of(2.0)),
-                "numeric literal length 2");
-        // (b) numeric column holding 2 on every row
-        IDataTable n = MockTable.of().col("X", "FAKE", "AP01", "XFA1", "F", "")
-                .colLong("LEN", 2L, 2L, 2L, 2L, 2L).build();
-        assertEquals(expected,
-                bool("prefix_matches", 5, col(n, "X"), ConstVector.of(re), col(n, "LEN")),
-                "per-row numeric column length 2");
-        // (c) CHAR column holding the text "2" — the raw Char read now errors (Phase 3 gate);
-        // the authored form is num(LEN), whose conversion vector parses per cell.
-        IDataTable c = MockTable.of().col("X", "FAKE", "AP01", "XFA1", "F", "")
-                .col("LEN", "2", "2", "2", "2", "2").build();
-        assertEquals(expected,
-                bool("prefix_matches", 5, col(c, "X"), ConstVector.of(re),
-                        Primitives.numConversion(col(c, "LEN"), 5)),
-                "char column holding \"2\" through the num() conversion");
-        // (d) "2" string literal
-        assertEquals(expected,
-                bool("prefix_matches", 5, x, ConstVector.of(re), ConstVector.of("2")),
-                "string literal \"2\"");
-    }
-
-
-    @Test
-    void affixMatchesNonIntegralLengthFallsBackToWholeString()
-    {
-        // A null / non-integral / infinite length folds to null ⇒ the WHOLE string is matched
-        // (same edge semantics as the Integer-arg overload). "FA" anchored against (AP|FA) matches;
-        // "FAKE" whole-string does NOT. So with a missing length only row 0 ("FA") fires.
-        IDataTable t = MockTable.of().col("X", "FA", "FAKE").build();
-        // missing length (an all-missing NUMERIC column — Phase 3's column-type gate reds a
-        // Char length column, which is not this test's subject: the missing-length fallback is)
-        assertEquals(bits(0),
-                bool("prefix_matches", 2, col(t, "X"), ConstVector.of("(AP|FA)"),
-                        col(MockTable.of().colLong("L", (Long) null, null).build(), "L")),
-                "missing length ⇒ whole string");
-        // non-integral length 2.5 ⇒ null ⇒ whole string
-        assertEquals(bits(0), bool("prefix_matches", 2, col(t, "X"), ConstVector.of("(AP|FA)"),
-                ConstVector.of(2.5)), "non-integral length ⇒ whole string");
     }
 
 
@@ -608,7 +530,7 @@ class BuiltinFunctionsTest
     {
         IDataTable t = MockTable.of().col("X", "5", "5.5", "abc").build();
         assertEquals(bits(0), bool("is_integer", 3, col(t, "X")));
-        assertEquals(bits(1, 2), bool("is_not_integer", 3, col(t, "X")));
+        assertEquals(bits(1, 2), TestBitSets.complement(bool("is_integer", 3, col(t, "X")), 3));
     }
 
 
@@ -675,19 +597,23 @@ class BuiltinFunctionsTest
     void durationFamily()
     {
         IDataTable t = MockTable.of().col("X", "P1Y", "XYZ", "").build();
-        // Empty-string literal fix (A.4): invalid_duration now fires on the "" row (2).
-        assertEquals(bits(1, 2), bool("invalid_duration", 3, col(t, "X")));
+        // Empty-string literal fix (A.4): not is_valid_duration (the retired invalid_duration)
+        // fires
+        // on the "" row (2).
+        assertEquals(bits(1, 2),
+                not(bool("is_valid_duration", 3, col(t, "X"), ConstVector.of(true)), 3));
         // is_valid_duration("")=false (function-examples.md "Boolean functions without an operator
         // alias"): "" is structurally invalid, so the "" row (2) does not fire.
         assertEquals(bits(0), bool("is_valid_duration", 3, col(t, "X")));
 
-        // EC-20/EC-22: the arity-1 invalid_duration builtin defaults negative=true (accept the
-        // signed grammar), matching the Python reference engine and the aligned legacy operator.
-        // A bare signed duration (-P1D) is valid; only a malformed one (--P1Y) fires.
-        // is_valid_duration keeps its own negative=false grammar (Java-only helper, deliberately
-        // untouched), so it rejects both signed rows.
+        // EC-20/EC-22: the retired invalid_duration defaulted negative=true (accept the signed
+        // grammar); its spelling not is_valid_duration(x, negative=true) keeps that: a bare signed
+        // duration (-P1D) is valid, only a malformed one (--P1Y) fires. is_valid_duration's own
+        // default is negative=false (PLAN-language-retirements Q10), so it rejects both signed
+        // rows.
         IDataTable s = MockTable.of().col("X", "-P1D", "--P1Y", "P2M").build();
-        assertEquals(bits(1), bool("invalid_duration", 3, col(s, "X")));
+        assertEquals(bits(1),
+                not(bool("is_valid_duration", 3, col(s, "X"), ConstVector.of(true)), 3));
         assertEquals(bits(2), bool("is_valid_duration", 3, col(s, "X")));
     }
 
@@ -702,10 +628,8 @@ class BuiltinFunctionsTest
         assertEquals(bits(1), bool("is_partial_date", 3, col(t, "X")));
         // umbrella valid: rows 0 and 1; "2024-13" rejected by calendar validation
         assertEquals(bits(0, 1), bool("is_valid_date", 3, col(t, "X")));
-        // invalid: the calendar-impossible month
-        assertEquals(bits(2), bool("invalid_date", 3, col(t, "X")));
-        // is_incomplete_date is an alias of is_partial_date
-        assertEquals(bits(1), bool("is_incomplete_date", 3, col(t, "X")));
+        // not valid: the calendar-impossible month
+        assertEquals(bits(2), not(bool("is_valid_date", 3, col(t, "X")), 3));
 
         // is_valid_date("")=false and is_valid_date(«missing»)=false (function-examples.md "Boolean
         // functions without an operator alias"): "" is structurally invalid, neither row fires.
@@ -720,7 +644,7 @@ class BuiltinFunctionsTest
      * <b>valid</b>, hence <b>partial</b> ({@code isPartialDate = valid ∧ ¬complete}, IV3 (a) names
      * the flip), and stay <b>unplaceable</b>: the hull builtins answer the computed {@code MIS}
      * exactly as they did while the values were invalid. The last three rows are the rejected
-     * neighbours that keep {@code invalid_date} non-vacuous.
+     * neighbours that keep {@code not is_valid_date} non-vacuous.
      */
     @Test
     void igLicensedFormsAreValidPartialAndUnplaceable()
@@ -731,9 +655,9 @@ class BuiltinFunctionsTest
                         "PT2H/PT2H", "PT2H")
                 .build();
         assertEquals(bits(0, 1, 2, 3, 4), bool("is_valid_date", 8, col(t, "X")));
-        assertEquals(bits(5, 6, 7), bool("invalid_date", 8, col(t, "X")));
+        assertEquals(bits(5, 6, 7), not(bool("is_valid_date", 8, col(t, "X")), 8));
         assertEquals(bits(0, 1, 2, 3, 4), bool("is_partial_date", 8, col(t, "X")));
-        assertEquals(bits(0, 1, 2, 3, 4), bool("is_incomplete_date", 8, col(t, "X")));
+        assertEquals(bits(0, 1, 2, 3, 4), bool("is_partial_date", 8, col(t, "X")));
         assertEquals(new BitSet(), bool("is_complete_date", 8, col(t, "X")));
         for (String fn : List.of("earliest_possible", "latest_possible"))
         {
@@ -750,8 +674,8 @@ class BuiltinFunctionsTest
     void dateFamilyRejectsImpossibleDay()
     {
         IDataTable t = MockTable.of().col("X", "2023-02-29", "2024-02-29").build();
-        // 2023 not leap -> invalid; 2024 leap -> valid complete
-        assertEquals(bits(0), bool("invalid_date", 2, col(t, "X")));
+        // 2023 not leap -> not valid; 2024 leap -> valid complete
+        assertEquals(bits(0), not(bool("is_valid_date", 2, col(t, "X")), 2));
         assertEquals(bits(1), bool("is_complete_date", 2, col(t, "X")));
         assertFalse(bool("is_valid_date", 2, col(t, "X")).get(0));
     }
@@ -771,10 +695,11 @@ class BuiltinFunctionsTest
         // Rows 5/6/7 have a complete date portion. Row 6 ("2020-01-15T10", length 13) is the whole
         // point: is_complete_date REJECTS it and is_incomplete_date FIRES on it.
         assertEquals(bits(5, 6, 7), bool("is_complete_date_part", 8, col(t, "X")));
-        assertEquals(bits(0, 1, 2, 3, 4), bool("is_not_complete_date_part", 8, col(t, "X")));
+        assertEquals(bits(0, 1, 2, 3, 4),
+                TestBitSets.complement(bool("is_complete_date_part", 8, col(t, "X")), 8));
         // The two established predicates, on the SAME column — this is the divergence being fixed.
         assertEquals(bits(5, 7), bool("is_complete_date", 8, col(t, "X")));
-        assertEquals(bits(3, 4, 6), bool("is_incomplete_date", 8, col(t, "X")));
+        assertEquals(bits(3, 4, 6), bool("is_partial_date", 8, col(t, "X")));
     }
 
 
@@ -788,7 +713,8 @@ class BuiltinFunctionsTest
     {
         IDataTable t = MockTable.of().col("X", "2020-01-15", "", (String) null).build();
         assertEquals(bits(0), bool("is_complete_date_part", 3, col(t, "X")));
-        assertEquals(bits(1, 2), bool("is_not_complete_date_part", 3, col(t, "X")));
+        assertEquals(bits(1, 2),
+                TestBitSets.complement(bool("is_complete_date_part", 3, col(t, "X")), 3));
     }
 
 
@@ -805,7 +731,8 @@ class BuiltinFunctionsTest
                         "2020-01-15T10", "2020-01-15T10:30:00", "2020-02-30", "2020-01-15Tbanana")
                 .build();
         BitSet positive = bool("is_complete_date_part", 10, col(t, "X"));
-        BitSet negative = bool("is_not_complete_date_part", 10, col(t, "X"));
+        BitSet negative = TestBitSets.complement(bool("is_complete_date_part", 10, col(t, "X")),
+                10);
         BitSet union = (BitSet) positive.clone();
         union.or(negative);
         BitSet intersection = (BitSet) positive.clone();
@@ -1196,18 +1123,6 @@ class BuiltinFunctionsTest
 
 
     @Test
-    void imatchesCaseInsensitiveSearch()
-    {
-        IDataTable t = MockTable.of().col("X", "Hello", "WORLD", "", "abc").build();
-        // unanchored, case-insensitive: "ell" matches "Hello"; "or" matches "WORLD".
-        assertEquals(bits(0), bool("imatches", 4, col(t, "X"), ConstVector.of("ell")));
-        assertEquals(bits(1), bool("imatches", 4, col(t, "X"), ConstVector.of("or")));
-        // missing -> no fire.
-        assertFalse(bool("imatches", 4, col(t, "X"), ConstVector.of("z")).get(2));
-    }
-
-
-    @Test
     void betweenInclusiveNumeric()
     {
         // R2/R3: between over a raw Char column errors (column-type gate); the authored form is
@@ -1306,16 +1221,17 @@ class BuiltinFunctionsTest
 
 
     /**
-     * {@code invalid_duration}'s bound {@code negative=} flag: {@code false} refuses the signed
-     * grammar, {@code true} accepts it, and a non-boolean value keeps the default (accept).
+     * {@code is_valid_duration}'s bound {@code negative=} flag: {@code false} refuses the signed
+     * grammar, {@code true} accepts it, and a non-boolean value keeps the default (refuse) — stage
+     * A refuses a non-boolean flag at load, so the last row is the kernel's own fallback.
      */
     @Test
-    void invalidDurationReadsABoundNegativeFlag()
+    void isValidDurationReadsABoundNegativeFlag()
     {
         IDataTable s = MockTable.of().col("X", "-P1D", "--P1Y", "P2M").build();
-        assertEquals(bits(0, 1), bool("invalid_duration", 3, col(s, "X"), ConstVector.of(false)));
-        assertEquals(bits(1), bool("invalid_duration", 3, col(s, "X"), ConstVector.of(true)));
-        assertEquals(bits(1), bool("invalid_duration", 3, col(s, "X"), ConstVector.of("yes")));
+        assertEquals(bits(2), bool("is_valid_duration", 3, col(s, "X"), ConstVector.of(false)));
+        assertEquals(bits(0, 2), bool("is_valid_duration", 3, col(s, "X"), ConstVector.of(true)));
+        assertEquals(bits(2), bool("is_valid_duration", 3, col(s, "X"), ConstVector.of("yes")));
     }
 
 

@@ -411,15 +411,15 @@ public final class ScenarioCapture
             aOut.put(nameUpper, asOverlayDataTable(live, nameUpper));
         }
 
-        // 4) Dataset presence — walk the Check for ds_exists/ds_not_exists calls. Each
+        // 4) Dataset presence — walk the Check for ds_exists calls. Each
         // name found becomes either a stub sibling (if the resolver has it) or is simply omitted
         // (if resolver returns null — i.e. test expects absent). Since the leaf-scope plan no
         // rule type gates this: any rule may carry a presence call, and a name already served
         // as a data sibling above is skipped.
         {
             Set<String> presenceNames = new LinkedHashSet<>();
-            // Every declared level (Plan C §3.3), never getCheck() alone: a ds_exists /
-            // ds_not_exists leaf in a weaker level would otherwise not be stubbed, and the
+            // Every declared level (Plan C §3.3), never getCheck() alone: a ds_exists leaf in a
+            // weaker level would otherwise not be stubbed, and the
             // captured scenario would not reproduce the run.
             for (CheckCondition levelCondition : aRule.checkConditions())
             {
@@ -520,8 +520,8 @@ public final class ScenarioCapture
 
 
     /**
-     * Walk the Check collecting every dataset name a {@code ds_exists} / {@code ds_not_exists} call
-     * tests.
+     * Walk the Check collecting every dataset name a {@code ds_exists} call tests (under
+     * {@code not} too).
      *
      * <p>
      * ⭐ Phase 7d (D121): re-pointed from the retired operator-leaf tree at the compiled expression.
@@ -579,8 +579,7 @@ public final class ScenarioCapture
         }
         case Expr.Call call ->
         {
-            if (("ds_exists".equals(call.name()) || "ds_not_exists".equals(call.name()))
-                    && !call.args().isEmpty())
+            if ("ds_exists".equals(call.name()) && !call.args().isEmpty())
             {
                 // The name operand is a bare reference or the equivalent string literal
                 // (the two spellings the compiler accepts for a dataset-presence test).

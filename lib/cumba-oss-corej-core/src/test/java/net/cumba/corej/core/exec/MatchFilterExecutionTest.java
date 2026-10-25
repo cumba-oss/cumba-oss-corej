@@ -285,7 +285,7 @@ class MatchFilterExecutionTest
     {
         IDataTable primary = dm();
         RuleExecutionResult filtered = RuleRunnerCalls.execute(
-                rule(aeJoin("non_empty(AEOUT)"), "not AE._matched_"), primary,
+                rule(aeJoin("not empty(AEOUT)"), "not AE._matched_"), primary,
                 inventory(study(primary, ae())), "DM", null, null, null);
         RuleExecutionResult plain = RuleRunnerCalls.execute(rule(aeJoin(null), "not AE._matched_"),
                 primary, inventory(study(primary, ae())), "DM", null, null, null);

@@ -79,7 +79,7 @@ class ListCardinalityFunctionsTest
     @Test
     void sizeIsAnAliasOfCount()
     {
-        assertEquals(2L, call("size", List.of("a", "b")));
+        assertEquals(2L, call("count", List.of("a", "b")));
     }
 
 

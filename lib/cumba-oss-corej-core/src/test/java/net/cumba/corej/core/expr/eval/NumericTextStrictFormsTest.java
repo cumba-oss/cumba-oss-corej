@@ -107,8 +107,9 @@ class NumericTextStrictFormsTest
         }
         // Through the vector predicate: a Char column, the whole-number rows only.
         IDataTable t = MockTable.of().col("X", "150", " 150", "5f", "0x1p3", "1e2", "3.5").build();
-        assertEquals(bits(0, 4), Primitives.isInteger(col(t, "X"), 6, false));
-        assertEquals(bits(1, 2, 3, 5), Primitives.isInteger(col(t, "X"), 6, true));
+        assertEquals(bits(0, 4), Primitives.isInteger(col(t, "X"), 6));
+        assertEquals(bits(1, 2, 3, 5),
+                TestBitSets.complement(Primitives.isInteger(col(t, "X"), 6), 6));
     }
 
 
@@ -118,7 +119,7 @@ class NumericTextStrictFormsTest
     {
         IDataTable t = MockTable.of().colLong("N", 150L, -3L).build();
         assertEquals(bits(0, 1), Primitives.isNumeric(col(t, "N"), 2, false));
-        assertEquals(bits(0, 1), Primitives.isInteger(col(t, "N"), 2, false));
+        assertEquals(bits(0, 1), Primitives.isInteger(col(t, "N"), 2));
     }
 
     // ------------------------------------------------------------------ the SEND shape

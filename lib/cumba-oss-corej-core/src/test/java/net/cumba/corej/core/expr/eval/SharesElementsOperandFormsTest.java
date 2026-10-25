@@ -45,28 +45,27 @@ class SharesElementsOperandFormsTest
     {
         // the name operand
         assertEquals(List.of(),
-                fired("shares_no_elements_with($a, keys=[\"Y\"])", "$a", "distinct(FLAG)"));
-        assertEquals(List.of(), fired("shares_no_elements_with(distinct(FLAG), keys=[\"Y\"])"));
+                fired("not shares_elements_with($a, [\"Y\"])", "$a", "distinct(FLAG)"));
+        assertEquals(List.of(), fired("not shares_elements_with(distinct(FLAG), [\"Y\"])"));
         assertEquals(List.of(1L, 2L, 3L),
-                fired("shares_no_elements_with($a, keys=[\"Z\"])", "$a", "distinct(FLAG)"));
+                fired("not shares_elements_with($a, [\"Z\"])", "$a", "distinct(FLAG)"));
         assertEquals(List.of(1L, 2L, 3L),
-                fired("shares_no_elements_with(distinct(FLAG), keys=[\"Z\"])"));
+                fired("not shares_elements_with(distinct(FLAG), [\"Z\"])"));
         // the value operand
-        assertEquals(List.of(1L, 2L, 3L), fired("shares_no_elements_with($a, $t)", "$a",
+        assertEquals(List.of(1L, 2L, 3L), fired("not shares_elements_with($a, $t)", "$a",
                 "distinct(FLAG)", "$t", "distinct(AETERM)"));
         assertEquals(List.of(1L, 2L, 3L),
-                fired("shares_no_elements_with($a, distinct(AETERM))", "$a", "distinct(FLAG)"));
-        assertEquals(List.of(), fired("shares_no_elements_with(distinct(FLAG), $y)", "$y",
+                fired("not shares_elements_with($a, distinct(AETERM))", "$a", "distinct(FLAG)"));
+        assertEquals(List.of(), fired("not shares_elements_with(distinct(FLAG), $y)", "$y",
                 "minus([\"Y\", \"Q\"], subtract=[\"Q\"])"));
         assertEquals(List.of(), fired(
-                "shares_no_elements_with(distinct(FLAG), minus([\"Y\", \"Q\"], subtract=[\"Q\"]))"));
+                "not shares_elements_with(distinct(FLAG), minus([\"Y\", \"Q\"], subtract=[\"Q\"]))"));
         // a dataset-level scalar is the singleton set, as the binding's value is
         assertEquals(List.of(),
-                fired("shares_no_elements_with(upper(\"y\"), $a)", "$a", "distinct(FLAG)"));
+                fired("not shares_elements_with(upper(\"y\"), $a)", "$a", "distinct(FLAG)"));
         // the positive twin
-        assertEquals(List.of(1L, 2L, 3L),
-                fired("shares_elements_with(distinct(FLAG), keys=[\"Y\"])"));
-        assertEquals(List.of(), fired("shares_elements_with(distinct(FLAG), keys=[\"Z\"])"));
+        assertEquals(List.of(1L, 2L, 3L), fired("shares_elements_with(distinct(FLAG), [\"Y\"])"));
+        assertEquals(List.of(), fired("shares_elements_with(distinct(FLAG), [\"Z\"])"));
         assertEquals(List.of(1L, 2L, 3L),
                 fired("not shares_elements_with(distinct(FLAG), distinct(AETERM))"));
     }
@@ -75,11 +74,11 @@ class SharesElementsOperandFormsTest
     @Test
     void aPerRowOperandIsTheSameLevelRefusalBoundAndInline()
     {
-        String bound = loadError("shares_no_elements_with($p, keys=[\"Y\"])", "$p", "upper(FLAG)");
-        String inline = loadError("shares_no_elements_with(upper(FLAG), keys=[\"Y\"])");
+        String bound = loadError("not shares_elements_with($p, [\"Y\"])", "$p", "upper(FLAG)");
+        String inline = loadError("not shares_elements_with(upper(FLAG), [\"Y\"])");
         for (String error : List.of(bound, inline))
         {
-            assertTrue(error.contains("shares_no_elements_with"), error);
+            assertTrue(error.contains("shares_elements_with"), error);
             assertTrue(error.contains("cannot read the per-row or per-variable operand"), error);
         }
         assertEquals(bound.replace("$p", "upper(FLAG)"), inline, "one sentence for both spellings");
@@ -89,14 +88,14 @@ class SharesElementsOperandFormsTest
         assertTrue(value.contains("shares_elements_with"), value);
         assertTrue(value.contains("cannot read the per-row or per-variable operand `$p`"), value);
         // a bare column is a per-row value as well
-        String column = loadError("shares_no_elements_with(FLAG, keys=[\"Y\"])");
+        String column = loadError("not shares_elements_with(FLAG, [\"Y\"])");
         assertTrue(column.contains("cannot read the per-row or per-variable operand `FLAG`"),
                 column);
         // unit NC (owner 2026-10-21): a rule without a Check is a load error; the binding is
         // judged beside a Check that reads none of it
-        assertNoCheck(loadError(null, "$r", "shares_no_elements_with($p, keys=[\"Y\"])", "$p",
+        assertNoCheck(loadError(null, "$r", "not shares_elements_with($p, [\"Y\"])", "$p",
                 "upper(FLAG)"));
-        String neutral = loadError(NEUTRAL_CHECK, "$r", "shares_no_elements_with($p, keys=[\"Y\"])",
+        String neutral = loadError(NEUTRAL_CHECK, "$r", "not shares_elements_with($p, [\"Y\"])",
                 "$p", "upper(FLAG)");
         assertTrue(neutral.contains("cannot read the per-row or per-variable operand `$p`"),
                 neutral);
@@ -104,20 +103,19 @@ class SharesElementsOperandFormsTest
 
 
     /**
-     * T2 fold (review L1-M1): the {@code keys=} list of the set predicates holds quoted values
-     * ({@code ExprCompiler.keyLiterals}), never an operand, so the SH level judgement reads the
-     * positional operands only - {@code keys=["DM"]} (rule-step-by-step 7.3.13) loads and answers;
-     * a per-row positional operand stays refused. A bare word there names a column, never text
-     * (unit BW, owner 2026-10-21): a load error naming the quoted spelling.
+     * T2 fold (review L1-M1): a list literal of quoted values at the set predicates' value operand
+     * is dataset-level, so {@code ["DM"]} (rule-step-by-step 7.3.13, once spelled
+     * {@code keys=["DM"]} — retired, {@code PLAN-language-retirements} P2) loads and answers; a
+     * per-row operand stays refused. A bare word there names a column, never text (unit BW, owner
+     * 2026-10-21): a load error naming the quoted spelling.
      */
     @Test
-    void theKeysListIsLiteralNamesNotAnOperand()
+    void aQuotedValueListIsDatasetLevelAndABareWordIsRefused()
     {
-        Rule doc = load(
-                "not shares_no_elements_with($datasets, keys=[\"DM\"]) and empty(DM.USUBJID)",
+        Rule doc = load("shares_elements_with($datasets, [\"DM\"]) and empty(DM.USUBJID)",
                 "$datasets", "dataset_names()");
         assertNull(doc.getLoadError(), () -> String.valueOf(doc.getLoadError()));
-        String check = "not shares_no_elements_with($datasets, keys=[\"DM\"]) and empty(USUBJID)";
+        String check = "shares_elements_with($datasets, [\"DM\"]) and empty(USUBJID)";
         IDataTable ae = RealTables.of("AE").str("USUBJID", "S1", "", "S3").build();
         assertEquals(List.of(2L),
                 firedWith(check, ae, inventory(ae, "AE", "DM"), "$datasets", "dataset_names()"),
@@ -125,11 +123,11 @@ class SharesElementsOperandFormsTest
         assertEquals(List.of(),
                 firedWith(check, ae, inventory(ae, "AE"), "$datasets", "dataset_names()"),
                 "DM is not in the study: nothing fires");
-        assertNull(load("shares_elements_with($d, keys=[\"DM\", \"AE\"])", "$d", "dataset_names()")
+        assertNull(load("shares_elements_with($d, [\"DM\", \"AE\"])", "$d", "dataset_names()")
                 .getLoadError(), "the positive twin");
-        String bare = loadError("shares_elements_with($d, keys=[DM, AE])", "$d", "dataset_names()");
-        assertTrue(bare.contains("write keys=[\"DM\", \"AE\"]"), bare);
-        String perRow = loadError("shares_no_elements_with(upper(FLAG), keys=[\"DM\"])");
+        String bare = loadError("shares_elements_with($d, [DM, AE])", "$d", "dataset_names()");
+        assertTrue(bare.contains("write [\"DM\", \"AE\"]"), bare);
+        String perRow = loadError("not shares_elements_with(upper(FLAG), [\"DM\"])");
         assertTrue(perRow.contains("cannot read the per-row or per-variable operand `upper(FLAG)`"),
                 perRow);
     }

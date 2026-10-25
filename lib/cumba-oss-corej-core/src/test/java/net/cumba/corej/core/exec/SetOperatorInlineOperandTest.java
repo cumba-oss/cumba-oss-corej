@@ -276,8 +276,8 @@ class SetOperatorInlineOperandTest
         // a list literal against a column source (SO-C3 c)
         alike("contains_all(AETERM, [\"A\"])", "contains_all(AETERM, $y)", ae(), true, null, "$y",
                 "[\"A\"]");
-        alike("not_contains_all(source=AETERM, required=[\"A\", \"Q\"])",
-                "not_contains_all(source=AETERM, required=$y)", ae(), true, null, "$y",
+        alike("not contains_all(source=AETERM, required=[\"A\", \"Q\"])",
+                "not contains_all(source=AETERM, required=$y)", ae(), true, null, "$y",
                 "[\"A\", \"Q\"]");
         // F2: a numeric list and a -- member are listLiteralValues in both spellings
         Set<Long> numeric = alike("contains_all(AESEQ, [1, 2])", "contains_all(AESEQ, $y)", ae(),
@@ -363,18 +363,18 @@ class SetOperatorInlineOperandTest
                 "not is_ordered_subset_of(" + name + ", upper([\"aeseq\", \"usubjid\"]))",
                 "not is_ordered_subset_of($n, $v)", ae(), true, null, "$n", name, "$v",
                 "upper([\"aeseq\", \"usubjid\"])");
-        alikeIn("Dataset", "is_not_ordered_subset_of($n, upper([\"usubjid\", \"aeseq\"]))",
-                "is_not_ordered_subset_of($n, $v)", ae(), false, null, "$n", name, "$v",
+        alikeIn("Dataset", "not is_ordered_subset_of($n, upper([\"usubjid\", \"aeseq\"]))",
+                "not is_ordered_subset_of($n, $v)", ae(), false, null, "$n", name, "$v",
                 "upper([\"usubjid\", \"aeseq\"])");
         // a column is no list (review r2 M2): the shape refusal at either slot, beside a computed
         // operand too — it used to load, resolve to nothing and flag no row
-        Rule column = loadIn("AE", "Dataset", "is_not_ordered_subset_of(AETERM, $v)", "$v",
+        Rule column = loadIn("AE", "Dataset", "not is_ordered_subset_of(AETERM, $v)", "$v",
                 "[\"A\"]");
         assertTrue(
                 String.valueOf(column.getLoadError())
                         .contains("name operand must be a list, not the column AETERM"),
                 String.valueOf(column.getLoadError()));
-        Rule columnValue = loadIn("AE", "Dataset", "is_not_ordered_subset_of(" + name + ", AETERM)",
+        Rule columnValue = loadIn("AE", "Dataset", "not is_ordered_subset_of(" + name + ", AETERM)",
                 "$n", name);
         assertTrue(
                 String.valueOf(columnValue.getLoadError())
@@ -412,9 +412,6 @@ class SetOperatorInlineOperandTest
         }, new String[]
         {
                 "not is_ordered_subset_of($y, $t)", "not is_ordered_subset_of($y, " + perRow + ")"
-        }, new String[]
-        {
-                "is_not_ordered_subset_of($t, $y)", "is_not_ordered_subset_of(" + perRow + ", $y)"
         }))
         {
             String bound = loadError(pair[0], "$t", perRow, "$y", "[\"A\"]");
@@ -479,10 +476,10 @@ class SetOperatorInlineOperandTest
                 "[\"A\"]");
         assertTrue(name.contains("is_ordered_subset_of's name operand must be a list, not string"),
                 name);
-        String valueOperand = loadError("is_not_ordered_subset_of($y, 1 + 1)", "$y", "[\"A\"]");
+        String valueOperand = loadError("not is_ordered_subset_of($y, 1 + 1)", "$y", "[\"A\"]");
         assertTrue(
                 valueOperand.contains(
-                        "is_not_ordered_subset_of's value operand must be a list, not number"),
+                        "is_ordered_subset_of's value operand must be a list, not number"),
                 valueOperand);
         // a boolean-typed accessor is a scalar too
         String bool = loadError("contains_all(var_codelist_extensible(\"LIBRARY\"), $y)", "$y",
@@ -497,7 +494,7 @@ class SetOperatorInlineOperandTest
      * the control that the narrowing admitted nothing it should not).
      */
     @Test
-    @DisplayName("T2 the shape refusals stay: a quoted name, a scalar literal, a non-list keys=, an accessor with keys= alone")
+    @DisplayName("T2 the shape refusals stay: a quoted name, a scalar literal, a quoted value")
     void theShapeRefusalsStay() throws Exception
     {
         String quoted = loadError("contains_all(\"AETERM\", $y)", "$y", "[\"A\"]");
@@ -509,11 +506,7 @@ class SetOperatorInlineOperandTest
         String number = loadError("contains_all(AETERM, 1)");
         assertTrue(number.contains("COMPUTED_SET_OPERAND"), number);
         assertTrue(number.contains("required operand must be a list"), number);
-        String keys = loadError("contains_all(AETERM, keys=\"A\")");
-        assertTrue(keys.contains("keys= must be a list of values"), keys);
-        String accessorKeys = loadError(
-                "contains_all(var_codelist_coded_values(\"LIBRARY\"), keys=[\"A\"])");
-        assertTrue(accessorKeys.contains("second operand"), accessorKeys);
+        // (the keys= spellings this test refused are retired, PLAN-language-retirements P1)
         String orderedLiteral = loadError("is_ordered_subset_of($y, \"a\")", "$y", "[\"A\"]");
         assertTrue(orderedLiteral.contains("value operand must be a list"), orderedLiteral);
         assertTrue(orderedLiteral.contains("not \"a\""), orderedLiteral);

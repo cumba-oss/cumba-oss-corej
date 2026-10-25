@@ -108,7 +108,7 @@ class DomainPresenceNativeParityTest
     {
         // CDISC-AD0001: ds_not_exists(ADSL) — fires when ADSL is absent.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
-                + "\"Check\":{\"all\":[{\"expression\": \"ds_not_exists(\\\"ADSL\\\")\"}]},"
+                + "\"Check\":{\"all\":[{\"expression\": \"not ds_exists(\\\"ADSL\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
         assertNotNull(rule.getCheckExpr(), "Domain-Presence rule must retain a native checkExpr");
 
@@ -142,7 +142,7 @@ class DomainPresenceNativeParityTest
         // sides exercised.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
                 + "\"Check\":{\"all\":[{\"expression\": \"ds_exists(\\\"TA\\\")\"},"
-                + "{\"expression\": \"ds_not_exists(\\\"EX\\\")\"}]},"
+                + "{\"expression\": \"not ds_exists(\\\"EX\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
         assertNotNull(rule.getCheckExpr());
 
@@ -188,7 +188,7 @@ class DomainPresenceNativeParityTest
         // With an explicit Output_Variable, both backends must project the same dataset-level value
         // map onto the single row-0 finding.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
-                + "\"Check\":{\"all\":[{\"expression\": \"ds_not_exists(\\\"ADSL\\\")\"}]},"
+                + "\"Check\":{\"all\":[{\"expression\": \"not ds_exists(\\\"ADSL\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"STUDYID\"]}}");
         assertNotNull(rule.getCheckExpr());
 

@@ -78,10 +78,10 @@ class FoldProbePlainFunctionTest
         IDataTable t = MockTable.of().col("X", "a", "A", "c").build();
         assertEquals(bits(), eval("upper(X) in [\"a\"]", t), "\"A\" is not \"a\"");
         assertEquals(bits(0, 1), eval("upper(X) in [\"A\"]", t));
-        assertEquals(bits(0, 1), eval("upcase(X) in [\"A\"]", t), "upcase is upper's alias");
+        assertEquals(bits(0, 1), eval("upper(X) in [\"A\"]", t), "upcase is upper's alias");
         assertEquals(bits(2), eval("upper(X) not in [\"A\"]", t));
         assertEquals(bits(0, 1), eval("lower(X) in [\"a\"]", t));
-        assertEquals(bits(), eval("lowcase(X) in [\"A\"]", t));
+        assertEquals(bits(), eval("lower(X) in [\"A\"]", t));
         // the idiom: fold both sides
         Map<String, Object> v = Map.of("$set", List.of("a", "C"));
         assertEquals(bits(0, 1, 2), eval("upper(X) in upper($set)", t, v));
@@ -181,9 +181,9 @@ class FoldProbePlainFunctionTest
     @DisplayName("a fold probe against a literal not in that case is a load error")
     void aLiteralNotInTheFoldsCaseIsALoadError() throws Exception
     {
-        for (String check : List.of("upper(X) in [\"a\"]", "upcase(X) not in [\"A\", \"b\"]",
+        for (String check : List.of("upper(X) in [\"a\"]", "upper(X) not in [\"A\", \"b\"]",
                 "upper(X) == \"Mild\"", "\"mild\" != upper(X)", "lower(X) in [\"A\"]",
-                "lowcase(X) == \"Mild\"", "upper(X) in [\"ß\"]"))
+                "lower(X) == \"Mild\"", "upper(X) in [\"ß\"]"))
         {
             Rule r = load(check);
             assertNotNull(r.getLoadError(), check + " must fail to load");

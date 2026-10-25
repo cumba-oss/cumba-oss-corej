@@ -38,8 +38,8 @@ import org.jspecify.annotations.Nullable;
  * <b>Coverage (D77b):</b> the Check tree, every declared level's Check, the Precondition, the
  * native expressions ({@code checkExpr}, per-level exprs, {@code preconditionExpr} — via
  * {@link ExprPrefixResolver}), the compiled bindings (R11), non-{@code Child}
- * {@code Match_Datasets} names, {@code Grouping} / {@code Grouping_Variables}, and the authored,
- * effective and excluded {@code Output_Variables}.
+ * {@code Match_Datasets} names, {@code Grouping}, and the authored, effective and excluded
+ * {@code Output_Variables}.
  * </p>
  *
  * <p>
@@ -227,9 +227,6 @@ public final class RuleSpecialiser
             }
         }
 
-        List<String> groupingVariables = rule.getGroupingVariables();
-        List<String> newGroupingVariables = resolveVariableNames(groupingVariables, variablePrefix);
-
         net.cumba.corej.core.model.GroupingSpec grouping = rule.getGrouping();
         net.cumba.corej.core.model.GroupingSpec newGrouping = grouping;
         if (grouping != null)
@@ -279,9 +276,8 @@ public final class RuleSpecialiser
         boolean changed = newCheck != check || levelsChanged[0] || newPrecondition != precondition
                 || newCheckExpr != checkExpr || newLevelExprs != levelExprs || newPreExpr != preExpr
                 || newCompiledBindings != compiledBindings || newMatchDatasets != matchDatasets
-                || newGroupingVariables != groupingVariables || newGrouping != grouping
-                || newOutcome != outcome || newEffectiveOut != effectiveOut
-                || newExcludedOut != excludedOut;
+                || newGrouping != grouping || newOutcome != outcome
+                || newEffectiveOut != effectiveOut || newExcludedOut != excludedOut;
         if (!changed)
         {
             return rule;
@@ -305,7 +301,6 @@ public final class RuleSpecialiser
         copy.setPreconditionExpr(newPreExpr);
         copy.setCompiledBindings(newCompiledBindings);
         copy.setMatchDatasets(newMatchDatasets);
-        copy.setGroupingVariables(newGroupingVariables);
         copy.setGrouping(newGrouping);
         copy.setOutcome(newOutcome);
         copy.setEffectiveOutputVariables(newEffectiveOut);

@@ -35,9 +35,8 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * The flat {@code Grouping_Variables:} form remains accepted — see
- * {@link Rule#effectiveGroupingVariables()} — so the corpus is never ahead of the engine. Declaring
- * both shapes on one rule is a load error.
+ * The flat {@code Grouping_Variables:} form is retired ({@code PLAN-language-retirements} R1): a
+ * load error naming this block. {@link Rule#effectiveGroupingVariables()} reads the block.
  * </p>
  */
 @Data
@@ -47,7 +46,7 @@ public class GroupingSpec
 
     /**
      * The grouping key columns, in declared order. The {@code --} domain-prefix wildcard is
-     * resolved at execution time exactly as it is for the flat {@code Grouping_Variables:} form.
+     * resolved at execution time.
      */
     @JsonProperty("Variables")
     private @Nullable List<String> variables;

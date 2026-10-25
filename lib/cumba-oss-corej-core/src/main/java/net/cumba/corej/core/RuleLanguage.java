@@ -61,7 +61,7 @@ public final class RuleLanguage
 {
 
     /** The declared rule-language level. Bump it whenever {@link #surface()} changes. */
-    public static final int LEVEL = 7;
+    public static final int LEVEL = 8;
 
     /** The header line of the golden file. */
     public static final String LEVEL_HEADER = "LEVEL=";
@@ -78,14 +78,16 @@ public final class RuleLanguage
      * ({@code accessors:}), the operator spellings, keywords and literal forms the lexer reads
      * ({@code operators:}, {@code keywords:}, {@code literal-forms:}), the comparison markers
      * ({@code markers:}, since runbook W1b DO), the built-in operands ({@code operands:}), the
-     * retired call names ({@code retired:}), the metadata aliases retired in expressions with their
-     * accessor spellings ({@code retired-operands:}, runbook W4 MA6), the static — literal-only —
-     * parameters with their vocabularies ({@code static-parameters:}), the enumerated parameter
-     * values read at plan build ({@code parameter-values:}), the sort-key descriptors and their
-     * readers ({@code sort-keys:}, T2 fold), the keyed result types ({@code keyed-results:}), the
-     * bound JSON property rosters of the rule model ({@code keys:}) and the authored enum values
-     * ({@code enums:}). Deterministic: sorted, one entry per line, no measured figures. Every
-     * element a wave of the runbook changes has a line here, so the golden sees the change.
+     * retired call names with their hints ({@code retired:}) and the retired parameter spellings
+     * ({@code retired-parameters:}, {@code PLAN-language-retirements}), the metadata aliases
+     * retired in expressions with their accessor spellings ({@code retired-operands:}, runbook W4
+     * MA6), the static — literal-only — parameters with their vocabularies
+     * ({@code static-parameters:}), the enumerated parameter values read at plan build
+     * ({@code parameter-values:}), the sort-key descriptors and their readers ({@code sort-keys:},
+     * T2 fold), the keyed result types ({@code keyed-results:}), the bound JSON property rosters of
+     * the rule model ({@code keys:}) and the authored enum values ({@code enums:}). Deterministic:
+     * sorted, one entry per line, no measured figures. Every element a wave of the runbook changes
+     * has a line here, so the golden sees the change.
      *
      * @return the listing (without the {@code LEVEL=} header)
      */
@@ -126,10 +128,20 @@ public final class RuleLanguage
         {
             sb.append(e.getKey()).append(" -> ").append(e.getValue()).append('\n');
         }
+        // PLAN-language-retirements: the retired parameter spellings, each with its hint
+        sb.append("retired-parameters:\n");
+        for (String line : net.cumba.corej.core.expr.RetiredSpellings.parameterLines())
+        {
+            sb.append(line).append('\n');
+        }
         // runbook W4 MA6: the metadata aliases retired in expressions, each with its accessor
         // spelling (they stay Output_Variables report columns, listed under operands:)
         sb.append("retired-operands:\n");
-        for (String name : sorted(MetadataOperandMapping.retiredOperands()))
+        java.util.Set<String> retiredOperands = new java.util.TreeSet<>(
+                MetadataOperandMapping.retiredOperands());
+        // PLAN-language-retirements O1: the second roster, in the same section
+        retiredOperands.addAll(MetadataOperandMapping.retiredBareOperands());
+        for (String name : retiredOperands)
         {
             sb.append(name).append(" -> ").append(MetadataOperandMapping.retiredOperandHint(name))
                     .append('\n');

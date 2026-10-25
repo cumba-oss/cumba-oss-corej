@@ -14,14 +14,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Runbook W1b RO ({@code PLAN-engine-gap-row-ordinal} §5 R2 / R4, §6.2 R6; coordinator D11): the
- * list predicates {@code is_prefix_of(a, b)} (and {@code is_not_prefix_of}),
- * {@code is_increasing(list)} (strict) and the list transform {@code collapse_runs(list)} —
- * ordinary registry functions over vectors, so they read per-row lists ({@code sequence}'s output)
- * and dataset-level lists alike. Element identity is the set-operation element's (text exact, a
- * missing by identity). {@code is_increasing} compares numerically iff every element is numeric,
- * else as text; an empty or one-element list is increasing; a list holding a missing element
- * answers true (D22, runbook W1b P5a: the ruled "missing, so no finding" of a two-valued
- * predicate).
+ * list predicates {@code is_prefix_of(a, b)} (its false negation {@code is_not_prefix_of} is
+ * retired, {@code PLAN-language-retirements} F14), {@code is_increasing(list)} (strict) and the
+ * list transform {@code collapse_runs(list)} — ordinary registry functions over vectors, so they
+ * read per-row lists ({@code sequence}'s output) and dataset-level lists alike. Element identity is
+ * the set-operation element's (text exact, a missing by identity). {@code is_increasing} compares
+ * numerically iff every element is numeric, else as text; an empty or one-element list is
+ * increasing; a list holding a missing element answers true (D22, runbook W1b P5a: the ruled
+ * "missing, so no finding" of a two-valued predicate).
  */
 class OrderedListFunctionsTest
 {
@@ -48,9 +48,7 @@ class OrderedListFunctionsTest
         assertEquals(7, all("is_prefix_of($e, $a)", "$a", AB, "$e", EMPTY),
                 "the empty list is a prefix of every list");
         assertEquals(0, all("is_prefix_of($a, $e)", "$a", AB, "$e", EMPTY));
-        assertEquals(7, all("is_not_prefix_of($b, $a)", "$a", AB, "$b", ABC));
-        assertEquals(all("not is_prefix_of($b, $a)", "$a", AB, "$b", ABC),
-                all("is_not_prefix_of($b, $a)", "$a", AB, "$b", ABC));
+        assertEquals(7, all("not is_prefix_of($b, $a)", "$a", AB, "$b", ABC));
         assertEquals(0, all("is_prefix_of($a, $n)", "$a", AB, "$n", "[\"a\", \"b\"]"),
                 "text exact: no case folding");
     }
@@ -134,9 +132,10 @@ class OrderedListFunctionsTest
 
     /**
      * CJ-2 W6 (NC-BRANCH, {@code listAt}): a missing LIST (the split of a missing cell) makes
-     * {@code is_prefix_of} and {@code is_not_prefix_of} false, as {@code contains_any} answers —
-     * never the empty list, which is a prefix of every list. The present row's one date is no
-     * prefix of [].
+     * {@code is_prefix_of} false, as {@code contains_any} answers — never the empty list, which is
+     * a prefix of every list — so {@code not is_prefix_of} fires there (the retired
+     * {@code is_not_prefix_of} answered false on it too: no same-meaning replacement, F14). The
+     * present row's one date is no prefix of [].
      */
     @Test
     void aMissingListIsNoPrefixNotTheEmptyList()
@@ -145,8 +144,8 @@ class OrderedListFunctionsTest
                 .str("USUBJID", "S1", "S2").str("SESTDTC", "2020-01-01", null).build();
         assertEquals(List.of(),
                 fired(dates, "is_prefix_of(split_by(SESTDTC, \";\"), $e)", "$e", EMPTY));
-        assertEquals(List.of(1L),
-                fired(dates, "is_not_prefix_of(split_by(SESTDTC, \";\"), $e)", "$e", EMPTY));
+        assertEquals(List.of(1L, 2L),
+                fired(dates, "not is_prefix_of(split_by(SESTDTC, \";\"), $e)", "$e", EMPTY));
     }
 
 
@@ -172,10 +171,10 @@ class OrderedListFunctionsTest
     void theRegistryFunctionsAreNotCompilerDispatched()
     {
         // D11: ordinary registry functions over vectors, not the $-names-only dispatch of
-        // is_ordered_subset_of — the dispatch roster keeps its 33 names (34 since W1b SS1's
-        // is_not_unique_member_set, a group verdict that IS compiler-dispatched)
-        assertEquals(34, CompilerDispatchedCalls.booleanCallNames().size());
-        for (String name : List.of("is_prefix_of", "is_not_prefix_of", "is_increasing"))
+        // is_ordered_subset_of — the dispatch roster keeps its 23 names (34 with W1b SS1's
+        // is_not_unique_member_set, -11 with PLAN-language-retirements)
+        assertEquals(23, CompilerDispatchedCalls.booleanCallNames().size());
+        for (String name : List.of("is_prefix_of", "is_increasing"))
         {
             assertTrue(!CompilerDispatchedCalls.booleanCallNames().contains(name), name);
         }

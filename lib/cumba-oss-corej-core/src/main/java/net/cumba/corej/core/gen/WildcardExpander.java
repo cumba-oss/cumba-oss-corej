@@ -455,7 +455,7 @@ public final class WildcardExpander
         // in CDISC-AD0018 / AD0708 / AD0709 / PMDA-AD0018, where the "*" is arg 1 of contains() —
         // is NOT a bare-* target and must neither trigger the guard/WARNING nor change the seed
         // set; those rules expand exactly as they did before Fix #84.
-        // ⚠ Spelling corrected 2026-09-21: this named `library_variable_label does_not_contain
+        // ⚠ Spelling corrected 2026-09-21: this named `library_variable_label not contains
         // "*"`,
         // the pre-typed-engine form, which is no longer in the corpus.
         boolean hasBareStar = templateRule.checkConditions().stream()
@@ -1580,7 +1580,6 @@ public final class WildcardExpander
             rule.setPrecondition(substituteNames(template.getPrecondition(), rename));
         }
         rule.setMatchDatasets(template.getMatchDatasets());
-        rule.setGroupingVariables(template.getGroupingVariables());
         // Supp_Merge is a top-level field like Severity: this method builds the child from a fresh
         // `new Rule()`, so a template's `Supp_Merge: false` was silently dropped and every expanded
         // child pivoted SUPP-- qualifiers the template had switched off (combined review W2 M2).

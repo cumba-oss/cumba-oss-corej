@@ -61,15 +61,15 @@ class ExprCompilerBoolDispatchTest
     }
 
     /** One representative call per dispatch branch that is drivable from plain columns. */
-    private static final List<String> CALLS = List.of("ds_exists(DM)", "ds_not_exists(DM)",
-            "var_exists(AEDECOD)", "var_not_exists(NOSUCH)", "var_is_empty(TSVAL)",
-            "invalid_duration(TDSTOFF, negative=false)",
-            "does_not_equal_string_part(NAME, VALUE, regex=\"^AB\")", "has_not_equal_length(X, 5)",
-            "has_equal_length(X, 5)", "has_multiple_values_for(AEREL, AERELN)",
-            "present_on_multiple_rows_within(AESEQ, min_count=2, within=USUBJID)",
+    private static final List<String> CALLS = List.of("ds_exists(DM)", "not ds_exists(DM)",
+            "var_exists(AEDECOD)", "not var_exists(NOSUCH)", "var_is_empty(TSVAL)",
+            "not is_valid_duration(TDSTOFF, negative=false)",
+            "does_not_equal_string_part(NAME, VALUE, regex=\"^AB\")",
+            "has_multiple_values_for(AEREL, AERELN)",
+            "present_on_multiple_rows_within(AESEQ, within=USUBJID)",
             "empty_within_except_last_row(TSVAL, TSPARMCD, by=TSPARMCD)",
-            "is_not_unique_relationship(AEDECOD, USUBJID)", "is_not_unique_set([USUBJID, DOMAIN])",
-            "is_unique_set([USUBJID, DOMAIN])",
+            "not is_unique_relationship(AEDECOD, keys=[USUBJID])",
+            "not is_unique_set([USUBJID, DOMAIN])", "is_unique_set([USUBJID, DOMAIN])",
             "is_inconsistent_across_dataset(STRESU, keys=[TESTCD])",
             "inconsistent_enumerated_columns(TSVAL)", "has_same_values(MHCAT)",
             "is_unique_relationship(AEDECOD, keys=[USUBJID])");

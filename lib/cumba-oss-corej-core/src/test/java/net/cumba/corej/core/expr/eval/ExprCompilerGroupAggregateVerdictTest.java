@@ -57,13 +57,13 @@ class ExprCompilerGroupAggregateVerdictTest
         IDataTable t = MockTable.of().name("DS").col("K1", "a", "a", "b", "c")
                 .col("K2", "x", "x", "y", "z").build();
         EvaluationContext c = ctxOf(t);
-        assertEquals(bits(0, 1), eval("is_not_unique_set([K1, K2])", c),
+        assertEquals(bits(0, 1), eval("not is_unique_set([K1, K2])", c),
                 "duplicate (K1,K2) tuples must fire, unique ones must not");
         assertEquals(bits(2, 3), eval("is_unique_set([K1, K2])", c),
                 "is_unique_set fires exactly the unique tuples");
-        assertEquals(bits(0, 1), eval("is_not_unique_value(K1)", c),
+        assertEquals(bits(0, 1), eval("not is_unique_set([K1])", c),
                 "single-column duplicate values must fire");
-        assertEquals(bits(2, 3), eval("is_unique_value(K1)", c),
+        assertEquals(bits(2, 3), eval("is_unique_set([K1])", c),
                 "is_unique_value is the exact complement");
     }
 
@@ -75,9 +75,9 @@ class ExprCompilerGroupAggregateVerdictTest
         IDataTable t = MockTable.of().name("DS").col("NM", "a", "a", "b").col("VL", "1", "2", "3")
                 .build();
         EvaluationContext c = ctxOf(t);
-        assertEquals(bits(0, 1), eval("is_not_unique_relationship(NM, VL)", c),
+        assertEquals(bits(0, 1), eval("not is_unique_relationship(NM, keys=[VL])", c),
                 "a NAME with two distinct VALUEs is not a 1:1 relationship");
-        assertEquals(bits(2), eval("is_unique_relationship(NM, VL)", c),
+        assertEquals(bits(2), eval("is_unique_relationship(NM, keys=[VL])", c),
                 "the positive twin fires exactly the complement");
     }
 
@@ -202,11 +202,11 @@ class ExprCompilerGroupAggregateVerdictTest
     {
         IDataTable t = MockTable.of().name("DS").col("SRC", "A", "B", "A").build();
         EvaluationContext c = ctxOf(t);
-        assertEquals(bits(0, 1, 2), eval("not_contains_all(SRC, keys=[\"A\", \"C\"])", c),
+        assertEquals(bits(0, 1, 2), eval("not contains_all(SRC, [\"A\", \"C\"])", c),
                 "a required value missing from the column's distinct set flags every row");
-        assertEquals(bits(), eval("not_contains_all(SRC, keys=[\"A\", \"B\"])", c),
+        assertEquals(bits(), eval("not contains_all(SRC, [\"A\", \"B\"])", c),
                 "all required values present — no row fires");
-        assertEquals(bits(0, 1, 2), eval("contains_all(SRC, keys=[\"A\", \"B\"])", c),
+        assertEquals(bits(0, 1, 2), eval("contains_all(SRC, [\"A\", \"B\"])", c),
                 "the positive twin fires where containment HOLDS");
     }
 
@@ -217,13 +217,13 @@ class ExprCompilerGroupAggregateVerdictTest
         IDataTable t = MockTable.of().name("DS").col("X", "r0", "r1").build();
         EvaluationContext c = EvaluationContext.builder().table(t).variables(Map.of("$src",
                 List.of("A", "B"), "$req", List.of("A", "C"), "$reqOk", List.of("A"))).build();
-        assertEquals(bits(0, 1), eval("not_contains_all($src, $req)", c),
+        assertEquals(bits(0, 1), eval("not contains_all($src, $req)", c),
                 "a $-source lacking a required token flags every row");
-        assertEquals(bits(), eval("not_contains_all($src, $reqOk)", c),
+        assertEquals(bits(), eval("not contains_all($src, $reqOk)", c),
                 "a $-source containing every required token fires nothing");
         // A $-source ABSENT from the context short-circuits to no rows (the evaluateLeaf guard),
         // NOT to the empty-set flag-all contract.
-        assertEquals(bits(), eval("not_contains_all($absent, $req)", c),
+        assertEquals(bits(), eval("not contains_all($absent, $req)", c),
                 "an absent $-source must short-circuit to an empty verdict");
     }
 
@@ -239,10 +239,10 @@ class ExprCompilerGroupAggregateVerdictTest
         // rule that means "no tokens ⇒ no finding" guards the split with `not empty(TOK)`, as
         // every shipped split_by rule does (B5 T2). Until then the blank row was the computed
         // MIS, a scalar, and made no decision.
-        assertEquals(bits(1, 2), eval("not_contains_all($allowed, split_by(TOK, \";\"))", c),
+        assertEquals(bits(1, 2), eval("not contains_all($allowed, split_by(TOK, \";\"))", c),
                 "the split_by token branch must fire PER ROW, where a token is out of set");
         assertEquals(bits(1),
-                eval("not empty(TOK) and not_contains_all($allowed, split_by(TOK, \";\"))", c),
+                eval("not empty(TOK) and not contains_all($allowed, split_by(TOK, \";\"))", c),
                 "the shipped guard keeps the blank row out");
     }
 
@@ -256,15 +256,15 @@ class ExprCompilerGroupAggregateVerdictTest
         EvaluationContext c = EvaluationContext.builder().table(t)
                 .variables(Map.of("$a", List.of("A", "B"), "$b", List.of("B"), "$c", List.of("Z")))
                 .build();
-        assertEquals(bits(), eval("shares_no_elements_with($a, $b)", c),
+        assertEquals(bits(), eval("not shares_elements_with($a, $b)", c),
                 "a shared element means no violation");
-        assertEquals(bits(0, 1), eval("shares_no_elements_with($a, $c)", c),
+        assertEquals(bits(0, 1), eval("not shares_elements_with($a, $c)", c),
                 "disjoint sets flag every row");
-        assertEquals(bits(), eval("shares_no_elements_with($a, keys=[\"B\"])", c),
+        assertEquals(bits(), eval("not shares_elements_with($a, [\"B\"])", c),
                 "the keys= literal form: shared element, no violation");
-        assertEquals(bits(0, 1), eval("shares_no_elements_with($a, keys=[\"Z\"])", c),
+        assertEquals(bits(0, 1), eval("not shares_elements_with($a, [\"Z\"])", c),
                 "the keys= literal form: disjoint, all rows flagged");
-        assertEquals(bits(), eval("shares_no_elements_with($absent, $b)", c),
+        assertEquals(bits(), eval("not shares_elements_with($absent, $b)", c),
                 "an absent $-NAME short-circuits to an empty verdict, never flag-all");
     }
 
@@ -279,13 +279,13 @@ class ExprCompilerGroupAggregateVerdictTest
                 .variables(Map.of("$sub", List.of("A", "C"), "$outOfOrder", List.of("C", "A"),
                         "$sup", List.of("A", "B", "C")))
                 .build();
-        assertEquals(bits(), eval("is_not_ordered_subset_of($sub, $sup)", c),
+        assertEquals(bits(), eval("not is_ordered_subset_of($sub, $sup)", c),
                 "an in-order subsequence (gaps allowed) is no violation");
-        assertEquals(bits(0, 1), eval("is_not_ordered_subset_of($outOfOrder, $sup)", c),
+        assertEquals(bits(0, 1), eval("not is_ordered_subset_of($outOfOrder, $sup)", c),
                 "an out-of-order pair flags every row");
         assertEquals(bits(0, 1), eval("is_ordered_subset_of($sub, $sup)", c),
                 "the positive twin fires where the subset relation HOLDS");
-        assertEquals(bits(), eval("is_not_ordered_subset_of($absent, $sup)", c),
+        assertEquals(bits(), eval("not is_ordered_subset_of($absent, $sup)", c),
                 "an absent $-NAME short-circuits to an empty verdict");
     }
 

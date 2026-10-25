@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The splice of a column-name list — ONE implementation for {@code record_count}'s {@code group=}
  * (D-W6-7, the retired executor's {@code expandGroupRefs}), the member list of
- * {@code is_unique_set} / {@code is_not_unique_set} ({@code PLAN-qualified-name-uniformity-review}
+ * {@code is_unique_set} / {@code not is_unique_set} ({@code PLAN-qualified-name-uniformity-review}
  * N15 / N29), since runbook W1a E1 the {@code columns} list of {@code values}
  * ({@code ExprCompiler.valuesPlan}, {@code PLAN-elementwise-list-functions} §3.2) and, since W1a
  * BS2b ({@code PLAN-binding-substitutability} C6, ruled Q2: <i>"every list&lt;column-reference&gt;
@@ -127,7 +127,6 @@ public final class GroupSplice
      */
     private static final java.util.Map<String, List<String>> SPLICE_SLOTS = java.util.Map.ofEntries(
             java.util.Map.entry("is_unique_set", List.of(MEMBERS_PARAMETER)),
-            java.util.Map.entry("is_not_unique_set", List.of(MEMBERS_PARAMETER)),
             // W1b SS1 (PLAN-engine-gap-set-of-sets): the member and group lists of the
             // group-against-group verdict
             java.util.Map.entry(NOT_UNIQUE_MEMBER_SET,
@@ -148,7 +147,6 @@ public final class GroupSplice
             java.util.Map.entry("has_mixed_emptiness_within_group",
                     List.of(GroupedAggregate.GROUP_PARAMETER, "qualifying_any_populated")),
             java.util.Map.entry("is_unique_relationship", List.of(KEYS_PARAMETER)),
-            java.util.Map.entry("is_not_unique_relationship", List.of(KEYS_PARAMETER)),
             java.util.Map.entry("is_inconsistent_across_dataset", List.of(KEYS_PARAMETER)),
             // W1b BS2c (D4): the within= / by= (ordering= until W4 OR2) / single group slots,
             // unknown-typed
@@ -193,8 +191,8 @@ public final class GroupSplice
      * ({@link Value}).
      */
     private static final java.util.Map<String, List<String>> VALUE_MEMBER_SLOTS = java.util.Map.of(
-            "is_unique_set", List.of(MEMBERS_PARAMETER), "is_not_unique_set",
-            List.of(MEMBERS_PARAMETER), "is_inconsistent_across_dataset", List.of(KEYS_PARAMETER));
+            "is_unique_set", List.of(MEMBERS_PARAMETER), "is_inconsistent_across_dataset",
+            List.of(KEYS_PARAMETER));
 
     /**
      * Whether a per-row member at {@code (function, parameter)} is a value key component (W1b UC1)

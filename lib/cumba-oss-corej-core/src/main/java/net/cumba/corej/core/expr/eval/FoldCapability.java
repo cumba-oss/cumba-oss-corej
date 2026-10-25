@@ -156,8 +156,8 @@ public final class FoldCapability
         if (collapsibleLeafNames(rule).isEmpty() && !mayAbsentFold(rule))
         {
             out.add("Outcome.Message_Folded is declared but the rule can never fold or collapse:"
-                    + " the Check holds no empty-family leaf (empty / is_missing / non_empty /"
-                    + " present / is_present) over a plain column reference"
+                    + " the Check holds no empty-family leaf (empty / is_missing / not empty)"
+                    + " over a plain column reference"
                     + (keep.isEmpty() ? "" : " outside Keep_Row_Findings")
                     + ", and every column it reads is required present by"
                     + " Requirements.Variables, so no absent column can decide it (D6, P2) —"
@@ -391,13 +391,12 @@ public final class FoldCapability
      * <ul>
      * <li>{@code blank}: a plain {@code empty}-family leaf column X (outside
      * {@code keepRowFindings}) whose leaves, folded to their truth-table constant for a column
-     * blank on every record ({@code empty} / {@code is_missing} TRUE, {@code non_empty} /
-     * {@code present} / {@code is_present} FALSE; every other leaf undecided), leave the Check TRUE
-     * (every record fires: one finding, no residual) or UNKNOWN (a residual some record must meet).
-     * A column whose blankness makes the Check FALSE — the {@code not empty(X)} guard — never
-     * reports and is not a trigger: only a polarity-live leaf (its constant, negated once per
-     * enclosing {@code Not}, TRUE) triggers, exactly as at data time
-     * ({@code EmptyColumnCollapse.collectLive}).</li>
+     * blank on every record ({@code empty} / {@code is_missing} TRUE, so {@code not empty} FALSE;
+     * every other leaf undecided), leave the Check TRUE (every record fires: one finding, no
+     * residual) or UNKNOWN (a residual some record must meet). A column whose blankness makes the
+     * Check FALSE — the {@code not empty(X)} guard — never reports and is not a trigger: only a
+     * polarity-live leaf (its constant, negated once per enclosing {@code Not}, TRUE) triggers,
+     * exactly as at data time ({@code EmptyColumnCollapse.collectLive}).</li>
      * </ul>
      * An ABSENT column triggers exactly like a blank one when its leaf is polarity-live (owner
      * 2026-10-07); on the census context every ungated column is absent, so {@code blank} covers
@@ -482,9 +481,8 @@ public final class FoldCapability
     {
         EmptyColumnCollapse.LiveLeaves acc = new EmptyColumnCollapse.LiveLeaves();
         EmptyColumnCollapse.collectLive(root, false, keepRowFindings,
-                (c, name) -> "empty".equals(c.name()) || "is_missing".equals(c.name())
-                        ? BroadcastFold.Verdict.TRUE
-                        : BroadcastFold.Verdict.FALSE,
+                // an empty-family leaf (empty / is_missing) is TRUE over a blank column
+                (c, name) -> BroadcastFold.Verdict.TRUE,
                 // MED-1: a branch is dead for the census only where it is dead in EVERY
                 // dataset the rule runs on — a presence fact about a gated column
                 branch -> foldWith(branch, presence), acc);
@@ -507,15 +505,14 @@ public final class FoldCapability
      * <p>
      * &#9873; <b>Every branch-killer, not only the {@code var_*} presence facts</b> (J-a fold,
      * review R3 MED, 2026-10-25). The runtime fold ({@code BroadcastFold.foldLeaf}) decides every
-     * dataset-constant leaf — {@code ds_exists} / {@code ds_not_exists}, a dataset-fact comparison
-     * or boolean call, a scalar {@code $}-reference, a library gate — and each of them kills a
-     * branch exactly as a presence fact does. The gate enumerated the presence facts alone, so a
-     * trigger live only once a {@code ds_exists} arm dies was dropped (the joint fold read the
-     * killer as UNKNOWN and both arms blank FALSE). The leaves to enumerate are the census's own
-     * {@code ENUMERATED} class ({@link Census#classify}: reads no present column, no cursor, no
-     * absent column), minus the presence facts the gate itself decides ({@link #gatedPresenceFact})
-     * — one classification, shared with {@link #absentTrueCapable}, never a second list of function
-     * names.
+     * dataset-constant leaf — {@code ds_exists}, a dataset-fact comparison or boolean call, a
+     * scalar {@code $}-reference, a library gate — and each of them kills a branch exactly as a
+     * presence fact does. The gate enumerated the presence facts alone, so a trigger live only once
+     * a {@code ds_exists} arm dies was dropped (the joint fold read the killer as UNKNOWN and both
+     * arms blank FALSE). The leaves to enumerate are the census's own {@code ENUMERATED} class
+     * ({@link Census#classify}: reads no present column, no cursor, no absent column), minus the
+     * presence facts the gate itself decides ({@link #gatedPresenceFact}) — one classification,
+     * shared with {@link #absentTrueCapable}, never a second list of function names.
      * </p>
      */
     private static boolean jointlyReportable(Expr root, EvaluationContext ctx,
@@ -563,11 +560,11 @@ public final class FoldCapability
     /**
      * The branch-killing leaves of {@code root} the census cannot decide — every leaf the
      * {@link Census} classifies {@code ENUMERATED} (dataset-constant at run time: a presence fact,
-     * {@code ds_exists} / {@code ds_not_exists}, a dataset fact, a {@code $}-reference, a library
-     * gate) except a presence fact about a GATED column, which {@link #gatedPresenceFact} decides
-     * for the census — keyed by their printed form so one leaf written in two branches is one bit.
-     * A leaf reading an absent column ({@code ENUMERATED_ABSENT}) is not a killer here: the blank
-     * fold reads its column, and a non-{@code empty}-family leaf over it stays UNKNOWN as before.
+     * {@code ds_exists}, a dataset fact, a {@code $}-reference, a library gate) except a presence
+     * fact about a GATED column, which {@link #gatedPresenceFact} decides for the census — keyed by
+     * their printed form so one leaf written in two branches is one bit. A leaf reading an absent
+     * column ({@code ENUMERATED_ABSENT}) is not a killer here: the blank fold reads its column, and
+     * a non-{@code empty}-family leaf over it stays UNKNOWN as before.
      */
     private static void collectBranchKillers(Expr root, EvaluationContext ctx,
             Map<String, Expr> out)
@@ -623,10 +620,10 @@ public final class FoldCapability
 
 
     /**
-     * The verdict of a {@code var_exists} / {@code var_not_exists} leaf over a column the rule
-     * GATES (present on the census context, so present in every dataset the rule runs on), else
-     * {@code UNKNOWN}: a presence fact about an ungated column differs from dataset to dataset and
-     * must not kill a branch for the census (PACK 4 confirmation MED-1).
+     * The verdict of a {@code var_exists} leaf over a column the rule GATES (present on the census
+     * context, so present in every dataset the rule runs on), else {@code UNKNOWN}: a presence fact
+     * about an ungated column differs from dataset to dataset and must not kill a branch for the
+     * census (PACK 4 confirmation MED-1).
      */
     private static BroadcastFold.Verdict gatedPresenceFact(Expr leaf, EvaluationContext ctx)
     {
@@ -669,9 +666,7 @@ public final class FoldCapability
             String name = EmptyColumnCollapse.plainColumnLeaf(c);
             if (name != null && containsIgnoreCase(columns, name))
             {
-                return "empty".equals(c.name()) || "is_missing".equals(c.name())
-                        ? BroadcastFold.Verdict.TRUE
-                        : BroadcastFold.Verdict.FALSE;
+                return BroadcastFold.Verdict.TRUE; // empty / is_missing over a blank column
             }
         }
         return BroadcastFold.Verdict.UNKNOWN;

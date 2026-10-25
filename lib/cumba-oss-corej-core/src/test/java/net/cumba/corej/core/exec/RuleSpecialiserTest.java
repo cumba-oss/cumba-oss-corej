@@ -20,6 +20,7 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -116,7 +117,7 @@ class RuleSpecialiserTest
     {
         // D77d: both derive a column name from a CELL VALUE — no metadata resolves them early.
         Rule substitution = exprRule("TEST-SUBST",
-                "--STDTC == \"X\" and non_empty(AP${APERIOD:%02d}SDT)");
+                "--STDTC == \"X\" and not empty(AP${APERIOD:%02d}SDT)");
         Rule relrec = exprRule("TEST-RELREC", "RELREC.**DECOD == \"Y\"");
 
         Rule substitutionSpecialised = Objects
@@ -365,7 +366,7 @@ class RuleSpecialiserTest
     void groupingVariablesAndOutputVariablesAreSpecialised()
     {
         Rule rule = exprRule("TEST-GRP", "--STDTC == \"X\"");
-        rule.setGroupingVariables(List.of("USUBJID", "--SEQ"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID", "--SEQ")));
         Outcome outcome = new Outcome();
         outcome.setMessage("m");
         outcome.setOutputVariables(List.of("--STDTC", "!--SEQ"));
@@ -373,7 +374,7 @@ class RuleSpecialiserTest
 
         Rule specialised = Objects.requireNonNull(RuleSpecialiser.specialise(rule, ae(), "AE"));
 
-        assertEquals(List.of("USUBJID", "AESEQ"), specialised.getGroupingVariables());
+        assertEquals(List.of("USUBJID", "AESEQ"), specialised.effectiveGroupingVariables());
         assertEquals(List.of("AESTDTC", "!AESEQ"),
                 Objects.requireNonNull(specialised.getOutcome()).getOutputVariables());
         assertEquals(List.of("--STDTC", "!--SEQ"),

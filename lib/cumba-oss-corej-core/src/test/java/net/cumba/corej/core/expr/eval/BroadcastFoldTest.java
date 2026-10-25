@@ -111,8 +111,8 @@ class BroadcastFoldTest
                 List.of(new Expr.Ref("AETERM", OperandKind.COLUMN)), Map.of());
         Expr absent = new Expr.Call("var_exists", List.of(new Expr.Ref("AEXX", OperandKind.COLUMN)),
                 Map.of());
-        Expr absentNeg = new Expr.Call("var_not_exists",
-                List.of(new Expr.Ref("AEXX", OperandKind.COLUMN)), Map.of());
+        Expr absentNeg = new Expr.Not(new Expr.Call("var_exists",
+                List.of(new Expr.Ref("AEXX", OperandKind.COLUMN)), Map.of()));
         assertEquals(Verdict.TRUE, fold(present));
         assertEquals(Verdict.FALSE, fold(absent));
         assertEquals(Verdict.TRUE, fold(absentNeg));
@@ -298,8 +298,8 @@ class BroadcastFoldTest
         assertEquals(Verdict.TRUE, BroadcastFold.fold(absentNeg, ctx(), false, false));
         assertEquals(Verdict.UNKNOWN, BroadcastFold.fold(absentNeg, ctx(), false, true),
                 "absent-blind: the leaf goes to the row path");
-        Expr presenceFact = new Expr.Call("var_not_exists",
-                List.of(new Expr.Ref("AEXX", OperandKind.COLUMN)), Map.of());
+        Expr presenceFact = new Expr.Not(new Expr.Call("var_exists",
+                List.of(new Expr.Ref("AEXX", OperandKind.COLUMN)), Map.of()));
         assertEquals(Verdict.TRUE, BroadcastFold.fold(presenceFact, ctx(), false, true),
                 "a dataset-constant leaf still decides");
         // Kleene around it: any[presence TRUE, absent UNKNOWN] is TRUE both ways; all[…] differs.

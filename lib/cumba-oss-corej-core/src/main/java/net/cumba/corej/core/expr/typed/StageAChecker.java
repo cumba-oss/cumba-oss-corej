@@ -774,13 +774,12 @@ public final class StageAChecker
 
     /**
      * {@code SVY OQ6} (B5 S6): a case-fold probe compared with a literal not in the fold's case can
-     * never match — {@code upper} / {@code upcase} / {@code lower} / {@code lowcase} are plain
-     * functions since 2026-10-16 (the retired surface folded the members too), so a rule written
-     * for the old surface would go silent. Judged for {@code in} / {@code not in} (every string
-     * member of a list literal) and {@code ==} / {@code !=} (a string literal on the other side); a
-     * non-literal member source ({@code $set}, {@code upper($set)}, an accessor) and a literal with
-     * no cased character pass. "Not in that case" is {@code Locale.ROOT} upper- / lower-casing, the
-     * fold {@code caseFold} applies.
+     * never match — {@code upper} / {@code lower} are plain functions since 2026-10-16 (the retired
+     * surface folded the members too), so a rule written for the old surface would go silent.
+     * Judged for {@code in} / {@code not in} (every string member of a list literal) and {@code ==}
+     * / {@code !=} (a string literal on the other side); a non-literal member source ({@code $set},
+     * {@code upper($set)}, an accessor) and a literal with no cased character pass. "Not in that
+     * case" is {@code Locale.ROOT} upper- / lower-casing, the fold {@code caseFold} applies.
      */
     private void foldProbeLiteralCase(Expr.Binary b, Expr probe, Expr other)
     {
@@ -823,8 +822,8 @@ public final class StageAChecker
 
 
     /**
-     * The case fold a one-argument {@code upper} / {@code upcase} ({@code true}) or {@code lower} /
-     * {@code lowcase} ({@code false}) call applies, else {@code null}.
+     * The case fold a one-argument {@code upper} ({@code true}) or {@code lower} ({@code false})
+     * call applies, else {@code null}.
      */
     private static @Nullable Boolean caseFoldOf(Expr e)
     {
@@ -834,8 +833,8 @@ public final class StageAChecker
         }
         return switch (c.name())
         {
-        case "upper", "upcase" -> Boolean.TRUE;
-        case "lower", "lowcase" -> Boolean.FALSE;
+        case "upper" -> Boolean.TRUE;
+        case "lower" -> Boolean.FALSE;
         default -> null;
         };
     }
@@ -1175,10 +1174,9 @@ public final class StageAChecker
      * expression, so the root alone proved nothing);</li>
      * <li>a plain column reference ({@code AETERM}, {@code --TERM}, {@code DM.ARM}) or the current
      * cell ({@code variable_value}, the operand form of {@code value()});</li>
-     * <li>a case fold ({@code upper} / {@code lower} / {@code upcase} / {@code lowcase}) over a
-     * qualifying argument — a fold hands a missing through unchanged
-     * ({@code BuiltinFunctions.caseFold}), so it has exactly its argument's type source, no more
-     * and no less;</li>
+     * <li>a case fold ({@code upper} / {@code lower}) over a qualifying argument — a fold hands a
+     * missing through unchanged ({@code BuiltinFunctions.caseFold}), so it has exactly its
+     * argument's type source, no more and no less;</li>
      * <li>a {@code $}-reference to an earlier qualifying binding (a binding is visible only to
      * later ones, SPEC §3.2, so one pass in declaration order decides every reference).</li>
      * </ul>
@@ -1801,16 +1799,15 @@ public final class StageAChecker
 
 
     /**
-     * Whether {@code c} is a {@code var_exists} / {@code var_not_exists} over a COMPUTED name — an
-     * expression or a {@code $}-binding holding one, never a literal, a bare / dotted / template
-     * reference or the {@code varname()} cursor ({@link BroadcastFold#isExistsCall} answers those,
-     * and a binding holding one of them was rewritten to it by {@link #call}).
+     * Whether {@code c} is a {@code var_exists} over a COMPUTED name — an expression or a
+     * {@code $}-binding holding one, never a literal, a bare / dotted / template reference or the
+     * {@code varname()} cursor ({@link BroadcastFold#isExistsCall} answers those, and a binding
+     * holding one of them was rewritten to it by {@link #call}).
      */
     private static boolean isComputedPresenceProbe(Expr.Call c)
     {
-        return ("var_exists".equals(c.name()) || "var_not_exists".equals(c.name()))
-                && c.args().size() == 1 && c.kwargs().isEmpty() && !BroadcastFold.isExistsCall(c)
-                && !isCurrentVariableName(c.args().get(0))
+        return "var_exists".equals(c.name()) && c.args().size() == 1 && c.kwargs().isEmpty()
+                && !BroadcastFold.isExistsCall(c) && !isCurrentVariableName(c.args().get(0))
                 && !(c.args().get(0) instanceof Expr.Lit);
     }
 
@@ -2506,7 +2503,7 @@ public final class StageAChecker
      * and the other lifted functions carry without being a type source
      * ({@code PLAN-elementwise-list-functions} §3.4, runbook W1a E4).
      */
-    public static final Set<String> CASE_FOLDS = Set.of("upper", "upcase", "lower", "lowcase");
+    public static final Set<String> CASE_FOLDS = Set.of("upper", "lower");
 
     /**
      * The result type of a registered value call: the {@link ElementTable} row, except that an
@@ -2575,8 +2572,8 @@ public final class StageAChecker
      * spelling the reader accepts, nothing wider: a quoted {@code "DM"} or bare {@code DM} at a
      * {@code DATASET_REFERENCE} parameter IS a dataset reference (SPEC §1.1 / D10,
      * {@code GroupedAggregate.readDataset} — G1); a string literal at {@code record_count}'s
-     * {@code regex=} IS a regex ({@code RecordCount.readRegex} — G4, C1: the affix / imatches
-     * patterns compile from a {@code /…/} literal alone and keep refusing a string); and a
+     * {@code regex=} IS a regex ({@code RecordCount.readRegex} — G4, C1: the affix patterns compile
+     * from a {@code /…/} literal alone and keep refusing a string); and a
      * {@code list<column-reference>} parameter is typed element by element, with a {@code $}
      * binding holding a list of names accepted as a <b>splice</b> exactly where the reader splices
      * ({@link #splices} — G3). Every other expression keeps its own type, so a computed string or a
@@ -2777,9 +2774,9 @@ public final class StageAChecker
      * <li>E6 (Q4): a list at any other parameter of a flagged descriptor — the typed ones refused
      * since E5 by the generic check below, now in Q4's words, and the {@code unknown}-declared ones
      * that check skips (none in the shipped roster);</li>
-     * <li>E6b: a list at the needle ({@code value}) of {@code contains} / {@code does_not_contain}
-     * / {@code starts_with} / {@code ends_with}, with the hint naming {@code contains_any} or
-     * saying there is no list form.</li>
+     * <li>E6b: a list at the needle ({@code value}) of {@code contains} / {@code starts_with} /
+     * {@code ends_with}, with the hint naming {@code contains_any} or saying there is no list
+     * form.</li>
      * </ul>
      * A name-list binding is left to decision 9's one hint (filed after the walk).
      *

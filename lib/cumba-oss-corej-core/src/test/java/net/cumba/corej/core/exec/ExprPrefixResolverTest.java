@@ -65,7 +65,7 @@ class ExprPrefixResolverTest
     void aDataArgumentKeepsItsLiteral()
     {
         assertKept("does_not_equal_string_part(AETERM, \"A--B\", regex=\"(a)\")");
-        assertKept("has_equal_length(AETERM, \"--X\")");
+        assertKept("contains(AETERM, \"--X\")");
         assertKept("starts_with(AETERM, \"--X\")");
         assertKept("concat(\"--\", AETERM) == \"x\"");
     }
@@ -83,7 +83,7 @@ class ExprPrefixResolverTest
     @Test
     void aKeysMemberAndADataListMemberKeepTheirLiterals()
     {
-        assertKept("not_contains_all(AETERM, keys=[\"--SEQ\", \"--X\"])");
+        assertKept("not contains_all(AETERM, [\"--SEQ\", \"--X\"])");
         assertKept("AETERM in [\"--SEQ\", \"A.--B\"]");
     }
 
@@ -112,8 +112,7 @@ class ExprPrefixResolverTest
     void everyMarkedNameSlotStillRewrites()
     {
         assertEquals(printed("var_exists(\"AEX\")"), resolved("var_exists(\"--X\")"));
-        assertEquals(printed("not var_not_exists(\"AEX\")"),
-                resolved("not var_not_exists(\"--X\")"));
+        assertEquals(printed("var_exists(\"AEX\")"), resolved("var_exists(\"--X\")"));
         assertEquals(printed("var_is_empty(\"AEX\")"), resolved("var_is_empty(\"--X\")"));
         assertEquals(printed("colref(\"AESEQ\") == 1"), resolved("colref(\"--SEQ\") == 1"));
         assertEquals(printed("colref([\"AESEQ\", \"AEX\"]) == 1"),

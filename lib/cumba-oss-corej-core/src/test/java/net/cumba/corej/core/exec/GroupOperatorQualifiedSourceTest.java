@@ -42,15 +42,16 @@ class GroupOperatorQualifiedSourceTest
     }
 
     private static final List<String> SHAPES = List.of("is_unique_set([J.S, K])",
-            "is_not_unique_set([K, J.S])", "has_multiple_values_for(name=J.S, key=K)",
+            "not is_unique_set([K, J.S])", "has_multiple_values_for(name=J.S, key=K)",
             "present_on_multiple_rows_within(name=J.S, within=[K])",
             "is_inconsistent_across_dataset(name=J.S, keys=[K])", "has_same_values(J.S)",
             "max(J.N, group=[K]) == N", "record_count(group=[J.S]) > 1",
             "empty_within_except_last_row(J.S, group=[K], by=K)",
             // PACK I review fold H1 / M1: the keyword spelling compiles (it loaded with no
-            // checkExpr before); a list literal as `required=` is a load error, keys= is the list
-            "contains_all(source=J.S, keys=[\"a\"])", "is_unique_value(J.S)",
-            "is_unique_relationship(J.S, K)");
+            // checkExpr before); the required values by keyword (keys= is retired,
+            // PLAN-language-retirements P1)
+            "contains_all(source=J.S, required=[\"a\"])", "is_unique_set([J.S])",
+            "is_unique_relationship(J.S, keys=[K])");
 
     /**
      * QK12: over a {@code left} join as over an {@code inner} one, every shape loads — and compiles
@@ -131,7 +132,8 @@ class GroupOperatorQualifiedSourceTest
         {
             assertTrue(registered.contains(name), name + " is not a registered function");
         }
-        assertEquals(25, GroupReadTable.GROUP_OPERATORS.size(),
-                "+1 is_not_unique_member_set (runbook W1b SS1)");
+        assertEquals(20, GroupReadTable.GROUP_OPERATORS.size(),
+                "+1 is_not_unique_member_set (runbook W1b SS1); -5 negative twins / aliases"
+                        + " (PLAN-language-retirements)");
     }
 }

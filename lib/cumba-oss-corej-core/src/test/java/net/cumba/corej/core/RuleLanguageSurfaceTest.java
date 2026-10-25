@@ -156,7 +156,14 @@ class RuleLanguageSurfaceTest
         assertTrue(surface.contains("\nlibrary_variable_label_template\n"),
                 "every BuiltinRegistry operand is listed");
         assertTrue(surface.contains("\ndataset_name\n"), surface);
-        assertTrue(surface.contains("\nretired:\nvar_is_null -> var_is_empty\n"), surface);
+        // PLAN-language-retirements: every retired name with its full hint, and the retired
+        // parameter spellings
+        assertTrue(surface.contains(
+                "\nupcase -> renamed to upper (same semantics) \u2014 write" + " upper(\u2026)\n"),
+                surface);
+        assertTrue(surface.contains("\nvar_is_null -> renamed to var_is_empty (same semantics)"
+                + " \u2014 write var_is_empty(\u2026)\n"), surface);
+        assertTrue(surface.contains("\nretired-parameters:\ncontains_all keys= -> "), surface);
         // runbook W4 MA6: the retired metadata aliases with their accessor spellings
         assertTrue(surface.contains("\nretired-operands:\ndataset_class -> ds_class()\n"), surface);
         assertTrue(surface.contains("\ndefine_variable_codelist_coded_codes"
@@ -207,8 +214,10 @@ class RuleLanguageSurfaceTest
         assertTrue(surface.contains("\nbare-column: asc\n"), surface);
         assertTrue(surface.contains("\nnulls: first,last (static string literal; default first)\n"),
                 surface);
-        assertTrue(surface.contains("\nkeyword-only: empty_within_except_last_row,"
-                + "has_next_corresponding_record,is_sorted_by\n"), surface);
+        assertTrue(
+                surface.contains("\nkeyword-only: empty_within_except_last_row,"
+                        + "has_next_corresponding_record,is_last_in_group,is_sorted_by\n"),
+                surface);
         assertTrue(
                 surface.contains("\nsingle-key: empty_within_except_last_row,"
                         + "has_next_corresponding_record,is_last_in_group (one ascending key)\n"),

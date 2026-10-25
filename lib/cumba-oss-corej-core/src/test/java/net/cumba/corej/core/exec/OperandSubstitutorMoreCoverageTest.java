@@ -73,8 +73,6 @@ class OperandSubstitutorMoreCoverageTest
         // exists / not_exists are OK in name position: acceptance is not throwing.
         assertDoesNotThrow(() -> OperandSubstitutor.validate(parsed, "var_exists",
                 OperandSubstitutor.Position.NAME));
-        assertDoesNotThrow(() -> OperandSubstitutor.validate(parsed, "var_not_exists",
-                OperandSubstitutor.Position.NAME));
     }
 
 

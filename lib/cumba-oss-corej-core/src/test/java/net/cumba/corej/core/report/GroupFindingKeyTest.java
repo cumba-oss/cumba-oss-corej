@@ -14,6 +14,7 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.values.DataValueType;
@@ -49,7 +50,7 @@ class GroupFindingKeyTest
         core.setId("TEST-G2");
         rule.setCore(core);
         rule.setSensitivity(Sensitivity.GROUP);
-        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID")));
         rule.setCheckExpr(CheckExpressionParser.parse("AEOUT == \"FATAL\""));
         rule.setCheck(expr("AEOUT == FATAL"));
         Outcome outcome = new Outcome();
@@ -159,7 +160,7 @@ class GroupFindingKeyTest
                 "NAUSEA", "RASH"
         });
         Rule rule = fatalRule();
-        rule.setGroupingVariables(List.of("ZZGRP"));
+        rule.setGrouping(TestGrouping.of(List.of("ZZGRP")));
         RuleExecutionResult result = RuleRunnerCalls.execute(rule, table);
         net.cumba.datatable.report.ValidationReport report = new ValidationReportBuilder()
                 .add("AE", "ae.xpt", rule, result).build();
@@ -187,7 +188,7 @@ class GroupFindingKeyTest
     {
         Rule rule = fatalRule();
         rule.setSensitivity(Sensitivity.RECORD);
-        rule.setGroupingVariables(null);
+        rule.setGrouping(null);
         IDataTable table = ae(new String[]
         {
                 "A"

@@ -109,8 +109,8 @@ class IsoIgFormsInvalidDateRuleTest
     {
         IDataTable table = MockTable.of().name("AE").col("AESTDTC", value.trim()).build();
         RuleExecutionResult result = run(table);
-        assertEquals(fires, result.hasViolations(), () -> "invalid_date(" + value.trim() + ") — "
-                + source.trim() + ": " + result.getViolations());
+        assertEquals(fires, result.hasViolations(), () -> "not is_valid_date(" + value.trim()
+                + ") — " + source.trim() + ": " + result.getViolations());
     }
 
 
@@ -156,8 +156,8 @@ class IsoIgFormsInvalidDateRuleTest
     {
         IDataTable table = MockTable.of().name("AE").col("AESTDTC", value.trim()).build();
         RuleExecutionResult result = run(table);
-        assertEquals(fires, result.hasViolations(), () -> "invalid_date(" + value.trim() + ") — "
-                + source.trim() + ": " + result.getViolations());
+        assertEquals(fires, result.hasViolations(), () -> "not is_valid_date(" + value.trim()
+                + ") — " + source.trim() + ": " + result.getViolations());
     }
 
 
@@ -191,7 +191,7 @@ class IsoIgFormsInvalidDateRuleTest
         core.setId("IV-INVALID-DATE");
         rule.setCore(core);
         rule.setCheck(new CheckConditionAll(
-                List.of(expr("not empty(AESTDTC)"), expr("invalid_date(AESTDTC)"))));
+                List.of(expr("not empty(AESTDTC)"), expr("not is_valid_date(AESTDTC)"))));
         rule.setSensitivity(Sensitivity.RECORD);
         Outcome outcome = new Outcome();
         outcome.setMessage("Invalid ISO 8601 value for a Date/Time (DTC) variable.");

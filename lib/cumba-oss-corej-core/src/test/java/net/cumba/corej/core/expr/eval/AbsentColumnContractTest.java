@@ -75,7 +75,7 @@ class AbsentColumnContractTest
             "len(TSVAL) < 200", "num(TSVAL) > 3",
             // registry boolean predicates (the compileBoolCall generic tail)
             "is_integer(TSVAL)", "not is_integer(TSVAL)", "contains(TSVAL, \"Q\")",
-            "not contains(TSVAL, \"Q\")", "starts_with(TSVAL, \"Q\")", "invalid_date(TSVAL)",
+            "not contains(TSVAL, \"Q\")", "starts_with(TSVAL, \"Q\")", "not is_valid_date(TSVAL)",
             // Fix #157 — the date-portion pair joins the EC-43 population: neither owns an
             // absent-column contract, so an absent TSVAL must behave exactly like an all-blank one
             // (positive silent, negative firing on every row).
@@ -85,12 +85,11 @@ class AbsentColumnContractTest
             // §2.6 Table A — the operators the exclusion question is ABOUT. They resolve their
             // target by raw column name, so the fold cannot reach them and they answer the
             // presence question themselves; several therefore land in the derived set.
-            "var_exists(\"TSVAL\")", "not var_exists(\"TSVAL\")", "var_not_exists(\"TSVAL\")",
-            "var_is_empty(\"TSVAL\")", "not var_is_empty(\"TSVAL\")",
-            "is_unique_set([TSVAL, TSPARMCD])", "not is_unique_set([TSVAL, TSPARMCD])",
-            "is_unique_value(TSVAL)", "is_not_unique_value(TSVAL)",
-            "has_multiple_values_for(TSVAL, TSPARMCD)", "has_same_values(TSVAL)",
-            "inconsistent_enumerated_columns(TSVAL)",
+            "var_exists(\"TSVAL\")", "not var_exists(\"TSVAL\")", "var_is_empty(\"TSVAL\")",
+            "not var_is_empty(\"TSVAL\")", "is_unique_set([TSVAL, TSPARMCD])",
+            "not is_unique_set([TSVAL, TSPARMCD])", "is_unique_set([TSVAL])",
+            "not is_unique_set([TSVAL])", "has_multiple_values_for(TSVAL, TSPARMCD)",
+            "has_same_values(TSVAL)", "inconsistent_enumerated_columns(TSVAL)",
             "is_inconsistent_across_dataset(TSVAL, keys=[TSPARMCD])",
             "present_on_multiple_rows_within(TSVAL, within=TSPARMCD)",
             "empty_within_except_last_row(TSVAL, TSPARMCD, by=TSPARMCD)");
@@ -151,7 +150,7 @@ class AbsentColumnContractTest
      * </p>
      */
     private static final Set<String> EXPECTED_AWARE = Set.of("var_exists(\"TSVAL\")",
-            "not var_exists(\"TSVAL\")", "var_not_exists(\"TSVAL\")", "has_same_values(TSVAL)",
+            "not var_exists(\"TSVAL\")", "has_same_values(TSVAL)",
             "empty_within_except_last_row(TSVAL, TSPARMCD, by=TSPARMCD)");
 
     @AfterEach

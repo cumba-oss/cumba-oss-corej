@@ -280,7 +280,7 @@ class DegradedLibrarySkipTest
         // RE-POINTED at the surviving TEXT arm rather than deleted: `dataset_class_from_library`
         // has the identical shape (read the Library keyed by `cdiscDomainOf`, null for a
         // genuinely-custom domain).
-        Rule rule = ruleOn("dataset_class_from_library()", "non_empty($v)");
+        Rule rule = ruleOn("dataset_class_from_library()", "not empty($v)");
 
         // Half 1 — degraded: the two readings of null ("custom" vs "could not ask") are
         // indistinguishable, so it skips.
@@ -318,12 +318,12 @@ class DegradedLibrarySkipTest
         for (Arm arm : new Arm[]
         {
                 new Arm("get_model_filtered_variables(key_name=\\\"role\\\", key_value=\\\"Timing\\\")",
-                        "non_empty($v)"),
+                        "not empty($v)"),
                 new Arm("get_dataset_filtered_variables(key_name=\\\"role\\\", key_value=\\\"Timing\\\")",
-                        "non_empty($v)"),
-                new Arm("natural_key_variables()", "non_empty($v)"),
-                new Arm("get_parent_model_column_order(RDOMAIN)", "non_empty($v)"),
-                new Arm("valid_codelist_dates()", "non_empty($v)")
+                        "not empty($v)"),
+                new Arm("natural_key_variables()", "not empty($v)"),
+                new Arm("get_parent_model_column_order(RDOMAIN)", "not empty($v)"),
+                new Arm("valid_codelist_dates()", "not empty($v)")
         })
         {
             String pkg = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T\"},\"Bindings\":["
@@ -471,7 +471,7 @@ class DegradedLibrarySkipTest
         // `degradedLibrary_defineBackedStudy_optInOn_executes` covers the evalLibrary half.
         String pkg = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T\"},\"Bindings\":[{\"name\":\"$v\","
                 + "\"expression\":\"get_model_filtered_variables(key_name=\\\"role\\\","
-                + " key_value=\\\"Timing\\\")\"}],\"Check\":{\"expression\":\"non_empty($v)\"},"
+                + " key_value=\\\"Timing\\\")\"}],\"Check\":{\"expression\":\"not empty($v)\"},"
                 + "\"Outcome\":{\"Message\":\"m\"}}}}";
         Rule rule = RulePackageLoader.loadFromString(pkg).getRules().get("x");
         assertNotNull(rule);
@@ -499,7 +499,7 @@ class DegradedLibrarySkipTest
                         .column(column("STUDYID", 0, DataValueType.STRING).build())
                         .column(column("DOMAIN", 1, DataValueType.STRING).build()).build())
                 .build();
-        Rule rule = ruleOn("dataset_class_from_library()", "non_empty($v)");
+        Rule rule = ruleOn("dataset_class_from_library()", "not empty($v)");
         System.setProperty(FALLBACK_PROPERTY, "true");
 
         assertNotEquals(RuleExecutionStatus.SKIPPED,

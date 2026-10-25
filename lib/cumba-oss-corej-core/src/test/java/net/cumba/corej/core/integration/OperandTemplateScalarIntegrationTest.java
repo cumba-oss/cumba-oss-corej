@@ -68,7 +68,7 @@ class OperandTemplateScalarIntegrationTest
         rule.setMatchDatasets(List.of(md));
         // Substitute against primary-row APERIOD; the schema check is local to
         // the primary dataset because the operand has no foreign-dataset prefix.
-        rule.setCheck(expr("var_not_exists(ADSL.AP${APERIOD:%02d}SDT)"));
+        rule.setCheck(expr("not var_exists(ADSL.AP${APERIOD:%02d}SDT)"));
         net.cumba.corej.core.RulePackageLoader.installNativeExpr(rule);
         return rule;
     }

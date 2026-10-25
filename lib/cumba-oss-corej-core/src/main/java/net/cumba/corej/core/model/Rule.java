@@ -522,27 +522,16 @@ public class Rule
 
 
     /**
-     * The rule-level grouping key every execution-side consumer reads: {@code Grouping.Variables}
-     * when the {@code Grouping:} block is present, else the flat {@code Grouping_Variables:}.
-     * {@code null} when the rule declares neither — which is the "not a grouped rule" signal, so
-     * callers must keep distinguishing {@code null} from an empty list exactly as they did before
-     * the block existed.
-     *
-     * <p>
-     * ⚠ Read this, not {@code getGroupingVariables()}. The Lombok getter returns only the flat
-     * field and is a partial view of the rule; it exists because {@code Grouping_Variables} is
-     * still an authored, Jackson-bound key, and the loader, {@code RuleSpecialiser} and the two
-     * expanders read or copy that field as such.
-     * </p>
+     * The rule-level grouping key every execution-side consumer reads: {@code Grouping.Variables}.
+     * {@code null} when the rule declares no {@code Grouping:} block (or one without
+     * {@code Variables}) — which is the "not a grouped rule" signal, so callers must keep
+     * distinguishing {@code null} from an empty list. (The flat {@code Grouping_Variables:} key is
+     * retired, a load error naming the block, {@code PLAN-language-retirements} R1.)
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public @Nullable List<String> effectiveGroupingVariables()
     {
-        if (grouping != null && grouping.getVariables() != null)
-        {
-            return grouping.getVariables();
-        }
-        return groupingVariables;
+        return grouping != null ? grouping.getVariables() : null;
     }
 
 
@@ -575,9 +564,9 @@ public class Rule
 
     /**
      * The authored rule-level {@code keep_missings}, or {@code null} when the rule is silent (every
-     * shipped rule today). Only the {@code Grouping:} block can carry it — the flat
-     * {@code Grouping_Variables:} form has nowhere to put it, which is the point of the
-     * restructuring.
+     * shipped rule today). The {@code Grouping:} block carries it (the retired flat
+     * {@code Grouping_Variables:} form had nowhere to put it, which was the point of the
+     * restructuring).
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public @Nullable Boolean groupingKeepMissings()
@@ -830,18 +819,8 @@ public class Rule
     private @Nullable List<MatchDataset> matchDatasets;
 
     /**
-     * The <b>flat, legacy</b> rule-level grouping key. Still accepted, and still the only shape the
-     * Python-facing {@code rules-legacy/} view carries. Prefer {@link #grouping} for new rules and
-     * read the resolved value through {@link #effectiveGroupingVariables()}, never this field
-     * directly.
-     */
-    @JsonProperty("Grouping_Variables")
-    private @Nullable List<String> groupingVariables;
-
-    /**
      * The rule-level {@code Grouping:} block — the grouping key plus its {@code keep_missings}
-     * disposition. Mutually exclusive with the flat {@link #groupingVariables} (declaring both is a
-     * load error); {@link #effectiveGroupingVariables()} resolves whichever is present.
+     * disposition; {@link #effectiveGroupingVariables()} reads its key.
      */
     @JsonProperty("Grouping")
     private @Nullable GroupingSpec grouping;

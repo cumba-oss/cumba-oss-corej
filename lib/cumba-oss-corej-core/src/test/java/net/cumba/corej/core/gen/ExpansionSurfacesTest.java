@@ -99,7 +99,6 @@ class ExpansionSurfacesTest
              "Match_Datasets": [{"Name": "ADSL", "Keys": ["DM.USUBJID", {"left": "DM.K2", "right": "K3"}],
                "Child": false, "Join_Type": "left", "Join_As_String": "true", "keep_missings": true,
                "Filter": "F1 == \\"X\\"", "Cardinality": "n:1"}],
-             "Grouping_Variables": ["G1"],
              "Grouping": {"Variables": ["G2"], "keep_missings": true},
              "skipIfLibraryDefined": true, "Supp_Merge": true,
              "Supp_Keys": ["SK1", {"left": "SK2", "right": "SK3"}],
@@ -531,17 +530,18 @@ class ExpansionSurfacesTest
     {
         Set<String> multi = new LinkedHashSet<>();
         ExpansionSurfaces.surfaces(read(MAXIMAL)).forEach(s -> multi.add(s.where()));
-        assertEquals(List.of("Check[ERROR]", "Check[WARNING]", "Precondition",
-                "Check[ERROR].Message", "Bindings[0]", "Description", "Outcome.Message",
-                "Outcome.Output_Variables", "Outcome.Message_Folded", "Outcome.Keep_Row_Findings",
-                "Match_Datasets[0]", "Grouping.Variables", "Grouping_Variables", "Supp_Keys",
-                "Requirements.Variables.All", "Requirements.Variables.Any",
-                "Requirements.Variables.None", "Requirements.Variables.All_Or_None",
-                "Requirements.Datasets", "Scope.Domains.Include", "Scope.Domains.Exclude",
-                "Scope.Datasets.Include", "Scope.Datasets.Exclude", "Scope.Classes.Include",
-                "Scope.Classes.Exclude", "Scope.Data_Structures.Include",
-                "Scope.Data_Structures.Exclude", "Scope.Subclasses.Include",
-                "Scope.Subclasses.Exclude"), List.copyOf(multi));
+        assertEquals(
+                List.of("Check[ERROR]", "Check[WARNING]", "Precondition", "Check[ERROR].Message",
+                        "Bindings[0]", "Description", "Outcome.Message", "Outcome.Output_Variables",
+                        "Outcome.Message_Folded", "Outcome.Keep_Row_Findings", "Match_Datasets[0]",
+                        "Grouping.Variables", "Supp_Keys", "Requirements.Variables.All",
+                        "Requirements.Variables.Any", "Requirements.Variables.None",
+                        "Requirements.Variables.All_Or_None", "Requirements.Datasets",
+                        "Scope.Domains.Include", "Scope.Domains.Exclude", "Scope.Datasets.Include",
+                        "Scope.Datasets.Exclude", "Scope.Classes.Include", "Scope.Classes.Exclude",
+                        "Scope.Data_Structures.Include", "Scope.Data_Structures.Exclude",
+                        "Scope.Subclasses.Include", "Scope.Subclasses.Exclude"),
+                List.copyOf(multi));
 
         Rule single = read("""
                 {"Core": {"Id": "SURF-2"},

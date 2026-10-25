@@ -8,6 +8,7 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -271,7 +272,7 @@ class RuleRunnerEdgeCaseTest
         rule.setCore(core);
         rule.setCheck(leaf);
         rule.setSensitivity(Sensitivity.RECORD);
-        rule.setGroupingVariables(List.of("USUBJID"));
+        rule.setGrouping(TestGrouping.of(List.of("USUBJID")));
         Outcome outcome = new Outcome();
         outcome.setMessage("Test");
         outcome.setOutputVariables(List.of("AETERM"));

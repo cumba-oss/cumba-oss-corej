@@ -156,9 +156,9 @@ class ExprCompilerMetadataExistsPlansTest
                 "the cursor variable exists — broadcast fire");
         assertEquals(bits(), eval("var_exists(varname())", absent),
                 "an absent cursor variable must not fire");
-        assertEquals(bits(0, 1), eval("var_not_exists(varname())", absent),
+        assertEquals(bits(0, 1), eval("not var_exists(varname())", absent),
                 "the negated twin fires on the absent cursor variable");
-        assertEquals(bits(), eval("var_not_exists(varname())", present),
+        assertEquals(bits(), eval("not var_exists(varname())", present),
                 "the negated twin must not fire on a present cursor variable");
     }
 
@@ -188,30 +188,12 @@ class ExprCompilerMetadataExistsPlansTest
     {
         IDataTable t = MockTable.of().name("AE").col("DUR", "-P1D", "P1D", "xx").build();
         EvaluationContext c = EvaluationContext.builder().table(t).build();
-        assertEquals(bits(2), eval("invalid_duration(DUR)", c),
+        assertEquals(bits(2), eval("not is_valid_duration(DUR, negative=true)", c),
                 "default negative handling accepts a signed duration — only the garbage fires");
-        assertEquals(bits(0, 2), eval("invalid_duration(DUR, negative=false)", c),
+        assertEquals(bits(0, 2), eval("not is_valid_duration(DUR, negative=false)", c),
                 "negative=false must reject the signed duration as well");
-        assertEquals(bits(2), eval("invalid_duration(DUR, negative=true)", c),
+        assertEquals(bits(2), eval("not is_valid_duration(DUR, negative=true)", c),
                 "negative=true is the explicit spelling of the default");
-    }
-
-
-    @Test
-    void lengthEqualityOperatorsFoldMissingToLengthZero()
-    {
-        // A missing cell folds to length 0 (the len()-comparison contract CheckToExpr lowers
-        // these operators to), so the not-equal polarity FIRES on a blank while the equal one
-        // does not. ⚠ compileLengthEquality's javadoc claims "missing ⇒ no violation on both
-        // polarities" — the shipped verdict below is the real contract on both engines.
-        IDataTable t = MockTable.of().name("AE").col("L", "ab", "abc", "").build();
-        EvaluationContext c = EvaluationContext.builder().table(t).build();
-        assertEquals(bits(1, 2), eval("has_not_equal_length(L, 2)", c),
-                "wrong-length cells fire, and a missing cell counts as length 0");
-        assertEquals(bits(0), eval("has_equal_length(L, 2)", c),
-                "only a populated cell of the right length fires");
-        assertEquals(bits(2), eval("has_equal_length(L, 0)", c),
-                "length 0 matches exactly the missing cell — the fold is real, not vacuous");
     }
 
 

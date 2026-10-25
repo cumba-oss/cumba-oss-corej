@@ -32,9 +32,9 @@ import org.jspecify.annotations.Nullable;
  * {@code Bindings} expressions, Description, {@code Outcome.Message}, {@code Output_Variables},
  * every text node of each {@code Match_Datasets} entry's JSON tree (walked as
  * {@code substituteTree} walks it: Name, Keys on both sides, Filter, Join_As_String, Join_Type,
- * Cardinality), {@code Grouping.Variables}, {@code Grouping_Variables} and every text node of
- * {@code Supp_Keys} (both sides) — plus the surfaces that are gated but copied verbatim
- * ({@link #gatedOnly}): {@code Requirements.Variables}, {@code Requirements.Datasets} (K11,
+ * Cardinality), {@code Grouping.Variables} and every text node of {@code Supp_Keys} (both sides) —
+ * plus the surfaces that are gated but copied verbatim ({@link #gatedOnly}):
+ * {@code Requirements.Variables}, {@code Requirements.Datasets} (K11,
  * {@code PLAN-scalar-date-extremes}) and the {@code Scope} name lists, which are matched BEFORE
  * expansion and where gate R6 looks. Prose that is never substituted (ExecutabilityHint, Source,
  * Standards, Authorities, Core) is not a surface, so prose like {@code R&D} there is never gated.
@@ -165,7 +165,6 @@ public final class ExpansionSurfaces
         {
             addAll(out, "Grouping.Variables", rule.getGrouping().getVariables());
         }
-        addAll(out, "Grouping_Variables", rule.getGroupingVariables());
         if (rule.getSuppKeys() != null)
         {
             collectTree(rule.getSuppKeys(), "Supp_Keys", out);

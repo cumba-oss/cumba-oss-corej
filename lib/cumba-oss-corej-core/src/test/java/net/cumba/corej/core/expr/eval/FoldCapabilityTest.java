@@ -191,8 +191,8 @@ class FoldCapabilityTest
     void plainColumnLeafNamesTakeOnlyEmptyFamilyLeavesOverPlainReferences()
     {
         Set<String> names = FoldCapability.plainColumnLeafNames(CheckExpressionParser.parse(
-                "not empty(A) and is_missing(--B) and non_empty(DM.C) and present($d) and E != \"\""
-                        + " and is_present(F) and any(joined(empty(G)))"));
+                "not empty(A) and is_missing(--B) and not empty(DM.C) and not empty($d) and E != \"\""
+                        + " and not empty(F) and any(joined(empty(G)))"));
         assertEquals(Set.of("A", "--B", "F"), names, names.toString());
     }
 
@@ -257,7 +257,7 @@ class FoldCapabilityTest
                 record("var_exists(AESEV) and AEBDSYCD != \\\"X\\\"", "", ""));
         assertTrue(c.capable(), "var_exists may be TRUE on some dataset");
         assertFalse(
-                census(record("var_not_exists(AESEV) or AEBDSYCD == \\\"X\\\"", "", "")).capable(),
+                census(record("not var_exists(AESEV) or AEBDSYCD == \\\"X\\\"", "", "")).capable(),
                 "TRUE only through the presence fact (TRUE absent-blind too): a"
                         + " dataset-constant verdict reports under Message, no key demanded (P4)");
         assertEquals(1, c.enumeratedLeaves());
@@ -376,7 +376,7 @@ class FoldCapabilityTest
         assertEquals(Set.of("AEBDSYCD"), triggers(record("empty(AEBDSYCD) or not empty(AETERM)",
                 "{\"All\":[\"AETERM\",\"AEBDSYCD\"]}", "")).blank().keySet());
         assertEquals(Map.of("AEBDSYCD", BroadcastFold.Verdict.TRUE),
-                triggers(record("not non_empty(AEBDSYCD)", "", "")).blank());
+                triggers(record("empty(AEBDSYCD)", "", "")).blank());
     }
 
 
@@ -479,8 +479,8 @@ class FoldCapabilityTest
      * and the surviving arm with only its own leaf blank is UNKNOWN — the collapse can report it,
      * so the triggers must stand. The test above does not discriminate: its second arm is UNKNOWN
      * under the undecided killer already. The killer is every leaf the runtime fold decides as a
-     * dataset constant — a presence fact about an ungated column, {@code ds_exists} /
-     * {@code ds_not_exists}, a dataset fact, a {@code $}-reference, a library gate
+     * dataset constant — a presence fact about an ungated column, {@code ds_exists} (under
+     * {@code not} too), a dataset fact, a {@code $}-reference, a library gate
      * ({@code BroadcastFold.isDatasetConstantLeaf}; here the census's own ENUMERATED class) — not
      * only the {@code var_*} presence facts the gate enumerated before the fold.
      */
@@ -493,13 +493,7 @@ class FoldCapabilityTest
                         "ds_exists(\\\"SUPPAE\\\")", "not ds_exists(\\\"SUPPAE\\\")"
                 },
                 {
-                        "ds_not_exists(\\\"SUPPAE\\\")", "ds_exists(\\\"SUPPAE\\\")"
-                },
-                {
                         "var_exists(\\\"Z\\\")", "not var_exists(\\\"Z\\\")"
-                },
-                {
-                        "var_not_exists(\\\"Z\\\")", "var_exists(\\\"Z\\\")"
                 }
         };
         List<String> dropped = new java.util.ArrayList<>();

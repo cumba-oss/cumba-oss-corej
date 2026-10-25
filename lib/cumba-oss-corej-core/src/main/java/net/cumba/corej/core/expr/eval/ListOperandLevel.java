@@ -64,19 +64,11 @@ public final class ListOperandLevel
 
     /**
      * The broadcast set predicates whose operands are dataset-level sets (runbook W1b SH —
-     * {@code PLAN-binding-substitutability} G1, coordinator D21): {@code shares_no_elements_with}
-     * and its positive twin read a {@code $}-reference or, since SH, the expression it holds
-     * written in place, once per run; a per-row operand is the same level refusal for both
-     * spellings.
+     * {@code PLAN-binding-substitutability} G1, coordinator D21): {@code shares_elements_with}
+     * reads a {@code $}-reference or, since SH, the expression it holds written in place, once per
+     * run; a per-row operand is the same level refusal for both spellings.
      */
-    public static final Set<String> BROADCAST_SET_FUNCTIONS = Set.of("shares_no_elements_with",
-            "shares_elements_with");
-
-    /**
-     * The literal-names list of the {@link #BROADCAST_SET_FUNCTIONS} ({@code keys=[DM]}), which is
-     * no operand of theirs and is not judged.
-     */
-    private static final String KEYS_PARAMETER = "keys";
+    public static final Set<String> BROADCAST_SET_FUNCTIONS = Set.of("shares_elements_with");
 
     /** The contains family's required parameter ({@link #judgeRequiredOperand}). */
     private static final String REQUIRED_PARAMETER = "required";
@@ -97,8 +89,7 @@ public final class ListOperandLevel
      * branch, a shipped shape, chosen by level at run ({@code ExprCompiler.compileNotContainsAll}).
      */
     public static final Map<String, Set<String>> SET_OPERATOR_LEVEL_SLOTS = Map.of("contains_all",
-            Set.of("source"), "not_contains_all", Set.of("source"), "is_ordered_subset_of",
-            Set.of("name", "value"), "is_not_ordered_subset_of", Set.of("name", "value"));
+            Set.of("source"), "is_ordered_subset_of", Set.of("name", "value"));
 
     /**
      * Every fixed slot of the four set operators, the contains {@code required} included — the
@@ -108,9 +99,7 @@ public final class ListOperandLevel
      * all pass), so the typing is this roster's, not the descriptor's.
      */
     public static final Map<String, Set<String>> SET_OPERATOR_FIXED_SLOTS = Map.of("contains_all",
-            Set.of("source", "required"), "not_contains_all", Set.of("source", "required"),
-            "is_ordered_subset_of", Set.of("name", "value"), "is_not_ordered_subset_of",
-            Set.of("name", "value"));
+            Set.of("source", "required"), "is_ordered_subset_of", Set.of("name", "value"));
 
     /**
      * The grouped readers whose target ({@code name}, positional 0) is read through
@@ -139,9 +128,10 @@ public final class ListOperandLevel
      * {@code extract_metadata} / {@code variable_count} {@code name} and the {@code key_value} of
      * the two Library walks (C9), the five dictionary functions' {@code case_sensitive} (C10),
      * {@code codelist_terms} {@code codelists} and {@code valid_codelist_dates}
-     * {@code ct_package_types} (C11). NOT here: {@code keep_missings} (consumed at plan-build time
-     * — an owner question, coordinator decision 8), the closed vocabularies and regex parameters
-     * (literal types, G2) and the name slots {@code column_series_metadata.name} /
+     * {@code ct_package_types} (C11), and {@code is_valid_duration}'s {@code negative}
+     * ({@code PLAN-language-retirements} Q10). NOT here: {@code keep_missings} (consumed at
+     * plan-build time — an owner question, coordinator decision 8), the closed vocabularies and
+     * regex parameters (literal types, G2) and the name slots {@code column_series_metadata.name} /
      * {@code cross_dataset_variable_metadata.domain} (coordinator decision 1).
      */
     public static final Map<String, Set<String>> PER_CALL_PARAMETERS = Map.ofEntries(
@@ -168,8 +158,10 @@ public final class ListOperandLevel
                     Set.of(net.cumba.corej.core.exec.DictionaryFunctions.CASE_SENSITIVE_PARAMETER)),
             Map.entry(net.cumba.corej.core.exec.DictionaryFunctions.CODE_TERM_PAIR,
                     Set.of(net.cumba.corej.core.exec.DictionaryFunctions.CASE_SENSITIVE_PARAMETER)),
-            Map.entry(net.cumba.corej.core.exec.DictionaryFunctions.HIERARCHY, Set
-                    .of(net.cumba.corej.core.exec.DictionaryFunctions.CASE_SENSITIVE_PARAMETER)));
+            Map.entry(net.cumba.corej.core.exec.DictionaryFunctions.HIERARCHY,
+                    Set.of(net.cumba.corej.core.exec.DictionaryFunctions.CASE_SENSITIVE_PARAMETER)),
+            // PLAN-language-retirements Q10 (b): the signed-grammar flag of is_valid_duration
+            Map.entry("is_valid_duration", Set.of("negative")));
 
     /**
      * The functions with a {@code filter=(…)} over a target table (the five grouped readers and
@@ -567,16 +559,7 @@ public final class ListOperandLevel
         if (LIST_SET_FUNCTIONS.contains(c.name()) || BROADCAST_SET_FUNCTIONS.contains(c.name()))
         {
             List<Expr> operands = new ArrayList<>(c.args());
-            for (Map.Entry<String, Expr> kw : c.kwargs().entrySet())
-            {
-                // T2 fold (review L1-M1): the keys= list of the set predicates holds quoted
-                // values (ExprCompiler.keyLiterals; a bare word there is a load error since unit
-                // BW), never an operand - keys=["DM"] reads no row
-                if (!KEYS_PARAMETER.equals(kw.getKey()))
-                {
-                    operands.add(kw.getValue());
-                }
-            }
+            operands.addAll(c.kwargs().values());
             for (Expr operand : operands)
             {
                 if (needsCursor(operand, rule))

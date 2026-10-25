@@ -11,6 +11,7 @@ import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,7 @@ class RetiredLegacyEngineContractTest
         r.setOutcome(o);
         r.setCheck(new CheckConditionAll(List.of(expr("AETERM == \"X\""))));
         r.setSensitivity(sensitivity);
-        r.setGroupingVariables(groupingVariables);
+        r.setGrouping(TestGrouping.of(groupingVariables));
         // NOTE: setCheckExpr is deliberately NOT called — that is the whole point of the test.
         assertNull(r.getCheckExpr(), "the fixture must have no native form");
         return r;

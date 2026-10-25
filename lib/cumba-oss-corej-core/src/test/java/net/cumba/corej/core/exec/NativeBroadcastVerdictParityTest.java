@@ -106,7 +106,7 @@ class NativeBroadcastVerdictParityTest
     {
         // CDISC-AD0047 shape: var_not_exists(COL) — fires when the required column is absent.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
-                + "\"Check\":{\"all\":[{\"expression\": \"var_not_exists(\\\"SUBJID\\\")\"}]},"
+                + "\"Check\":{\"all\":[{\"expression\": \"not var_exists(\\\"SUBJID\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
         assertNotNull(rule.getCheckExpr());
 
@@ -124,7 +124,7 @@ class NativeBroadcastVerdictParityTest
         // it".
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
                 + "\"Check\":{\"all\":[{\"expression\": \"var_exists(\\\"AESTDTC\\\")\"},"
-                + "{\"expression\": \"var_not_exists(\\\"AESTDY\\\")\"}]},"
+                + "{\"expression\": \"not var_exists(\\\"AESTDY\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
         assertNotNull(rule.getCheckExpr());
 
@@ -147,7 +147,7 @@ class NativeBroadcastVerdictParityTest
         // rule serves any domain.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
                 + "\"Check\":{\"all\":[{\"expression\": \"var_exists(\\\"--TPT\\\")\"},"
-                + "{\"expression\": \"var_not_exists(\\\"--TPTNUM\\\")\"}]},"
+                + "{\"expression\": \"not var_exists(\\\"--TPTNUM\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
         assertNotNull(rule.getCheckExpr(), "--presence VMC rule must retain a checkExpr");
 
@@ -183,7 +183,7 @@ class NativeBroadcastVerdictParityTest
         // caller collapses the per-row bits to ONE violation — identically to legacy.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
                 + "\"Check\":{\"all\":[{\"expression\":"
-                + "\"not is_unique_relationship(DSSCAT, DSDECOD)\"}]},"
+                + "\"not is_unique_relationship(DSSCAT, keys=[DSDECOD])\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"DSSCAT\"]}}");
         assertNotNull(rule.getCheckExpr());
 
@@ -219,7 +219,7 @@ class NativeBroadcastVerdictParityTest
         assertNotNull(rule.getCheckExpr());
 
         IDataTable oneRow = MockTable.of().name("AE").col("AESEV", "MILD").build();
-        assertEquals(1, findings(rule, oneRow, "AE").size(), "record_count == 1 → finding");
+        assertEquals(1, findings(rule, oneRow, "AE").size(), "record_count() == 1 → finding");
         IDataTable twoRows = MockTable.of().name("AE").col("AESEV", "MILD", "SEV").build();
         assertEquals(Map.of(), findings(rule, twoRows, "AE"));
     }
@@ -281,7 +281,7 @@ class NativeBroadcastVerdictParityTest
         // `record_count > 2` — canonicalized to the record_count() builtin; fires once on a
         // 3-row table, never on a 1-row table, identically to the legacy fold's compareNumeric.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
-                + "\"Check\":{\"all\":[{\"expression\": \"record_count > 2\"}]},"
+                + "\"Check\":{\"all\":[{\"expression\": \"record_count() > 2\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
 
         IDataTable three = MockTable.of().name("AE").col("AETERM", "x", "y", "z").build();
@@ -298,12 +298,12 @@ class NativeBroadcastVerdictParityTest
         // `record_count == 0` on an empty dataset — the legacy fold emits its dataset-level
         // violation at row 0 even with no data rows; the broadcast path must mirror that.
         Rule rule = loadRule("{\"Core\":{\"Id\":\"R1\"}," + "\"Sensitivity\":\"Dataset\","
-                + "\"Check\":{\"all\":[{\"expression\": \"record_count == 0\"}]},"
+                + "\"Check\":{\"all\":[{\"expression\": \"record_count() == 0\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
 
         IDataTable empty = MockTable.of().name("AE").col("AETERM").build();
         assertEquals(1, findings(rule, empty, "AE").size(),
-                "empty dataset → record_count==0 fires once");
+                "empty dataset → record_count() == 0 fires once");
     }
 
 

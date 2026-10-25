@@ -234,20 +234,6 @@ class PrimitivesSurvivorPinsTest
 
 
     /**
-     * The D13 regex limb of the per-row-length {@code affixRegex} (Pack CJ-2 W5, NC BOOLRET): a
-     * genuine missing answers {@code negate} before any cut or match, in both polarities.
-     */
-    @Test
-    void aMissingCellAnswersNegateInThePerRowLengthAffixRegex()
-    {
-        java.util.regex.Pattern any = java.util.regex.Pattern.compile(".*");
-        Vector x = rows(DataValues.of(MissingValue.MIS_A), "ABC");
-        assertEquals(bits(1), Primitives.affixRegex(x, any, 2, true, ConstVector.of(1L), false));
-        assertEquals(bits(0), Primitives.affixRegex(x, any, 2, true, ConstVector.of(1L), true));
-    }
-
-
-    /**
      * {@code is_numeric} / {@code is_integer} over non-finite values (Pack CJ-2 W5, the BOOLRET
      * rows of {@code isNumericCell} / {@code isIntegerCell} / {@code isParsableNumber}): a numeric
      * infinity is no numeric value and no integer, a fraction no integer, and text whose parse is
@@ -260,7 +246,7 @@ class PrimitivesSurvivorPinsTest
                 .colDouble("N", 1.0, Double.POSITIVE_INFINITY, 2.5, Double.NEGATIVE_INFINITY)
                 .build();
         assertEquals(bits(0, 2), Primitives.isNumeric(col(numbers, "N"), 4, false));
-        assertEquals(bits(0), Primitives.isInteger(col(numbers, "N"), 4, false));
+        assertEquals(bits(0), Primitives.isInteger(col(numbers, "N"), 4));
         IDataTable texts = MockTable.of().col("T", "5", "NaN", "Infinity", "1e400", "x").build();
         assertEquals(bits(0), Primitives.isNumeric(col(texts, "T"), 5, false));
     }
@@ -443,10 +429,12 @@ class PrimitivesSurvivorPinsTest
     void containsWithCollectionLhsAndVectorNeedleIsMembership()
     {
         ConstVector codes = ConstVector.of(List.of("A", "B"));
-        assertEquals(bits(0), Primitives.contains(codes, ConstVector.of("A"), 1, false));
-        assertEquals(bits(), Primitives.contains(codes, ConstVector.of("C"), 1, false));
-        assertEquals(bits(0), Primitives.contains(codes, ConstVector.of("C"), 1, true));
-        assertEquals(bits(), Primitives.contains(codes, ConstVector.of("B"), 1, true));
+        assertEquals(bits(0), Primitives.contains(codes, ConstVector.of("A"), 1));
+        assertEquals(bits(), Primitives.contains(codes, ConstVector.of("C"), 1));
+        assertEquals(bits(0),
+                TestBitSets.complement(Primitives.contains(codes, ConstVector.of("C"), 1), 1));
+        assertEquals(bits(),
+                TestBitSets.complement(Primitives.contains(codes, ConstVector.of("B"), 1), 1));
     }
 
 

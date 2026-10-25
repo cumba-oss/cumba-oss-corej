@@ -80,7 +80,7 @@ class DateTimeConversionTest
         // verdict the erased-tag path produced, now by a real (kept) plan node.
         IDataTable t = MockTable.of().name("AE").col("A", "2012-06-15", "", "UNKNOWN").build();
         EvaluationContext c = ctxOf(t);
-        assertEquals(eval("non_empty(A)", c), eval("non_empty(date(A))", c));
+        assertEquals(eval("not empty(A)", c), eval("not empty(date(A))", c));
         assertEquals(eval("is_complete_date(A)", c), eval("is_complete_date(date(A))", c));
     }
 

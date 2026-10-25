@@ -56,7 +56,7 @@ class NativeGuardFallthroughParityTest
     private static final String S2_RULE = "{\"Core\":{\"Id\":\"R1\"},"
             + "\"Sensitivity\":\"Record\","
             + "\"Bindings\":[{\"name\": \"$sv_visitnum\", \"expression\": \"distinct(VISITNUM, domain=\\\"SV\\\", group=[USUBJID])\"}],"
-            + "\"Check\":{\"any\":[{\"expression\": \"var_not_exists(\\\"AESTDY\\\")\"},"
+            + "\"Check\":{\"any\":[{\"expression\": \"not var_exists(\\\"AESTDY\\\")\"},"
             + "{\"expression\": \"VISITNUM not in $sv_visitnum\"}]},"
             + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"VISITNUM\"]}}";
 

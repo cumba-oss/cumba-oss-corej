@@ -267,7 +267,7 @@ class DynamicColumnStageATest
                 check(rule, "var_exists($n)").typedLevels().get(Severity.ERROR).level(),
                 "the binding's record level, not the literal probe's dataset level");
         assertEquals(Level.RECORD,
-                check(rule, "var_not_exists($n)").typedLevels().get(Severity.ERROR).level());
+                check(rule, "not var_exists($n)").typedLevels().get(Severity.ERROR).level());
         assertEquals(kinds(check(rule, "var_exists(" + TRT_P + ")")),
                 kinds(check(rule, "var_exists($n)")));
         assertEquals(List.of(), kinds(check(rule, "not empty($n) and not var_exists($n)")));
@@ -275,7 +275,7 @@ class DynamicColumnStageATest
         assertEquals(List.of(StageAErrorKind.PARAMETER_TYPE),
                 kinds(check(numeric, "var_exists($k)")));
         assertEquals(List.of(StageAErrorKind.PARAMETER_TYPE),
-                kinds(check(numeric, "var_not_exists(num(APERIOD) + 1)")), "inline too");
+                kinds(check(numeric, "not var_exists(num(APERIOD) + 1)")), "inline too");
         assertEquals(List.of(), kinds(check(numeric, "var_exists(APERIOD)")),
                 "a bare reference stays the literal-name probe");
     }

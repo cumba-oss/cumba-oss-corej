@@ -75,12 +75,12 @@ class QualifiedNamePhase3FixesTest
         IDataTable j = joined();
         assertEquals(6, fired("var_exists(\"J.S\")", p, j), "control: the upper-case spelling");
         assertEquals(6, fired("var_exists(\"J.s\")", p, j), "CIT §1: the column part");
-        assertEquals(0, fired("var_not_exists(\"J.s\")", p, j), "the negation agrees");
+        assertEquals(0, fired("not var_exists(\"J.s\")", p, j), "the negation agrees");
         assertEquals(0, fired("var_exists(\"J.nope\")", p, j), "an absent column stays absent");
         // ⭐ The QUALIFIER half is RULED (P-19 / MET #6, PLAN-merged-evaluation-table W3d): a
         // dataset name is matched ignoring case, so the lower-case qualifier finds the join J.
         assertEquals(6, fired("var_exists(\"j.S\")", p, j), "P-19: the qualifier ignoring case");
-        assertEquals(0, fired("var_not_exists(\"j.s\")", p, j), "both halves at once");
+        assertEquals(0, fired("not var_exists(\"j.s\")", p, j), "both halves at once");
     }
 
 
@@ -283,13 +283,13 @@ class QualifiedNamePhase3FixesTest
         // S repeats "b" on rows 2 and 5, whose J.G differ (g1 / g3): read through the join the
         // pair is unique; with J.G dropped as an absent member it would be a duplicate (2 rows).
         RuleExecutionResult qualified = executed(
-                withBinding("find_vars(\"J.G\")", "is_not_unique_set([S, $b])"), p,
+                withBinding("find_vars(\"J.G\")", "not is_unique_set([S, $b])"), p,
                 exactInventory(p, j));
         // D-SRC (extended to the group operators, owner 2026-10-05): the literal member's source
         // must be an inner join; the spliced $b is no qualified name and is judged by nothing
         RuleExecutionResult literal = executed(
                 loadClean(ruleJson("Record", matchJ("", "inner") + ","
-                        + check("is_not_unique_set([S, J.G])") + "," + outcome("K")), true),
+                        + check("not is_unique_set([S, J.G])") + "," + outcome("K")), true),
                 p, exactInventory(p, j));
         assertEquals(0, literal.getViolations().size(), "the literal member reads J.G");
         assertEquals(QualifiedNameFixture.values(literal), QualifiedNameFixture.values(qualified),
@@ -300,7 +300,7 @@ class QualifiedNamePhase3FixesTest
         // ERROR of the one splice.
         Rule typed = load(ruleJson("Record",
                 matchJ("") + ",\"Bindings\":[{\"name\":\"$b\",\"expression\":\"5\"}],"
-                        + check("is_not_unique_set([K, $b])") + "," + outcome("K")),
+                        + check("not is_unique_set([K, $b])") + "," + outcome("K")),
                 true);
         assertNotNull(typed.getLoadError(), "a statically scalar splice member parks at load");
         assertTrue(
@@ -308,14 +308,14 @@ class QualifiedNamePhase3FixesTest
                         .contains("takes list<column-reference>, not number"),
                 typed.getLoadError());
         RuleExecutionResult scalar = QualifiedNameFixture.run(
-                withBinding("coalesce(5, 6)", "is_not_unique_set([K, $b])"), p,
+                withBinding("coalesce(5, 6)", "not is_unique_set([K, $b])"), p,
                 exactInventory(p, j));
         assertEquals(RuleExecutionStatus.ERROR, scalar.getStatus(), scalar.getStatusMessage());
         assertTrue(String.valueOf(scalar.getStatusMessage()).contains("must hold a list"),
                 scalar.getStatusMessage());
         // S holds a duplicate on rows 2 / 5 only (b, b); a DROPPED member would leave the empty
         // tuple, which fires every row (D-4's degenerate contract).
-        String check = "K != \"zz\" and is_not_unique_set([$b])";
+        String check = "K != \"zz\" and not is_unique_set([$b])";
         assertEquals(List.of(2L, 5L),
                 QualifiedNameFixture
                         .rows(executed(withBinding("\"S\"", check), p, exactInventory(p, j))),
@@ -341,7 +341,7 @@ class QualifiedNamePhase3FixesTest
         IDataTable empty = RealTables.of("P").str("K").str("S").dbl("N").build();
         IDataTable j = joined();
         Rule r = loadClean(ruleJson("Dataset", matchJ("") + ","
-                + check("var_not_exists(\"TRTSDT\")") + "," + outcome("S", "N", "J.S", "J.N")),
+                + check("not var_exists(\"TRTSDT\")") + "," + outcome("S", "N", "J.S", "J.N")),
                 true);
         RuleExecutionResult result = executed(r, empty, exactInventory(empty, j));
         assertEquals(1, result.getViolations().size(),

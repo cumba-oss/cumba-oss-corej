@@ -62,14 +62,19 @@ class GroupedPredicatesTest
     @Test
     void isLast_positionalKeepMissingsIsTheSameBinding() throws Exception
     {
-        // D9: keep_missings bound by position is the same binding as the keyword (review round
-        // 1 M1: the kwargs-only reader bound the positional and ignored it).
+        // D9: keep_missings bound by position was the same binding as the keyword (review round
+        // 1 M1). Since PLAN-language-retirements P5 the sort key is by keyword only, so no later
+        // parameter can bind by position: the keyword spellings answer as the positional did, and
+        // a positional sort key is the load error naming by=.
         IDataTable t = RealTables.of("T").str("G", "S1", null).lng("ORD", 1L, 5L).build();
-        assertEquals(Set.of(0L, 1L), fired("is_last_in_group(ORD, [G], true)", t),
-                "positional keep_missings=true keeps the missing-keyed row");
-        assertEquals(Set.of(0L), fired("is_last_in_group(ORD, [G], false)", t));
-        assertLoadError("is_last_in_group(ORD, [], true)", "keep_missings");
-        assertLoadError("is_last_in_group(ORD, [G], 1)", "boolean literal");
+        assertEquals(Set.of(0L, 1L),
+                fired("is_last_in_group(by=ORD, group=[G], keep_missings=true)", t),
+                "keep_missings=true keeps the missing-keyed row");
+        assertEquals(Set.of(0L),
+                fired("is_last_in_group(by=ORD, group=[G], keep_missings=false)", t));
+        assertLoadError("is_last_in_group(by=ORD, group=[], keep_missings=true)", "keep_missings");
+        assertLoadError("is_last_in_group(by=ORD, group=[G], keep_missings=1)", "boolean literal");
+        assertLoadError("is_last_in_group(ORD, [G], true)", "takes its sort key by keyword");
     }
 
 

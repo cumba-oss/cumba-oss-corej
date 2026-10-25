@@ -322,18 +322,17 @@ public enum StageAErrorKind
     JOINED_QUANTIFIER(true),
 
     /**
-     * A case-fold probe — {@code upper(…)} / {@code upcase(…)} / {@code lower(…)} /
-     * {@code lowcase(…)} — compared by {@code in} / {@code not in} / {@code ==} / {@code !=} with a
-     * string literal (or a list-literal member) that is not in the fold's case:
-     * {@code upper(X) in ["mild"]} can never match, since the probe is upper-case text and the
-     * member is matched as written ({@code SVY OQ6}, owner 2026-10-16: <i>"the load error
-     * only"</i>; B5 S6). "Not in that case" is {@code !lit.equals(lit.toUpperCase(Locale.ROOT))}
-     * for the upper folds and the lower-case twin for the lower folds — the locale {@code caseFold}
-     * itself uses — so a literal with no cased character passes and {@code "ß"} (upper-cases to
-     * {@code "SS"}) errors. Armed: the corpus census of 2026-10-16 found no literal compared to a
-     * fold probe in the other case (both corpora), so no shipped rule parks; the kind exists
-     * because until SVY OQ6 the surface folded the members too, and a rule written for that surface
-     * would otherwise go silent.
+     * A case-fold probe — {@code upper(…)} / {@code upper(…)} / {@code lower(…)} / {@code lower(…)}
+     * — compared by {@code in} / {@code not in} / {@code ==} / {@code !=} with a string literal (or
+     * a list-literal member) that is not in the fold's case: {@code upper(X) in ["mild"]} can never
+     * match, since the probe is upper-case text and the member is matched as written
+     * ({@code SVY OQ6}, owner 2026-10-16: <i>"the load error only"</i>; B5 S6). "Not in that case"
+     * is {@code !lit.equals(lit.toUpperCase(Locale.ROOT))} for the upper folds and the lower-case
+     * twin for the lower folds — the locale {@code caseFold} itself uses — so a literal with no
+     * cased character passes and {@code "ß"} (upper-cases to {@code "SS"}) errors. Armed: the
+     * corpus census of 2026-10-16 found no literal compared to a fold probe in the other case (both
+     * corpora), so no shipped rule parks; the kind exists because until SVY OQ6 the surface folded
+     * the members too, and a rule written for that surface would otherwise go silent.
      */
     FOLD_PROBE_LITERAL_CASE(true),
 
@@ -341,7 +340,7 @@ public enum StageAErrorKind
      * A set operator's fixed operand in a <b>shape</b> the compiler refuses (PACK I E2, PI-C3;
      * narrowed by {@code PLAN-set-operator-computed-operand}): the contains family
      * ({@code contains_all} / {@code not contains_all}) and the ordered-subset family
-     * ({@code is_ordered_subset_of} / {@code is_not_ordered_subset_of}) take a {@code $}-binding, a
+     * ({@code is_ordered_subset_of} / {@code not is_ordered_subset_of}) take a {@code $}-binding, a
      * list-valued {@code var_*} accessor or any other dataset-level expression at their fixed slots
      * (the contains source a column too), and the compile refuses only a quoted name or a scalar
      * literal as a source / name / value (a quoted name is a string, never a column — W8 R1), a

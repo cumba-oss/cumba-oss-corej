@@ -328,19 +328,19 @@ class VarVlmCoverageAccessorTest
      * for the variable name (§4); the {@code S/CDISC-SEND-0111} scenarios guard the shipped text.
      */
     private static final String SEND0111_CHECK = "equalsIgnoreCase(varname(), \"%s\") and"
-            + " not empty(var_name(\"DEFINE\")) and max_value_length(variable_name) > 0 and"
+            + " not empty(var_name(\"DEFINE\")) and max_value_length(varname()) > 0 and"
             + " var_origin_type(\"DEFINE\") not in [\"Collected\", \"CRF\"] and"
             + " not (empty(var_origin_type(\"DEFINE\")) and var_vlm_has_origin(\"DEFINE\") == true"
             + " and contains_all($origin_ok, var_vlm_origin_types(\"DEFINE\")))";
 
     /** Today's (pre-VO1) Check: the variable level only. */
     private static final String SEND0111_OLD_CHECK = "equalsIgnoreCase(varname(), \"%s\") and"
-            + " not empty(var_name(\"DEFINE\")) and max_value_length(variable_name) > 0 and"
+            + " not empty(var_name(\"DEFINE\")) and max_value_length(varname()) > 0 and"
             + " var_origin_type(\"DEFINE\") not in [\"Collected\", \"CRF\"]";
 
     /** §7's sensitivity control: the operands swapped (the list-accessor branch). */
     private static final String SEND0111_SWAPPED_CHECK = "equalsIgnoreCase(varname(), \"%s\") and"
-            + " not empty(var_name(\"DEFINE\")) and max_value_length(variable_name) > 0 and"
+            + " not empty(var_name(\"DEFINE\")) and max_value_length(varname()) > 0 and"
             + " var_origin_type(\"DEFINE\") not in [\"Collected\", \"CRF\"] and"
             + " not (empty(var_origin_type(\"DEFINE\")) and var_vlm_has_origin(\"DEFINE\") == true"
             + " and contains_all(var_vlm_origin_types(\"DEFINE\"), $origin_ok))";

@@ -14,13 +14,13 @@ import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Review F2 (PLAN-extend-expression-engine) — the {@code ds_exists}/{@code ds_not_exists} operand
- * takes a PLAIN dataset name only. The dotted / filter / {@code ${...}} / {@code --}-prefix forms
- * are rejected by the native compiler, so the rule never acquires a {@code checkExpr}; since PACK I
- * E6 the compiler's refusal is the rule's LOAD error, which {@code RuleRunner} reports through its
- * load-error sentinel. Phase 7d (D121): the legacy-JSON leaf surface this guard once covered at
- * load is retired — the leaf form itself no longer binds — so the compiler rejection, surfaced as
- * that load error, is the whole contract.
+ * Review F2 (PLAN-extend-expression-engine) — the {@code ds_exists} (and {@code not ds_exists})
+ * operand takes a PLAIN dataset name only. The dotted / filter / {@code ${...}} / {@code --}-prefix
+ * forms are rejected by the native compiler, so the rule never acquires a {@code checkExpr}; since
+ * PACK I E6 the compiler's refusal is the rule's LOAD error, which {@code RuleRunner} reports
+ * through its load-error sentinel. Phase 7d (D121): the legacy-JSON leaf surface this guard once
+ * covered at load is retired — the leaf form itself no longer binds — so the compiler rejection,
+ * surfaced as that load error, is the whole contract.
  */
 class RuleLoadValidationDsExistsTest
 {
@@ -82,7 +82,7 @@ class RuleLoadValidationDsExistsTest
     @Test
     void dsNotExists_placeholderName_hasNoNativeForm() throws IOException
     {
-        Rule rule = load("TEST-402", "ds_not_exists", "AP${APERIOD}SDT");
+        Rule rule = load("TEST-402", "not ds_exists", "AP${APERIOD}SDT");
         assertNull(rule.getCheckExpr(),
                 "${...} name must be refused (used to silently fire every row)");
     }
@@ -93,7 +93,7 @@ class RuleLoadValidationDsExistsTest
     {
         assertNull(load("TEST-403", "ds_exists", "DS.DSDECOD=DEATH").getCheckExpr(),
                 "filter form must be refused");
-        assertNull(load("TEST-404", "ds_not_exists", "--DM").getCheckExpr(),
+        assertNull(load("TEST-404", "not ds_exists", "--DM").getCheckExpr(),
                 "--prefix form must be refused");
     }
 
@@ -105,8 +105,8 @@ class RuleLoadValidationDsExistsTest
         assertNull(rule.getLoadError(), "plain dataset name must load cleanly");
         assertNotNull(rule.getCheckExpr());
 
-        Rule negated = load("TEST-406", "ds_not_exists", "EX");
-        assertNull(negated.getLoadError(), "plain dataset name on the negated twin too");
+        Rule negated = load("TEST-406", "not ds_exists", "EX");
+        assertNull(negated.getLoadError(), "plain dataset name under not too");
         assertNotNull(negated.getCheckExpr());
     }
 
@@ -117,6 +117,6 @@ class RuleLoadValidationDsExistsTest
         // The guard is ds_* specific: var_exists keeps its dotted and ${...} forms.
         assertNotNull(load("TEST-407", "var_exists", "AE.AESTDY").getCheckExpr());
         assertNotNull(load("TEST-408", "var_exists", "AP${APERIOD}SDT").getCheckExpr());
-        assertNotNull(load("TEST-409", "var_not_exists", "--SEQ").getCheckExpr());
+        assertNotNull(load("TEST-409", "not var_exists", "--SEQ").getCheckExpr());
     }
 }

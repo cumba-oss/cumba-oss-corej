@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
  * Filter — as the RULE's load error with a hint naming the accessor spelling, in the loader's
  * per-rule seam beside the retired call names ({@code var_is_null}): one rule is parked, its
  * package and its siblings load. They stay legal {@code Output_Variables} report columns.
+ * {@code PLAN-language-retirements} O1 adds the second roster — {@code variable_name},
+ * {@code variable_value} and the fifteen operands the loader lowered — under the same refusal.
  */
 class RetiredMetadataAliasTest
 {
@@ -48,16 +50,31 @@ class RetiredMetadataAliasTest
             "library_variable_length", "library_variable_name", "library_variable_ordinal",
             "library_variable_role", "library_variable_label_template");
 
-    /** §4.3's other 20 operands: never refused. */
-    private static final List<String> KEPT = List.of("dataset_metadata", "record_count",
-            "variable_name", "variable_value", "variable_value_length", "variable_size",
-            "variable_max_size", "define_variable_decode_matches",
-            "library_variable_code_pair_matches", "library_variable_label_values",
-            "library_variable_data_type_values", "define_vlm_data_type", "define_vlm_length",
-            "define_vlm_mandatory", "define_vlm_codelist_coded_values",
-            "define_vlm_codelist_coded_codes", "define_vlm_type_conforms",
-            "define_vlm_codelist_extensible", "define_vlm_has_codelist",
-            "define_vlm_decode_matches");
+    /**
+     * {@code PLAN-language-retirements} O1 (owner 2026-10-24): the second roster — §4.3's other 20
+     * operands less the three that stay — with the hint each is written as, written out.
+     */
+    private static final Map<String, String> BARE = Map.ofEntries(
+            Map.entry("variable_name", "varname()"), Map.entry("variable_value", "value()"),
+            Map.entry("variable_size", "var_length()"),
+            Map.entry("variable_max_size", "max_value_length()"),
+            Map.entry("variable_value_length", "vlm_value_length()"),
+            Map.entry("record_count", "record_count()"),
+            Map.entry("define_vlm_data_type", "vlm_data_type()"),
+            Map.entry("define_vlm_length", "vlm_length()"),
+            Map.entry("define_vlm_mandatory", "vlm_mandatory()"),
+            Map.entry("define_vlm_codelist_coded_values", "vlm_codelist_coded_values()"),
+            Map.entry("define_vlm_codelist_coded_codes", "vlm_codelist_coded_codes()"),
+            Map.entry("define_vlm_type_conforms", "vlm_type_conforms()"),
+            Map.entry("define_vlm_codelist_extensible", "vlm_codelist_extensible()"),
+            Map.entry("define_vlm_has_codelist", "vlm_has_codelist()"),
+            Map.entry("define_vlm_decode_matches", "vlm_decode_matches()"),
+            Map.entry("library_variable_code_pair_matches", "library_variable_code_pair_matches()"),
+            Map.entry("define_variable_decode_matches", "define_variable_decode_matches()"));
+
+    /** The three operands of §4.3 that stay legal in expressions. */
+    private static final List<String> KEPT = List.of("dataset_metadata",
+            "library_variable_label_values", "library_variable_data_type_values");
 
     @Test
     void theRosterIsExactlyTheFortyFourAliasesAndTheLabelTemplate()
@@ -65,13 +82,17 @@ class RetiredMetadataAliasTest
         assertEquals(45, ROSTER.size());
         assertEquals(new TreeSet<>(ROSTER),
                 new TreeSet<>(MetadataOperandMapping.retiredOperands()));
+        assertEquals(17, BARE.size());
+        assertEquals(new TreeSet<>(BARE.keySet()),
+                new TreeSet<>(MetadataOperandMapping.retiredBareOperands()));
         for (String kept : KEPT)
         {
             assertTrue(BuiltinRegistry.isBuiltin(kept), kept);
-            assertFalse(MetadataOperandMapping.retiredOperands().contains(kept), kept);
+            assertFalse(MetadataOperandMapping.isRetiredInExpressions(kept), kept);
         }
-        // every registered operand is either retired or kept: the 65 of V13
+        // every registered operand is retired (either roster) or kept: the 65 of V13
         Set<String> all = new TreeSet<>(ROSTER);
+        all.addAll(BARE.keySet());
         all.addAll(KEPT);
         assertEquals(new TreeSet<>(BuiltinRegistry.names()), all);
     }
@@ -101,7 +122,61 @@ class RetiredMetadataAliasTest
             // the hint is itself a legal expression
             assertNotNull(CheckExpressionParser.parse(hint), hint);
         }
-        assertNull(MetadataOperandMapping.retiredOperandHint("variable_size"), "kept operand");
+        for (String kept : KEPT)
+        {
+            assertNull(MetadataOperandMapping.retiredOperandHint(kept), "kept operand " + kept);
+        }
+    }
+
+
+    @Test
+    void theBareOperandHintsAreTheWrittenReplacements()
+    {
+        BARE.forEach((operand, hint) -> assertEquals(hint,
+                MetadataOperandMapping.retiredOperandHint(operand), operand));
+    }
+
+
+    /** O1: the same per-rule refusal, in a Check, a binding and a Filter, with the same text. */
+    @Test
+    void eachBareOperandIsTheRulesLoadErrorWithItsHintInACheckABindingAndAFilter()
+        throws IOException
+    {
+        for (String operand : BARE.keySet())
+        {
+            RulePackage pkg = loadPair(rule("not empty(" + operand + ")", null, null));
+            assertRetired(operand, pkg.getRules().get("x").getLoadError());
+            assertNull(pkg.getRules().get("ok").getLoadError(), "the sibling loads");
+            assertRetired(operand, loadPair(rule("$b == \"X\"", "len(" + operand + ")", null))
+                    .getRules().get("x").getLoadError());
+            assertRetired(operand, loadPair(rule("not empty(ARM)", null, operand + " == \"DM\""))
+                    .getRules().get("x").getLoadError());
+        }
+        assertRetired("variable_name", loadPair(rule("var_is_empty(variable_name)", null, null))
+                .getRules().get("x").getLoadError());
+    }
+
+
+    @Test
+    void theBareOperandReplacementsLoad() throws IOException
+    {
+        for (String hint : BARE.values())
+        {
+            String error = loadPair(rule("not empty(" + hint + ")", null, null)).getRules().get("x")
+                    .getLoadError();
+            assertNull(error, hint + " -> " + error);
+        }
+    }
+
+
+    @Test
+    void theBareOperandsStayLegalOutputVariables() throws IOException
+    {
+        Map<String, Object> rule = rule("not empty(AETERM)", null, null);
+        rule.put("Outcome", Map.of("Message", "m", "Output_Variables",
+                List.copyOf(new TreeSet<>(BARE.keySet()))));
+        Rule loaded = loadPair(rule).getRules().get("x");
+        assertNull(loaded.getLoadError(), loaded.getLoadError());
     }
 
 
@@ -211,9 +286,14 @@ class RetiredMetadataAliasTest
     private static void assertRetired(String alias, String error)
     {
         assertNotNull(error, alias + ": no load error");
-        assertTrue(error.contains("retired operand '" + alias + "'"), error);
+        assertTrue(error.contains("retired operand '" + alias + "': the bare metadata operands were"
+                + " retired in expressions"), error);
+        String meaning = "variable_value".equals(alias)
+                ? "(the current variable's row value \u2014 the bare operand read a missing value"
+                        + " in an expression, on every row)"
+                : "(same value)";
         assertTrue(error.contains(
-                "write " + MetadataOperandMapping.retiredOperandHint(alias) + " (same value)"),
+                "write " + MetadataOperandMapping.retiredOperandHint(alias) + " " + meaning),
                 error);
         assertTrue(error.contains("stays valid as an Output_Variables report column"), error);
     }

@@ -107,7 +107,7 @@ class NativeWildcardExpansionParityTest
         // (P3) and must run native.
         Rule template = loadRule("{\"Core\":{\"Id\":\"T2\"}," + "\"Sensitivity\":\"Dataset\","
                 + "\"Check\":{\"all\":[{\"expression\": \"var_exists(\\\"CRITyFL\\\")\"},"
-                + "{\"expression\": \"var_not_exists(\\\"CRITy\\\")\"}]},"
+                + "{\"expression\": \"not var_exists(\\\"CRITy\\\")\"}]},"
                 + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[]}}");
 
         IDataTable t = MockTable.of().name("ADEF").col("CRIT1FL", "Y").col("PARAMCD", "P").build();

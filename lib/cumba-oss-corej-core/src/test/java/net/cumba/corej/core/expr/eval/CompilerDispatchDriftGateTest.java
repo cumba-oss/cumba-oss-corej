@@ -61,16 +61,12 @@ class CompilerDispatchDriftGateTest
     {
         Map<String, String> probes = new LinkedHashMap<>();
         probes.put("ds_exists", "ds_exists(DM)");
-        probes.put("ds_not_exists", "ds_not_exists(DM)");
         probes.put("var_exists", "var_exists(AEDECOD)");
-        probes.put("var_not_exists", "var_not_exists(AEDECOD)");
         probes.put("var_is_empty", "var_is_empty(AEDECOD)");
         probes.put("var_is_single_value", "var_is_single_value(AEDECOD)");
         probes.put("var_is_all_missing", "var_is_all_missing(AEDECOD)");
         probes.put("does_not_equal_string_part",
                 "does_not_equal_string_part(NAME, VALUE, regex=\"^AB\")");
-        probes.put("has_not_equal_length", "has_not_equal_length(USUBJID, 5)");
-        probes.put("has_equal_length", "has_equal_length(USUBJID, 5)");
         probes.put("has_multiple_values_for", "has_multiple_values_for(AEREL, AERELN)");
         probes.put("present_on_multiple_rows_within",
                 "present_on_multiple_rows_within(AESEQ, within=USUBJID)");
@@ -80,26 +76,17 @@ class CompilerDispatchDriftGateTest
         probes.put("is_last_in_group", "is_last_in_group(by=TSSEQ, group=[TSPARMCD])");
         probes.put("has_mixed_emptiness_within_group",
                 "has_mixed_emptiness_within_group(TSVAL, group=[TSPARMCD])");
-        probes.put("is_not_unique_relationship", "is_not_unique_relationship(AEDECOD, USUBJID)");
         probes.put("is_unique_relationship", "is_unique_relationship(AEDECOD, keys=[USUBJID])");
-        probes.put("is_not_unique_set", "is_not_unique_set([USUBJID, DOMAIN])");
         probes.put("is_unique_set", "is_unique_set([USUBJID, DOMAIN])");
         // runbook W1b SS1 (PLAN-engine-gap-set-of-sets): group-against-group member sets
         probes.put("is_not_unique_member_set",
                 "is_not_unique_member_set(members=[USUBJID], group=[POOLID])");
-        probes.put("is_not_unique_value", "is_not_unique_value(USUBJID)");
-        probes.put("is_unique_value", "is_unique_value(USUBJID)");
         probes.put("is_inconsistent_across_dataset",
                 "is_inconsistent_across_dataset(STRESU, keys=[TESTCD])");
         probes.put("inconsistent_enumerated_columns", "inconsistent_enumerated_columns(TSVAL)");
-        probes.put("not_contains_all", "not_contains_all($source_list, $required_list)");
         probes.put("contains_all", "contains_all($source_list, $required_list)");
         probes.put("has_same_values", "has_same_values(MHCAT)");
-        probes.put("shares_no_elements_with",
-                "shares_no_elements_with($source_list, $required_list)");
         probes.put("shares_elements_with", "shares_elements_with($source_list, $required_list)");
-        probes.put("is_not_ordered_subset_of",
-                "is_not_ordered_subset_of($source_list, $required_list)");
         probes.put("is_ordered_subset_of", "is_ordered_subset_of($source_list, $required_list)");
         // PLAN-cg0218-transition-day-precision C8: the quantifiers over joined(…), compiled by
         // compileJoinedQuantifier (joined itself is a VALUE descriptor, proven below through its
@@ -118,11 +105,13 @@ class CompilerDispatchDriftGateTest
     @Test
     void declaredCountsArePinned()
     {
-        assertEquals(34, CompilerDispatchedCalls.booleanCallNames().size(),
+        assertEquals(23, CompilerDispatchedCalls.booleanCallNames().size(),
                 "compileBoolCall-dispatched boolean calls (30 + the three quantifiers any / all /"
                         + " none of PLAN-cg0218-transition-day-precision; +2 column-status"
                         + " predicates of PLAN-present-empty-column-fold; +1"
-                        + " is_not_unique_member_set of runbook W1b SS1)");
+                        + " is_not_unique_member_set of runbook W1b SS1; -11 of"
+                        + " PLAN-language-retirements: the nine negative twins, is_unique_value and"
+                        + " the has_(not_)equal_length pair)");
         assertEquals(2, CompilerDispatchedCalls.negationDispatchedBooleanCallNames().size(),
                 "negation-dispatched boolean calls (compileNot's Q1 arms)");
         assertEquals(27, CompilerDispatchedCalls.valueCallNames().size(),
@@ -133,7 +122,7 @@ class CompilerDispatchDriftGateTest
                         + " referenced_key_is_unique of runbook W1b VA)");
         int parameters = new CompilerDispatchedCalls().functions().stream()
                 .mapToInt(d -> d.parameters().size()).sum();
-        assertEquals(155, parameters, "declared parameter surfaces across the 63 descriptors (+2"
+        assertEquals(129, parameters, "declared parameter surfaces across the 52 descriptors (+2"
                 + " column-status predicates, PLAN-present-empty-column-fold;"
                 + " PLAN-corej-engine-followups-0e EF1 (b): +1 keep_missings= on"
                 + " referenced_key_is_unique) —"
@@ -143,7 +132,11 @@ class CompilerDispatchDriftGateTest
                 + " PLAN-cg0218: one each for any / all / none / joined; W1b SS1:"
                 + " is_not_unique_member_set's three; runbook W4 OR2: -3, ordering= renamed in"
                 + " place to by= on the three single-key readers; PLAN-date-extreme-precision-tie"
-                + " DT4 (b): +1 ties= on each of max_date / min_date)");
+                + " DT4 (b): +1 ties= on each of max_date / min_date; PLAN-language-retirements:"
+                + " -22 with the eleven retired descriptors, -3 for the retired keys= of"
+                + " contains_all / shares_elements_with and the positional key of"
+                + " is_inconsistent_across_dataset; phase 3b: -1, the positional value of"
+                + " is_unique_relationship)");
     }
 
 

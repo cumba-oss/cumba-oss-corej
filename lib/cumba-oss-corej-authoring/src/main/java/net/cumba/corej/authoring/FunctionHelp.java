@@ -291,8 +291,8 @@ public final class FunctionHelp
 
 
     /**
-     * The section that documents a function as an alias ({@code var_not_exists} →
-     * {@code var_exists}), or {@code null}.
+     * The section that documents a function as an alias (a name mentioned in another function's
+     * section, the guide's way of documenting a second spelling), or {@code null}.
      */
     public @Nullable String aliasOf(String aName)
     {

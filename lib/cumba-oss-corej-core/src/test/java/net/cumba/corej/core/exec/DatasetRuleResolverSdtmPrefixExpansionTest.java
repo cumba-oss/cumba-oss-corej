@@ -14,6 +14,7 @@ import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Sensitivity;
+import net.cumba.corej.core.model.TestGrouping;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -209,9 +210,9 @@ class DatasetRuleResolverSdtmPrefixExpansionTest
     void theExpandedChildKeepsTheSourceGroupingVariables()
     {
         Rule tpl = template();
-        tpl.setGroupingVariables(List.of("USUBJID"));
+        tpl.setGrouping(TestGrouping.of(List.of("USUBJID")));
 
-        assertEquals(List.of("USUBJID"), expand("AE", tpl).getFirst().getGroupingVariables());
+        assertEquals(List.of("USUBJID"), expand("AE", tpl).getFirst().effectiveGroupingVariables());
     }
 
 

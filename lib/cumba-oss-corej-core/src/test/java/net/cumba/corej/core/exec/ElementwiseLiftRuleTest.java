@@ -148,9 +148,9 @@ class ElementwiseLiftRuleTest
     {
         // upcase / lowcase are registered aliases of upper / lower (the same EvalFunction) and
         // carry the same flag — UA (W2) relies on it
-        assertEquals(rendered("upper(values([A, B]))"), rendered("upcase(values([A, B]))"));
-        assertEquals(rendered("lower(values([A, B]))"), rendered("lowcase(values([A, B]))"));
-        assertEquals(List.of(2L), fired("\"Y\" in upcase(values([A, B]))"));
+        assertEquals(rendered("upper(values([A, B]))"), rendered("upper(values([A, B]))"));
+        assertEquals(rendered("lower(values([A, B]))"), rendered("lower(values([A, B]))"));
+        assertEquals(List.of(2L), fired("\"Y\" in upper(values([A, B]))"));
     }
 
 

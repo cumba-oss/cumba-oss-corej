@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 class UniqueSetShapeLoadValidationTest
 {
 
-    private static final String KEEP_NATIVE = " and length(USUBJID) > 3";
+    private static final String KEEP_NATIVE = " and len(USUBJID) > 3";
 
     private static Rule loadCheck(String expression)
     {
@@ -88,10 +88,6 @@ class UniqueSetShapeLoadValidationTest
         String bare = rejected("not is_unique_set(ETCD)");
         assertTrue(bare.contains("operand must be a list literal"), bare);
 
-        String negativeTwin = rejected("is_not_unique_set(USUBJID, keys=[DOMAIN])");
-        assertTrue(negativeTwin.contains("`is_not_unique_set` no longer takes keys="),
-                negativeTwin);
-
         String mixed = rejected("not is_unique_set([USUBJID], keys=[DOMAIN])");
         assertTrue(mixed.contains("no longer takes keys="), mixed);
     }
@@ -102,7 +98,7 @@ class UniqueSetShapeLoadValidationTest
     {
         String empty = rejected("not is_unique_set([])");
         assertTrue(empty.contains("`is_unique_set([])` has no members"), empty);
-        assertTrue(rejected("is_not_unique_set([])").contains("has no members"));
+        assertTrue(rejected("not is_unique_set([])").contains("has no members"));
     }
 
 
@@ -112,7 +108,7 @@ class UniqueSetShapeLoadValidationTest
         for (String ok : new String[]
         {
                 "not is_unique_set([USUBJID, DOMAIN])", "not is_unique_set([ETCD])",
-                "is_not_unique_set([USUBJID, --TESTCD])",
+                "not is_unique_set([USUBJID, --TESTCD])",
                 "not is_unique_set([USUBJID, DSCAT], keep_missings=false)",
                 "not is_unique_set([--REPNUM, USUBJID], regex=\"^\\\\d{4}\")"
         })
@@ -139,7 +135,7 @@ class UniqueSetShapeLoadValidationTest
         // (owner requirement #1, 2026-08-23: the canonical form is ONE positional list literal).
         for (String ok : new String[]
         {
-                "not is_unique_set($keys)", "is_not_unique_set($keys)",
+                "not is_unique_set($keys)", "not is_unique_set($keys)",
                 "not is_unique_set(natural_key_variables())",
                 "not is_unique_set(minus([\"USUBJID\", \"X\"], subtract=[\"X\"]))"
         })

@@ -270,12 +270,13 @@ class WildcardExpanderNativeExprTest
         IDataTable table = MockTable.withColumns("TRT01PN", "TRT01P", "TRT02PN", "TRT02P",
                 "STUDYID");
         List<Rule> expanded = WildcardExpander.expand(
-                nativeRule("not is_unique_relationship(TRTxxPN, TRTxxP)"), table.getMetaData());
+                nativeRule("not is_unique_relationship(TRTxxPN, keys=[TRTxxP])"),
+                table.getMetaData());
 
         assertEquals(2, expanded.size());
         List<String> printed = expanded.stream().map(WildcardExpanderNativeExprTest::exprOf)
                 .toList();
-        assertTrue(printed.contains("not is_unique_relationship(TRT01PN, TRT01P)"),
+        assertTrue(printed.contains("not is_unique_relationship(TRT01PN, keys=[TRT01P])"),
                 printed.toString());
     }
 

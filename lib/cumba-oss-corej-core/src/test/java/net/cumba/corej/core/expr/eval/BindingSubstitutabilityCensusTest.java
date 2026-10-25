@@ -110,9 +110,12 @@ class BindingSubstitutabilityCensusTest
      * written in place compiles too. C9 / C11 (the open-vocabulary strings, the static lists) were
      * symmetric here before BS1 — both spellings refused by one seam — and are symmetric after it —
      * both admitted; {@code BindingSubstitutabilityTest} carries their evidence.</li>
-     * <li><b>C7 — declared exception (G2, a {@code regex} is a literal type):</b> the
-     * {@code pattern} of {@code imatches} / {@code prefix_matches} / {@code suffix_matches} takes
-     * the {@code /regex/} literal only; a binding holding one is refused. Stays.</li>
+     * <li><b>LEFT with {@code PLAN-language-retirements} (2026-10-25), were the C7 rows:</b> the
+     * {@code /regex/}-literal {@code pattern} of {@code imatches} / {@code prefix_matches} /
+     * {@code suffix_matches} — the three functions are retired (F22-F24); so are the negative twin
+     * {@code is_not_unique_relationship}'s two rows (F4) and the positional {@code key} of
+     * {@code is_inconsistent_across_dataset} (P3), whose four rows went with the slot (its
+     * {@code keys=} is now judged alike in both spellings).</li>
      * <li><b>LEFT with W1b DT (coordinator D21), was a BS0 candidate:</b> the target ({@code name})
      * of {@code distinct} / {@code max} / {@code max_date} / {@code min_date} / {@code sequence}
      * refused every binding ("must be a plain column reference") while the expression it holds was
@@ -133,17 +136,22 @@ class BindingSubstitutabilityCensusTest
      * {@code PLAN-binding-substitutability-e6-gaps} G2 a binding holding a bare column is written
      * in place at load ({@code StrictColumnSlots}), and the planted computed {@code upper("a")} is
      * the same "takes a column reference, not string" refusal for both spellings.</li>
-     * <li><b>Runbook W4 KP (W4-D3), by design:</b> a positional {@code $} key of the relationship /
-     * consistency readers is refused with the splice hint; the inline string-literal filler is the
-     * compiler's W8 R1 refusal ("group operator operand takes a column reference, not the string
-     * literal") — both refuse, with their own sentences.</li>
+     * <li><b>LEFT with {@code PLAN-language-retirements} P3 / P4, were the runbook W4 KP rows:</b>
+     * a positional {@code $} key of the relationship / consistency readers was refused with the
+     * splice hint while the inline filler met W8 R1; the positional key / value is retired, so both
+     * spellings now meet the one retired-parameter refusal. ⚑ One row remains, an artefact of the
+     * normaliser, not a difference in judgement: the bare-column plant at
+     * {@code is_unique_relationship}'s position 1 reads the same P4 sentence on both sides, and the
+     * bound arm folds the hint's own placeholder {@code X} (the plant's name) to
+     * {@code ‹arg›}.</li>
      * <li><b>The bare-column plant (BF-C2, since 2026-10-18 — {@code $x: X} against the inline
      * {@code X}, {@code [X]} at a list slot):</b> three rows, each by design, none a G2 miss:
      * {@code distinct} / {@code sequence} {@code name} — the grouped readers' target is read over
      * the TARGET table while a {@code $} inside it is the RULE's pre-resolved dataset-level value
      * (W1b DT / BS3, SPEC exception 2: the two spellings mean different columns, so the per-row
-     * binding is the level refusal and the inline column loads); {@code is_sorted_by} {@code by} —
-     * both spellings refuse the positional sort key ("takes its sort keys by keyword"), the hint
+     * binding is the level refusal and the inline column loads); {@code is_sorted_by} {@code by}
+     * and, since {@code PLAN-language-retirements} P5, {@code is_last_in_group} {@code by} — both
+     * spellings refuse the positional sort key ("takes its sort key(s) by keyword"), the hint
      * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline.</li>
      * <li><b>{@code referenced_key_is_unique} {@code keep_missings} (EF1 (b), PACK J 2026-10-24), a
      * declared literal-only exception:</b> the switch takes a boolean literal, as the grouped
@@ -151,9 +159,7 @@ class BindingSubstitutabilityCensusTest
      * literal hint while the inline literal {@code true} is admitted (the switch accepts it), like
      * the regex rows. The census's inline arm does not reach the switch: its {@code [X]} filler at
      * the {@code keys} slot fails first ("takes a column reference"), so the row records two
-     * refusals with their own sentences. The {@code is_inconsistent_across_dataset}
-     * {@code include_empty} / {@code keep_missings} rows ([3] / [4]) are the same shape: the
-     * binding refused as positional, the inline arm failing on {@code keys}.</li>
+     * refusals with their own sentences.</li>
      * </ul>
      * Everything else the census visits (static strings, static lists, closed vocabularies,
      * {@code external_dictionary_type}, the list-set operands since U3, the splice slots, every
@@ -161,20 +167,11 @@ class BindingSubstitutabilityCensusTest
      */
     private static final Set<String> EXPECTED = new TreeSet<>(Set.of(
             "distinct[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'distinct' in the binding $v reads the per-row or per-variab | inline=clean",
-            "imatches[1] pattern: bound=imatches requires a /regex/ literal pattern argument | inline=clean",
-            "is_inconsistent_across_dataset[1] key: bound=argument 'key' of 'is_inconsistent_across_dataset' takes a column, not the binding ‹arg› — a binding of column names is  | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "is_inconsistent_across_dataset[2] keys: bound=positional argument 3 of 'is_inconsistent_across_dataset' is keys — a binding of column names is spliced through keys=[‹ | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "is_inconsistent_across_dataset[3] include_empty: bound=positional argument 4 of 'is_inconsistent_across_dataset' is include_empty — write include_empty=… | inline=stage A: PARAMETER_TYPE: Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset' takes list<column-reference>",
-            "is_inconsistent_across_dataset[4] keep_missings: bound=positional argument 5 of 'is_inconsistent_across_dataset' is keep_missings — write keep_missings=… | inline=stage A: PARAMETER_TYPE: Check (ERROR): argument 'keys' of 'is_inconsistent_across_dataset' takes list<column-reference>",
-            "is_not_unique_relationship[1] value: bound=argument 'value' of 'is_not_unique_relationship' takes a column, not the binding ‹arg› — a binding of column names is sp | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "is_not_unique_relationship[2] keys: bound=positional argument 3 of 'is_not_unique_relationship' is keys — a binding of column names is spliced through keys=[‹arg› | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
+            "is_last_in_group[0] by (bare-column binding): bound=is_last_in_group takes its sort key by keyword — write by=[‹arg›] | inline=is_last_in_group takes its sort key by keyword — write by=‹arg›",
             "is_sorted_by[1] by (bare-column binding): bound=is_sorted_by takes its sort keys by keyword — write by=[‹arg›] | inline=is_sorted_by takes its sort keys by keyword — write by=‹arg›",
-            "is_unique_relationship[1] value: bound=argument 'value' of 'is_unique_relationship' takes a column, not the binding ‹arg› — a binding of column names is splice | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "is_unique_relationship[2] keys: bound=positional argument 3 of 'is_unique_relationship' is keys — a binding of column names is spliced through keys=[‹arg›] | inline=[BS0-CENSUS] Check: the Check has no native expression form: group operator operand takes a column reference, not the st",
-            "prefix_matches[1] pattern: bound=prefix_matches requires a /regex/ literal pattern argument | inline=clean",
+            "is_unique_relationship[1] keys (bare-column binding): bound=the positional value of is_unique_relationship is retired — write is_unique_relationship(‹arg›, keys=[Y]) (same meaning) | inline=the positional value of is_unique_relationship is retired — write is_unique_relationship(X, keys=[Y]) (same meaning)",
             "referenced_key_is_unique[3] keep_missings: bound=`keep_missings` must be a boolean literal (‹arg›/false) on `referenced_key_is_unique` | inline=binding `$v` has no native expression form: argument 'keys' of 'referenced_key_is_unique' takes a column reference, not ",
-            "sequence[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'sequence' in the binding $v reads the per-row or per-variab | inline=clean",
-            "suffix_matches[1] pattern: bound=suffix_matches requires a /regex/ literal pattern argument | inline=clean"));
+            "sequence[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'sequence' in the binding $v reads the per-row or per-variab | inline=clean"));
 
     /** Floor of (descriptor, parameter) pairs the census must visit — the registry was walked. */
     private static final int VISITED_FLOOR = 150;

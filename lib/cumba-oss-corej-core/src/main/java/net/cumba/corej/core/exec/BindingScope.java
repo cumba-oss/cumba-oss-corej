@@ -29,7 +29,7 @@ import net.cumba.corej.core.expr.eval.MetadataExprScan;
  * {@code verdict=FALSE} in all 440 occurrences — observationally identical to the row path — and
  * the TRUE direction, where emission would differ, at zero everywhere.</li>
  * <li><b>Group sensitivity</b> ({@code executeGrouped}) is emission granularity, not a cursor: the
- * rule level of SPEC §8 / D28, keyed on {@code Grouping_Variables}, orthogonal to what the Check
+ * rule level of SPEC §8 / D28, keyed on {@code Grouping.Variables}, orthogonal to what the Check
  * varies over.</li>
  * </ul>
  */

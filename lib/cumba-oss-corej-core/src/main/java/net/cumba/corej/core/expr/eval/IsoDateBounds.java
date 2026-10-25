@@ -632,7 +632,7 @@ public final class IsoDateBounds
      * <p>
      * Reads the <b>raw per-half</b> bounds — see {@link #intervalHalves}. This is the
      * <b>instant</b> reading, and it is what {@link #bound} uses to decide whether the D1 hull is
-     * safe. &#9888; It is <b>not</b> what {@code invalid_date} reports on — see
+     * safe. &#9888; It is <b>not</b> what {@code not is_valid_date} reports on — see
      * {@link #intervalDefinitelyInverted}.
      * </p>
      */
@@ -661,8 +661,8 @@ public final class IsoDateBounds
      * one cell</b>: when only one half carries an offset, it is the convention rather than the data
      * that makes the pair backwards. {@code 2012-06-15T10/2012-06-15T10+01:00} has two halves whose
      * text is identical bar the offset, and a sponsor who omitted the offset on one side would get
-     * a false {@code invalid_date} from FDA-SD0003 (<code>*DTC</code> &times; Domains ALL) — the
-     * exact failure the design exists to avoid.
+     * a false {@code not is_valid_date} from FDA-SD0003 (<code>*DTC</code> &times; Domains ALL) —
+     * the exact failure the design exists to avoid.
      * </p>
      *
      * <p>

@@ -278,21 +278,23 @@ class SortKeysTest
 
 
     /**
-     * OR2 renames in place: the positional key of is_last_in_group reads as by= (its compiler arm
-     * reads the bound slot). The other two readers take their sort key by keyword only — their arms
-     * read by= from the keywords — so a positional key there is a load error naming the keyword (W4
-     * fold, R5 P1-M1: making it work would be a new feature, O17 "only as a rename"); before, it
-     * passed the loader and the compiler's refusal only degraded the rule.
+     * OR2 renamed in place: the positional key of is_last_in_group read as by= (its compiler arm
+     * reads the bound slot) until {@code PLAN-language-retirements} P5 made it keyword-only like
+     * the other two readers, whose arms read by= from the keywords — so a positional key is a load
+     * error naming the keyword for all three (W4 fold, R5 P1-M1); before, it passed the loader and
+     * the compiler's refusal only degraded the rule.
      */
     @Test
-    void aPositionalKeyKeepsItsMeaningOnlyWhereTheReaderBindsIt()
+    void aPositionalSortKeyIsALoadErrorNamingTheKeyword()
     {
         IDataTable ae = WithinOrderingSpliceTest.ae();
         List<Long> by = SequenceFunctionTest.fired(ae,
                 "is_last_in_group(by=AESEQ, group=[USUBJID])");
         assertTrue(!by.isEmpty(), "premise");
-        assertEquals(by, SequenceFunctionTest.fired(ae, "is_last_in_group(AESEQ, [USUBJID])"));
         for (String[] pair : List.of(new String[]
+        {
+                "is_last_in_group(AESEQ, [USUBJID])", "is_last_in_group"
+        }, new String[]
         {
                 "empty_within_except_last_row(AEENDTC, USUBJID, AESEQ)",
                 "empty_within_except_last_row"

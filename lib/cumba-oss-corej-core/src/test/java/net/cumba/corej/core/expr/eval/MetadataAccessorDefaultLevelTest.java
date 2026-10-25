@@ -176,7 +176,7 @@ class MetadataAccessorDefaultLevelTest
         for (String expr : List.of("ds_name() == \"AE\"", "ds_label() == \"Adverse Events\"",
                 "ds_domain() == \"AE\"", "ds_class() == \"EVENTS\"", "var_name() == \"AETERM\"",
                 "var_label() == \"Reported Term\"", "var_length() == \"200\"",
-                "var_type() == \"Char\"", "non_empty(var_ordinal())",
+                "var_type() == \"Char\"", "not empty(var_ordinal())",
                 "var_label(\"AESEQ\") == \"Sequence Number\"", "var_format(\"AESEQ\") == \"8.\""))
         {
             String explicit = expr.replace("()", "(\"DATA\")").replace("(\"AESEQ\")",

@@ -19,9 +19,9 @@ import org.jspecify.annotations.Nullable;
  * membership and {@code contains_any} readers share {@code ElementwiseLift.element}, which renders
  * a nested list instead).</li>
  * <li><b>E6b</b> ({@code PLAN-engine-gap-list-elementwise} §6.1 Q1): the needle of {@code contains}
- * / {@code does_not_contain} / {@code starts_with} / {@code ends_with} is one value
- * ({@link #needle}; the guard runs in {@code Primitives.substring}) — the hint names
- * {@code contains_any} where a list form exists, and says there is none for the affix tests.</li>
+ * / {@code starts_with} / {@code ends_with} is one value ({@link #needle}; the guard runs in
+ * {@code Primitives.substring}) — the hint names {@code contains_any} where a list form exists, and
+ * says there is none for the affix tests.</li>
  * <li><b>L2-L5a</b> (T2 fold, coordinator O11): {@code duration} is not element-wise - a list at
  * its operand is refused ({@link #notElementwise}; stage A types a visible list, the guard in
  * {@code ExprCompiler}'s conversion arm covers the rest).</li>
@@ -39,11 +39,10 @@ public final class ListArgument
 
     /** The needle functions with their remedy (E6b, coordinator W4-D7). */
     private static final Map<String, String> NEEDLE_REMEDIES = Map.of("contains",
-            "use contains_any(x, list)", "does_not_contain", "use not contains_any(x, list)",
-            "starts_with", "starts_with has no list form", "ends_with",
+            "use contains_any(x, list)", "starts_with", "starts_with has no list form", "ends_with",
             "ends_with has no list form");
 
-    /** The needle's parameter (slot 1) of the four substring predicates. */
+    /** The needle's parameter (slot 1) of the three substring predicates. */
     public static final String NEEDLE_PARAMETER = "value";
 
     private ListArgument()
@@ -52,12 +51,11 @@ public final class ListArgument
 
 
     /**
-     * Whether {@code function} is one of the four substring predicates whose needle is one value.
+     * Whether {@code function} is one of the three substring predicates whose needle is one value.
      *
      * @param function
      *            the function name
-     * @return {@code true} for {@code contains}, {@code does_not_contain}, {@code starts_with},
-     *         {@code ends_with}
+     * @return {@code true} for {@code contains}, {@code starts_with}, {@code ends_with}
      */
     public static boolean isNeedleFunction(String function)
     {

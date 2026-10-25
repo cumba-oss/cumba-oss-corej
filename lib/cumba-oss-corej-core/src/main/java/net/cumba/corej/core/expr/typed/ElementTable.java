@@ -55,8 +55,7 @@ public final class ElementTable
             // numeric results
             Map.entry("abs", Primitive.NUMBER), Map.entry("ceil", Primitive.NUMBER),
             Map.entry("floor", Primitive.NUMBER), Map.entry("round", Primitive.NUMBER),
-            Map.entry("len", Primitive.NUMBER), Map.entry("length", Primitive.NUMBER),
-            Map.entry("size", Primitive.NUMBER), Map.entry("num", Primitive.NUMBER),
+            Map.entry("len", Primitive.NUMBER), Map.entry("num", Primitive.NUMBER),
             Map.entry("day", Primitive.NUMBER), Map.entry("month", Primitive.NUMBER),
             Map.entry("year", Primitive.NUMBER), Map.entry("record_count", Primitive.NUMBER),
             Map.entry("max_value_length", Primitive.NUMBER),
@@ -75,8 +74,7 @@ public final class ElementTable
             // exactly the shape measured.
             Map.entry("char", Primitive.NUMBER),
             // string results
-            Map.entry("upper", Primitive.STRING), Map.entry("upcase", Primitive.STRING),
-            Map.entry("lower", Primitive.STRING), Map.entry("lowcase", Primitive.STRING),
+            Map.entry("upper", Primitive.STRING), Map.entry("lower", Primitive.STRING),
             Map.entry("trim", Primitive.STRING), Map.entry("normalize_space", Primitive.STRING),
             Map.entry("concat", Primitive.STRING), Map.entry("substring", Primitive.STRING),
             Map.entry("prefix", Primitive.STRING), Map.entry("suffix", Primitive.STRING),
@@ -167,7 +165,7 @@ public final class ElementTable
             // PLAN-output-variable-null-key-provenance P3 (OPEN-T (c), owner 2026-10-05): the
             // value functions that had no row although their semantics pin the result —
             // each typed from its implementation's answer.
-            // count(x) is size(x) (BuiltinFunctions registers one function under both names);
+            // count(x) is a list cardinality (its alias size is retired);
             // dy answers the SDTM study day, a LONG (StudyDay); variable_count a column count.
             Map.entry("count", Primitive.NUMBER), Map.entry("dy", Primitive.NUMBER),
             Map.entry("variable_count", Primitive.NUMBER),

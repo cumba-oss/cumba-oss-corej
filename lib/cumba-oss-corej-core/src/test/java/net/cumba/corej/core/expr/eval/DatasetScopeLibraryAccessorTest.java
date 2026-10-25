@@ -238,7 +238,7 @@ class DatasetScopeLibraryAccessorTest
     {
         IDataTable zz = MockTable.of().name("ZZ").col("DOMAIN", "ZZ").build();
 
-        assertFalse(holds("non_empty(ds_label(\"LIBRARY\"))", zz, library()),
+        assertFalse(holds("not empty(ds_label(\"LIBRARY\"))", zz, library()),
                 "ZZ is in no tier: not a Library dataset, not a SUPP/SQ prefix");
         assertNull(ExprCompiler.datasetScopeOperandValue(ctx(zz, null, library()),
                 "library_dataset_label"));
@@ -334,7 +334,7 @@ class DatasetScopeLibraryAccessorTest
 
         for (IDataTable ap : apShapes)
         {
-            assertFalse(holds("non_empty(ds_label(\"LIBRARY\"))", ap, library()),
+            assertFalse(holds("not empty(ds_label(\"LIBRARY\"))", ap, library()),
                     ap.getMetaData().getName());
             assertNull(ExprCompiler.datasetScopeOperandValue(ctx(ap, null, library()),
                     "library_dataset_label"), ap.getMetaData().getName());
@@ -406,7 +406,7 @@ class DatasetScopeLibraryAccessorTest
                 MockTable.of().name("APFACM").col("APID", "A-1").build(),
                 MockTable.of().name("APMH1").col("APID", "A-1").build()))
         {
-            assertFalse(holds("non_empty(ds_label(\"LIBRARY\"))", ap, declaredApLibrary()),
+            assertFalse(holds("not empty(ds_label(\"LIBRARY\"))", ap, declaredApLibrary()),
                     ap.getMetaData().getName() + " is published by NO product — synthesis refused");
             assertNull(
                     ExprCompiler.datasetScopeOperandValue(ctx(ap, null, declaredApLibrary()),
@@ -431,7 +431,7 @@ class DatasetScopeLibraryAccessorTest
         // refused for SUPP--. Dropping the key is the only honest answer.
         IDataTable combined = MockTable.of().name("SUPPQUAL").col("RDOMAIN", "AE").build();
 
-        assertFalse(holds("non_empty(ds_label(\"LIBRARY\"))", combined, library()),
+        assertFalse(holds("not empty(ds_label(\"LIBRARY\"))", combined, library()),
                 "a template is not a label — the key is dropped, so the read is null");
         assertNull(
                 ExprCompiler.datasetScopeOperandValue(ctx(combined, null, library()),
@@ -457,7 +457,7 @@ class DatasetScopeLibraryAccessorTest
         // enforcing it on the ANSWER closes both by construction.
         IDataTable viaDomainCell = MockTable.of().name("XX").col("DOMAIN", "SUPPQUAL").build();
 
-        assertFalse(holds("non_empty(ds_label(\"LIBRARY\"))", viaDomainCell, library()),
+        assertFalse(holds("not empty(ds_label(\"LIBRARY\"))", viaDomainCell, library()),
                 "tier 2 must not return the raw template either");
         assertTrue(holds("ds_class(\"LIBRARY\") == \"Relationship\"", viaDomainCell, library()),
                 "…while the non-templated keys still resolve through tier 2");
@@ -505,7 +505,7 @@ class DatasetScopeLibraryAccessorTest
 
         // ds_label("LIBRARY", "qsco") names the dataset the author wants. Falling back would be
         // answering a different question from the one asked.
-        assertFalse(holds("non_empty(ds_label(\"qsco\", \"LIBRARY\"))", qsco, library()));
+        assertFalse(holds("not empty(ds_label(\"qsco\", \"LIBRARY\"))", qsco, library()));
         // The control: an explicit name the Library DOES publish still resolves.
         assertTrue(holds("ds_label(\"AE\", \"LIBRARY\") == \"Adverse Events\"", qsco, library()));
     }
@@ -668,7 +668,7 @@ class DatasetScopeLibraryAccessorTest
             for (int i = 0; i < 2; i++)
             {
                 assertFalse(
-                        holds("non_empty(ds_label(\"LIBRARY\"))", suppae,
+                        holds("not empty(ds_label(\"LIBRARY\"))", suppae,
                                 new MetadataLibraryProvider(standardLibrary(reworded))),
                         "an unmatched template is DROPPED, never returned as if it were a label");
             }
@@ -806,7 +806,7 @@ class DatasetScopeLibraryAccessorTest
                 .table(table("ADSL").label("Subject-Level Analysis Dataset").build()).build());
         IDataTable suppae = MockTable.of().name("SUPPAE").col("RDOMAIN", "AE").build();
 
-        assertFalse(holds("non_empty(ds_label(\"LIBRARY\"))", suppae, noSupp));
+        assertFalse(holds("not empty(ds_label(\"LIBRARY\"))", suppae, noSupp));
         assertNull(ExprCompiler.datasetScopeOperandValue(ctx(suppae, null, noSupp),
                 "library_dataset_label"));
     }
@@ -862,7 +862,7 @@ class DatasetScopeLibraryAccessorTest
 
         assertTrue(holds("ds_label(\"LIBRARY\") == \"Supplemental Qualifiers for AE\"", suppae,
                 provider));
-        assertFalse(holds("non_empty(ds_class(\"LIBRARY\"))", suppae, provider));
+        assertFalse(holds("not empty(ds_class(\"LIBRARY\"))", suppae, provider));
     }
 
     // ------------------------------------------------------------------

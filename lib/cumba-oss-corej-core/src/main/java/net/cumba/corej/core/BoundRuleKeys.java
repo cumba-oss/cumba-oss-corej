@@ -53,10 +53,10 @@ public final class BoundRuleKeys
     /** Top level of a rule — {@link Rule}. */
     public static final Set<String> RULE = Set.of("id", "Core", "Description", "ExecutabilityHint",
             "Authorities", "Scope", "Requirements", "Outcome", "Bindings", "Match_Datasets",
-            "Grouping_Variables", "Grouping", "Precondition", "Expansion", "skipIfLibraryDefined",
-            "wildcards", "wildcardExclude", "wildcardPairCatalogue", "Check", "Rule_Type",
-            "Sensitivity", "Severity", "Executability", "Variable_Universe", "Operations",
-            "Supp_Merge", "Supp_Keys");
+            "Grouping", "Precondition", "Expansion", "skipIfLibraryDefined", "wildcards",
+            "wildcardExclude", "wildcardPairCatalogue", "Check", "Rule_Type", "Sensitivity",
+            "Severity", "Executability", "Variable_Universe", "Operations", "Supp_Merge",
+            "Supp_Keys");
 
     /** A package — {@link RulePackage}. */
     public static final Set<String> RULE_PACKAGE = Set.of("rules", "standards");
@@ -84,11 +84,9 @@ public final class BoundRuleKeys
     public static final Set<String> CITATION = Set.of("Cited_Guidance", "Document", "Item",
             "Section");
 
-    /**
-     * {@code Scope} — {@code Data Structures} is the {@code @JsonAlias} of {@code Data_Structures}.
-     */
+    /** {@code Scope} — its retired {@code Data Structures} alias is not bound (R2). */
     public static final Set<String> SCOPE = Set.of("Classes", "Domains", "Datasets", "Use_Case",
-            "Data_Structures", "Data Structures", "Subclasses");
+            "Data_Structures", "Subclasses");
 
     public static final Set<String> CLASS_SCOPE = Set.of("Include", "Exclude");
 

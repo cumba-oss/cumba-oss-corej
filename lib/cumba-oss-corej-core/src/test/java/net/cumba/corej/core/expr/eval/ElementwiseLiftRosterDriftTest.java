@@ -31,16 +31,16 @@ class ElementwiseLiftRosterDriftTest
 {
 
     /**
-     * The flagged VALUE set after runbook W2 E5: E4's case folds and their aliases, the 17 further
-     * names of census class (a) ({@code PLAN-elementwise-list-functions} §7.1) and the five
+     * The flagged VALUE set after runbook W2 E5: E4's case folds (their aliases {@code upcase} /
+     * {@code lowcase} and {@code length} retired since, {@code PLAN-language-retirements}), the 17
+     * further names of census class (a) ({@code PLAN-elementwise-list-functions} §7.1) and the five
      * conversions / formatters registered since {@code PLAN-dynamic-column-functions} (owner Q2:
-     * {@code num}, {@code str}, {@code date}, {@code time}, {@code lpad}) — 26 names, 22 of them
-     * flagged by E5.
+     * {@code num}, {@code str}, {@code date}, {@code time}, {@code lpad}) — 23 names.
      */
-    static final Set<String> ROSTER = Set.of("upper", "upcase", "lower", "lowcase", "abs", "ceil",
-            "floor", "round", "char", "day", "month", "year", "earliest_possible",
-            "latest_possible", "len", "length", "normalize_space", "trim", "prefix", "suffix",
-            "substring", "num", "str", "date", "time", "lpad");
+    static final Set<String> ROSTER = Set.of("upper", "lower", "abs", "ceil", "floor", "round",
+            "char", "day", "month", "year", "earliest_possible", "latest_possible", "len",
+            "normalize_space", "trim", "prefix", "suffix", "substring", "num", "str", "date",
+            "time", "lpad");
 
     /**
      * The value parameter 0 each roster function's purity probe hands its kernel: an ISO date for
@@ -78,15 +78,15 @@ class ElementwiseLiftRosterDriftTest
     }
 
     /**
-     * The flagged BOOLEAN set after EB1: the 16 one-subject well-formedness predicates the owner
-     * ruled (Q5, 2026-10-05); the 11 two-operand predicates wait for
+     * The flagged BOOLEAN set after EB1: the one-subject well-formedness predicates the owner ruled
+     * (Q5, 2026-10-05) — 16, 11 since {@code PLAN-language-retirements} retired
+     * {@code is_incomplete_date}, {@code is_not_complete_date_part}, {@code is_not_integer},
+     * {@code invalid_date} and {@code invalid_duration}; the 11 two-operand predicates wait for
      * {@code PLAN-engine-gap-list-elementwise}.
      */
-    static final Set<String> BOOLEAN_ROSTER = Set.of("is_valid_date", "invalid_date",
-            "is_complete_date", "is_incomplete_date", "is_partial_date", "is_complete_date_part",
-            "is_not_complete_date_part", "is_valid_duration", "invalid_duration", "is_integer",
-            "is_not_integer", "is_numeric", "has_alpha", "has_digit", "is_valid_name",
-            "is_valid_testcd");
+    static final Set<String> BOOLEAN_ROSTER = Set.of("is_valid_date", "is_complete_date",
+            "is_partial_date", "is_complete_date_part", "is_valid_duration", "is_integer",
+            "is_numeric", "has_alpha", "has_digit", "is_valid_name", "is_valid_testcd");
 
     private static final EvalFunction NOOP = (run, args) -> args.get(0);
 
@@ -108,7 +108,7 @@ class ElementwiseLiftRosterDriftTest
         assertEquals(new TreeSet<>(BOOLEAN_ROSTER), predicates,
                 "a flagged predicate joined or left the roster — read"
                         + " PLAN-elementwise-boolean-predicates Q1 / Q5 before changing BOOLEAN_ROSTER");
-        assertEquals(16, BOOLEAN_ROSTER.size());
+        assertEquals(11, BOOLEAN_ROSTER.size());
     }
 
 
@@ -131,7 +131,7 @@ class ElementwiseLiftRosterDriftTest
             // purity (§3.4): a context-free run; a scalar answers the kernel's BitSet, a list a
             // BoolListVector of the list's cardinality — never run.ctx()
             EvalRun run = EvalRun.ofRowCount(1);
-            // one slot per declared parameter, null at an absent optional (invalid_duration's
+            // one slot per declared parameter, null at an absent optional (is_valid_duration's
             // negative=), as the compiler binds a call
             Vector[] scalarArgs = new Vector[d.parameters().size()];
             scalarArgs[0] = ConstVector.of("2020-01-01");
@@ -189,27 +189,6 @@ class ElementwiseLiftRosterDriftTest
                         name + " answers each element as the kernel answers it alone");
             }
         }
-    }
-
-
-    @Test
-    void theAliasesShareTheirKernel()
-    {
-        // upcase / lowcase are registered over the same EvalFunction as upper / lower, so they lift
-        // identically (W2 UA relies on it); so is length over len (E5)
-        assertSame(kernel("upper"), kernel("upcase"));
-        assertSame(kernel("lower"), kernel("lowcase"));
-        assertSame(kernel("len"), kernel("length"));
-    }
-
-
-    private static EvalFunction kernel(String name)
-    {
-        FunctionDescriptor d = FunctionRegistry.descriptor(name);
-        assertNotNull(d);
-        EvalFunction fn = d.fn();
-        assertNotNull(fn);
-        return ElementwiseLift.kernelOf(fn);
     }
 
 
@@ -282,7 +261,7 @@ class ElementwiseLiftRosterDriftTest
                 "duration is no census class (a) name and stays unflagged");
         for (String name : BOOLEAN_ROSTER)
         {
-            // the parameter rendering differs (x:string, x:unknown, invalid_duration's negative=)
+            // the parameter rendering differs (x:string, x:unknown, is_valid_duration's negative=)
             assertTrue(surface.lines().anyMatch(line -> line.startsWith(name + "(")
                     && line.endsWith(" kind=boolean elementwise")), name);
         }

@@ -86,7 +86,7 @@ class DefineVlmMethodE2ETest
         throws IOException
     {
         // the cursor form: the rule walks every column, only LBSTRESC has value-level entries
-        Rule r = rule("DV-E2E-001", "vlm_has_method(variable_name) == false");
+        Rule r = rule("DV-E2E-001", "vlm_has_method(varname()) == false");
         RuleExecutionResult with = run(r, define, vlm);
         assertFalse(with.isSkipped());
         assertEquals(2, with.getViolations().size(), "HGB and SODIUM: matched, no method");
@@ -97,10 +97,10 @@ class DefineVlmMethodE2ETest
     @Test
     void vlmHasCommentAndOriginTypeRulesRunThroughTheSameGate() throws IOException
     {
-        Rule comment = rule("DV-E2E-002", "vlm_has_comment(variable_name) == true");
+        Rule comment = rule("DV-E2E-002", "vlm_has_comment(varname()) == true");
         assertEquals(1, run(comment, define, vlm).getViolations().size(), "HGB only");
         assertTrue(run(comment, null, null).isSkipped());
-        Rule origin = rule("DV-E2E-003", "vlm_origin_type(variable_name) == \"\"");
+        Rule origin = rule("DV-E2E-003", "vlm_origin_type(varname()) == \"\"");
         assertEquals(1, run(origin, define, vlm).getViolations().size(),
                 "SODIUM: matched without an origin");
         assertTrue(run(origin, null, null).isSkipped());
@@ -111,7 +111,7 @@ class DefineVlmMethodE2ETest
     void codelistDecodeRuleIsGatedOnTheDefineToo() throws IOException
     {
         Rule r = rule("DV-E2E-004", "var_has_codelist(\"DEFINE\") == true and not empty(value())"
-                + " and empty(codelist_decode(variable_name))");
+                + " and empty(codelist_decode(varname()))");
         RuleExecutionResult with = run(r, define, vlm);
         assertFalse(with.isSkipped());
         assertEquals(1, with.getViolations().size(), "LOCF: a term without a decode");

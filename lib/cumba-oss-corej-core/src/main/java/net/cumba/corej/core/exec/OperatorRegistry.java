@@ -60,7 +60,7 @@ public final class OperatorRegistry
 
 
     /**
-     * Dataset-presence fact for {@code ds_exists}/{@code ds_not_exists}: is the named dataset part
+     * Dataset-presence fact for {@code ds_exists}/{@code not ds_exists}: is the named dataset part
      * of the submission? Independent of any rule type (the retired generic {@code exists} was the
      * one call whose fact the type decided). The Boolean context-variable probe stays first: a
      * caller may pre-inject dataset names as boolean variables, and {@code ds_exists} honours them.
@@ -85,7 +85,7 @@ public final class OperatorRegistry
 
 
     /**
-     * Variable-presence fact for {@code var_exists}/{@code var_not_exists}: does the named column
+     * Variable-presence fact for {@code var_exists}/{@code not var_exists}: does the named column
      * exist on the dataset under evaluation? Always the column form, never dataset presence. The
      * full column-form surface is supported: Boolean context variables, dotted cross-dataset names
      * incl. the SUPP QNAM pivot and the {@code DS.KEY=VALUE} filter form ({@link #dottedExists}),

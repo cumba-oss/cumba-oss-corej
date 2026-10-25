@@ -133,12 +133,13 @@ class VarExistsBindingTest
         assertEquals(List.of(1L), fired("var_exists($n)", "$n", NAME),
                 "period 1 → ADSL.TRT01P exists; period 2 → TRT02P does not; a missing and a"
                         + " non-integral driver leave the row unset");
-        assertEquals(List.of(2L), fired("var_not_exists($n)", "$n", NAME),
-                "var_not_exists: the missing and the non-integral driver rows stay unset too");
+        // the retired var_not_exists left the missing and the non-integral driver rows unset too
+        // ([2]); `not var_exists` flips them (PLAN-language-retirements F8, its hint names it)
+        assertEquals(List.of(2L, 3L, 4L), fired("not var_exists($n)", "$n", NAME));
         assertEquals(fired("var_exists(" + NAME + ")"), fired("var_exists($n)", "$n", NAME),
                 "substitutable: the binding answers as its expression written inline");
-        assertEquals(fired("var_not_exists(" + NAME + ")"),
-                fired("var_not_exists($n)", "$n", NAME));
+        assertEquals(fired("not var_exists(" + NAME + ")"),
+                fired("not var_exists($n)", "$n", NAME));
     }
 
 
@@ -176,13 +177,13 @@ class VarExistsBindingTest
         Rule bound = load(json("not empty($n) and not var_exists($n)", null, "$n", NAME));
         assertEquals(Sensitivity.RECORD, RuleClassifier.deriveSensitivity(bound).value(),
                 RuleClassifier.deriveSensitivity(bound).toString());
-        Rule alone = load(json("var_not_exists($n)", null, "$n", NAME));
+        Rule alone = load(json("not var_exists($n)", null, "$n", NAME));
         assertEquals(Sensitivity.RECORD, RuleClassifier.deriveSensitivity(alone).value(),
                 RuleClassifier.deriveSensitivity(alone).toString());
         assertEquals(List.of(2L),
                 rows(json("not empty($n) and not var_exists($n)", null, "$n", NAME)));
-        assertEquals(rows(json("var_not_exists(" + NAME + ")", null)),
-                rows(json("var_not_exists($n)", null, "$n", NAME)));
+        assertEquals(rows(json("not var_exists(" + NAME + ")", null)),
+                rows(json("not var_exists($n)", null, "$n", NAME)));
     }
 
 
@@ -192,7 +193,7 @@ class VarExistsBindingTest
     {
         assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_exists($n)", "$n", "\"ADSL.TRT01P\""));
         assertEquals(List.of(), fired("var_exists($n)", "$n", "\"ADSL.TRT09P\""));
-        assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_not_exists($n)", "$n", "\"ADSL.TRT09P\""));
+        assertEquals(List.of(1L, 2L, 3L, 4L), fired("not var_exists($n)", "$n", "\"ADSL.TRT09P\""));
         assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_exists($n)", "$n", "\"TRT01P\""),
                 "a bare bound name asks the evaluated dataset, as var_exists(\"TRT01P\") does");
     }
@@ -205,8 +206,8 @@ class VarExistsBindingTest
         assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_exists(TRT01P)"));
         assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_exists(ADSL.TRT01P)"));
         assertEquals(List.of(), fired("var_exists(ZZZ)"));
-        assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_not_exists(ZZZ)"));
-        assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_not_exists(ADSL.TRT02P)"));
+        assertEquals(List.of(1L, 2L, 3L, 4L), fired("not var_exists(ZZZ)"));
+        assertEquals(List.of(1L, 2L, 3L, 4L), fired("not var_exists(ADSL.TRT02P)"));
         assertEquals(List.of(1L, 2L, 3L, 4L), fired("var_exists(\"TRT01P\")"));
     }
 
@@ -226,7 +227,7 @@ class VarExistsBindingTest
         String inline = load(json("var_exists(num(APERIOD) + 1)", "Record")).getLoadError();
         assertNotNull(inline, "the same expression inline");
         assertTrue(inline.contains("PARAMETER_TYPE"), inline);
-        String list = load(json("var_not_exists($l)", "Record", "$l", "find_vars(\"ADSL.TRTxxP\")"))
+        String list = load(json("not var_exists($l)", "Record", "$l", "find_vars(\"ADSL.TRTxxP\")"))
                 .getLoadError();
         assertNotNull(list, "a list of names is not one name");
         assertTrue(list.contains("PARAMETER_TYPE"), list);
@@ -235,21 +236,24 @@ class VarExistsBindingTest
 
     /**
      * A binding over a COLUMN has no static type (a cell is read per row), so it loads; a present
-     * non-string cell names no column and leaves the row unset for both polarities, as the inline
-     * computed form does ({@code ExprCompiler.compileComputedExists}).
+     * non-string cell names no column and leaves the row unset for {@code var_exists}, as the
+     * inline computed form does ({@code ExprCompiler.compileComputedExists}) — so
+     * {@code not var_exists} fires there (the retired {@code var_not_exists} left it unset too,
+     * {@code PLAN-language-retirements} F8).
      */
     @Test
-    void aNonStringCellNamesNoColumnForEitherPolarity()
+    void aNonStringCellNamesNoColumn()
     {
         // ⚑ A bare column binding ($c: APERIOD) is a NAME FORM and answers as var_exists(APERIOD)
         // written inline (aNameFormBindingIsTheInlineSpelling); a column read per row is spelled
         // colref(…), bound or inline.
         assertEquals(List.of(), fired("var_exists($c)", "$c", "colref(\"APERIOD\")"));
-        assertEquals(List.of(), fired("var_not_exists($c)", "$c", "colref(\"APERIOD\")"));
-        assertEquals(fired("var_not_exists(colref(\"APERIOD\"))"),
-                fired("var_not_exists($c)", "$c", "colref(\"APERIOD\")"));
-        assertEquals(fired("var_not_exists(concat(\"\", USUBJID))"),
-                fired("var_not_exists($c)", "$c", "concat(\"\", USUBJID)"),
+        assertEquals(List.of(1L, 2L, 3L, 4L),
+                fired("not var_exists($c)", "$c", "colref(\"APERIOD\")"));
+        assertEquals(fired("not var_exists(colref(\"APERIOD\"))"),
+                fired("not var_exists($c)", "$c", "colref(\"APERIOD\")"));
+        assertEquals(fired("not var_exists(concat(\"\", USUBJID))"),
+                fired("not var_exists($c)", "$c", "concat(\"\", USUBJID)"),
                 "a string cell is a name: S1 / S2 are no columns of ADAE");
     }
 
@@ -257,11 +261,10 @@ class VarExistsBindingTest
     // (T2 review of the S2 round, MEDIUM-2)
 
     /**
-     * The three probe shapes every name-form kind is compared under: both polarities, and the
-     * {@code not} that flips an unset row.
+     * The two probe shapes every name-form kind is compared under: both polarities ({@code not}
+     * flips an unset row).
      */
-    private static final List<String> PROBES = List.of("var_exists(%s)", "var_not_exists(%s)",
-            "not var_exists(%s)");
+    private static final List<String> PROBES = List.of("var_exists(%s)", "not var_exists(%s)");
 
     /**
      * Name-form binding sources and the rows {@code var_exists} fires for them: a binding whose
@@ -387,7 +390,7 @@ class VarExistsBindingTest
         sources.add("colref(\"TRT01P\")");
         for (String source : sources)
         {
-            for (String probe : List.of("var_exists(%s)", "var_not_exists(%s)"))
+            for (String probe : List.of("var_exists(%s)", "not var_exists(%s)"))
             {
                 Rule inline = load(json(probe.formatted(source), null));
                 Rule bound = load(json(probe.formatted("$x"), null, "$x", source));
@@ -450,11 +453,11 @@ class VarExistsBindingTest
         assertEquals(parse("var_exists(varname())"),
                 net.cumba.corej.core.expr.convert.BindingInliner
                         .inlineNameSlotBindings(parse("var_exists($v)"), bound));
-        assertEquals(parse("not var_not_exists(TRT01P) and ds_exists(TRT01P)"),
-                net.cumba.corej.core.expr.convert.BindingInliner.inlineNameSlotBindings(
-                        parse("not var_not_exists($d) and ds_exists($c)"), bound));
+        assertEquals(parse("var_exists(TRT01P) and ds_exists(TRT01P)"),
+                net.cumba.corej.core.expr.convert.BindingInliner
+                        .inlineNameSlotBindings(parse("var_exists($d) and ds_exists($c)"), bound));
         net.cumba.corej.core.expr.ast.Expr unchanged = parse(
-                "var_exists($n) or var_not_exists($k) or $c == \"X\" or var_exists($unknown)");
+                "var_exists($n) or not var_exists($k) or $c == \"X\" or var_exists($unknown)");
         assertSame(unchanged, net.cumba.corej.core.expr.convert.BindingInliner
                 .inlineNameSlotBindings(unchanged, bound));
     }

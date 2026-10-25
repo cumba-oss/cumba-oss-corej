@@ -72,18 +72,16 @@ public final class OutputVariableDeriver
 
     /**
      * D2c — functions whose trailing positional operands / {@code keys=[…]} list are COLUMN
-     * references (grouping keys). Everywhere else a {@code keys=[…]} list holds values, written
+     * references (grouping keys). Everywhere else a trailing positional list holds values, written
      * quoted (a bare word there is a load error since unit BW, owner 2026-10-21: "A bare word
-     * should never be treated as text"): {@code contains_all(TSPARMCD, keys=["ADDON", …])} lists
+     * should never be treated as text"): {@code contains_all(TSPARMCD, ["ADDON", …])} lists
      * required TS parameter <em>codes</em>, which {@code ExprCompiler#compileNotContainsAll} reads
-     * as required values even though the same {@code keys=[…]} surface on {@code is_unique_set} is
-     * a grouping-column list. The {@code within=[…]} / {@code by=[…]} kwargs are always
-     * column-valued and are walked normally regardless of this set. Locked against the compiler's
-     * reading by {@code OutputVariableDeriverTest}.
+     * as required values. The {@code within=[…]} / {@code by=[…]} kwargs are always column-valued
+     * and are walked normally regardless of this set. Locked against the compiler's reading by
+     * {@code OutputVariableDeriverTest}.
      */
     private static final Set<String> COLUMN_KEYS_FUNCTIONS = Set.of("is_unique_set",
-            "is_not_unique_set", "is_unique_value", "is_not_unique_value", "is_unique_relationship",
-            "is_not_unique_relationship", "is_inconsistent_across_dataset",
+            "is_unique_relationship", "is_inconsistent_across_dataset",
             "is_consistent_across_dataset", "has_multiple_values_for");
 
     /**
@@ -737,7 +735,7 @@ public final class OutputVariableDeriver
 
         /**
          * @param negatedExistence
-         *            inside {@code not var_exists(…)} / {@code var_not_exists(…)} — D3.
+         *            inside {@code not var_exists(…)} — D3.
          * @param inValueList
          *            inside a list position whose members are VALUES, not columns — D2c; bare refs
          *            contribute nothing there, {@code $}-refs still do.
@@ -803,11 +801,11 @@ public final class OutputVariableDeriver
 
         private void walkCall(Expr.Call c, boolean negatedExistence)
         {
-            if ("ds_exists".equals(c.name()) || "ds_not_exists".equals(c.name()))
+            if ("ds_exists".equals(c.name()))
             {
                 return; // D8 — the operand names a dataset, never a reportable variable
             }
-            boolean neg = negatedExistence || isNegatedExistenceCall(c);
+            boolean neg = negatedExistence;
             String operand = MetadataOperandMapping.reverseAnyAccessor(c);
             if (operand != null)
             {
@@ -860,12 +858,6 @@ public final class OutputVariableDeriver
         {
             return e instanceof Expr.Call c
                     && ("var_exists".equals(c.name()) || "ds_exists".equals(c.name()));
-        }
-
-
-        private static boolean isNegatedExistenceCall(Expr.Call c)
-        {
-            return "var_not_exists".equals(c.name()) || "ds_not_exists".equals(c.name());
         }
     }
 

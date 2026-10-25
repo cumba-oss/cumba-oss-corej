@@ -293,7 +293,7 @@ class RuleCheckLevelsExecutionTest
     void groupedRuleReportsTheGroupOnceAcrossLevels() throws IOException
     {
         Rule rule = rule("""
-                Grouping_Variables: ["G"]
+                Grouping: {Variables: ["G"]}
                 Check:
                   ERROR:
                     expression: >-
@@ -330,7 +330,7 @@ class RuleCheckLevelsExecutionTest
     void twoNoiseDistinctGroupsAreTwoUnits() throws IOException
     {
         Rule rule = rule("""
-                Grouping_Variables: ["G"]
+                Grouping: {Variables: ["G"]}
                 Check:
                   ERROR:
                     expression: >-
@@ -360,7 +360,7 @@ class RuleCheckLevelsExecutionTest
                 Check:
                   ERROR:
                     expression: >-
-                      var_not_exists(B)
+                      not var_exists(B)
                   INFO:
                     expression: >-
                       A == "a"
@@ -836,10 +836,10 @@ class RuleCheckLevelsExecutionTest
                 Check:
                   ERROR:
                     expression: >-
-                      var_not_exists(B)
+                      not var_exists(B)
                   INFO:
                     expression: >-
-                      var_not_exists(C)
+                      not var_exists(C)
                 """);
         RuleExecutionResult b = run(broadcast, RealTables.of("AE").str("A", "a").build(),
                 Severity.INFO);

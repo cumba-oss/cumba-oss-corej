@@ -20,7 +20,7 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  * <p>
  * &#9873;&#9873; <b>{@code Fix #215} made these mask-aware.</b> An SDTM masked value
  * ({@code 2012-06--}, {@code 2012---15}, {@code ----06-15}) is a <em>legal</em> partial date, so it
- * is now <b>valid</b> here rather than reported by {@code invalid_date}. A masked component is
+ * is now <b>valid</b> here rather than reported by {@code not is_valid_date}. A masked component is
  * <em>unknown</em>, not absent: the calendar checks below still apply to every component the value
  * <b>does</b> carry, so {@code 2012---32} and {@code ----13-01} remain invalid. &#9888; This
  * diverges from the Python {@code date_regex} oracle by design — filed {@code java-only-accepted}
@@ -116,7 +116,7 @@ public final class CalendarDates
         // ⚠ Fix #212 / EC-73 — the ordering conjunct is a coreJ-only divergence. The IG frames the
         // two components as "the beginning and the end of the interval of uncertainty", so a
         // backwards pair is a wrong data value; Python's date_regex is purely syntactic and
-        // accepts it. Reported through invalid_date (D9) rather than a new rule, because no
+        // accepts it. Reported through not is_valid_date (D9) rather than a new rule, because no
         // conformance sheet carries a row to author one from.
         // ⚠ Cycle note: intervalInverted calls back into isValidDate — but only on a HALF, which
         // carries no solidus, so the recursion terminates in one step. Both classes live in
@@ -191,8 +191,8 @@ public final class CalendarDates
 
     /**
      * The duration half of a &sect;4.4.3.2 interval: a valid ISO-8601 duration <b>without</b> a
-     * sign. {@code invalid_duration}'s own default accepts a leading {@code -} (EC-20); the IG's
-     * {@code [n]} is <i>"a positive number or zero"</i>, and a signed half would make the
+     * sign. {@code is_valid_duration(x, negative=true)} accepts a leading {@code -} (EC-20); the
+     * IG's {@code [n]} is <i>"a positive number or zero"</i>, and a signed half would make the
      * interval's direction ambiguous, so the unsigned grammar is the one asked here (IV1, review
      * M4).
      */
@@ -314,7 +314,7 @@ public final class CalendarDates
      *
      * <p>
      * ⚠ The last row is deliberate, not an oversight: a structurally broken <em>time</em> is the
-     * business of {@code invalid_date}, which owns it in both engines. This predicate asserts one
+     * business of {@code is_valid_date}, which owns it in both engines. This predicate asserts one
      * thing only.
      * </p>
      */

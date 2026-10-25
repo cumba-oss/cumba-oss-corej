@@ -657,7 +657,7 @@ public final class GroupSemantics
     /**
      * The subset of keys whose dependent-value set has more than one distinct entry — the "key maps
      * to multiple values" predicate shared by {@code has_multiple_values_for} and the bidirectional
-     * {@code is_not_unique_relationship}.
+     * {@code not is_unique_relationship}.
      *
      * @param <K>
      *            the key identity type ({@link KeyPart}, a {@code KeyPart} tuple, …)
@@ -1000,12 +1000,12 @@ public final class GroupSemantics
     }
 
     // -------------------------------------------------------------------------
-    // is_not_unique_relationship (bidirectional 1:1)
+    // not is_unique_relationship (bidirectional 1:1)
     // -------------------------------------------------------------------------
 
 
     /**
-     * The {@code is_not_unique_relationship(NAME, keys=[V1, V2, …])} verdict: flags rows whose
+     * The {@code not is_unique_relationship(NAME, keys=[V1, V2, …])} verdict: flags rows whose
      * {@code nameColName} value and the <i>tuple</i> {@code (valueColNames…)} are not a 1:1
      * (bijective) mapping — some name maps to multiple distinct value tuples, or some value tuple
      * maps to multiple names (a single {@code keys=[V]} is the plain two-column relation). A value
@@ -1132,12 +1132,12 @@ public final class GroupSemantics
     }
 
     // -------------------------------------------------------------------------
-    // is_not_unique_set / is_unique_set (key-tuple uniqueness)
+    // not is_unique_set / is_unique_set (key-tuple uniqueness)
     // -------------------------------------------------------------------------
 
 
     /**
-     * The {@code is_not_unique_set} ({@code flagDuplicates == true}) / {@code is_unique_set}
+     * The {@code not is_unique_set} ({@code flagDuplicates == true}) / {@code is_unique_set}
      * ({@code false}) verdict over the key tuple {@code keyCols}. <b>No member is privileged</b>
      * (owner requirement #1, 2026-08-23, {@code is_unique_set([V1, V2, …])}): a member absent from
      * the table is dropped and the check regroups on the survivors — including the first (EC-53 /
@@ -1681,7 +1681,7 @@ public final class GroupSemantics
     }
 
     // -------------------------------------------------------------------------
-    // has_same_values / not_contains_all (whole-column aggregates)
+    // has_same_values / not contains_all (whole-column aggregates)
     // -------------------------------------------------------------------------
 
 
@@ -1730,7 +1730,7 @@ public final class GroupSemantics
     /**
      * The distinct values of {@code colName}, in first-seen order, counting {@code ""} and a
      * genuine missing as real values (operator-examples.md D.6); {@code null} when {@code colName}
-     * is {@code null} or absent from the table (the source the legacy {@code not_contains_all}
+     * is {@code null} or absent from the table (the source the legacy {@code not contains_all}
      * treats as "certainly does not contain all").
      *
      * <p>
@@ -1772,7 +1772,7 @@ public final class GroupSemantics
 
 
     /**
-     * The {@code not_contains_all} verdict: flags all rows when the {@code distinctValues} source
+     * The {@code not contains_all} verdict: flags all rows when the {@code distinctValues} source
      * is absent ({@code null}) or does not contain every entry of {@code requiredValues}; otherwise
      * flags none.
      *
@@ -1796,9 +1796,9 @@ public final class GroupSemantics
 
 
     /**
-     * Verdict of {@code shares_no_elements_with}. Both operands are converted to key-component sets
-     * ({@code Collection} → per-element {@code Primitives.keyComponent}, scalar → singleton — a
-     * missing element is its identity, never {@code "."}, {@code D34 #5-2}); when <b>either</b>
+     * Verdict of {@code not shares_elements_with}. Both operands are converted to key-component
+     * sets ({@code Collection} → per-element {@code Primitives.keyComponent}, scalar → singleton —
+     * a missing element is its identity, never {@code "."}, {@code D34 #5-2}); when <b>either</b>
      * operand is unresolvable ({@code null}) every row is flagged; when the two sets share at least
      * one element no row is flagged; otherwise (disjoint sets) every row is flagged. The verdict is
      * row-independent (broadcast).
@@ -1824,7 +1824,7 @@ public final class GroupSemantics
 
 
     /**
-     * Verdict of {@code is_not_ordered_subset_of}. Both operands are converted to key-component
+     * Verdict of {@code not is_ordered_subset_of}. Both operands are converted to key-component
      * lists (a missing element is its identity, never {@code "."}, {@code D34 #5-2}); when
      * <b>either</b> operand is unresolvable ({@code null}) no row is flagged; when the {@code name}
      * list appears in the same order within the {@code value} list (gaps allowed) no row is
@@ -1864,7 +1864,7 @@ public final class GroupSemantics
 
     /**
      * The distinct string values of a resolved {@code $}-operation source for
-     * {@code not_contains_all} — the {@code $}-branch of the distinct-source-value contract: a
+     * {@code not contains_all} — the {@code $}-branch of the distinct-source-value contract: a
      * {@code Collection} maps per-element {@code toString} (insertion order kept; no element is
      * {@code null} — the result passed the list producer's {@code ListValueGuard}, register
      * {@code NNL §1}); an absent or non-collection value yields the <b>empty</b> set (so any

@@ -86,7 +86,7 @@ class ListVectorTest
     @Test
     void countAndSizeAnswerKWithoutMaterialisingARow()
     {
-        for (String name : List.of("count", "size"))
+        for (String name : List.of("count"))
         {
             AtomicInteger calls = new AtomicInteger();
             ListVector v = new ListVector(3, List.of(counting(calls, "a", "b", "c"),

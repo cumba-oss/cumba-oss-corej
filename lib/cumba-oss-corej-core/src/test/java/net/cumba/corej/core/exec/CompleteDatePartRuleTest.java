@@ -21,9 +21,9 @@ import org.junit.jupiter.api.Test;
  * <p>
  * The value set is the truth table confirmed for {@code PMDA-SD2247A} in
  * {@code plans/done/PLAN-incomplete-date-rule-review.md} §3b. The second test is the point of the
- * effort: it runs the SAME eight values through today's {@code is_incomplete_date} and shows
- * exactly which rows move — the empty and malformed values it silently passes, and the
- * date-complete/time-truncated value it wrongly reports.
+ * effort: it runs the SAME eight values through today's {@code is_partial_date} (then also spelled
+ * {@code is_incomplete_date}) and shows exactly which rows move — the empty and malformed values it
+ * silently passes, and the date-complete/time-truncated value it wrongly reports.
  * </p>
  *
  * <p>
@@ -98,14 +98,14 @@ class CompleteDatePartRuleTest
 
 
     /**
-     * The reason the operator exists. {@code is_incomplete_date} means <i>valid but truncated</i>,
-     * so it misses the blank and both malformed values (under-report) and fires on the
+     * The reason the operator exists. {@code is_partial_date} means <i>valid but truncated</i>, so
+     * it misses the blank and both malformed values (under-report) and fires on the
      * date-complete/time-truncated one (over-report). Four of the eight rows disagree.
      */
     @Test
-    void differsFromIsIncompleteDateOnExactlyTheFourContestedRows()
+    void differsFromIsPartialDateOnExactlyTheFourContestedRows()
     {
-        assertEquals(List.of(3L, 4L, 6L), firedRows("is_incomplete_date", ts()));
+        assertEquals(List.of(3L, 4L, 6L), firedRows("is_partial_date", ts()));
         assertEquals(List.of(0L, 1L, 2L, 3L, 4L), firedRows("is_not_complete_date_part", ts()));
         // and is_complete_date is not the answer either — it also rejects row 6.
         assertEquals(List.of(5L, 7L), firedRows("is_complete_date", ts()));

@@ -151,15 +151,11 @@ class NameSlotRosterTest
         // runbook W1b BL1: unit= / encoding= are static literals with a closed vocabulary / a
         // charset name, so the auto-built call cannot find an evaluating combination
         BASE.put("len", "len(X, \"bytes\", \"UTF-8\")");
-        BASE.put("length", "length(X, \"bytes\", \"UTF-8\")");
         BASE.put("max_value_length", "max_value_length(X, \"bytes\", \"UTF-8\")");
-        BASE.put("contains_all", "contains_all(X, keys=[\"a\"])");
-        BASE.put("not_contains_all", "not_contains_all(X, keys=[\"a\"])");
-        BASE.put("shares_elements_with", "shares_elements_with(X, keys=[\"a\"])");
-        BASE.put("shares_no_elements_with", "shares_no_elements_with(X, keys=[\"a\"])");
+        BASE.put("contains_all", "contains_all(X, [\"a\"])");
+        BASE.put("shares_elements_with", "shares_elements_with(X, [\"a\"])");
         // review r2 M2: a column is no list at the ordered slots (the shape refusal)
         BASE.put("is_ordered_subset_of", "is_ordered_subset_of([\"a\"], [\"a\", \"b\"])");
-        BASE.put("is_not_ordered_subset_of", "is_not_ordered_subset_of([\"a\"], [\"a\", \"b\"])");
         BASE.put("cross_dataset_variable_metadata",
                 "cross_dataset_variable_metadata(\"label\", \"DM\")");
         BASE.put("column_series_metadata",
@@ -186,7 +182,6 @@ class NameSlotRosterTest
         // (a per-row list: a BOOLEAN registry call with a list LITERAL at parameter 0 does not
         // compile today — "a list literal is not a scalar operand" — the same for contains_all)
         BASE.put("is_prefix_of", "is_prefix_of(split_by(X, \",\"), split_by(X, \",\"))");
-        BASE.put("is_not_prefix_of", "is_not_prefix_of(split_by(X, \",\"), split_by(X, \",\"))");
         BASE.put("is_increasing", "is_increasing(split_by(X, \",\"))");
         BASE.put("collapse_runs", "collapse_runs(split_by(X, \",\"))");
         BASE.put("is_last_in_group.by", "is_last_in_group(group=[USUBJID], by=AESEQ)");
@@ -213,16 +208,12 @@ class NameSlotRosterTest
         BASE.put("get_model_filtered_variables",
                 "get_model_filtered_variables(key_name=\"core\", key_value=\"Req\")");
         BASE.put("get_parent_model_column_order", "get_parent_model_column_order(RDOMAIN)");
-        BASE.put("has_equal_length", "has_equal_length(X, 1)");
-        BASE.put("has_not_equal_length", "has_not_equal_length(X, 1)");
         BASE.put("has_multiple_values_for", "has_multiple_values_for(X, Y)");
         BASE.put("has_next_corresponding_record",
                 "has_next_corresponding_record(X, Y, within=USUBJID, by=AESEQ)");
         BASE.put("is_inconsistent_across_dataset",
                 "is_inconsistent_across_dataset(X, keys=[USUBJID])");
-        BASE.put("is_not_unique_relationship", "is_not_unique_relationship(X, Y)");
-        BASE.put("is_unique_relationship", "is_unique_relationship(X, Y)");
-        BASE.put("is_not_unique_set", "is_not_unique_set([X, USUBJID])");
+        BASE.put("is_unique_relationship", "is_unique_relationship(X, keys=[Y])");
         BASE.put("is_unique_set", "is_unique_set([X, USUBJID])");
         BASE.put("is_sorted_by", "is_sorted_by(AESEQ, by=[asc(AESEQ)], within=USUBJID)");
         BASE.put("present_on_multiple_rows_within",
@@ -300,7 +291,8 @@ class NameSlotRosterTest
         long names = roster.stream().filter(s -> s.verdict() == Verdict.NAME).count();
         long data = roster.stream().filter(s -> s.verdict() == Verdict.DATA).count();
         assertTrue(names >= 60, "measured name slots: " + names);
-        assertTrue(data >= 100, "measured data slots: " + data);
+        // 100 until PLAN-language-retirements retired ~25 functions and their slots (94 measured)
+        assertTrue(data >= 90, "measured data slots: " + data);
     }
 
 
@@ -414,7 +406,7 @@ class NameSlotRosterTest
             }
         }
         assertEquals(List.of(), outside, "argument 0 of every hand-kept name call is a name slot");
-        assertEquals(21, members, "members checked (5 + 1 + 4 + 2 + 2 + 2 + 3 + 2)");
+        assertEquals(14, members, "members checked (4 + 1 + 2 + 1 + 1 + 1 + 3 + 1)");
         // BindingInliner's set is gone: it asks NameSlots (N6); so does WildcardExpander (W2 WX)
         assertFalse(java.util.Arrays
                 .stream(Class.forName("net.cumba.corej.core.expr.convert.BindingInliner")
@@ -517,8 +509,9 @@ class NameSlotRosterTest
                 "cross_dataset_variable_metadata.domain=", "find_vars.entry@0", "find_vars.entry="),
                 excluded,
                 "the marked slots the expander leaves alone: exactly the two ruled exclusions");
-        // the four former EXISTS_NAME_CALLS are among them
-        for (String fn : List.of("ds_exists", "ds_not_exists", "var_exists", "var_not_exists"))
+        // the former EXISTS_NAME_CALLS are among them (their negative twins are retired,
+        // PLAN-language-retirements F7 / F8)
+        for (String fn : List.of("ds_exists", "var_exists"))
         {
             assertTrue((Boolean) atPosition.invoke(null,
                     new Expr.Call(fn, List.of(lit(NAME)), Map.of()), 0), fn);

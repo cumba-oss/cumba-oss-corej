@@ -488,7 +488,7 @@ public final class ScalarSemantics
      * <p>
      * ⛔⛔ <b>These three are the RULE, not a description of today's engine.</b> Sites that still
      * answer otherwise — {@link #isMissing} and, behind it, {@code Primitives.empty} /
-     * {@code non_empty}, which fold {@code null}, a {@code MissingValue} <em>and</em> {@code ""}
+     * {@code not empty}, which fold {@code null}, a {@code MissingValue} <em>and</em> {@code ""}
      * into one "blank"; {@link #resolvedString}'s {@code null} for a blank cell; every per-operator
      * note that a missing cell folds to {@code ""} — are instances of the violation under repair,
      * and are pinned as deliberately unchanged so that changing them is an act rather than drift. ⛔
@@ -575,7 +575,7 @@ public final class ScalarSemantics
      * </p>
      * <p>
      * ⛔⛔ <b>What the ruling does NOT decide, and what must therefore not drift:</b> whether
-     * {@link #isMissing} — and through it {@code Primitives.empty} / {@code non_empty}, which fold
+     * {@link #isMissing} — and through it {@code Primitives.empty} / {@code not empty}, which fold
      * {@code null}, a {@code MissingValue} <em>and</em> {@code ""} into one "blank" answer — must
      * also stop being blind to the difference. That is a <b>separate owner question, open as of
      * 2026-09-18</b>. {@code isMissing}'s behaviour is deliberately unchanged, and it is pinned as
@@ -817,10 +817,10 @@ public final class ScalarSemantics
      * &#9873; <b>Only an offset ISO 8601 admits is an offset</b>
      * ({@code PLAN-invalid-date-iso-forms} unit IV7, C13, owner 2026-10-23): minutes {@code 00–59}
      * and a magnitude of at most {@code 18:00}. {@code 2012-06-15T10:30+01:60} and {@code …+18:01}
-     * therefore keep their tail and are malformed to every reader — {@code invalid_date} fires, the
-     * bounds are {@code null} — exactly like any other malformed value. The pre-IV7 pattern
-     * {@code [+-]\d{2}:?\d{2}} accepted them, and {@link #normalizeToUtc} then kept the value as
-     * <em>local</em> time.
+     * therefore keep their tail and are malformed to every reader — {@code not is_valid_date}
+     * fires, the bounds are {@code null} — exactly like any other malformed value. The pre-IV7
+     * pattern {@code [+-]\d{2}:?\d{2}} accepted them, and {@link #normalizeToUtc} then kept the
+     * value as <em>local</em> time.
      * </p>
      *
      * <p>
@@ -1848,11 +1848,11 @@ public final class ScalarSemantics
     /**
      * Returns {@code true} when {@code s} is <b>not</b> a valid ISO-8601 duration (e.g.
      * {@code P1Y}, {@code P2M3D}, {@code PT24H}). When {@code allowNegative} is {@code true}, a
-     * leading minus-sign variant (e.g. {@code -P1Y}) is also accepted as valid. Mirrors the legacy
-     * {@code invalid_duration} operator, which is the complement of the Python oracle's
-     * {@code is_valid_duration}. ⭐ One parser: the verdict is {@link #parseDuration}'s, so the
-     * validity predicates and the {@code duration} comparison family's hull
-     * ({@code IsoDurationBounds}, runbook W1b DO) can never disagree on what is a duration.
+     * leading minus-sign variant (e.g. {@code -P1Y}) is also accepted as valid. The complement of
+     * {@code is_valid_duration(x, negative=allowNegative)} on a present value. ⭐ One parser: the
+     * verdict is {@link #parseDuration}'s, so the validity predicates and the {@code duration}
+     * comparison family's hull ({@code IsoDurationBounds}, runbook W1b DO) can never disagree on
+     * what is a duration.
      */
     public static boolean isInvalidDuration(String s, boolean allowNegative)
     {
