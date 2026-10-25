@@ -228,6 +228,17 @@ public final class FoldCapability
      * a leading {@code --} resolved against {@code prefix} when one is given (the gate's own
      * resolution, {@code ScopeMatcher.resolveScopeVariable}).
      *
+     * <p>
+     * ⚠ The entry's trailing type tag ({@code AVAL:N}, {@code AETERM:C}) is not part of the column
+     * name: the gate demands {@code AVAL} present <em>and</em> numeric, so the guaranteed column is
+     * {@code AVAL}. The tag is stripped by the gate's own parser
+     * ({@link net.cumba.corej.core.exec.ScopeVariableEntry#withoutTypeTag}), never a copy of it —
+     * until {@code PLAN-bugfix-engine-leftovers} EB3 (G-25) the tag was kept, so a column read
+     * under a typed gate counted as possibly absent ({@link #mayAbsentFold} answered {@code true}
+     * for a rule whose every read column the gate guarantees) and the corpus fold census added a
+     * mock column literally named {@code AVAL:N}.
+     * </p>
+     *
      * @param rule
      *            the loaded rule
      * @param prefix
@@ -247,7 +258,7 @@ public final class FoldCapability
         {
             for (String entry : required.getAll())
             {
-                out.add(resolvePrefix(entry.trim(), prefix));
+                out.add(resolvePrefix(gateColumn(entry), prefix));
             }
         }
         if (required.getAnyGroups() != null)
@@ -256,7 +267,7 @@ public final class FoldCapability
             {
                 if (group != null && group.size() == 1)
                 {
-                    out.add(resolvePrefix(group.getFirst().trim(), prefix));
+                    out.add(resolvePrefix(gateColumn(group.getFirst()), prefix));
                 }
             }
         }
@@ -1217,6 +1228,13 @@ public final class FoldCapability
             }
         }
         return false;
+    }
+
+
+    /** A gate entry's column as the gate reads it: trimmed, without its valid type tag (EB3). */
+    private static String gateColumn(String entry)
+    {
+        return net.cumba.corej.core.exec.ScopeVariableEntry.withoutTypeTag(entry.trim());
     }
 
 

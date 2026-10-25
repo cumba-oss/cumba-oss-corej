@@ -105,6 +105,35 @@ class FoldCapabilityTest
     }
 
 
+    /**
+     * {@code PLAN-bugfix-engine-leftovers} EB3 (G-25): a typed gate entry guarantees its COLUMN —
+     * {@code AEBDSYCD:N} demands {@code AEBDSYCD} present and numeric, so the column the Check
+     * reads is guaranteed and nothing can be absent. Until EB3 the tag stayed on the guaranteed
+     * name, so the typed twin of {@link #anAbsentOnlyRuleWhoseEveryReadIsGatedIsRefused} loaded
+     * with a {@code Message_Folded} that can never apply.
+     */
+    @Test
+    void aTypedGateEntryGuaranteesItsColumnWithoutTheTag() throws IOException
+    {
+        Rule typed = record("AEBDSYCD != \\\"X\\\" and --TERM == \\\"y\\\"",
+                "{\"All\":[\"AEBDSYCD:N\",\"--TERM:C\"]}", FOLDED);
+        assertEquals(Set.of("AEBDSYCD", "--TERM"), FoldCapability.guaranteedPresent(typed, null));
+        assertEquals(Set.of("AEBDSYCD", "AETERM"), FoldCapability.guaranteedPresent(typed, "AE"));
+        assertFalse(FoldCapability.mayAbsentFold(typed), "both read columns are gated, typed");
+        String error = typed.getLoadError();
+        assertNotNull(error, "a typed gate guarantees presence as an untyped one does");
+        assertTrue(error.contains("can never fold or collapse"), error);
+        // the long tag spellings, an Any one-member group, a qualified entry and a spaced tag
+        Rule spelled = record("AEBDSYCD != \\\"X\\\"", "{\"Any\":[[\"AEBDSYCD :Num\"]]}", "");
+        assertEquals(Set.of("AEBDSYCD"), FoldCapability.guaranteedPresent(spelled, null));
+        assertFalse(FoldCapability.mayAbsentFold(spelled));
+        Rule qualified = record("AEBDSYCD != \\\"X\\\"", "{\"All\":[\"AEBDSYCD\",\"DM.ARM:Char\"]}",
+                "");
+        assertEquals(Set.of("AEBDSYCD", "DM.ARM"),
+                FoldCapability.guaranteedPresent(qualified, null));
+    }
+
+
     @Test
     void aPresencePredicateArgumentIsNotARead() throws IOException
     {

@@ -118,11 +118,19 @@ public record ScopeVariableEntry(@Nullable String qualifier, String variable,
      * returns {@code raw} untouched, spaces and all.
      * </p>
      *
+     * <p>
+     * ⭐ Public since {@code PLAN-bugfix-engine-leftovers} EB3 (G-25): this is <b>the one</b> tag
+     * parser. {@code FoldCapability.guaranteedPresent} and the corpus readers of a written gate
+     * ({@code AbsentTrueLeafDetector}, {@code AbsentColumnVerdictsLintTest}) strip a tag through it
+     * rather than through a copy — the readers had drifted: {@code guaranteedPresent} and the
+     * verdicts lint kept the tag, the detector stripped any colon suffix with a copy of its own.
+     * </p>
+     *
      * @param raw
      *            the entry as authored
      * @return the entry without its type tag, or {@code raw} when it carries no valid one
      */
-    private static String withoutTypeTag(String raw)
+    public static String withoutTypeTag(String raw)
     {
         if (tagKind(raw) == null)
         {
