@@ -637,14 +637,15 @@ class BuiltinFunctionsTest
         // PLAN-column-type-conformance follow-up, owner ruling 2026-09-14: is_numeric is
         // "the cell is a number, or its text parses as one". A numeric cell answers true
         // without touching its text; a character cell is parsed with Double.parseDouble.
-        // That WIDENS the old hand-rolled scan -- 1., 1e5, +1, " 1 " and +.5 are numeric now
-        // -- and it FIXES a defect: the old scan rejected exponents, but String.valueOf(double)
-        // PRODUCES them outside [1e-3, 1e7), so is_numeric(NUMCOL) answered false for a
-        // genuinely numeric 0.00000000012 rendered "1.2E-10".
+        // That WIDENS the old hand-rolled scan -- 1., 1e5, +1 and +.5 are numeric now -- and it
+        // FIXES a defect: the old scan rejected exponents, but String.valueOf(double) PRODUCES
+        // them outside [1e-3, 1e7), so is_numeric(NUMCOL) answered false for a genuinely numeric
+        // 0.00000000012 rendered "1.2E-10". GS4 (b), 2026-10-23 (gaps-send G-206): " 1 " is not
+        // numeric — surrounding blanks are rejected (NumericTextStrictFormsTest has the full set).
         IDataTable t = MockTable.of()
                 .col("X", "0", "-3", "3.5", "007", ".5", "1.", "1e5", "+1", " 1 ", "", "abc")
                 .build();
-        assertEquals(bits(0, 1, 2, 3, 4, 5, 6, 7, 8), bool("is_numeric", 11, col(t, "X")));
+        assertEquals(bits(0, 1, 2, 3, 4, 5, 6, 7), bool("is_numeric", 11, col(t, "X")));
     }
 
 

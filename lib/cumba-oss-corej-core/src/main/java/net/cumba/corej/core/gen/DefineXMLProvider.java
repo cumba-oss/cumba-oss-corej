@@ -116,6 +116,24 @@ public interface DefineXMLProvider
 
 
     /**
+     * {@code PLAN-corej-engine-gaps-send} G-204: whether the Define-XML declares the dataset at all
+     * — resolved as {@link #getKeyVariables} resolves it (an {@code ItemGroupDef} whose
+     * {@code Name} <em>or</em> {@code Domain} is {@code datasetName}, so a split {@code LBCH} with
+     * {@code Domain="LB"} counts for {@code LB}). Tells "declared, with no key variables" (a real,
+     * empty answer) from "not in this Define" (nothing to answer). The default reads
+     * {@link #getDatasetMetadata}: a declared dataset has at least its name there.
+     *
+     * @param datasetName
+     *            the dataset name
+     * @return {@code true} when the Define-XML declares the dataset
+     */
+    default boolean declaresDataset(String datasetName)
+    {
+        return !getDatasetMetadata(datasetName).isEmpty();
+    }
+
+
+    /**
      * The active {@code MetaDataVersion} of the parsed Define-XML, or {@code null} when this
      * provider is not backed by a parsed ODM model (a datatable- or stub-backed provider).
      * <p>

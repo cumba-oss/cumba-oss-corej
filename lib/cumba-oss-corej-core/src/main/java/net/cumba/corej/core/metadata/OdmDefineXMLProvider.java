@@ -9,8 +9,10 @@ import java.util.Set;
 import net.cumba.cdisc.define.Alias;
 import net.cumba.cdisc.define.CodeList;
 import net.cumba.cdisc.define.CodeListItem;
+import net.cumba.cdisc.define.DefineSupport;
 import net.cumba.cdisc.define.EnumeratedItem;
 import net.cumba.cdisc.define.ExternalCodeList;
+import net.cumba.cdisc.define.IDescribedElement;
 import net.cumba.cdisc.define.ItemDef;
 import net.cumba.cdisc.define.ItemGroupDef;
 import net.cumba.cdisc.define.ItemRef;
@@ -19,7 +21,6 @@ import net.cumba.cdisc.define.ODM;
 import net.cumba.cdisc.define.Origin;
 import net.cumba.cdisc.define.Standard;
 import net.cumba.cdisc.define.Study;
-import net.cumba.cdisc.define.TranslatedText;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.corej.core.gen.CtStandardRef;
 import net.cumba.corej.core.gen.DefineXMLProvider;
@@ -282,14 +283,33 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
     }
 
 
-    private static @Nullable String label(ItemDef def)
+    /**
+     * The element's {@code Description}: the first {@code TranslatedText}, whatever its language —
+     * {@link DefineSupport#getDescriptionString(IDescribedElement)}, the selection the datatable
+     * define library ({@code DefineMetadataLibrary}) makes for the same element, so the direct and
+     * the datatable-backed answers cannot disagree on which text is the label
+     * ({@code PLAN-corej-engine-gaps-send} G-203: one text selection for an {@code ItemDef} and an
+     * {@code ItemGroupDef}).
+     */
+    private static @Nullable String label(IDescribedElement element)
     {
-        if (def.getDescription() == null || def.getDescription().getTranslatedTexts() == null)
+        return DefineSupport.getDescriptionString(element);
+    }
+
+
+    /**
+     * G-203: the dataset's label as the datatable define library derives it — the Define-XML 1.0
+     * {@code Label} attribute when it is populated, else the {@code Description}'s first
+     * {@code TranslatedText}; {@code null} when neither says anything.
+     */
+    private static @Nullable String datasetLabel(ItemGroupDef igd)
+    {
+        String attribute = igd.getLabel();
+        if (attribute != null && !attribute.isBlank())
         {
-            return null;
+            return attribute;
         }
-        List<TranslatedText> tt = def.getDescription().getTranslatedTexts();
-        return tt.isEmpty() ? null : tt.get(0).getValue();
+        return label(igd);
     }
 
 
@@ -367,6 +387,41 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             }
         }
         return values;
+    }
+
+
+    /**
+     * G-205 ({@code PLAN-corej-engine-gaps-send}, GS2 (b)): whether any {@code CodeListItem} /
+     * {@code EnumeratedItem} carries a {@code CodedValue} attribute that is present and blank — the
+     * raw read beside {@link #codedValues(CodeList)}, which (with {@link #extendedValues(CodeList)}
+     * and {@link #getCodelistTerms}) skips exactly these items and is unchanged. An item without
+     * the attribute names no term and is not a blank one; an {@code ExternalCodeList} has no items.
+     */
+    private static boolean hasBlankCodedValue(CodeList cl)
+    {
+        if (cl.getCodeListItems() != null)
+        {
+            for (CodeListItem it : cl.getCodeListItems())
+            {
+                String coded = it.getCodedValue();
+                if (coded != null && coded.isBlank())
+                {
+                    return true;
+                }
+            }
+        }
+        if (cl.getEnumeratedItems() != null)
+        {
+            for (EnumeratedItem it : cl.getEnumeratedItems())
+            {
+                String coded = it.getCodedValue();
+                if (coded != null && coded.isBlank())
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
 
@@ -481,6 +536,7 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             List<String> coded = List.of();
             List<String> codedValues = List.of();
             List<String> extendedValues = List.of();
+            boolean codelistHasBlankValue = false;
             Map<String, String> codeDecode = Map.of();
             String externalDictionary = "";
             String externalDictionaryVersion = "";
@@ -498,6 +554,7 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
                     coded = codedCodes(cl);
                     codedValues = codedValues(cl);
                     extendedValues = extendedValues(cl);
+                    codelistHasBlankValue = hasBlankCodedValue(cl);
                     codeDecode = CodeListDecodes.codeDecodeMap(cl);
                     ExternalCodeList ecl = cl.getExternalCodeList();
                     if (ecl != null)
@@ -516,6 +573,10 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             // GLOB-CT-005 variant: the subset of coded values the sponsor flagged as extensions
             // (def:ExtendedValue="Yes"), backing var_codelist_extended_values("DEFINE").
             v.put("codelist_extended_values", DefineMetadataListCodec.encode(extendedValues));
+            // PLAN-corej-engine-gaps-send G-205 (GS2 (b)): the one place a BLANK CodedValue is
+            // visible — the lists above skip it (NNL §1) and keep doing so; this boolean backs
+            // var_codelist_has_blank_value("DEFINE").
+            v.put("codelist_has_blank_value", boolStr(codelistHasBlankValue));
             // Fix #123: the variable-level CodedValue -> Decode mapping of the ItemDef codelist,
             // backing define_variable_decode_matches. Empty ("{}") for an EnumeratedItem-only or
             // ExternalCodeList codelist, which carry no decodes to compare against.
@@ -570,7 +631,44 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
         Map<String, String> m = new LinkedHashMap<>();
         put(m, "name", igd.getName());
         put(m, "domain", igd.getDomain());
+        // PLAN-corej-engine-gaps-send G-203: until 2026-10-24 this map carried name and domain
+        // only, so ds_label / ds_class / ds_structure at DEFINE (MetadataAttribute keys label /
+        // className / datasetStructure) read nothing wherever the datatable-backed fallback was
+        // absent — the .cdt harness and a run whose manager serves no metadata library. The three
+        // keys are the fallback's (MetadataLibraryProvider.getDatasetMetadata), derived the way
+        // DefineMetadataLibrary derives them (Label attribute else Description; the effective
+        // def:Class, 2.1 element over 2.0 attribute; the Structure attribute), and an empty value
+        // is omitted as the fallback omits it, so the two answers agree (the parity test).
+        putText(m, "label", datasetLabel(igd));
+        putText(m, "className", igd.getEffectiveClassName());
+        putText(m, "datasetStructure", igd.getStructure());
         return m;
+    }
+
+
+    /**
+     * {@link #put} for a text the datatable fallback omits when empty
+     * ({@code MetadataLibraryProvider.putIfPresent}: {@code null} or {@code ""}), so this side
+     * omits exactly the same values — a whitespace-only attribute is served verbatim on both sides
+     * (the parity test measures it; loaded strings are right-trimmed, so the case is theoretical).
+     */
+    private static void putText(Map<String, String> map, String key, @Nullable String value)
+    {
+        if (value != null && !value.isEmpty())
+        {
+            map.put(key, value);
+        }
+    }
+
+
+    /**
+     * G-204: declared when an {@code ItemGroupDef}'s Name or Domain is the dataset
+     * ({@link #itemGroup}).
+     */
+    @Override
+    public boolean declaresDataset(String datasetName)
+    {
+        return itemGroup(datasetName) != null;
     }
 
 

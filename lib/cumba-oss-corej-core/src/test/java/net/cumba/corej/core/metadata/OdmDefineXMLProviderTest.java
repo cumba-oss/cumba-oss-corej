@@ -305,6 +305,7 @@ class OdmDefineXMLProviderTest
                         Map.entry("codelist_coded_codes", "[\"C16576\",\"C20197\"]"),
                         Map.entry("has_codelist", "true"),
                         Map.entry("codelist_coded_values", "[\"F\",\"M\"]"),
+                        Map.entry("codelist_has_blank_value", "false"),
                         Map.entry("codelist_extended_values", "[]"),
                         Map.entry("codelist_code_decode", "{\"F\":\"Female\",\"M\":\"Male\"}"),
                         Map.entry("origin_type", "Collected"), Map.entry("has_comment", "false"),

@@ -2375,14 +2375,20 @@ public final class Primitives
         {
             return false;
         }
-        double d = dv.getValueAsDouble();
-        if (!Double.isNaN(d))
+        if (!isStringTyped(dv))
         {
-            // Double.compare, not `==`: SpotBugs' FE_FLOATING_POINT_EQUALITY fires on the latter,
-            // and integral() below already uses this idiom. Equivalent here — floor preserves the
-            // sign of zero, so the two spellings cannot disagree once NaN is excluded above.
-            return !Double.isInfinite(d) && Double.compare(d, Math.floor(d)) == 0;
+            double d = dv.getValueAsDouble();
+            if (!Double.isNaN(d))
+            {
+                // Double.compare, not `==`: SpotBugs' FE_FLOATING_POINT_EQUALITY fires on the
+                // latter, and integral() below already uses this idiom. Equivalent here — floor
+                // preserves the sign of zero, so the two spellings cannot disagree once NaN is
+                // excluded above.
+                return !Double.isInfinite(d) && Double.compare(d, Math.floor(d)) == 0;
+            }
         }
+        // Text — a character cell or a STRING-typed list element (see isNumericCell) — is judged
+        // by isIntegerString, the same guard is_numeric applies.
         return ScalarSemantics.isIntegerString(dv.getValueAsString());
     }
 
@@ -2438,12 +2444,14 @@ public final class Primitives
      * fires on a blank.
      * </p>
      * ⚠ Widened deliberately, and the widening is real: {@code +5}, {@code 1e5}, {@code 1.} and
-     * {@code .5} are now numeric where the old scan rejected them. ⚠⚠ It also inherits three things
-     * {@code Double.parseDouble} accepts that nobody chose — surrounding whitespace
-     * ({@code " 5 "}), a Java float/double suffix ({@code 5f}, {@code 5d}) and a hex-float literal
-     * ({@code 0x1p3}). {@link ScalarSemantics#isIntegerString} has always accepted them too, so the
-     * two predicates are now at least <em>consistent</em>; if those are to be rejected, they must
-     * be rejected in both.
+     * {@code .5} are numeric where the old scan rejected them. ⭐ Owner ruling GS4 (b), 2026-10-23
+     * ({@code PLAN-corej-engine-gaps-send} G-206): the three things {@code Double.parseDouble}
+     * accepts that nobody chose — surrounding whitespace ({@code " 150"}, {@code "150 "}), a Java
+     * float/double suffix ({@code 5f}, {@code 5d}) and a hex-float literal ({@code 0x1p3}) — are
+     * <b>rejected</b>, in this predicate and in {@link ScalarSemantics#isIntegerString} alike
+     * ({@link ScalarSemantics#isJdkOnlyNumberForm}). Until then {@code is_numeric(" 150")} was true
+     * and {@code is_numeric(split_by("100; 150", ";"))} accepted the second token (SEND catalog
+     * {@code COREJ-SEND-0329} / {@code 1062}). {@code num()} keeps the plain parse — see the guard.
      *
      * @param dv
      *            the cell.
@@ -2455,20 +2463,40 @@ public final class Primitives
         {
             return false;
         }
-        double d = dv.getValueAsDouble();
-        if (!Double.isNaN(d))
+        if (!isStringTyped(dv))
         {
-            // A numeric-typed cell: already a number, no text involved.
-            return !Double.isInfinite(d);
+            double d = dv.getValueAsDouble();
+            if (!Double.isNaN(d))
+            {
+                // A numeric-typed cell: already a number, no text involved.
+                return !Double.isInfinite(d);
+            }
         }
-        // A character cell — DataValueString.getValueAsDouble() is a hard NaN by contract (R1) —
-        // or a numeric cell holding NaN, which the parse below rejects exactly as before.
+        // A character cell — DataValueString.getValueAsDouble() is a hard NaN by contract (R1), and
+        // a list ELEMENT cell (DataValues.of, a split_by token or a values([...]) member) is typed
+        // STRING though its getValueAsDouble parses: G-206 found is_numeric(split_by(…)) reading
+        // " 150" through that parse as "already a number". The type decides the path, so text is
+        // judged as text wherever it lives — or a numeric cell holding NaN, which the parse below
+        // rejects exactly as before.
         return isParsableNumber(dv.getValueAsString());
     }
 
 
     /**
-     * Whether {@code s} parses as a finite number, by the ruling above.
+     * Whether the cell's own type is {@link net.cumba.datatable.values.DataValueType#STRING} —
+     * text, whatever its {@code getValueAsDouble()} happens to answer (a {@code DataValueString} is
+     * a hard {@code NaN}; a {@code DataValues.of} element cell parses). The predicates
+     * {@link #isNumericCell} / {@link #isIntegerCell} route by this, never by the double.
+     */
+    private static boolean isStringTyped(IDataValue dv)
+    {
+        return dv.getType() == net.cumba.datatable.values.DataValueType.STRING;
+    }
+
+
+    /**
+     * Whether {@code s} parses as a finite number, by the ruling above — minus the JDK-only forms
+     * GS4 (b) rejects ({@link ScalarSemantics#isJdkOnlyNumberForm}).
      *
      * @param s
      *            the text form.
@@ -2476,7 +2504,7 @@ public final class Primitives
      */
     private static boolean isParsableNumber(String s)
     {
-        if (s == null || s.isEmpty())
+        if (s == null || s.isEmpty() || ScalarSemantics.isJdkOnlyNumberForm(s))
         {
             return false;
         }

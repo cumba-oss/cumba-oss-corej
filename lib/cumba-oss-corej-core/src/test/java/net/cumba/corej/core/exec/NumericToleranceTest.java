@@ -324,6 +324,12 @@ class NumericToleranceTest
         assertFalse(ScalarSemantics.isIntegerString("Infinity"));
         assertFalse(ScalarSemantics.isIntegerString("NaN"));
         assertFalse(ScalarSemantics.isIntegerString(""));
+        // GS4 (b), PLAN-corej-engine-gaps-send G-206: the JDK-only literal forms are not whole
+        // numbers either (NumericTextStrictFormsTest holds the matrix shared with is_numeric).
+        assertTrue(ScalarSemantics.isIntegerString("1e2"));
+        assertFalse(ScalarSemantics.isIntegerString(" 5 "));
+        assertFalse(ScalarSemantics.isIntegerString("5f"));
+        assertFalse(ScalarSemantics.isIntegerString("0x1p3"));
     }
 
 }

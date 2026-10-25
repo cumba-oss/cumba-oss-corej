@@ -74,14 +74,23 @@ public final class DefineLists
 
     /**
      * {@code define_key_variables()} — the Define's key variables of the current domain, ordered by
-     * {@code KeySequence}. An empty key set SKIPs (PMDA-SD1152, M4): it would collapse an
-     * {@code is_not_unique_set} key to the constant anchor and flag every record.
+     * {@code KeySequence}. A dataset the Define <b>declares</b> (by {@code Name} or {@code Domain},
+     * {@link MetadataProvider#declaresDataset}) without a {@code KeySequence} answers the <b>empty
+     * list</b>: an empty declaration is a fact, and a list value is a real value (register NNL).
+     * The rule that reads the list declares its exception — {@code PMDA-SD1152} guards
+     * {@code not empty($define_key_variables) and …} so its {@code is_unique_set} never groups on
+     * the constant anchor alone (the M4 hazard, {@code PLAN-list-functions} review); {@code GMK §4}
+     * point 2: the exception lives in the rule, not in the function. The rule SKIPs
+     * ({@code ListFunctionSupport.unusable}, the DEFINE arm) only when no Define is bound or the
+     * Define does not declare the dataset — there is nothing to answer, not an empty answer. Until
+     * {@code PLAN-corej-engine-gaps-send} G-204 (2026-10-24) the empty key set SKIPped too, which
+     * kept {@code define_key_variables()} from stating "declared, keyless" at all.
      *
      * @param run
      *            the evaluation run
      * @param args
      *            no arguments
-     * @return the broadcast list, never empty
+     * @return the broadcast list — empty for a declared dataset without key variables
      */
     public static Vector defineKeyVariables(EvalRun run, List<Vector> args)
     {
@@ -90,6 +99,10 @@ public final class DefineLists
         List<String> keys = define.getKeyVariables(domain);
         if (keys == null || keys.isEmpty())
         {
+            if (define.declaresDataset(domain))
+            {
+                return ListFunctionSupport.broadcast(DEFINE_KEY_VARIABLES, List.of());
+            }
             throw ListFunctionSupport.unusable(DEFINE_KEY_VARIABLES, ProviderNeed.Kind.DEFINE,
                     "the Define-XML declares no key variables for " + domain);
         }

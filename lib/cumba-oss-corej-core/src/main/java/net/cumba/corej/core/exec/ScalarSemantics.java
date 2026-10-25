@@ -1691,10 +1691,18 @@ public final class ScalarSemantics
     // -------------------------------------------------------------------------
 
 
-    /** {@code true} iff {@code s} parses as a finite whole number. */
+    /**
+     * {@code true} iff {@code s} parses as a finite whole number — {@code Double.parseDouble}'s
+     * grammar minus the forms only Java's literal syntax knows ({@link #isJdkOnlyNumberForm}):
+     * {@code "3"}, {@code "3.0"}, {@code "-12"}, {@code "1e2"} are whole numbers; {@code " 5 "},
+     * {@code "5f"}, {@code "0x1p3"}, {@code "3.5"}, {@code "abc"}, {@code ""} are not. The same
+     * guard applies to {@code is_numeric} ({@code Primitives.isNumericCell}): the two predicates
+     * reject the same text (owner ruling GS4 (b), 2026-10-23, {@code PLAN-corej-engine-gaps-send}
+     * G-206).
+     */
     public static boolean isIntegerString(String s)
     {
-        if (s == null || s.isEmpty())
+        if (s == null || s.isEmpty() || isJdkOnlyNumberForm(s))
         {
             return false;
         }
@@ -1707,6 +1715,46 @@ public final class ScalarSemantics
         {
             return false;
         }
+    }
+
+
+    /**
+     * Whether {@code s} is a text {@code Double.parseDouble} accepts only because it is Java's
+     * literal grammar, not a number as data states it: <b>surrounding whitespace</b> ({@code " 5"},
+     * {@code "5 "} — the parser trims), a <b>type suffix</b> ({@code 5f}, {@code 5d},
+     * {@code 1.5F}), or a <b>hexadecimal floating literal</b> ({@code 0x1p3}). Owner ruling GS4 (b)
+     * (2026-10-23, {@code PLAN-corej-engine-gaps-send} G-206): {@code is_numeric} and
+     * {@code is_integer} reject all three; everything the 2026-09-14 ruling names — a sign, an
+     * exponent, {@code 1.}, {@code .5} — stays numeric. Why it matters: loaded strings are
+     * right-trimmed but not left-trimmed, and {@code split_by} keeps a token as written, so
+     * {@code is_numeric(split_by("100; 150", ";"))} accepted {@code " 150"} and a cell
+     * {@code " 150"} read as a number. Inner whitespace, {@code Infinity} and {@code NaN} need no
+     * guard here: the parser rejects the first, and every caller tests finiteness.
+     * <p>
+     * ⚠ Only the predicates call this. {@code num()} and the comparison family's text coercion
+     * ({@link #comparisonLhsAsDouble}, {@link #tryNumericRhs}) keep the plain parse: a conversion
+     * answers a value where a predicate answers a judgement, and moving every numeric comparison on
+     * {@code Char} text was not asked for (phase 0: the two sites share no parse routine — the
+     * difference is stated in the rule guide, {@code functions.md} {@code num}).
+     * </p>
+     *
+     * @param s
+     *            the non-empty text
+     * @return {@code true} when the text has one of the three JDK-only forms
+     */
+    public static boolean isJdkOnlyNumberForm(String s)
+    {
+        char first = s.charAt(0);
+        char last = s.charAt(s.length() - 1);
+        if (Character.isWhitespace(first) || Character.isWhitespace(last))
+        {
+            return true;
+        }
+        if (last == 'f' || last == 'F' || last == 'd' || last == 'D')
+        {
+            return true;
+        }
+        return s.indexOf('x') >= 0 || s.indexOf('X') >= 0;
     }
 
     // -------------------------------------------------------------------------

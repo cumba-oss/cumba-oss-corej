@@ -886,8 +886,10 @@ public final class BuiltinFunctions implements FunctionProvider
                 (run, args) -> Primitives.isInteger(args.get(0), run.rowCount(), true));
 
         // -- BOOLEAN numeric -------------------------------------------------
-        // is_numeric(x): finite-decimal hand-rolled scan; the negated form is written
-        // `not is_numeric(X)`, so no is_not_numeric is registered.
+        // is_numeric(x): the cell is a number, or its text parses as a finite one
+        // (Double.parseDouble minus the JDK-only forms — surrounding blanks, f/d suffix, hex float;
+        // owner rulings 2026-09-14 and GS4 (b) 2026-10-23, Primitives.isNumericCell); the negated
+        // form is written `not is_numeric(X)`, so no is_not_numeric is registered.
         predicate(fns, "is_numeric", List.of(p("x")),
                 (run, args) -> Primitives.isNumeric(args.get(0), run.rowCount(), false));
 

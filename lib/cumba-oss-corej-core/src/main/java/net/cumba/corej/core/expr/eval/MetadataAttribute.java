@@ -136,6 +136,23 @@ public enum MetadataAttribute
      */
     VAR_HAS_CODELIST("var_has_codelist", Scope.VARIABLE, "has_codelist", Normalization.BOOLEAN, DEFINE),
     /**
+     * {@code var_codelist_has_blank_value([name,] "DEFINE")} — {@code PLAN-corej-engine-gaps-send}
+     * G-205, owner ruling GS2 (b) (2026-10-23): whether the variable's bound Define-XML codelist
+     * lists a <b>blank</b> {@code CodedValue} (a {@code CodeListItem} / {@code EnumeratedItem}
+     * whose {@code CodedValue} attribute is present and empty or whitespace). The coded-value lists
+     * ({@link #VAR_CODELIST_CODED_VALUES}, {@link #VAR_CODELIST_EXTENDED_VALUES}) skip such an item
+     * by design (register NNL §1: a list member is a real value, never {@code ""} standing for "no
+     * term"), so until this attribute no expression could see it — the SEND catalog's
+     * {@code COREJ-SEND-3335} ("a codelist must not list the empty string") read
+     * {@code "" in var_codelist_coded_values("DEFINE")}, which is false by construction. The lists
+     * stay as they are; this one boolean carries the fact. {@code false} when the variable binds no
+     * codelist, when the codelist is an {@code ExternalCodeList}, and when every item carries a
+     * value; an item WITHOUT a {@code CodedValue} attribute names no term and is not a blank one.
+     * DEFINE only; a sibling of {@link #VAR_HAS_CODELIST}, no retired operand alias (that family is
+     * a legacy roster).
+     */
+    VAR_CODELIST_HAS_BLANK_VALUE("var_codelist_has_blank_value", Scope.VARIABLE, "codelist_has_blank_value", Normalization.BOOLEAN, DEFINE),
+    /**
      * DEFINE-only presence flag: whether the variable's {@code ItemRef} carries a {@code MethodOID}
      * (a derivation method). Backs {@code define_variable_has_method} (E2).
      */

@@ -497,17 +497,20 @@ class PrimitivesTest
         // PLAN-column-type-conformance follow-up, owner ruling 2026-09-14: is_numeric is
         // "the cell is a number, or its text parses as one". A numeric cell answers true
         // without touching its text; a character cell is parsed with Double.parseDouble.
-        // That WIDENS the old hand-rolled scan -- 1., 1e5, +1, " 1 " and +.5 are numeric now
-        // -- and it FIXES a defect: the old scan rejected exponents, but String.valueOf(double)
-        // PRODUCES them outside [1e-3, 1e7), so is_numeric(NUMCOL) answered false for a
-        // genuinely numeric 0.00000000012 rendered "1.2E-10".
-        // Only ""/abc/missing stay non-numeric here. The negate form is the exact complement.
+        // That WIDENS the old hand-rolled scan -- 1., 1e5, +1 and +.5 are numeric now -- and it
+        // FIXES a defect: the old scan rejected exponents, but String.valueOf(double) PRODUCES
+        // them outside [1e-3, 1e7), so is_numeric(NUMCOL) answered false for a genuinely numeric
+        // 0.00000000012 rendered "1.2E-10".
+        // GS4 (b), 2026-10-23 (PLAN-corej-engine-gaps-send G-206): " 1 " is NOT numeric — the
+        // surrounding blanks are Java's literal grammar, not a number as data states it (the
+        // 2026-09-14 ruling never named them). ""/abc/missing stay non-numeric. The negate form is
+        // the exact complement.
         IDataTable t = MockTable.of().col("X", "0", "-3", "3.5", "007", ".5", "1.", "1e5", "+1",
                 " 1 ", "", "abc", (String) null).build();
         ColumnVector x = col(t, "X");
-        assertEquals(bits(0, 1, 2, 3, 4, 5, 6, 7, 8), Primitives.isNumeric(x, 12, false));
-        // not is_numeric fires on ""(9), abc(10) and the genuine missing (11).
-        assertEquals(bits(9, 10, 11), Primitives.isNumeric(x, 12, true));
+        assertEquals(bits(0, 1, 2, 3, 4, 5, 6, 7), Primitives.isNumeric(x, 12, false));
+        // not is_numeric fires on " 1 "(8), ""(9), abc(10) and the genuine missing (11).
+        assertEquals(bits(8, 9, 10, 11), Primitives.isNumeric(x, 12, true));
     }
 
 

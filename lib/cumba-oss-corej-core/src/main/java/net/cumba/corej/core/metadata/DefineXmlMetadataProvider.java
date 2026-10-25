@@ -132,6 +132,10 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
         // guard + enumerated coded values (the latter list-valued, carried JSON-encoded, defaulting
         // to the empty list like codelist_coded_codes).
         putIfPresent(out, "has_codelist", genVar.get("has_codelist"));
+        // PLAN-corej-engine-gaps-send G-205 (GS2 (b)): the bound codelist lists a blank CodedValue,
+        // backing var_codelist_has_blank_value("DEFINE") — the one read that sees what the lists
+        // below skip (NNL §1).
+        putIfPresent(out, "codelist_has_blank_value", genVar.get("codelist_has_blank_value"));
         String codedValues = genVar.get("codelist_coded_values");
         out.put("codelist_coded_values", codedValues != null ? codedValues : "[]");
         // Fix #263 (r3 tranche-0 decision lane, finding A1): the sponsor-extended terms
@@ -321,6 +325,18 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     }
 
 
+    /**
+     * G-204 ({@code PLAN-corej-engine-gaps-send}): the ODM's declaration first — it resolves by
+     * {@code Name} or {@code Domain}, as its {@code getKeyVariables} does — then the fallback's.
+     */
+    @Override
+    public boolean declaresDataset(String domain)
+    {
+        return define.declaresDataset(domain)
+                || (fallback != null && fallback.declaresDataset(domain));
+    }
+
+
     @Override
     public List<String> getCodelistTerms(String codelistCode)
     {
@@ -396,12 +412,13 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     /**
      * EF5 (a) ({@code PLAN-corej-engine-followups-0e}): the define's own declaration, never the
      * fallback's — {@code ds_subclass("DEFINE")} answers what the Define-XML states; {@code null}
-     * when the define declares no such dataset (its {@code getDatasetMetadata} is empty).
+     * when the define declares no such dataset ({@link DefineXMLProvider#declaresDataset}, the one
+     * resolution G-204 gave every "does the define know this dataset" question).
      */
     @Override
     public @Nullable List<String> getDefineDeclaredSubClasses(String datasetName)
     {
-        if (define.getDatasetMetadata(datasetName).isEmpty())
+        if (!define.declaresDataset(datasetName))
         {
             return null;
         }

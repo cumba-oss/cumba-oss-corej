@@ -503,6 +503,13 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
 
     @Override
+    public boolean declaresDataset(String aDomain)
+    {
+        return base.declaresDataset(aDomain);
+    }
+
+
+    @Override
     public List<String> getDatasetNames()
     {
         return base.getDatasetNames();

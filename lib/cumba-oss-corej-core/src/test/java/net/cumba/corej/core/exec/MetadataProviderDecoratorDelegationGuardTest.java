@@ -339,6 +339,14 @@ class MetadataProviderDecoratorDelegationGuardTest
             // the population from the interface so the next one cannot be forgotten.
             capability("getDeclaredDatasetClass(String)", STRING_OF_STRING),
             capability("getDeclaredSubClasses(String)", LIST_OF_STRING),
+            // PLAN-corej-engine-gaps-send G-204 (2026-10-24): the define's dataset declaration.
+            // The default is `false` — "not declared" — and define_key_variables reads it to tell a
+            // declared, keyless dataset (the empty list, a real answer) from one the Define does
+            // not know (SKIP). A decorator inheriting it turns the former back into the latter on
+            // behalf of the Define it wraps, with nothing red: the PMDA-SD1152 silent_no_keys
+            // scenario would simply SKIP again.
+            capability("declaresDataset(String)",
+                    "(?<![\\w.])boolean\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*\\)"),
             // Plan 2 R11 — the name-keyed SDTM carry-over lookup. A CAPABILITY, not an inheritable
             // default: the empty default means "this name is published nowhere", which the
             // carry-over rule reads as the NOT-APPLICABLE row and passes silently. A decorator that
@@ -418,10 +426,10 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 27;
+    private static final int MIN_CAPABILITIES = 28;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
-    private static final int MIN_INTERFACE_DEFAULTS = 26;
+    private static final int MIN_INTERFACE_DEFAULTS = 27;
 
     /** Why a {@code default} is allowed to be inherited by a decorator. */
     private enum Why
@@ -501,7 +509,19 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "DEFINE provider and this is the last tier of the LIBRARY variable "
                             + "read, so a forward to its fallback would be dead code "
                             + "(PLAN-library-var-custom-domains S4); CompanionDomainsProvider DOES "
-                            + "delegate it"));
+                            + "delegate it"),
+            // PLAN-corej-engine-followups-0e EF5 (a) (2026-10-24), classified by
+            // PLAN-corej-engine-gaps-send phase 3 — the EF5 commit added the default without
+            // running this guard, which then red on the unclassified signature.
+            inheritable("getDefineDeclaredSubClasses(String)", Why.NOT_YET_ENFORCED,
+                    "not forwarded by DefineXmlMetadataProvider, deliberately: the accessor is the "
+                            + "define's OWN def:SubClass statement behind ds_subclass(\"DEFINE\") "
+                            + "(null when the define does not declare the dataset), and a forward "
+                            + "to the library fallback would hand back the merged "
+                            + "getDeclaredSubClasses answer the accessor promises not to give. "
+                            + "CompanionDomainsProvider and the .cdt harness's "
+                            + "ScenarioDeclaredScopeProvider DO delegate it (DatasetSubclassAccessorTest "
+                            + "reads through both)"));
 
     /**
      * One capability method, as its human-readable signature plus the pattern that proves a

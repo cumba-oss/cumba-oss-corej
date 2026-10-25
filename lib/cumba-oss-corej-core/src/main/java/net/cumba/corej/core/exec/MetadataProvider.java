@@ -363,6 +363,32 @@ public interface MetadataProvider
 
 
     /**
+     * {@code PLAN-corej-engine-gaps-send} G-204: whether the study Define-XML declares the dataset
+     * — by {@code Name} or by {@code Domain}, the resolution {@link #getKeyVariables} uses. It is
+     * what lets {@code define_key_variables()} answer the <em>empty</em> list for a declared
+     * dataset without a {@code KeySequence} (a real answer, register NNL) and still SKIP for a
+     * dataset the Define does not know. Only a Define provider answers {@code true}; the default is
+     * {@code false} so Library / datatable providers need not implement it — the datatable-backed
+     * define conversion is reached only as {@code DefineXmlMetadataProvider}'s fallback, whose ODM
+     * half answers first.
+     *
+     * <p>
+     * ⚠⚠ <b>Decorators must delegate this method.</b> The default means "not declared", and a
+     * decorator that inherits it turns every declared-but-keyless dataset back into a SKIP on
+     * behalf of the Define it wraps ({@code MetadataProviderDecoratorDelegationGuardTest}).
+     * </p>
+     *
+     * @param datasetName
+     *            the dataset (member) name, e.g. {@code LB} or {@code LBCH}
+     * @return {@code true} when the Define-XML declares the dataset
+     */
+    default boolean declaresDataset(String datasetName)
+    {
+        return false;
+    }
+
+
+    /**
      * EC-13 — the union of variable NAMES across every dataset the run's IG standard defines (Java
      * mirror of the Python reference engine's {@code variable_names} operation). Only the
      * CDISC-Library product provider serves a meaningful list; the default is {@code null} so other

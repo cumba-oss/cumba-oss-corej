@@ -27,8 +27,14 @@ import org.junit.jupiter.api.Test;
  * <li>{@code define_variable_names()} answers the variables the Define declares for the current
  * domain, in ItemRef order.</li>
  * <li>{@code define_key_variables()} answers the key variables in {@code KeySequence} order.</li>
- * <li>An <b>empty</b> Define key set (M4) SKIPS the rule instead of answering {@code []}: an empty
- * key would collapse a uniqueness check to a constant and flag every record as a duplicate.</li>
+ * <li>A dataset the Define <b>declares</b> without a {@code KeySequence} answers the <b>empty</b>
+ * list ({@code PLAN-corej-engine-gaps-send} G-204, 2026-10-24: a declared, keyless dataset is a
+ * fact, register NNL); the rule that reads it guards the M4 hazard itself ({@code PMDA-SD1152}:
+ * {@code not empty($define_key_variables) and …}), so an empty key never collapses a uniqueness
+ * check to its constant anchor. Until G-204 the empty key set SKIPped.</li>
+ * <li>A dataset the Define does <b>not</b> declare SKIPS the rule — there is nothing to answer, not
+ * an empty answer; the declaration is read by {@code Name} <em>or</em> {@code Domain}, so a split
+ * {@code LBCH} with {@code Domain="LB"} declares {@code LB}.</li>
  * <li>With no Define-XML at all both operations SKIP the rule — never PASS/FAIL.</li>
  * </ul>
  *
@@ -48,6 +54,17 @@ class DefineVariableAndKeyOperationsTest
              "Check":{"expression":"not empty($declared)"},
              "Outcome":{"Message":"m","Output_Variables":["$declared"]}}}}""";
 
+    /**
+     * The COREJ-SEND-3026 shape (G-204): fires once per dataset the Define declares WITHOUT key
+     * variables — readable only since {@code define_key_variables()} answers {@code []} there.
+     */
+    private static final String NO_KEYS_RULE = """
+            {"rules":{"N1":{"Core":{"Id":"T-DEFINE-NO-KEYS"},"Sensitivity":"Dataset",
+             "Scope":{"Domains":{"Include":["ALL"]}},
+             "Bindings":[{"name":"$keys","expression":"define_key_variables()"}],
+             "Check":{"expression":"not empty(ds_name(\\"DEFINE\\")) and empty($keys)"},
+             "Outcome":{"Message":"m","Output_Variables":["$keys"]}}}}""";
+
     /** Fires once per dataset and projects the Define's key variables. */
     private static final String KEY_VARIABLES_RULE = """
             {"rules":{"K1":{"Core":{"Id":"T-DEFINE-KEYS"},"Sensitivity":"Dataset",
@@ -60,6 +77,12 @@ class DefineVariableAndKeyOperationsTest
 
     private static MetadataProvider lbDefine;
 
+    /** LB declared, no ItemRef carries a KeySequence (G-204). */
+    private static MetadataProvider lbNoKeysDefine;
+
+    /** Only the split LBCH (Domain LB) declared, without a KeySequence (G-204, review M1). */
+    private static MetadataProvider lbchSplitDefine;
+
     @BeforeAll
     static void load() throws IOException
     {
@@ -67,6 +90,10 @@ class DefineVariableAndKeyOperationsTest
                 new OdmDefineXMLProvider(parse("/define/define-itemmeta-e2e.xml")), null);
         lbDefine = new DefineXmlMetadataProvider(
                 new OdmDefineXMLProvider(parse("/define/define-keys-e2e.xml")), null);
+        lbNoKeysDefine = new DefineXmlMetadataProvider(
+                new OdmDefineXMLProvider(parse("/define/define-keys-none-e2e.xml")), null);
+        lbchSplitDefine = new DefineXmlMetadataProvider(
+                new OdmDefineXMLProvider(parse("/define/define-keys-split-e2e.xml")), null);
     }
 
 
@@ -138,23 +165,121 @@ class DefineVariableAndKeyOperationsTest
 
 
     /**
-     * M4: a Define that declares ZERO key variables for the dataset SKIPS the rule — the empty set
-     * is reported as "the Define cannot answer", never handed to the Check as {@code []}.
+     * G-204, the "undeclared ⇒ SKIP" arm: a Define that does not declare the dataset at all cannot
+     * answer its key variables — the rule SKIPs, as it did before G-204. (Until 2026-10-24 this
+     * test read "declares ZERO key variables ⇒ SKIP" over the same stub; the stub declares no
+     * dataset, so it always was the undeclared case — the declared, keyless case is the next test.)
      */
     @Test
-    void defineKeyVariables_skipsWhenTheDefineDeclaresNoKeys() throws IOException
+    void defineKeyVariables_skipsWhenTheDefineDoesNotDeclareTheDataset() throws IOException
     {
         IDataTable lb = MockTable.of().name("LB").col("STUDYID", "S1").col("USUBJID", "S1-001")
                 .build();
 
-        // StubMetadataProvider serves the MetadataProvider default: no key variables anywhere.
+        // StubMetadataProvider serves the MetadataProvider defaults: no dataset declared, no keys.
+        StubMetadataProvider undeclaring = new StubMetadataProvider();
+        assertFalse(undeclaring.declaresDataset("LB"), "the stub declares no dataset");
         RuleExecutionResult r = RuleRunnerCalls.execute(rule(KEY_VARIABLES_RULE, "K1"), lb,
-                _ -> null, "LB", null, null, new StubMetadataProvider());
-        assertTrue(r.isSkipped(), "empty Define key set -> rule SKIPPED");
+                _ -> null, "LB", null, null, undeclaring);
+        assertTrue(r.isSkipped(), "undeclared dataset -> rule SKIPPED");
         // Wave 4 (D-W4-8): the function's DEFINE arm — the message names the function.
         assertEquals("Rule skipped — Define-XML returned no data for define_key_variables",
                 r.getStatusMessage());
         assertFalse(r.hasViolations(), "a SKIPPED rule reports no violations");
+        // A real Define that declares another dataset only is the same case.
+        RuleExecutionResult other = RuleRunnerCalls.execute(rule(KEY_VARIABLES_RULE, "K1"), lb,
+                _ -> null, "LB", null, null, dmDefine);
+        assertTrue(other.isSkipped(), "LB is not in a DM-only Define -> rule SKIPPED");
+    }
+
+
+    /**
+     * G-204: a Define that DECLARES the dataset but gives no ItemRef a KeySequence answers the
+     * empty list — the rule executes, {@code not empty($keys)} is false, nothing fires. Red before
+     * G-204 (the rule SKIPped).
+     */
+    @Test
+    void defineKeyVariables_answersTheEmptyListForADeclaredDatasetWithoutKeys() throws IOException
+    {
+        IDataTable lb = MockTable.of().name("LB").col("STUDYID", "S1").col("USUBJID", "S1-001")
+                .col("LBTESTCD", "ALB").build();
+
+        assertTrue(lbNoKeysDefine.declaresDataset("LB"));
+        assertTrue(lbNoKeysDefine.getKeyVariables("LB").isEmpty());
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule(KEY_VARIABLES_RULE, "K1"), lb,
+                _ -> null, "LB", null, null, lbNoKeysDefine);
+        assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
+        assertFalse(r.hasViolations(), "not empty([]) is false -> silent, not skipped");
+
+        // The 3026 shape reads the empty answer as its finding.
+        RuleExecutionResult noKeys = RuleRunnerCalls.execute(rule(NO_KEYS_RULE, "N1"), lb,
+                _ -> null, "LB", null, null, lbNoKeysDefine);
+        assertEquals(RuleExecutionStatus.EXECUTED, noKeys.getStatus(), noKeys.getStatusMessage());
+        assertEquals(1, noKeys.getViolationCount(), "a declared dataset without keys is reported");
+        assertEquals("[]", noKeys.getViolations().get(0).getValues().get("$keys"));
+        // … and stays silent where keys are declared.
+        RuleExecutionResult keyed = RuleRunnerCalls.execute(rule(NO_KEYS_RULE, "N1"), lb, _ -> null,
+                "LB", null, null, lbDefine);
+        assertEquals(RuleExecutionStatus.EXECUTED, keyed.getStatus(), keyed.getStatusMessage());
+        assertFalse(keyed.hasViolations());
+    }
+
+
+    /**
+     * G-204, review M1: the declaration is read by Name OR Domain (the resolution
+     * {@code getKeyVariables} uses). A dataset evaluated as domain LB whose only declaration is the
+     * split {@code LBCH} ({@code Domain="LB"}) without keys answers {@code []}, not SKIP.
+     */
+    @Test
+    void defineKeyVariables_aSplitDatasetDeclaredByDomainWithoutKeysAnswersTheEmptyList()
+        throws IOException
+    {
+        IDataTable lbch = MockTable.of().name("LBCH").col("STUDYID", "S1").col("DOMAIN", "LB")
+                .col("USUBJID", "S1-001").build();
+
+        assertTrue(lbchSplitDefine.declaresDataset("LB"), "declared through Domain=\"LB\"");
+        assertTrue(lbchSplitDefine.declaresDataset("LBCH"), "declared by Name");
+        assertFalse(lbchSplitDefine.declaresDataset("DM"));
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule(NO_KEYS_RULE, "N1"), lbch, _ -> null,
+                "LB", null, null, lbchSplitDefine);
+        assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
+        assertEquals(1, r.getViolationCount(), "LBCH is declared (by Domain) without keys");
+    }
+
+
+    /** G-204: the declaration answers through every provider shape the engine wires. */
+    @Test
+    void declaresDataset_answersThroughTheProviderShapes()
+    {
+        // The direct ODM provider, Name or Domain.
+        assertTrue(lbDefine.declaresDataset("LB"));
+        assertFalse(lbDefine.declaresDataset("AE"));
+        // The ODM-first adapter with a fallback that knows nothing: the ODM's answer.
+        MetadataProvider withStubFallback = new DefineXmlMetadataProvider(
+                new OdmDefineXMLProvider(odm("/define/define-keys-e2e.xml")),
+                new StubMetadataProvider());
+        assertTrue(withStubFallback.declaresDataset("LB"));
+        assertFalse(withStubFallback.declaresDataset("AE"));
+        // The companion decorator delegates (the guard test demands it; this measures it).
+        MetadataProvider companion = new net.cumba.corej.core.metadata.CompanionDomainsProvider(
+                lbDefine, new StubMetadataProvider());
+        assertTrue(companion.declaresDataset("LB"));
+        assertFalse(companion.declaresDataset("AE"));
+        // A Library / datatable provider is no Define: the interface default, false.
+        assertFalse(new StubMetadataProvider().declaresDataset("LB"));
+    }
+
+
+    private static ODM odm(String resource)
+    {
+        try
+        {
+            return parse(resource);
+        }
+        catch (IOException e)
+        {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
 

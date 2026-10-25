@@ -199,6 +199,14 @@ public final class CompanionDomainsProvider implements MetadataProvider
     }
 
 
+    /** G-204: the define's declaration travels with its key variables. */
+    @Override
+    public boolean declaresDataset(String domain)
+    {
+        return base.declaresDataset(domain);
+    }
+
+
     @Override
     public List<String> getDatasetNames()
     {

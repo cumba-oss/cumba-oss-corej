@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ODM xmlns:def="http://www.cdisc.org/ns/def/v2.1" ODMVersion="1.3.2" FileType="Snapshot" FileOID="DEF.KEYS.NONE"
+     CreationDateTime="2026-01-01T00:00:00">
+  <Study OID="S1">
+    <MetaDataVersion OID="MDV.1" Name="Define Keys E2E - LB declared without a KeySequence"
+                     def:DefineVersion="2.1.0">
+      <!-- PLAN-corej-engine-gaps-send G-204: LB is DECLARED, and no ItemRef carries a
+           KeySequence. define_key_variables() answers the empty list here (a declared, keyless
+           dataset), where an undeclared dataset SKIPs. -->
+      <ItemGroupDef OID="IG.LB" Name="LB" Domain="LB" Repeating="Yes" Purpose="Tabulation"
+                    SASDatasetName="LB" def:Structure="One record per lab test per visit per subject">
+        <Description><TranslatedText xml:lang="en">Laboratory Test Results</TranslatedText></Description>
+        <def:Class Name="FINDINGS"/>
+        <ItemRef ItemOID="IT.LB.STUDYID" OrderNumber="1" Mandatory="Yes" Role="Identifier"/>
+        <ItemRef ItemOID="IT.LB.USUBJID" OrderNumber="2" Mandatory="Yes" Role="Identifier"/>
+        <ItemRef ItemOID="IT.LB.LBTESTCD" OrderNumber="3" Mandatory="Yes" Role="Topic"/>
+      </ItemGroupDef>
+      <ItemDef OID="IT.LB.STUDYID" Name="STUDYID" DataType="text" Length="20">
+        <Description><TranslatedText xml:lang="en">Study Identifier</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.USUBJID" Name="USUBJID" DataType="text" Length="20">
+        <Description><TranslatedText xml:lang="en">Unique Subject Identifier</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBTESTCD" Name="LBTESTCD" DataType="text" Length="8">
+        <Description><TranslatedText xml:lang="en">Lab Test Short Name</TranslatedText></Description>
+      </ItemDef>
+    </MetaDataVersion>
+  </Study>
+</ODM>

@@ -46,7 +46,10 @@ class AdamDeviceStructureHeuristicTest
     /**
      * ⚑ The refinement table, <b>hand-transcribed from the plan's §7 item 7 decision table</b> and
      * deliberately not read back out of the code under test: base verdict → verdict once the
-     * dataset also carries {@code SPDEVID}.
+     * dataset also carries {@code SPDEVID}. ⭐ The {@code ADAM OTHER} row holds only for the dataset
+     * <b>named {@code ADDL}</b> since owner ruling {@code Q355} (a), 2026-10-23
+     * ({@code PLAN-corej-engine-gaps-send} G-ADDL): {@link #shapeFor} names it so, and
+     * {@link #anAdamOtherDatasetNotNamedAddlIsNotPromoted_q355} pins the other names.
      */
     private static final List<Map.Entry<String, String>> BASE_TO_DEVICE = List.of(
             Map.entry("BASIC DATA STRUCTURE", "MEDICAL DEVICE BASIC DATA STRUCTURE"),
@@ -65,7 +68,8 @@ class AdamDeviceStructureHeuristicTest
         case AdamDataStructureDetector.OCCDS -> Map.entry("ADDVOC",
                 List.of("STUDYID", "USUBJID", "MDDECOD"));
         case AdamDataStructureDetector.ADSL -> Map.entry("ADSL", List.of("STUDYID", "USUBJID"));
-        default -> Map.entry("ADDV", List.of("STUDYID", "USUBJID", "DEVGR1"));
+        // Q355 (a): the device-level analysis dataset is ADDL by name (ADaMIG MD 1.0 p. 4).
+        default -> Map.entry("ADDL", List.of("STUDYID", "USUBJID", "DEVGR1"));
         };
     }
 
@@ -112,6 +116,54 @@ class AdamDeviceStructureHeuristicTest
                     AdamDataStructureDetector.detectSpecific("ADDV", List.of("PARAMCD", spelling)),
                     spelling);
         }
+    }
+
+
+    /**
+     * ⭐ {@code Q355} (a) (owner 2026-10-23; {@code PLAN-corej-engine-gaps-send} G-ADDL): the OTHER
+     * → {@code DEVICE LEVEL ANALYSIS DATASET} refinement is by <b>name</b>. ADaMIG MD 1.0 (p.
+     * 4:20–22) puts exactly one dataset, {@code ADDL}, in the class and says any other dataset
+     * belongs to another class; its own {@code ADDATES} example (§4.3.2) is ADaM Other with
+     * {@code SPDEVID}. Until G-ADDL every ADaM-named, non-BDS/OCCDS/ADSL dataset carrying
+     * {@code SPDEVID} was promoted, and an undeclared {@code ADDATES} drew the ADDL rules (coverage
+     * increment A-MD review H2: {@code COREJ-ADAM-0637} / {@code 0638} / {@code 0640}). The MDBDS
+     * and MDOCCDS refinements stay column-detected; a declared class is unaffected.
+     */
+    @Test
+    void anAdamOtherDatasetNotNamedAddlIsNotPromoted_q355()
+    {
+        List<String> deviceOther = List.of("STUDYID", "USUBJID", "DEVGR1", SPDEVID);
+        // The MD guide's own example: ADaM Other with SPDEVID, not ADDL.
+        assertEquals(AdamDataStructureDetector.OTHER,
+                AdamDataStructureDetector.detectSpecific("ADDATES", deviceOther));
+        assertEquals(AdamDataStructureDetector.OTHER,
+                AdamDataStructureDetector.detectSpecific("ADDV", deviceOther));
+        // A null name never promotes (the Fix #140 gate let it through; the name gate does not).
+        assertEquals(AdamDataStructureDetector.OTHER,
+                AdamDataStructureDetector.detectSpecific(null, deviceOther));
+        // ADDL, in any letter case and trimmed, is the device-level analysis dataset …
+        for (String addl : List.of("ADDL", "addl", "Addl", " ADDL "))
+        {
+            assertEquals(AdamDataStructureDetector.DEVICE_LEVEL_ANALYSIS_DATASET,
+                    AdamDataStructureDetector.detectSpecific(addl, deviceOther), addl);
+        }
+        // … only with SPDEVID: without the identifier ADDL is a plain ADaM Other dataset.
+        assertEquals(AdamDataStructureDetector.OTHER, AdamDataStructureDetector
+                .detectSpecific("ADDL", List.of("STUDYID", "USUBJID", "DEVGR1")));
+        // The two column-detected specialisations are untouched by the name gate.
+        assertEquals(AdamDataStructureDetector.MEDICAL_DEVICE_BDS, AdamDataStructureDetector
+                .detectSpecific("ADDATES", List.of("STUDYID", "PARAMCD", SPDEVID)));
+        assertEquals(AdamDataStructureDetector.MEDICAL_DEVICE_OCCDS, AdamDataStructureDetector
+                .detectSpecific("ADDATES", List.of("STUDYID", "MDDECOD", SPDEVID)));
+        // Through detectAll: ADDATES is [ADAM OTHER], ADDL is [DEVICE LEVEL ANALYSIS DATASET]; a
+        // declared class still wins for either.
+        assertEquals(List.of(AdamDataStructureDetector.OTHER),
+                AdamDataStructureDetector.detectAll("ADDATES", deviceOther, null, true));
+        assertEquals(List.of(AdamDataStructureDetector.DEVICE_LEVEL_ANALYSIS_DATASET),
+                AdamDataStructureDetector.detectAll("ADDL", deviceOther, null, true));
+        assertEquals(List.of(AdamDataStructureDetector.DEVICE_LEVEL_ANALYSIS_DATASET),
+                AdamDataStructureDetector.detectAll("ADDATES", deviceOther,
+                        "DEVICE LEVEL ANALYSIS DATASET", true));
     }
 
 
@@ -226,14 +278,15 @@ class AdamDeviceStructureHeuristicTest
     @Test
     void aDeviceLevelDatasetGainsItsTokenWithoutGainingAdamOther()
     {
-        List<String> detected = AdamDataStructureDetector.detectAll("ADDV",
+        // Q355 (a): the device-level dataset is ADDL by name (was "ADDV" here until 2026-10-24).
+        List<String> detected = AdamDataStructureDetector.detectAll("ADDL",
                 List.of("STUDYID", "DEVGR1", SPDEVID), null, true);
 
         assertEquals(List.of("DEVICE LEVEL ANALYSIS DATASET"), detected);
         assertFalse(detected.contains(AdamDataStructureDetector.OTHER),
                 "ADAM OTHER is a fall-through, not a supertype — owner decision 2026-08-09");
         // The same dataset without the device identifier is unchanged.
-        assertEquals(List.of("ADAM OTHER"), AdamDataStructureDetector.detectAll("ADDV",
+        assertEquals(List.of("ADAM OTHER"), AdamDataStructureDetector.detectAll("ADDL",
                 List.of("STUDYID", "DEVGR1"), null, true));
     }
 
@@ -268,13 +321,18 @@ class AdamDeviceStructureHeuristicTest
     @Test
     void declarationLosesToAConfidentDeviceHeuristicUnderTheOptOut()
     {
+        // Q355 (a): only ADDL reaches the confident device-level verdict (was "ADDV" here).
         assertEquals(AdamDataStructureDetector.DEVICE_LEVEL_ANALYSIS_DATASET,
-                AdamDataStructureDetector.detect("ADDV", List.of("STUDYID", SPDEVID),
+                AdamDataStructureDetector.detect("ADDL", List.of("STUDYID", SPDEVID),
                         "BASIC DATA STRUCTURE", false));
         // Without the device identifier the heuristic yields ADAM OTHER and the declaration fills
         // in — the pre-Phase-3a behaviour, unchanged.
-        assertEquals(AdamDataStructureDetector.BDS, AdamDataStructureDetector.detect("ADDV",
+        assertEquals(AdamDataStructureDetector.BDS, AdamDataStructureDetector.detect("ADDL",
                 List.of("STUDYID"), "BASIC DATA STRUCTURE", false));
+        // An ADaM Other dataset of another name is not a confident device verdict: ADAM OTHER
+        // falls through and the declaration fills in, SPDEVID or not (Q355 (a)).
+        assertEquals(AdamDataStructureDetector.BDS, AdamDataStructureDetector.detect("ADDATES",
+                List.of("STUDYID", SPDEVID), "BASIC DATA STRUCTURE", false));
     }
 
 
@@ -321,7 +379,7 @@ class AdamDeviceStructureHeuristicTest
                         AdamDataStructureDetector.detectAll("ADDV",
                                 List.of("PARAMCD", SPDEVID, "CNSR"), null, true),
                         List.of("PARAMCD", SPDEVID, "CNSR")));
-        assertNull(AdamSubclassDetector.detect(AdamDataStructureDetector.detectAll("ADDV",
+        assertNull(AdamSubclassDetector.detect(AdamDataStructureDetector.detectAll("ADDL",
                 List.of("STUDYID", SPDEVID), null, true), List.of("STUDYID", SPDEVID)));
     }
 

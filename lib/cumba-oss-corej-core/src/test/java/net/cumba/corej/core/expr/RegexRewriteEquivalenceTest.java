@@ -47,16 +47,16 @@ class RegexRewriteEquivalenceTest
         // below is a value the regex rejects and is_numeric accepts:
         // 1 "007" leading zeros 2 ".5" leading-dot fraction
         // 3 "1." trailing dot 4 "1e5" exponent ⭐ the ruling's headline case
-        // 5 "+1" leading plus 6 " 1 " surrounding whitespace
-        // ⚠ Row 6 is inherited from Double.parseDouble rather than chosen; is_integer has always
-        // accepted it too, so the two predicates are at least consistent. See Primitives
-        // .isNumericCell's javadoc.
+        // 5 "+1" leading plus
+        // ⚠ Row 6 " 1 " (surrounding whitespace) is NOT a widening any more: it was inherited from
+        // Double.parseDouble rather than chosen, and owner ruling GS4 (b) 2026-10-23
+        // (PLAN-corej-engine-gaps-send G-206) rejects it in is_numeric and is_integer alike — the
+        // regex and the predicate now agree on it. See Primitives.isNumericCell's javadoc.
         regex.set(1);
         regex.set(2);
         regex.set(3);
         regex.set(4);
         regex.set(5);
-        regex.set(6);
         assertEquals(regex, rewrite,
                 "is_numeric vs strict numeric regex (with documented widening)");
     }
@@ -118,7 +118,8 @@ class RegexRewriteEquivalenceTest
         // 2026-09-19 CORE-family retirement, four CORE siblings)
         // were reverted to regex because `is_integer` = ScalarSemantics.isIntegerString is
         // Double.parseDouble-backed and LENIENT — it accepts forms the strict regexes reject
-        // (`5.0`, `1e5`, `+5`, ` 5 `, leading zeros), which would cause FALSE NEGATIVES. This test
+        // (`5.0`, `1e5`, `+5`, leading zeros; ` 5 ` too until GS4 (b) 2026-10-23 rejected the
+        // surrounding blanks, gaps-send G-206), which would cause FALSE NEGATIVES. This test
         // pins the divergence on `5.0`: the regex `^\d+$` does NOT match "5.0" (so the not_matches
         // form FIRES), but the integer rewrite does NOT fire — proving the two are not equivalent
         // and the revert is correct.

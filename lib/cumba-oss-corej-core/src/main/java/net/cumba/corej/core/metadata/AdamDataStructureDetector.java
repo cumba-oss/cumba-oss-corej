@@ -99,6 +99,14 @@ public final class AdamDataStructureDetector
      * BDS/OCCDS shape.
      *
      * <p>
+     * ⭐ <b>Detected by name</b> (owner ruling {@code Q355} (a), 2026-10-23): the column heuristic
+     * ({@link #detectSpecific}) yields this token only for a dataset <b>named {@code ADDL}</b> that
+     * carries {@code SPDEVID} and no BDS / OCCDS indicator — ADaMIG MD 1.0 puts exactly that one
+     * dataset in the class; an undeclared {@code ADDATES} with {@code SPDEVID} is ADaM Other. A
+     * declared {@code def:Class} is unaffected.
+     * </p>
+     *
+     * <p>
      * ⚠⚠ <b>It has NO supertype</b> (owner decision 2026-08-09, Phase 3a). Before that it was
      * mapped onto {@link #OTHER} in {@link #SUPERTYPES}, for a <em>compatibility</em> reason rather
      * than an is-a one: the column heuristic could not see device datasets, so such a dataset
@@ -413,7 +421,9 @@ public final class AdamDataStructureDetector
      * </tr>
      * <tr>
      * <td>{@link #OTHER}</td>
-     * <td>{@link #DEVICE_LEVEL_ANALYSIS_DATASET}</td>
+     * <td>{@link #DEVICE_LEVEL_ANALYSIS_DATASET} — <b>only for a dataset named {@code ADDL}</b>
+     * (case-insensitive; owner ruling {@code Q355} (a), 2026-10-23); any other ADaM Other dataset
+     * carrying {@code SPDEVID} stays {@link #OTHER}</td>
      * </tr>
      * <tr>
      * <td>{@link #ADSL}</td>
@@ -448,6 +458,24 @@ public final class AdamDataStructureDetector
      * {@code SUBJECT LEVEL ANALYSIS DATASET} (20) — <b>zero</b> entries name {@code ADAM OTHER}.
      * </p>
      *
+     * <h4>⭐ The ADDL name gate ({@code Q355} (a), 2026-10-23)</h4>
+     *
+     * <p>
+     * The OTHER → device-level refinement requires the dataset to be <b>named {@code ADDL}</b>
+     * (case-insensitive on the trimmed name; a {@code null} name keeps the base). ADaMIG MD 1.0 (p.
+     * 4:20–22) places exactly one dataset in the {@code DEVICE LEVEL ANALYSIS DATASET} class —
+     * {@code ADDL} — and states that any other dataset belongs to another class; its own
+     * {@code ADDATES} example (§4.3.2) is ADaM Other <em>with</em> {@code SPDEVID}. Until
+     * {@code PLAN-corej-engine-gaps-send} G-ADDL (2026-10-24) every ADaM-named, non-BDS/OCCDS/ADSL
+     * dataset carrying {@code SPDEVID} was promoted, so an undeclared {@code ADDATES} drew the ADDL
+     * rules (coverage increment A-MD review H2: {@code COREJ-ADAM-0637} / {@code 0638} /
+     * {@code 0640}, 1 / 1 / 2 false findings). Owner: <i>"If the MD guide even states this, then we
+     * should definitely follow the guide and go by name."</i> The BDS → MDBDS and OCCDS → MDOCCDS
+     * refinements stay column-detected; a declared class still wins
+     * ({@link #structureTokenFromDeclaredClass}). This narrows the 2026-08-09 decision for ADDL
+     * only — the "no supertype" half of it stands.
+     * </p>
+     *
      * @param datasetName
      *            the dataset name, or {@code null} when unknown
      * @param columnNames
@@ -473,10 +501,25 @@ public final class AdamDataStructureDetector
         {
         case BDS -> MEDICAL_DEVICE_BDS;
         case OCCDS -> MEDICAL_DEVICE_OCCDS;
-        case OTHER -> DEVICE_LEVEL_ANALYSIS_DATASET;
+        // Q355 (a): the device-level analysis dataset is the one named ADDL (ADaMIG MD 1.0 p. 4);
+        // an ADaM Other dataset of any other name keeps ADAM OTHER, SPDEVID or not.
+        case OTHER -> isAddlName(datasetName) ? DEVICE_LEVEL_ANALYSIS_DATASET : base;
         // ADSL (and, defensively, anything a future token adds) is not refined.
         default -> base;
         };
+    }
+
+    /** The ADaMIG MD dataset name of the device-level analysis dataset — {@code ADDL}. */
+    static final String DEVICE_LEVEL_DATASET_NAME = "ADDL";
+
+    /**
+     * Whether {@code datasetName} is {@link #DEVICE_LEVEL_DATASET_NAME} (case-insensitive on the
+     * trimmed name; {@code null} is not). The {@code Q355} (a) gate of {@link #detectSpecific}.
+     */
+    private static boolean isAddlName(@Nullable String datasetName)
+    {
+        return datasetName != null
+                && DEVICE_LEVEL_DATASET_NAME.equalsIgnoreCase(datasetName.trim());
     }
 
 
