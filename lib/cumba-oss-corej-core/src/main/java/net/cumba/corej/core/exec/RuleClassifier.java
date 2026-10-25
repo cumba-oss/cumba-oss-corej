@@ -255,22 +255,6 @@ public final class RuleClassifier
     private static final Set<String> DATASET_CONSTANT_GROUP_KEYS = Set.of("DOMAIN", "STUDYID");
 
     /**
-     * Operators whose {@code value} is <em>never</em> a reference — a regex pattern, a date bound,
-     * a sort spec. Derived from the Python reference engine's own implementations
-     * ({@code check_operators/dataframe_operators.py}: these use the comparator as a raw value and
-     * never consult {@code value_is_literal}), recorded with per-operator evidence in
-     * {@code documentation/derivation/operator-value-kind.tsv}. Without this set a regex operand
-     * would be misread as a column reference, and a check on a dataset-constant column such as
-     * {@code matches_regex(DOMAIN, "^[^A-Z]")} would look per-record.
-     */
-    private static final Set<String> VALUE_IS_LITERAL = Set.of("matches_regex", "not_matches_regex",
-            "prefix_matches_regex", "not_prefix_matches_regex", "suffix_matches_regex",
-            "not_suffix_matches_regex", "date_equal_to", "date_not_equal_to", "date_greater_than",
-            "date_greater_than_or_equal_to", "date_less_than", "date_less_than_or_equal_to",
-            "target_is_sorted_by", "target_is_not_sorted_by", "empty_within_except_last_row",
-            "has_next_corresponding_record", "does_not_have_next_corresponding_record");
-
-    /**
      * Operators whose {@code value} names column(s) rather than carrying a literal. Mirrors the
      * Python reference engine's own split ({@code check_operators/dataframe_operators.py}: these
      * index the frame by the comparator) and {@code ExprCompiler.keyColumns} on the Java side.
@@ -331,8 +315,9 @@ public final class RuleClassifier
 
     /**
      * One registry-function call the Check uses — <b>id-free</b> (plan
-     * {@code PLAN-classifier-redesign} §3): only {@code (operator, group, filter, domain, args)}
-     * carry classification signal, never the authoring-artifact {@code $}-name. Usages are
+     * {@code PLAN-classifier-redesign} §3): only {@code (operator, group)} carry classification
+     * signal, never the authoring-artifact {@code $}-name (CJ-2 C6 / C27: the filter, domain and
+     * target fields the usage also recorded were read by nothing and are gone). Usages are
      * collected from the call itself, inline in the Check or read through a compiled binding
      * ({@code BindingInliner}), so the two spellings are indistinguishable here by construction.
      * (Until runbook W8 a declared operation record was the second source.)
@@ -342,17 +327,8 @@ public final class RuleClassifier
      *            (classified worst-case)
      * @param group
      *            the grouping keys, never {@code null}
-     * @param filtered
-     *            whether the operation carries a row {@code filter}
-     * @param domain
-     *            the pinned foreign domain, or {@code null}
-     * @param args
-     *            the target operand name(s) ({@code name} / {@code names}), never {@code null};
-     *            carried to complete the plan's usage tuple — no vocabulary currently keys on the
-     *            target operand, and it must never leak into the frame-operand view
      */
-    private record CallUsage(@Nullable String operator, List<String> group, boolean filtered,
-            @Nullable String domain, List<String> args)
+    private record CallUsage(@Nullable String operator, List<String> group)
     {
 
         /**
@@ -360,8 +336,7 @@ public final class RuleClassifier
          * axis (per-record and data-bound), so the rule is not mis-classified as a broadcast
          * dataset check.
          */
-        private static final CallUsage UNRESOLVED = new CallUsage(null, List.of(), true, null,
-                List.of());
+        private static final CallUsage UNRESOLVED = new CallUsage(null, List.of());
     }
 
     /**
@@ -381,7 +356,7 @@ public final class RuleClassifier
         // the operand walk read it exactly as before the port (row K holds by construction).
         if (ListFunctionSupport.FUNCTION_NAMES.contains(call.name()))
         {
-            return new CallUsage(call.name(), List.of(), false, null, List.of());
+            return new CallUsage(call.name(), List.of());
         }
         // PLAN-dynamic-column-functions §2.4 / §2.8: find_vars over a string LITERAL entry reads
         // the dataset's column inventory once — a dataset-level list usage, like the wave-4 list
@@ -391,7 +366,7 @@ public final class RuleClassifier
         if (FindVars.NAME.equals(call.name()) && call.args().size() == 1
                 && call.args().get(0) instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
         {
-            return new CallUsage(call.name(), List.of(), false, null, List.of());
+            return new CallUsage(call.name(), List.of());
         }
         // Wave 5 (PLAN-grouped-aggregate-functions D-W5-7): a grouped aggregate call — and
         // read_value with a group= — denotes the usage its declared operation denoted: the
@@ -413,14 +388,14 @@ public final class RuleClassifier
             // Runbook W7 (PLAN-distinct-function D-W7-6): the per-row variable-name list
             // denotes the usage its distinct(…, value_is_reference=true) operation denoted —
             // the operator, no group, no domain, its target column.
-            return new CallUsage(call.name(), List.of(), false, null, targetsOf(call));
+            return new CallUsage(call.name(), List.of());
         }
         // Wave 4b (PLAN-scalar-metadata-functions D-W4b-7): the same for the dataset-level
         // scalar functions — cross_dataset_variable_metadata keeps its per-variable scope
         // (isVariableScopedFunction reads the descriptor's perVariableMap flag) and carries its
         // source dataset.
         return ScalarMetadataFunctions.FUNCTION_NAMES.contains(call.name())
-                ? new CallUsage(call.name(), List.of(), false, scalarDomainOf(call), List.of())
+                ? new CallUsage(call.name(), List.of())
                 : null;
     }
 
@@ -438,12 +413,7 @@ public final class RuleClassifier
         {
             groupMembers(groupExpr, group);
         }
-        Expr domainExpr = call.kwargs().get("domain");
-        String domain = domainExpr instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING
-                ? String.valueOf(lit.value())
-                : domainExpr instanceof Expr.Ref ref ? ref.name() : null;
-        return new CallUsage(call.name(), List.copyOf(group), call.kwargs().containsKey("filter"),
-                domain, targetsOf(call));
+        return new CallUsage(call.name(), List.copyOf(group));
     }
 
     /**
@@ -499,50 +469,6 @@ public final class RuleClassifier
     }
 
 
-    /**
-     * The target column(s) a call's first positional names: a reference, or each reference of a
-     * list literal (a {@code distinct([A, B], …)} tuple target — the retired {@code names}, which
-     * the declared usage listed member by member; runbook W7). Empty for no positional.
-     */
-    private static List<String> targetsOf(Expr.Call call)
-    {
-        if (call.args().isEmpty())
-        {
-            return List.of();
-        }
-        Expr first = call.args().get(0);
-        if (first instanceof Expr.Ref target)
-        {
-            return List.of(target.name());
-        }
-        List<String> names = new ArrayList<>();
-        if (first instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST
-                && lit.value() instanceof List<?> items)
-        {
-            for (Object item : items)
-            {
-                if (item instanceof Expr.Ref ref)
-                {
-                    names.add(ref.name());
-                }
-            }
-        }
-        return List.copyOf(names);
-    }
-
-
-    /**
-     * The {@code domain=} string literal of a wave-4b scalar call
-     * ({@code cross_dataset_variable_metadata(…, domain="ADSL")}), the field its declared operation
-     * carried; {@code null} for any other call.
-     */
-    private static @Nullable String scalarDomainOf(Expr.Call call)
-    {
-        return call.kwargs().get(ScalarMetadataFunctions.DOMAIN_PARAMETER) instanceof Expr.Lit lit
-                && lit.kind() == Expr.LitKind.STRING ? (String) lit.value() : null;
-    }
-
-
     private static OperationScope operationScope(CallUsage usage)
     {
         if (usage.operator() == null || PER_ROW_NAME.equals(usage) || PER_ROW_TOKENS.equals(usage))
@@ -559,6 +485,12 @@ public final class RuleClassifier
         if (isVariableScopedFunction(usage.operator()))
         {
             return OperationScope.VARIABLE;
+        }
+        if (ReferencedDatasetVariables.NAME.equals(usage.operator()))
+        {
+            // CJ-2 C57: referenced_dataset_variables(RDOMAIN) reads its dataset name per row, so
+            // its list answers per record, never once per dataset
+            return OperationScope.RECORD;
         }
         return OperationScope.DATASET;
     }
@@ -807,9 +739,20 @@ public final class RuleClassifier
         case Expr.Binary binary ->
         {
             operator = BIN_OPERATORS.get(binary.op());
-            name = operandText(binary.left(), usages);
-            value = operandText(binary.right(), usages);
-            valueIsLiteral = binary.right() instanceof Expr.Lit;
+            // CJ-2 C25: a literal on the LEFT is a value exactly as one on the right (the
+            // commutative mirror `"AE" == DOMAIN` reads as `DOMAIN == "AE"`): the quoted-name
+            // reading of operandText belongs to the name slots of ds_exists / var_exists / colref
+            // only (R1: a quoted name is a string, never a column)
+            Expr nameSide = binary.left();
+            Expr valueSide = binary.right();
+            if (nameSide instanceof Expr.Lit && !(valueSide instanceof Expr.Lit))
+            {
+                nameSide = binary.right();
+                valueSide = binary.left();
+            }
+            name = nameSide instanceof Expr.Lit ? null : operandText(nameSide, usages);
+            value = operandText(valueSide, usages);
+            valueIsLiteral = valueSide instanceof Expr.Lit;
         }
         case Expr.Ref ref ->
         {
@@ -845,8 +788,7 @@ public final class RuleClassifier
      * ({@link #nonDatasetReason}). A literal or reference {@code var_exists} argument and a scalar
      * {@code colref} over a column or a literal keep today's classification.
      */
-    private static final CallUsage PER_ROW_NAME = new CallUsage("colref", List.of(), false, null,
-            List.of());
+    private static final CallUsage PER_ROW_NAME = new CallUsage("colref", List.of());
 
     /**
      * {@code PLAN-set-operator-computed-operand} SO-X1: the usage of a contains-family leaf whose
@@ -854,8 +796,7 @@ public final class RuleClassifier
      * tokens branch answers per record, so the leaf is RECORD-scoped and outranks the whole-column
      * exemption its operator name would give it ({@link #nonDatasetReason}).
      */
-    private static final CallUsage PER_ROW_TOKENS = new CallUsage("split_by", List.of(), false,
-            null, List.of());
+    private static final CallUsage PER_ROW_TOKENS = new CallUsage("split_by", List.of());
 
     /** Whether {@code expr} holds a column named per row ({@link #PER_ROW_NAME}). */
     private static boolean namesAColumnPerRow(Expr expr)
@@ -1089,17 +1030,26 @@ public final class RuleClassifier
             return List.of(); // the compiler reports the malformed call on its own terms
         }
         List<Parameter> params = descriptor.parameters();
+        // CJ-2 C132: for a COLLECTOR descriptor (tuple) the bound list is flat, so every element
+        // past the declared positions belongs to the trailing collector parameter — all of them
+        // are declared, not only the first
+        @Nullable
+        Parameter collector = params.isEmpty() || !params.get(params.size() - 1).collector() ? null
+                : params.get(params.size() - 1);
         List<String> out = new ArrayList<>(2);
-        for (int i = 0; i < bound.size() && i < params.size(); i++)
+        for (int i = 0; i < bound.size() && (i < params.size() || collector != null); i++)
         {
-            ExprType type = params.get(i).type();
+            Parameter param = i < params.size() ? params.get(i)
+                    : java.util.Objects.requireNonNull(collector,
+                            "the loop runs past the" + " declared parameters only for a collector");
+            ExprType type = param.type();
             boolean column = type == ExprType.Primitive.COLUMN_REFERENCE
                     || (type instanceof ExprType.ListOf list
                             && list.element() == ExprType.Primitive.COLUMN_REFERENCE);
             if (column)
             {
                 collectColumnRefs(bound.get(i), usages, out,
-                        GroupSplice.splices(call.name(), params.get(i).name()));
+                        GroupSplice.splices(call.name(), param.name()));
             }
         }
         return out;
@@ -1284,11 +1234,10 @@ public final class RuleClassifier
         {
             return out;
         }
+        // (CJ-2 C26: the retired leaf model's VALUE_IS_LITERAL operator set is gone — a regex
+        // operand is a REGEX literal with no text value, a quoted value is flagged literal, so the
+        // set could only ever exclude a genuine column value, a shape stage A refuses)
         String operator = atom.operator();
-        if (operator != null && VALUE_IS_LITERAL.contains(operator))
-        {
-            return out;
-        }
         if (operator != null && VALUE_IS_COLUMN.contains(operator))
         {
             // The value names a column.
@@ -1560,16 +1509,23 @@ public final class RuleClassifier
     }
 
 
-    /** Why a single operand is not dataset-level, for the rationale. */
+    /**
+     * Why a single operand is not dataset-level, for the rationale. An operand never carries a
+     * {@code $} name: {@code atom}, {@code operandText} and {@code collectColumnRefs} turn every
+     * operation reference into the UNRESOLVED usage first (CJ-2 C35 / C61).
+     */
     private static String explainOperand(String operand)
     {
-        if (isOperationRef(operand))
-        {
-            return "operation " + operand + " (unresolved) resolves per record";
-        }
-        if (classify(operand) == null)
+        OperandClass c = classify(operand);
+        if (c == null)
         {
             return operand + " is a per-record column";
+        }
+        // CJ-2 C56: variable_value and define_vlm_* are read per record (the current cell, the
+        // value-level metadata of the row's where-clause), not once per variable
+        if (c == OperandClass.VALUE || c == OperandClass.DEFINE_VLM)
+        {
+            return operand + " is read per record, so it yields no single dataset verdict";
         }
         return operand + " is variable-level metadata, evaluated once per variable rather than"
                 + " yielding a single dataset verdict";
@@ -1578,15 +1534,11 @@ public final class RuleClassifier
 
     /**
      * Whether a single operand resolves to a dataset-level value: a column that is constant within
-     * the dataset, or a dataset-level metadata accessor. A leaked {@code $}-text is an unresolvable
-     * reference and classified worst-case.
+     * the dataset, or a dataset-level metadata accessor. (An operand never carries a {@code $}
+     * name, see {@link #explainOperand}.)
      */
     private static boolean isDatasetLevelOperand(String operand)
     {
-        if (isOperationRef(operand))
-        {
-            return false;
-        }
         if (DATASET_CONSTANT_COLUMNS.contains(operand))
         {
             return true;

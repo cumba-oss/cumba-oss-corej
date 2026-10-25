@@ -1,6 +1,5 @@
 package net.cumba.corej.core.exec;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.cumba.corej.core.expr.OperandKind;
@@ -237,7 +236,7 @@ public final class StudyRuleClassifier
         for (String output : outputs)
         {
             if (output != null && output.startsWith("$")
-                    && operationReadsPrimaryDataset(output, rule, new ArrayList<>()))
+                    && operationReadsPrimaryDataset(output, rule))
             {
                 return true;
             }
@@ -298,23 +297,18 @@ public final class StudyRuleClassifier
         // The join-match flag is a per-row verdict over the current row of the dataset under
         // evaluation (spec §3.3) — a row read, exactly like a dotted ref in value position.
         case MATCHED_FLAG -> true;
-        case OPERATION_REF -> operationReadsPrimaryDataset(ref.name(), rule, new ArrayList<>());
+        case OPERATION_REF -> operationReadsPrimaryDataset(ref.name(), rule);
         };
     }
 
 
     /**
-     * @param seen
-     *            operation ids already visited, so a cyclic {@code minus} chain cannot recurse
-     *            forever
+     * Whether the binding {@code opRef} reads the primary dataset. No cycle guard: stage A refuses
+     * a forward or cyclic binding reference at load, and both callers start a fresh walk, so the
+     * former {@code seen} list could never fire (CJ-2 C60).
      */
-    private static boolean operationReadsPrimaryDataset(String opRef, Rule rule, List<String> seen)
+    private static boolean operationReadsPrimaryDataset(String opRef, Rule rule)
     {
-        if (seen.contains(opRef))
-        {
-            return true;
-        }
-        seen.add(opRef);
         // PLAN-binding-expressions R27: a COMPILED binding reads the primary dataset exactly when
         // its expression does — walked like the Check, never assumed the worst.
         // Runbook W8: every binding is a compiled binding; a `$`-name no binding defines is the

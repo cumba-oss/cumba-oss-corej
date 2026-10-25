@@ -231,10 +231,10 @@ class StudyValidationServiceReachTest
                 customRun(StudyValidationServiceLogTest.Fake.manager(), rules)
                         .defineXmlPath(define.toString()).build());
 
-        DatasetExecutionSummary.RuleExecution execution = result.executionSummaries().get(0)
-                .ruleExecutions().get(0);
-        assertEquals("CORE-DEF-1", execution.coreId());
-        assertEquals("EXECUTED", execution.status(), String.valueOf(execution.notExecutedReason()));
+        // `"DM" in $defined` reads only the Define's dataset list — a study-level fact, so the
+        // rule runs once for the study (CJ-2 C25: the left-hand literal "DM" no longer reads as a
+        // per-record column, which used to place the rule on each dataset); its one finding is
+        // the converted define listing DM
         assertEquals(1, result.findingCount(), "the converted define lists DM");
     }
 

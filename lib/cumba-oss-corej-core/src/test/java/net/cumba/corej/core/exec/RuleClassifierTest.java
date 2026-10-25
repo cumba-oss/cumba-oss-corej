@@ -950,6 +950,24 @@ class RuleClassifierTest
         }
 
 
+        /**
+         * CJ-2 C57: {@code referenced_dataset_variables(RDOMAIN)} reads its dataset name per row,
+         * so a membership against it answers per record — it was classified as one verdict per
+         * dataset (DATASET CERTAIN), the surviving mutant's RECORD being the right answer.
+         */
+        @Test
+        void aReferencedDatasetVariablesListResolvesPerRecord()
+        {
+            RuleClassifier.Derived<Sensitivity> d = RuleClassifier.deriveSensitivity(
+                    nativeCheck("DOMAIN in referenced_dataset_variables(RDOMAIN)"));
+            assertEquals(Sensitivity.RECORD, d.value(), d.rationale());
+            assertTrue(
+                    d.rationale()
+                            .contains("operation referenced_dataset_variables resolves per record"),
+                    d.rationale());
+        }
+
+
         private static Rule nativeCheck(String expression)
         {
             Rule r = new Rule();
@@ -998,6 +1016,10 @@ class RuleClassifierTest
         void aValueSideIsAnOperandOnlyWhenItIsAReference()
         {
             assertDataset("DOMAIN == \"AE\"", "equal_to(DOMAIN)");
+            // CJ-2 C25: the commutative mirror reads alike — a STRING literal on the LEFT is a
+            // value, never a column named by its text (R1: a quoted name is a string)
+            assertDataset("\"AE\" == DOMAIN", "equal_to(DOMAIN)");
+            assertRecord("\"x\" == AETERM", "equal_to(AETERM) — AETERM is a per-record column");
             assertRecord("DOMAIN == AETERM", "equal_to(DOMAIN) — AETERM is a per-record column");
             assertRecord("is_unique_set([DOMAIN, USUBJID])",
                     "is_unique_set(DOMAIN) — USUBJID is a per-record column");
@@ -1056,9 +1078,9 @@ class RuleClassifierTest
 
         /**
          * CJ-2 W5 (RETVAL): the per-record built-in {@code value()} and a {@code vlm_*} accessor
-         * name their operands ({@code variable_value}, {@code define_vlm_<attribute>}). Only the
-         * operand name is asserted: the explanation the rationale appends for these two classes is
-         * filed as a defect (CJ-2 W5 lane T) and is deliberately not pinned.
+         * name their operands ({@code variable_value}, {@code define_vlm_<attribute>}). CJ-2 C56:
+         * the explanation the rationale appends says what they are — per-record reads — no longer
+         * "variable-level metadata, evaluated once per variable".
          */
         @Test
         void theValueBuiltinAndAVlmAccessorNameTheirOperands()
@@ -1076,7 +1098,8 @@ class RuleClassifierTest
                         net.cumba.corej.core.expr.CheckExpressionParser.parse(c[0]), c[0]));
                 RuleClassifier.Derived<Sensitivity> d = RuleClassifier.deriveSensitivity(r);
                 assertEquals(Sensitivity.RECORD, d.value(), c[0]);
-                assertTrue(d.rationale().startsWith(c[1]), d.rationale());
+                assertEquals(c[1] + "is read per record, so it yields no single dataset verdict",
+                        d.rationale(), c[0]);
             }
         }
 
