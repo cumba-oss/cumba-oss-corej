@@ -185,7 +185,7 @@ public final class KeyColumns
     static boolean blankIdentity(Object identity, GroupKeyPolicy policy)
     {
         return identity instanceof MissingValue
-                || identity instanceof String text && blankText(text, policy);
+                || (identity instanceof String text && blankText(text, policy));
     }
 
 
@@ -193,8 +193,8 @@ public final class KeyColumns
     static boolean blankText(String text, GroupKeyPolicy policy)
     {
         return text.isEmpty()
-                || policy.blankness() == GroupKeyPolicy.Blankness.MISSING_OR_WHITESPACE
-                        && text.isBlank();
+                || (policy.blankness() == GroupKeyPolicy.Blankness.MISSING_OR_WHITESPACE
+                        && text.isBlank());
     }
 
 
@@ -239,7 +239,7 @@ public final class KeyColumns
         for (int r = 0; r < n; r++)
         {
             Object raw = reader.read(r);
-            if (raw instanceof MissingValue || raw instanceof String text && text.isEmpty())
+            if (raw instanceof MissingValue || (raw instanceof String text && text.isEmpty()))
             {
                 emptyOrMissing.set(r);
             }
@@ -370,11 +370,8 @@ public final class KeyColumns
             {
                 return blankIdentity(reader.read(row), policy);
             }
-            if (reader.isMissing(row))
-            {
-                return true;
-            }
-            return t == DataValueType.STRING && blankText(reader.getString(row), policy);
+            return reader.isMissing(row)
+                    || (t == DataValueType.STRING && blankText(reader.getString(row), policy));
         }
 
 
@@ -427,8 +424,8 @@ public final class KeyColumns
         public boolean blank(int row, GroupKeyPolicy policy)
         {
             return emptyOrMissing.get(row)
-                    || policy.blankness() == GroupKeyPolicy.Blankness.MISSING_OR_WHITESPACE
-                            && whitespace.get(row);
+                    || (policy.blankness() == GroupKeyPolicy.Blankness.MISSING_OR_WHITESPACE
+                            && whitespace.get(row));
         }
     }
 

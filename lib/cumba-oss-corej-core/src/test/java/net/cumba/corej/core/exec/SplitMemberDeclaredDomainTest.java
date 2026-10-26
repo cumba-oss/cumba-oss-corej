@@ -257,6 +257,7 @@ class SplitMemberDeclaredDomainTest
     private static long faRows(ValidationReport report)
     {
         return report.getMembers().stream().flatMap(m -> m.getFindings().stream())
-                .filter(f -> "FA row".equals(f.getMessage())).mapToLong(f -> f.getRowCount()).sum();
+                .filter(f -> "FA row".equals(f.getMessage()))
+                .mapToLong(ValidationFinding::getRowCount).sum();
     }
 }

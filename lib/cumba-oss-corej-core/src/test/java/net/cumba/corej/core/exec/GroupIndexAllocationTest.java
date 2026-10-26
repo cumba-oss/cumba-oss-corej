@@ -80,9 +80,10 @@ class GroupIndexAllocationTest
                         .start();
         assertTrue(probe.waitFor(120, TimeUnit.SECONDS), "the probe JVM finished");
         assertEquals(0, probe.exitValue(), () -> read(dir.resolve("probe.log")));
-        String[] parts = Files.readString(result).trim().split(" ");
-        long allocated = Long.parseLong(parts[0]);
-        long excluded = Long.parseLong(parts[1]);
+        String measured = Files.readString(result).trim();
+        int space = measured.indexOf(' ');
+        long allocated = Long.parseLong(measured.substring(0, space));
+        long excluded = Long.parseLong(measured.substring(space + 1));
         // the index's own arrays: a group per row and the CSR rows (8 B a row), the slot table and
         // the per-group arrays (few groups here); a boxed identity plus a data value per cell of
         // three key columns would be well above 100 B a row (measured at ad2ddcaf: 187 B a row)

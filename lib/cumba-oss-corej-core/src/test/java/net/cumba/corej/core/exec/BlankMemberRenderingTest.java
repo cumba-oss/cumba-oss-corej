@@ -3,7 +3,6 @@ package net.cumba.corej.core.exec;
 import static net.cumba.corej.core.exec.QualifiedNameFixture.exactInventory;
 import static net.cumba.corej.core.exec.QualifiedNameFixture.executed;
 import static net.cumba.corej.core.exec.QualifiedNameFixture.loadClean;
-import static net.cumba.corej.core.exec.QualifiedNameFixture.values;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import net.cumba.corej.core.model.Rule;
@@ -30,7 +29,7 @@ class BlankMemberRenderingTest
                         + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"K\",\"$s\"]}}}}",
                 false);
         IDataTable t = MockTable.of().name("P").col("K", "k1", "k2").col("B", "", "A").build();
-        return values(executed(rule, t, exactInventory(t))).get(0).get("$s");
+        return QualifiedNameFixture.values(executed(rule, t, exactInventory(t))).get(0).get("$s");
     }
 
 

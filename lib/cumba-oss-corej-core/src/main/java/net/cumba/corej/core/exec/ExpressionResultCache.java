@@ -579,7 +579,7 @@ public final class ExpressionResultCache
         private @Nullable Object own(DatasetExpressionCache.Key key, InFlight mine,
                 Supplier<@Nullable Object> compute)
         {
-            Object v = null;
+            Object v;
             Object handOver = RECOMPUTE;
             boolean published = false;
             try

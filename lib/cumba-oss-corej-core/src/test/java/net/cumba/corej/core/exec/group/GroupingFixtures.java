@@ -27,7 +27,7 @@ public final class GroupingFixtures
 {
 
     /** Every missing marker the generators draw from. */
-    public static final MissingValue[] MARKERS =
+    private static final MissingValue[] MARKERS =
     {
             MissingValue.MIS, MissingValue.MIS_A, MissingValue.MIS_Z, MissingValue.MIS__,
             MissingValue.MIS_UNKNOWN, MissingValue.MIS_ERROR
@@ -69,9 +69,9 @@ public final class GroupingFixtures
         for (int r = 0; r < n; r++)
         {
             s[r] = wide ? "W" + (r % 40) : strings[r % strings.length];
-            d[r] = wide && r % 2 == 0 ? (double) r : doubles[(r * 7) % doubles.length];
-            l[r] = longs[(r * 3) % longs.length];
-            t[r] = times[(r * 5) % times.length];
+            d[r] = wide && r % 2 == 0 ? (double) r : doubles[r * 7 % doubles.length];
+            l[r] = longs[r * 3 % longs.length];
+            t[r] = times[r * 5 % times.length];
         }
         return table("ADV", new String[]
         {

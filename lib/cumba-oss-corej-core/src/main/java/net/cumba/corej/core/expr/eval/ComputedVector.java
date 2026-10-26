@@ -596,7 +596,7 @@ public final class ComputedVector implements Vector
         {
             all[i] = levelList.get(scratch[i]);
         }
-        all[r] = canonical(java.util.Objects.requireNonNull(trigger));
+        all[r] = canonical(Objects.requireNonNull(trigger));
         for (int i = r + 1; i < rows; i++)
         {
             all[i] = canonical(peek(i));

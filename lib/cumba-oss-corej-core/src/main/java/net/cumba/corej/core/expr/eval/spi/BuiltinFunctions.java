@@ -1690,16 +1690,6 @@ public final class BuiltinFunctions implements FunctionProvider
 
 
     /**
-     * As {@link #bool}, the predicate declared {@linkplain FunctionDescriptor#liftingElementwise()
-     * element-wise} ({@code PLAN-elementwise-boolean-predicates} Q1 / Q5, runbook W1a EB1): the 16
-     * one-subject well-formedness predicates the owner ruled into the initial roster. {@code fn} is
-     * the scalar kernel (a {@code BitSet} over its run); over a list at parameter 0 the registered
-     * function answers a {@code BoolListVector} the quantifiers {@code any} / {@code all} /
-     * {@code none} fold. The two-operand predicates stay scalar: the list-elementwise gap plan
-     * lifts none of their parameters (its Q1 (b)) — "x contains any element of a list" is the
-     * dedicated {@code contains_any(x, list)}, registered with the substring block.
-     */
-    /**
      * {@code is_valid_duration}'s {@code negative=} flag, read once per call (review RB6 L5) the
      * way {@code CaseFold.caseSensitive} reads {@code case_sensitive=}: through
      * {@code Minus.rawOperand}, so a zero-row table reads it as absent, never as row 0; absent or a
@@ -1725,6 +1715,16 @@ public final class BuiltinFunctions implements FunctionProvider
     }
 
 
+    /**
+     * As {@link #bool}, the predicate declared {@linkplain FunctionDescriptor#liftingElementwise()
+     * element-wise} ({@code PLAN-elementwise-boolean-predicates} Q1 / Q5, runbook W1a EB1): the 16
+     * one-subject well-formedness predicates the owner ruled into the initial roster. {@code fn} is
+     * the scalar kernel (a {@code BitSet} over its run); over a list at parameter 0 the registered
+     * function answers a {@code BoolListVector} the quantifiers {@code any} / {@code all} /
+     * {@code none} fold. The two-operand predicates stay scalar: the list-elementwise gap plan
+     * lifts none of their parameters (its Q1 (b)) — "x contains any element of a list" is the
+     * dedicated {@code contains_any(x, list)}, registered with the substring block.
+     */
     private static void predicate(List<FunctionDescriptor> fns, String name, List<Parameter> params,
             EvalFunction fn)
     {

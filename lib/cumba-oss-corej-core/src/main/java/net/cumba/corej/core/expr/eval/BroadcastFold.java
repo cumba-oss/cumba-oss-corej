@@ -197,6 +197,14 @@ public final class BroadcastFold
         {
             return NativeExprEvaluator.evaluateBroadcast(leaf, ctx) ? Verdict.TRUE : Verdict.FALSE;
         }
+        if (!absentBlind)
+        {
+            Verdict absentKeys = absentKeyUniqueSet(leaf, ctx);
+            if (absentKeys != Verdict.UNKNOWN)
+            {
+                return absentKeys;
+            }
+        }
         if (!absentBlind && absentColumnLeafLevel(leaf, ctx) == AbsentLeafLevel.DATASET_WITH_ABSENT
                 && NativeExprEvaluator.isSupported(leaf))
         {
@@ -220,6 +228,71 @@ public final class BroadcastFold
             return NativeExprEvaluator.evaluateBroadcast(leaf, ctx) ? Verdict.TRUE : Verdict.FALSE;
         }
         return Verdict.UNKNOWN;
+    }
+
+
+    /**
+     * ⭐ {@code is_unique_set([…])} whose EVERY key member is an absent column — written, or spliced
+     * from a dataset-level {@code $} name list (an empty splice contributes none): an absent column
+     * is a constant column of its default (TR §E, D34 #3/#4), so every row carries the one key and
+     * the verdict is a dataset fact — unique exactly when the dataset holds at most one row.
+     * Decided here, once, at dataset level (PACK J J-b, TAKEN by precedent: a declared
+     * {@code Message_Folded} that never folds at run time is a silent guard), so {@code FDA-SD1117}
+     * / {@code PMDA-SD1117} / {@code PMDA-SD1152} report one folded finding on a dataset without
+     * their key columns instead of one per record. The broadcast evaluation of the other arms
+     * cannot answer it: its one synthetic row is always unique. Declined (UNKNOWN) for any keyword
+     * argument (a discarding {@code keep_missings} takes the blank-keyed rows out of the question),
+     * a member that is present or not a plain / spliced name, and a splice that does not hold
+     * names.
+     */
+    private static Verdict absentKeyUniqueSet(Expr leaf, EvaluationContext ctx)
+    {
+        if (!(leaf instanceof Expr.Call c) || !"is_unique_set".equals(c.name())
+                || c.args().size() != 1 || !c.kwargs().isEmpty()
+                || !(c.args().get(0) instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST
+                || !(lit.value() instanceof List<?> items) || items.isEmpty())
+        {
+            return Verdict.UNKNOWN;
+        }
+        for (Object item : items)
+        {
+            if (!absentKeyMember(item, ctx))
+            {
+                return Verdict.UNKNOWN;
+            }
+        }
+        return ctx.rowCount() <= 1 ? Verdict.TRUE : Verdict.FALSE;
+    }
+
+
+    /** Whether a key member of {@link #absentKeyUniqueSet} names only absent columns. */
+    private static boolean absentKeyMember(Object item, EvaluationContext ctx)
+    {
+        if (!(item instanceof Expr.Ref ref))
+        {
+            return false;
+        }
+        if (ref.kind() == OperandKind.COLUMN || ref.kind() == OperandKind.DOTTED_REF)
+        {
+            return bindColumnLevel(ref.name(), ctx) == BindColumnLevel.DATASET_ABSENT;
+        }
+        if (ref.kind() != OperandKind.OPERATION_REF || readsVariableCursor(ctx, ref.name()))
+        {
+            return false;
+        }
+        if (!(ctx.resolveVariable(ref.name()) instanceof List<?> names))
+        {
+            return false;
+        }
+        for (Object name : names)
+        {
+            if (!(name instanceof String column)
+                    || bindColumnLevel(column, ctx) != BindColumnLevel.DATASET_ABSENT)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------

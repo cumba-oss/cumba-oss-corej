@@ -11200,6 +11200,22 @@ public final class ExprCompiler
 
 
     /**
+     * The routing marker of {@code e} ({@link #markerOf}) — public for the corpus census
+     * ({@code AbsentTrueLeafDetector}), which classifies a comparison by the engine's own routing,
+     * the {@code duration_between} hull operand included, never by a copied marker list.
+     *
+     * @param e
+     *            an operand
+     * @return its marker ({@code num}, {@code date}, {@code time}, {@code duration}, …), or
+     *         {@code null} for an unmarked operand
+     */
+    public static @Nullable String routingMarker(Expr e)
+    {
+        return markerOf(e);
+    }
+
+
+    /**
      * The routing marker of {@code e}: a mode tag or a conversion name. {@link #family} and the
      * {@code numTag} flag consume this, so {@code num(X) == date(D)} keeps routing {@code "plain"}
      * exactly as it did when {@code num} sat in {@link #TAGS}.

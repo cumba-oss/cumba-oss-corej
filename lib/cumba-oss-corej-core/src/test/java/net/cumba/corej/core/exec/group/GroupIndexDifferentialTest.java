@@ -293,11 +293,6 @@ class GroupIndexDifferentialTest
 
 
     /**
-     * ⛔ The sabotage control (review M3): every row in one hash chain and the representative-row
-     * verification skipped — distinct keys merge, and the comparison the tests above make goes red.
-     * Recorded in the plan's status file at the first green run.
-     */
-    /**
      * The narrow plant (review RB7b L6): a WEAK mix — four hash chains, so distinct keys collide
      * constantly — is harmless while the representative-row verification runs (the partition still
      * equals the oracle's), and is caught as soon as the verification is skipped. The coarse
@@ -366,6 +361,11 @@ class GroupIndexDifferentialTest
     }
 
 
+    /**
+     * ⛔ The sabotage control (review M3): every row in one hash chain and the representative-row
+     * verification skipped — distinct keys merge, and the comparison the tests above make goes red.
+     * Recorded in the plan's status file at the first green run.
+     */
     @Test
     void theSabotagedIndexIsCaught()
     {

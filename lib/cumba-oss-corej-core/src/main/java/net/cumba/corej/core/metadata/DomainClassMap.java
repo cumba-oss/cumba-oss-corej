@@ -127,16 +127,13 @@ public final class DomainClassMap
         // The bundled map is a classpath constant of this module: a missing or unreadable copy is
         // a packaging defect and fails loudly (CJ-2 C37: the former WARNING arms let a run go on
         // with no domain classes at all)
-        // the null test before the try, so no exception edge lies between opening the stream and
-        // the try that closes it (SpotBugs OBL)
-        InputStream bundled = DomainClassMap.class.getResourceAsStream(RESOURCE);
-        if (bundled == null)
+        try (InputStream in = DomainClassMap.class.getResourceAsStream(RESOURCE))
         {
-            throw new IllegalStateException(
-                    "the bundled domain-class map " + RESOURCE + " is missing");
-        }
-        try (InputStream in = bundled)
-        {
+            if (in == null)
+            {
+                throw new IllegalStateException(
+                        "the bundled domain-class map " + RESOURCE + " is missing");
+            }
             merge(data, MAPPER.readTree(in));
         }
         catch (IOException e)

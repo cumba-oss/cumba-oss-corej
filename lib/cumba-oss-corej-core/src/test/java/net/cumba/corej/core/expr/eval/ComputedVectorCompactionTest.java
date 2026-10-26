@@ -415,7 +415,7 @@ class ComputedVectorCompactionTest
     /** A new String instance equal to {@code s} — never the literal's interned one. */
     private static String fresh(String s)
     {
-        return new StringBuilder(s).toString();
+        return String.valueOf(s.toCharArray());
     }
 
 }
