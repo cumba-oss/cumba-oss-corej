@@ -14,6 +14,7 @@ import net.cumba.datatable.values.DataValueDouble;
 import net.cumba.datatable.values.DataValueLong;
 import net.cumba.datatable.values.DataValueMissing;
 import net.cumba.datatable.values.DataValueString;
+import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
 import net.cumba.datatable.values.IDataValue;
@@ -204,29 +205,80 @@ public final class KeyColumns
         return new FoldedColumn(ids, reader);
     }
 
-    /** A column read through its reader: the component is the cell's key identity. */
+    /**
+     * A column read through its reader: the component is the cell's key identity. ⭐ MO6 (b) (owner
+     * 2026-10-21): on the fast readers (a {@code ColumnCachedDataTable}'s cached column, a
+     * {@code UnionDataTable}'s members) a STRING, DOUBLE or LONG component is hashed and compared
+     * through the reader's PRIMITIVE read — {@code isMissing(row) ? getMissingValue(row) :
+     * getString / getDouble / getLong(row)} — so a grouping pass allocates nothing per cell: no
+     * data value, no {@code KeyPart}, no boxed number. Equal primitives are equal identities: a
+     * missing keys as its constant, a string as itself ({@code ""} included), a double as
+     * {@code numberKeyIdentity} (−0.0 folds to 0.0, a NaN is never present), a long exactly. Any
+     * other declared type, and the slow reader (whose primitive reads would each build a data
+     * value), compare {@link KeyCellReader#read} identities.
+     */
     private static final class ReaderColumn implements KeyColumn
     {
 
         private final KeyCellReader reader;
 
+        /** The declared type when the primitive path applies, else {@code null}. */
+        private final @Nullable DataValueType primitive;
+
         ReaderColumn(KeyCellReader aReader)
         {
             reader = aReader;
+            // the slow reader is never asked its type: it answers every read the allocating way
+            DataValueType t = aReader instanceof KeyCellReader.Slow ? null : aReader.type();
+            primitive = t == DataValueType.STRING || t == DataValueType.DOUBLE
+                    || t == DataValueType.LONG ? t : null;
         }
 
 
         @Override
         public int hash(int row)
         {
-            return reader.read(row).hashCode();
+            DataValueType t = primitive;
+            if (t == null)
+            {
+                return reader.read(row).hashCode();
+            }
+            if (reader.isMissing(row))
+            {
+                return reader.getMissingValue(row).hashCode();
+            }
+            return switch (t)
+            {
+            case STRING -> reader.getString(row).hashCode();
+            case DOUBLE -> Double.hashCode(canonical(reader.getDouble(row)));
+            default -> Long.hashCode(reader.getLong(row));
+            };
         }
 
 
         @Override
         public boolean same(int a, int b)
         {
-            return Objects.equals(reader.read(a), reader.read(b));
+            DataValueType t = primitive;
+            if (t == null)
+            {
+                return Objects.equals(reader.read(a), reader.read(b));
+            }
+            boolean ma = reader.isMissing(a);
+            if (ma != reader.isMissing(b))
+            {
+                return false;
+            }
+            if (ma)
+            {
+                return reader.getMissingValue(a) == reader.getMissingValue(b);
+            }
+            return switch (t)
+            {
+            case STRING -> reader.getString(a).equals(reader.getString(b));
+            case DOUBLE -> canonical(reader.getDouble(a)) == canonical(reader.getDouble(b));
+            default -> reader.getLong(a) == reader.getLong(b);
+            };
         }
 
 
@@ -234,6 +286,13 @@ public final class KeyColumns
         public boolean blank(int row, GroupKeyPolicy policy)
         {
             return policy.isBlankKeyComponent(cellOf(reader.read(row)));
+        }
+
+
+        /** {@code numberKeyIdentity}'s fold: −0.0 is 0.0. */
+        private static double canonical(double v)
+        {
+            return v == 0.0 ? 0.0 : v;
         }
     }
 
