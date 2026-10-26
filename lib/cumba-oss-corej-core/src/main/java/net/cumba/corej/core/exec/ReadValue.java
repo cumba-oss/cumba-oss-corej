@@ -286,13 +286,14 @@ public final class ReadValue
          * out read {@code MIS} while a subject with no row read {@code ""}.
          */
         private IDataValue selectWithin(java.util.function.IntFunction<IDataValue> cellAt,
-                int[] rows, @Nullable BitSet keep, DataValueType type)
+                IndexHelper.Rows rows, @Nullable BitSet keep, DataValueType type)
         {
             int best = -1;
             int matches = 0;
-            for (int i = 0; i < rows.length; i++)
+            int size = rows.size();
+            for (int i = 0; i < size; i++)
             {
-                int r = rows[i];
+                int r = rows.row(i);
                 if (keep != null && !keep.get(r))
                 {
                     continue;
@@ -324,16 +325,17 @@ public final class ReadValue
         }
 
 
-        private static int keptAfter(int[] rows, int from, @Nullable BitSet keep)
+        private static int keptAfter(IndexHelper.Rows rows, int from, @Nullable BitSet keep)
         {
+            int size = rows.size();
             if (keep == null)
             {
-                return rows.length - from;
+                return size - from;
             }
             int kept = 0;
-            for (int i = from; i < rows.length; i++)
+            for (int i = from; i < size; i++)
             {
-                if (keep.get(rows[i]))
+                if (keep.get(rows.row(i)))
                 {
                     kept++;
                 }

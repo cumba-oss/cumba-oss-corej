@@ -24,9 +24,15 @@ class LibrarySkipGateTest
     private static Rule load(String check, String precondition) throws Exception
     {
         String pkg = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T\"}," + "\"Check\":{\"expression\":\""
-                + check + "\"},\"Precondition\":{\"expression\":\"" + precondition + "\"}}}}";
+                + check + "\"}}}}";
         Rule r = RulePackageLoader.loadFromString(pkg).getRules().get("x");
         assertNotNull(r);
+        // the gate the retired OperationInliner baked offline is engine-written now: gate R8
+        // refuses an authored one (review RB3 M2), so it is installed through the engine's door
+        RulePackageLoader.installEngineInternalPrecondition(r,
+                new net.cumba.corej.core.model.CheckConditionExpression(
+                        net.cumba.corej.core.expr.CheckExpressionParser.parse(precondition),
+                        precondition));
         return r;
     }
 

@@ -29,6 +29,43 @@ public final class ExecCalls
     }
 
 
+    /**
+     * The rows of a block (or any {@link IndexHelper.Rows}), in order, as a fresh array — for an
+     * assertion; the evaluators read a block in place.
+     */
+    static int[] rows(IndexHelper.Rows rows)
+    {
+        int[] out = new int[rows.size()];
+        for (int i = 0; i < out.length; i++)
+        {
+            out[i] = rows.row(i);
+        }
+        return out;
+    }
+
+
+    /** Hand-picked rows, in the order given. */
+    static IndexHelper.Rows rowsOf(int... rows)
+    {
+        return new IndexHelper.Rows()
+        {
+
+            @Override
+            public int size()
+            {
+                return rows.length;
+            }
+
+
+            @Override
+            public int row(int i)
+            {
+                return rows[i];
+            }
+        };
+    }
+
+
     /** {@code groupByPresent} under {@link GroupKeyPolicy#KEEP_MISSING_KEYS}. */
     static IndexHelper.@Nullable Grouping groupByPresent(IDataTable table, List<String> groupCols,
             @Nullable String context)

@@ -42,7 +42,7 @@ class RetiredSpellingDifferentialTest
     }
 
 
-    private static void pinned(String[][] pins, EvaluationContext c)
+    private static void assertPinned(String[][] pins, EvaluationContext c)
     {
         for (String[] pin : pins)
         {
@@ -55,7 +55,7 @@ class RetiredSpellingDifferentialTest
     @Test
     void negatedScalarTwinsAnswerAsNotPositive()
     {
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "not contains(X, \"b\")", "{1, 2, 3, 4, 5}"
@@ -219,7 +219,7 @@ class RetiredSpellingDifferentialTest
     void elementwiseIntegerOverAListIsNotAll()
     {
         IDataTable t = MockTable.of().name("AE").col("S", "1,2", "1,x", "", null).build();
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "not all(is_integer(split_by(S, \",\")))", "{1, 2, 3}"
@@ -232,7 +232,7 @@ class RetiredSpellingDifferentialTest
     @Test
     void spellingAliasesAnswerAsTheirPrimary()
     {
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "lower(X) == \"abc\"", "{0, 5}"
@@ -341,7 +341,7 @@ class RetiredSpellingDifferentialTest
     @Test
     void regexNearDuplicatesAnswerAsTheEqualsTildeFormOnACharacterOperand()
     {
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "X =~ /(?i)b/", "{0, 1, 5}"
@@ -579,7 +579,7 @@ class RetiredSpellingDifferentialTest
                         List.of("INTMODEL", "INTTYPE", "PCLASS"), "$disjoint", List.of("XX"),
                         "$outOfOrder", List.of("C", "A"), "$library", List.of("A", "B", "C")))
                 .build();
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "not is_unique_relationship(A, keys=[B])", "{0, 1}"
@@ -669,7 +669,7 @@ class RetiredSpellingDifferentialTest
     {
         IDataTable t = MockTable.of().name("AE").col("USUBJID", "S1", "S1", "S2", "S2", null)
                 .colLong("AESEQ", 2L, 1L, 1L, null, 3L).build();
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "is_last_in_group(by=AESEQ, group=[USUBJID])", "{0, 2}"
@@ -699,7 +699,7 @@ class RetiredSpellingDifferentialTest
                 .colLong("L", 3L, 3L, 3L, null, 2L).colDouble("LD", 0.0, 2.5, 3.0, null, 0.5)
                 .build();
         EvaluationContext c = EvaluationContext.builder().table(t).build();
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "len(X) == 3", "{0}"
@@ -752,7 +752,7 @@ class RetiredSpellingDifferentialTest
     {
         IDataTable t = MockTable.of().name("AE").col("X", "TERM", null, "", "ZZZ")
                 .col("AETERM", "a", "b", "c", "d").build();
-        pinned(new String[][]
+        assertPinned(new String[][]
         {
                 {
                         "not var_exists(concat(\"AE\", X))", "{1, 2, 3}"

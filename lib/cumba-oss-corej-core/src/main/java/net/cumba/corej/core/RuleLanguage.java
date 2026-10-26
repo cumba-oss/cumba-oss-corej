@@ -61,7 +61,7 @@ public final class RuleLanguage
 {
 
     /** The declared rule-language level. Bump it whenever {@link #surface()} changes. */
-    public static final int LEVEL = 8;
+    public static final int LEVEL = 9;
 
     /** The header line of the golden file. */
     public static final String LEVEL_HEADER = "LEVEL=";
@@ -137,8 +137,7 @@ public final class RuleLanguage
         // runbook W4 MA6: the metadata aliases retired in expressions, each with its accessor
         // spelling (they stay Output_Variables report columns, listed under operands:)
         sb.append("retired-operands:\n");
-        java.util.Set<String> retiredOperands = new java.util.TreeSet<>(
-                MetadataOperandMapping.retiredOperands());
+        Set<String> retiredOperands = new TreeSet<>(MetadataOperandMapping.retiredOperands());
         // PLAN-language-retirements O1: the second roster, in the same section
         retiredOperands.addAll(MetadataOperandMapping.retiredBareOperands());
         for (String name : retiredOperands)

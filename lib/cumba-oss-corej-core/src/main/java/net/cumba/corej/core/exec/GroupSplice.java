@@ -172,9 +172,9 @@ public final class GroupSplice
     public static final String SPLICING_READERS = "every list<column-reference> parameter"
             + " (the group= of record_count, max, max_date, min_date, read_value, distinct,"
             + " sequence, is_last_in_group and has_mixed_emptiness_within_group — and its"
-            + " qualifying_any_populated=; the keys= of is_(not_)unique_relationship and"
+            + " qualifying_any_populated=; the keys= of is_unique_relationship and"
             + " is_inconsistent_across_dataset, referenced_record_count and"
-            + " referenced_key_is_unique; is_(not_)unique_set's members;"
+            + " referenced_key_is_unique; is_unique_set's members;"
             + " is_not_unique_member_set's members and group; values' columns),"
             + " every within= / by= slot and empty_within_except_last_row's group"
             + " — not tuple's columns";

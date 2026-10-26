@@ -57,6 +57,33 @@ class DotEndedColumnNameLoadErrorTest
     }
 
 
+    /**
+     * Review RB3 M1: the report columns are a surface that names a column too — an included
+     * {@code Output_Variables} entry and the name a {@code !} exclusion withholds. Red-first: at
+     * {@code ad2ddcaf} {@code ".X"} and {@code "AE."} loaded clean (the projection read {@code .X}
+     * as the plain column {@code X}).
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value =
+    {
+            ".AESEQ|.AESEQ|starts", "AE.|AE.|ends", "!AETERM.|AETERM.|ends"
+    })
+    void aDotEndedOutputVariableIsALoadError(String entry, String name, String end)
+        throws IOException
+    {
+        String named = "'" + name + "', which " + end + " with a dot";
+        String json = "{\"rules\":{\"R\":{\"Core\":{\"Id\":\"R\"},\"Check\":{\"expression\":"
+                + "\"AESEQ == 1\"},\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":"
+                + "[\"USUBJID\",\"" + entry + "\"]}}}}";
+        Rule rule = RulePackageLoader.loadFromString(json).getRules().get("R");
+        assertNotNull(rule);
+        String error = rule.getLoadError();
+        assertNotNull(error, entry);
+        assertTrue(error.contains("Outcome.Output_Variables entry names the column " + named
+                + " — no column name may start or end with '.'"), error);
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value =
     {

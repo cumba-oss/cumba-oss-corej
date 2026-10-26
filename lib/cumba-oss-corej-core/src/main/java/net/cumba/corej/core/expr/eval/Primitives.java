@@ -1480,13 +1480,12 @@ public final class Primitives
                 case ENDS_WITH -> CaseFold.endsWith(s, needle);
                 };
             }
-            boolean hit = switch (mode)
+            return switch (mode)
             {
             case CONTAINS -> s.contains(needle);
             case STARTS_WITH -> s.startsWith(needle);
             case ENDS_WITH -> s.endsWith(needle);
             };
-            return hit;
         });
     }
 

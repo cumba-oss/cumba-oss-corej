@@ -218,4 +218,45 @@ class SplitMemberDeclaredDomainTest
         assertEquals(List.of("FA missing"), faMissing(withoutDefine),
                 "no Define: the zero-row FACE names no domain, so FA is absent (no guessing)");
     }
+
+
+    /**
+     * Review RB2 L4 (TAKEN): the EXECUTION scope reads the declaration too — a {@code FACE} with
+     * rows and no {@code DOMAIN} column, which the attached Define declares under {@code FA}, runs
+     * the rules scoped to {@code FA}, as {@code ds_exists("FA")} already said it is part of
+     * {@code FA}. Red-first: at {@code ad2ddcaf} the validator named the member's domain without
+     * the resolver ({@code FACE}), so the FA-scoped rule never ran on it.
+     */
+    @Test
+    void theExecutionScopeReadsTheDeclarationToo() throws Exception
+    {
+        String json = """
+                {
+                  "rules": {
+                    "EB2-FA-SCOPE": {
+                      "Core": { "Id": "EB2-FA-SCOPE" },
+                      "Scope": { "Domains": { "Include": ["FA"] } },
+                      "Check": { "expression": "STUDYID == \\"S1\\"" },
+                      "Outcome": { "Message": "FA row" }
+                    }
+                  }
+                }
+                """;
+        List<Rule> rules = List.copyOf(RulePackageLoader.loadFromString(json).getRules().values());
+        IDataTable face = MockTable.of().name("FACE").col("STUDYID", "S1", "S1").build();
+        ValidationReport withDefine = LibraryValidator.builder().provider(library())
+                .defineProvider(define()).rules(rules).targetDataset("FACE", "face.json", face)
+                .validate();
+        assertEquals(2, faRows(withDefine), "the Define declares FACE under FA: the rule runs");
+        ValidationReport withoutDefine = LibraryValidator.builder().provider(library()).rules(rules)
+                .targetDataset("FACE", "face.json", face).validate();
+        assertEquals(0, faRows(withoutDefine), "no Define: FACE names no domain, FA is not run");
+    }
+
+
+    private static long faRows(ValidationReport report)
+    {
+        return report.getMembers().stream().flatMap(m -> m.getFindings().stream())
+                .filter(f -> "FA row".equals(f.getMessage())).mapToLong(f -> f.getRowCount()).sum();
+    }
 }

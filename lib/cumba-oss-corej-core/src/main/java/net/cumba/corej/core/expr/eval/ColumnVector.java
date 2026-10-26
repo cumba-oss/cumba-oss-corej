@@ -66,6 +66,22 @@ public record ColumnVector(@Nullable String name, IDataTableColumn column,
         private static final byte FILLED = 2;
 
         private byte state = UNKNOWN;
+
+        /**
+         * The memoised answer, computing it once with {@code scan}.
+         *
+         * @param scan
+         *            the column walk that decides the answer
+         * @return whether the column is blank
+         */
+        boolean blank(java.util.function.BooleanSupplier scan)
+        {
+            if (state == UNKNOWN)
+            {
+                state = scan.getAsBoolean() ? BLANK : FILLED;
+            }
+            return state == BLANK;
+        }
     }
 
     @Override
@@ -96,12 +112,7 @@ public record ColumnVector(@Nullable String name, IDataTableColumn column,
     @Override
     public boolean isBlank()
     {
-        BlankMemo memo = blankMemo;
-        if (memo.state == BlankMemo.UNKNOWN)
-        {
-            memo.state = scanBlank() ? BlankMemo.BLANK : BlankMemo.FILLED;
-        }
-        return memo.state == BlankMemo.BLANK;
+        return blankMemo.blank(this::scanBlank);
     }
 
 

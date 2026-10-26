@@ -230,6 +230,37 @@ class AdamSubclassDetectorTest
     }
 
 
+    /**
+     * G-301 (ADaMIG-OCCDS 1.1 §3.1.2, §3.2.2): an UNDECLARED OCCDS dataset stacked from AE and
+     * another event domain — another domain's {@code --SEQ}, or a non-AE {@code --TERM} — is not
+     * SubClass ADVERSE EVENT; FA's {@code FASEQ} is an allowed input; a DECLARED subclass still
+     * wins. Red-first: at {@code ad2ddcaf} the two stacked shapes detected ADVERSE EVENT.
+     */
+    @Test
+    void aStackedOccdsDatasetIsNotAdverseEventUnlessDeclared()
+    {
+        List<String> occds = OCCDS_SET;
+        List<String> aeCe = List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "CESEQ", "CETERM");
+        assertNull(AdamSubclassDetector.detect(occds, aeCe), "AE + CE (Example 7)");
+        assertNull(
+                AdamSubclassDetector.detect(occds,
+                        List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "MHTERM")),
+                "a non-AE --TERM");
+        assertNull(
+                AdamSubclassDetector.detect(occds, List.of("USUBJID", "AESEQ", "AEDECOD", "MHSEQ")),
+                "another domain's --SEQ");
+        assertEquals(AdamSubclassDetector.ADVERSE_EVENT,
+                AdamSubclassDetector.detect(occds,
+                        List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "FASEQ", "ASEQ",
+                                "SRCSEQ")),
+                "FA is an allowed input; ASEQ / SRCSEQ are no domain's --SEQ");
+        assertEquals(List.of(AdamSubclassDetector.ADVERSE_EVENT),
+                AdamSubclassDetector.resolve(occds, aeCe,
+                        List.of(AdamSubclassDetector.ADVERSE_EVENT), true),
+                "a declared def:SubClass is unaffected");
+    }
+
+
     @Test
     void resolve_defineFirstPrecedence()
     {

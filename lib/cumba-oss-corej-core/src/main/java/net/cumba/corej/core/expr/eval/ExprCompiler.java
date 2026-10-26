@@ -3654,8 +3654,9 @@ public final class ExprCompiler
             ValuePlan bound = valueRefPlan(ref.name());
             String binding = ref.name();
             String name = c.name();
-            return run -> reduceBoundAnswer(quantifier, bound.eval(run), binding, name,
-                    run.rowCount());
+            return run -> reduceBoundAnswer(quantifier,
+                    Objects.requireNonNull(bound.eval(run), "a value reference has a vector"),
+                    binding, name, run.rowCount());
         }
         throw unsupported(BoolListVector.quantifierArgumentHint(c.name()));
     }
@@ -3682,8 +3683,8 @@ public final class ExprCompiler
      * rule ERROR — never a guess over cells (D36: a boolean column may be missing).
      */
     private static BitSet reduceBoundAnswer(
-            net.cumba.corej.core.exec.JoinedRowFold.Quantifier quantifier, @Nullable Vector v,
-            String binding, String quantifierName, int rowCount)
+            net.cumba.corej.core.exec.JoinedRowFold.Quantifier quantifier, Vector v, String binding,
+            String quantifierName, int rowCount)
     {
         if (v instanceof BoolListVector list)
         {
@@ -3710,8 +3711,7 @@ public final class ExprCompiler
             return singleton(quantifier, verdict, rowCount);
         }
         throw new RuleDefinitionException(BoolListVector.boundArgumentError(quantifierName, binding,
-                "a value of type " + Objects.requireNonNull(v, "a value reference has a vector")
-                        .declaredType()));
+                "a value of type " + v.declaredType()));
     }
 
 
@@ -9499,8 +9499,8 @@ public final class ExprCompiler
         {
             return null;
         }
-        ComputedVector.Stored stored = ComputedVector.storeForm(v);
-        cache.noteStoredForm(stored.form());
+        ComputedVector.Stored stored = ComputedVector.storeForm(v, cache.storeLimit());
+        cache.noteBuiltForm(stored.form());
         return stored.vector();
     }
 

@@ -35,14 +35,9 @@ class GroupedAggregateMaxOfTest
     }
 
 
-    private static int[] rows(int n)
+    private static IndexHelper.Rows rows(int n)
     {
-        int[] out = new int[n];
-        for (int i = 0; i < n; i++)
-        {
-            out[i] = i;
-        }
-        return out;
+        return IndexHelper.Rows.all(n);
     }
 
 

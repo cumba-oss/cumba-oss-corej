@@ -809,7 +809,10 @@ class ScalarSemanticsComputedMissingTest
     // to ask a discarding policy's blankness question of a grouping key component; every identity
     // a KeyCellReader answers is one of the four, anything else throws. Never null, never a
     // default.
-    private static final int EXPECTED_VALUE_PRODUCERS = 40;
+    // 40 -> 39 (PACK J block J-b fold, review RB7b M1): KeyColumns.cellOf went (-1) — the
+    // blankness question is answered on the key identity itself (KeyColumns.blankIdentity), so no
+    // data value is built per cell and no producer replaced it.
+    private static final int EXPECTED_VALUE_PRODUCERS = 39;
 
     private static Method declared(Class<?> owner, String name)
     {

@@ -40,50 +40,153 @@ final class IndexHelper
     }
 
     /**
-     * One group produced by {@link #groupByPresent}: the group key — the
-     * {@link GroupKeyIdentity#identityKey identity key} over the <b>full declared</b> column list,
-     * so an absent column contributes {@code ""} exactly as it does on the per-row lookup side —
-     * and the absolute row indices of the group's members.
-     *
-     * <p>
-     * A class rather than a record because {@code rows} is an {@code int[]}: the row-index arrays
-     * are the same shape {@link GroupSemantics#group} already hands around, and array components
-     * would give a record broken {@code equals}/{@code hashCode} semantics (Error Prone
-     * {@code ArrayRecordComponent}). Instances are never compared or hashed.
-     * </p>
+     * The rows a grouped evaluator reads: a group's absolute row indices, ascending, read in place
+     * — a {@link GroupBlock} over its {@link GroupIndex}, or every row of a table ({@link #all}).
+     * Never a copied {@code int[]} ({@code PLAN-corej-memory-footprint} §2.5, review RB7b M2).
      */
-    static final class GroupBlock
+    interface Rows
     {
 
-        private final Object key;
+        /**
+         * The number of rows.
+         *
+         * @return the size
+         */
+        int size();
 
-        private final int[] rows;
 
-        GroupBlock(Object aKey, int[] aRows)
+        /**
+         * The {@code i}-th row, ascending.
+         *
+         * @param i
+         *            an index below {@link #size}
+         * @return the absolute row index
+         */
+        int row(int i);
+
+
+        /**
+         * Rows {@code 0 .. n-1}: a whole table, with no array behind it.
+         *
+         * @param n
+         *            the row count
+         * @return the rows
+         */
+        static Rows all(int n)
         {
-            key = aKey;
-            rows = aRows;
+            return new AllRows(n);
+        }
+    }
+
+
+    /** Rows {@code 0 .. n-1} ({@link Rows#all}). */
+    private record AllRows(int size) implements Rows
+    {
+
+        @Override
+        public int row(int i)
+        {
+            return i;
+        }
+    }
+
+
+    /**
+     * One group produced by {@link #groupByPresent}: a VIEW of group {@code g} of the grouping's
+     * {@link GroupIndex} ({@code PLAN-corej-memory-footprint} §2.5, review RB7b M2) — its rows are
+     * the index's own, read in place, and its key is derived when asked, never stored: the
+     * {@link GroupKeyIdentity#identityKey identity key} of the group's representative (first) row
+     * over the <b>full declared</b> column list, so an absent column contributes {@code ""} exactly
+     * as it does on the per-row lookup side. The whole-table group of an all-absent declared list
+     * views rows {@code 0 .. n-1} the same way, with no index behind it. Instances are never
+     * compared or hashed.
+     */
+    static final class GroupBlock implements Rows
+    {
+
+        private final Source source;
+
+        /** The group in {@code source.index}; {@code -1} for the whole-table group. */
+        private final int group;
+
+        private GroupBlock(Source aSource, int aGroup)
+        {
+            source = aSource;
+            group = aGroup;
         }
 
 
         /**
          * The group key, in the identity encoding every grouped reader shares
-         * ({@link GroupKeyIdentity#identityKey}).
+         * ({@link GroupKeyIdentity#identityKey}), derived from the representative row on each call.
          */
         Object key()
         {
-            return key;
+            GroupIndex index = source.index();
+            int representative = index == null ? 0 : index.representative(group);
+            return GroupKeyIdentity.identityKey(source.table().getMetaData(), source.table(),
+                    source.declared(), representative);
         }
 
 
-        /**
-         * The absolute row indices belonging to this group. Not defensively copied —
-         * package-private and consumed read-only by the grouped evaluators, exactly as the
-         * {@link GroupIndex} rows are.
-         */
-        int[] rows()
+        @Override
+        public int size()
         {
-            return rows;
+            GroupIndex index = source.index();
+            return index == null ? source.rowCount() : index.size(group);
+        }
+
+
+        @Override
+        public int row(int i)
+        {
+            GroupIndex index = source.index();
+            return index == null ? i : index.rowAt(group, i);
+        }
+    }
+
+
+    /**
+     * What every block of one grouping views: the table, the full declared column list (the key's
+     * columns), the index over the present ones ({@code null}: one whole-table group of
+     * {@code rowCount} rows, or none for an empty table).
+     */
+    private record Source(IDataTable table, List<String> declared, @Nullable GroupIndex index,
+            int rowCount)
+    {
+    }
+
+
+    /** The blocks of a grouping as a list of views, one built per {@link #get}. */
+    private static final class Blocks extends java.util.AbstractList<GroupBlock>
+            implements
+            java.util.RandomAccess
+    {
+
+        private final Source source;
+
+        private final int size;
+
+        Blocks(Source aSource)
+        {
+            source = aSource;
+            GroupIndex index = aSource.index();
+            size = index != null ? index.groupCount() : aSource.rowCount() == 0 ? 0 : 1;
+        }
+
+
+        @Override
+        public GroupBlock get(int b)
+        {
+            java.util.Objects.checkIndex(b, size);
+            return new GroupBlock(source, source.index() == null ? -1 : b);
+        }
+
+
+        @Override
+        public int size()
+        {
+            return size;
         }
     }
 
@@ -97,8 +200,9 @@ final class IndexHelper
      * @param present
      *            the subset that exists on the table — the columns the index was built over
      * @param blocks
-     *            the groups, in index-block order (a single whole-table group when {@code present}
-     *            is empty)
+     *            the groups in first-appearance order, each a view of its group in the index (a
+     *            single whole-table group when {@code present} is empty); a block is built on each
+     *            {@code get}, so a caller reads a block once per pass
      */
     record Grouping(List<String> declared, List<String> present, List<GroupBlock> blocks)
     {
@@ -214,11 +318,9 @@ final class IndexHelper
             // PLAN-grouping-key-identity: this branch used to build the TEXT key "\0" separately;
             // with the lookup keyed by identity that key would miss every row once k >= 2
             // (record_count reading 0 instead of N), so it goes through the one derivation.
-            List<GroupBlock> blocks = rowCountL == 0 ? List.of()
-                    : List.of(
-                            new GroupBlock(GroupKeyIdentity.identityKey(meta, table, groupCols, 0),
-                                    allRows(rowCountL)));
-            grouping = new Grouping(List.copyOf(groupCols), List.of(), blocks);
+            List<String> declared = List.copyOf(groupCols);
+            grouping = new Grouping(declared, List.of(),
+                    new Blocks(new Source(table, declared, null, Math.toIntExact(rowCountL))));
         }
         else
         {
@@ -228,16 +330,12 @@ final class IndexHelper
                 presentIdx[i] = meta.getColumnIndex(present.get(i));
             }
             GroupIndex index = index(table, presentIdx, null, policy, context);
-            int groups = index.groupCount();
-            List<GroupBlock> blocks = new ArrayList<>(groups);
-            for (int g = 0; g < groups; g++)
-            {
-                // The key of the group's representative (first) row, over the FULL declared list
-                // (an absent column contributes ""): the derivation the per-row lookups apply.
-                blocks.add(new GroupBlock(GroupKeyIdentity.identityKey(meta, table, groupCols,
-                        index.representative(g)), index.rowsOf(g)));
-            }
-            grouping = new Grouping(List.copyOf(groupCols), List.copyOf(present), blocks);
+            // Each block views its group in the index and names it by its representative (first)
+            // row's key over the FULL declared list (an absent column contributes ""): the
+            // derivation the per-row lookups apply — derived when a caller asks, never stored
+            List<String> declared = List.copyOf(groupCols);
+            grouping = new Grouping(declared, List.copyOf(present),
+                    new Blocks(new Source(table, declared, index, Math.toIntExact(rowCountL))));
         }
         logDropped(grouping, context);
         return grouping;
@@ -257,18 +355,6 @@ final class IndexHelper
                 context != null ? context : "?", dropped,
                 grouping.present().isEmpty() ? "the whole dataset (one group)"
                         : grouping.present());
-    }
-
-
-    private static int[] allRows(long rowCount)
-    {
-        int n = Math.toIntExact(rowCount);
-        int[] rows = new int[n];
-        for (int i = 0; i < n; i++)
-        {
-            rows[i] = i;
-        }
-        return rows;
     }
 
 

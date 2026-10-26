@@ -79,8 +79,8 @@ class ExpressionResultCacheSoftTest
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger computations = new AtomicInteger();
         BitSet result = bits(64);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try
+        Thread[] waiterThread = new Thread[1];
+        try (ExecutorService pool = Executors.newFixedThreadPool(2))
         {
             Future<Object> owner = pool.submit(() -> cache.computeIfAbsent(key("a"), () ->
             {
@@ -90,33 +90,143 @@ class ExpressionResultCacheSoftTest
                 return result;
             }));
             assertTrue(ownerInside.await(10, TimeUnit.SECONDS));
-            Future<Object> waiter = pool.submit(() -> cache.computeIfAbsent(key("a"), () ->
+            Future<Object> waiter = pool.submit(() ->
             {
-                computations.incrementAndGet();
-                return bits(64);
-            }));
-            // the waiter is blocked on the in-flight slot; let the owner finish
+                waiterThread[0] = Thread.currentThread();
+                return cache.computeIfAbsent(key("a"), () ->
+                {
+                    computations.incrementAndGet();
+                    return bits(64);
+                });
+            });
+            // review RB7a L5: the decisive state before the release — the waiter is parked on
+            // the in-flight slot, so its answer is the owner's by single flight, never a hit
+            awaitWaiting(waiterThread);
             release.countDown();
             assertSame(result, owner.get(10, TimeUnit.SECONDS));
             assertSame(result, waiter.get(10, TimeUnit.SECONDS), "one computation, one result");
             assertEquals(1, computations.get());
         }
-        finally
-        {
-            pool.shutdownNow();
-        }
     }
 
 
     @Test
-    void anOwnerFailureLetsTheWaiterComputeAndLeavesNoSlot() throws Exception
+    void anOwnerFailureMakesTheWaiterTheNextOwner() throws Exception
     {
         BitSet[] local = new BitSet[1];
-        Object waited = assertWaiterSurvives(ExpressionResultCache.soft(1 << 20), () ->
+        ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20);
+        Object waited = assertWaiterSurvives(cache, () ->
         {
             throw new IllegalStateException("the owner's supplier failed");
         }, local);
-        assertSame(local[0], waited, "the owner yielded nothing: the waiter computed for itself");
+        assertSame(local[0], waited, "the owner failed: the waiter computed");
+        // review RB7a L3: the waiter OWNED the recomputation, so its result is the stored entry
+        assertEquals(1, cache.size());
+        assertEquals(SizeEstimate.of(local[0]), cache.totalBytes());
+        assertSame(local[0], cache.computeIfAbsent(key("a"), () -> bits(8)), "a hit");
+    }
+
+
+    /**
+     * Review RB7a L3: after an owner's failure ONE waiter becomes the next owner and the others
+     * wait on it — two waiters, one recomputation, one result — instead of every waiter recomputing
+     * uncached in parallel (ruleThreads copies after an OOM).
+     */
+    @Test
+    void afterAnOwnerFailureTheWaitersShareOneRecomputation() throws Exception
+    {
+        ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20);
+        CountDownLatch ownerInside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger recomputations = new AtomicInteger();
+        Thread[] first = new Thread[1];
+        Thread[] second = new Thread[1];
+        try (ExecutorService pool = Executors.newFixedThreadPool(3))
+        {
+            Future<Object> owner = pool.submit(() -> cache.computeIfAbsent(key("a"), () ->
+            {
+                ownerInside.countDown();
+                await(release);
+                throw new IllegalStateException("the owner failed");
+            }));
+            assertTrue(ownerInside.await(10, TimeUnit.SECONDS));
+            List<Future<Object>> waited = new java.util.ArrayList<>();
+            for (Thread[] holder : List.of(first, second))
+            {
+                waited.add(pool.submit(() ->
+                {
+                    holder[0] = Thread.currentThread();
+                    return cache.computeIfAbsent(key("a"), () ->
+                    {
+                        recomputations.incrementAndGet();
+                        return bits(64);
+                    });
+                }));
+            }
+            awaitWaiting(first);
+            awaitWaiting(second);
+            release.countDown();
+            assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> owner.get(10, TimeUnit.SECONDS));
+            Object one = waited.get(0).get(10, TimeUnit.SECONDS);
+            Object other = waited.get(1).get(10, TimeUnit.SECONDS);
+            assertEquals(1, recomputations.get(), "one waiter recomputed, the other waited on it");
+            assertSame(one, other, "both waiters read the one recomputation");
+        }
+    }
+
+
+    /**
+     * Review RB7a L3: a computation that yields {@code null} (an unresolvable leaf) yields it for
+     * the waiter too — the waiter does not compute it again.
+     */
+    @Test
+    void aNullResultIsTheWaitersAnswerToo() throws Exception
+    {
+        ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20);
+        CountDownLatch ownerInside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger waiterComputations = new AtomicInteger();
+        Thread[] waiter = new Thread[1];
+        try (ExecutorService pool = Executors.newFixedThreadPool(2))
+        {
+            Future<Object> owner = pool.submit(() -> cache.computeIfAbsent(key("a"), () ->
+            {
+                ownerInside.countDown();
+                await(release);
+                return null;
+            }));
+            assertTrue(ownerInside.await(10, TimeUnit.SECONDS));
+            Future<Object> waited = pool.submit(() ->
+            {
+                waiter[0] = Thread.currentThread();
+                return cache.computeIfAbsent(key("a"), () ->
+                {
+                    waiterComputations.incrementAndGet();
+                    return bits(64);
+                });
+            });
+            awaitWaiting(waiter);
+            release.countDown();
+            assertNull(owner.get(10, TimeUnit.SECONDS));
+            assertNull(waited.get(10, TimeUnit.SECONDS), "the owner's null is the waiter's too");
+            assertEquals(0, waiterComputations.get());
+            assertEquals(0, cache.size());
+        }
+    }
+
+
+    /** Spins until {@code thread[0]} is parked (bounded), then asserts it. */
+    private static void awaitWaiting(Thread[] thread)
+    {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while ((thread[0] == null || thread[0].getState() != Thread.State.WAITING)
+                && System.nanoTime() < deadline)
+        {
+            Thread.onSpinWait();
+        }
+        assertEquals(Thread.State.WAITING, thread[0].getState(),
+                "the waiter is blocked on the owner's computation");
     }
 
 
@@ -140,6 +250,10 @@ class ExpressionResultCacheSoftTest
         BitSet owners = bits(64);
         Object waited = assertWaiterSurvives(cache, () -> owners, new BitSet[1]);
         assertSame(owners, waited, "the owner's computation completed: the waiter shares it");
+        assertEquals(0, cache.totalBytes(), "no slot is left behind, nothing is accounted");
+        BitSet next = bits(8);
+        assertSame(next, cache.computeIfAbsent(key("a"), () -> next),
+                "the next request computes and stores normally");
     }
 
 
@@ -158,8 +272,7 @@ class ExpressionResultCacheSoftTest
         aLocal[0] = local;
         Thread[] waiterThread = new Thread[1];
         CountDownLatch waiterStarted = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try
+        try (ExecutorService pool = Executors.newFixedThreadPool(2))
         {
             Future<Object> owner = pool.submit(() -> cache.computeIfAbsent(key("a"), () ->
             {
@@ -177,14 +290,7 @@ class ExpressionResultCacheSoftTest
             assertTrue(waiterStarted.await(10, TimeUnit.SECONDS));
             // the decisive state, never a sleep: the waiter is parked on the in-flight slot (the
             // only wait on this path is the future's join)
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (waiterThread[0].getState() != Thread.State.WAITING
-                    && System.nanoTime() < deadline)
-            {
-                Thread.onSpinWait();
-            }
-            assertEquals(Thread.State.WAITING, waiterThread[0].getState(),
-                    "the waiter is blocked on the owner's computation");
+            awaitWaiting(waiterThread);
             release.countDown();
             java.util.concurrent.ExecutionException failed = assertThrows(
                     java.util.concurrent.ExecutionException.class,
@@ -192,15 +298,7 @@ class ExpressionResultCacheSoftTest
             assertTrue(failed.getCause() instanceof IllegalStateException, failed::toString);
             Object waited = waiter.get(10, TimeUnit.SECONDS);
             assertEquals(cache.heldBytes(), cache.totalBytes());
-            assertTrue(cache.totalBytes() == 0, "no slot is left behind, nothing is accounted");
-            BitSet next = bits(8);
-            assertSame(next, cache.computeIfAbsent(key("a"), () -> next),
-                    "the next request computes and stores normally");
             return waited;
-        }
-        finally
-        {
-            pool.shutdownNow();
         }
     }
 
@@ -309,29 +407,75 @@ class ExpressionResultCacheSoftTest
 
     /**
      * A cleared soft reference is recomputed on the next request, and after N clear-and-recompute
-     * cycles the accounted bytes equal the live slots' bytes (review MED-2). The GC is driven by a
-     * memory-pressure allocation loop; the test asserts the accounting whatever the GC did, and the
-     * recomputation only when the reference was actually cleared.
+     * cycles the accounted bytes equal the live slots' bytes (review MED-2). The GC's clearing is
+     * driven deterministically (review RB7a L4: the test used to fill the heap to an OOM three
+     * times in a shared fork): every other cycle queues the cleared references — the GC's own path,
+     * which the next request's expunge drops — and the cycles between leave them for the reader of
+     * each key to find cleared.
      */
     @Test
     void clearAndRecomputeCyclesKeepTheAccountingExact()
     {
         ExpressionResultCache cache = ExpressionResultCache.soft(Long.MAX_VALUE / 2);
-        for (int cycle = 0; cycle < 3; cycle++)
+        AtomicInteger computations = new AtomicInteger();
+        for (int cycle = 0; cycle < 4; cycle++)
         {
             for (int k = 0; k < 8; k++)
             {
                 int n = k;
-                cache.computeIfAbsent(key("k" + n), () -> bits(8 * 1024 * (n + 1)));
+                cache.computeIfAbsent(key("k" + n), () ->
+                {
+                    computations.incrementAndGet();
+                    return bits(8 * 1024 * (n + 1));
+                });
             }
-            assertTrue(pressure() > 0);
+            assertEquals(8, cache.clearReferences(cycle % 2 == 0));
             for (int k = 0; k < 8; k++)
             {
                 int n = k;
-                cache.computeIfAbsent(key("k" + n), () -> bits(8 * 1024 * (n + 1)));
+                cache.computeIfAbsent(key("k" + n), () ->
+                {
+                    computations.incrementAndGet();
+                    return bits(8 * 1024 * (n + 1));
+                });
             }
             assertEquals(cache.heldBytes(), cache.totalBytes(), "cycle " + cycle);
+            assertEquals(8, cache.size(), "cycle " + cycle);
         }
+        // the first cycle computes 16 (8 stored, 8 recomputed after the clear); each later cycle's
+        // first pass hits the 8 the previous cycle stored, its second pass recomputes them
+        assertEquals(40, computations.get());
+        assertEquals(32L, cache.counters().get("cleared.gc"),
+                "every cleared reference was dropped, by the expunge or by its reader");
+    }
+
+
+    /**
+     * Review RB7a L9: the caches of one run draw on ONE budget — a store over it evicts the storing
+     * cache's own least recently used entries, and a cache returns its bytes when its dataset is
+     * done.
+     */
+    @Test
+    void theCachesOfARunShareOneBudget()
+    {
+        long each = SizeEstimate.of(bits(8 * 1024));
+        ExpressionResultCache.Budget budget = new ExpressionResultCache.Budget(each * 4);
+        ExpressionResultCache first = ExpressionResultCache.soft(budget);
+        ExpressionResultCache second = ExpressionResultCache.soft(budget);
+        for (String k : List.of("a", "b", "c"))
+        {
+            first.computeIfAbsent(key(k), () -> bits(8 * 1024));
+        }
+        second.computeIfAbsent(key("x"), () -> bits(8 * 1024));
+        assertEquals(each * 4, budget.totalBytes(), "four entries over two caches fill it");
+        second.computeIfAbsent(key("y"), () -> bits(8 * 1024));
+        assertEquals(1, budget.evictions(), "the storing cache evicted its own oldest entry");
+        assertEquals(1, second.size());
+        assertEquals(3, first.size(), "the other dataset's entries are its own to evict");
+        first.release();
+        assertEquals(0, first.size());
+        assertEquals(each, budget.totalBytes(), "the done dataset's bytes left the budget");
+        assertEquals(second.totalBytes(), budget.totalBytes());
     }
 
 
@@ -352,36 +496,9 @@ class ExpressionResultCacheSoftTest
         assertEquals(1, strong.size());
         assertEquals(0, strong.totalBytes(), "the strong mode accounts nothing");
         assertTrue(strong.counters().isEmpty());
-        strong.noteStoredForm("compacted"); // a no-op
+        strong.noteBuiltForm("compacted"); // a no-op
         assertTrue(strong.counters().isEmpty());
         assertNotSame(ExpressionResultCache.soft(0), ExpressionResultCache.soft(0));
-    }
-
-
-    /** Allocates until the soft references are likely cleared (bounded: never an OOM here). */
-    private static int pressure()
-    {
-        List<byte[]> hog = new java.util.ArrayList<>();
-        int held = 0;
-        try
-        {
-            long free = Runtime.getRuntime().maxMemory();
-            for (long allocated = 0; allocated < free * 2; allocated += 1 << 24)
-            {
-                hog.add(new byte[1 << 24]);
-                held = hog.size();
-            }
-        }
-        catch (OutOfMemoryError expected)
-        {
-            // the point: soft references are cleared before an OOM is thrown
-        }
-        finally
-        {
-            held = Math.max(held, hog.size());
-            hog.clear();
-        }
-        return held;
     }
 
 

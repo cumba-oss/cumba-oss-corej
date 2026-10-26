@@ -67,11 +67,68 @@ public final class ExpressionResultCache
     }
 
 
-    private ExpressionResultCache(long aMaxBytes, ToLongFunction<Object> aEstimator)
+    private ExpressionResultCache(Budget aBudget, ToLongFunction<Object> aEstimator)
     {
-        soft = new Soft(aMaxBytes, aEstimator);
+        soft = new Soft(aBudget, aEstimator);
     }
 
+    /**
+     * The byte budget of a run's soft caches (review RB7a L9): ONE pool for every dataset a
+     * validation run checks — the datasets are validated in parallel, each with its own cache, and
+     * a per-dataset budget let N parallel datasets hold N times the budget. Each cache accounts its
+     * entries' estimates here as well as on its own; a store over the pool evicts the storing
+     * cache's least recently used entries (an entry of another dataset is that cache's to evict on
+     * its next store), and a cache {@link ExpressionResultCache#release releases} its bytes when
+     * its dataset is done.
+     */
+    public static final class Budget
+    {
+
+        private final long maxBytes;
+
+        private final AtomicLong total = new AtomicLong();
+
+        private final AtomicLong evicted = new AtomicLong();
+
+        /**
+         * A budget of {@code aMaxBytes}.
+         *
+         * @param aMaxBytes
+         *            the bytes the live entries of every cache drawing on it may be estimated at;
+         *            an entry estimated above a quarter of it is never stored
+         * @throws IllegalArgumentException
+         *             for a negative budget
+         */
+        public Budget(long aMaxBytes)
+        {
+            if (aMaxBytes < 0)
+            {
+                throw new IllegalArgumentException("a negative byte budget: " + aMaxBytes);
+            }
+            maxBytes = aMaxBytes;
+        }
+
+
+        /** The budget in bytes. */
+        public long maxBytes()
+        {
+            return maxBytes;
+        }
+
+
+        /** The bytes the caches drawing on this budget hold, summed. */
+        public long totalBytes()
+        {
+            return total.get();
+        }
+
+
+        /** The entries the budget evicted, over every cache drawing on it. */
+        public long evictions()
+        {
+            return evicted.get();
+        }
+    }
 
     /**
      * A soft, budgeted, single-flight cache — the cross-rule per-dataset cache
@@ -89,16 +146,26 @@ public final class ExpressionResultCache
 
 
     /**
+     * A soft cache drawing on a run's shared {@link Budget} — the per-dataset cache of
+     * {@code LibraryValidator}.
+     *
+     * @param aBudget
+     *            the run's budget
+     * @return the cache
+     */
+    public static ExpressionResultCache soft(Budget aBudget)
+    {
+        return new ExpressionResultCache(aBudget, SizeEstimate::of);
+    }
+
+
+    /**
      * {@link #soft(long)} with the size estimator given — package-private, for the test of an
      * estimator that throws while a second thread waits on the key (review MED-1).
      */
     static ExpressionResultCache soft(long aMaxBytes, ToLongFunction<Object> aEstimator)
     {
-        if (aMaxBytes < 0)
-        {
-            throw new IllegalArgumentException("a negative byte budget: " + aMaxBytes);
-        }
-        return new ExpressionResultCache(aMaxBytes, aEstimator);
+        return new ExpressionResultCache(new Budget(aMaxBytes), aEstimator);
     }
 
 
@@ -147,6 +214,34 @@ public final class ExpressionResultCache
         }
         Object raced = entries.putIfAbsent(key, computed);
         return raced != null ? raced : computed;
+    }
+
+
+    /**
+     * The largest size estimate ({@link SizeEstimate}) the cache stores — a quarter of the soft
+     * budget, unbounded in the strong mode. A computation whose result would be estimated above it
+     * may skip building its store form (review RB7a L2).
+     *
+     * @return the limit in bytes
+     */
+    public long storeLimit()
+    {
+        Soft s = soft;
+        return s != null ? s.storeLimit() : Long.MAX_VALUE;
+    }
+
+
+    /**
+     * Drops every held entry and returns its bytes to the run's {@link Budget} — called when the
+     * dataset the cache serves is done (review RB7a L9). A no-op in the strong mode.
+     */
+    public void release()
+    {
+        Soft s = soft;
+        if (s != null)
+        {
+            s.releaseAll();
+        }
     }
 
 
@@ -201,14 +296,17 @@ public final class ExpressionResultCache
 
 
     /**
-     * Counts one stored vector by the form it was stored in ({@code PLAN-corej-memory-footprint}
-     * §4, the compaction counter): {@code "compacted"}, or the reason it kept the materialised
-     * fallback form. A no-op in the strong mode.
+     * Counts one store form BUILT, by its form ({@code PLAN-corej-memory-footprint} §4, the
+     * compaction counter): {@code "compacted"}, or the reason it kept the materialised fallback
+     * form. Counted where the form is built — in the computation — so it counts what was built,
+     * stored or not (an oversized result, a re-entry's or a waiter's recomputation builds one too;
+     * review RB7a L7): the counter is {@code built.<form>}, the stored entries are {@code entries}.
+     * A no-op in the strong mode.
      *
      * @param aForm
      *            the form, or the fallback reason
      */
-    public void noteStoredForm(String aForm)
+    public void noteBuiltForm(String aForm)
     {
         Soft s = soft;
         if (s != null)
@@ -219,8 +317,8 @@ public final class ExpressionResultCache
 
 
     /**
-     * The soft mode's counters for the per-dataset FINE log: the stored forms
-     * ({@link #noteStoredForm}), the entries evicted by the budget, the entries the GC cleared, the
+     * The soft mode's counters for the per-dataset FINE log: the store forms built
+     * ({@link #noteBuiltForm}), the entries evicted by the budget, the entries the GC cleared, the
      * results returned uncached for their size, and the accounted bytes. Empty in the strong mode.
      *
      * @return a sorted snapshot
@@ -231,7 +329,7 @@ public final class ExpressionResultCache
         Soft s = soft;
         if (s != null)
         {
-            s.forms.forEach((k, v) -> out.put("stored." + k, v.get()));
+            s.forms.forEach((k, v) -> out.put("built." + k, v.get()));
             out.put("evicted.budget", s.evicted.get());
             out.put("cleared.gc", s.cleared.get());
             out.put("uncached.oversize", s.oversize.get());
@@ -241,9 +339,50 @@ public final class ExpressionResultCache
         return out;
     }
 
+
+    /**
+     * Clears every held entry's soft reference as the GC would under heap pressure — the
+     * deterministic stand-in for a collection (review RB7a L4: the accounting test used to fill the
+     * heap to an OOM three times in a shared fork). With {@code aEnqueue} the cleared reference is
+     * queued as well, as the GC queues it, for {@link Soft#expunge} to drop; without, it is left
+     * for the next reader of the key to find cleared. Package-private: the soft-cache test's seam.
+     *
+     * @param aEnqueue
+     *            whether to queue the cleared references
+     * @return the references cleared
+     */
+    int clearReferences(boolean aEnqueue)
+    {
+        Soft s = soft;
+        if (s == null)
+        {
+            return 0;
+        }
+        int n = 0;
+        for (Slot slot : s.slots.values())
+        {
+            if (slot instanceof Held h && h.ref().get() != null)
+            {
+                h.ref().clear();
+                if (aEnqueue)
+                {
+                    h.ref().enqueue();
+                }
+                n++;
+            }
+        }
+        return n;
+    }
+
     // -----------------------------------------------------------------------
     // the soft mode
     // -----------------------------------------------------------------------
+
+    /**
+     * What an owner hands its waiters instead of a result it cannot share — it failed, or its
+     * result was too big to store: each waiter competes to own the key again.
+     */
+    private static final Object RECOMPUTE = new Object();
 
     /** A slot of the soft store: a computation in flight, or a held result. */
     private sealed interface Slot permits InFlight, Held
@@ -292,7 +431,7 @@ public final class ExpressionResultCache
     private static final class Soft
     {
 
-        private final long maxBytes;
+        private final Budget budget;
 
         private final ToLongFunction<Object> estimator;
 
@@ -312,10 +451,51 @@ public final class ExpressionResultCache
 
         private final ConcurrentHashMap<String, AtomicLong> forms = new ConcurrentHashMap<>();
 
-        Soft(long aMaxBytes, ToLongFunction<Object> aEstimator)
+        Soft(Budget aBudget, ToLongFunction<Object> aEstimator)
         {
-            maxBytes = aMaxBytes;
+            budget = aBudget;
             estimator = aEstimator;
+        }
+
+
+        /** The largest estimate this cache stores: a quarter of the budget. */
+        long storeLimit()
+        {
+            return budget.maxBytes / 4;
+        }
+
+
+        /** Accounts a published entry's bytes, here and on the budget. */
+        private void account(long bytes)
+        {
+            total.addAndGet(bytes);
+            budget.total.addAndGet(bytes);
+        }
+
+
+        /** Releases a removed entry's bytes, here and on the budget. */
+        private void release(long bytes)
+        {
+            total.addAndGet(-bytes);
+            budget.total.addAndGet(-bytes);
+        }
+
+
+        /**
+         * Drops every held entry and returns its bytes to the budget — the dataset is done. An
+         * in-flight computation is left to its owner (none exists once the dataset's rules have
+         * returned).
+         */
+        void releaseAll()
+        {
+            for (Map.Entry<DatasetExpressionCache.Key, Slot> e : slots.entrySet())
+            {
+                if (e.getValue() instanceof Held h && slots.remove(e.getKey(), h))
+                {
+                    release(h.bytes());
+                    h.ref().clear();
+                }
+            }
         }
 
 
@@ -337,7 +517,8 @@ public final class ExpressionResultCache
         Object computeIfAbsent(DatasetExpressionCache.Key key, Supplier<@Nullable Object> compute)
         {
             expunge();
-            for (;;)
+            InFlight mine = null;
+            while (mine == null)
             {
                 Slot s = slots.get(key);
                 if (s instanceof Held h)
@@ -352,12 +533,11 @@ public final class ExpressionResultCache
                     }
                     if (slots.remove(key, h))
                     {
-                        total.addAndGet(-h.bytes());
+                        release(h.bytes());
                         cleared.incrementAndGet();
                     }
-                    continue;
                 }
-                if (s instanceof InFlight f)
+                else if (s instanceof InFlight f)
                 {
                     if (f.owner() == Thread.currentThread())
                     {
@@ -365,58 +545,86 @@ public final class ExpressionResultCache
                         return compute.get();
                     }
                     Object v = f.done().join();
-                    // the owner failed (or yielded nothing): compute locally, uncached
-                    return v != null ? v : compute.get();
-                }
-                InFlight mine = new InFlight(Thread.currentThread(), new CompletableFuture<>());
-                if (slots.putIfAbsent(key, mine) != null)
-                {
-                    continue;
-                }
-                Object v = null;
-                boolean published = false;
-                try
-                {
-                    v = compute.get();
-                    if (v != null)
+                    if (v != RECOMPUTE)
                     {
-                        long bytes = estimator.applyAsLong(v);
-                        if (bytes <= maxBytes / 4)
-                        {
-                            Held held = new Held(new Ref(v, key, queue), bytes,
-                                    ticks.incrementAndGet());
-                            if (slots.replace(key, mine, held))
-                            {
-                                total.addAndGet(bytes);
-                                published = true;
-                            }
-                        }
-                        else
-                        {
-                            // an oversized entry would evict every other entry on every store,
-                            // then itself (review MED-3): returned uncached
-                            oversize.incrementAndGet();
-                        }
+                        // the owner's result, stored or not — null included: a computation that
+                        // yields nothing yields nothing for the waiter too (review RB7a L3)
+                        return v;
+                    }
+                    // the owner failed, or its result is too big to share: the slot is gone, so
+                    // the loop makes ONE waiter the next owner and the others wait on it again —
+                    // never ruleThreads parallel recomputations after an OOM (review RB7a L3)
+                }
+                else
+                {
+                    InFlight candidate = new InFlight(Thread.currentThread(),
+                            new CompletableFuture<>());
+                    if (slots.putIfAbsent(key, candidate) == null)
+                    {
+                        mine = candidate;
                     }
                 }
-                finally
-                {
-                    // ANY throw — the supplier's, the estimator's, an OOM in the allocations above
-                    // (review MED-1) — leaves no InFlight behind, and the waiters never block
-                    // forever: a failed computation completes them with null (each computes
-                    // locally); a completed one hands them the result, stored or not.
-                    if (!published)
-                    {
-                        slots.remove(key, mine);
-                    }
-                    mine.done().complete(v);
-                }
-                if (published)
-                {
-                    evictOverBudget();
-                }
-                return v;
             }
+            return own(key, mine, compute);
+        }
+
+
+        /**
+         * The owner's computation of {@code key}: computes, publishes a result within a quarter of
+         * the budget, and completes its waiters with the result — or with {@link #RECOMPUTE} when
+         * the computation threw (each waiter then competes to own it again) or yielded a result too
+         * big to share (the store form of an oversized vector is the lazy vector itself, which is
+         * confined to the computing thread — review RB7a L2).
+         */
+        private @Nullable Object own(DatasetExpressionCache.Key key, InFlight mine,
+                Supplier<@Nullable Object> compute)
+        {
+            Object v = null;
+            Object handOver = RECOMPUTE;
+            boolean published = false;
+            try
+            {
+                v = compute.get();
+                handOver = v;
+                if (v != null)
+                {
+                    long bytes = estimator.applyAsLong(v);
+                    if (bytes <= storeLimit())
+                    {
+                        Held held = new Held(new Ref(v, key, queue), bytes,
+                                ticks.incrementAndGet());
+                        if (slots.replace(key, mine, held))
+                        {
+                            account(bytes);
+                            published = true;
+                        }
+                    }
+                    else
+                    {
+                        // an oversized entry would evict every other entry on every store,
+                        // then itself (review MED-3): returned uncached, to its owner only
+                        oversize.incrementAndGet();
+                        handOver = RECOMPUTE;
+                    }
+                }
+            }
+            finally
+            {
+                // ANY throw — the supplier's, the estimator's, an OOM in the allocations above
+                // (review MED-1) — leaves no InFlight behind, and the waiters never block
+                // forever: a failed computation completes them with RECOMPUTE; a completed one
+                // hands them the result (stored, or too small to matter).
+                if (!published)
+                {
+                    slots.remove(key, mine);
+                }
+                mine.done().complete(handOver);
+            }
+            if (published)
+            {
+                evictOverBudget();
+            }
+            return v;
         }
 
 
@@ -441,7 +649,7 @@ public final class ExpressionResultCache
                 });
                 if (removed[0] >= 0)
                 {
-                    total.addAndGet(-removed[0]);
+                    release(removed[0]);
                     cleared.incrementAndGet();
                 }
             }
@@ -453,7 +661,7 @@ public final class ExpressionResultCache
          */
         private void evictOverBudget()
         {
-            while (total.get() > maxBytes)
+            while (budget.total.get() > budget.maxBytes)
             {
                 DatasetExpressionCache.Key oldestKey = null;
                 Held oldest = null;
@@ -472,8 +680,9 @@ public final class ExpressionResultCache
                 }
                 if (slots.remove(oldestKey, oldest))
                 {
-                    total.addAndGet(-oldest.bytes());
+                    release(oldest.bytes());
                     evicted.incrementAndGet();
+                    budget.evicted.incrementAndGet();
                     oldest.ref().clear();
                 }
             }

@@ -68,7 +68,9 @@ import net.cumba.datatable.values.MissingValue;
  *
  * <ul>
  * <li><code>structure=</code>: <code>ADSL</code>, <code>BDS</code>, <code>OCCDS</code>,
- * <code>OTHER</code> → the four data-structure tokens</li>
+ * <code>OTHER</code> → the four data-structure tokens; <code>MD-BDS</code>, <code>MD-OCCDS</code> →
+ * the two medical-device ones (G-300's note: the dataset line's class shortcuts already had
+ * them)</li>
  * <li><code>subclass=</code>: <code>AE</code> → <code>ADVERSE EVENT</code>, <code>TTE</code> →
  * <code>TIME-TO-EVENT</code>, <code>MD-TTE</code> → <code>MEDICAL DEVICE TIME-TO-EVENT</code>,
  * <code>NCA</code> → <code>NON-COMPARTMENTAL ANALYSIS</code>, <code>POPPK</code> →
@@ -124,14 +126,16 @@ public final class CdtLoader
 
     /**
      * {@code Scope.Data_Structures} shortcuts for the {@code structure=} dataset attribute — the
-     * four {@code AdamDataStructureDetector} tokens. An unrecognised value passes through verbatim,
-     * so a scenario may declare a full token spelled out; a value that is not a structure token is
-     * later folded away by the detector and the column heuristic decides alone. Keys are matched
-     * exactly, like {@link #CLASS_SHORTCUTS}.
+     * {@code AdamDataStructureDetector} tokens, the two medical-device ones included. An
+     * unrecognised value passes through verbatim, so a scenario may declare a full token spelled
+     * out; a value that is not a structure token is later folded away by the detector and the
+     * column heuristic decides alone. Keys are matched exactly, like {@link #CLASS_SHORTCUTS}.
      */
     private static final Map<String, String> STRUCTURE_SHORTCUTS = Map.of("ADSL",
             "SUBJECT LEVEL ANALYSIS DATASET", "BDS", "BASIC DATA STRUCTURE", "OCCDS",
-            "OCCURRENCE DATA STRUCTURE", "OTHER", "ADAM OTHER");
+            "OCCURRENCE DATA STRUCTURE", "OTHER", "ADAM OTHER", "MD-BDS",
+            "MEDICAL DEVICE BASIC DATA STRUCTURE", "MD-OCCDS",
+            "MEDICAL DEVICE OCCURRENCE DATA STRUCTURE");
 
     /**
      * {@code Scope.Subclasses} shortcuts for the {@code subclass=} dataset attribute — the five

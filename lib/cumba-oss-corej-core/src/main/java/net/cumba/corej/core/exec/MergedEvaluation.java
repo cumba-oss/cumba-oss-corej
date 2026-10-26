@@ -688,7 +688,7 @@ public final class MergedEvaluation
                 // merge's own resolution refused it above
                 IDataTable held = partners.get(part.source());
                 IDataTable source = held != null ? held
-                        : java.util.Objects.requireNonNull(mergeRead.get(part.source()),
+                        : Objects.requireNonNull(mergeRead.get(part.source()),
                                 "the merge read the part's source table");
                 lookups.put(part.qualifier(),
                         new MergedViewLookup(view, part, partOf, plant == part.kind(),

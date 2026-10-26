@@ -66,8 +66,8 @@ class JoinLookupDefaultsTest
         };
         IDataTable primary = RealTables.of("AE").str("USUBJID", "S1", "S2").build();
         org.junit.jupiter.api.Assertions.assertNull(bare.declaredEncoding());
-        java.util.function.LongFunction<net.cumba.datatable.values.IDataValue> reader = bare
-                .columnReader(primary, "VAL", false);
+        java.util.function.LongFunction<IDataValue> reader = bare.columnReader(primary, "VAL",
+                false);
         assertEquals("VAL1", reader.apply(1).getValueAsString());
         assertEquals(bare.lookupValue(primary, 0, "VAL", false).getValueAsString(),
                 reader.apply(0).getValueAsString());

@@ -446,7 +446,7 @@ class StageACheckerResultTest
                 + " (the evaluator refuses it too) — bind the whole list instead (write $codes"
                 + " alone as the operand)"
                 + " or spell the values in the literal; a $ binding of column names is spliced only"
-                + " in record_count's group=, is_(not_)unique_set's members and values' columns"),
+                + " in record_count's group=, is_unique_set's members and values' columns"),
                 precondition(withBindings("$codes", "upper(AETERM)"), "AETERM in [\"A\", $codes]"));
         assertEquals(List.of("PARAMETER_TYPE: Precondition: the binding $keys holds column names:"
                 + " use it in a name slot (group=$keys) or read its values with values($keys); to"

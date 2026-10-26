@@ -156,8 +156,8 @@ class ComputedVectorCompactionTest
     @Test
     void aHighCardinalityVectorKeepsTheMaterialisedFormAndInternsItsStrings()
     {
-        String loaded = CDT.intern(new String("SUBJ-" + 7)); // a "loaded" string, interned
-        IntFunction<Object> p = r -> new String("SUBJ-" + r);
+        String loaded = CDT.intern(fresh("SUBJ-7")); // a "loaded" string, interned
+        IntFunction<Object> p = r -> fresh("SUBJ-" + r);
         ComputedVector.Stored stored = ComputedVector.storeForm(untyped(DataValueType.STRING, p));
         assertEquals("fallback:cardinality", stored.form(), "k > rows / 2");
         ComputedVector fallback = (ComputedVector) stored.vector();
@@ -170,9 +170,9 @@ class ComputedVectorCompactionTest
     @Test
     void aLevelStringIsTheInternedInstanceOfAnEqualLoadedString()
     {
-        String loaded = CDT.intern(new String("HEMATOLOGY"));
+        String loaded = CDT.intern(fresh("HEMATOLOGY"));
         ComputedVector frozen = (ComputedVector) ComputedVector.storeForm(
-                untyped(DataValueType.STRING, r -> r % 2 == 0 ? new String("HEMATOLOGY") : "OTHER"))
+                untyped(DataValueType.STRING, r -> r % 2 == 0 ? fresh("HEMATOLOGY") : "OTHER"))
                 .vector();
         assertTrue(frozen.isFrozen());
         assertSame(loaded, frozen.value(0).resolved());
@@ -231,6 +231,8 @@ class ComputedVectorCompactionTest
      * nothing else holds it, the inner vector is collectable while the outer stored form lives.
      */
     @Test
+    // the claim is reachability, which only a collection can show; the loop is bounded
+    @SuppressWarnings("PMD.DoNotCallGarbageCollectionExplicitly")
     void aStoredFormPinsNothingItWasComputedFrom()
     {
         for (boolean highCardinality : new boolean[]
@@ -363,6 +365,57 @@ class ComputedVectorCompactionTest
         case DataValueMissing m -> new DataValueMissing(m.getValue());
         default -> c;
         };
+    }
+
+
+    /**
+     * Review RB7a L8: the row that decides the materialised fallback is produced ONCE — the scan
+     * reads it, and the fallback reuses the scanned carrier. Red-first: at {@code ad2ddcaf} the
+     * trigger row was produced twice (ROWS + 1 productions).
+     */
+    @Test
+    void theRowThatDecidesTheFallbackIsProducedOnce()
+    {
+        int[] productions = new int[ROWS];
+        ComputedVector v = untyped(DataValueType.STRING, r ->
+        {
+            productions[r]++;
+            return "SUBJ-" + r;
+        });
+        assertEquals("fallback:cardinality", ComputedVector.storeForm(v).form());
+        for (int r = 0; r < ROWS; r++)
+        {
+            assertEquals(1, productions[r], "row " + r);
+        }
+    }
+
+
+    /**
+     * Review RB7a L2: a vector whose materialised fallback would be estimated above the cache's
+     * store limit is handed back as it is — lazy, nothing interned or forced, form
+     * {@code uncached:<reason>} — since the cache would return that form uncached anyway; a list
+     * holding such an element is handed back as it is too.
+     */
+    @Test
+    void aFallbackAboveTheStoreLimitIsHandedBackLazy()
+    {
+        ComputedVector v = untyped(DataValueType.STRING, r -> "SUBJ-" + r);
+        ComputedVector.Stored stored = ComputedVector.storeForm(v, 1_000);
+        assertSame(v, stored.vector(), "the lazy vector itself");
+        assertEquals("uncached:fallback:cardinality", stored.form());
+        assertFalse(v.isStored());
+        ListVector list = ListVector.unmemoised(ROWS, List.of(v));
+        assertSame(list, ComputedVector.storeForm(list, 1_000).vector());
+        assertTrue(
+                ((ComputedVector) ComputedVector.storeForm(v, Long.MAX_VALUE).vector()).isStored(),
+                "below the limit the materialised form is built");
+    }
+
+
+    /** A new String instance equal to {@code s} — never the literal's interned one. */
+    private static String fresh(String s)
+    {
+        return new StringBuilder(s).toString();
     }
 
 }

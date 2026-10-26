@@ -53,6 +53,14 @@ class TypedValueTest
                 "the quiet-NaN mantissa carries the marker byte (D85a)");
         assertSame(MissingValue.MIS, TypedValue.missingIdentityOf(new DataValueDouble(Double.NaN)),
                 "a payload-less NaN is the generic numeric missing");
+        // ruling BNM N1 (owner 2026-09-25, the decode in computed values: corej half of review
+        // RB1 L7): a NaN whose payload no marker encodes is MIS_UNKNOWN, an unexpected state —
+        // never the ordinary MIS. Red-first: at ad2ddcaf it decoded to MIS.
+        double unrecognised = Double.longBitsToDouble(0x7FF8_0000_0000_0123L);
+        assertSame(MissingValue.forNaN(unrecognised), MissingValue.MIS_UNKNOWN,
+                "the datatable's own decode of the payload");
+        assertSame(MissingValue.MIS_UNKNOWN,
+                TypedValue.missingIdentityOf(new DataValueDouble(unrecognised)));
     }
 
 

@@ -804,18 +804,17 @@ public final class StageAChecker
         {
             return;
         }
-        if (!(other instanceof Expr.Lit))
+        if (!(other instanceof Expr.Lit lit))
         {
             foldProbeOtherSide(b, (Expr.Call) probe, upper, other);
             return;
         }
         List<String> literals = new ArrayList<>();
-        if (other instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
+        if (lit.kind() == Expr.LitKind.STRING)
         {
             literals.add(String.valueOf(lit.value()));
         }
-        else if (other instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST
-                && lit.value() instanceof List<?> items)
+        else if (lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> items)
         {
             for (Object item : items)
             {
@@ -3085,8 +3084,7 @@ public final class StageAChecker
                     + " — bind the" + " whole list instead (write " + name
                     + " alone as the operand) or spell the"
                     + " values in the literal; a $ binding of column names is spliced only in"
-                    + " record_count's group=, is_(not_)unique_set's members and values'"
-                    + " columns"));
+                    + " record_count's group=, is_unique_set's members and values'" + " columns"));
         }
     }
 

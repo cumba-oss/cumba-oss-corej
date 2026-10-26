@@ -1,4 +1,4 @@
-LEVEL=8
+LEVEL=9
 functions:
 abs(x:unknown) kind=value elementwise
 all(list:list<boolean>) kind=boolean
@@ -276,8 +276,8 @@ has_different_values -> write not has_same_values(…)
 has_equal_length -> there is no same-meaning replacement — it read a missing value, and a missing, non-numeric or non-integral length, as 0, while len(x) == n compares the numbers themselves; write len(x) == n and those cases explicitly
 has_not_equal_length -> there is no same-meaning replacement — it read a missing value, and a missing, non-numeric or non-integral length, as 0, while len(x) != n compares the numbers themselves; write len(x) != n and those cases explicitly
 imatches -> write x =~ /(?i)re/ (same meaning for a character x) — on a numeric x it read the number's text, while =~ refuses a numeric column
-invalid_date -> write not is_valid_date(x) (same meaning; a missing value is not a valid date)
-invalid_duration -> write not is_valid_duration(x, negative=B) (same meaning) — invalid_duration defaulted to negative=true, is_valid_duration defaults to negative=false; write negative= explicitly
+invalid_date -> write not is_valid_date(x) (same meaning; a missing value is not a valid date); over a list, not all(is_valid_date(L))
+invalid_duration -> write not is_valid_duration(x, negative=B) (same meaning) — invalid_duration defaulted to negative=true, is_valid_duration defaults to negative=false; write negative= explicitly; over a list, not all(is_valid_duration(L, negative=B))
 is_incomplete_date -> renamed to is_partial_date (same semantics) — write is_partial_date(…)
 is_not_complete_date_part -> write not is_complete_date_part(x) (same meaning); over a list, not all(is_complete_date_part(L))
 is_not_integer -> write not is_integer(x) (same meaning); over a list, not all(is_integer(L))

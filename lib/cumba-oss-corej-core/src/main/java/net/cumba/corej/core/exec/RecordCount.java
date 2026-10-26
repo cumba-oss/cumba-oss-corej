@@ -324,24 +324,33 @@ public final class RecordCount
         for (int b = 0; b < blockCounts.length; b++)
         {
             IndexHelper.GroupBlock block = blocks.get(b);
-            int[] rows = block.rows();
-            long count = keep == null ? rows.length : kept(rows, keep);
+            long count = keep == null ? block.size() : kept(block, keep);
             // One cell per block — no boxed Long beside it (W5/W6 L2).
             blockCounts[b] = new DataValueLong(count);
             if (!normalise)
             {
-                byKey.put(block.key(), blockCounts[b]);
+                Object key = block.key();
+                if (byKey.put(key, blockCounts[b]) != null)
+                {
+                    throw GroupedAggregate.sharedKey(NAME, key);
+                }
             }
-            else if (rows.length > 0)
+            else if (block.size() > 0)
             {
-                Object key = normalisedKey(table, targetColumns, patterns, policy, rows[0]);
+                Object key = normalisedKey(table, targetColumns, patterns, policy, block.row(0));
                 merged.computeIfAbsent(key, _ -> new long[1])[0] += count;
             }
         }
         GroupedAggregate.RowKey keyer;
         if (normalise)
         {
-            merged.forEach((key, count) -> byKey.put(key, new DataValueLong(count[0])));
+            merged.forEach((key, count) ->
+            {
+                if (byKey.put(key, new DataValueLong(count[0])) != null)
+                {
+                    throw GroupedAggregate.sharedKey(NAME, key);
+                }
+            });
             // The record side's kept members on its own table (a qualified member's merged
             // column), each normalised by the pattern its grouped column takes (QK11).
             IDataTable recordTable = sided.recordTable();
@@ -410,12 +419,13 @@ public final class RecordCount
     }
 
 
-    private static long kept(int[] rows, BitSet keep)
+    private static long kept(IndexHelper.Rows rows, BitSet keep)
     {
         long count = 0;
-        for (int r : rows)
+        int n = rows.size();
+        for (int i = 0; i < n; i++)
         {
-            if (keep.get(r))
+            if (keep.get(rows.row(i)))
             {
                 count++;
             }

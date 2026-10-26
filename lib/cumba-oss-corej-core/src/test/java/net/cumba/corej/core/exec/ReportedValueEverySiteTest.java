@@ -135,7 +135,8 @@ class ReportedValueEverySiteTest
     /**
      * ⚠ A SHAPE CHANGE, recorded in the plan: a group holding a missing AND a present blank used to
      * render both as "" — one distinct value, so the degenerate "" — and now renders two distinct
-     * values, the distinct-set shape {@code "[., ]"}.
+     * values, the distinct-set shape {@code "[., \"\"]"} (review RB4 M1: the blank member shows as
+     * {@code ""} — it printed as nothing before, {@code "[., ]"}).
      */
     @Test
     void aGroupOfAMissingAndABlankRendersTheDistinctSet()
@@ -144,7 +145,7 @@ class ReportedValueEverySiteTest
                 .colSasMissing("CODE", null, "").build();
         RuleExecutionResult r = RuleRunnerCalls.execute(groupRule(), t);
         assertEquals(1, r.getViolations().size());
-        assertEquals("[., ]", r.getViolations().get(0).getValues().get("CODE"),
+        assertEquals("[., \"\"]", r.getViolations().get(0).getValues().get("CODE"),
                 "a missing and a blank are two different values (D12), so the set is not"
                         + " degenerate");
     }

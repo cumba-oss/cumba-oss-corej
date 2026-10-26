@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.exec.ExpressionResultCache;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.corej.core.model.RulePackage;
@@ -27,7 +28,9 @@ import org.junit.jupiter.api.parallel.ResourceLock;
  * refused or evicted it — are driven here. Twelve rules share pure subexpressions
  * ({@code upper(SEX)}, {@code trim(ARM)}, {@code len(USUBJID)}); the report must be identical
  * sequentially, on four rule threads, with no budget (nothing stored, every request recomputed) and
- * with a tiny one (constant eviction).
+ * with a tight one that the run's stores overrun — constant eviction, asserted through the run's
+ * budget (review RB7a M1: the "tiny" budget of 200 B made every entry oversize, so nothing was
+ * stored and nothing evicted — the no-budget arm twice).
  */
 @ResourceLock("corej.exprCache.maxBytes")
 class LibraryValidatorExprCacheTest
@@ -36,13 +39,53 @@ class LibraryValidatorExprCacheTest
     @RepeatedTest(3)
     void theReportIsIdenticalAcrossThreadsAndBudgets()
     {
-        List<String> sequential = findings(1, null);
+        List<String> sequential = findings(1, (String) null);
         assertTrue(sequential.size() >= 8, "the fixture fires: " + sequential.size());
         int threads = Math.min(4, Runtime.getRuntime().availableProcessors());
-        assertEquals(sequential, findings(threads, null), "four rule threads");
+        assertEquals(sequential, findings(threads, (String) null), "four rule threads");
         assertEquals(sequential, findings(threads, "0"), "no budget: every request recomputed");
-        assertEquals(sequential, findings(threads, "200"), "a tiny budget: constant eviction");
-        assertEquals(sequential, findings(1, "200"));
+        for (int ruleThreads : new int[]
+        {
+                threads, 1
+        })
+        {
+            // a quarter of TIGHT holds the fixture's small leaves (its BitSets), TIGHT holds far
+            // fewer than all of them: entries are stored AND evicted
+            ExpressionResultCache.Budget budget = new ExpressionResultCache.Budget(TIGHT);
+            assertEquals(sequential, findings(ruleThreads, budget),
+                    "a tight budget: constant eviction");
+            assertTrue(budget.evictions() > 0,
+                    () -> "the budget evicted nothing: the arm is the no-budget one again");
+            assertEquals(0, budget.totalBytes(), "every dataset's bytes left the run's budget");
+        }
+    }
+
+    /**
+     * The tight budget, sized from the fixture: its stored leaves sum to under 1 kB (measured: no
+     * eviction at 1 000 B or more, 7 at 400 B), so 400 B stores the small leaves and evicts.
+     */
+    private static final long TIGHT = 400;
+
+    private static List<String> findings(int aThreads, ExpressionResultCache.Budget aBudget)
+    {
+        ValidationReport report = LibraryValidator.builder().provider(provider()).rules(rules())
+                .targetDataset("DM", "dm.xpt", dm()).sequential(true).ruleThreads(aThreads)
+                .exprCacheBudget(aBudget).validate();
+        return lines(report);
+    }
+
+
+    private static List<String> lines(ValidationReport report)
+    {
+        List<String> out = new ArrayList<>();
+        for (ValidationReportMember m : report.getMembers())
+        {
+            for (ValidationFinding f : m.getFindings())
+            {
+                out.add(m.getDomain() + " " + f + " rows=" + f.getRows());
+            }
+        }
+        return out;
     }
 
 
@@ -77,15 +120,7 @@ class LibraryValidatorExprCacheTest
             ValidationReport report = LibraryValidator.builder().provider(provider()).rules(rules())
                     .targetDataset("DM", "dm.xpt", dm()).sequential(true).ruleThreads(aThreads)
                     .validate();
-            List<String> out = new ArrayList<>();
-            for (ValidationReportMember m : report.getMembers())
-            {
-                for (ValidationFinding f : m.getFindings())
-                {
-                    out.add(m.getDomain() + " " + f + " rows=" + f.getRows());
-                }
-            }
-            return out;
+            return lines(report);
         }
         finally
         {

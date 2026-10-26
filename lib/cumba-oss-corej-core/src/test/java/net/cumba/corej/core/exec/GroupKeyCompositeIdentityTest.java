@@ -402,7 +402,7 @@ class GroupKeyCompositeIdentityTest
         assertEquals(5, grouping.blocks().size(), "five blank kinds — five groups");
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {
-            for (int r : block.rows())
+            for (int r : ExecCalls.rows(block))
             {
                 Object rowKey = GroupKeyIdentity.identityKey(meta, t, List.of("K"), r);
                 assertEquals(block.key(), rowKey, "one derivation at row " + r);

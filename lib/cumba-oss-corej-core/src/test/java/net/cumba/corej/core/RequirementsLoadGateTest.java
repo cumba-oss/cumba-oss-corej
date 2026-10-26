@@ -1419,33 +1419,29 @@ class RequirementsLoadGateTest
 
 
         /**
-         * ⭐⭐ The escape hatch that keeps R8 an <b>authoring</b> gate rather than a corpus gate,
-         * driven for the first time.
-         *
-         * <p>
-         * {@code OperationInliner.addLibraryPreconditionGate} bakes exactly this string into a
-         * shipped rule <em>offline</em> ({@code OperationInlinerTest} pins the spelling). Such a
-         * rule loads with {@code injectedPreconditionGates == null} — this process did not inject
-         * it — so {@link RulePackageLoader}'s {@code isAvailabilityGateOnly} is the <b>only</b>
-         * thing standing between it and a load error that says "not an authorable field" about a
-         * field the engine itself wrote. Nothing exercised that branch before: no corpus rule
-         * carries a {@code Precondition} (0 of 14 416), and
-         * {@code theInjectedGateIsNotAnAuthoredPrecondition} returns at the earlier
-         * {@code precondition == null} condition. Neutering the recogniser to {@code return false}
-         * red nothing; it reds this.
-         * </p>
+         * ⭐⭐ Review RB3 M2 (2026-10-26): EVERY authored {@code Precondition} is refused — the
+         * gate-shaped one too. The exemption that let {@code library_available() and
+         * available(…)} load (the shape the retired {@code OperationInliner} baked offline; no
+         * corpus carries one) judged the outer call names only, so an authored
+         * {@code available(<typeless dictionary op>)} loaded clean and ran ungated, its argument
+         * judged by nothing (CB2 had removed the five Precondition walks on the premise that a
+         * gate-shaped Precondition holds none of their shapes). Red-first: at {@code ad2ddcaf} both
+         * of these loaded with no error.
          */
         @Test
-        @DisplayName("⭐ a machine-shaped availability gate loads clean — the recogniser's true"
-                + " branch")
-        void anAvailabilityGateOnlyPreconditionIsNotAuthored() throws IOException
+        @DisplayName("⭐ a gate-shaped authored Precondition is refused too — no exemption")
+        void aGateShapedAuthoredPreconditionIsRefused() throws IOException
         {
-            assertNull(
-                    errorOf("\"Precondition\":{\"expression\":\"library_available() and"
-                            + " available(domain_is_custom())\"}," + CHECK),
-                    "this is the exact Precondition OperationInliner.addLibraryPreconditionGate"
-                            + " emits offline; rejecting it would red every rule in the first"
-                            + " family a regen inlines a library-dependent operation for");
+            for (String gate : List.of("library_available() and available(domain_is_custom())",
+                    "available(valid_external_dictionary_value(AEDECOD,"
+                            + " dictionary_term_type=\\\"PT\\\"))",
+                    "dictionary_available(\\\"meddra\\\")"))
+            {
+                String error = errorOf(
+                        "\"Precondition\":{\"expression\":\"" + gate + "\"}," + CHECK);
+                assertNotNull(error, gate);
+                assertTrue(error.contains("'Precondition' is not an authorable field"), error);
+            }
         }
 
 
@@ -1469,9 +1465,9 @@ class RequirementsLoadGateTest
 
         /**
          * CB2 (CJ-2 B2, PLAN-bugfix-corej-test-strength-findings): the inline-surface validators no
-         * longer walk the Precondition — R8 already refuses every Precondition that is not the
-         * engine's availability gate, which holds none of the shapes they look for, so their only
-         * effect was a second error on a rule R8 rejects. The sensitivity arm: an authored
+         * longer walk the Precondition — R8 refuses every authored Precondition (since review RB3
+         * M2 the gate-shaped one too, {@link #aGateShapedAuthoredPreconditionIsRefused}), so their
+         * only effect was a second error on a rule R8 rejects. The sensitivity arm: an authored
          * Precondition carrying a typeless dictionary call (the shape
          * {@code collectInlineTypelessDictionaryOps} files) is still rejected — by R8, with exactly
          * one error.

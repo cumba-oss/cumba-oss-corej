@@ -67,12 +67,19 @@ class FlagExpressionSubstitutabilityTest
         String body = "{\"Core\":{\"Id\":\"BF1-1\"},\"Sensitivity\":\"Record\","
                 + "\"Scope\":{\"Domains\":{\"Include\":[\"" + domain + "\"]}},\"Bindings\":[" + b
                 + "],\"Check\":{\"expression\":\"" + check.replace("\"", "\\\"") + "\"},"
-                + (precondition == null ? ""
-                        : "\"Precondition\":{\"expression\":\"" + precondition.replace("\"", "\\\"")
-                                + "\"},")
                 + "\"Outcome\":{\"Message\":\"m\"}}";
-        return RulePackageLoader.loadFromString("{\"rules\":{\"BF1-1\":" + body + "}}").getRules()
-                .get("BF1-1");
+        Rule rule = RulePackageLoader.loadFromString("{\"rules\":{\"BF1-1\":" + body + "}}")
+                .getRules().get("BF1-1");
+        if (precondition != null && rule != null)
+        {
+            // the availability gate is engine-written (gate R8 refuses an authored one, review
+            // RB3 M2): installed through the engine's own door
+            RulePackageLoader.installEngineInternalPrecondition(rule,
+                    new net.cumba.corej.core.model.CheckConditionExpression(
+                            net.cumba.corej.core.expr.CheckExpressionParser.parse(precondition),
+                            precondition));
+        }
+        return rule;
     }
 
 

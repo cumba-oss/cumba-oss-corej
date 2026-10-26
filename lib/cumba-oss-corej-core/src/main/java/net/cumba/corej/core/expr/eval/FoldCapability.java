@@ -1156,9 +1156,9 @@ public final class FoldCapability
         // read like any other (CJ-2 C10, BF-Q1 (a); e.g. keys=[coalesce(--MODIFY, --TERM)])
         case Expr.Lit lit when lit.kind() == Expr.LitKind.LIST -> ((List<?>) lit.value())
                 .forEach(item -> collectReferences((Expr) item, out, readsOnly));
-        default ->
+        case Expr.Lit _ ->
         {
-            // a scalar literal
+            // a scalar literal reads no column
         }
         }
     }

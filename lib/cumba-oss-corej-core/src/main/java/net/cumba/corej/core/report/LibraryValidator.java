@@ -320,6 +320,11 @@ public final class LibraryValidator
 
     private final int ruleThreads;
 
+    /**
+     * The run's expression-cache budget when the builder supplied one (a test's seam), else null.
+     */
+    private final net.cumba.corej.core.exec.ExpressionResultCache.@Nullable Budget exprCacheBudget;
+
     private final @Nullable RuntimeListener runtimeListener;
 
     private final @Nullable DatasetListener datasetListener;
@@ -427,6 +432,7 @@ public final class LibraryValidator
                 .unmodifiableMap(new LinkedHashMap<>(aBuilder.referenceDatasets));
         sequential = aBuilder.sequential;
         ruleThreads = aBuilder.ruleThreads;
+        exprCacheBudget = aBuilder.exprCacheBudget;
         runtimeListener = aBuilder.runtimeListener;
         datasetListener = aBuilder.datasetListener;
         taskDecorator = aBuilder.taskDecorator;
@@ -503,6 +509,14 @@ public final class LibraryValidator
         // In sequential mode it still serves as a single per-run cache.
         net.cumba.corej.core.exec.JoinCache.SharedIndexCache sharedIndex = new net.cumba.corej.core.exec.JoinCache.SharedIndexCache();
 
+        // The run's ONE expression-cache budget (review RB7a L9): parsed once here and shared by
+        // every dataset's soft cache — the datasets run in parallel, and a per-dataset budget let
+        // N of them hold N times it.
+        net.cumba.corej.core.exec.ExpressionResultCache.Budget budget = exprCacheBudget != null
+                ? exprCacheBudget
+                : new net.cumba.corej.core.exec.ExpressionResultCache.Budget(EXPR_CACHE_DISABLED ? 0
+                        : exprCacheMaxBytes(System.getProperty(EXPR_CACHE_MAX_BYTES_PROPERTY)));
+
         // Study-anchor pass: rules whose finding belongs to the study rather than to any dataset
         // are executed ONCE, outside the per-dataset loop, and excluded from per-dataset
         // generation so they never run N times only to be collapsed back to one. Rules that are
@@ -526,7 +540,8 @@ public final class LibraryValidator
         {
             for (Dataset ds : orderedTargets)
             {
-                DatasetResult result = validateDataset(ds, resolver, sharedIndex, perDatasetRules);
+                DatasetResult result = validateDataset(ds, resolver, sharedIndex, perDatasetRules,
+                        budget);
                 datasetResults.add(result);
                 fireDatasetCompleted(completed.incrementAndGet(), total, ds.domain(),
                         findingsOf(result));
@@ -543,7 +558,7 @@ public final class LibraryValidator
                         .map(ds -> submit(executor, () ->
                         {
                             DatasetResult r = validateDataset(ds, resolver, sharedIndex,
-                                    perDatasetRules);
+                                    perDatasetRules, budget);
                             // Fire on the worker thread, in completion order, before the result
                             // is joined and merged below.
                             fireDatasetCompleted(completed.incrementAndGet(), total, ds.domain(),
@@ -1251,7 +1266,8 @@ public final class LibraryValidator
      */
     private DatasetResult validateDataset(Dataset aDataset, DatasetResolver aResolver,
             net.cumba.corej.core.exec.JoinCache.SharedIndexCache aSharedIndex,
-            List<Rule> aDatasetRules)
+            List<Rule> aDatasetRules,
+            net.cumba.corej.core.exec.ExpressionResultCache.Budget aBudget)
     {
         long startDs = System.currentTimeMillis();
         String domain = aDataset.domain;
@@ -1288,7 +1304,12 @@ public final class LibraryValidator
         // class lookups, rule scope matching, and `--` substitution need. The member name
         // stays authoritative for the report-side {@code DatasetResult.domain} and runtime
         // listener events constructed below.
-        String cdiscDomain = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table);
+        // EB2 / review RB2 L4: with the run's resolver, so a member that names no domain itself
+        // (no / a blank DOMAIN column, zero rows) runs under the domain its Define declares — the
+        // presence readers (ds_exists, joins, study_domains) already read that declaration, and
+        // presence and execution scope must agree
+        String cdiscDomain = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table,
+                aResolver);
         String memberName = table.getMetaData().getName();
 
         // Fix #60: resolve the class via the 3-tier resolver (Define-XML / product reverse-walk /
@@ -1367,8 +1388,7 @@ public final class LibraryValidator
         // clear any entry under heap pressure and the next request recomputes it.
         net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache = EXPR_CACHE_DISABLED
                 ? null
-                : net.cumba.corej.core.exec.ExpressionResultCache
-                        .soft(exprCacheMaxBytes(System.getProperty(EXPR_CACHE_MAX_BYTES_PROPERTY)));
+                : net.cumba.corej.core.exec.ExpressionResultCache.soft(aBudget);
 
         List<Rule> generatedRules = pkg.getRules();
 
@@ -1409,6 +1429,8 @@ public final class LibraryValidator
             LOGGER.log(Level.DEBUG,
                     "Dataset {0}: expression cache held {1} distinct pure leaf result(s); {2}.",
                     domain, exprCache.size(), exprCache.counters());
+            // the dataset is done: its entries leave the run's budget
+            exprCache.release();
         }
 
         // Fire the runtime listener for every input rule that the generator filtered out by
@@ -1651,6 +1673,8 @@ public final class LibraryValidator
         private boolean sequential;
 
         private int ruleThreads = 1;
+
+        private net.cumba.corej.core.exec.ExpressionResultCache.@Nullable Budget exprCacheBudget;
 
         private @Nullable RuntimeListener runtimeListener;
 
@@ -1936,6 +1960,22 @@ public final class LibraryValidator
                 net.cumba.datatable.report.@Nullable Severity aSeverityThreshold)
         {
             severityThreshold = aSeverityThreshold;
+            return this;
+        }
+
+
+        /**
+         * The run's expression-cache budget, instead of one sized from
+         * {@code -Dcorej.exprCache.maxBytes} — package-private, the seam a test reads the budget's
+         * evictions through (review RB7a M1).
+         *
+         * @param aBudget
+         *            the budget
+         * @return this builder
+         */
+        Builder exprCacheBudget(net.cumba.corej.core.exec.ExpressionResultCache.Budget aBudget)
+        {
+            exprCacheBudget = aBudget;
             return this;
         }
 

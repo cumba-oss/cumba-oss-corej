@@ -149,9 +149,10 @@ public final class TypedValue
      * <p>
      * Two encodings arrive here: a cell whose stored value <em>is</em> the {@code MissingValue}
      * object, and a numeric cell whose double is a quiet {@code NaN} with the marker byte in its
-     * mantissa (bits {@code [50:43]}). A payload-less {@code NaN} — an invalid value rather than an
-     * encoded marker — decodes to the generic {@link MissingValue#MIS}, the same disposition
-     * {@code GroupKeyPolicy.keyPart} rules for the keying path.
+     * mantissa (bits {@code [50:43]}). A {@code NaN} decodes by {@link MissingValue#forNaN} —
+     * ruling {@code BNM N1}: a bare {@code NaN} is the generic {@link MissingValue#MIS}, a payload
+     * no marker encodes is {@link MissingValue#MIS_UNKNOWN} (an unexpected state, not an ordinary
+     * missing), the disposition {@code GroupKeyPolicy} rules for the keying path.
      * </p>
      *
      * @param cell
@@ -167,7 +168,7 @@ public final class TypedValue
         if (cell.isMissingOrInvalid())
         {
             double d = cell.getValueAsDouble();
-            return Double.isNaN(d) ? MissingValue.forValue(d, MissingValue.MIS) : MissingValue.MIS;
+            return Double.isNaN(d) ? MissingValue.forNaN(d) : MissingValue.MIS;
         }
         return null;
     }

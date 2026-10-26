@@ -146,6 +146,18 @@ public final class BareWordAdvice
      */
     public static @Nullable String quotedListSpelling(@Nullable Expr e)
     {
+        return quotedListSpelling(e, null);
+    }
+
+
+    /**
+     * {@link #quotedListSpelling(Expr)} with every member under the probe's fold ({@code upper} /
+     * {@code lower}), or as written for {@code null}: a {@code lower(X)} probe compared with an
+     * upper-case literal is itself a load error (CI-Q7), so the advice spells the folded text
+     * (review J12: it named {@code ["A", "B"]} to a {@code lower(…)} probe).
+     */
+    private static @Nullable String quotedListSpelling(@Nullable Expr e, @Nullable String fold)
+    {
         if (!holdsBareWord(e) || !(e instanceof Expr.Lit lit))
         {
             return null;
@@ -163,7 +175,9 @@ public final class BareWordAdvice
             {
                 return null;
             }
-            members.add(ExpressionPrinter.print(new Expr.Lit(Expr.LitKind.STRING, text)));
+            String spelled = "upper".equals(fold) ? text.toUpperCase(java.util.Locale.ROOT)
+                    : "lower".equals(fold) ? text.toLowerCase(java.util.Locale.ROOT) : text;
+            members.add(ExpressionPrinter.print(new Expr.Lit(Expr.LitKind.STRING, spelled)));
         }
         return "[" + String.join(", ", members) + "]";
     }
@@ -235,7 +249,7 @@ public final class BareWordAdvice
         }
         Expr.Lit lit = (Expr.Lit) java.util.Objects.requireNonNull(e);
         boolean names = NameListBinding.isNameList(lit);
-        String quoted = quotedListSpelling(lit);
+        String quoted = quotedListSpelling(lit, fold);
         return " — " + ExpressionPrinter.print(lit)
                 + (names ? " is a list of column names" : " holds a column name") + ", never text: "
                 + (quoted != null

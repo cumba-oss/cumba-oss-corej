@@ -62,8 +62,9 @@ public final class ComputedVector implements Vector
      *
      * <p>
      * Step B of {@code PLAN-joined-column-typing}. A dotted joined reference used to publish
-     * {@code STRING} and resolve through {@code JoinLookup.lookup}, whose text form routes a
-     * numeric value through {@code getAsDoubleCleaned}'s noise folding.
+     * {@code STRING} and resolve through the join lookup's text form (the since-removed
+     * {@code JoinLookup.lookup}), which routed a numeric value through {@code getAsDoubleCleaned}'s
+     * noise folding; it reads the typed cell of {@code JoinLookup.lookupValue} now.
      * </p>
      */
     private final @Nullable IntFunction<IDataValue> typedProducer;
@@ -437,8 +438,18 @@ public final class ComputedVector implements Vector
             return frozen.getEstimatedMemoryBytes() + Objects.requireNonNull(levels).length * 96L
                     + 64;
         }
+        return materialisedBytes();
+    }
+
+
+    /** The per-row estimate of a vector that is not frozen ({@link #estimatedBytes}). */
+    private long materialisedBytes()
+    {
         return rowCount * (declaredType == DataValueType.STRING ? 190L : 110L) + 64;
     }
+
+    /** {@code SizeEstimate.ENTRY_OVERHEAD}: what a cache entry costs beside its vector. */
+    private static final long STORE_ENTRY_OVERHEAD = 64;
 
     /**
      * The form the cross-rule cache stores a vector in, and why ({@link #storeForm}).
@@ -465,9 +476,31 @@ public final class ComputedVector implements Vector
      */
     public static Stored storeForm(Vector v)
     {
+        return storeForm(v, Long.MAX_VALUE);
+    }
+
+
+    /**
+     * {@link #storeForm(Vector)} for a cache that stores nothing estimated above {@code limit} (the
+     * cache's {@code storeLimit()}, in {@code SizeEstimate} bytes — the vector's
+     * {@link #estimatedBytes} plus the 64 B entry overhead): a computed vector whose MATERIALISED
+     * fallback would exceed it is handed back as it is, lazy, with the form
+     * {@code "uncached:<reason>"} — its materialised form would intern every row and force every
+     * cell only to be returned uncached (review RB7a L2). The lazy vector is then confined to the
+     * computing thread, as every uncached result is; a list with such an element is handed back as
+     * it is too.
+     *
+     * @param v
+     *            the computed result
+     * @param limit
+     *            the largest estimate the cache stores
+     * @return the store form and how it was formed
+     */
+    public static Stored storeForm(Vector v, long limit)
+    {
         if (v instanceof ComputedVector cv)
         {
-            return cv.isStored() ? new Stored(cv, "as-is") : cv.compacted();
+            return cv.isStored() ? new Stored(cv, "as-is") : cv.compacted(limit);
         }
         if (v instanceof ListVector list)
         {
@@ -475,7 +508,11 @@ public final class ComputedVector implements Vector
             String form = "list";
             for (Vector element : list.elements())
             {
-                Stored stored = storeForm(element);
+                Stored stored = storeForm(element, limit);
+                if (stored.form().startsWith(UNCACHED))
+                {
+                    return new Stored(list, "list:" + stored.form());
+                }
                 elements.add(stored.vector());
                 if (!"compacted".equals(stored.form()) && !"as-is".equals(stored.form()))
                 {
@@ -487,6 +524,8 @@ public final class ComputedVector implements Vector
         return new Stored(v, "as-is");
     }
 
+    /** The form prefix of a vector handed back lazy because its store form would not be stored. */
+    private static final String UNCACHED = "uncached:";
 
     /**
      * This vector in its frozen store form, or — when a row is not internable ({@link InternKey})
@@ -494,7 +533,7 @@ public final class ComputedVector implements Vector
      * Every row is produced once (the memo's carrier when the row was already read); the rows
      * produced before a fallback is decided are taken from the levels, so none is produced twice.
      */
-    Stored compacted()
+    Stored compacted(long limit)
     {
         int rows = rowCount;
         int cap = Math.min(MAX_LEVELS, rows / 2);
@@ -502,6 +541,8 @@ public final class ComputedVector implements Vector
         List<TypedValue> levelList = new ArrayList<>();
         int[] scratch = new int[rows];
         String reason = null;
+        // the row that decided the fallback, produced once and reused (review RB7a L8)
+        TypedValue trigger = null;
         int r = 0;
         for (; r < rows; r++)
         {
@@ -510,6 +551,7 @@ public final class ComputedVector implements Vector
             if (key == null)
             {
                 reason = "fallback:not-internable";
+                trigger = tv;
                 break;
             }
             Integer code = dict.get(key);
@@ -518,6 +560,7 @@ public final class ComputedVector implements Vector
                 if (levelList.size() + 1 > cap)
                 {
                     reason = "fallback:cardinality";
+                    trigger = tv;
                     break;
                 }
                 code = levelList.size();
@@ -541,6 +584,11 @@ public final class ComputedVector implements Vector
                     new ComputedVector(rows, declaredType, gatedName, blankNow, lv, c, null),
                     "compacted");
         }
+        if (materialisedBytes() + STORE_ENTRY_OVERHEAD > limit)
+        {
+            // the materialised form would not be stored: hand this vector back as it is
+            return new Stored(this, UNCACHED + reason);
+        }
         // the materialised fallback: producer-free too (MED-1 of the confirmation look), so an
         // outer entry never pins a cached inner one through its producer
         TypedValue[] all = new TypedValue[rows];
@@ -548,7 +596,8 @@ public final class ComputedVector implements Vector
         {
             all[i] = levelList.get(scratch[i]);
         }
-        for (int i = r; i < rows; i++)
+        all[r] = canonical(java.util.Objects.requireNonNull(trigger));
+        for (int i = r + 1; i < rows; i++)
         {
             all[i] = canonical(peek(i));
         }
@@ -565,6 +614,9 @@ public final class ComputedVector implements Vector
      * other carrier as it is. The derived cell is forced, so the stored carrier is never mutated
      * after publication.
      */
+    // the identity test is the point: a string that already IS the interned instance keeps its
+    // carrier (no allocation); an equal copy is replaced by the interned one
+    @SuppressWarnings("PMD.UseEqualsToCompareStrings")
     private static TypedValue canonical(TypedValue tv)
     {
         TypedValue out = tv;

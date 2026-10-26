@@ -789,7 +789,6 @@ class UnknownKeysGateTest
                         "Cardinality":"n:1"}],
                       "Supp_Keys":["STUDYID",{"left":"DOMAIN","right":"RDOMAIN"},"USUBJID","IDVAR","IDVARVAL"],
                       "Grouping":{"Variables":["USUBJID"],"keep_missings":true},
-                      "Precondition":{"expression":"library_available()"},
                       "Outcome":{"Message":"m","Output_Variables":["AESEQ"]},
                       "Check":{"ERROR":{"expression":"not empty(AESEQ) and $n > 0","Message":"e"},
                                "WARNING":{"all":[{"any":[{"not":{"expression":"empty(AETERM)"}}]}]}}},

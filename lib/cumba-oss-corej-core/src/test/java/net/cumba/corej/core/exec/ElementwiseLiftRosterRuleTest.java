@@ -218,9 +218,16 @@ class ElementwiseLiftRosterRuleTest
         List<String> out = new ArrayList<>();
         for (int i = 0; i < first.size(); i++)
         {
-            out.add("[" + first.get(i) + ", " + second.get(i) + "]");
+            out.add("[" + member(first.get(i)) + ", " + member(second.get(i)) + "]");
         }
         return out;
+    }
+
+
+    /** A list member as a finding renders it: a blank member as "" (review RB4 M1). */
+    private static String member(String rendered)
+    {
+        return rendered.isEmpty() ? "\"\"" : rendered;
     }
 
     // ------------------------------------------------------------------ the differential

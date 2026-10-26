@@ -723,7 +723,8 @@ public final class RuleRunner
         // universe. Until EB4 each path decided alone: the row path gated the bare operand only
         // (a var_*("DEFINE") read ran against nothing), the metadata paths gated every read (a
         // guarded rule's no-Define arm never ran), with three different skip texts (EB5 (1)).
-        if (defineProvider == null && DefineNeed.of(rule).skips(false, definePresence))
+        if (defineProvider == null
+                && DefineNeed.of(rule, severityThreshold).skips(false, definePresence))
         {
             return RuleExecutionResult.builder().ruleId(ruleId).message(message)
                     .violations(List.of()).totalRows(RealRows.count(evalTable))
@@ -4287,7 +4288,7 @@ public final class RuleRunner
         }
 
         // presentGroupVars holds only columns keyTable carries (CJ-2 C61)
-        int[] keyColIndices = java.util.Objects.requireNonNull(
+        int[] keyColIndices = Objects.requireNonNull(
                 IndexHelper.resolveColumnIndices(keyMeta, presentGroupVars),
                 "a present grouping column resolves on the key table");
         // PLAN-corej-memory-footprint §2.5: the rule-level grouping is the engine's one identity
@@ -5736,9 +5737,15 @@ public final class RuleRunner
                 sb.append(", ");
             }
             // An element is never null (register NNL §1): the list passed the ListValueGuard at
-            // its birth site.
+            // its birth site. A blank member is a member (VS2: distinct keeps it) and is shown
+            // as one — "" — never as nothing, so [""] does not print as the empty list []
+            // (review RB4 M1; the MissingMember marker's doctrine, memory string-identity-tokens).
             String rendered = element.toString();
-            if (rendered.length() > 64)
+            if (rendered.isEmpty())
+            {
+                rendered = "\"\"";
+            }
+            else if (rendered.length() > 64)
             {
                 rendered = rendered.substring(0, 64) + "…";
             }

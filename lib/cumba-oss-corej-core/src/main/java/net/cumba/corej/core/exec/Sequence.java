@@ -277,13 +277,8 @@ public final class Sequence
         }
         BitSet keep = GroupedAggregate.filterMask(ctx, table, spec.filter(), foreign);
         int rowCount = (int) Math.min(Integer.MAX_VALUE, table.getRowCount());
-        int[] rows = new int[rowCount];
-        for (int r = 0; r < rowCount; r++)
-        {
-            rows[r] = r;
-        }
         List<Object> values = ordered(targetCells(ctx, table, spec.target(), foreign), table, keys,
-                rows, keep);
+                IndexHelper.Rows.all(rowCount), keep);
         ListValueGuard.requireNoNullElement(values, () -> NAME);
         return ConstVector.of(values, () -> NAME);
     }
@@ -314,9 +309,13 @@ public final class Sequence
         Map<Object, List<Object>> byKey = new LinkedHashMap<>();
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {
-            List<Object> values = ordered(cellAt, table, keys, block.rows(), keep);
-            ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + block.key());
-            byKey.put(block.key(), values);
+            List<Object> values = ordered(cellAt, table, keys, block, keep);
+            Object key = block.key();
+            ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + key);
+            if (byKey.put(key, values) != null)
+            {
+                throw GroupedAggregate.sharedKey(NAME, key);
+            }
         }
         if (sided != null)
         {
@@ -333,12 +332,14 @@ public final class Sequence
      * block, so a tie keeps file order and no key is file order.
      */
     private static List<Object> ordered(IntFunction<IDataValue> cellAt, IDataTable table,
-            List<SortKeys.ResolvedKey> keys, int[] rows, @Nullable BitSet keep)
+            List<SortKeys.ResolvedKey> keys, IndexHelper.Rows rows, @Nullable BitSet keep)
     {
-        int[] kept = new int[rows.length];
+        int rowsSize = rows.size();
+        int[] kept = new int[rowsSize];
         int size = 0;
-        for (int r : rows)
+        for (int i = 0; i < rowsSize; i++)
         {
+            int r = rows.row(i);
             if (keep == null || keep.get(r))
             {
                 kept[size++] = r;

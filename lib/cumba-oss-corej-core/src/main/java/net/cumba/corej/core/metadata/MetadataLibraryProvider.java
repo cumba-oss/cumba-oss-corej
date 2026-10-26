@@ -2595,7 +2595,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
     private boolean sdtmProductHasDomain(String aDomain)
     {
         // every caller has already checked sdtmProduct != null (CJ-2 C47)
-        for (StoredClass klass : java.util.Objects
+        for (StoredClass klass : Objects
                 .requireNonNull(sdtmProduct, "callers check the SDTM product first").classes())
         {
             for (StoredDataset ds : klass.datasets())

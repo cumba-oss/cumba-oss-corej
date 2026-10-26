@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
 import java.util.List;
+import net.cumba.corej.core.expr.eval.BoolListVector;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.ListVector;
@@ -66,4 +67,23 @@ class SizeEstimateTest
         assertEquals(OVERHEAD + SizeEstimate.of(a) + SizeEstimate.of(b), SizeEstimate.of(list));
     }
 
+
+    /**
+     * Review RB7a L6: a {@code list<boolean>} costs its bit sets (and, flattened, its row offsets),
+     * never the bare overhead — {@link Vector} is sealed, and every shape is estimated. Red-first:
+     * at {@code ad2ddcaf} a {@link BoolListVector} of 64 Ki rows was estimated at the 64 B
+     * overhead.
+     */
+    @Test
+    void aBooleanListIsItsBits()
+    {
+        int rows = 1 << 16;
+        BitSet one = new BitSet(rows);
+        one.set(rows - 1);
+        BitSet two = new BitSet(rows);
+        two.set(rows - 1);
+        long estimate = SizeEstimate.of(BoolListVector.ofColumns(rows, List.of(one, two)));
+        assertTrue(estimate >= OVERHEAD + 2L * (rows / 8),
+                () -> "two 64 Ki-bit sets are estimated at " + estimate);
+    }
 }

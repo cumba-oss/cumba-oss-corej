@@ -58,10 +58,15 @@ class DictionaryValidationTest
     private static Rule rule(String check, String precondition) throws Exception
     {
         String pkg = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T\"}," + "\"Sensitivity\":\"Record\","
-                + "\"Check\":{\"expression\":\"" + check + "\"},"
-                + "\"Precondition\":{\"expression\":\"" + precondition + "\"}}}}";
+                + "\"Check\":{\"expression\":\"" + check + "\"}}}}";
         Rule r = RulePackageLoader.loadFromString(pkg).getRules().get("x");
         assertNotNull(r, "rule loads");
+        // the availability gate is engine-written — gate R8 refuses an authored one (review RB3
+        // M2) — so it is installed through the engine's own door
+        String gate = precondition.replace("\\\"", "\"");
+        RulePackageLoader.installEngineInternalPrecondition(r,
+                new net.cumba.corej.core.model.CheckConditionExpression(
+                        net.cumba.corej.core.expr.CheckExpressionParser.parse(gate), gate));
         assertNull(r.getLoadError(), "clean load: " + r.getLoadError());
         assertNotNull(r.getCheckExpr(), "native checkExpr");
         assertNotNull(r.getPreconditionExpr(), "precondition gate raised to a broadcast verdict");

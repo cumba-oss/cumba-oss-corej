@@ -415,7 +415,7 @@ class IndexHelperGroupByPresentTest
         return g.blocks().stream().map(b ->
         {
             Set<Integer> s = new java.util.LinkedHashSet<>();
-            for (int r : b.rows())
+            for (int r : ExecCalls.rows(b))
             {
                 s.add(r);
             }

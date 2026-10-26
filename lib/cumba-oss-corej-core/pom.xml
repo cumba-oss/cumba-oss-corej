@@ -57,7 +57,7 @@
             stays included on purpose: it seeds no store and is a direct killer of its own
             subject.
         -->
-        <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.seed.StoreSeederRealDataConformanceTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest</pitest.excludedTestClasses>
+        <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.seed.StoreSeederRealDataConformanceTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest,net.cumba.corej.core.exec.GroupIndexAllocationTest</pitest.excludedTestClasses>
         <!--
             Mutation ratchet. The targets sit a few points under this module's score from a
             COLD full-module run (a warm/incremental run reuses prior verdicts and measures

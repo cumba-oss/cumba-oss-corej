@@ -12,8 +12,11 @@ import net.cumba.corej.core.expr.convert.BindingInliner;
 import net.cumba.corej.core.expr.eval.MetadataExprScan;
 import net.cumba.corej.core.model.CheckCondition;
 import net.cumba.corej.core.model.CheckConditionExpression;
+import net.cumba.corej.core.model.LevelCheck;
+import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.VariableUniverse;
+import net.cumba.datatable.report.Severity;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -91,8 +94,8 @@ public record DefineNeed(boolean reads, boolean unguarded)
     private static final String GUARD = "define_available";
 
     /**
-     * The need of {@code rule}: every check level, read through the bindings it references, the
-     * bindings no level references, and the variable universe.
+     * The need of {@code rule} on a run that asks every level ({@link #of(Rule, Severity)} at
+     * {@link Severity#NOTICE}).
      *
      * @param rule
      *            the rule (loaded or specialised)
@@ -100,22 +103,54 @@ public record DefineNeed(boolean reads, boolean unguarded)
      */
     public static DefineNeed of(Rule rule)
     {
+        return of(rule, Severity.NOTICE);
+    }
+
+
+    /**
+     * The need of {@code rule} on a run of severity threshold {@code threshold}: every check level
+     * the run asks — PACK I E4 / PI-C13, per RUNNABLE level (review RB2 L2: a level below the
+     * threshold is not evaluated, so its Define read must not SKIP the rule) — read through the
+     * bindings it references; the bindings no runnable level references, and those an
+     * {@code Output_Variables} entry reports (review RB2 L6: the projection evaluates them whatever
+     * the Check's guard), as unguarded reads; the engine-written {@code Precondition} and every
+     * {@code Match_Datasets} {@code Filter} (review RB2 L1: both are evaluated before the Check, on
+     * every path), each under its own guard; and the variable universe.
+     *
+     * @param rule
+     *            the rule (loaded or specialised)
+     * @param threshold
+     *            the run's severity threshold
+     * @return the need; {@code reads == false} for a rule that never reads the Define
+     */
+    public static DefineNeed of(Rule rule, Severity threshold)
+    {
         if (rule.getVariableUniverse() == VariableUniverse.DEFINE)
         {
             return new DefineNeed(true, true);
         }
         Walk walk = new Walk(BindingInliner.compiledExpressions(rule));
-        for (CheckCondition level : rule.checkConditions())
+        for (Map.Entry<Severity, LevelCheck> level : rule.effectiveCheckLevels().entrySet())
         {
-            Expr expr = expressionOf(level);
-            if (expr != null)
+            if (level.getKey().compareTo(threshold) <= 0)
             {
-                walk.visit(expr, false);
+                walkCondition(walk, level.getValue().condition());
             }
-            else if (RuleRunner.referencesOperandPrefix(level, "define_"))
+        }
+        CheckCondition precondition = rule.getPrecondition();
+        if (precondition != null)
+        {
+            walkCondition(walk, precondition);
+        }
+        if (rule.getMatchDatasets() != null)
+        {
+            for (MatchDataset match : rule.getMatchDatasets())
             {
-                // a typed tree with no expression surface: its bare operand gate, unguarded
-                walk.read(false);
+                Expr filter = match.filterExpr();
+                if (filter != null)
+                {
+                    walk.visit(filter, false);
+                }
             }
         }
         for (Map.Entry<String, Expr> binding : walk.bindings.entrySet())
@@ -125,7 +160,33 @@ public record DefineNeed(boolean reads, boolean unguarded)
                 walk.visit(binding.getValue(), false);
             }
         }
+        List<String> outputs = rule.getOutcome() != null ? rule.getOutcome().getOutputVariables()
+                : null;
+        for (String entry : outputs != null ? outputs : List.<String> of())
+        {
+            Expr body = entry != null ? walk.bindings.get(entry) : null;
+            if (body != null)
+            {
+                walk.visit(body, false);
+            }
+        }
         return walk.reads ? new DefineNeed(true, walk.unguarded) : NONE;
+    }
+
+
+    /** One condition's reads: its expression, or a typed tree's bare operand gate, unguarded. */
+    private static void walkCondition(Walk walk, CheckCondition condition)
+    {
+        Expr expr = expressionOf(condition);
+        if (expr != null)
+        {
+            walk.visit(expr, false);
+        }
+        else if (RuleRunner.referencesOperandPrefix(condition, "define_"))
+        {
+            // a typed tree with no expression surface: its bare operand gate, unguarded
+            walk.read(false);
+        }
     }
 
 

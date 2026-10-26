@@ -72,8 +72,7 @@ class ScopeStructureSerializationTest
                 """;
         Scope scope = YAML.readValue(yaml, Scope.class);
         org.junit.jupiter.api.Assertions.assertNull(scope.getDataStructures());
-        org.junit.jupiter.api.Assertions.assertTrue(
-                scope.getUnknownKeys().contains("Data Structures"),
+        assertTrue(scope.getUnknownKeys().contains("Data Structures"),
                 scope.getUnknownKeys().toString());
         assertNotNull(scope.getSubclasses());
         assertEquals(List.of("TIME-TO-EVENT"), scope.getSubclasses().getInclude());

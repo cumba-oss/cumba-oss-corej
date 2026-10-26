@@ -131,6 +131,38 @@ public final class BoolListVector implements Vector
     }
 
 
+    /**
+     * The retained-size estimate of this vector for the cross-rule cache's byte budget
+     * ({@code SizeEstimate}, review RB7a L6): its bit sets' words and, flattened, its row offsets —
+     * the vector holds nothing per row beyond them.
+     *
+     * @return the estimated retained bytes
+     */
+    public long estimatedBytes()
+    {
+        long bytes = 64;
+        List<BitSet> cols = columns;
+        if (cols != null)
+        {
+            for (BitSet bits : cols)
+            {
+                bytes += bits.size() / 8L + 16;
+            }
+        }
+        BitSet els = elements;
+        if (els != null)
+        {
+            bytes += els.size() / 8L + 16;
+        }
+        int[] offs = offsets;
+        if (offs != null)
+        {
+            bytes += offs.length * 4L + 16;
+        }
+        return bytes;
+    }
+
+
     /** Whether this is the broadcast form — one list for the dataset (P8). */
     public boolean isBroadcast()
     {

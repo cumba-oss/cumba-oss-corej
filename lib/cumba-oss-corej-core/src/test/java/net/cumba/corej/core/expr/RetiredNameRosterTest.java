@@ -176,4 +176,84 @@ class RetiredNameRosterTest
             }
         }
     }
+
+    /**
+     * Retired names that are also ordinary words of the engine's vocabulary, spelled as literals
+     * where they mean the word: {@code "length"} is the metadata attribute of a variable
+     * ({@code var_length}, the Library / Define {@code length} field, a report column), and
+     * {@code "present"} a presence disposition ({@code VariableRequirement}, {@code ScopeMatcher})
+     * — never the retired {@code length()} / {@code present()} aliases, whose refusal the register
+     * carries.
+     */
+    private static final Set<String> NOT_FUNCTION_WORDS = Set.of("length", "present");
+
+    /**
+     * Floor of main source files the literal sweep read, over every module (a blinded sweep reads
+     * none).
+     */
+    private static final int SOURCE_FLOOR = 300;
+
+    /**
+     * Review RB6 L6: the reflective walk above sees only {@code net.cumba.corej.core}'s static
+     * collections — a retired name compared in an {@code equals} or a {@code switch} arm, or held
+     * by another module ({@code RuleInsight.NAME_LITERAL_CALLS} in authoring,
+     * {@code ScenarioCapture} in ruletest), is invisible to it. This sweep reads the main sources
+     * of EVERY module of the reactor for a retired name spelled as a whole string literal; the
+     * register itself ({@code RetiredSpellings}) is the one file that may spell them. A floor on
+     * the files read keeps a blinded sweep from going green, and the planted control proves it sees
+     * a planted literal.
+     */
+    @Test
+    void noMainSourceOfAnyModuleSpellsARetiredNameAsALiteral() throws IOException
+    {
+        Path root = Path.of(System.getProperty("projectBasedir", ".")).resolve("../..").normalize();
+        List<Path> files = new ArrayList<>();
+        try (Stream<Path> modules = Files.list(root.resolve("lib")))
+        {
+            for (Path module : modules.sorted().toList())
+            {
+                Path main = module.resolve("src/main/java");
+                if (Files.isDirectory(main))
+                {
+                    try (Stream<Path> walk = Files.walk(main))
+                    {
+                        walk.filter(f -> f.toString().endsWith(".java")).forEach(files::add);
+                    }
+                }
+            }
+        }
+        assertTrue(files.size() >= SOURCE_FLOOR, "the sweep read " + files.size() + " files");
+        Set<String> hits = new TreeSet<>();
+        for (Path f : files)
+        {
+            if (f.getFileName().toString().equals("RetiredSpellings.java"))
+            {
+                continue;
+            }
+            hits.addAll(retiredLiterals(Files.readString(f), f.getFileName().toString()));
+        }
+        hits.removeIf(hit -> NOT_FUNCTION_WORDS
+                .contains(hit.substring(hit.indexOf('"') + 1, hit.length() - 1)));
+        assertEquals(Set.of(), hits, "a retired name spelled as a literal outside the register");
+        assertEquals(Set.of("Planted.java: \"upcase\""),
+                retiredLiterals("String s = \"upcase\"; String t = \"upper\";", "Planted.java"),
+                "the planted control: the sweep sees a planted retired literal");
+    }
+
+
+    /** The whole-string literals of {@code source} that are a retired function name. */
+    private static Set<String> retiredLiterals(String source, String file)
+    {
+        Set<String> out = new TreeSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"([a-z_]+)\"")
+                .matcher(source);
+        while (m.find())
+        {
+            if (RetiredSpellings.functions().containsKey(m.group(1)))
+            {
+                out.add(file + ": \"" + m.group(1) + "\"");
+            }
+        }
+        return out;
+    }
 }

@@ -22,9 +22,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * Mirrors the Python engine's {@code rule_applies_to_data_structure} gate
- * ({@code cdisc_rules_engine/utilities/rule_processor.py}); the upstream authoring spelling is
- * {@code "Data Structures"} (accepted via {@code @JsonAlias} on {@link Scope}), the house canonical
- * spelling is {@code Data_Structures}.
+ * ({@code cdisc_rules_engine/utilities/rule_processor.py}); the one spelling is
+ * {@code Data_Structures} — the upstream {@code "Data Structures"} (with a space) is retired, a
+ * load error that names the rename ({@code RulePackageLoader}, R2).
  * </p>
  */
 @Data

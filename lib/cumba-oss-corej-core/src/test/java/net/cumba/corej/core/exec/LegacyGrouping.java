@@ -314,6 +314,20 @@ public final class LegacyGrouping
     }
 
 
+    /**
+     * {@code GroupSemantics.regexColumnPatterns}, verbatim: the regex fold each key column takes,
+     * decided on its first non-missing value.
+     *
+     * @param table
+     *            the table
+     * @param keyColIds
+     *            the key column indices
+     * @param rowCount
+     *            the rows read
+     * @param regex
+     *            the {@code regex=} pattern, or {@code null}
+     * @return the pattern per column ({@code null}: no fold)
+     */
     public static @Nullable Pattern[] regexColumnPatterns(IDataTable table, int[] keyColIds,
             int rowCount, @Nullable String regex)
     {

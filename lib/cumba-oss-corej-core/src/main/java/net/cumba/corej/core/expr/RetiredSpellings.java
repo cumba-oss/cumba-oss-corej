@@ -85,10 +85,11 @@ public final class RetiredSpellings
             Map.entry("has_different_values", "write not has_same_values(…)"),
             Map.entry("invalid_date",
                     "write not is_valid_date(x) (same meaning; a missing value"
-                            + " is not a valid date)"),
+                            + " is not a valid date); over a list, not all(is_valid_date(L))"),
             Map.entry("invalid_duration", "write not is_valid_duration(x, negative=B)" + SAME
                     + " — invalid_duration defaulted to negative=true, is_valid_duration defaults"
-                    + " to negative=false; write negative= explicitly"));
+                    + " to negative=false; write negative= explicitly; over a list,"
+                    + " not all(is_valid_duration(L, negative=B))"));
 
     private RetiredSpellings()
     {
@@ -142,7 +143,9 @@ public final class RetiredSpellings
      */
     public static Map<String, String> functions()
     {
-        return FUNCTIONS;
+        // Map.copyOf hands back the unmodifiable register itself (no copy is made of an
+        // immutable map), in the form SpotBugs reads as unmodifiable (MS_EXPOSE_REP)
+        return Map.copyOf(FUNCTIONS);
     }
 
 

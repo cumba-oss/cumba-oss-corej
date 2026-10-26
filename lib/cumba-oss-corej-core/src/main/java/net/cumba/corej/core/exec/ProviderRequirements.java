@@ -242,6 +242,33 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
     public static SkipForecast forecast(Collection<Rule> rules, boolean libraryAnswerable,
             boolean defineProviderPresent, DefinePresence definePresence)
     {
+        return forecast(rules, libraryAnswerable, defineProviderPresent, definePresence,
+                net.cumba.datatable.report.Severity.NOTICE);
+    }
+
+
+    /**
+     * {@link #forecast(Collection, boolean, boolean, DefinePresence)} on a run of severity
+     * threshold {@code threshold}: the define half reads the runtime gate's own decision over the
+     * levels the run asks ({@link DefineNeed#of(Rule, net.cumba.datatable.report.Severity)}, review
+     * RB2 L2), so the forecast stays equal to the run.
+     *
+     * @param rules
+     *            the rules selected for the run, after filtering
+     * @param libraryAnswerable
+     *            whether a CDISC Library provider can answer LIBRARY-level reads
+     * @param defineProviderPresent
+     *            whether the run has a sponsor Define-XML provider
+     * @param definePresence
+     *            whether a Define-XML was supplied
+     * @param threshold
+     *            the run's severity threshold
+     * @return the forecast
+     */
+    public static SkipForecast forecast(Collection<Rule> rules, boolean libraryAnswerable,
+            boolean defineProviderPresent, DefinePresence definePresence,
+            net.cumba.datatable.report.Severity threshold)
+    {
         int libDependent = 0;
         int defDependent = 0;
         Set<String> libSkipped = new TreeSet<>();
@@ -260,7 +287,7 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
             }
             // EB4: the define half reads the runtime gate's own decision (DefineNeed), guard and
             // all; ProviderRequirements' `define` stays the derived DECLARATION gate R5 compares
-            DefineNeed defineNeed = DefineNeed.of(rule);
+            DefineNeed defineNeed = DefineNeed.of(rule, threshold);
             if (defineNeed.reads())
             {
                 defDependent++;

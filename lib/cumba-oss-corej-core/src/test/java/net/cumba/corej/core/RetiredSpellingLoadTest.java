@@ -146,21 +146,24 @@ class RetiredSpellingLoadTest
                 Arguments.of("invalid_date(AESTDTC)", "not is_valid_date(AESTDTC)",
                         fn("invalid_date",
                                 "write not is_valid_date(x) (same meaning; a missing"
-                                        + " value is not a valid date)")),
+                                        + " value is not a valid date); over a list,"
+                                        + " not all(is_valid_date(L))")),
                 Arguments.of("invalid_duration(AEDUR, negative=false)",
                         "not is_valid_duration(AEDUR, negative=false)",
                         fn("invalid_duration",
                                 "write not is_valid_duration(x, negative=B)"
                                         + SAME + " — invalid_duration defaulted to negative=true,"
                                         + " is_valid_duration defaults to negative=false; write"
-                                        + " negative= explicitly")),
+                                        + " negative= explicitly; over a list,"
+                                        + " not all(is_valid_duration(L, negative=B))")),
                 Arguments.of("invalid_duration(AEDUR)",
                         "not is_valid_duration(AEDUR, negative=true)",
                         fn("invalid_duration",
                                 "write not is_valid_duration(x, negative=B)" + SAME
                                         + " — invalid_duration defaulted to negative=true,"
                                         + " is_valid_duration defaults to negative=false; write"
-                                        + " negative= explicitly")));
+                                        + " negative= explicitly; over a list,"
+                                        + " not all(is_valid_duration(L, negative=B))")));
     }
 
 

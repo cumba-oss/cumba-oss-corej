@@ -579,4 +579,33 @@ class CdtLoaderTest
                 """, "s.cdt");
         assertEquals("SOMETHING ELSE", verbatim.getMetaData().getMetaData("dataset_subclass"));
     }
+
+
+    /**
+     * G-300's note: the {@code structure=} attribute expands the medical-device structures too, as
+     * the dataset line's class shortcuts always did. Red-first: at {@code ad2ddcaf}
+     * {@code MD-OCCDS} was stored verbatim (a bogus token the detector then ignored).
+     */
+    @Test
+    void theStructureAttributeExpandsTheMedicalDeviceShortcuts()
+    {
+        for (String[] pair : new String[][]
+        {
+                {
+                        "MD-OCCDS", "MEDICAL DEVICE OCCURRENCE DATA STRUCTURE"
+                },
+                {
+                        "MD-BDS", "MEDICAL DEVICE BASIC DATA STRUCTURE"
+                },
+                {
+                        "OCCDS", "OCCURRENCE DATA STRUCTURE"
+                }
+        })
+        {
+            OverlayDataTable t = CdtLoader.parse(
+                    "dataset ADDE structure=" + pair[0] + "\ncol USUBJID type=Char\n---\n01\n",
+                    "s.cdt");
+            assertEquals(pair[1], t.getMetaData().getMetaData("dataset_structure"), pair[0]);
+        }
+    }
 }

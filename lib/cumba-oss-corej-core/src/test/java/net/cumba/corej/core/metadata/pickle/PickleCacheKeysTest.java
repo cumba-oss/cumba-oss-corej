@@ -84,8 +84,8 @@ class PickleCacheKeysTest
     @Test
     void aDotFileIsNoPublishedCtPackage(@TempDir Path dir) throws IOException
     {
-        java.nio.file.Files.write(dir.resolve("sdtmct-2020-03-27.pkl"), new byte[0]);
-        java.nio.file.Files.write(dir.resolve("._sdtmct-2020-03-27.pkl"), new byte[0]);
+        Files.write(dir.resolve("sdtmct-2020-03-27.pkl"), new byte[0]);
+        Files.write(dir.resolve("._sdtmct-2020-03-27.pkl"), new byte[0]);
 
         assertEquals(java.util.List.of("sdtmct-2020-03-27"),
                 PickleCache.open(dir).publishedCtPackages());

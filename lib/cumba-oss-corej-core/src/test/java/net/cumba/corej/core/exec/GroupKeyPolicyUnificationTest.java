@@ -213,7 +213,7 @@ class GroupKeyPolicyUnificationTest
         // survives as its own "" -keyed block.
         IndexHelper.Grouping folded = ExecCalls.groupByPresent(t, List.of("K"), "test");
         assertEquals(3, folded.blocks().size(), "the fold keeps three blocks: K=1, K=missing, K=2");
-        int foldedRows = folded.blocks().stream().mapToInt(b -> b.rows().length).sum();
+        int foldedRows = folded.blocks().stream().mapToInt(b -> ExecCalls.rows(b).length).sum();
         assertEquals(4, foldedRows, "the fold loses no row");
 
         // Site 7 (is_last_in_group): the same key list, the blank-keyed block dropped.
@@ -398,7 +398,7 @@ class GroupKeyPolicyUnificationTest
 
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {
-            for (int row : block.rows())
+            for (int row : ExecCalls.rows(block))
             {
                 assertEquals(block.key(),
                         GroupKeyIdentity.identityKey(t.getMetaData(), t, List.of("K"), row),

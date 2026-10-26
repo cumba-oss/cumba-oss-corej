@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec.group;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,14 +11,10 @@ import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.GroupReadTable;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.merge.KeyCellReader;
-import net.cumba.datatable.values.DataValueDouble;
-import net.cumba.datatable.values.DataValueLong;
-import net.cumba.datatable.values.DataValueMissing;
-import net.cumba.datatable.values.DataValueString;
+import net.cumba.datatable.impl.view.UnionDataTable;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
-import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
 
@@ -72,13 +69,15 @@ public final class KeyColumns
             {
                 continue;
             }
-            KeyCellReader reader = reader(table, columns[i]);
+            IDataTable base = base(table, columns[i]);
+            KeyCellReader reader = KeyCellReader.of(base, columns[i]);
+            boolean slow = isSlow(reader, base, columns[i]);
             Pattern p = patterns == null ? null : patterns[i];
-            out.add(p == null ? new ReaderColumn(reader) : folded(reader, n, p));
+            out.add(p == null ? new ReaderColumn(reader, slow) : folded(reader, n, p));
             if (kinds != null)
             {
-                kinds.add(table.getMetaData().getColumn(columns[i]).getName() + "=" + kindOf(reader)
-                        + (p == null ? "" : "/folded"));
+                kinds.add(table.getMetaData().getColumn(columns[i]).getName() + "="
+                        + kindOf(reader, slow) + (p == null ? "" : "/folded"));
             }
         }
         if (kinds != null)
@@ -117,10 +116,10 @@ public final class KeyColumns
 
 
     /**
-     * The reader of {@code column}, resolved on the base table under any {@link GroupReadTable}
+     * The table whose reader reads {@code column}: the base table under any {@link GroupReadTable}
      * wrapper whose column it is — so a wrapped base column still gets the fast reader.
      */
-    static KeyCellReader reader(IDataTable table, int column)
+    static IDataTable base(IDataTable table, int column)
     {
         IDataTable t = table;
         while (t instanceof GroupReadTable g)
@@ -132,28 +131,70 @@ public final class KeyColumns
             }
             t = base;
         }
-        return KeyCellReader.of(t, column);
+        return t;
     }
 
 
-    private static String kindOf(KeyCellReader r)
+    /**
+     * Whether the reader answers its primitive reads the allocating way, so the column compares
+     * {@link KeyCellReader#read} identities instead (review RB1 L9 / RB7b L10): the slow reader
+     * itself, and a split-domain union whose every member reads its cells the slow way (a member
+     * that lacks the column reads through the union, slowly too) — where {@code isMissing} plus a
+     * typed getter would each build a data value per cell, twice {@code read}'s cost, and a typed
+     * getter would refuse a cell whose identity contradicts the declared type where {@code read}
+     * keys it.
+     */
+    static boolean isSlow(KeyCellReader reader, IDataTable base, int column)
     {
-        return r instanceof KeyCellReader.Direct ? "direct"
-                : r instanceof KeyCellReader.Union ? "union" : "slow";
-    }
-
-
-    /** The data value that reads as {@code identity} — for the blankness question only. */
-    static IDataValue cellOf(Object identity)
-    {
-        return switch (identity)
+        if (reader instanceof KeyCellReader.Slow)
         {
-        case MissingValue m -> new DataValueMissing(m);
-        case String s -> new DataValueString(s);
-        case Long l -> new DataValueLong(l);
-        case Double d -> new DataValueDouble(d);
-        default -> throw new IllegalStateException("not a key identity: " + identity.getClass());
-        };
+            return true;
+        }
+        if (!(reader instanceof KeyCellReader.Union) || !(base instanceof UnionDataTable union))
+        {
+            return false;
+        }
+        for (int m = 0; m < union.memberCount(); m++)
+        {
+            int memberColumn = union.memberColumnOf(m, column);
+            if (memberColumn >= 0 && !(KeyCellReader.of(union.member(m),
+                    memberColumn) instanceof KeyCellReader.Slow))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    private static String kindOf(KeyCellReader r, boolean slow)
+    {
+        return slow ? "slow"
+                : r instanceof KeyCellReader.Direct ? "direct"
+                        : r instanceof KeyCellReader.Union ? "union" : "other";
+    }
+
+
+    /**
+     * Whether a key identity is a blank component under {@code policy} — exactly
+     * {@code policy.isBlankKeyComponent} of the cell that reads as {@code identity}, answered on
+     * the identity itself, with no data value built (review RB7b M1): a missing is blank, a text
+     * when it is empty (or, under {@link GroupKeyPolicy.Blankness#MISSING_OR_WHITESPACE}, only
+     * whitespace), a present number never.
+     */
+    static boolean blankIdentity(Object identity, GroupKeyPolicy policy)
+    {
+        return identity instanceof MissingValue
+                || identity instanceof String text && blankText(text, policy);
+    }
+
+
+    /** {@link #blankIdentity} of a present text. */
+    static boolean blankText(String text, GroupKeyPolicy policy)
+    {
+        return text.isEmpty()
+                || policy.blankness() == GroupKeyPolicy.Blankness.MISSING_OR_WHITESPACE
+                        && text.isBlank();
     }
 
 
@@ -170,39 +211,69 @@ public final class KeyColumns
         };
     }
 
+    /**
+     * The most distinct raw cells {@link #folded} remembers the fold of. A column with fewer
+     * distinct values (the common case: dates, test codes, visit labels) runs the regex once per
+     * distinct value; past the cap the remaining new values fold uncached, so a near-unique column
+     * costs no more than the cap's entries.
+     */
+    static final int FOLD_MEMO_LIMIT = 1 << 16;
 
     /**
      * A {@code regex=}-gated column ({@code record_count} / {@code is_unique_set}): a present
      * cell's component is the regex's first match in its reporting form ({@code ""} when none — a
      * DERIVED text identity, D64g), a blank cell keeps its own identity; folded once per row into a
-     * dense id, the folded identities interned per column (the fold collapses: few distinct).
+     * dense id, the folded identities interned per column (the fold collapses: few distinct). The
+     * regex runs once per distinct raw cell (review RB7b L9: a per-distinct memo, bounded by
+     * {@link #FOLD_MEMO_LIMIT}), and each row's raw blankness is recorded here, at fold time — a
+     * non-matching present cell folds to the same {@code ""} id as a blank one, so an id cannot
+     * answer it.
      */
     static KeyColumn folded(KeyCellReader reader, int n, Pattern pattern)
     {
         int[] ids = new int[n];
         Map<Object, Integer> dict = new HashMap<>();
+        Map<Object, Integer> memo = new HashMap<>();
+        BitSet emptyOrMissing = new BitSet(n);
+        BitSet whitespace = new BitSet(n);
         for (int r = 0; r < n; r++)
         {
             Object raw = reader.read(r);
-            Object folded;
-            if (raw instanceof MissingValue || "".equals(raw))
+            if (raw instanceof MissingValue || raw instanceof String text && text.isEmpty())
             {
-                folded = raw;
+                emptyOrMissing.set(r);
             }
-            else
+            else if (raw instanceof String text && text.isBlank())
             {
-                Matcher m = pattern.matcher(reportingForm(raw));
-                folded = m.find() ? m.group() : "";
+                whitespace.set(r);
             }
-            Integer id = dict.get(folded);
+            Integer id = memo.get(raw);
             if (id == null)
             {
-                id = dict.size();
-                dict.put(folded, id);
+                Object folded;
+                if (raw instanceof MissingValue || "".equals(raw))
+                {
+                    folded = raw;
+                }
+                else
+                {
+                    Matcher m = pattern.matcher(reportingForm(raw));
+                    folded = m.find() ? m.group() : "";
+                }
+                id = dict.get(folded);
+                if (id == null)
+                {
+                    id = dict.size();
+                    dict.put(folded, id);
+                }
+                if (memo.size() < FOLD_MEMO_LIMIT)
+                {
+                    memo.put(raw, id);
+                }
             }
             ids[r] = id;
         }
-        return new FoldedColumn(ids, reader);
+        return new FoldedColumn(ids, emptyOrMissing, whitespace);
     }
 
     /**
@@ -214,8 +285,9 @@ public final class KeyColumns
      * data value, no {@code KeyPart}, no boxed number. Equal primitives are equal identities: a
      * missing keys as its constant, a string as itself ({@code ""} included), a double as
      * {@code numberKeyIdentity} (−0.0 folds to 0.0, a NaN is never present), a long exactly. Any
-     * other declared type, and the slow reader (whose primitive reads would each build a data
-     * value), compare {@link KeyCellReader#read} identities.
+     * other declared type, and a slow reader ({@link #isSlow}: the slow reader, a union of slow
+     * members — whose primitive reads would each build a data value), compare
+     * {@link KeyCellReader#read} identities.
      */
     private static final class ReaderColumn implements KeyColumn
     {
@@ -225,11 +297,11 @@ public final class KeyColumns
         /** The declared type when the primitive path applies, else {@code null}. */
         private final @Nullable DataValueType primitive;
 
-        ReaderColumn(KeyCellReader aReader)
+        ReaderColumn(KeyCellReader aReader, boolean aSlow)
         {
             reader = aReader;
-            // the slow reader is never asked its type: it answers every read the allocating way
-            DataValueType t = aReader instanceof KeyCellReader.Slow ? null : aReader.type();
+            // a slow reader is never asked its type: it answers every read the allocating way
+            DataValueType t = aSlow ? null : aReader.type();
             primitive = t == DataValueType.STRING || t == DataValueType.DOUBLE
                     || t == DataValueType.LONG ? t : null;
         }
@@ -276,16 +348,33 @@ public final class KeyColumns
             return switch (t)
             {
             case STRING -> reader.getString(a).equals(reader.getString(b));
-            case DOUBLE -> canonical(reader.getDouble(a)) == canonical(reader.getDouble(b));
+            // Double.compare: exact (a NaN is never present, -0.0 is folded first)
+            case DOUBLE -> Double.compare(canonical(reader.getDouble(a)),
+                    canonical(reader.getDouble(b))) == 0;
             default -> reader.getLong(a) == reader.getLong(b);
             };
         }
 
 
+        /**
+         * {@inheritDoc} From the primitive read on the fast readers (review RB7b M1: under the
+         * default discarding policy every row asks it, and it used to box a data value per cell): a
+         * missing is blank, a STRING cell by its text, a DOUBLE or LONG cell never; the slow
+         * reader's identity otherwise.
+         */
         @Override
         public boolean blank(int row, GroupKeyPolicy policy)
         {
-            return policy.isBlankKeyComponent(cellOf(reader.read(row)));
+            DataValueType t = primitive;
+            if (t == null)
+            {
+                return blankIdentity(reader.read(row), policy);
+            }
+            if (reader.isMissing(row))
+            {
+                return true;
+            }
+            return t == DataValueType.STRING && blankText(reader.getString(row), policy);
         }
 
 
@@ -297,18 +386,26 @@ public final class KeyColumns
     }
 
 
-    /** A folded column: a dense id per row; blankness asked of the raw cell. */
+    /**
+     * A folded column: a dense id per row; the raw cell's blankness recorded per row at fold time
+     * ({@link #folded}).
+     */
     private static final class FoldedColumn implements KeyColumn
     {
 
         private final int[] ids;
 
-        private final KeyCellReader reader;
+        /** The rows whose raw cell is a missing or {@code ""}. */
+        private final BitSet emptyOrMissing;
 
-        FoldedColumn(int[] aIds, KeyCellReader aReader)
+        /** The rows whose raw cell is a non-empty, whitespace-only text. */
+        private final BitSet whitespace;
+
+        FoldedColumn(int[] aIds, BitSet aEmptyOrMissing, BitSet aWhitespace)
         {
             ids = aIds;
-            reader = aReader;
+            emptyOrMissing = aEmptyOrMissing;
+            whitespace = aWhitespace;
         }
 
 
@@ -329,7 +426,9 @@ public final class KeyColumns
         @Override
         public boolean blank(int row, GroupKeyPolicy policy)
         {
-            return policy.isBlankKeyComponent(cellOf(reader.read(row)));
+            return emptyOrMissing.get(row)
+                    || policy.blankness() == GroupKeyPolicy.Blankness.MISSING_OR_WHITESPACE
+                            && whitespace.get(row);
         }
     }
 

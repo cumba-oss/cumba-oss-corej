@@ -1214,8 +1214,8 @@ public final class ScopeMatcher
                 {
                     return EntryMismatch.wrongType("no variable matching Requirements.Variables."
                             + facet + " entry " + varName + " present in dataset " + dataset + " — "
-                            + nameHit + " matches the name but is "
-                            + describeKind(kindOf(metas, nameHit)));
+                            + nameHit + " matches the name but is " + describeKind(java.util.Objects
+                                    .requireNonNull(kindOf(metas, nameHit), DECIDED_KIND)));
                 }
             }
             else if (anyHasColumn(metas, entry.variable()))
@@ -1277,7 +1277,8 @@ public final class ScopeMatcher
                 return EntryMismatch.wrongType("no variable matching Requirements.Variables."
                         + facet + " entry " + entryLabel(varName, entry.variable(), resolved)
                         + " present in dataset — " + nameHit + " matches the name but is "
-                        + describeKind(kindOf(meta, nameHit)));
+                        + describeKind(java.util.Objects.requireNonNull(kindOf(meta, nameHit),
+                                DECIDED_KIND)));
             }
         }
         else if (meta.getColumnIndex(resolved) < 0)
@@ -1382,17 +1383,20 @@ public final class ScopeMatcher
                 + dataset + ", whose QVAL is " + describeKind(actual);
     }
 
+    /**
+     * The assertion of the two name-hit sites: the type-aware scan that runs first accepts a column
+     * of undecidable type, so a column it found of the wrong type has a decided kind (CJ-2 C36).
+     */
+    private static final String DECIDED_KIND = "a type mismatch names a decided kind";
 
     /**
      * The author-facing spelling of a kind — the tags are N/C, so the words are the long ones.
      * Every caller passes a decided kind: the "matches the name but is …" sites run only after the
      * type-aware scan, which accepts a column of undecidable type, found none (D2; CJ-2 C36).
      */
-    private static String describeKind(ColumnTypeGate.@Nullable Kind kind)
+    private static String describeKind(ColumnTypeGate.Kind kind)
     {
-        return java.util.Objects.requireNonNull(kind,
-                "a type mismatch names a decided kind") == ColumnTypeGate.Kind.NUMERIC ? "Numeric"
-                        : "Character";
+        return kind == ColumnTypeGate.Kind.NUMERIC ? "Numeric" : "Character";
     }
 
 

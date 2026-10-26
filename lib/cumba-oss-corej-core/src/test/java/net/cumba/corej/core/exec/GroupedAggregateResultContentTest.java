@@ -41,10 +41,8 @@ class GroupedAggregateResultContentTest
         IDataValue misA = new DataValueMissing(MissingValue.MIS_A);
         assertTrue(scan.absorb(misA));
         assertTrue(scan.absorb(new DataValueMissing(MissingValue.MIS_A)));
-        assertSame(misA, scan.noCandidate(_ -> misA, new int[]
-        {
-                0
-        }, null), "every read cell missing: the carried identity's first cell");
+        assertSame(misA, scan.noCandidate(_ -> misA, ExecCalls.rowsOf(0), null),
+                "every read cell missing: the carried identity's first cell");
         assertFalse(scan.absorb(DataValueSupport.getAsDataValue("x", DataValueType.STRING)));
     }
 

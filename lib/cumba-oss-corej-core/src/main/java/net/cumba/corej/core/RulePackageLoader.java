@@ -853,8 +853,9 @@ public final class RulePackageLoader
             validateInlineMissingValues(level, bound);
         }
         // The Precondition is not walked (CJ-2 CB2): gate R8 (validateNoAuthoredPrecondition)
-        // refuses every Precondition that is not the engine's availability gate, which holds none
-        // of the inline shapes judged here, so a walk could only add a second error to R8's.
+        // refuses every authored Precondition (review RB3 M2 — it once let a gate-shaped one
+        // through, whose argument nothing judged), so a walk could only add a second error to
+        // R8's; the engine's own gate is written after this point.
         // PLAN-binding-expressions R2: an inline call INSIDE a compiled binding is on the inline
         // surface too, and gets the same value / operator rejections.
         List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
@@ -3783,8 +3784,9 @@ public final class RulePackageLoader
                 || net.cumba.corej.core.expr.eval.BroadcastFold.isLibraryGateCall(c);
         // CJ-2 C20: since gate R8 the only Precondition that reaches here is the engine-written
         // availability gate (an AND of library_available() / dictionary_available(t) /
-        // available(<call>), isAvailabilityGateOnly), so a comparison or a bare reference never
-        // does — the former Binary / Ref arms served only an authored Precondition R8 refuses.
+        // available(<call>), the shape injectInlineOperationGates writes — R8 refuses every
+        // authored Precondition), so a comparison or a bare reference never does — the former
+        // Binary / Ref arms served only an authored Precondition R8 refuses.
         case net.cumba.corej.core.expr.ast.Expr.Binary _,net.cumba.corej.core.expr.ast.Expr.Ref _,net.cumba.corej.core.expr.ast.Expr.Lit _ -> false;
         };
     }
@@ -4174,9 +4176,22 @@ public final class RulePackageLoader
      * a silent disabling of R8 for exactly the rules injection touched. It was also redundant:
      * {@link #injectInlineOperationGates} ANDs its gates in FRONT of any surviving authored
      * {@code Precondition} and returns early on a rule that already carries a {@code loadError}, so
-     * a rule R8 rejected is never injected into, and a second pass therefore only ever sees an
-     * injection-only {@code Precondition} — which {@link #isAvailabilityGateOnly} recognises on its
-     * own. That recogniser is now the single, reachable, tested door.
+     * a rule R8 rejected is never injected into.
+     * </p>
+     *
+     * <p>
+     * ⭐ <b>EVERY authored {@code Precondition} is refused</b> (review RB3 M2, 2026-10-26), the
+     * ruling's own words — "an authored {@code Precondition} on any rule" ({@code
+     * PLAN-scope-requirements-split} §4.7, ruled Q3: the field is engine-internal). The gate-shaped
+     * exemption that stood here ({@code isAvailabilityGateOnly}: every AND-term one of
+     * {@code library_available} / {@code dictionary_available} / {@code available}) existed for
+     * packages the retired {@code OperationInliner} had baked offline, which no corpus carries
+     * (both corpora: zero {@code Precondition} keys). It judged the OUTER call name only, so an
+     * authored {@code available(<typeless dictionary op>)}, {@code available(<per-variable call>)}
+     * or {@code available(<inline missing>)} loaded clean and ran ungated — the five validators CB2
+     * removed (054d845c) had been its only judges. No engine gate exists at R8's point of the load
+     * (the injection runs after it), so nothing engine-written can meet the refusal; the engine's
+     * tests put a term on the tier through {@link #installEngineInternalPrecondition}.
      * </p>
      *
      * <p>
@@ -4186,8 +4201,7 @@ public final class RulePackageLoader
      */
     private static void validateNoAuthoredPrecondition(Rule rule, List<String> errors)
     {
-        CheckCondition precondition = rule.getPrecondition();
-        if (precondition == null || isAvailabilityGateOnly(precondition))
+        if (rule.getPrecondition() == null)
         {
             return;
         }
@@ -4196,46 +4210,6 @@ public final class RulePackageLoader
                 + " (library_available() / dictionary_available(<type>) / available(<call>))."
                 + " Express a metadata-answerable condition as a 'Requirements' facet, and a value"
                 + " condition as a Check conjunct");
-    }
-
-    /** The three call names the availability-gate writers emit, and nothing else. */
-    private static final java.util.Set<String> AVAILABILITY_GATE_CALLS = java.util.Set
-            .of("library_available", "dictionary_available", "available");
-
-    /**
-     * Whether every AND-term of {@code precondition} is one of the machine-emitted availability
-     * gates — the exact shape {@code injectInlineOperationGates} writes, and the shape the retired
-     * {@code OperationInliner}'s {@code addLibraryPreconditionGate} wrote.
-     *
-     * <p>
-     * ⚠⚠ This is what keeps gate R8 an <b>authoring</b> gate rather than a corpus gate. The
-     * assembled {@code rules/} packages load through the same {@code CORPUS} path as authored
-     * files, and the retired {@code OperationInliner} baked its gate into them <em>offline</em> —
-     * so by the time the loader sees such a package the gate is indistinguishable from an authored
-     * value by presence alone, and {@code injectedPreconditionGates} (set only by <em>this
-     * process's</em> injection) is null. Recognising the gate shape is the only test that separates
-     * the two. It is green in both directions today — both corpora carry zero {@code Precondition}
-     * keys — which is precisely why it must be written down rather than left to be discovered the
-     * first time an availability-dependent call is inlined into a package.
-     * </p>
-     *
-     * <p>
-     * ⚑ An earlier arm answered {@code false} for an unraisable {@code Precondition}; it went with
-     * K7 of {@code PLAN-retire-dead-multi-match-lookup}, since {@code tryRaiseToExpr} cannot fail.
-     * </p>
-     */
-    private static boolean isAvailabilityGateOnly(CheckCondition precondition)
-    {
-        net.cumba.corej.core.expr.ast.Expr raised = tryRaiseToExpr(precondition);
-        for (net.cumba.corej.core.expr.ast.Expr term : flattenAnd(raised))
-        {
-            if (!(term instanceof net.cumba.corej.core.expr.ast.Expr.Call call)
-                    || !AVAILABILITY_GATE_CALLS.contains(call.name()))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
 
@@ -7831,6 +7805,23 @@ public final class RulePackageLoader
                         messages.add("Match_Datasets key " + error);
                     }
                 }
+            }
+        }
+        // review RB3 M1: the report columns too — an included entry and the name an exclusion
+        // withholds (a malformed exclusion is validateOutputVariableExclusions' error)
+        List<String> outputs = rule.getOutcome() != null ? rule.getOutcome().getOutputVariables()
+                : null;
+        for (String entry : java.util.Objects.requireNonNullElse(outputs, List.<String> of()))
+        {
+            if (entry == null
+                    || net.cumba.corej.core.model.OutputVariableToken.malformed(entry) != null)
+            {
+                continue;
+            }
+            String error = dotEndedName(net.cumba.corej.core.model.OutputVariableToken.name(entry));
+            if (error != null)
+            {
+                messages.add("Outcome.Output_Variables entry " + error);
             }
         }
         messages.forEach(m -> errors.add("[" + ruleId(rule) + "] " + m));

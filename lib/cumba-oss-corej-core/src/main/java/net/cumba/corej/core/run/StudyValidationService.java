@@ -495,7 +495,9 @@ public final class StudyValidationService
         net.cumba.corej.core.exec.ProviderRequirements.SkipForecast skipForecast = net.cumba.corej.core.exec.ProviderRequirements
                 .forecast(inUseCase,
                         net.cumba.corej.core.exec.LibraryAnswerability.libraryAnswerable(provider),
-                        defineProvider != null, definePresence);
+                        defineProvider != null, definePresence,
+                        net.cumba.corej.core.exec.EngineLimits
+                                .resolveSeverityThreshold(params.severityThreshold()));
         logSkipForecast(skipForecast);
 
         // Fix #218 — the run-level fact behind cross-standard SKIP. See crossStandardDatasets().
@@ -1209,7 +1211,8 @@ public final class StudyValidationService
         LOGGER.log(System.Logger.Level.INFO,
                 "{0} rule(s) will be SKIPPED for want of metadata: {1} of {2} library-dependent"
                         + " (no CDISC Library metadata available to this run), {3} of {4}"
-                        + " define-dependent (no Define-XML supplied)",
+                        + " define-dependent (" + net.cumba.corej.core.exec.DefineNeed.SKIP_REASON
+                        + ")",
                 forecast.skippedRuleCount(), forecast.library().size(), forecast.libraryDependent(),
                 forecast.define().size(), forecast.defineDependent());
         LOGGER.log(System.Logger.Level.DEBUG, "  library-dependent, skipped: {0}",

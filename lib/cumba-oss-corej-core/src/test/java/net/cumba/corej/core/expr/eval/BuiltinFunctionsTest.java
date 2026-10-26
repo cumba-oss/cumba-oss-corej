@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
@@ -1231,7 +1232,10 @@ class BuiltinFunctionsTest
         IDataTable s = MockTable.of().col("X", "-P1D", "--P1Y", "P2M").build();
         assertEquals(bits(2), bool("is_valid_duration", 3, col(s, "X"), ConstVector.of(false)));
         assertEquals(bits(0, 2), bool("is_valid_duration", 3, col(s, "X"), ConstVector.of(true)));
-        assertEquals(bits(2), bool("is_valid_duration", 3, col(s, "X"), ConstVector.of("yes")));
+        // review RB6 L5: a flag of another type is the rule's ERROR (D35), never a silent
+        // negative=false — this line pinned the silent reading until the fold
+        assertThrows(net.cumba.corej.core.expr.RuleDefinitionException.class,
+                () -> bool("is_valid_duration", 3, col(s, "X"), ConstVector.of("yes")));
     }
 
 

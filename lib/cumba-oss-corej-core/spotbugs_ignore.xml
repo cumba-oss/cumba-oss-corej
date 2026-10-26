@@ -438,9 +438,19 @@
         <Bug pattern="EI_EXPOSE_REP" />
     </Match>
 
+    <!-- ComputedVector.canonical: the identity comparison IS the test — a string that already is
+         the interned instance (CDT.intern) keeps its carrier, an equal copy is replaced by it.
+         equals() is true for both, so it cannot tell them apart; the code is right, the
+         pattern's premise (an accidental ==) does not hold here. -->
+    <Match>
+        <Class name="net.cumba.corej.core.expr.eval.ComputedVector" />
+        <Method name="canonical" />
+        <Bug pattern="ES_COMPARING_STRINGS_WITH_EQ" />
+    </Match>
+
     <!-- Rule.effectiveGroupingVariables (Grouping: block): the exact shape of the EC-37
-         sibling suppressed immediately above — a resolver that returns either the block's
-         list or the flat Grouping_Variables field, on the per-rule-execution path
+         sibling suppressed immediately above — an accessor that returns the block's list (the
+         flat Grouping_Variables key is retired, a load error), on the per-rule-execution path
          (RuleRunner x2, RuleClassifier, RulePackageLoader). EVERY call site reads only:
          it iterates the list, addAll's it, or passes it through Objects.requireNonNull;
          none mutates. A defensive copy would be pure allocation churn on a hot path.

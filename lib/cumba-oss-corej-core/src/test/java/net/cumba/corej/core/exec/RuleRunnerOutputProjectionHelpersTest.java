@@ -297,14 +297,14 @@ class RuleRunnerOutputProjectionHelpersTest
     }
 
 
-    private static JoinLookup lookupValueReturning(net.cumba.datatable.values.IDataValue value)
+    private static JoinLookup lookupValueReturning(IDataValue value)
     {
         return new JoinLookup()
         {
 
             @Override
-            public net.cumba.datatable.values.IDataValue lookupValue(IDataTable primaryTable,
-                    long row, String columnName, boolean numericExpected)
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
             {
                 return value;
             }
@@ -319,7 +319,7 @@ class RuleRunnerOutputProjectionHelpersTest
     }
 
 
-    private static String reportedAs(net.cumba.datatable.values.IDataValue value)
+    private static String reportedAs(IDataValue value)
     {
         IDataTable t = MockTable.of().name("AE").col("AETERM", "x").build();
         EvaluationContext ctx = EvaluationContext.builder().table(t)

@@ -20,7 +20,6 @@ import net.cumba.corej.core.exec.group.KeyColumns;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
-import net.cumba.datatable.index.IDataTableIndex;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
 import net.cumba.datatable.values.IDataValue;
@@ -41,11 +40,12 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * The partition is built from a {@link IDataTableIndex} over the {@code within} columns — the same
- * datatable-level index primitive the legacy operators used inline — and what a blank key component
- * means is decided by a {@link GroupKeyPolicy} rather than by each call site independently. The
- * single entry point is {@link #group(IDataTable, List, GroupKeyPolicy)}, which the {@code within:}
- * operator family runs under {@link GroupKeyPolicy#DROP_MISSING_KEYS}, its shipped default.
+ * The partition is the engine's one grouping index ({@link GroupIndex},
+ * {@code PLAN-corej-memory-footprint} §2.5) over the {@code within} columns — the identity
+ * partition every grouping caller shares — and what a blank key component means is decided by a
+ * {@link GroupKeyPolicy} rather than by each call site independently. The single entry point is
+ * {@link #group(IDataTable, List, GroupKeyPolicy)}, which the {@code within:} operator family runs
+ * under {@link GroupKeyPolicy#DROP_MISSING_KEYS}, its shipped default.
  * </p>
  */
 public final class GroupSemantics
@@ -85,13 +85,14 @@ public final class GroupSemantics
      * </p>
      *
      * <p>
-     * ⭐ <b>The key identity is the datatable index's</b> ({@code PLAN-grouping-key-identity}):
-     * exact, and {@code -0.0}-aware ({@code KeyHashSupport}, shared by both datatable twins) — the
-     * {@code KeyPart} identity on every axis this stack produces. So {@code 4.9999999999994} and
-     * {@code 5.0} are two groups (register {@code D64h}), {@code -0.0} and {@code 0.0} are one
-     * (register {@code D84}, owner Q4), and a {@code LONG} beyond 2^53 is exact. Until that plan
-     * the index split the two zeros, and {@code is_inconsistent_across_dataset} over them flagged
-     * nothing.
+     * ⭐ <b>The key identity is the {@code KeyPart} identity</b>
+     * ({@code PLAN-grouping-key-identity}, read through {@link GroupIndex}'s key columns since
+     * {@code PLAN-corej-memory-footprint} §2.5): exact, and {@code -0.0}-aware — the identity on
+     * every axis this stack produces. So {@code 4.9999999999994} and {@code 5.0} are two groups
+     * (register {@code D64h}), {@code -0.0} and {@code 0.0} are one (register {@code D84}, owner
+     * Q4), a {@code LONG} beyond 2^53 is exact, and Long 2 and Double 2.0 are one (§1.3 item 8).
+     * Until that plan the datatable index split the two zeros, and
+     * {@code is_inconsistent_across_dataset} over them flagged nothing.
      * </p>
      *
      * @param table

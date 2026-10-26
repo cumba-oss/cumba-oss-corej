@@ -52,6 +52,9 @@ public final class CaseFold
     /** The registered name of the case-insensitivity parameter (CI-Q5 (a)). */
     public static final String CASE_SENSITIVE_PARAMETER = "case_sensitive";
 
+    /** The distance between an ASCII lower-case letter and its upper-case one. */
+    private static final int CASE_OFFSET = 'a' - 'A';
+
     private CaseFold()
     {
     }
@@ -69,9 +72,9 @@ public final class CaseFold
     {
         if (upper)
         {
-            return c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c;
+            return c >= 'a' && c <= 'z' ? (char) (c - CASE_OFFSET) : c;
         }
-        return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
+        return c >= 'A' && c <= 'Z' ? (char) (c + CASE_OFFSET) : c;
     }
 
 
@@ -310,7 +313,7 @@ public final class CaseFold
      *            the components, or {@code null}
      * @return the folded set, or {@code null}
      */
-    public static java.util.@Nullable Set<Object> foldComponents(@Nullable Set<?> components)
+    public static @Nullable Set<Object> foldComponents(@Nullable Set<?> components)
     {
         if (components == null)
         {

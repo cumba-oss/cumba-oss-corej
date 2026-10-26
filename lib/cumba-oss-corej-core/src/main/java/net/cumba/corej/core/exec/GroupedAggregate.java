@@ -213,8 +213,8 @@ public final class GroupedAggregate
          * @return the block's value — a cell, a carried missing, the computed missing or the
          *         target's type default; never {@code null}
          */
-        IDataValue aggregate(IntFunction<IDataValue> cellAt, int[] rows, @Nullable BitSet keep,
-                DataValueType type);
+        IDataValue aggregate(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
+                @Nullable BitSet keep, DataValueType type);
     }
 
 
@@ -1354,14 +1354,35 @@ public final class GroupedAggregate
             for (int b = 0; b < blocks.size(); b++)
             {
                 IDataValue value = valueOfBlock.apply(b);
-                for (int r : blocks.get(b).rows())
+                IndexHelper.GroupBlock block = blocks.get(b);
+                int size = block.size();
+                for (int i = 0; i < size; i++)
                 {
-                    answers[r] = value;
+                    answers[block.row(i)] = value;
                 }
             }
             return row -> row < answers.length ? answers[row] : absent;
         }
     }
+
+    /**
+     * The refusal of a second group under an earlier group's key — the free check every grouped
+     * reader makes when it files its groups by key (review RB7b L4): the groups ARE the identity
+     * partition ({@code GroupIndex}), so two of them never share a key, and one that did would
+     * silently overwrite the first group's answer. Reaching it is an engine defect.
+     *
+     * @param fn
+     *            the function
+     * @param key
+     *            the key two groups share
+     * @return the exception to throw
+     */
+    static IllegalStateException sharedKey(String fn, Object key)
+    {
+        return new IllegalStateException(
+                fn + ": two groups share the key " + key + " — the grouping is not the identity");
+    }
+
 
     /**
      * One answer for every row, as a {@link ConstVector} (combined review of runbook W2–W8, XCUT
@@ -1569,8 +1590,12 @@ public final class GroupedAggregate
         for (int b = 0; b < blockValues.length; b++)
         {
             IndexHelper.GroupBlock block = blocks.get(b);
-            blockValues[b] = aggregator.aggregate(cellAt, block.rows(), keep, type);
-            results.put(block.key(), blockValues[b]);
+            blockValues[b] = aggregator.aggregate(cellAt, block, keep, type);
+            Object key = block.key();
+            if (results.put(key, blockValues[b]) != null)
+            {
+                throw sharedKey(fn, key);
+            }
         }
         if (sided == null)
         {
@@ -1869,7 +1894,8 @@ public final class GroupedAggregate
      *            the filter mask, or {@code null}
      * @return the block's value
      */
-    static IDataValue maxOf(IntFunction<IDataValue> cellAt, int[] rows, @Nullable BitSet keep)
+    static IDataValue maxOf(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
+            @Nullable BitSet keep)
     {
         MissingScan scan = new MissingScan();
         IDataValue bestNumeric = null;
@@ -1881,8 +1907,10 @@ public final class GroupedAggregate
         // target never allocates beyond the two empty lists).
         List<IDataValue> candidates = new ArrayList<>(0);
         List<String> texts = new ArrayList<>(0);
-        for (int r : rows)
+        int rowsSize = rows.size();
+        for (int i = 0; i < rowsSize; i++)
         {
+            int r = rows.row(i);
             if (keep != null && !keep.get(r))
             {
                 continue;
@@ -1918,12 +1946,10 @@ public final class GroupedAggregate
                 {
                     // Re-collect the numeric candidates as text, in row order, so the text
                     // ranking sees every candidate of the block.
-                    for (int again : rows)
+                    // the rows before this one (ascending, so none is this row)
+                    for (int j = 0; j < i; j++)
                     {
-                        if (again == r)
-                        {
-                            break;
-                        }
+                        int again = rows.row(j);
                         if (keep != null && !keep.get(again))
                         {
                             continue;
@@ -1960,14 +1986,16 @@ public final class GroupedAggregate
      * candidates, in the call's {@code ties} mode; the winning cell (the answer is always one
      * candidate's own raw text, T4, so the lookup below finds it).
      */
-    static IDataValue dateExtremeOf(IntFunction<IDataValue> cellAt, int[] rows,
+    static IDataValue dateExtremeOf(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
             @Nullable BitSet keep, boolean findMax, boolean missingIsIndeterminate, boolean precise)
     {
         MissingScan scan = new MissingScan();
         Extremes.DateExtreme extreme = new Extremes.DateExtreme(findMax, missingIsIndeterminate,
                 precise);
-        for (int r : rows)
+        int rowsSize = rows.size();
+        for (int i = 0; i < rowsSize; i++)
         {
+            int r = rows.row(i);
             if (keep != null && !keep.get(r))
             {
                 continue;
@@ -1983,8 +2011,9 @@ public final class GroupedAggregate
         {
             return scan.noCandidate(cellAt, rows, keep);
         }
-        for (int r : rows)
+        for (int i = 0; i < rowsSize; i++)
         {
+            int r = rows.row(i);
             if (keep != null && !keep.get(r))
             {
                 continue;
@@ -2042,14 +2071,17 @@ public final class GroupedAggregate
          * missing (the first cell carrying the combined identity — D85c; none when two identities
          * collapsed to {@code MIS}), else the computed missing.
          */
-        IDataValue noCandidate(IntFunction<IDataValue> cellAt, int[] rows, @Nullable BitSet keep)
+        IDataValue noCandidate(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
+                @Nullable BitSet keep)
         {
             if (anyPresent || !anyMissing || combined == null)
             {
                 return ScalarSemantics.computedMissing();
             }
-            for (int r : rows)
+            int rowsSize = rows.size();
+            for (int i = 0; i < rowsSize; i++)
             {
+                int r = rows.row(i);
                 if (keep != null && !keep.get(r))
                 {
                     continue;

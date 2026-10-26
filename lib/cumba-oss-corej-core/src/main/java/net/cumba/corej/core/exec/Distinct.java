@@ -365,12 +365,7 @@ public final class Distinct
         {
             return ConstVector.of(EMPTY, () -> NAME); // an unservable target expression
         }
-        int[] rows = new int[rowCount];
-        for (int r = 0; r < rowCount; r++)
-        {
-            rows[r] = r;
-        }
-        return ConstVector.of(valueSet(memberAt, rows, keep), () -> NAME);
+        return ConstVector.of(valueSet(memberAt, IndexHelper.Rows.all(rowCount), keep), () -> NAME);
     }
 
 
@@ -438,12 +433,14 @@ public final class Distinct
      * The distinct values of the target over {@code rows} (those the filter keeps), each as its
      * member ({@link #member}: text, {@code ""} or a {@code MissingMember}), in first-seen order.
      */
-    private static List<Object> valueSet(IntFunction<Object> memberAt, int[] rows,
+    private static List<Object> valueSet(IntFunction<Object> memberAt, IndexHelper.Rows rows,
             @Nullable BitSet keep)
     {
         Set<Object> seen = new LinkedHashSet<>();
-        for (int r : rows)
+        int n = rows.size();
+        for (int i = 0; i < n; i++)
         {
+            int r = rows.row(i);
             if (keep != null && !keep.get(r))
             {
                 continue;
@@ -550,10 +547,14 @@ public final class Distinct
         Map<Object, List<Object>> byKey = new LinkedHashMap<>();
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {
-            List<Object> values = valueSet(memberAt, block.rows(), keep);
+            List<Object> values = valueSet(memberAt, block, keep);
+            Object key = block.key();
             // Register NNL §1 — the birth site of a per-row list value.
-            ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + block.key());
-            byKey.put(block.key(), values);
+            ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + key);
+            if (byKey.put(key, values) != null)
+            {
+                throw GroupedAggregate.sharedKey(NAME, key);
+            }
         }
         if (sided != null)
         {

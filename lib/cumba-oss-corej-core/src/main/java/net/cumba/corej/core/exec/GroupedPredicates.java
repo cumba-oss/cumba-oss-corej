@@ -200,8 +200,10 @@ public final class GroupedPredicates
         {
             boolean hasPopulated = false;
             boolean hasUnpopulated = false;
-            for (int row : block.rows())
+            int size = block.size();
+            for (int i = 0; i < size; i++)
             {
+                int row = block.row(i);
                 if (hasQualifier && !rowQualifies(table, qualifierIdx, row))
                 {
                     continue;
@@ -221,9 +223,9 @@ public final class GroupedPredicates
             }
             if (hasPopulated && hasUnpopulated)
             {
-                for (int row : block.rows())
+                for (int i = 0; i < size; i++)
                 {
-                    out.set(row);
+                    out.set(block.row(i));
                 }
             }
         }

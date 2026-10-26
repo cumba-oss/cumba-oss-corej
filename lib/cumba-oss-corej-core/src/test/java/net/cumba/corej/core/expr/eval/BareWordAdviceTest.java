@@ -54,6 +54,28 @@ class BareWordAdviceTest
 
 
     /**
+     * Review J12: under a fold probe the quoted spelling is the FOLDED text — {@code lower(X) in
+     * ["A", "B"]} is itself a load error (CI-Q7: the probe never matches an upper-case literal), so
+     * the advice names {@code ["a", "b"]}, and {@code ["A", "B"]} under {@code upper(…)}.
+     * Red-first: at {@code ad2ddcaf} the lower probe was advised {@code ["A", "B"]}.
+     */
+    @Test
+    void aFoldProbesQuotedSpellingIsFolded()
+    {
+        assertEquals(
+                " — [A, B] is a list of column names, never text: to compare with the names"
+                        + " as text write [\"a\", \"b\"]; to read their values write"
+                        + " lower(values([A, B]))",
+                BareWordAdvice.listAdvice(list("[A, B]"), true, "lower"));
+        assertEquals(
+                " — [A, B] is a list of column names, never text: to compare with the names"
+                        + " as text write [\"A\", \"B\"]; to read their values write"
+                        + " upper(values([A, B]))",
+                BareWordAdvice.listAdvice(list("[A, B]"), true, "upper"));
+    }
+
+
+    /**
      * {@code quoteAdvice} without a quoted spelling (Pack CJ-2 W5, the BOOLRET survivors of
      * {@code holdsTemplate}): only a list holding a wildcard name with no single spelling earns the
      * wildcard sentence; a list whose other member is a call, and an operand that is no list, get

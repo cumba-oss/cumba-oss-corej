@@ -307,11 +307,12 @@ class OutputVariablesUniformityTest
         Rule r = ruleOf("Group", matchJ("") + ",\"Grouping\":{\"Variables\":[\"G\"]},"
                 + check(FIRES_EVERYWHERE) + "," + outcome("G", "J.S"));
         List<Map<String, String>> clean = QualifiedNameFixture.values(view(r, p, j));
-        assertEquals(List.of("[a, b]", "[, A]", "[b, c]"), column(clean, "J.S"),
+        // review RB4 M1: the blank member shows as "" (it printed as nothing before)
+        assertEquals(List.of("[a, b]", "[\"\", A]", "[b, c]"), column(clean, "J.S"),
                 "what both arms printed when W3b compared them");
         MergedEvaluation.plantForTests(MergeKind.KEYED);
         List<Map<String, String>> planted = QualifiedNameFixture.values(view(r, p, j));
-        assertEquals(List.of("[b, ]", "[A, b]", "[c, a]"), column(planted, "J.S"),
+        assertEquals(List.of("[b, \"\"]", "[A, b]", "[c, a]"), column(planted, "J.S"),
                 "the distinct set over the block's rows shifted with the view");
         assertEquals(column(clean, "G"), column(planted, "G"));
     }

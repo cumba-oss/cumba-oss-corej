@@ -899,8 +899,7 @@ public final class BuiltinFunctions implements FunctionProvider
         predicate(fns, "is_valid_duration", List.of(p("x"), opt("negative", Primitive.BOOLEAN)),
                 (run, args) ->
                 {
-                    boolean allowNegative = args.get(1) != null
-                            && args.get(1).value(0).resolved() instanceof Boolean b && b;
+                    boolean allowNegative = negativeFlag(args.get(1), run.rowCount());
                     return Primitives.stringPredicate(args.get(0), run.rowCount(),
                             s -> !ScalarSemantics.isInvalidDuration(s, allowNegative));
                 });
@@ -1266,10 +1265,12 @@ public final class BuiltinFunctions implements FunctionProvider
         // canPosition(s) is lower(s) != null, and lower and upper are null together
         // (IsoDateBounds.hullOf); a bound is rendered yyyy-MM-ddTHH:mm:ss from a calendar-valid
         // core, so it always parses (CJ-2 C114)
-        double lowerStart = epochSeconds(IsoDateBounds.lower(start));
-        double upperStart = epochSeconds(IsoDateBounds.upper(start));
-        double lowerEnd = epochSeconds(IsoDateBounds.lower(end));
-        double upperEnd = epochSeconds(IsoDateBounds.upper(end));
+        double lowerStart = epochSeconds(
+                Objects.requireNonNull(IsoDateBounds.lower(start), BOUNDS));
+        double upperStart = epochSeconds(
+                Objects.requireNonNull(IsoDateBounds.upper(start), BOUNDS));
+        double lowerEnd = epochSeconds(Objects.requireNonNull(IsoDateBounds.lower(end), BOUNDS));
+        double upperEnd = epochSeconds(Objects.requireNonNull(IsoDateBounds.upper(end), BOUNDS));
         return IsoDurationBounds.renderHull(lowerEnd - upperStart, upperEnd - lowerStart);
     }
 
@@ -1278,13 +1279,13 @@ public final class BuiltinFunctions implements FunctionProvider
      * The epoch seconds of a positioned {@link IsoDateBounds} bound ({@code yyyy-MM-ddTHH:mm:ss},
      * UTC).
      */
-    private static double epochSeconds(@Nullable String bound)
+    private static double epochSeconds(String bound)
     {
-        return java.time.LocalDateTime
-                .parse(java.util.Objects.requireNonNull(bound, "a positioned value has its bounds"))
-                .toEpochSecond(java.time.ZoneOffset.UTC);
+        return java.time.LocalDateTime.parse(bound).toEpochSecond(java.time.ZoneOffset.UTC);
     }
 
+    /** The assertion of {@link #durationBetween}: a positioned value has both its bounds. */
+    private static final String BOUNDS = "a positioned value has its bounds";
 
     /**
      * Per-row {@code prefix(x, n)} / {@code suffix(x, n)}: the first/last {@code n} characters of
@@ -1698,6 +1699,32 @@ public final class BuiltinFunctions implements FunctionProvider
      * lifts none of their parameters (its Q1 (b)) — "x contains any element of a list" is the
      * dedicated {@code contains_any(x, list)}, registered with the substring block.
      */
+    /**
+     * {@code is_valid_duration}'s {@code negative=} flag, read once per call (review RB6 L5) the
+     * way {@code CaseFold.caseSensitive} reads {@code case_sensitive=}: through
+     * {@code Minus.rawOperand}, so a zero-row table reads it as absent, never as row 0; absent or a
+     * missing value is the default {@code false}; a computed value of another type — reachable only
+     * where stage A does not type the call — is the rule's ERROR (D35 "written wrong"), never a
+     * silent {@code false}.
+     *
+     * @param flag
+     *            the flag's vector, or {@code null} when the parameter is absent
+     * @param rowCount
+     *            the run's row count
+     * @return whether the signed grammar is admitted
+     */
+    static boolean negativeFlag(@Nullable Vector flag, int rowCount)
+    {
+        Object value = net.cumba.corej.core.exec.Minus.rawOperand(flag, rowCount);
+        if (value == null || value instanceof Boolean)
+        {
+            return Boolean.TRUE.equals(value);
+        }
+        throw new net.cumba.corej.core.expr.RuleDefinitionException(
+                "argument 'negative' takes a boolean (true or false), not the value " + value);
+    }
+
+
     private static void predicate(List<FunctionDescriptor> fns, String name, List<Parameter> params,
             EvalFunction fn)
     {

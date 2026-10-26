@@ -400,11 +400,52 @@ public final class AdamSubclassDetector
         {
             return NON_COMPARTMENTAL_ANALYSIS;
         }
-        if (occds && (upper.contains("AEDECOD") || upper.contains("AETERM")))
+        if (occds && (upper.contains("AEDECOD") || upper.contains("AETERM"))
+                && !stackedFromAnotherDomain(upper))
         {
             return ADVERSE_EVENT;
         }
         return null;
+    }
+
+
+    /**
+     * ⚠ G-301 (catalog {@code findings/corej-engine.md}, 2026-10-25): an OCCDS dataset stacked from
+     * several SDTM domains is NOT of SubClass ADVERSE EVENT though it carries AE's topic variables
+     * — ADaMIG-OCCDS 1.1 §3.1.2 (p. 12): <i>"The SDTM input dataset for the ADVERSE EVENT SubClass
+     * is always AE, with some additional information from SUPPAE, FA, and ADSL"</i>, <i>"Data in
+     * other event domains, such as Medical History (MH) or Clinical Events (CE), are not included
+     * in the ADVERSE EVENT SubClass"</i>, and the AE + CE dataset of Example 7 <i>"is not of
+     * SubClass ADVERSE EVENT"</i>; such a dataset keeps each input domain's {@code --SEQ} (§3.2.2,
+     * p. 14: <i>"Either the --SEQ variable from each domain can be added, or …"</i>). The column
+     * signal: a {@code --SEQ} of a domain other than {@code AE} and {@code FA} (FA is an allowed
+     * input, its {@code FASEQ} required for traceability, p. 12), or a {@code --TERM} of a domain
+     * other than {@code AE}. Only the UNDECLARED verdict: a declared {@code def:SubClass} wins
+     * before this tier is read ({@link #resolve}).
+     */
+    private static boolean stackedFromAnotherDomain(Set<String> upper)
+    {
+        for (String column : upper)
+        {
+            if (column.length() == 5 && column.endsWith("SEQ") && isDomainPrefix(column)
+                    && !column.startsWith("AE") && !column.startsWith("FA"))
+            {
+                return true;
+            }
+            if (column.length() == 6 && column.endsWith("TERM") && isDomainPrefix(column)
+                    && !column.startsWith("AE"))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /** Whether the column's first two characters are letters — an SDTM domain prefix. */
+    private static boolean isDomainPrefix(String column)
+    {
+        return Character.isLetter(column.charAt(0)) && Character.isLetter(column.charAt(1));
     }
 
 

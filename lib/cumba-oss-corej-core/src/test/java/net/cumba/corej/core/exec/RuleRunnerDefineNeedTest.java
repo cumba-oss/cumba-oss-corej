@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -335,5 +336,80 @@ class RuleRunnerDefineNeedTest
                         "ROW-UNGUARDED", "VAR-UNGUARDED"),
                 ProviderRequirements.forecast(rules, true, false, DefinePresence.ABSENT).define(),
                 "with no Define supplied the guarded five run");
+    }
+
+    // ---- review RB2 L1 / L2 / L6 ------------------------------------------------------------
+
+
+    /**
+     * Review RB2 L2 (precedent PACK I E4 / PI-C13: per RUNNABLE level): a Define read in a level
+     * the run's threshold does not ask must not SKIP the rule — the asked level needs no Define.
+     * Red-first: at {@code ad2ddcaf} the gate walked every declared level, so the INFO level's read
+     * skipped the rule on a WARNING run.
+     */
+    @Test
+    void aDefineReadInALevelTheRunDoesNotAskSkipsNothing() throws IOException
+    {
+        Rule rule = rule("BELOW-THRESHOLD", """
+                "Check": {
+                  "ERROR": { "expression": "AETERM == \\"X\\"" },
+                  "INFO": { "expression": "var_has_codelist(\\"AESER\\", \\"DEFINE\\") == true" }
+                },
+                "Outcome": { "Message": "m" }
+                """);
+        RuleExecutionResult result = RuleRunner.execute(rule, ae(), _ -> null, "AE", null, null,
+                null, Integer.MAX_VALUE, null, null, null, DefinePresence.ABSENT, Set.of(),
+                Set.of(), Severity.WARNING);
+        assertRuns(result, "the WARNING run asks only the ERROR level");
+        assertEquals(1, result.getViolationCount());
+        assertEquals(
+                List.of(), ProviderRequirements.forecast(List.of(rule), true, false,
+                        DefinePresence.ABSENT, Severity.WARNING).define(),
+                "the forecast follows the threshold");
+        assertNoDefineSkip(
+                RuleRunner.execute(rule, ae(), _ -> null, "AE", null, null, null, Integer.MAX_VALUE,
+                        null, null, null, DefinePresence.ABSENT, Set.of(), Set.of(), Severity.INFO),
+                "an INFO run asks the reading level");
+    }
+
+
+    /**
+     * Review RB2 L6: a Define binding the Check reads guarded but {@code Output_Variables} reports
+     * is evaluated by the projection whatever the guard — an unguarded read, so the rule SKIPs
+     * without a Define instead of ERRORing in the projection. Red-first: at {@code ad2ddcaf} the
+     * rule ran its no-Define arm and the projection's {@code define_variable_names()} threw.
+     */
+    @Test
+    void aReportedDefineBindingIsAnUnguardedRead() throws IOException
+    {
+        Rule rule = rule("REPORTED", "\"Bindings\":[{\"name\":\"$names\",\"expression\":"
+                + "\"define_variable_names()\"}],\"Check\":{\"expression\":\"define_available()"
+                + " and AETERM not in $names or not define_available() and AETERM == \\\"X\\\"\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"AETERM\",\"$names\"]}");
+        assertNoDefineSkip(noDefine(rule), "the projection reads $names");
+    }
+
+
+    /**
+     * Review RB2 L1: a {@code Match_Datasets} {@code Filter} is evaluated before the Check on every
+     * path, so a Define read in it is a read of the rule — one SKIP text, and the forecast follows.
+     * Red-first: at {@code ad2ddcaf} {@link DefineNeed} never walked a Filter, so the rule was not
+     * Define-dependent at all.
+     */
+    @Test
+    void aDefineReadInAFilterIsARead() throws IOException
+    {
+        Rule rule = rule("FILTER", """
+                "Requirements": { "Variables": { "All": ["USUBJID"],
+                  "All_Or_None": [["USUBJID", "DM.USUBJID"]] } },
+                "Match_Datasets": [ { "Name": "DM", "Keys": ["USUBJID"], "Join_Type": "left",
+                  "Filter": "var_has_codelist(\\"ARM\\", \\"DEFINE\\") == true" } ],
+                "Check": { "expression": "AETERM == \\"X\\"" },
+                "Outcome": { "Message": "m" }
+                """);
+        assertTrue(DefineNeed.of(rule).reads(), "the Filter reads the Define");
+        assertTrue(DefineNeed.of(rule).unguarded());
+        assertEquals(List.of("FILTER"), ProviderRequirements
+                .forecast(List.of(rule), true, false, DefinePresence.ABSENT).define());
     }
 }
