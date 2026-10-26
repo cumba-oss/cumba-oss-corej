@@ -348,7 +348,19 @@ jobs:
       # explicit rather than inherited from `defaults.run.shell` — without it
       # `tee`'s exit code (0) would mask a red mutation run entirely.
       - name: Pitest
+        timeout-minutes: 240
         id: pitest
+        # ⚠ An EXPLICIT Maven heap for the mutation pass (owner 2026-10-25, PACK J J-b; run 44243
+        # of cumba-oss-corej OOMed "Java heap space" in the Maven JVM at the END of the core
+        # module's pass, under the default quarter of a 16 GB runner, 4 GB). Measured locally
+        # 2026-10-26 on cumba-corej-core with a warm history (1.6 GB history.bin): the Maven
+        # JVM's live heap after GC rose from 3.2 GB at the start of the mutation units to 4.9 GB
+        # 110 minutes in, before the end phase that builds the new history and the reports on top
+        # of it. 9 GB is the largest that leaves the minion room on 16 GB: the one minion keeps
+        # its default quarter (4 GB), and ~3 GB stay for both JVMs' native memory, the OS and the
+        # runner. Identical in both twins.
+        env:
+          MAVEN_OPTS: -Xmx9g
         run: |
           set -o pipefail
           # Guarantee the cache path exists: "Save Pitest history" below runs
