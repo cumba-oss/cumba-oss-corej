@@ -40,28 +40,54 @@ import net.cumba.datatable.report.Severity;
  * Both the engine and the corpus sit on {@code 0.1.0-SNAPSHOT}, so artifact versions say nothing.
  * The level is <b>declared</b> here and <b>surface-guarded</b>: {@code language-surface.txt} (a
  * golden file in this module's tests) records {@code LEVEL} together with the canonical listing
- * {@link #surface()} produces, and a test asserts both still hold. A change to the language surface
- * — a function, a parameter, a bound key, an authored enum value — without a bump cannot go green,
- * because the golden regenerator refuses to rewrite a changed listing unless {@link #LEVEL} is
- * greater than the file's header ({@code PLAN-rule-authoring-api} §3.2). The corpus pins the level
- * it was written for in {@code rules-src/LANGUAGE-LEVEL} and a test there asserts equality. The
- * level is not a measurement of which features a rule uses.
+ * {@link #surface()} produces, and a test asserts both still hold. The corpus pins the level it was
+ * written for in {@code rules-src/LANGUAGE-LEVEL} and a test there asserts equality. The level is
+ * not a measurement of which features a rule uses.
  * </p>
  *
- * <h2>Bumping it</h2>
+ * <h2>The level is bound to releases</h2>
  *
  * <p>
- * Raise {@link #LEVEL} by one, regenerate the golden
- * ({@code -Dcorej.languageSurface.regenerate=true} on {@code RuleLanguageSurfaceTest}), and raise
- * {@code rules-src/LANGUAGE-LEVEL} in the corpus (both twins) in the same round. The rule guide's
- * "Changing the rule language" page says the same from the author's side.
+ * Owner, 2026-10-26 (precedent SR8 (b)): the first change to the language surface after a released
+ * level N raises the level to N + 1, and it <b>stays</b> there until the next release — one raise
+ * per release, not one per change. {@link #RELEASED_LEVEL} records N, and
+ * {@code language-surface-released.txt} (beside the golden) the surface as released; only a release
+ * commit changes either. The guard ({@code RuleLanguageSurfaceTest}) therefore requires
+ * {@code LEVEL == RELEASED_LEVEL} while the live surface equals the released one, and
+ * {@code LEVEL == RELEASED_LEVEL + 1} as soon as it differs: a surface change — a function, a
+ * parameter, a bound key, an authored enum value — at the released level cannot go green, nor can a
+ * second raise inside one release cycle. The golden regenerator
+ * ({@code -Dcorej.languageSurface.regenerate=true}) refuses to write while {@code LEVEL} breaks
+ * that rule, so "regenerate" is no way around it.
+ * </p>
+ *
+ * <h2>Changing the surface, and releasing</h2>
+ *
+ * <p>
+ * After a surface change: if {@code LEVEL} still equals {@code RELEASED_LEVEL}, raise it by one and
+ * raise {@code rules-src/LANGUAGE-LEVEL} in the corpus (both twins) in the same round; if it is
+ * already {@code RELEASED_LEVEL + 1}, leave both. Then regenerate the golden. At a release, the
+ * release commit sets {@code RELEASED_LEVEL = LEVEL} and copies {@code language-surface.txt} over
+ * {@code language-surface-released.txt} (both engine twins). The rule guide's "Changing the rule
+ * language" page says the same from the author's side.
  * </p>
  */
 public final class RuleLanguage
 {
 
-    /** The declared rule-language level. Bump it whenever {@link #surface()} changes. */
-    public static final int LEVEL = 9;
+    /**
+     * The declared rule-language level: {@link #RELEASED_LEVEL} while {@link #surface()} equals the
+     * released surface, {@code RELEASED_LEVEL + 1} once it differs (bound to releases, see the
+     * class comment).
+     */
+    public static final int LEVEL = 7;
+
+    /**
+     * The level of the last release — OSS engine {@code v0.7.0} and corpus {@code v0.6.0},
+     * 2026-10-18. Only a release commit changes it, together with
+     * {@code language-surface-released.txt}.
+     */
+    public static final int RELEASED_LEVEL = 6;
 
     /** The header line of the golden file. */
     public static final String LEVEL_HEADER = "LEVEL=";

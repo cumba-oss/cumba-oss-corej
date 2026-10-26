@@ -86,9 +86,10 @@ The engine and the corpus each carry a **rule-language level**: `RuleLanguage.LE
 built against, and the rule editor shows both. ⚠ The engine does **not** read the level at
 run time, so a mismatched corpus is not refused when it loads — it is simply unsupported.
 Run a corpus release built against your engine (its `pom.xml` names it as
-`dependency.cumba-oss-corej.version`): the levels first ship with the next releases, and
-engine 0.7.x needs corpus 0.6.x or later; of the current releases, corpus `v0.5.0` was
-built against engine `0.6.0`.
+`dependency.cumba-oss-corej.version`): level 6 shipped with engine `v0.7.0` and corpus
+`v0.6.0`, and engine 0.7.x needs corpus 0.6.x or later; corpus `v0.5.0` was built against
+engine `0.6.0`. The level is bound to releases: the first language change after a release
+raises it by one, and it stays there until the next release (`RuleLanguage.RELEASED_LEVEL`).
 
 ## Quick start
 

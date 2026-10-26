@@ -2,6 +2,7 @@ package net.cumba.corej.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,21 +11,33 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The language-surface golden ({@code PLAN-rule-authoring-api} §3.2): {@code language-surface.txt}
  * must carry {@link RuleLanguage#LEVEL} in its header <b>and</b> the live
- * {@link RuleLanguage#surface()} in its body.
+ * {@link RuleLanguage#surface()} in its body, and the level must be the one the release binding
+ * demands.
  *
  * <h2>Why an equality on the level alone is the wrong guard</h2>
  *
  * <p>
  * It catches bumping one side only; the likely failure is a developer adding a function or a bound
  * key and bumping <em>neither</em> side. So the level is tied to the measured surface: a surface
- * change makes the body comparison red, and the regenerator
- * ({@code -Dcorej.languageSurface.regenerate=true}) refuses to rewrite a changed body unless the
- * level in code is greater than the level in the file — "regenerate" cannot be the way to make a
- * surface change green without a bump.
+ * change makes the body comparison red.
+ * </p>
+ *
+ * <h2>The level is bound to releases (owner, 2026-10-26)</h2>
+ *
+ * <p>
+ * The first surface change after a released level N raises the level to N + 1, and it stays there
+ * until the next release. {@code language-surface-released.txt} holds the surface of the last
+ * release under the header {@link RuleLanguage#RELEASED_LEVEL}; {@link #requiredLevel} derives the
+ * one level the live surface allows — {@code RELEASED_LEVEL} while it equals the released one,
+ * {@code RELEASED_LEVEL + 1} once it differs — and both the guard and the regenerator
+ * ({@code -Dcorej.languageSurface.regenerate=true}) hold {@code LEVEL} to it. A surface change at
+ * the released level is red, and so is a second raise inside one release cycle; a further change
+ * inside the cycle regenerates at the same level.
  * </p>
  */
 class RuleLanguageSurfaceTest
@@ -34,8 +47,19 @@ class RuleLanguageSurfaceTest
 
     private static Path golden()
     {
-        return Path.of(System.getProperty("projectBasedir"), "src", "test", "resources",
-                "language-surface.txt");
+        return resource("language-surface.txt");
+    }
+
+
+    private static Path releasedGolden()
+    {
+        return resource("language-surface-released.txt");
+    }
+
+
+    private static Path resource(String aName)
+    {
+        return Path.of(System.getProperty("projectBasedir"), "src", "test", "resources", aName);
     }
 
 
@@ -44,40 +68,99 @@ class RuleLanguageSurfaceTest
     {
         Path file = golden();
         String live = RuleLanguage.goldenText();
+        String released = readReleased();
         if (Boolean.getBoolean(REGENERATE_PROPERTY))
         {
-            regenerate(file, live);
+            regenerate(file, live, RuleLanguage.LEVEL, released);
         }
-        assertTrue(Files.isRegularFile(file), file + " is missing — run with -D"
-                + REGENERATE_PROPERTY + "=true to write it (and bump RuleLanguage.LEVEL)");
+        assertTrue(Files.isRegularFile(file),
+                file + " is missing — run with -D" + REGENERATE_PROPERTY + "=true to write it");
         String committed = Files.readString(file, StandardCharsets.UTF_8);
         assertEquals(RuleLanguage.LEVEL, RuleLanguage.headerLevel(committed),
-                "RuleLanguage.LEVEL and the golden's header disagree — bump both sides together");
+                "RuleLanguage.LEVEL and the golden's header disagree — regenerate with -D"
+                        + REGENERATE_PROPERTY + "=true");
         assertEquals(committed, live,
                 "the rule-language surface changed (a function, a parameter,"
-                        + " a bound key or an authored enum value): bump RuleLanguage.LEVEL and"
-                        + " rules-src/LANGUAGE-LEVEL, then regenerate with -D" + REGENERATE_PROPERTY
-                        + "=true");
+                        + " a bound key or an authored enum value): regenerate with -D"
+                        + REGENERATE_PROPERTY + "=true (it says whether RuleLanguage.LEVEL and"
+                        + " rules-src/LANGUAGE-LEVEL must be raised)");
     }
 
 
     /**
-     * The refusing regenerator: a changed body is written only when the level in code is above the
-     * header in the file.
+     * The release binding: {@code LEVEL} is {@code RELEASED_LEVEL} while the live surface equals
+     * the released one and {@code RELEASED_LEVEL + 1} once it differs.
      */
-    static void regenerate(Path aFile, String aLive) throws IOException
+    @Test
+    void theLevelIsTheOneTheReleaseBindingDemands() throws IOException
     {
-        if (Files.isRegularFile(aFile))
+        String released = readReleased();
+        assertEquals(RuleLanguage.RELEASED_LEVEL, RuleLanguage.headerLevel(released),
+                "language-surface-released.txt and RuleLanguage.RELEASED_LEVEL disagree — only a"
+                        + " release commit changes them, and it changes both");
+        String verdict = levelVerdict(RuleLanguage.LEVEL, released, RuleLanguage.goldenText());
+        assertNull(verdict, verdict);
+    }
+
+
+    private static String readReleased() throws IOException
+    {
+        Path released = releasedGolden();
+        assertTrue(Files.isRegularFile(released), released + " is missing — it holds the surface"
+                + " of the last release (header LEVEL=" + RuleLanguage.RELEASED_LEVEL + ")");
+        return Files.readString(released, StandardCharsets.UTF_8);
+    }
+
+
+    /**
+     * The one level the live surface allows: the released golden's level while the bodies agree,
+     * one above it once they differ.
+     */
+    static int requiredLevel(String aReleasedGolden, String aLiveGolden)
+    {
+        int released = RuleLanguage.headerLevel(aReleasedGolden);
+        return body(aReleasedGolden).equals(body(aLiveGolden)) ? released : released + 1;
+    }
+
+
+    /**
+     * Why {@code aLevel} breaks the release binding, or {@code null} when it holds.
+     */
+    static String levelVerdict(int aLevel, String aReleasedGolden, String aLiveGolden)
+    {
+        int released = RuleLanguage.headerLevel(aReleasedGolden);
+        int required = requiredLevel(aReleasedGolden, aLiveGolden);
+        if (aLevel == required)
         {
-            String committed = Files.readString(aFile, StandardCharsets.UTF_8);
-            boolean bodyChanged = !body(committed).equals(body(aLive));
-            if (bodyChanged && RuleLanguage.headerLevel(committed) >= RuleLanguage.LEVEL)
-            {
-                throw new IllegalStateException("refusing to regenerate " + aFile
-                        + ": the language surface changed but RuleLanguage.LEVEL ("
-                        + RuleLanguage.LEVEL + ") is not above the golden's level ("
-                        + RuleLanguage.headerLevel(committed) + ") — bump the level first");
-            }
+            return null;
+        }
+        if (required == released)
+        {
+            return "the rule-language surface equals the one released at level " + released
+                    + ", so RuleLanguage.LEVEL must stay " + released + ", not " + aLevel;
+        }
+        if (aLevel == released)
+        {
+            return "the rule-language surface changed since the release of level " + released
+                    + ": raise RuleLanguage.LEVEL and rules-src/LANGUAGE-LEVEL to " + required;
+        }
+        return "the level is bound to releases — one raise per release cycle: the surface changed"
+                + " since the release of level " + released + ", so RuleLanguage.LEVEL must be "
+                + required + ", not " + aLevel;
+    }
+
+
+    /**
+     * The refusing regenerator: it writes the golden only when {@code aLevel} is the level the
+     * release binding demands for the live surface.
+     */
+    static void regenerate(Path aFile, String aLive, int aLevel, String aReleasedGolden)
+        throws IOException
+    {
+        String verdict = levelVerdict(aLevel, aReleasedGolden, aLive);
+        if (verdict != null)
+        {
+            throw new IllegalStateException("refusing to regenerate " + aFile + ": " + verdict);
         }
         Files.createDirectories(aFile.getParent());
         Files.writeString(aFile, aLive, StandardCharsets.UTF_8);
@@ -225,26 +308,51 @@ class RuleLanguageSurfaceTest
     }
 
 
+    /**
+     * The release binding, case by case, on planted goldens (released at level 6): a change at the
+     * released level and a second raise are refused, a raise without a change too; a further change
+     * inside the cycle regenerates at the same level.
+     */
     @Test
-    void theRegeneratorRefusesAChangedBodyWithoutABump(@org.junit.jupiter.api.io.TempDir Path aDir)
-        throws IOException
+    void theRegeneratorHoldsTheLevelToTheReleaseBinding(@TempDir Path aDir) throws IOException
     {
         Path file = aDir.resolve("language-surface.txt");
-        // A golden at the CURRENT level whose body differs from the live one: a surface change
-        // with no bump. The regenerator must refuse.
-        Files.writeString(file, RuleLanguage.LEVEL_HEADER + RuleLanguage.LEVEL + "\nfunctions:\n"
-                + "planted(x:string) kind=value\n", StandardCharsets.UTF_8);
-        IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> regenerate(file, RuleLanguage.goldenText()));
-        assertTrue(e.getMessage().contains("bump the level first"), e.getMessage());
-        // A golden one level BELOW: the bump happened, so the rewrite goes through.
-        Files.writeString(file, RuleLanguage.LEVEL_HEADER + (RuleLanguage.LEVEL - 1)
-                + "\nfunctions:\nplanted(x:string) kind=value\n", StandardCharsets.UTF_8);
-        regenerate(file, RuleLanguage.goldenText());
-        assertEquals(RuleLanguage.goldenText(), Files.readString(file, StandardCharsets.UTF_8));
-        // An unchanged body never needs a bump.
-        regenerate(file, RuleLanguage.goldenText());
-        assertFalse(Files.readString(file, StandardCharsets.UTF_8).isEmpty());
+        String released = "LEVEL=6\nfunctions:\nreleased(x:string) kind=value\n";
+        String changed = "LEVEL=7\nfunctions:\nreleased(x:string) kind=value\n"
+                + "planted(x:string) kind=value\n";
+        assertEquals(6, requiredLevel(released, "LEVEL=6\n" + body(released)));
+        assertEquals(7, requiredLevel(released, changed));
+        // a surface change at the released level: red
+        IllegalStateException atReleased = assertThrows(IllegalStateException.class,
+                () -> regenerate(file, "LEVEL=6\n" + body(changed), 6, released));
+        assertTrue(atReleased.getMessage()
+                .contains("changed since the release of level 6: raise RuleLanguage.LEVEL and"
+                        + " rules-src/LANGUAGE-LEVEL to 7"),
+                atReleased.getMessage());
+        assertFalse(Files.exists(file), "a refused regeneration writes nothing");
+        // a second raise past RELEASED_LEVEL + 1: red
+        IllegalStateException secondRaise = assertThrows(IllegalStateException.class,
+                () -> regenerate(file, "LEVEL=8\n" + body(changed), 8, released));
+        assertTrue(secondRaise.getMessage().contains(
+                "one raise per release cycle: the surface changed since the release of level 6,"
+                        + " so RuleLanguage.LEVEL must be 7, not 8"),
+                secondRaise.getMessage());
+        // a raise without a change: red
+        IllegalStateException raiseAlone = assertThrows(IllegalStateException.class,
+                () -> regenerate(file, "LEVEL=7\n" + body(released), 7, released));
+        assertTrue(raiseAlone.getMessage().contains(
+                "equals the one released at level 6, so RuleLanguage.LEVEL must stay 6, not 7"),
+                raiseAlone.getMessage());
+        // the first change raises to 7 ...
+        regenerate(file, changed, 7, released);
+        assertEquals(changed, Files.readString(file, StandardCharsets.UTF_8));
+        // ... and a further change inside the cycle regenerates at the same level
+        String changedAgain = changed + "planted_too(x:string) kind=value\n";
+        regenerate(file, changedAgain, 7, released);
+        assertEquals(changedAgain, Files.readString(file, StandardCharsets.UTF_8));
+        // an unchanged surface at the released level needs no raise
+        regenerate(file, released, 6, released);
+        assertEquals(released, Files.readString(file, StandardCharsets.UTF_8));
     }
 
 
