@@ -91,6 +91,12 @@ public final class ScalarSemantics
     /** The effective significant-digit setting for this JVM; reported under D13. */
     private static final int TOLERANCE_DIGITS = resolveToleranceDigits();
 
+    /**
+     * {@code 10^(TOLERANCE_DIGITS - 1)}, the divisor of {@link #tolerance}. Exact: digits are
+     * 1..17, and every power of ten up to {@code 10^22} is a double.
+     */
+    private static final double TOLERANCE_DIVISOR = exactPowerOfTen(TOLERANCE_DIGITS - 1);
+
     private static int resolveToleranceDigits()
     {
         return parseToleranceDigits(System.getProperty(TOLERANCE_DIGITS_PROPERTY));
@@ -162,6 +168,26 @@ public final class ScalarSemantics
 
 
     /**
+     * {@code 10^n} as the exact double, by repeated multiplication — each step is exact while the
+     * result stays a double ({@code n <= 22}). Never {@code Math.pow}: it may be 1 ulp off, and by
+     * how much depends on the platform's intrinsic.
+     *
+     * @param n
+     *            the exponent, {@code 0..22}.
+     * @return {@code 10^n}.
+     */
+    static double exactPowerOfTen(int n)
+    {
+        double p = 1.0d;
+        for (int i = 0; i < n; i++)
+        {
+            p *= 10.0d;
+        }
+        return p;
+    }
+
+
+    /**
      * The tolerance ε for comparing {@code a} and {@code b} — <b>purely relative</b>, with no
      * absolute floor (decision <b>D8</b>).
      *
@@ -186,6 +212,13 @@ public final class ScalarSemantics
      * degrades gracefully to exact comparison.
      * </p>
      *
+     * <p>
+     * ⚑ ε is the correctly rounded quotient {@code max(|a|,|b|) / 10^(N-1)} by an exact divisor, so
+     * it is the same double on every platform. Never {@code max * Math.pow(10, -(N-1))}:
+     * {@code Math.pow} is platform dependent within 1 ulp (macOS/aarch64 and Linux/x86_64 disagreed
+     * on {@code 10^-11}), which moved the {@code |a-b| <= ε} boundary between platforms.
+     * </p>
+     *
      * @param a
      *            the left value.
      * @param b
@@ -198,7 +231,7 @@ public final class ScalarSemantics
         {
             return 0.0d;
         }
-        return Math.max(Math.abs(a), Math.abs(b)) * Math.pow(10, -(TOLERANCE_DIGITS - 1));
+        return Math.max(Math.abs(a), Math.abs(b)) / TOLERANCE_DIVISOR;
     }
 
 

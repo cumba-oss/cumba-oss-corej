@@ -255,11 +255,11 @@ class NumericToleranceTest
     @DisplayName("a different N genuinely changes the tolerance's magnitude")
     void toleranceScalesWithTheConfiguredDigits()
     {
-        // The ε formula is exercised at several N by computing it directly, so the relationship
-        // between the setting and the tolerance is covered even though the effective setting is
-        // fixed at class-init in this JVM.
-        assertEquals(17.0 * 1e-11, 17.0 * Math.pow(10, -(12 - 1)), 1e-20);
-        assertEquals(17.0 * 1e-14, 17.0 * Math.pow(10, -(15 - 1)), 1e-24);
+        // The ε formula max / 10^(N-1) is exercised at several N through its divisor, so the
+        // relationship between the setting and the tolerance is covered even though the effective
+        // setting is fixed at class-init in this JVM.
+        assertEquals(1.7e-10, 17.0 / ScalarSemantics.exactPowerOfTen(12 - 1));
+        assertEquals(1.7e-13, 17.0 / ScalarSemantics.exactPowerOfTen(15 - 1));
     }
 
 
