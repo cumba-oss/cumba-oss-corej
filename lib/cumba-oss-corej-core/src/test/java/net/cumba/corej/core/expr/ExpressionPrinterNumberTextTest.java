@@ -73,4 +73,27 @@ class ExpressionPrinterNumberTextTest
             roundTrips(value);
         }
     }
+
+
+    /**
+     * Fold 3 (LOW-B): a non-integral number prints as plain decimal digits too —
+     * {@code Double.toString} switches to E-notation below {@code 1e-3} and at or above
+     * {@code 1e7}, and {@code ExpressionLexer.scanNumber} lexes no exponent. {@code 1.5} /
+     * {@code 0.25} print as before. Red-first: {@code 1e-4} printed {@code 1.0E-4}, which does not
+     * parse back.
+     */
+    @Test
+    void aNonIntegralNumberPrintsAsPlainDigitsAndRoundTrips()
+    {
+        assertEquals("X == 0.0001", printed(1e-4));
+        assertEquals("X == 12345678.5", printed(12345678.5));
+        assertEquals("X == 1.5", printed(1.5));
+        for (double value : new double[]
+        {
+                1e-4, 12345678.5, 1.0E-10, 0.1, -2.5e8, 123456789.123
+        })
+        {
+            roundTrips(value);
+        }
+    }
 }

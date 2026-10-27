@@ -182,8 +182,9 @@ public final class ExpressionPrinter
 
 
     /**
-     * An integral number prints as its decimal digits — through {@code Long.toString} within the
-     * {@code long} range, as {@code BigDecimal}'s plain form beyond it — and anything else as
+     * A finite number prints as plain decimal digits — through {@code Long.toString} for an
+     * integral one within the {@code long} range, as {@code BigDecimal}'s plain form for every
+     * other finite value (so never E-notation: fold 3, LOW-B); an infinity or a NaN prints as
      * {@code Double.toString}. The range guard matters: {@code (long) d} saturates at
      * {@code Long.MAX_VALUE} for a magnitude of {@code 2^63} or more, so without it two different
      * literals printed alike — and {@code referenced_record_count} keys its shared pointer index on
@@ -193,17 +194,21 @@ public final class ExpressionPrinter
      */
     private static String numberText(Double d)
     {
-        if (!d.isInfinite() && !d.isNaN() && Double.compare(d, Math.rint(d)) == 0)
+        if (d.isInfinite() || d.isNaN())
         {
-            if (d >= -0x1p63 && d < 0x1p63)
-            {
-                return Long.toString(d.longValue());
-            }
-            // BigDecimal.valueOf (the shortest decimal that reads back as d), never the double
-            // constructor (PMD AvoidDecimalLiteralsInBigDecimalConstructor): both round-trip
-            return java.math.BigDecimal.valueOf(d).toPlainString();
+            return d.toString();
         }
-        return d.toString();
+        if (Double.compare(d, Math.rint(d)) == 0 && d >= -0x1p63 && d < 0x1p63)
+        {
+            return Long.toString(d.longValue());
+        }
+        // Plain decimal digits for everything else finite — an integral number beyond the long
+        // range and every non-integral one (fold 3 LOW-B: Double.toString turns to E-notation
+        // below 1e-3 and from 1e7, which the lexer cannot read back). BigDecimal.valueOf is the
+        // shortest decimal that reads back as d, never the double constructor (PMD
+        // AvoidDecimalLiteralsInBigDecimalConstructor); stripTrailingZeros so 1e-4 prints 0.0001,
+        // not 0.00010.
+        return java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString();
     }
 
 
