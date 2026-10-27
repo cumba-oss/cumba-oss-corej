@@ -86,6 +86,30 @@ class MessageFoldedLoadGateTest
     }
 
 
+    /**
+     * Fold 1 of {@code PLAN-corej-landing-engine-gaps} (review R-ENG L1): a rule whose only
+     * {@code empty}-family leaf sits inside {@code referenced_record_count}'s {@code filter=} has
+     * no collapsible leaf — the filter reads the REFERENCED dataset — and, with every column the
+     * read walk names gated ({@code readColumnNames} still lists a foreign reader's filter columns,
+     * as it does for every {@code domain=} reader's; so {@code SPDEVID} is gated here too), nothing
+     * can fold either: the R2 (a) / P2 load error. Red-first: before the fold the filter's leaf
+     * counted as a collapsible primary leaf and the rule loaded clean.
+     */
+    @Test
+    void aLeafInsideAReferencedRecordCountFilterIsNoCollapsibleLeaf() throws IOException
+    {
+        String error = load(
+                "\"Sensitivity\":\"Record\",\"Scope\":{\"Domains\":{\"Include\":[\"ADDEV\"]}},"
+                        + "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\",\"SRCDOM\",\"SRCSEQ\",\"SPDEVID\"]}},"
+                        + "\"Check\":{\"expression\":\"referenced_record_count(SRCDOM, SRCSEQ,"
+                        + " key_variable=[\\\"ASEQ\\\"], keys=[USUBJID], filter=(empty(SPDEVID))) == 0\"},"
+                        + "\"Outcome\":{\"Message\":\"m\"" + FOLDED + "}").getLoadError();
+        assertNotNull(error, "the filter's empty(SPDEVID) is not a leaf over the evaluated table");
+        assertTrue(error.contains("can never fold or collapse")
+                && error.contains("no empty-family leaf"), error);
+    }
+
+
     @Test
     void r2bNonRecordSensitivityIsALoadError() throws IOException
     {

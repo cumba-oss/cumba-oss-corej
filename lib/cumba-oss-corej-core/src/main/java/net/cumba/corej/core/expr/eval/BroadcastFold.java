@@ -429,6 +429,10 @@ public final class BroadcastFold
                 || net.cumba.corej.core.exec.RecordCount.NAME.equals(name)
                 || net.cumba.corej.core.exec.Distinct.NAME.equals(name)
                 || net.cumba.corej.core.exec.Sequence.NAME.equals(name)
+                // G-303 fold 1 (review R-ENG L1): the value-addressed count is a declared row
+                // reader (its descriptor readingRows()) whose filter= reads the REFERENCED
+                // dataset — its arguments are never reads of the evaluated table's columns
+                || net.cumba.corej.core.exec.ReferencedRecordCount.NAME.equals(name)
                 || net.cumba.corej.core.exec.JoinedRowFold.isQuantifier(name))
         {
             // (record_count, distinct and sequence keep the level their inline operations had —

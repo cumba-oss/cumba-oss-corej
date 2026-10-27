@@ -441,12 +441,14 @@ public final class AdamSubclassDetector
      * SRCSEQ"</i>, <i>"Used when rows in the OCCDS dataset are from multiple SDTM domains or from
      * one or more ADaM datasets"</i>). Owner ruling BD2 (a) ({@code PLAN-bugfix-engine-define},
      * 2026-10-15) already reads an {@code SRCDOM} column as multi-domain evidence in
-     * {@code AdamSourceDomain.domainsOf}; with this clause the two column readers agree.
-     * {@code SRCSEQ} alone is NO veto — a stack carrying it without {@code SRCDOM} has no domain to
-     * name (the G-301 test arm pins it), and {@code AdamSourceDomain} reads {@code SRCDOM} only.
-     * The price, ruled: an AE-scoped rule is inert on an UNDECLARED dataset carrying {@code SRCDOM}
-     * — its firing case needs the {@code def:SubClass} declaration, as the IG's subclass is a
-     * declared property.
+     * {@code AdamSourceDomain.domainsOf}; with this clause the two column readers agree on every
+     * table carrying {@code SRCDOM} (not on every table: {@code AESEQ} + {@code FASEQ} reads
+     * multi-domain there and ADVERSE EVENT here — FA is an allowed input, above; filed, not this
+     * clause's business). {@code SRCSEQ} alone is NO veto — a stack carrying it without
+     * {@code SRCDOM} has no domain to name (the G-301 test arm pins it), and
+     * {@code AdamSourceDomain} reads {@code SRCDOM} only. The price, ruled: an AE-scoped rule is
+     * inert on an UNDECLARED dataset carrying {@code SRCDOM} — its firing case needs the
+     * {@code def:SubClass} declaration, as the IG's subclass is a declared property.
      * </p>
      */
     private static boolean stackedFromAnotherDomain(Set<String> upper)

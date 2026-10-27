@@ -63,12 +63,14 @@ import org.jspecify.annotations.Nullable;
  * {@code SPDEVID}-less source — the "absent key dropped" reading, on both sides). The filter is
  * read in full at LOAD ({@link #readFilter}, through the loader's tailored reader
  * {@link #checkKeys}): a {@code $}-binding is refused (review fold F1: its printed text would be an
- * unsound shared-index key, the mask depends on the resolved value), a {@code --} template is
- * refused (the referenced dataset is only known per row, so a prefix has no domain at load and the
- * bind-time specialiser would resolve it against the record's own dataset — the wrong one), a
- * qualified name is refused (the filter reads the referenced dataset's own columns). The filter's
- * printed text joins the index shape key, so {@link JoinCache.SharedIndexCache} keeps one index per
- * (member, pointer column, keys, filter) and an unfiltered call never reads a filtered index.
+ * unsound shared-index key, the mask depends on the resolved value), every wildcard is refused — a
+ * {@code --} template, an ADaM capture template, a {@code *} glob, a {@code ${…}} substitution —
+ * (the referenced dataset is only known per row, so the bind-time specialiser and the wildcard
+ * expander would resolve it against the record's own dataset — the wrong one), a qualified name is
+ * refused (the filter reads the referenced dataset's own columns), and the filter is given by
+ * keyword only (the keyword-keyed readers find it by name). The filter's printed text joins the
+ * index shape key, so {@link JoinCache.SharedIndexCache} keeps one index per (member, pointer
+ * column, keys, filter) and an unfiltered call never reads a filtered index.
  * </p>
  *
  * <p>
@@ -206,6 +208,19 @@ public final class ReferencedRecordCount
             return null;
         }
         String fn = call.name();
+        int filterSlot = 0;
+        while (!FILTER_PARAMETER.equals(descriptor.parameters().get(filterSlot).name()))
+        {
+            filterSlot++;
+        }
+        if (call.args().size() > filterSlot)
+        {
+            // fold 1 (review R-ENG L2): the keyword-keyed readers (OutputVariableDeriver,
+            // ListOperandLevel) find the filter by name only, so a positional one is refused as
+            // the grouped readers refuse theirs
+            throw new ExpressionException(fn + "'s filter= is given by keyword — write"
+                    + " filter=(…), not a positional argument");
+        }
         if (filter instanceof Expr.Call c && FILTER_PARAMETER.equals(c.name()))
         {
             throw new ExpressionException(fn + "'s filter= is a boolean expression over the"
@@ -223,10 +238,10 @@ public final class ReferencedRecordCount
 
 
     /**
-     * Every reference inside the filter is a bare column of the referenced dataset (an ADaM
-     * template wildcard such as {@code AyIND} is accepted as the name it becomes, as
-     * {@code record_count} accepts it); a {@code $}-binding, a {@code --} template and a qualified
-     * name are refused — the class doc says why each.
+     * Every reference inside the filter is a bare column of the referenced dataset; a
+     * {@code $}-binding, any wildcard (a {@code --} template, an ADaM capture template such as
+     * {@code AyIND}, a {@code *} glob, a {@code ${…}} substitution) and a qualified name are
+     * refused — the class doc says why each.
      */
     private static void checkFilterRefs(String fn, Expr e)
     {
@@ -275,15 +290,14 @@ public final class ReferencedRecordCount
                 + ref.name() + "): the filter is applied once per referenced dataset and keys"
                 + " its shared index by its text, so it reads the referenced dataset's own"
                 + " columns and literals only");
-        case WILDCARD_COLUMN ->
-        {
-            if (GroupedAggregate.isDomainPrefixWildcard(ref.name()))
-            {
-                throw new ExpressionException(fn + "'s filter= does not resolve `--` (" + ref.name()
-                        + "): the referenced dataset is only known per row, so"
-                        + " name its column explicitly");
-            }
-        }
+        // fold 1 (review R-ENG M1): EVERY wildcard — a `--` prefix, an ADaM capture template
+        // (AyIND), a `*` glob, a ${…} substitution — would be expanded or resolved against the
+        // record's own dataset (WildcardExpander collects the wildcards of every argument,
+        // ExprPrefixResolver resolves `--` inside dotted names too), never the referenced one
+        case WILDCARD_COLUMN -> throw new ExpressionException(fn + "'s filter= takes no wildcard ("
+                + ref.name() + "): it would be expanded against the record's own dataset, not the"
+                + " referenced one — the referenced dataset is only known per row, so name its"
+                + " column explicitly");
         case DOTTED_REF -> throw new ExpressionException(fn + "'s filter= names " + ref.name()
                 + " qualified, but it reads the referenced dataset's own columns only — write it"
                 + " bare (" + ref.name().substring(ref.name().lastIndexOf('.') + 1) + ")");
@@ -366,6 +380,7 @@ public final class ReferencedRecordCount
         {
             return tables.isEmpty();
         }
+
     }
 
     /**

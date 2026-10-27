@@ -439,6 +439,8 @@ public final class EmptyColumnCollapse
                 || net.cumba.corej.core.exec.Distinct.NAME.equals(c.name())
                 || net.cumba.corej.core.exec.Sequence.NAME.equals(c.name())
                 || net.cumba.corej.core.exec.GroupedAggregate.isFunction(c.name())
+                // G-303 fold 1 (review R-ENG L1): its filter= reads the REFERENCED dataset
+                || net.cumba.corej.core.exec.ReferencedRecordCount.NAME.equals(c.name())
                 || c.kwargs().containsKey("domain");
     }
 

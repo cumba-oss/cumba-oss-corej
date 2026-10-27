@@ -181,9 +181,16 @@ public final class ExpressionPrinter
     }
 
 
+    /**
+     * An integral number within the {@code long} range prints as an integer, anything else as
+     * {@code Double.toString}. The range guard matters: {@code (long) d} saturates at
+     * {@code Long.MAX_VALUE} for a magnitude of {@code 2^63} or more, so without it two different
+     * literals printed alike — and {@code referenced_record_count} keys its shared pointer index on
+     * the printed filter text (PLAN-corej-landing-engine-gaps fold 1, review R-ENG L3).
+     */
     private static String numberText(Double d)
     {
-        if (!d.isInfinite() && Double.compare(d, Math.rint(d)) == 0)
+        if (!d.isInfinite() && Double.compare(d, Math.rint(d)) == 0 && Math.abs(d) < 0x1p63)
         {
             return Long.toString(d.longValue());
         }

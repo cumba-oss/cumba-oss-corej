@@ -619,6 +619,21 @@ class ReferencedRecordCountTest
                         + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID],"
                         + " filter=(not empty(SPDEVID)))", ctx(addev(), noDevice)),
                 "and its negation keeps none");
+        // fold 1 (review R-ENG L5): a split family — one member carries SPDEVID (blank on its
+        // record), the other has no SPDEVID at all — each member is masked on its own columns
+        IDataTable lbch = RealTableFixture.of("lbch").str("DOMAIN", "LB").str("USUBJID", "S1-001")
+                .str("SPDEVID", "D1").lng("LBSEQ", 5L).build();
+        IDataTable lbhe = RealTableFixture.of("lbhe").str("DOMAIN", "LB").str("USUBJID", "S1-001")
+                .lng("LBSEQ", 5L).build();
+        IDataTable pointer = RealTableFixture.of("ADDEV").str("USUBJID", "S1-001")
+                .str("SPDEVID", "D1").str("SRCDOM", "LB").lng("SRCSEQ", 5L).build();
+        assertEquals(List.of(1L), rows(SUBJECT_LEVEL_CALL, ctx(pointer, lbch, lbhe)),
+                "lbhe has no SPDEVID (kept), lbch's record is D1's (rejected)");
+        assertEquals(List.of(2L),
+                rows("referenced_record_count(SRCDOM, SRCSEQ,"
+                        + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID])",
+                        ctx(pointer, lbch, lbhe)),
+                "unfiltered, both members count");
     }
 
 
@@ -694,6 +709,12 @@ class ReferencedRecordCountTest
         refused.put("filter=(--SEQ == 1))", "--SEQ");
         refused.put("filter=(ADDEVS.SPDEVID == \"D1\"))", "ADDEVS.SPDEVID");
         refused.put("filter=(empty(SPDEVID) and SRCDOM == $d))", "$d");
+        // fold 1 (review R-ENG M1): EVERY wildcard is refused — an ADaM capture template, a
+        // dotted name with a `--`, a `*` glob — each would be expanded or resolved against the
+        // record's own dataset (WildcardExpander / ExprPrefixResolver), never the referenced one
+        refused.put("filter=(AyIND == \"Y\"))", "AyIND");
+        refused.put("filter=(ADDEVS.--SEQ == 1))", "ADDEVS.--SEQ");
+        refused.put("filter=(*FL == \"Y\"))", "*FL");
         for (Map.Entry<String, String> e : refused.entrySet())
         {
             Expr.Call call = (Expr.Call) CheckExpressionParser.parse(head + e.getKey());
@@ -705,6 +726,13 @@ class ReferencedRecordCountTest
         }
         ReferencedRecordCount.checkKeys((Expr.Call) CheckExpressionParser
                 .parse(head + "filter=(empty(SPDEVID) or SPDEVID == \"ALL\"))"));
+        // fold 1 (review R-ENG L2): the filter is given by keyword only — a fifth positional
+        // would bypass the keyword-keyed readers (OutputVariableDeriver, ListOperandLevel)
+        Expr.Call positional = (Expr.Call) CheckExpressionParser.parse(
+                "referenced_record_count(SRCDOM, SRCSEQ, [\"ASEQ\"], [USUBJID], (empty(SPDEVID)))");
+        String message = assertThrows(ExpressionException.class,
+                () -> ReferencedRecordCount.checkKeys(positional)).getMessage();
+        assertTrue(message.contains("keyword") && message.contains("filter="), message);
         // through the loader: the same refusal is the rule's load error
         Rule retired = load("", "referenced_record_count(SRCDOM, SRCSEQ,"
                 + " key_variable=[\\\"ASEQ\\\"], keys=[USUBJID], filter=filter(SPDEVID=\\\"D1\\\")) == 0",

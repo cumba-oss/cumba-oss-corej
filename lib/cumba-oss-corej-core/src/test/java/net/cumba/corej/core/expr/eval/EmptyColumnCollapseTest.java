@@ -126,6 +126,17 @@ class EmptyColumnCollapseTest
                 FoldCapability.plainColumnLeafNames(
                         parse("read_value(EXDOSE, domain=\"EX\", filter=(empty(EXSTDTC))) == \"1\""
                                 + " and max(EXDOSE, domain=\"EX\", group=[USUBJID]) > 1")));
+        // fold 1 (PLAN-corej-landing-engine-gaps review R-ENG L1): referenced_record_count's
+        // filter= reads the REFERENCED dataset, so its empty(SPDEVID) is no leaf over the
+        // evaluation table either — before the fold it was counted as a primary leaf
+        IDataTable addev = MockTable.of().name("ADDEV").col("SPDEVID", "", "")
+                .col("SRCDOM", "LB", "LB").col("SRCSEQ", "1", "2").build();
+        EvaluationContext devCtx = EvaluationContext.builder().table(addev).build();
+        Expr pointer = parse("referenced_record_count(SRCDOM, SRCSEQ, key_variable=[\"ASEQ\"],"
+                + " keys=[USUBJID], filter=(empty(SPDEVID))) == 0");
+        assertEquals(Set.of(), EmptyColumnCollapse.foldableColumns(pointer, devCtx, Set.of()),
+                "SPDEVID inside the filter is the referenced dataset's column");
+        assertEquals(Set.of(), FoldCapability.plainColumnLeafNames(pointer), "and no R2 leaf");
     }
 
 
