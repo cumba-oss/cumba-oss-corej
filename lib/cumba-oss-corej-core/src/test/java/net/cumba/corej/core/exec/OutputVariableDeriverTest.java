@@ -765,6 +765,28 @@ class OutputVariableDeriverTest
     }
 
 
+    /**
+     * G-303 ({@code PLAN-corej-landing-engine-gaps}, review fold F4): the {@code filter=} of
+     * {@code referenced_record_count} reads columns of the REFERENCED dataset, so the walk skips
+     * that slot — the pointer's own operands are still derived. Red-first: at {@code c9cabda0} the
+     * walk derived {@code SPDEVID}, the filter's target column, as an output variable of the
+     * primary.
+     */
+    @Test
+    void theFilterOfAReferencedRecordCountDerivesNoColumn()
+    {
+        Expr count = new Expr.Call(ReferencedRecordCount.NAME,
+                List.of(col("SRCDOM"), col("SRCSEQ")),
+                Map.of("key_variable", list(str("--SEQ"), str("ASEQ")), "keys",
+                        list(col("USUBJID")), "filter", call("empty", col("SPDEVID"))));
+        Rule r = rule(new Expr.Binary(Expr.BinOp.EQ, count, new Expr.Lit(Expr.LitKind.NUMBER, 0)));
+        List<String> derived = OutputVariableDeriver.derive(r);
+        assertFalse(derived.contains("SPDEVID"), "the filter's column is the target's: " + derived);
+        // the pointer's dataset operand is derived as before (SRCSEQ sits in the value role, D2c)
+        assertEquals(List.of("SRCDOM"), derived);
+    }
+
+
     @Test
     void anInlineLocalAggregateDerivesItsTargetButNotItsParameters()
     {

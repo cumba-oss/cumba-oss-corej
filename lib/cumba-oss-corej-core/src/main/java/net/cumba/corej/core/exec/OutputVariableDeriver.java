@@ -829,8 +829,17 @@ public final class OutputVariableDeriver
                 // arg 0 is always the subject reference; later positionals follow the D2c role
                 walk(args.get(i), neg, i > 0 && !columnKeys);
             }
+            boolean referencedCount = ReferencedRecordCount.NAME.equals(c.name());
             for (Map.Entry<String, Expr> kwarg : c.kwargs().entrySet())
             {
+                if (referencedCount
+                        && ReferencedRecordCount.FILTER_PARAMETER.equals(kwarg.getKey()))
+                {
+                    // G-303 (review fold F4): the filter= of referenced_record_count reads
+                    // columns of the REFERENCED dataset, never of the primary — skipped, as the
+                    // foreign aggregates' filter= is above
+                    continue;
+                }
                 walk(kwarg.getValue(), neg, "keys".equals(kwarg.getKey()) && !columnKeys);
             }
         }

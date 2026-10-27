@@ -403,6 +403,10 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         // keys= are this row's values - so it is a declared row reader whatever its operands'
         // level (`keys=$k` beside dataset-level operands used to read DATASET, and a binding
         // folded to row 0's count); referenced_key_is_unique is not (DomainScan's arm)
+        // G-303 (PLAN-corej-landing-engine-gaps, LG3 (a)): the optional target-side `filter`, the
+        // type record_count's filter declares; read in full at load by
+        // ReferencedRecordCount.readFilter (the loader's tailored reader) — a `$`-binding, a `--`
+        // template and a qualified name are refused there
         fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ReferencedRecordCount.NAME,
                 List.of(req(net.cumba.corej.core.exec.ReferencedRecordCount.DATASET_PARAMETER)
                         .asNameSlot(),
@@ -410,7 +414,8 @@ public final class CompilerDispatchedCalls implements FunctionProvider
                         req(net.cumba.corej.core.exec.ReferencedRecordCount.KEY_VARIABLE_PARAMETER),
                         Parameter.optional(
                                 net.cumba.corej.core.exec.ReferencedRecordCount.KEYS_PARAMETER,
-                                new ListOf(Primitive.COLUMN_REFERENCE))),
+                                new ListOf(Primitive.COLUMN_REFERENCE)),
+                        opt(net.cumba.corej.core.exec.ReferencedRecordCount.FILTER_PARAMETER)),
                 FunctionKind.VALUE, null).readingRows());
         // PLAN-corej-engine-followups-0e EF1 (b) (catalog Q158 / Q165): keep_missings= on the
         // key verdict, the grouped functions' literal-only switch — default true (Q5, the

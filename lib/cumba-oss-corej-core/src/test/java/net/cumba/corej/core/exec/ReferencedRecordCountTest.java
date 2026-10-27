@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -539,6 +540,181 @@ class ReferencedRecordCountTest
         ReferencedRecordCount.checkKeys((Expr.Call) CheckExpressionParser
                 .parse("referenced_record_count(RDOMAIN, IDVARVAL, key_variable=IDVAR,"
                         + " keys=[STUDYID, USUBJID])"));
+    }
+
+    // ------------------------------------------------------------- G-303: filter= (LG3 (a))
+
+    /**
+     * The IG's shape (ADaMIG-MD 1.0 §4.3.2, p. 20): a device row pointing at a subject-level
+     * record.
+     */
+    private static final String SUBJECT_LEVEL_CALL = "referenced_record_count(SRCDOM, SRCSEQ,"
+            + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID], filter=(empty(SPDEVID)))";
+
+    private static final String DEVICE_LEVEL_CALL = "referenced_record_count(SRCDOM, SRCSEQ,"
+            + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID, SPDEVID])";
+
+    /**
+     * The reporter pin's ADDEV: D1 points at ASEQ 3 (its own record) and at ASEQ 9 (subject-level).
+     */
+    private static IDataTable addev()
+    {
+        return RealTableFixture.of("ADDEV").str("USUBJID", "S1-001", "S1-001")
+                .str("SPDEVID", "D1", "D1").str("SRCDOM", "ADDEVS", "ADDEVS").lng("SRCSEQ", 3L, 9L)
+                .build();
+    }
+
+
+    /** ADDEVS: ASEQ 3 is D1's record, ASEQ 9 the subject-level one (blank SPDEVID). */
+    private static IDataTable addevs()
+    {
+        return RealTableFixture.of("ADDEVS").str("USUBJID", "S1-001", "S1-001")
+                .str("SPDEVID", "D1", null).lng("ASEQ", 3L, 9L).build();
+    }
+
+
+    /**
+     * G-303 ({@code PLAN-corej-landing-engine-gaps}, owner ruling LG3 (a), 2026-10-27): an optional
+     * {@code filter=(…)} over the referenced dataset's own columns, applied when the target index
+     * is built — a row the filter rejects is not a record of the referenced dataset. The two
+     * reporter shapes of {@code COREJ-ADAM-0656}: the IG's device row pointing at a subject-level
+     * record (blank {@code SPDEVID}, "applies to all devices"), and an SDTM source carrying
+     * {@code SPDEVID} only on its device-linked records; each answers 1 with
+     * {@code keys=[USUBJID], filter=(empty(SPDEVID))}, and the device-keyed leg still answers 0
+     * there. Red-first: at {@code c9cabda0} {@code filter=} was an unknown parameter.
+     */
+    @Test
+    void theSubjectLevelLegReachesABlankDeviceRecordThroughTheFilter()
+    {
+        assertEquals(List.of(0L, 1L), rows(SUBJECT_LEVEL_CALL, ctx(addev(), addevs())),
+                "ASEQ 3 is a device record (filtered out), ASEQ 9 the subject-level one");
+        assertEquals(List.of(1L, 0L), rows(DEVICE_LEVEL_CALL, ctx(addev(), addevs())),
+                "the device-keyed leg is unchanged: a blank key component matches nothing");
+        // the SDTM shape: LB carries SPDEVID on its device-linked record only
+        IDataTable pointer = RealTableFixture.of("ADDEV").str("USUBJID", "S1-001", "S1-001")
+                .str("SPDEVID", "D1", "D1").str("SRCDOM", "LB", "LB").lng("SRCSEQ", 5L, 6L).build();
+        IDataTable lb = RealTableFixture.of("LB").str("DOMAIN", "LB", "LB")
+                .str("USUBJID", "S1-001", "S1-001").str("SPDEVID", "", "D1").lng("LBSEQ", 5L, 6L)
+                .build();
+        assertEquals(List.of(1L, 0L), rows(SUBJECT_LEVEL_CALL, ctx(pointer, lb)),
+                "LBSEQ 5 has a blank SPDEVID (the subject-level record), LBSEQ 6 is D1's");
+        assertEquals(List.of(0L, 1L), rows(DEVICE_LEVEL_CALL, ctx(pointer, lb)));
+    }
+
+
+    /**
+     * G-303 (§1.1, "absent filter column"): a filter column the referenced member lacks reads as
+     * the absent-column constant (never-null doctrine), so {@code empty(SPDEVID)} keeps every row
+     * of an {@code SPDEVID}-less source — the "absent key dropped" reading, on both sides.
+     */
+    @Test
+    void aFilterColumnAbsentOnTheMemberKeepsEveryRow()
+    {
+        IDataTable noDevice = RealTableFixture.of("ADDEVS").str("USUBJID", "S1-001", "S1-001")
+                .lng("ASEQ", 3L, 9L).build();
+        assertEquals(List.of(1L, 1L), rows(SUBJECT_LEVEL_CALL, ctx(addev(), noDevice)),
+                "empty(SPDEVID) is true on every row of a table without SPDEVID");
+        assertEquals(List.of(0L, 0L),
+                rows("referenced_record_count(SRCDOM, SRCSEQ,"
+                        + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID],"
+                        + " filter=(not empty(SPDEVID)))", ctx(addev(), noDevice)),
+                "and its negation keeps none");
+    }
+
+
+    /**
+     * G-303, review fold F1: the filter's printed text is part of the shared index's shape key, so
+     * one {@link JoinCache.SharedIndexCache} never serves a filtered count to an unfiltered call,
+     * nor one filter's index to another's — unfiltered, {@code empty(SPDEVID)} and
+     * {@code not empty(SPDEVID)} over the same target table give three different counts through one
+     * warm cache.
+     */
+    @Test
+    void theSharedIndexIsKeyedOnTheFilterText()
+    {
+        EvaluationContext cached = ctx(addev(), addevs()).toBuilder()
+                .sharedIndexCache(new JoinCache.SharedIndexCache()).build();
+        String unfiltered = "referenced_record_count(SRCDOM, SRCSEQ,"
+                + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID])";
+        String negated = "referenced_record_count(SRCDOM, SRCSEQ,"
+                + " key_variable=[\"--SEQ\", \"ASEQ\"], keys=[USUBJID],"
+                + " filter=(not empty(SPDEVID)))";
+        assertEquals(List.of(1L, 1L), rows(unfiltered, cached), "unfiltered, first");
+        assertEquals(List.of(0L, 1L), rows(SUBJECT_LEVEL_CALL, cached),
+                "the filtered call builds its own index");
+        assertEquals(List.of(1L, 0L), rows(negated, cached), "and so does another filter text");
+        assertEquals(List.of(1L, 1L), rows(unfiltered, cached), "the unfiltered index is intact");
+        assertEquals(List.of(0L, 1L), rows(SUBJECT_LEVEL_CALL, cached), "warm, second read");
+    }
+
+
+    /**
+     * G-303, review fold F1 / F3: a {@code $}-binding inside the filter would make its printed text
+     * an unsound index key (the mask depends on the resolved value), so it is refused at LOAD with
+     * the function's own message — a dataset-level and a per-row binding alike; the loader meets
+     * the filter through the tailored reader ({@link ReferencedRecordCount#checkKeys}).
+     */
+    @Test
+    void aBindingInTheFilterIsALoadError()
+    {
+        Rule datasetLevel = load("{\"name\":\"$d\",\"expression\":\"upper(\\\"D1\\\")\"}",
+                "referenced_record_count(SRCDOM, SRCSEQ, key_variable=[\\\"ASEQ\\\"],"
+                        + " keys=[USUBJID], filter=(SPDEVID == $d)) == 0",
+                "SRCSEQ");
+        assertNotNull(datasetLevel.getLoadError(), "a dataset-level binding in the filter");
+        assertTrue(datasetLevel.getLoadError().contains("filter=")
+                && datasetLevel.getLoadError().contains("$d"), datasetLevel.getLoadError());
+        Rule perRow = load("{\"name\":\"$p\",\"expression\":\"upper(SPDEVID)\"}",
+                "referenced_record_count(SRCDOM, SRCSEQ, key_variable=[\\\"ASEQ\\\"],"
+                        + " keys=[USUBJID], filter=(SPDEVID == $p)) == 0",
+                "SRCSEQ");
+        assertNotNull(perRow.getLoadError(), "a per-row binding in the filter");
+        assertTrue(
+                perRow.getLoadError().contains("filter=") && perRow.getLoadError().contains("$p"),
+                perRow.getLoadError());
+    }
+
+
+    /**
+     * G-303, review fold F3 / F5: the loader's seam reads the whole filter from the raw call — the
+     * retired {@code filter(K="v")} spelling, a non-boolean operand, a {@code --} template (the
+     * referenced dataset is only known per row, so a prefix has no domain at load and the
+     * specialiser would resolve it against the record's own dataset — the wrong one), a qualified
+     * name and a {@code $}-binding are each refused with a message of this function's own (never
+     * "under domain="); a boolean over bare columns passes.
+     */
+    @Test
+    void theSeamReadsTheFilterInFull()
+    {
+        String head = "referenced_record_count(SRCDOM, SRCSEQ, key_variable=[\"ASEQ\"],"
+                + " keys=[USUBJID], ";
+        Map<String, String> refused = new LinkedHashMap<>();
+        refused.put("filter=filter(SPDEVID=\"D1\"))", "filter=(");
+        refused.put("filter=SPDEVID)", "boolean");
+        refused.put("filter=(--SEQ == 1))", "--SEQ");
+        refused.put("filter=(ADDEVS.SPDEVID == \"D1\"))", "ADDEVS.SPDEVID");
+        refused.put("filter=(empty(SPDEVID) and SRCDOM == $d))", "$d");
+        for (Map.Entry<String, String> e : refused.entrySet())
+        {
+            Expr.Call call = (Expr.Call) CheckExpressionParser.parse(head + e.getKey());
+            String message = assertThrows(ExpressionException.class,
+                    () -> ReferencedRecordCount.checkKeys(call), e.getKey()).getMessage();
+            assertTrue(message.contains(e.getValue()), e.getKey() + " -> " + message);
+            assertTrue(message.contains("referenced_record_count"), message);
+            assertFalse(message.contains("domain="), "its own message: " + message);
+        }
+        ReferencedRecordCount.checkKeys((Expr.Call) CheckExpressionParser
+                .parse(head + "filter=(empty(SPDEVID) or SPDEVID == \"ALL\"))"));
+        // through the loader: the same refusal is the rule's load error
+        Rule retired = load("", "referenced_record_count(SRCDOM, SRCSEQ,"
+                + " key_variable=[\\\"ASEQ\\\"], keys=[USUBJID], filter=filter(SPDEVID=\\\"D1\\\")) == 0",
+                "SRCSEQ");
+        assertNotNull(retired.getLoadError());
+        assertTrue(retired.getLoadError().contains("filter=("), retired.getLoadError());
+        Rule good = load("", "referenced_record_count(SRCDOM, SRCSEQ,"
+                + " key_variable=[\\\"ASEQ\\\"], keys=[USUBJID], filter=(empty(SPDEVID))) == 0",
+                "SRCSEQ");
+        assertNull(good.getLoadError(), good.getLoadError());
     }
 
 

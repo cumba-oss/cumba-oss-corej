@@ -172,17 +172,21 @@ public final class ListOperandLevel
             Map.entry("contains_all", Set.of(CaseFold.CASE_SENSITIVE_PARAMETER)));
 
     /**
-     * The functions with a {@code filter=(…)} over a target table (the five grouped readers and
-     * {@code read_value}): a {@code $}-reference inside the filter is judged per reference — the
-     * filter itself reads the target's columns per row, so the expression as a whole is never the
-     * operand (W1a BS3, C16).
+     * The functions with a {@code filter=(…)} over a target table (the five grouped readers,
+     * {@code read_value} and, since G-303, {@code referenced_record_count}): a {@code $}-reference
+     * inside the filter is judged per reference — the filter itself reads the target's columns per
+     * row, so the expression as a whole is never the operand (W1a BS3, C16).
+     * {@code referenced_record_count}'s own reader refuses every {@code $} in its filter at load
+     * before the level is judged (review fold F1); it is listed so a nested filtering call's
+     * {@code filter=} is that call's judgement, never the outer's.
      */
     public static final Set<String> FILTER_FUNCTIONS = Set.of(
             net.cumba.corej.core.exec.GroupedAggregate.MAX,
             net.cumba.corej.core.exec.GroupedAggregate.MAX_DATE,
             net.cumba.corej.core.exec.GroupedAggregate.MIN_DATE,
             net.cumba.corej.core.exec.RecordCount.NAME, net.cumba.corej.core.exec.Distinct.NAME,
-            net.cumba.corej.core.exec.Sequence.NAME, net.cumba.corej.core.exec.ReadValue.NAME);
+            net.cumba.corej.core.exec.Sequence.NAME, net.cumba.corej.core.exec.ReadValue.NAME,
+            net.cumba.corej.core.exec.ReferencedRecordCount.NAME);
 
     private ListOperandLevel()
     {

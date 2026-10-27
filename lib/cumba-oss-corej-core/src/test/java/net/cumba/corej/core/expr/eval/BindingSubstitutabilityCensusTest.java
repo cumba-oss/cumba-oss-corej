@@ -160,6 +160,14 @@ class BindingSubstitutabilityCensusTest
      * the regex rows. The census's inline arm does not reach the switch: its {@code [X]} filler at
      * the {@code keys} slot fails first ("takes a column reference"), so the row records two
      * refusals with their own sentences.</li>
+     * <li><b>{@code referenced_record_count} {@code filter} (G-303,
+     * {@code PLAN-corej-landing-engine-gaps} review fold F1, 2026-10-27), a declared exception:</b>
+     * the target-side filter is read in full at load and keys the shared pointer index by its
+     * printed text, so a {@code $}-binding inside it is refused (its mask would depend on the
+     * resolved value) and a bare {@code $} operand meets the "a boolean expression" refusal first,
+     * while the inline computed plant ({@code upper("a")}) is admitted by the filter reader. As the
+     * row above, the census's inline arm fails earlier at the {@code keys} filler, so the row
+     * records two refusals with their own sentences.</li>
      * </ul>
      * Everything else the census visits (static strings, static lists, closed vocabularies,
      * {@code external_dictionary_type}, the list-set operands since U3, the splice slots, every
@@ -171,6 +179,7 @@ class BindingSubstitutabilityCensusTest
             "is_sorted_by[1] by (bare-column binding): bound=is_sorted_by takes its sort keys by keyword — write by=[‹arg›] | inline=is_sorted_by takes its sort keys by keyword — write by=‹arg›",
             "is_unique_relationship[1] keys (bare-column binding): bound=the positional value of is_unique_relationship is retired — write is_unique_relationship(‹arg›, keys=[Y]) (same meaning) | inline=the positional value of is_unique_relationship is retired — write is_unique_relationship(X, keys=[Y]) (same meaning)",
             "referenced_key_is_unique[3] keep_missings: bound=`keep_missings` must be a boolean literal (‹arg›/false) on `referenced_key_is_unique` | inline=binding `$v` has no native expression form: argument 'keys' of 'referenced_key_is_unique' takes a column reference, not ",
+            "referenced_record_count[4] filter: bound=referenced_record_count's filter= is a boolean expression over the referenced dataset's columns, e.g. filter=(empty(SPDE | inline=binding `$v` has no native expression form: argument 'keys' of 'referenced_record_count' takes a column reference, not ‹",
             "sequence[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'sequence' in the binding $v reads the per-row or per-variab | inline=clean"));
 
     /** Floor of (descriptor, parameter) pairs the census must visit — the registry was walked. */

@@ -221,10 +221,11 @@ class RuleLanguageSurfaceTest
         assertTrue(surface.contains("\nkeywords: and,false,in,not,or,true (any letter case)\n"),
                 surface);
         // runbook W1b VA: the value-addressed readers and the qualifiers flag
-        // T2 fold (review L1-M2): a declared row reader - its count is per pointer row
+        // T2 fold (review L1-M2): a declared row reader - its count is per pointer row;
+        // G-303 (PLAN-corej-landing-engine-gaps): the optional target-side filter
         assertTrue(surface.contains("\nreferenced_record_count(dataset:unknown@name,"
-                + " value:unknown, key_variable:unknown, keys:list<column-reference>?)"
-                + " kind=value perRow\n"), surface);
+                + " value:unknown, key_variable:unknown, keys:list<column-reference>?,"
+                + " filter:unknown?) kind=value perRow\n"), surface);
         assertTrue(surface.contains("\nreferenced_dataset_variables(name:column-reference,"
                 + " qualifiers:boolean?) kind=value\n"), surface);
         // W1a fold (R5 review A-L1): the plan-build parameters, literal by construction

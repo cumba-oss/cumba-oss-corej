@@ -1,12 +1,21 @@
 package net.cumba.corej.core.exec;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.ExpressionPrinter;
+import net.cumba.corej.core.expr.OperandKind;
+import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.corej.core.expr.eval.ArgumentBinder;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
+import net.cumba.corej.core.expr.eval.FunctionDescriptor;
+import net.cumba.corej.core.expr.eval.FunctionRegistry;
+import net.cumba.corej.core.expr.eval.Parameter;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
@@ -42,6 +51,27 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
+ * <b>The target-side filter</b> ({@code filter=(…)}, G-303 —
+ * {@code PLAN-corej-landing-engine-gaps}, owner ruling LG3 (a), 2026-10-27): an optional boolean
+ * over the referenced dataset's own columns, the {@code record_count} vocabulary in its foreign
+ * reading, applied when the target index is built — a row the filter rejects is not a record of the
+ * referenced dataset, so it never counts. It is what ADaMIG-MD 1.0 §4.3.2's subject-level pointer
+ * target needs: a device row's {@code SRCSEQ} naming a record whose blank {@code SPDEVID} "applies
+ * to all devices" is reached with {@code keys=[USUBJID], filter=(empty(SPDEVID))}, where the
+ * device-keyed count matches no blank key component. A filter column the member lacks reads as the
+ * absent-column constant (never-null doctrine: {@code empty(SPDEVID)} keeps every row of an
+ * {@code SPDEVID}-less source — the "absent key dropped" reading, on both sides). The filter is
+ * read in full at LOAD ({@link #readFilter}, through the loader's tailored reader
+ * {@link #checkKeys}): a {@code $}-binding is refused (review fold F1: its printed text would be an
+ * unsound shared-index key, the mask depends on the resolved value), a {@code --} template is
+ * refused (the referenced dataset is only known per row, so a prefix has no domain at load and the
+ * bind-time specialiser would resolve it against the record's own dataset — the wrong one), a
+ * qualified name is refused (the filter reads the referenced dataset's own columns). The filter's
+ * printed text joins the index shape key, so {@link JoinCache.SharedIndexCache} keeps one index per
+ * (member, pointer column, keys, filter) and an unfiltered call never reads a filtered index.
+ * </p>
+ *
+ * <p>
  * <b>Identity.</b> The pointer compares as the join token of the text-carried joins
  * ({@link JoinToken#normalize}: stripped, canonicalised when the target column is numeric —
  * {@code "01"} / {@code "1.0"} are {@code 1}); the keys compare by their text-join identity
@@ -73,6 +103,12 @@ public final class ReferencedRecordCount
 
     /** The same-named key columns, a splice slot ({@link GroupSplice#KEYS_PARAMETER}). */
     public static final String KEYS_PARAMETER = GroupSplice.KEYS_PARAMETER;
+
+    /**
+     * The optional target-side row filter (G-303, LG3 (a)): a boolean over the referenced dataset's
+     * own columns, {@code record_count}'s spelling ({@link GroupedAggregate#FILTER_PARAMETER}).
+     */
+    public static final String FILTER_PARAMETER = GroupedAggregate.FILTER_PARAMETER;
 
     private static final char SEPARATOR = '\0';
 
@@ -106,40 +142,153 @@ public final class ReferencedRecordCount
     /**
      * The loader's seam of {@code referenced_record_count} / {@code referenced_key_is_unique}
      * ({@code RulePackageLoader}'s tailored readers): a qualified key is a load error on every
-     * surface — the compiler meets the call only at evaluation.
+     * surface — the compiler meets the call only at evaluation. Since G-303 the seam also reads the
+     * {@code filter=} in full ({@link #readFilter}; a descriptor without the parameter, the key
+     * verdict's, has none to read).
      *
      * @param call
      *            the authored call
-     * @throws net.cumba.corej.core.expr.ExpressionException
-     *             for a qualified key
+     * @throws ExpressionException
+     *             for a qualified key, or a malformed filter
      */
-    public static void checkKeys(net.cumba.corej.core.expr.ast.Expr.Call call)
+    public static void checkKeys(Expr.Call call)
     {
-        net.cumba.corej.core.expr.eval.FunctionDescriptor descriptor = net.cumba.corej.core.expr.eval.FunctionRegistry
-                .descriptor(call.name());
+        FunctionDescriptor descriptor = FunctionRegistry.descriptor(call.name());
         if (descriptor == null)
         {
             return;
         }
-        List<net.cumba.corej.core.expr.eval.Parameter> params = descriptor.parameters();
-        List<net.cumba.corej.core.expr.ast.@Nullable Expr> bound = net.cumba.corej.core.expr.eval.ArgumentBinder
-                .bind(descriptor, call);
+        List<Parameter> params = descriptor.parameters();
+        List<@Nullable Expr> bound = ArgumentBinder.bind(descriptor, call);
         for (int i = 0; i < params.size() && i < bound.size(); i++)
         {
-            if (KEYS_PARAMETER.equals(params.get(i).name())
-                    && bound.get(i) instanceof net.cumba.corej.core.expr.ast.Expr.Lit lit
+            if (KEYS_PARAMETER.equals(params.get(i).name()) && bound.get(i) instanceof Expr.Lit lit
                     && lit.value() instanceof List<?> items)
             {
                 for (Object item : items)
                 {
-                    if (item instanceof net.cumba.corej.core.expr.ast.Expr.Ref ref
-                            && ref.kind() == net.cumba.corej.core.expr.OperandKind.DOTTED_REF)
+                    if (item instanceof Expr.Ref ref && ref.kind() == OperandKind.DOTTED_REF)
                     {
-                        throw new net.cumba.corej.core.expr.ExpressionException(
-                                qualifiedKeyRefusal(call.name(), ref.name()));
+                        throw new ExpressionException(qualifiedKeyRefusal(call.name(), ref.name()));
                     }
                 }
             }
+        }
+        readFilter(call);
+    }
+
+
+    /**
+     * The {@code filter=} of a call, read and checked in full (G-303; review fold F1 / F3 / F5):
+     * absent ⇒ {@code null}; the retired {@code filter(K="v")} call form, a bare reference or a
+     * literal, a {@code $}-binding, a {@code --} template and a qualified name are each a load
+     * error with this function's own message — see the class doc for why each is refused. Run at
+     * load from the loader's seam ({@link #checkKeys}) on the raw authored call, and again by the
+     * compiler arm, which hands the result to {@link #evaluate}.
+     *
+     * @param call
+     *            the authored call
+     * @return the filter, or {@code null} when the call has none
+     * @throws ExpressionException
+     *             for a malformed filter
+     */
+    public static @Nullable Expr readFilter(Expr.Call call)
+    {
+        FunctionDescriptor descriptor = FunctionRegistry.descriptor(call.name());
+        if (descriptor == null)
+        {
+            return null;
+        }
+        Expr filter = GroupedAggregate.slot(ArgumentBinder.bind(descriptor, call),
+                descriptor.parameters(), FILTER_PARAMETER);
+        if (filter == null)
+        {
+            return null;
+        }
+        String fn = call.name();
+        if (filter instanceof Expr.Call c && FILTER_PARAMETER.equals(c.name()))
+        {
+            throw new ExpressionException(fn + "'s filter= is a boolean expression over the"
+                    + " referenced dataset's columns, written filter=(COLUMN == \"value\"),"
+                    + " not filter(COLUMN=\"value\")");
+        }
+        if (filter instanceof Expr.Lit || filter instanceof Expr.Ref)
+        {
+            throw new ExpressionException(fn + "'s filter= is a boolean expression over the"
+                    + " referenced dataset's columns, e.g. filter=(empty(SPDEVID))");
+        }
+        checkFilterRefs(fn, filter);
+        return filter;
+    }
+
+
+    /**
+     * Every reference inside the filter is a bare column of the referenced dataset (an ADaM
+     * template wildcard such as {@code AyIND} is accepted as the name it becomes, as
+     * {@code record_count} accepts it); a {@code $}-binding, a {@code --} template and a qualified
+     * name are refused — the class doc says why each.
+     */
+    private static void checkFilterRefs(String fn, Expr e)
+    {
+        switch (e)
+        {
+        case Expr.Ref ref -> checkFilterRef(fn, ref);
+        case Expr.Call call ->
+        {
+            call.args().forEach(a -> checkFilterRefs(fn, a));
+            call.kwargs().values().forEach(a -> checkFilterRefs(fn, a));
+        }
+        case Expr.Binary binary ->
+        {
+            checkFilterRefs(fn, binary.left());
+            checkFilterRefs(fn, binary.right());
+        }
+        case Expr.And and -> and.parts().forEach(p -> checkFilterRefs(fn, p));
+        case Expr.Or or -> or.parts().forEach(p -> checkFilterRefs(fn, p));
+        case Expr.Not not -> checkFilterRefs(fn, not.inner());
+        case Expr.Lit lit ->
+        {
+            if (lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> items)
+            {
+                for (Object item : items)
+                {
+                    if (item instanceof Expr inner)
+                    {
+                        checkFilterRefs(fn, inner);
+                    }
+                }
+            }
+        }
+        }
+    }
+
+
+    private static void checkFilterRef(String fn, Expr.Ref ref)
+    {
+        switch (ref.kind())
+        {
+        case COLUMN ->
+        {
+            // a bare column of the referenced dataset — the one admitted shape
+        }
+        case OPERATION_REF -> throw new ExpressionException(fn + "'s filter= admits no binding ("
+                + ref.name() + "): the filter is applied once per referenced dataset and keys"
+                + " its shared index by its text, so it reads the referenced dataset's own"
+                + " columns and literals only");
+        case WILDCARD_COLUMN ->
+        {
+            if (GroupedAggregate.isDomainPrefixWildcard(ref.name()))
+            {
+                throw new ExpressionException(fn + "'s filter= does not resolve `--` (" + ref.name()
+                        + "): the referenced dataset is only known per row, so"
+                        + " name its column explicitly");
+            }
+        }
+        case DOTTED_REF -> throw new ExpressionException(fn + "'s filter= names " + ref.name()
+                + " qualified, but it reads the referenced dataset's own columns only — write it"
+                + " bare (" + ref.name().substring(ref.name().lastIndexOf('.') + 1) + ")");
+        default -> throw new ExpressionException(fn + "'s filter= takes plain column references"
+                + " of the referenced dataset; " + ref.name() + " is not one");
         }
     }
 
@@ -232,10 +381,12 @@ public final class ReferencedRecordCount
      *            the pointer column
      * @param keys
      *            the key members (spliced here; may be empty)
+     * @param filter
+     *            the target-side row filter ({@link #readFilter}), or {@code null} for none
      * @return the per-row count
      */
     public static Vector evaluate(EvalRun run, Vector dataset, Vector value,
-            KeyVariable keyVariable, List<GroupSplice.Member> keys)
+            KeyVariable keyVariable, List<GroupSplice.Member> keys, @Nullable Expr filter)
     {
         EvaluationContext ctx = run.ctx();
         DatasetResolver resolver = ctx.getDatasetResolver();
@@ -267,7 +418,7 @@ public final class ReferencedRecordCount
             }
             String probeKey = datasetText + SEPARATOR + (column == null ? "" : column);
             List<@Nullable Probe> members = probes.computeIfAbsent(probeKey, _ -> probesOf(ctx,
-                    target, column, keyVariable.candidates(), keyNames, primary));
+                    target, column, keyVariable.candidates(), keyNames, primary, filter));
             long count = 0;
             for (Probe probe : members)
             {
@@ -424,11 +575,15 @@ public final class ReferencedRecordCount
 
     /**
      * The probes of one (dataset, pointer column) pair, one per member that carries the pointer
-     * column ({@code null} for a member that does not — it contributes 0).
+     * column ({@code null} for a member that does not — it contributes 0). With a {@code filter}
+     * the member's mask ({@link GroupedAggregate#filterMask}, the member's own context) is built
+     * when its index is built — once per (member, pointer column, keys, filter text) through the
+     * shared cache, the filter's printed text being part of the shape key — and a masked-out row
+     * leaves the index exactly as a row with a blank key component does.
      */
     private static List<@Nullable Probe> probesOf(EvaluationContext ctx, Target target,
             @Nullable String column, @Nullable List<String> candidates, List<String> keyNames,
-            IDataTable primary)
+            IDataTable primary, @Nullable Expr filter)
     {
         List<@Nullable Probe> out = new ArrayList<>(target.tables().size());
         DataTableMeta primaryMeta = primary.getMetaData();
@@ -464,12 +619,19 @@ public final class ReferencedRecordCount
                 targetKeys[i] = pairs.get(i)[1];
                 shape.append(',').append(targetKeys[i]);
             }
+            if (filter != null)
+            {
+                // G-303 (review fold F1): the filter text is part of the shape, so an unfiltered
+                // call never reads a filtered index and two filter texts never share one
+                shape.append("|filter=").append(ExpressionPrinter.print(filter));
+            }
             JoinCache.SharedIndexCache cache = ctx.getSharedIndexCache();
             KeyMatchIndex index = cache != null
                     ? cache.getOrBuildPointerIndex(table, shape.toString(),
                             t -> index(t, member.pointerColumn(), member.numeric(), targetKeys,
-                                    HASH_BITS))
-                    : index(table, member.pointerColumn(), member.numeric(), targetKeys, HASH_BITS);
+                                    HASH_BITS, GroupedAggregate.filterMask(ctx, t, filter, true)))
+                    : index(table, member.pointerColumn(), member.numeric(), targetKeys, HASH_BITS,
+                            GroupedAggregate.filterMask(ctx, table, filter, true));
             out.add(new Probe(index, table, primaryKeys, targetKeys, member.pointerColumn(),
                     member.numeric(), HASH_BITS));
         }
@@ -488,9 +650,25 @@ public final class ReferencedRecordCount
     static KeyMatchIndex index(IDataTable table, int pointerColumn, boolean numeric, int[] keys,
             int bits)
     {
+        return index(table, pointerColumn, numeric, keys, bits, null);
+    }
+
+
+    /**
+     * {@link #index(IDataTable, int, boolean, int[], int)} under a {@code filter=} mask (G-303): a
+     * row the mask clears is left out of the index, exactly as a row with a blank key component;
+     * {@code null} for no filter.
+     */
+    static KeyMatchIndex index(IDataTable table, int pointerColumn, boolean numeric, int[] keys,
+            int bits, @Nullable BitSet keep)
+    {
         int rows = Math.toIntExact(table.getRowCount());
         return KeyMatchIndex.build(rows, row ->
         {
+            if (keep != null && !keep.get(row))
+            {
+                return null;
+            }
             long hash = HASH_SEED;
             for (int col : keys)
             {

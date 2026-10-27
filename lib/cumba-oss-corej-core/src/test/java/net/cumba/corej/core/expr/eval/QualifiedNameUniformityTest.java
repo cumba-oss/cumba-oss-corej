@@ -335,6 +335,7 @@ class QualifiedNameUniformityTest
             referenced_record_count | value | N | V:referenced_record_count(#S, @N, key_variable="USUBJID", keys=[#K])
             referenced_record_count | key_variable | N | V:referenced_record_count(#S, #N, key_variable=@S, keys=[#K])
             referenced_record_count | keys | N | V:referenced_record_count(#S, #N, key_variable="USUBJID", keys=[@K])
+            referenced_record_count | filter | N | V:referenced_record_count(#S, #N, key_variable="USUBJID", keys=[#K], filter=(@S == "a"))
             required_variables | - | - | nullary
             round | x | N | V:round(@N)
             row_max | name_pattern | N | X:selector — a regex over the primary's columns (D92b, plan Q2, ruled: closed by find_vars) ; C4:V:row_max(name_pattern="^@S$")
@@ -528,6 +529,7 @@ class QualifiedNameUniformityTest
     static final String EXPECTED_RED = """
             referenced_key_is_unique/keys | REFUSED | P6-L1
             referenced_record_count/keys | REFUSED | P6-L1
+            referenced_record_count/filter | REFUSED | G-303
             """;
 
     /**
@@ -870,7 +872,7 @@ class QualifiedNameUniformityTest
                         + " PLAN-ct-class-exemption-data-rules CC1; - 26 retired names,"
                         + " PLAN-language-retirements phase 1; - invalid_date / invalid_duration,"
                         + " phase 3b)");
-        assertEquals(291,
+        assertEquals(292,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -893,7 +895,8 @@ class QualifiedNameUniformityTest
                         + " contains_all, PLAN-corej-case-insensitive-compare CI-Q6 / CI-Q9;"
                         + " negative= on is_valid_duration, PLAN-language-retirements; - three with"
                         + " invalid_date / invalid_duration and - the positional value of"
-                        + " is_unique_relationship, phase 3b)");
+                        + " is_unique_relationship, phase 3b; + filter= on referenced_record_count,"
+                        + " PLAN-corej-landing-engine-gaps G-303)");
         assertEquals(35, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
@@ -908,7 +911,7 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(250, nameClass,
+        assertEquals(251, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -921,12 +924,14 @@ class QualifiedNameUniformityTest
                         + " + var_codelist_has_blank_value's name, gaps-send G-205;"
                         + " - the 35 rows of the retired names and parameter spellings,"
                         + " PLAN-language-retirements; - invalid_date's x, invalid_duration's x and"
-                        + " is_unique_relationship's value, phase 3b)");
-        assertEquals(196, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
+                        + " is_unique_relationship's value, phase 3b; + referenced_record_count's"
+                        + " filter, PLAN-corej-landing-engine-gaps G-303)");
+        assertEquals(197, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
                 + " value-addressed parameters, W1b VA; - the three ordering= rows, W4 OR2;"
-                + " - 30 with the retired names, PLAN-language-retirements; - 3, phase 3b)");
+                + " - 30 with the retired names, PLAN-language-retirements; - 3, phase 3b;"
+                + " + 1 referenced_record_count's filter, G-303)");
         // T2 r1 L2: every unprobed name-bearing row states one of the three admitted reasons.
         List<String> unprobed = new ArrayList<>();
         for (Row r : rows)
@@ -2024,9 +2029,10 @@ class QualifiedNameUniformityTest
             }
         }
         assertEquals(List.of(), invalid);
-        assertEquals(196, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
+        assertEquals(197, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
                 + " +7 the value-addressed parameters (W1b VA); -3 ordering= (W4 OR2); -30 the"
                 + " retired names (PLAN-language-retirements); -3 invalid_date / invalid_duration /"
-                + " is_unique_relationship's value (phase 3b)");
+                + " is_unique_relationship's value (phase 3b); +1 referenced_record_count's filter"
+                + " (G-303)");
     }
 }

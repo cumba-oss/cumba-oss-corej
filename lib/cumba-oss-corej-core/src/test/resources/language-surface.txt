@@ -114,7 +114,7 @@ record_count(domain:dataset-reference?, filter:unknown?, group:list<column-refer
 referenced_dataset_variables(name:column-reference, qualifiers:boolean?) kind=value
 referenced_domain_class(name:column-reference) kind=value provider=library
 referenced_key_is_unique(dataset:unknown@name, key_variable:unknown, keys:list<column-reference>?, keep_missings:boolean?) kind=value
-referenced_record_count(dataset:unknown@name, value:unknown, key_variable:unknown, keys:list<column-reference>?) kind=value perRow
+referenced_record_count(dataset:unknown@name, value:unknown, key_variable:unknown, keys:list<column-reference>?, filter:unknown?) kind=value perRow
 required_variables() kind=value aggregate provider=library
 round(x:unknown) kind=value elementwise
 row_max(name_pattern:string) kind=value perRow

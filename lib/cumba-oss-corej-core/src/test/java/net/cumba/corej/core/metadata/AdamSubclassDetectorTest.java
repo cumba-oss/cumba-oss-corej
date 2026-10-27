@@ -3,10 +3,16 @@ package net.cumba.corej.core.metadata;
 import static net.cumba.corej.core.metadata.AdamDataStructureDetector.BDS;
 import static net.cumba.corej.core.metadata.AdamDataStructureDetector.OCCDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
+import net.cumba.corej.core.exec.AdamSourceDomain;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -258,6 +264,99 @@ class AdamSubclassDetectorTest
                 AdamSubclassDetector.resolve(occds, aeCe,
                         List.of(AdamSubclassDetector.ADVERSE_EVENT), true),
                 "a declared def:SubClass is unaffected");
+    }
+
+
+    /**
+     * G-302 ({@code PLAN-corej-landing-engine-gaps}, owner ruling LG2 (a), 2026-10-27): an
+     * UNDECLARED OCCDS dataset carrying an {@code SRCDOM} column is a multi-domain stack
+     * (ADaMIG-OCCDS 1.1 Table 3.2.2.2: {@code SRCDOM} / {@code SRCSEQ} are "Not used" in SubClass
+     * ADVERSE EVENT — "AESEQ is used rather than SRCDOM and SRCSEQ"; owner ruling BD2 (a): an
+     * {@code SRCDOM} column is multi-domain evidence), so it is not SubClass ADVERSE EVENT.
+     * {@code SRCSEQ} alone is no veto (G-301's arm above), and a declared {@code def:SubClass}
+     * still wins. Red-first: at {@code c9cabda0} the three {@code SRCDOM} shapes detected ADVERSE
+     * EVENT.
+     */
+    @Test
+    void anUndeclaredSrcdomStackIsNotAdverseEvent()
+    {
+        List<String> residue = List.of("USUBJID", "SRCDOM", "SRCSEQ", "AETERM", "AEDECOD", "CMTRT",
+                "CMDECOD");
+        assertNull(AdamSubclassDetector.detect(OCCDS_SET, residue),
+                "the measured residue: AE + CM stacked with SRCDOM / SRCSEQ, no CMSEQ");
+        List<String> aeWithSrcdom = List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "SRCDOM");
+        assertNull(AdamSubclassDetector.detect(OCCDS_SET, aeWithSrcdom),
+                "an SRCDOM column beside AE's own variables");
+        assertNull(
+                AdamSubclassDetector.detect(OCCDS_SET,
+                        List.of("usubjid", "aeterm", "srcdom", "srcseq")),
+                "letter case is ignored");
+        assertEquals(AdamSubclassDetector.ADVERSE_EVENT, AdamSubclassDetector.detect(OCCDS_SET,
+                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "FASEQ", "ASEQ", "SRCSEQ")),
+                "G-301's arm: SRCSEQ without SRCDOM is no veto");
+        assertEquals(List.of(AdamSubclassDetector.ADVERSE_EVENT),
+                AdamSubclassDetector.resolve("ADAE", OCCDS_SET, aeWithSrcdom,
+                        List.of(AdamSubclassDetector.ADVERSE_EVENT), true),
+                "a declared def:SubClass ADVERSE EVENT still wins over the veto");
+        assertEquals(List.of(),
+                AdamSubclassDetector.resolve("ADAE", OCCDS_SET, aeWithSrcdom, List.of(), true),
+                "undeclared: the tier chain answers nothing (no name tier for ADVERSE EVENT)");
+    }
+
+
+    /**
+     * G-302, the consistency of the two column readers ({@code PLAN-corej-landing-engine-gaps}
+     * §1.1, "the gate and the operation must not be able to disagree" — per component, no shared
+     * hook): on every shape carrying an {@code SRCDOM} column {@link AdamSourceDomain#domainsOf}
+     * reads multi-domain (BD2 (a)) and the subclass detector answers no ADVERSE EVENT; on the
+     * AE-only shapes both read one domain, AE. Tables are the testkit's {@link MockTable}, built
+     * the way {@code AdamSourceDomainTest} builds them.
+     */
+    @Test
+    void theSourceDomainReadingAndTheSubclassVerdictAgreeOnSrcdomTables()
+    {
+        List<List<String>> srcdomShapes = List.of(
+                // the corpus pin shape (COREJ-ADAM-0764 invalid_srcdom_present-ADAE)
+                List.of("STUDYID", "USUBJID", "AESEQ", "AETERM", "AEDECOD", "AEBODSYS", "AESER",
+                        "SRCDOM"),
+                // the measured residue (JB-CAT: AE + CM with SRCDOM / SRCSEQ, CMTRT, no CMSEQ)
+                List.of("USUBJID", "SRCDOM", "SRCSEQ", "AETERM", "AEDECOD", "CMTRT", "CMDECOD"),
+                // ADaMIG-OCCDS Example 7's traceability pair on AE + CE
+                List.of("USUBJID", "SRCDOM", "SRCSEQ", "AETERM", "CETERM"),
+                // AE's own variables plus the pair
+                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "SRCDOM", "SRCSEQ"));
+        for (List<String> columns : srcdomShapes)
+        {
+            AdamSourceDomain.SourceDomains domains = AdamSourceDomain
+                    .domainsOf(table("ADAE", columns));
+            assertTrue(domains.multi(), "SRCDOM is multi-domain evidence (BD2 (a)): " + columns);
+            assertNotEquals(AdamSubclassDetector.ADVERSE_EVENT,
+                    AdamSubclassDetector.detect(OCCDS_SET, columns),
+                    "a multi-domain SRCDOM stack is not ADVERSE EVENT: " + columns);
+        }
+        List<List<String>> aeOnlyShapes = List.of(
+                List.of("STUDYID", "USUBJID", "AESEQ", "AETERM", "AEDECOD", "AESER"),
+                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "SRCSEQ", "ASEQ"));
+        for (List<String> columns : aeOnlyShapes)
+        {
+            AdamSourceDomain.SourceDomains domains = AdamSourceDomain
+                    .domainsOf(table("ADAE", columns));
+            assertFalse(domains.multi(), "AE alone: " + columns);
+            assertEquals(Set.of("AE"), domains.domains(), columns.toString());
+            assertEquals(AdamSubclassDetector.ADVERSE_EVENT,
+                    AdamSubclassDetector.detect(OCCDS_SET, columns), columns.toString());
+        }
+    }
+
+
+    private static IDataTable table(String name, List<String> columns)
+    {
+        MockTable b = MockTable.of();
+        for (String column : columns)
+        {
+            b.col(column, "x");
+        }
+        return b.name(name).build();
     }
 
 

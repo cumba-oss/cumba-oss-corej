@@ -54,7 +54,8 @@ import org.jspecify.annotations.Nullable;
  * <tr>
  * <td>{@code ADVERSE EVENT}</td>
  * <td>structure = OCCDS</td>
- * <td>column {@code AEDECOD} or {@code AETERM}</td>
+ * <td>column {@code AEDECOD} or {@code AETERM}, and no {@code SRCDOM}, no foreign {@code --SEQ}, no
+ * non-AE {@code --TERM} ({@link #stackedFromAnotherDomain}: G-301 / G-302)</td>
  * </tr>
  * </table>
  * ({@code POPULATION PHARMACOKINETIC ANALYSIS} is ordered before {@code NON-COMPARTMENTAL ANALYSIS}
@@ -103,6 +104,14 @@ public final class AdamSubclassDetector
 
     /** Subclass token: time-to-event (BDS + CNSR). */
     public static final String TIME_TO_EVENT = "TIME-TO-EVENT";
+
+    /**
+     * The multi-domain traceability column of ADaMIG-OCCDS 1.1 §3.2.2 — "Not used" in SubClass
+     * ADVERSE EVENT (Table 3.2.2.2), so its presence vetoes the undeclared ADVERSE EVENT verdict
+     * (G-302, {@link #stackedFromAnotherDomain}); the same column {@code AdamSourceDomain} reads as
+     * multi-domain evidence (BD2 (a)).
+     */
+    static final String SRCDOM = "SRCDOM";
 
     /** The five subclass tokens (Define-XML 2.1 {@code ItemGroupSubClass} enumeration). */
     public static final Set<String> SUBCLASS_TOKENS = Set.of(ADVERSE_EVENT,
@@ -422,9 +431,30 @@ public final class AdamSubclassDetector
      * input, its {@code FASEQ} required for traceability, p. 12), or a {@code --TERM} of a domain
      * other than {@code AE}. Only the UNDECLARED verdict: a declared {@code def:SubClass} wins
      * before this tier is read ({@link #resolve}).
+     *
+     * <p>
+     * ⚠ G-302 ({@code PLAN-corej-landing-engine-gaps}, owner ruling LG2 (a), 2026-10-27): the third
+     * signal is an {@link #SRCDOM} column. ADaMIG-OCCDS 1.1 §3.2.2 (p. 14) offers {@code SRCDOM} /
+     * {@code SRCSEQ} as the other way a multi-domain dataset keeps its traceability (<i>"… or the
+     * variables SRCDOM and SRCSEQ can be used"</i>), and Table 3.2.2.2 marks both "Not used" for
+     * SubClass ADVERSE EVENT (<i>"For SubClass ADVERSE EVENT, AESEQ is used rather than SRCDOM and
+     * SRCSEQ"</i>, <i>"Used when rows in the OCCDS dataset are from multiple SDTM domains or from
+     * one or more ADaM datasets"</i>). Owner ruling BD2 (a) ({@code PLAN-bugfix-engine-define},
+     * 2026-10-15) already reads an {@code SRCDOM} column as multi-domain evidence in
+     * {@code AdamSourceDomain.domainsOf}; with this clause the two column readers agree.
+     * {@code SRCSEQ} alone is NO veto — a stack carrying it without {@code SRCDOM} has no domain to
+     * name (the G-301 test arm pins it), and {@code AdamSourceDomain} reads {@code SRCDOM} only.
+     * The price, ruled: an AE-scoped rule is inert on an UNDECLARED dataset carrying {@code SRCDOM}
+     * — its firing case needs the {@code def:SubClass} declaration, as the IG's subclass is a
+     * declared property.
+     * </p>
      */
     private static boolean stackedFromAnotherDomain(Set<String> upper)
     {
+        if (upper.contains(SRCDOM))
+        {
+            return true;
+        }
         for (String column : upper)
         {
             if (column.length() == 5 && column.endsWith("SEQ") && isDomainPrefix(column)

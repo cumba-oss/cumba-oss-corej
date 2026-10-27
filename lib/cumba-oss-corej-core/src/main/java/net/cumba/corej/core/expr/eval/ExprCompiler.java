@@ -6806,6 +6806,10 @@ public final class ExprCompiler
         KeyVariablePlan keyVariable = keyVariablePlan(fn, Objects.requireNonNull(bound.get(2)));
         List<net.cumba.corej.core.exec.GroupSplice.Member> keys = referencedKeyMembers(fn,
                 bound.get(3));
+        // G-303: the target-side filter, read in full (the loader's seam ran the same reader at
+        // load; here it is the compiler's own refusal for a surface the loader does not cover)
+        @Nullable
+        Expr filter = net.cumba.corej.core.exec.ReferencedRecordCount.readFilter(c);
         return run ->
         {
             Vector d = dataset.eval(run);
@@ -6815,7 +6819,8 @@ public final class ExprCompiler
             {
                 return null; // an unresolvable operand propagates, as for every value call
             }
-            return net.cumba.corej.core.exec.ReferencedRecordCount.evaluate(run, d, v, kv, keys);
+            return net.cumba.corej.core.exec.ReferencedRecordCount.evaluate(run, d, v, kv, keys,
+                    filter);
         };
     }
 
