@@ -691,12 +691,13 @@ class ReferencedRecordCountTest
 
 
     /**
-     * G-303, review fold F3 / F5: the loader's seam reads the whole filter from the raw call — the
-     * retired {@code filter(K="v")} spelling, a non-boolean operand, a {@code --} template (the
-     * referenced dataset is only known per row, so a prefix has no domain at load and the
-     * specialiser would resolve it against the record's own dataset — the wrong one), a qualified
-     * name and a {@code $}-binding are each refused with a message of this function's own (never
-     * "under domain="); a boolean over bare columns passes.
+     * G-303, review fold F3 / F5 and fold 1 (M1, L2): the loader's seam reads the whole filter from
+     * the raw call — the retired {@code filter(K="v")} spelling, a non-boolean operand, any
+     * wildcard (a {@code --} template, an ADaM capture template {@code AyIND}, a {@code *} glob, a
+     * dotted name holding {@code --}: the referenced dataset is only known per row, so each would
+     * be expanded or resolved against the record's own dataset — the wrong one), a qualified name,
+     * a {@code $}-binding and a positional filter are each refused with a message of this
+     * function's own (never "under domain="); a boolean over bare columns passes.
      */
     @Test
     void theSeamReadsTheFilterInFull()

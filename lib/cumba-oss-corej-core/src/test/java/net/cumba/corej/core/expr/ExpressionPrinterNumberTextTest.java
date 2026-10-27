@@ -7,31 +7,52 @@ import net.cumba.corej.core.expr.ast.Expr;
 import org.junit.jupiter.api.Test;
 
 /**
- * Fold 1 of {@code PLAN-corej-landing-engine-gaps} (review R-ENG L3): {@link ExpressionPrinter}
- * prints an integral number through {@code Long.toString} only while it fits a {@code long} — a
- * magnitude of {@code 2^63} or more used to saturate at {@code Long.MAX_VALUE}, so two different
- * literals printed alike, and {@code referenced_record_count} keys its shared pointer index on the
- * printed filter text. Red-first: before the fold {@code 1e19} and {@code 2e19} both printed
- * {@code 9223372036854775807}.
+ * {@code PLAN-corej-landing-engine-gaps} fold 1 (review R-ENG L3) and fold 2 (LOW-1):
+ * {@link ExpressionPrinter} prints an integral number through {@code Long.toString} only while it
+ * fits a {@code long}; beyond that it prints the plain decimal digits (never E-notation, which
+ * {@code ExpressionLexer.scanNumber} cannot lex) — so {@code parse(print(e))} is {@code e} for
+ * every number, and two different literals never print alike ({@code referenced_record_count} keys
+ * its shared pointer index on the printed filter text). Red-first (fold 1): {@code 1e19} and
+ * {@code 2e19} both printed {@code 9223372036854775807}; (fold 2): {@code 1e19} printed
+ * {@code 1.0E19}, which does not parse back.
  */
 class ExpressionPrinterNumberTextTest
 {
 
+    private static Expr expr(double value)
+    {
+        return new Expr.Binary(Expr.BinOp.EQ, new Expr.Ref("X", OperandKind.COLUMN),
+                new Expr.Lit(Expr.LitKind.NUMBER, value));
+    }
+
+
     private static String printed(double value)
     {
-        return ExpressionPrinter.print(new Expr.Binary(Expr.BinOp.EQ,
-                new Expr.Ref("X", OperandKind.COLUMN), new Expr.Lit(Expr.LitKind.NUMBER, value)));
+        return ExpressionPrinter.print(expr(value));
+    }
+
+
+    private static void roundTrips(double value)
+    {
+        String text = printed(value);
+        assertEquals(expr(value), CheckExpressionParser.parse(text), text);
     }
 
 
     @Test
-    void anIntegralNumberBeyondLongIsNotClampedToLongMax()
+    void anIntegralNumberBeyondLongRoundTripsAndKeepsItsIdentity()
     {
-        assertNotEquals(printed(1e19), printed(2e19), "two filter texts, two index keys");
+        assertNotEquals(printed(1e19), printed(1e20), "two filter texts, two index keys");
+        assertNotEquals(printed(1e19), printed(2e19));
         assertNotEquals(printed(-1e19), printed(-2e19));
-        assertEquals("X == 1.0E19", printed(1e19));
-        assertEquals("X == 9.223372036854776E18", printed(0x1p63),
-                "2^63 itself is not below the long range: printed as a double");
+        for (double value : new double[]
+        {
+                1e19, 2e19, 1e20, -1e19, 0x1p63, -0x1p63, 1e300
+        })
+        {
+            roundTrips(value);
+        }
+        assertEquals("X == 10000000000000000000", printed(1e19), "plain digits, never E-notation");
     }
 
 
@@ -43,5 +64,13 @@ class ExpressionPrinterNumberTextTest
         assertEquals("X == 1.5", printed(1.5));
         assertEquals("X == 9223372036854774784", printed(0x1p63 - 1024d),
                 "the largest integral double below 2^63 still takes the long path");
+        assertEquals("X == -9223372036854775808", printed(-0x1p63), "-2^63 is a long");
+        for (double value : new double[]
+        {
+                3.0, -42.0, 1.5, 0x1p63 - 1024d, 0.25
+        })
+        {
+            roundTrips(value);
+        }
     }
 }

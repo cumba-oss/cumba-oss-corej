@@ -405,8 +405,9 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         // folded to row 0's count); referenced_key_is_unique is not (DomainScan's arm)
         // G-303 (PLAN-corej-landing-engine-gaps, LG3 (a)): the optional target-side `filter`, the
         // type record_count's filter declares; read in full at load by
-        // ReferencedRecordCount.readFilter (the loader's tailored reader) — a `$`-binding, a `--`
-        // template and a qualified name are refused there
+        // ReferencedRecordCount.readFilter (the loader's tailored reader) — a positional filter,
+        // a `$`-binding, any wildcard (`--`, an ADaM capture template, a `*` glob, `${…}`) and a
+        // qualified name are refused there
         fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ReferencedRecordCount.NAME,
                 List.of(req(net.cumba.corej.core.exec.ReferencedRecordCount.DATASET_PARAMETER)
                         .asNameSlot(),

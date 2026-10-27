@@ -57,7 +57,7 @@ import org.jspecify.annotations.Nullable;
  * reading, applied when the target index is built — a row the filter rejects is not a record of the
  * referenced dataset, so it never counts. It is what ADaMIG-MD 1.0 §4.3.2's subject-level pointer
  * target needs: a device row's {@code SRCSEQ} naming a record whose blank {@code SPDEVID} "applies
- * to all devices" is reached with {@code keys=[USUBJID], filter=(empty(SPDEVID))}, where the
+ * to all devices" is reached with {@code keys=[USUBJID], filter=empty(SPDEVID)}, where the
  * device-keyed count matches no blank key component. A filter column the member lacks reads as the
  * absent-column constant (never-null doctrine: {@code empty(SPDEVID)} keeps every row of an
  * {@code SPDEVID}-less source — the "absent key dropped" reading, on both sides). The filter is
@@ -182,11 +182,12 @@ public final class ReferencedRecordCount
 
     /**
      * The {@code filter=} of a call, read and checked in full (G-303; review fold F1 / F3 / F5):
-     * absent ⇒ {@code null}; the retired {@code filter(K="v")} call form, a bare reference or a
-     * literal, a {@code $}-binding, a {@code --} template and a qualified name are each a load
-     * error with this function's own message — see the class doc for why each is refused. Run at
-     * load from the loader's seam ({@link #checkKeys}) on the raw authored call, and again by the
-     * compiler arm, which hands the result to {@link #evaluate}.
+     * absent ⇒ {@code null}; a positional filter (keyword only), the retired {@code filter(K="v")}
+     * call form, a bare reference or a literal, a {@code $}-binding, any wildcard (a {@code --}
+     * template, an ADaM capture template, a {@code *} glob, a {@code ${…}} substitution) and a
+     * qualified name are each a load error with this function's own message — see the class doc for
+     * why each is refused. Run at load from the loader's seam ({@link #checkKeys}) on the raw
+     * authored call, and again by the compiler arm, which hands the result to {@link #evaluate}.
      *
      * @param call
      *            the authored call
@@ -230,7 +231,7 @@ public final class ReferencedRecordCount
         if (filter instanceof Expr.Lit || filter instanceof Expr.Ref)
         {
             throw new ExpressionException(fn + "'s filter= is a boolean expression over the"
-                    + " referenced dataset's columns, e.g. filter=(empty(SPDEVID))");
+                    + " referenced dataset's columns, e.g. filter=empty(SPDEVID)");
         }
         checkFilterRefs(fn, filter);
         return filter;
