@@ -246,7 +246,9 @@ public final class SidecarResolver
             {
                 throw unreadable(aRelative, current, e);
             }
-            if (!current.equals(real))
+            // the strings, never Path.equals: a Windows path compares case-insensitively, which
+            // would hide a payload differing in case from the disk exactly where it resolves
+            if (!current.toString().equals(real.toString()))
             {
                 Path realParent = real.getParent();
                 boolean caseOnly = realParent != null && realParent.equals(current.getParent())

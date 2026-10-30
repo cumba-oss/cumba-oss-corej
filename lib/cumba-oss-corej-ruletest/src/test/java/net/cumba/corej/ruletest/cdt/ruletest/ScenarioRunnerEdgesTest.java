@@ -279,8 +279,10 @@ class ScenarioRunnerEdgesTest
                 null);
         assertEquals("SIDECAR", r.code());
         String head = "could not parse #define-xml sidecar define.xml: ";
-        assertEquals(head + "Unexpected character 't' (code 116) in prolog; expected '<'\n"
-                + " at [row,col {unknown-source}]: [1,1]", r.detail());
+        assertEquals(
+                head + "Unexpected character 't' (code 116) in prolog; expected '<'"
+                        + System.lineSeparator() + " at [row,col {unknown-source}]: [1,1]",
+                r.detail());
     }
 
 
