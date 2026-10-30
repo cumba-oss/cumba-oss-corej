@@ -109,6 +109,11 @@ class XlsxCellLengthTest
                 warnings.stream().anyMatch(
                         w -> w.startsWith("WARNING Cell text truncated from " + subjects.length())),
                 () -> "a truncation WARNING is logged: " + warnings);
+        // the WARNING names both lengths: the original, and the cut text's, which is the limit
+        assertTrue(
+                warnings.contains("WARNING Cell text truncated from " + subjects.length() + " to "
+                        + LIMIT + " chars (Excel cell limit " + LIMIT + ")"),
+                () -> "the WARNING names the original and the written length: " + warnings);
     }
 
 

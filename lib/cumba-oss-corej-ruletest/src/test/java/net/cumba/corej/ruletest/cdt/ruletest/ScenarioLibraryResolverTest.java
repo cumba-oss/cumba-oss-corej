@@ -407,6 +407,80 @@ class ScenarioLibraryResolverTest
     }
 
 
+    /**
+     * The bare-product path says at INFO, in the scenario's words, why no companion is wrapped:
+     * each of its three causes is named, with the ref's standard and version.
+     */
+    @Test
+    void theNoCompanionInfoNamesItsCause(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamWithSdtmStore(aTemp);
+        LibraryRef declines = adamRef().toBuilder().companion(LibraryRef.COMPANION_NONE).build();
+        assertEquals(List.of(List.of("adamig", "1-3", "the scenario declines it")),
+                noCompanionInfos(
+                        () -> ScenarioLibraryResolver.resolve(declines, factory, PACKAGING)));
+        assertEquals(List.of(List.of("adamig", "1-3", "the host has no packaging data")),
+                noCompanionInfos(() -> ScenarioLibraryResolver.resolve(adamRef(), factory, null)));
+        assertEquals(List.of(List.of("adamig", "1-3", "the package declares none")),
+                noCompanionInfos(() -> ScenarioLibraryResolver.resolve(adamRef(), factory,
+                        (standard, version) -> List.of())));
+        assertEquals(List.of(),
+                noCompanionInfos(
+                        () -> ScenarioLibraryResolver.resolve(adamRef(), factory, PACKAGING)),
+                "a wrapped companion logs no such line");
+    }
+
+
+    /** The parameters of every no-companion INFO line {@code aBody} logs. */
+    private static List<List<Object>> noCompanionInfos(Runnable aBody)
+    {
+        java.util.logging.Logger jul = java.util.logging.Logger
+                .getLogger(ScenarioLibraryResolver.class.getName());
+        List<List<Object>> infos = new java.util.ArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler()
+        {
+
+            @Override
+            public void publish(java.util.logging.LogRecord aRecord)
+            {
+                if (aRecord.getLevel() == java.util.logging.Level.INFO
+                        && aRecord.getMessage().equals("#library-ref {0} {1}: no companion SDTM"
+                                + " product ({2}); standard_domains rules SKIP"))
+                {
+                    infos.add(List.of(aRecord.getParameters()));
+                }
+            }
+
+
+            @Override
+            public void flush()
+            {
+                // nothing buffered
+            }
+
+
+            @Override
+            public void close()
+            {
+                // nothing held
+            }
+        };
+        java.util.logging.Level previous = jul.getLevel();
+        jul.addHandler(handler);
+        jul.setLevel(java.util.logging.Level.ALL);
+        try
+        {
+            aBody.run();
+        }
+        finally
+        {
+            jul.removeHandler(handler);
+            jul.setLevel(previous);
+        }
+        return infos;
+    }
+
+
     /** A companion the store lacks is logged and not wrapped — never a reason for empty. */
     @Test
     void aCompanionTheStoreLacksLeavesTheProviderUnwrapped(@TempDir Path aTemp) throws IOException
