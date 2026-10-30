@@ -43,6 +43,8 @@ import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -404,6 +406,8 @@ class StudyValidationServiceLogTest
 
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "File.setReadable(false) cannot revoke read"
+            + " access on Windows, so the IOException branch is unreachable there")
     void anUnloadableDictionaryDirectoryIsWarnedNamingIt() throws IOException
     {
         Path unreadable = Files.createDirectory(tempDir.resolve("unreadable-dictionaries"));

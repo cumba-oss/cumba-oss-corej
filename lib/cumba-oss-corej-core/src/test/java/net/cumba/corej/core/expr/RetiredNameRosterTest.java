@@ -3,6 +3,7 @@ package net.cumba.corej.core.expr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -64,7 +65,7 @@ class RetiredNameRosterTest
         List<String> names;
         try (Stream<Path> walk = Files.walk(classes.resolve("net/cumba/corej/core")))
         {
-            names = walk.map(p -> classes.relativize(p).toString())
+            names = walk.map(p -> classes.relativize(p).toString().replace(File.separatorChar, '/'))
                     .filter(n -> n.endsWith(".class") && !n.contains("module-info"))
                     .map(n -> n.substring(0, n.length() - ".class".length()).replace('/', '.'))
                     .sorted().toList();
