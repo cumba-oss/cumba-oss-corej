@@ -152,7 +152,10 @@ public final class DefinePrePass
      */
     static DocumentBuilderFactory versionSniffFactory()
     {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        // newDefaultInstance, not newInstance: the JDK's own implementation, the one whose
+        // jdk.xml.dtd.support handling the step-0 test verifies — never a provider a classpath
+        // jar might register through the service loader
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
         try
         {
             factory.setNamespaceAware(true);
