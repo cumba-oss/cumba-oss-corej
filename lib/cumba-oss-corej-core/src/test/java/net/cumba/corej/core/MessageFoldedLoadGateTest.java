@@ -131,6 +131,44 @@ class MessageFoldedLoadGateTest
     }
 
 
+    /**
+     * Review LOW (2026-10-31, taken by precedent into {@code PLAN-engine-limits-unowned}): the left
+     * side of a sided {@code group=} member is a read of the evaluated dataset. An ungated
+     * {@code ACTARMCD} may be absent, so the absent fold can decide the rule and it loads clean.
+     * Red before the fix: the sided literal read as no column, so P2 saw no ungated read and the
+     * rule was refused as never folding.
+     */
+    @Test
+    void aSidedGroupMembersLeftSideCarriesP2() throws IOException
+    {
+        Rule rule = load(
+                "\"Sensitivity\":\"Record\",\"Scope\":{\"Domains\":{\"Include\":[\"DM\"]}},"
+                        + "\"Check\":{\"expression\":\"record_count(domain=\\\"TA\\\","
+                        + " group=[{left: ACTARMCD, right: ARMCD}]) == 0\"},"
+                        + "\"Outcome\":{\"Message\":\"m\"" + FOLDED + "}");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+    }
+
+
+    /**
+     * The sibling: with the left side gated by {@code Requirements.Variables}, nothing the Check
+     * reads can be absent and there is no {@code empty}-family leaf — the P2 load error stands; the
+     * right side ({@code ARMCD}, the grouped dataset's) is no read and needs no gate.
+     */
+    @Test
+    void aGatedSidedLeftSideLeavesNothingToFold() throws IOException
+    {
+        String error = load(
+                "\"Sensitivity\":\"Record\",\"Scope\":{\"Domains\":{\"Include\":[\"DM\"]}},"
+                        + "\"Requirements\":{\"Variables\":{\"All\":[\"ACTARMCD\"]}},"
+                        + "\"Check\":{\"expression\":\"record_count(domain=\\\"TA\\\","
+                        + " group=[{left: ACTARMCD, right: ARMCD}]) == 0\"},"
+                        + "\"Outcome\":{\"Message\":\"m\"" + FOLDED + "}").getLoadError();
+        assertNotNull(error, "ACTARMCD is gated and ARMCD is the grouped dataset's: nothing folds");
+        assertTrue(error.contains("can never fold or collapse"), error);
+    }
+
+
     @Test
     void r2bNonRecordSensitivityIsALoadError() throws IOException
     {

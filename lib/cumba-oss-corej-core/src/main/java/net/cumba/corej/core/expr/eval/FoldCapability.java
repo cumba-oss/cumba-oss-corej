@@ -1165,6 +1165,18 @@ public final class FoldCapability
         // read like any other (CJ-2 C10, BF-Q1 (a); e.g. keys=[coalesce(--MODIFY, --TERM)])
         case Expr.Lit lit when lit.kind() == Expr.LitKind.LIST -> ((List<?>) lit.value())
                 .forEach(item -> collectReferences((Expr) item, out, readsOnly));
+        // a sided group= member {left: X, right: Y} (legal only under a domain= call's group=):
+        // the left side is read on the evaluated dataset, the right side is the grouped dataset's
+        // own column — a read only "as written" (review LOW 2026-10-31: it read as no column)
+        case Expr.Lit lit when lit.kind() == Expr.LitKind.SIDED ->
+        {
+            Expr.SidedKey key = (Expr.SidedKey) lit.value();
+            collectReferences(key.left(), out, readsOnly);
+            if (!readsOnly)
+            {
+                collectReferences(key.right(), out, false);
+            }
+        }
         case Expr.Lit _ ->
         {
             // a scalar literal reads no column

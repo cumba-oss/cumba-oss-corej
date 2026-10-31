@@ -191,6 +191,17 @@ class FoldCapabilityTest
                         Set.of("RDOMAIN", "IDVAR"), Set.of("RDOMAIN", "IDVAR", "USUBJID")),
                 new ForeignRead("referenced_key_is_unique(RDOMAIN, IDVAR, [USUBJID]) == false",
                         Set.of("RDOMAIN", "IDVAR"), Set.of("RDOMAIN", "IDVAR", "USUBJID")),
+                // a SIDED group= member: its left side is read on the evaluated dataset, its
+                // right side is the grouped (foreign) dataset's column (review LOW, 2026-10-31:
+                // the sided literal read as no column at all)
+                new ForeignRead(
+                        "record_count(domain=\"TA\", group=[{left: ACTARMCD, right: ARMCD}]) == 0",
+                        Set.of("ACTARMCD"), Set.of("ACTARMCD", "ARMCD")),
+                new ForeignRead(
+                        "sequence(ETCD, domain=\"TA\", group=[{left: ACTARMCD, right:"
+                                + " ARMCD}, USUBJID], by=[asc(TAETORD)]) == \"X\"",
+                        Set.of("ACTARMCD", "USUBJID"),
+                        Set.of("ETCD", "ACTARMCD", "ARMCD", "USUBJID", "TAETORD")),
                 // ✓ guards (green before and after): no domain=, so the filter reads the
                 // evaluated dataset
                 new ForeignRead("record_count(filter=(AESER == \"Y\")) == 0", Set.of("AESER"),
