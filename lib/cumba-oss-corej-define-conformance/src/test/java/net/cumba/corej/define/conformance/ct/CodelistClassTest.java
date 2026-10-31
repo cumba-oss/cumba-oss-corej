@@ -59,6 +59,11 @@ class CodelistClassTest
         // a role word inside the name is not the suffix
         assertEquals(Optional.empty(),
                 of("CDISC Questionnaire Test Code Scale Terminology").role());
+        // a term shorter than every role suffix (a negative offset): no role, no exception —
+        // regionMatches answers false for a negative offset (DC-cj-4)
+        CodelistClass shortTerm = of("CDISC Questionnaire X");
+        assertEquals("Questionnaire", shortTerm.qrsClass());
+        assertEquals(Optional.empty(), shortTerm.role());
     }
 
 

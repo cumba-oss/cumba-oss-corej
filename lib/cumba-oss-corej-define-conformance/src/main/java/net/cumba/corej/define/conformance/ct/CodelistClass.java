@@ -73,7 +73,7 @@ public record CodelistClass(String qrsClass, Optional<String> role)
         {
             String suffix = " " + role + TERMINOLOGY;
             int from = aPreferredTerm.length() - suffix.length();
-            if (from >= 0 && aPreferredTerm.regionMatches(true, from, suffix, 0, suffix.length()))
+            if (aPreferredTerm.regionMatches(true, from, suffix, 0, suffix.length()))
             {
                 return Optional.of(role);
             }
