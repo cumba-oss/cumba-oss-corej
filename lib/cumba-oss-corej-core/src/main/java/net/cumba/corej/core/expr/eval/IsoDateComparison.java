@@ -189,6 +189,19 @@ public final class IsoDateComparison
     /** Second precision — the width {@link IsoDateBounds} renders its bounds at. */
     private static final int MAX_PRECISION = 19;
 
+    /** The number of precision tiers {@link #readOrderBounds} reports ({@code 0..3}). */
+    public static final int ORDER_TIERS = 4;
+
+    /**
+     * Per precision tier, the divisor that truncates a packed bound ({@link #readOrderBounds}) to
+     * the tier's digits — exactly {@link #fires}' clip of the rendered bound to 10 / 13 / 16 / 19
+     * characters: {@code yyyyMMdd}, {@code …HH}, {@code …HHmm}, {@code …HHmmss}.
+     */
+    private static final long[] TIER_DIVISORS =
+    {
+            1_000_000L, 10_000L, 100L, 1L
+    };
+
     private IsoDateComparison()
     {
     }
@@ -325,6 +338,135 @@ public final class IsoDateComparison
     private static long epochDay(String bound)
     {
         return java.time.LocalDate.parse(bound.substring(0, DAY_PRECISION)).toEpochDay();
+    }
+
+
+    /**
+     * EL5 ({@code PLAN-engine-limits-unowned} §6b, {@code is_increasing_by_date}): one operand of
+     * D71a's strict {@code <} ({@code fires(a, b, -1, false, false)}) as an order sweep reads it,
+     * from the same {@link Side} reading {@link #fires} takes — the hull's lower and upper bound
+     * packed as the fourteen digits of their second-precision rendering ({@code yyyyMMddHHmmss}:
+     * numeric order is exactly the string order {@link #fires} compares), and the precision tier
+     * the hull is clipped at ({@code 0..3} = day, hour, minute, second; {@link Side}'s floor at a
+     * day and cap at a second).
+     *
+     * <p>
+     * For two positionable operands {@code a}, {@code b} with tiers {@code ta}, {@code tb}:
+     * {@code fires(a, b, -1, false, false)} is
+     * {@code orderKey(upper(a), max(ta, tb)) < orderKey(lower(b), max(ta, tb))}
+     * ({@link #orderKey}). On the hull branch that is {@link #fires}' own test by construction —
+     * the clip precision is the pair's {@code max}, which no per-operand bound can reproduce alone
+     * ({@code DateOrderViolationsDifferentialTest} holds the counter-example
+     * {@code 2003-11-30/2003-12-01T05 < 2003-12-01T10/2003-12-15}: two intervals of mixed
+     * precision, false at the day the pair clips to, true at full precision). On the fast branch
+     * (two complete dates) the core compare at the coarser precision agrees with it because a
+     * complete value's bounds are its core padded to its own tier — measured over the
+     * {@code IsoDateCorpus} pair space by that differential, never assumed. An unbounded operand
+     * answers {@code false} in either position, so it is reported as not positionable.
+     * </p>
+     *
+     * @param value
+     *            the operand's string form, or {@code null}
+     * @param lower
+     *            receives the packed lower bound at {@code at}
+     * @param upper
+     *            receives the packed upper bound at {@code at}
+     * @param tier
+     *            receives the precision tier at {@code at}
+     * @param at
+     *            the index to write
+     * @return {@code false} (nothing written) when the operand has no bounded hull
+     */
+    public static boolean readOrderBounds(@Nullable String value, long[] lower, long[] upper,
+            byte[] tier, int at)
+    {
+        if (value == null)
+        {
+            return false;
+        }
+        Side side = new Side(value, true);
+        String lo = side.lower();
+        String hi = side.upper();
+        if (lo == null || hi == null)
+        {
+            return false;
+        }
+        lower[at] = packed(lo);
+        upper[at] = packed(hi);
+        tier[at] = (byte) switch (side.precision())
+        {
+        case DAY_PRECISION -> 0;
+        case 13 -> 1;
+        case 16 -> 2;
+        case MAX_PRECISION -> 3;
+        default -> throw new IllegalStateException(
+                "a hull precision outside day / hour / minute / second: " + side.precision());
+        };
+        return true;
+    }
+
+
+    /**
+     * A packed bound ({@link #readOrderBounds}) truncated to a precision tier — the numeric form of
+     * {@link #fires}' clip of the rendered bound to that tier's width.
+     *
+     * @param packed
+     *            a packed bound
+     * @param tier
+     *            the tier, {@code 0..3}
+     * @return the bound's digits down to the tier
+     */
+    public static long orderKey(long packed, int tier)
+    {
+        return packed / TIER_DIVISORS[tier];
+    }
+
+
+    /**
+     * The fourteen digits of a bound {@link IsoDateBounds} rendered as {@code yyyy-MM-ddTHH:mm:ss}
+     * (its documented shape: every bound is rendered at second precision so bounds of mixed tiers
+     * compare as plain strings). A bound of any other shape is an engine invariant broken, never
+     * data — refused loudly rather than ordered wrongly.
+     */
+    private static long packed(String bound)
+    {
+        if (bound.length() != MAX_PRECISION)
+        {
+            throw malformedBound(bound);
+        }
+        long v = 0;
+        for (int i = 0; i < MAX_PRECISION; i++)
+        {
+            char ch = bound.charAt(i);
+            char separator = switch (i)
+            {
+            case 4, 7 -> '-';
+            case DAY_PRECISION -> 'T';
+            case 13, 16 -> ':';
+            default -> '\0';
+            };
+            if (separator != '\0')
+            {
+                if (ch != separator)
+                {
+                    throw malformedBound(bound);
+                }
+                continue;
+            }
+            if (ch < '0' || ch > '9')
+            {
+                throw malformedBound(bound);
+            }
+            v = v * 10 + (ch - '0');
+        }
+        return v;
+    }
+
+
+    private static IllegalStateException malformedBound(String bound)
+    {
+        return new IllegalStateException(
+                "IsoDateBounds rendered a bound outside yyyy-MM-ddTHH:mm:ss: '" + bound + "'");
     }
 
 

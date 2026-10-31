@@ -760,6 +760,13 @@ public final class ExprCompiler
      */
     private static ExprProgram.@Nullable BoolPlan compileNegativeGroupOperator(Expr.Call aCall)
     {
+        if (net.cumba.corej.core.exec.DateOrderViolations.NAME.equals(aCall.name()))
+        {
+            // EL5: the reader binds the AUTHORED call itself (DateOrderViolations.spec, the one
+            // ArgumentBinder) — the canonical form would move the keyword-only date= into a
+            // positional slot, which the reader refuses (§6b: "positional ⇒ load error")
+            return compileIsIncreasingByDate(aCall);
+        }
         // Review fold (the H1 class): the negative plans read the same positional / keyword
         // operands as the dispatch arms — the same bound canonical form (canonicalCall).
         Expr.Call call = canonicalCall(aCall);
@@ -4943,6 +4950,38 @@ public final class ExprCompiler
             }
             return result;
         };
+    }
+
+
+    /**
+     * EL5 ({@code PLAN-engine-limits-unowned} §6b, owner EL-Q3 (a)) — native plan for
+     * {@code is_increasing_by_date(key, date=COL, group=[…], filter=(…), keep_missings=)}, emitted
+     * only under {@code not} (Q1, as {@code is_sorted_by}): the slots are read by the one reader
+     * the loader's seam also runs ({@link net.cumba.corej.core.exec.DateOrderViolations#spec} —
+     * every load error of §6b, the explicit {@code keep_missings=}-without-{@code group=} check
+     * included), the key compiled as a per-row VALUE operand and the filter as a boolean plan over
+     * the run, and the verdict delegated to
+     * {@link net.cumba.corej.core.exec.DateOrderViolations#evaluate}: a row fires when another row
+     * of its group with a larger key has a certainly earlier date (D71a), or carries its key too
+     * (R6).
+     */
+    private static ExprProgram.BoolPlan compileIsIncreasingByDate(Expr.Call c)
+    {
+        net.cumba.corej.core.exec.DateOrderViolations.Spec spec;
+        try
+        {
+            spec = net.cumba.corej.core.exec.DateOrderViolations.spec(c);
+        }
+        catch (ExpressionException ex)
+        {
+            throw unsupported(messageOf(ex));
+        }
+        ValuePlan keyPlan = operandPlan(spec.key(), true);
+        Expr filterExpr = spec.filter();
+        ExprProgram.BoolPlan filterPlan = filterExpr == null ? null : compileBool(filterExpr);
+        return run -> net.cumba.corej.core.exec.DateOrderViolations.evaluate(run.ctx(), spec,
+                run.rowCount(), () -> keyPlan.eval(run),
+                filterPlan == null ? null : () -> filterPlan.eval(run));
     }
 
     /**

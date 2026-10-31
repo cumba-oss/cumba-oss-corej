@@ -145,7 +145,11 @@ public final class CompilerDispatchedCalls implements FunctionProvider
     }
 
 
-    /** The two boolean group operators dispatched only under {@code not} (Q1). */
+    /**
+     * The boolean group operators dispatched only under {@code not} (Q1):
+     * {@code has_next_corresponding_record}, {@code is_sorted_by} and, since EL5,
+     * {@code is_increasing_by_date}.
+     */
     public static Set<String> negationDispatchedBooleanCallNames()
     {
         return names(NEGATION_DISPATCHED);
@@ -271,6 +275,16 @@ public final class CompilerDispatchedCalls implements FunctionProvider
                 Parameter.optional("relation", Primitive.STRING), keepMissings());
         bool(fns, "is_sorted_by", req("target"),
                 Parameter.required("by", new ListOf(Primitive.COLUMN_REFERENCE)), within(),
+                keepMissings());
+        // EL5 (PLAN-engine-limits-unowned §6b): the key a column or a per-row value expression
+        // (unknown by the union rule), the date ONE column read by keyword only (a positional date
+        // is DateOrderViolations.spec's load error), group= sequence's splice slot, filter= the
+        // participation condition, keep_missings= needing a non-empty group=
+        bool(fns, net.cumba.corej.core.exec.DateOrderViolations.NAME,
+                req(net.cumba.corej.core.exec.DateOrderViolations.KEY_PARAMETER),
+                Parameter.required(net.cumba.corej.core.exec.DateOrderViolations.DATE_PARAMETER,
+                        Primitive.COLUMN_REFERENCE),
+                Parameter.optional("group", new ListOf(Primitive.COLUMN_REFERENCE)), opt("filter"),
                 keepMissings());
         return List.copyOf(fns);
     }

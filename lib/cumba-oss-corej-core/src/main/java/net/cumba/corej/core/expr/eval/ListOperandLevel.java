@@ -568,6 +568,20 @@ public final class ListOperandLevel
     public static List<String> refusals(Expr.Call c, Rule rule, String where)
     {
         List<String> out = new ArrayList<>();
+        if (net.cumba.corej.core.exec.DateOrderViolations.NAME.equals(c.name()))
+        {
+            // EL5 (PLAN-engine-limits-unowned §6b): the order key is read per row — a dataset-level
+            // key (a $-binding, or an expression reading no row) is one value for every row, so
+            // every row would carry the same key; the inverse of the per-call parameters' rule
+            Expr key = c.args().isEmpty()
+                    ? c.kwargs().get(net.cumba.corej.core.exec.DateOrderViolations.KEY_PARAMETER)
+                    : c.args().get(0);
+            if (key != null && !(key instanceof Expr.Lit) && !needsCursor(key, rule))
+            {
+                out.add(datasetLevelKeyRefusal(where, key));
+            }
+            return out;
+        }
         if (LIST_SET_FUNCTIONS.contains(c.name()) || BROADCAST_SET_FUNCTIONS.contains(c.name()))
         {
             List<Expr> operands = new ArrayList<>(c.args());
@@ -860,6 +874,26 @@ public final class ListOperandLevel
                             "the target is read over the target dataset's rows, so a $-reference"
                                     + " inside it must hold one dataset-level value"));
         }
+    }
+
+
+    /**
+     * EL5: the refusal of a dataset-level key of {@code is_increasing_by_date} — one sentence for
+     * both spellings (a {@code $}-binding and the expression it holds written in place).
+     *
+     * @param where
+     *            where the call is written, for the message
+     * @param key
+     *            the refused key, printed as written
+     * @return the message
+     */
+    public static String datasetLevelKeyRefusal(String where, Expr key)
+    {
+        return "argument '" + net.cumba.corej.core.exec.DateOrderViolations.KEY_PARAMETER + "' of '"
+                + net.cumba.corej.core.exec.DateOrderViolations.NAME + "' in " + where
+                + " reads the dataset-level value `" + ExpressionPrinter.print(key)
+                + "` — it is one value for every row, so every row would carry the same key;"
+                + " the key is a column or a per-row expression over the dataset's columns";
     }
 
 

@@ -216,6 +216,8 @@ class NameSlotRosterTest
         BASE.put("is_unique_relationship", "is_unique_relationship(X, keys=[Y])");
         BASE.put("is_unique_set", "is_unique_set([X, USUBJID])");
         BASE.put("is_sorted_by", "is_sorted_by(AESEQ, by=[asc(AESEQ)], within=USUBJID)");
+        // PLAN-engine-limits-unowned EL5: the date is keyword-only, so the base names it
+        BASE.put("is_increasing_by_date", "is_increasing_by_date(AESEQ, date=DT, group=[USUBJID])");
         BASE.put("present_on_multiple_rows_within",
                 "present_on_multiple_rows_within(X, within=USUBJID)");
         BASE.put("printf", "printf(\"%s\", X)");

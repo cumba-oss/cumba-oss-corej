@@ -55,7 +55,10 @@ class CompilerDispatchDriftGateTest
     private static final Map<String, String> NEGATION_PROBES = Map.of(
             "has_next_corresponding_record",
             "not has_next_corresponding_record(AESEQ, AEDECOD, within=USUBJID, by=AESEQ)",
-            "is_sorted_by", "not is_sorted_by(TSSEQ, by=[asc(TSGRPID)], within=USUBJID)");
+            "is_sorted_by", "not is_sorted_by(TSSEQ, by=[asc(TSGRPID)], within=USUBJID)",
+            // PLAN-engine-limits-unowned EL5
+            "is_increasing_by_date",
+            "not is_increasing_by_date(AESEQ, date=AESTDTC, group=[USUBJID])");
 
     private static Map<String, String> boolCallProbes()
     {
@@ -112,8 +115,9 @@ class CompilerDispatchDriftGateTest
                         + " is_not_unique_member_set of runbook W1b SS1; -11 of"
                         + " PLAN-language-retirements: the nine negative twins, is_unique_value and"
                         + " the has_(not_)equal_length pair)");
-        assertEquals(2, CompilerDispatchedCalls.negationDispatchedBooleanCallNames().size(),
-                "negation-dispatched boolean calls (compileNot's Q1 arms)");
+        assertEquals(3, CompilerDispatchedCalls.negationDispatchedBooleanCallNames().size(),
+                "negation-dispatched boolean calls (compileNot's Q1 arms; +1 is_increasing_by_date,"
+                        + " PLAN-engine-limits-unowned EL5)");
         assertEquals(27, CompilerDispatchedCalls.valueCallNames().size(),
                 "compiler-dispatched value calls (vlm_* family, max_value_length, the decode"
                         + " accessors, read_value, W5's max / max_date / min_date, W6's"
@@ -122,7 +126,7 @@ class CompilerDispatchDriftGateTest
                         + " referenced_key_is_unique of runbook W1b VA)");
         int parameters = new CompilerDispatchedCalls().functions().stream()
                 .mapToInt(d -> d.parameters().size()).sum();
-        assertEquals(131, parameters, "declared parameter surfaces across the 52 descriptors (+2"
+        assertEquals(136, parameters, "declared parameter surfaces across the 53 descriptors (+2"
                 + " column-status predicates, PLAN-present-empty-column-fold;"
                 + " PLAN-corej-case-insensitive-compare CI-Q9 (a): +1 case_sensitive= on"
                 + " contains_all;" + " PLAN-corej-engine-followups-0e EF1 (b): +1 keep_missings= on"
@@ -138,7 +142,8 @@ class CompilerDispatchDriftGateTest
                 + " -22 with the eleven retired descriptors, -3 for the retired keys= of"
                 + " contains_all / shares_elements_with and the positional key of"
                 + " is_inconsistent_across_dataset; phase 3b: -1, the positional value of"
-                + " is_unique_relationship)");
+                + " is_unique_relationship; PLAN-engine-limits-unowned EL5: +5,"
+                + " is_increasing_by_date's key / date / group / filter / keep_missings)");
     }
 
 

@@ -1238,6 +1238,7 @@ public final class RulePackageLoader
                 // "unknown operation function" load error on a perfectly valid rule.
                 validateInlineCheckKeepMissings(call);
                 rejectKeepMissingsWithoutWithin(call);
+                rejectKeepMissingsWithoutGroup(call);
             }
             if (call.kwargs().containsKey("relation"))
             {
@@ -1271,6 +1272,27 @@ public final class RulePackageLoader
         try
         {
             net.cumba.corej.core.expr.eval.ExprCompiler.rejectKeepMissingsWithoutWithin(call);
+        }
+        catch (net.cumba.corej.core.expr.ExpressionException ex)
+        {
+            throw new net.cumba.corej.core.expr.RuleDefinitionException(
+                    String.valueOf(ex.getMessage()), ex);
+        }
+    }
+
+
+    /**
+     * EL5 ({@code PLAN-engine-limits-unowned} §6b): {@code keep_missings=} on
+     * {@code is_increasing_by_date} without a non-empty {@code group=} is a load error — an
+     * explicit check, since {@link #rejectKeepMissingsWithoutWithin} keys on {@code within=}
+     * ({@code DateOrderViolations.rejectKeepMissingsWithoutGroup}; its reader refuses the same call
+     * on the bound slots).
+     */
+    private static void rejectKeepMissingsWithoutGroup(net.cumba.corej.core.expr.ast.Expr.Call call)
+    {
+        try
+        {
+            net.cumba.corej.core.exec.DateOrderViolations.rejectKeepMissingsWithoutGroup(call);
         }
         catch (net.cumba.corej.core.expr.ExpressionException ex)
         {
@@ -1426,6 +1448,11 @@ public final class RulePackageLoader
                     // unknown nulls= value or descriptor keyword); the compiler's refusal would
                     // only degrade an inline Check
                     Map.entry("is_sorted_by", net.cumba.corej.core.exec.SortKeys::checkSortKeyCall),
+                    // EL5 (PLAN-engine-limits-unowned §6b): the one reader of the compiler arm —
+                    // the keyword-only date=, the key / date shapes, keep_missings= without a
+                    // non-empty group=, sequence's group= and filter= shapes
+                    Map.entry(net.cumba.corej.core.exec.DateOrderViolations.NAME,
+                            net.cumba.corej.core.exec.DateOrderViolations::check),
                     // runbook W1b fold, R5 P6-L1: a qualified key of the value-addressed readers
                     Map.entry(net.cumba.corej.core.exec.ReferencedRecordCount.NAME,
                             net.cumba.corej.core.exec.ReferencedRecordCount::checkKeys),
@@ -1756,7 +1783,9 @@ public final class RulePackageLoader
             // the Operation surface consume keep_missings= as registry functions now.
             "is_last_in_group", "has_mixed_emptiness_within_group",
             // runbook W1b SS1: the group-against-group verdict partitions by its group= tuple
-            net.cumba.corej.core.exec.GroupSplice.NOT_UNIQUE_MEMBER_SET);
+            net.cumba.corej.core.exec.GroupSplice.NOT_UNIQUE_MEMBER_SET,
+            // EL5 (PLAN-engine-limits-unowned §6b): the date-order predicate partitions by group=
+            net.cumba.corej.core.exec.DateOrderViolations.NAME);
 
     /**
      * Rejects an unusable inline {@code keep_missings=} on a Check-operator call, on the

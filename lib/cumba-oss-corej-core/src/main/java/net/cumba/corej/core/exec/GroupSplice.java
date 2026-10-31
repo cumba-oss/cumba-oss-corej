@@ -160,6 +160,9 @@ public final class GroupSplice
             java.util.Map.entry("is_sorted_by", List.of(SortKeys.PARAMETER, WITHIN_PARAMETER)),
             java.util.Map.entry(Sequence.NAME,
                     List.of(GroupedAggregate.GROUP_PARAMETER, SortKeys.PARAMETER)),
+            // EL5 (PLAN-engine-limits-unowned §6b): group= as sequence's
+            java.util.Map.entry(DateOrderViolations.NAME,
+                    List.of(GroupedAggregate.GROUP_PARAMETER)),
             // W1b VA (PLAN-engine-gap-value-addressed V1 / V4): the same-named keys of the
             // value-addressed readers
             java.util.Map.entry(ReferencedRecordCount.NAME, List.of(KEYS_PARAMETER)),
@@ -171,7 +174,8 @@ public final class GroupSplice
      */
     public static final String SPLICING_READERS = "every list<column-reference> parameter"
             + " (the group= of record_count, max, max_date, min_date, read_value, distinct,"
-            + " sequence, is_last_in_group and has_mixed_emptiness_within_group — and its"
+            + " sequence, is_increasing_by_date, is_last_in_group and"
+            + " has_mixed_emptiness_within_group — and its"
             + " qualifying_any_populated=; the keys= of is_unique_relationship and"
             + " is_inconsistent_across_dataset, referenced_record_count and"
             + " referenced_key_is_unique; is_unique_set's members;"

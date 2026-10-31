@@ -132,8 +132,9 @@ class GroupOperatorQualifiedSourceTest
         {
             assertTrue(registered.contains(name), name + " is not a registered function");
         }
-        assertEquals(20, GroupReadTable.GROUP_OPERATORS.size(),
+        assertEquals(21, GroupReadTable.GROUP_OPERATORS.size(),
                 "+1 is_not_unique_member_set (runbook W1b SS1); -5 negative twins / aliases"
-                        + " (PLAN-language-retirements)");
+                        + " (PLAN-language-retirements); +1 is_increasing_by_date"
+                        + " (PLAN-engine-limits-unowned EL5)");
     }
 }

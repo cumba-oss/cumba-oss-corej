@@ -153,6 +153,12 @@ class BindingSubstitutabilityCensusTest
      * and, since {@code PLAN-language-retirements} P5, {@code is_last_in_group} {@code by} — both
      * spellings refuse the positional sort key ("takes its sort key(s) by keyword"), the hint
      * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline.</li>
+     * <li><b>{@code is_increasing_by_date} {@code group} ({@code PLAN-engine-limits-unowned} EL5,
+     * 2026-10-31), an artefact of the normaliser, not a difference in judgement:</b> the census
+     * plants {@code group} positionally, so both spellings meet the one refusal of a positional
+     * argument after the key (the date is keyword-only, §6b), whose hint prints the date filler
+     * {@code X}; the bound arm folds that {@code X} (the plant's name) to {@code ‹arg›}, the inline
+     * arm's plant is {@code [X]} — the {@code is_unique_relationship} artefact again.</li>
      * <li><b>{@code referenced_key_is_unique} {@code keep_missings} (EF1 (b), PACK J 2026-10-24), a
      * declared literal-only exception:</b> the switch takes a boolean literal, as the grouped
      * functions' {@code keep_missings=} does — a {@code $} binding there is refused with the
@@ -173,6 +179,7 @@ class BindingSubstitutabilityCensusTest
      */
     private static final Set<String> EXPECTED = new TreeSet<>(Set.of(
             "distinct[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'distinct' in the binding $v reads the per-row or per-variab | inline=clean",
+            "is_increasing_by_date[2] group (bare-column binding): bound=is_increasing_by_date takes one positional argument, its key — the date is read by keyword only: write date=‹arg› (and g | inline=is_increasing_by_date takes one positional argument, its key — the date is read by keyword only: write date=X (and group",
             "is_last_in_group[0] by (bare-column binding): bound=is_last_in_group takes its sort key by keyword — write by=[‹arg›] | inline=is_last_in_group takes its sort key by keyword — write by=‹arg›",
             "is_sorted_by[1] by (bare-column binding): bound=is_sorted_by takes its sort keys by keyword — write by=[‹arg›] | inline=is_sorted_by takes its sort keys by keyword — write by=‹arg›",
             "is_unique_relationship[1] keys (bare-column binding): bound=the positional value of is_unique_relationship is retired — write is_unique_relationship(‹arg›, keys=[Y]) (same meaning) | inline=the positional value of is_unique_relationship is retired — write is_unique_relationship(X, keys=[Y]) (same meaning)",

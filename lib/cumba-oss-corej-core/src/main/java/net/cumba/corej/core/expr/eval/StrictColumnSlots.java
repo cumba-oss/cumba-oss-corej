@@ -43,6 +43,9 @@ public final class StrictColumnSlots
             Map.entry("empty_within_except_last_row", Set.of("name")),
             Map.entry("has_next_corresponding_record", Set.of("name", "value")),
             Map.entry("is_sorted_by", Set.of("target")),
+            // EL5 (PLAN-engine-limits-unowned §6b): the one date column
+            Map.entry(net.cumba.corej.core.exec.DateOrderViolations.NAME,
+                    Set.of(net.cumba.corej.core.exec.DateOrderViolations.DATE_PARAMETER)),
             Map.entry("is_unique_relationship", Set.of("name")),
             Map.entry("is_inconsistent_across_dataset", Set.of("name")),
             Map.entry("inconsistent_enumerated_columns", Set.of("name")),

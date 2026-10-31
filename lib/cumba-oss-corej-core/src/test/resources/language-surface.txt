@@ -72,6 +72,7 @@ is_complete_date(x:string) kind=boolean elementwise
 is_complete_date_part(x:string) kind=boolean elementwise
 is_inconsistent_across_dataset(name:unknown, keys:list<column-reference>?, include_empty:boolean?, keep_missings:boolean?) kind=boolean
 is_increasing(list:list<unknown>) kind=boolean
+is_increasing_by_date(key:unknown, date:column-reference, group:list<column-reference>?, filter:unknown?, keep_missings:boolean?) kind=boolean
 is_integer(x:unknown) kind=boolean elementwise
 is_last_in_group(by:list<column-reference>, group:list<column-reference>, keep_missings:boolean?) kind=boolean
 is_missing(x:unknown) kind=boolean
@@ -389,6 +390,7 @@ has_mixed_emptiness_within_group.keep_missings: literal boolean plan-build
 has_multiple_values_for.keep_missings: literal boolean plan-build
 has_next_corresponding_record.keep_missings: literal boolean plan-build
 is_inconsistent_across_dataset.keep_missings: literal boolean plan-build
+is_increasing_by_date.keep_missings: literal boolean plan-build
 is_last_in_group.keep_missings: literal boolean plan-build
 is_not_unique_member_set.keep_missings: literal boolean plan-build
 is_sorted_by.keep_missings: literal boolean plan-build
