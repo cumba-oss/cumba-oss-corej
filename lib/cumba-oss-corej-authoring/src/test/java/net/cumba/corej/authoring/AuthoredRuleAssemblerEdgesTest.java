@@ -266,4 +266,63 @@ class AuthoredRuleAssemblerEdgesTest
         some.fieldNames().forEachRemaining(names::add);
         assertEquals(List.of("standards", "rules"), names);
     }
+
+
+    /**
+     * EL2 (catalog G-4, ruling R2): {@code standardsOf} stays total and drops a half-specified
+     * {@code Standards} entry; {@code incompleteStandards} lists every entry it dropped, so the
+     * corpus packaging can refuse what the editor must tolerate.
+     */
+    @Test
+    void incompleteStandardsListsEveryEntryStandardsOfDrops() throws Exception
+    {
+        JsonNode check = AuthoredRuleAssembler.readYamlTree("""
+                Core:
+                  Id: "CDISC-XX0001"
+                Check:
+                  expression: 'AESEQ > 0'
+                Standards:
+                - Organization: "CDISC"
+                  Standards:
+                  - Name: "SDTMIG"
+                    Version: "3.4"
+                  - Name: "SDTMIG"
+                  - Version: "3.3"
+                - Organization: "FDA"
+                  Standards:
+                  - References: []
+                  - Name: "SENDIG"
+                    Version: "3.1"
+                """);
+        assertEquals(
+                List.of(new AuthoredRuleAssembler.StandardVersion("SDTMIG", "3.4"),
+                        new AuthoredRuleAssembler.StandardVersion("SENDIG", "3.1")),
+                AuthoredRuleAssembler.standardsOf(check), "standardsOf still drops them");
+        assertEquals(
+                List.of(new AuthoredRuleAssembler.IncompleteStandard(0, 1, "SDTMIG", null),
+                        new AuthoredRuleAssembler.IncompleteStandard(0, 2, null, "3.3"),
+                        new AuthoredRuleAssembler.IncompleteStandard(1, 0, null, null)),
+                AuthoredRuleAssembler.incompleteStandards(check));
+    }
+
+
+    @Test
+    void incompleteStandardsIsEmptyForACompleteOrAbsentBlock() throws Exception
+    {
+        JsonNode complete = AuthoredRuleAssembler.readYamlTree("""
+                Core:
+                  Id: "CDISC-XX0001"
+                Standards:
+                - Organization: "CDISC"
+                  Standards:
+                  - Name: "SDTMIG"
+                    Version: "3.4"
+                """);
+        assertEquals(List.of(), AuthoredRuleAssembler.incompleteStandards(complete));
+        JsonNode none = AuthoredRuleAssembler.readYamlTree("""
+                Core:
+                  Id: "CDISC-XX0001"
+                """);
+        assertEquals(List.of(), AuthoredRuleAssembler.incompleteStandards(none));
+    }
 }

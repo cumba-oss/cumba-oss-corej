@@ -711,9 +711,36 @@ public final class AuthoredRuleAssembler
     {
     }
 
+
+    /**
+     * One {@code Standards} entry {@link #standardsOf} drops: it lacks a {@code Name}, a
+     * {@code Version}, or both.
+     *
+     * @param authority
+     *            the index of the authority entry (the outer {@code Standards} list)
+     * @param entry
+     *            the index of the standard inside that authority's {@code Standards} list
+     * @param name
+     *            the entry's {@code Name}, or {@code null} when it has none
+     * @param version
+     *            the entry's {@code Version}, or {@code null} when it has none
+     */
+    public record IncompleteStandard(int authority, int entry, @Nullable String name,
+            @Nullable String version)
+    {
+    }
+
     /**
      * The distinct {@code (Name, Version)} pairs a check's {@code Standards} block names — the
      * standard tuples whose packages the rule is a member of (its family gates the rest).
+     *
+     * <p>
+     * ⚠ <b>A half-specified entry is dropped silently</b> — one with a {@code Name} and no
+     * {@code Version}, or the reverse, is no package tuple. That keeps this method total for the
+     * rule editor, which reads it on drafts where a half-typed entry is normal. A caller that must
+     * not lose an entry (the corpus packaging) asks {@link #incompleteStandards} for the dropped
+     * ones (EL2, catalog G-4; the corpus schema {@code rule-check.schema.json} is the first guard).
+     * </p>
      *
      * @param aCheck
      *            the check node
@@ -743,6 +770,46 @@ public final class AuthoredRuleAssembler
                     out.add(new StandardVersion(name, version));
                 }
             }
+        }
+        return out;
+    }
+
+
+    /**
+     * Every {@code Standards} entry {@link #standardsOf} drops — a {@code Name} without a
+     * {@code Version}, a {@code Version} without a {@code Name}, or neither — in authored order.
+     *
+     * @param aCheck
+     *            the check node
+     * @return the dropped entries; empty when every entry is complete
+     */
+    public static List<IncompleteStandard> incompleteStandards(JsonNode aCheck)
+    {
+        List<IncompleteStandard> out = new ArrayList<>();
+        JsonNode standards = aCheck.get(STANDARDS);
+        if (standards == null)
+        {
+            return out;
+        }
+        int a = 0;
+        for (JsonNode authority : standards)
+        {
+            JsonNode stds = authority.get(STANDARDS);
+            if (stds != null)
+            {
+                int e = 0;
+                for (JsonNode std : stds)
+                {
+                    String name = textOrNull(std.get("Name"));
+                    String version = textOrNull(std.get("Version"));
+                    if (name == null || version == null)
+                    {
+                        out.add(new IncompleteStandard(a, e, name, version));
+                    }
+                    e++;
+                }
+            }
+            a++;
         }
         return out;
     }
