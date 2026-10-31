@@ -113,7 +113,8 @@ public final class FoldCapability
     /**
      * P2 — whether the absent-column fold can ever decide this rule on an absent column: some
      * column its Check reads (bare, {@code --}-templated or dotted, as written; the name arguments
-     * of the presence and column-status predicates are not reads) is outside the columns its own
+     * of the presence and column-status predicates are not reads, nor are a foreign reader's own
+     * columns — {@link #readColumnNames}) is outside the columns its own
      * {@code Requirements.Variables} gate guarantees present ({@code All}, and any one-member
      * {@code Any} group), compared as written and case-insensitively, exactly as the Type 1 lint
      * compares.
@@ -1108,7 +1109,10 @@ public final class FoldCapability
     /**
      * Every column the expression <b>reads</b>, as written — {@link #referencedColumnNames} minus
      * the name arguments of the presence and column-status predicates, which test a name rather
-     * than read a column (P2's "every column its Check reads").
+     * than read a column (P2's "every column its Check reads"), and minus a foreign reader's own
+     * columns, which are not reads of the evaluated dataset ({@code domain=} calls but their
+     * {@code group=}, {@code referenced_record_count}'s {@code filter=},
+     * {@code referenced_key_is_unique}'s keys; {@code PLAN-fold-lint-foreign-filter-columns} D-F1).
      *
      * @param e
      *            the expression
@@ -1149,8 +1153,13 @@ public final class FoldCapability
             {
                 return;
             }
-            c.args().forEach(a -> collectReferences(a, out, readsOnly));
-            c.kwargs().values().forEach(a -> collectReferences(a, out, readsOnly));
+            if (readsOnly)
+            {
+                primaryParts(c).forEach(a -> collectReferences(a, out, true));
+                return;
+            }
+            c.args().forEach(a -> collectReferences(a, out, false));
+            c.kwargs().values().forEach(a -> collectReferences(a, out, false));
         }
         // a list literal's items: a column inside a list, a group=[…] / keys=[…] member, is
         // read like any other (CJ-2 C10, BF-Q1 (a); e.g. keys=[coalesce(--MODIFY, --TERM)])
@@ -1161,6 +1170,45 @@ public final class FoldCapability
             // a scalar literal reads no column
         }
         }
+    }
+
+
+    /**
+     * The parts of a call that read the EVALUATED dataset, in argument then keyword order
+     * ({@code PLAN-fold-lint-foreign-filter-columns} D-F1). A foreign reader's own columns are
+     * skipped: (i) of a call carrying {@code domain=}, every part but {@code group=} (its key is
+     * read on the evaluated dataset too) — the {@code domain=} value included; (ii)
+     * {@code referenced_record_count}'s {@code filter=} (read on the referenced dataset; keyword
+     * only, a positional filter is refused at load); (iii) {@code referenced_key_is_unique}'s keys,
+     * keyword or positional
+     * ({@link net.cumba.corej.core.exec.ReferencedKeyUniqueness#withoutKeys}). Everything else is a
+     * primary read: {@code record_count(filter=…)} without {@code domain=} counts the evaluated
+     * dataset.
+     */
+    private static List<Expr> primaryParts(Expr.Call c)
+    {
+        Map<String, Expr> kwargs = c.kwargs();
+        if (kwargs.containsKey(net.cumba.corej.core.exec.GroupedAggregate.DOMAIN_PARAMETER))
+        {
+            Expr group = kwargs.get(net.cumba.corej.core.exec.GroupedAggregate.GROUP_PARAMETER);
+            return group == null ? List.of() : List.of(group);
+        }
+        List<Expr> parts = new ArrayList<>(c.args());
+        if (net.cumba.corej.core.exec.ReferencedRecordCount.NAME.equals(c.name()))
+        {
+            kwargs.forEach((name, value) ->
+            {
+                if (!net.cumba.corej.core.exec.ReferencedRecordCount.FILTER_PARAMETER.equals(name))
+                {
+                    parts.add(value);
+                }
+            });
+            return parts;
+        }
+        parts.addAll(kwargs.values());
+        return net.cumba.corej.core.exec.ReferencedKeyUniqueness.NAME.equals(c.name())
+                ? net.cumba.corej.core.exec.ReferencedKeyUniqueness.withoutKeys(c, parts)
+                : parts;
     }
 
 

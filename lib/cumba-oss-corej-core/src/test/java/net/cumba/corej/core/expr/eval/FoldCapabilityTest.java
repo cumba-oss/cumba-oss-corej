@@ -145,6 +145,71 @@ class FoldCapabilityTest
         assertEquals(Set.of("AEBDSYCD", "--TERM"), FoldCapability.referencedColumnNames(check));
     }
 
+    /**
+     * One row of {@link #foreignReaderReads}: a Check, the columns it reads on the evaluated
+     * dataset ({@code readColumnNames}) and every column it names ({@code referencedColumnNames},
+     * D-F2: unchanged by the foreign-part skip).
+     */
+    record ForeignRead(String check, Set<String> reads, Set<String> referenced)
+    {
+
+        @Override
+        public String toString()
+        {
+            return check;
+        }
+    }
+
+    /**
+     * {@code PLAN-fold-lint-foreign-filter-columns} D-F1: a foreign reader's own columns are no
+     * read of the evaluated dataset — every argument of a {@code domain=} call but {@code group=};
+     * {@code referenced_record_count}'s {@code filter=}; {@code referenced_key_is_unique}'s keys,
+     * keyword or positional. The rows without {@code domain=} and the primary arguments of the
+     * referenced readers guard against skipping the whole call.
+     */
+    static Stream<ForeignRead> foreignReaderReads()
+    {
+        return Stream.of(
+                new ForeignRead("record_count(domain=SP, filter=empty(SPDEVID)) > 0", Set.of(),
+                        Set.of("SP", "SPDEVID")),
+                new ForeignRead(
+                        "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SSTDTC\"),"
+                                + " mode=\"FIRST\") == \"X\"",
+                        Set.of(), Set.of("TSVAL", "TS", "TSPARMCD")),
+                new ForeignRead("record_count(domain=AE, group=[USUBJID], filter=(AESER == \"Y\"))"
+                        + " == 0", Set.of("USUBJID"), Set.of("AE", "USUBJID", "AESER")),
+                new ForeignRead("distinct(AETERM, domain=AE, group=[USUBJID]) == \"X\"",
+                        Set.of("USUBJID"), Set.of("AETERM", "AE", "USUBJID")),
+                new ForeignRead(
+                        "referenced_record_count(SRCDOM, SRCSEQ, key_variable=[\"ASEQ\"],"
+                                + " keys=[USUBJID], filter=(empty(SPDEVID))) == 0",
+                        Set.of("SRCDOM", "SRCSEQ", "USUBJID"),
+                        Set.of("SRCDOM", "SRCSEQ", "USUBJID", "SPDEVID")),
+                new ForeignRead(
+                        "referenced_key_is_unique(RDOMAIN, keep_missings=false,"
+                                + " key_variable=IDVAR, keys=[USUBJID]) == false",
+                        Set.of("RDOMAIN", "IDVAR"), Set.of("RDOMAIN", "IDVAR", "USUBJID")),
+                new ForeignRead("referenced_key_is_unique(RDOMAIN, IDVAR, [USUBJID]) == false",
+                        Set.of("RDOMAIN", "IDVAR"), Set.of("RDOMAIN", "IDVAR", "USUBJID")),
+                // ✓ guards (green before and after): no domain=, so the filter reads the
+                // evaluated dataset
+                new ForeignRead("record_count(filter=(AESER == \"Y\")) == 0", Set.of("AESER"),
+                        Set.of("AESER")),
+                new ForeignRead("distinct(AETERM, group=[USUBJID]) == \"X\"",
+                        Set.of("AETERM", "USUBJID"), Set.of("AETERM", "USUBJID")));
+    }
+
+
+    @ParameterizedTest
+    @MethodSource("foreignReaderReads")
+    void aForeignReadersOwnColumnsAreNoReadOfTheEvaluatedDataset(ForeignRead row)
+    {
+        Expr e = CheckExpressionParser.parse(row.check());
+        assertEquals(row.reads(), FoldCapability.readColumnNames(e), "reads");
+        assertEquals(row.referenced(), FoldCapability.referencedColumnNames(e),
+                "referencedColumnNames is unchanged (D-F2)");
+    }
+
 
     @Test
     void aCollapsibleRuleIsAcceptedWhateverItsGate() throws IOException

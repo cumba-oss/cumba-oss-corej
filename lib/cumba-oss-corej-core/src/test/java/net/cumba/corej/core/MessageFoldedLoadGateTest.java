@@ -90,23 +90,44 @@ class MessageFoldedLoadGateTest
      * Fold 1 of {@code PLAN-corej-landing-engine-gaps} (review R-ENG L1): a rule whose only
      * {@code empty}-family leaf sits inside {@code referenced_record_count}'s {@code filter=} has
      * no collapsible leaf — the filter reads the REFERENCED dataset — and, with every column the
-     * read walk names gated ({@code readColumnNames} still lists a foreign reader's filter columns,
-     * as it does for every {@code domain=} reader's; so {@code SPDEVID} is gated here too), nothing
-     * can fold either: the R2 (a) / P2 load error. Red-first: before the fold the filter's leaf
-     * counted as a collapsible primary leaf and the rule loaded clean.
+     * evaluated row reads gated, nothing can fold either: the R2 (a) / P2 load error. Red-first:
+     * before the fold the filter's leaf counted as a collapsible primary leaf and the rule loaded
+     * clean. {@code SPDEVID} stays ungated: since {@code PLAN-fold-lint-foreign-filter-columns}
+     * (D-F1) the filter's columns are no read of the evaluated dataset, so they cannot carry P2
+     * either (red before that change: the ungated foreign {@code SPDEVID} let the rule load).
      */
     @Test
     void aLeafInsideAReferencedRecordCountFilterIsNoCollapsibleLeaf() throws IOException
     {
         String error = load(
                 "\"Sensitivity\":\"Record\",\"Scope\":{\"Domains\":{\"Include\":[\"ADDEV\"]}},"
-                        + "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\",\"SRCDOM\",\"SRCSEQ\",\"SPDEVID\"]}},"
+                        + "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\",\"SRCDOM\",\"SRCSEQ\"]}},"
                         + "\"Check\":{\"expression\":\"referenced_record_count(SRCDOM, SRCSEQ,"
                         + " key_variable=[\\\"ASEQ\\\"], keys=[USUBJID], filter=(empty(SPDEVID))) == 0\"},"
                         + "\"Outcome\":{\"Message\":\"m\"" + FOLDED + "}").getLoadError();
-        assertNotNull(error, "the filter's empty(SPDEVID) is not a leaf over the evaluated table");
+        assertNotNull(error, "the filter's SPDEVID is a column of the REFERENCED dataset: neither"
+                + " a collapsible leaf nor a read P2 can fold on");
         assertTrue(error.contains("can never fold or collapse")
                 && error.contains("no empty-family leaf"), error);
+    }
+
+
+    /**
+     * The sibling of {@link #aLeafInsideAReferencedRecordCountFilterIsNoCollapsibleLeaf}
+     * ({@code PLAN-fold-lint-foreign-filter-columns}): skipping a foreign reader's filter does not
+     * blind P2 to the evaluated row's own reads — an ungated primary column in a leaf beside it
+     * ({@code AVAL}) may be absent, so the absent fold can decide the rule and it loads clean.
+     */
+    @Test
+    void anUngatedPrimaryReadBesideAForeignFilterStillCarriesP2() throws IOException
+    {
+        Rule rule = load(
+                "\"Sensitivity\":\"Record\",\"Scope\":{\"Domains\":{\"Include\":[\"ADDEV\"]}},"
+                        + "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\",\"SRCDOM\",\"SRCSEQ\"]}},"
+                        + "\"Check\":{\"expression\":\"referenced_record_count(SRCDOM, SRCSEQ,"
+                        + " key_variable=[\\\"ASEQ\\\"], keys=[USUBJID], filter=(empty(SPDEVID))) == 0"
+                        + " and AVAL > 0\"}," + "\"Outcome\":{\"Message\":\"m\"" + FOLDED + "}");
+        assertNull(rule.getLoadError(), rule.getLoadError());
     }
 
 
