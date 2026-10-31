@@ -7,7 +7,6 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -656,7 +655,8 @@ public final class ScenarioCapture
                 break;
             }
         }
-        Set<Long> keepRows = new LinkedHashSet<>();
+        // ascending and distinct by the loop: tableWithRows iterates it as is
+        List<Long> keepRows = new ArrayList<>();
         if (liveHasAllKeys)
         {
             for (long r = 0; r < aLive.getRowCount(); r++)
@@ -705,8 +705,11 @@ public final class ScenarioCapture
     }
 
 
-    /** Return a OverlayDataTable containing only the specified row indexes of {@code aLive}. */
-    private static OverlayDataTable tableWithRows(IDataTable aLive, Set<Long> aKeepRows)
+    /**
+     * Return a OverlayDataTable containing only the specified row indexes of {@code aLive}, in the
+     * given (ascending) order.
+     */
+    private static OverlayDataTable tableWithRows(IDataTable aLive, List<Long> aKeepRowsAscending)
     {
         // Use OverlayDataTable overlay to "remove" the other rows by leaving a raw value
         // overlay for kept rows and a null-value overlay for dropped rows. Simpler:
@@ -714,7 +717,7 @@ public final class ScenarioCapture
         String name = Objects.requireNonNull(aLive.getMetaData().getName(),
                 "live sibling table must have a name");
         String label = aLive.getMetaData().getLabel();
-        int keepCount = aKeepRows.size();
+        int keepCount = aKeepRowsAscending.size();
         OverlayDataTable out = OverlayDataTable.empty(name, label != null ? label : name,
                 keepCount);
         DataTableColumnMeta[] cols = aLive.getMetaData().getColumns();
@@ -732,9 +735,7 @@ public final class ScenarioCapture
             }
         }
         int destRow = 0;
-        List<Long> sortedKeep = new ArrayList<>(aKeepRows);
-        Collections.sort(sortedKeep);
-        for (long srcRow : sortedKeep)
+        for (long srcRow : aKeepRowsAscending)
         {
             for (int c = 0; c < cols.length; c++)
             {
