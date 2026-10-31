@@ -139,7 +139,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
      * the exact defect this list exists to close.
      * </p>
      */
-    private static final List<String> CODELIST_ATTRIBUTES = List.of("codelist", "ccode",
+    static final List<String> CODELIST_ATTRIBUTES = List.of("codelist", "ccode",
             "codelist_coded_values", "codelist_coded_codes", "codelist_extensible");
 
     private static final String CLASS_FINDINGS_ABOUT = "FINDINGS ABOUT";

@@ -246,6 +246,33 @@ class LibraryTemplatesTest
 
 
     /**
+     * EL6 ({@code PLAN-engine-limits-unowned}, the P1 probe: a sponsor {@code LBSDTF} stayed silent
+     * under {@code COREJ-ADAM-0164}): a stem hit serves the longest stem's bound codelist family,
+     * never its type or core; a stem without a codelist adds no codelist key.
+     */
+    @Test
+    void aStemHitServesItsBoundCodelistButNoType()
+    {
+        Map<String, String> dtfAttrs = Map.of("label", "{Start Date Imputation Flag}", "codelist",
+                "DATEFL", "ccode", "C81223", "codelist_coded_values", "[\"D\",\"M\",\"Y\"]",
+                "codelist_extensible", "false", "simpleDatatype", "Char", "core", "Perm");
+        Candidates c = new Candidates(BDS, ADSL,
+                List.of(e("*DT", "{Date}"), new Entry("*SDTF", dtfAttrs), new Entry("*DTF",
+                        Map.of("label", "{Date Imputation Flag}", "codelist", "DATEFL"))));
+        Map<String, String> r = LibraryTemplates.resolve("LBSDTF", c);
+        assertEquals("*SDTF", r.get("name"));
+        assertEquals("DATEFL", r.get("codelist"));
+        assertEquals("C81223", r.get("ccode"));
+        assertEquals("[\"D\",\"M\",\"Y\"]", r.get("codelist_coded_values"));
+        assertEquals("false", r.get("codelist_extensible"));
+        assertFalse(r.containsKey("simpleDatatype"), "a stem serves no type");
+        assertFalse(r.containsKey("core"), "a stem serves no core");
+        assertFalse(LibraryTemplates.resolve("RANDDT", c).containsKey("codelist"),
+                "*DT binds no codelist: nothing is added");
+    }
+
+
+    /**
      * R2-3: a stem hit carries every published stem the name ends in under its own key, so the
      * stem-selecting accessor form serves each stem rule its own phrase — and a literal or index
      * template hit carries none, which is the stem rules' literal skip.

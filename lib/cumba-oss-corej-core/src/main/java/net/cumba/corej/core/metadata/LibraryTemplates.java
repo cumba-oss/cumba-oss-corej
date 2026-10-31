@@ -85,13 +85,17 @@ import org.jspecify.annotations.Nullable;
  * {@code label_template:*SDT} → {@code {Start Date}} for {@code RANDSDT}, so the stem-selecting
  * accessor form {@code label_template("LIBRARY", stem="*DT")} serves every stem rule whose
  * authority covers the column, each with its <em>own</em> phrase (a nested column is reported under
- * each such rule). Nothing else: a stem is a naming convention whose one published obligation the
- * rules read is the label phrase, and serving its type or core would make every type rule judge
- * every sponsor {@code *DT} column — a movement no rule's authority asks for. Rules that read
- * {@code var_label("LIBRARY")} therefore never see a stem (their {@code not empty} guard holds),
- * and a literal or index-template hit carries no stem key at all: a library variable is governed by
- * its own published label, never by the suffix convention, so the stem form answers a missing for
- * it (the structural literal skip of the stem rules).</li>
+ * each such rule). Besides the phrase a stem serves only its <b>bound codelist family</b>
+ * ({@code codelist}, {@code ccode}, {@code codelist_coded_values}, {@code codelist_coded_codes},
+ * {@code codelist_extensible} — EL6 of {@code PLAN-engine-limits-unowned}: {@code *SDTF} binds
+ * DATEFL, so a sponsor {@code LBSDTF} is judged by the rules that read the Library's codelist, as
+ * their authority — ADaMIG's "Suffixes for User-Defined Timing" — asks). Never its type or core:
+ * serving those would make every type rule judge every sponsor {@code *DT} column — a movement no
+ * rule's authority asks for. Rules that read {@code var_label("LIBRARY")} therefore never see a
+ * stem (their {@code not empty} guard holds), and a literal or index-template hit carries no stem
+ * key at all: a library variable is governed by its own published label, never by the suffix
+ * convention, so the stem form answers a missing for it (the structural literal skip of the stem
+ * rules).</li>
  * </ul>
  */
 public final class LibraryTemplates
@@ -720,6 +724,18 @@ public final class LibraryTemplates
             out.put(LABEL_TEMPLATE_KEY, label);
         }
         out.putAll(byStem);
+        // EL6 (PLAN-engine-limits-unowned, P1 probe red on LBSDTF): the longest stem's bound
+        // codelist is a published obligation too — *SDTF / *DTF bind DATEFL, *TMF TIMEFL — so a
+        // stem hit serves its codelist family (never its type or core). A stem without a codelist
+        // (*DT) carries no such key, so nothing changes for it.
+        for (String key : MetadataLibraryProvider.CODELIST_ATTRIBUTES)
+        {
+            String v = best.attributes().get(key);
+            if (v != null)
+            {
+                out.put(key, v);
+            }
+        }
         return Collections.unmodifiableMap(out);
     }
 
