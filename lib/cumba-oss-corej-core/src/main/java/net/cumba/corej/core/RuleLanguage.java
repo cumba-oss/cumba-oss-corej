@@ -80,7 +80,7 @@ public final class RuleLanguage
      * released surface, {@code RELEASED_LEVEL + 1} once it differs (bound to releases, see the
      * class comment).
      */
-    public static final int LEVEL = 7;
+    public static final int LEVEL = 8;
 
     /**
      * The level of the last release — OSS engine {@code v0.8.0} and corpus {@code v0.7.0},

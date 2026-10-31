@@ -60,9 +60,10 @@ class NextRecordRelationDeclarationTest
 
 
     @Test
-    void theHolderAdmitsExactlyThreeSpellings()
+    void theHolderAdmitsExactlyFourSpellings()
     {
-        assertEquals(List.of("==", "<=", ">="), NextRecordRelation.SPELLINGS);
+        // EL4 added the word-spelled day window (PLAN-engine-limits-unowned §6a)
+        assertEquals(List.of("==", "<=", ">=", "same_or_next_day"), NextRecordRelation.SPELLINGS);
         assertEquals(NextRecordRelation.IDENTITY, NextRecordRelation.fromSpelling("=="));
         assertEquals(-1, NextRecordRelation.fromSpelling("<=").direction());
         assertEquals(1, NextRecordRelation.fromSpelling(">=").direction());
@@ -103,7 +104,8 @@ class NextRecordRelationDeclarationTest
         assertNotNull(rule.getLoadError(), "an unknown relation must be a LOAD error");
         assertTrue(rule.getLoadError().contains("unknown `relation` `=<`"),
                 "expected the unknown-spelling rejection, got: " + rule.getLoadError());
-        assertTrue(rule.getLoadError().contains("[==, <=, >=]"), "names the admitted spellings");
+        assertTrue(rule.getLoadError().contains("[==, <=, >=, same_or_next_day]"),
+                "names the admitted spellings");
         assertFalse(rule.getLoadError().contains("unknown operation function"),
                 "⚠⚠ MISROUTING: a Check operator was handed to the OPERATION parser");
         // D-4: the strict spellings are unknown too, not silently widened.

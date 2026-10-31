@@ -1,4 +1,4 @@
-LEVEL=7
+LEVEL=8
 functions:
 abs(x:unknown) kind=value elementwise
 all(list:list<boolean>) kind=boolean
@@ -411,7 +411,7 @@ valid_external_dictionary_code.dictionary_term_type: literal
 valid_external_dictionary_value.dictionary_term_type: literal
 variable_count.name_pattern: literal
 parameter-values:
-has_next_corresponding_record.relation: <=,==,>=
+has_next_corresponding_record.relation: <=,==,>=,same_or_next_day
 max_date.missing_values: indeterminate,skip
 max_date.ties: hull,precise
 metadata-level: DATA,DEFINE,LIBRARY

@@ -1812,6 +1812,17 @@ public final class RulePackageLoader
                     + "` compares durations only when both operands carry the duration(…)"
                     + " marker — write duration(…) on both, or on neither");
         }
+        // EL4: the calendar-day window compares dates — a duration has no calendar day
+        if (nameMarked
+                && call.kwargs()
+                        .get("relation") instanceof net.cumba.corej.core.expr.ast.Expr.Lit lit
+                && lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.STRING
+                && net.cumba.corej.core.model.NextRecordRelation.SAME_OR_NEXT_DAY.spelling()
+                        .equals(lit.value()))
+        {
+            throw new net.cumba.corej.core.expr.RuleDefinitionException("`" + call.name() + "` "
+                    + net.cumba.corej.core.model.NextRecordRelation.DAY_WINDOW_DURATION_REFUSAL);
+        }
     }
 
 

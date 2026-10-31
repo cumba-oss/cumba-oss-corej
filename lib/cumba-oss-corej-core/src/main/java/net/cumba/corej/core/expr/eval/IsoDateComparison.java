@@ -285,6 +285,50 @@ public final class IsoDateComparison
 
 
     /**
+     * EL4 ({@code relation="same_or_next_day"}): the number of calendar days by which every
+     * candidate of {@code start} lies after every candidate of {@code end} — the calendar day of
+     * {@code start}'s earliest instant minus the calendar day of {@code end}'s latest instant, both
+     * read from the UTC-normalised hull ({@link IsoDateBounds#lower} / {@link IsoDateBounds#upper},
+     * D25). {@code 2020-01-01 → 2020-01-03} is {@code 2} (a certain gap of two days),
+     * {@code 2020-01-01T08:00 → 2020-01-02T20:00} is {@code 1}, {@code 2020-01 → 2020-03-05} is
+     * {@code 34}; a value at or below {@code 1} leaves the pair open or adjacent.
+     *
+     * @param end
+     *            the earlier record's value (the {@code name} cell)
+     * @param start
+     *            the next record's value
+     * @return the day distance, or {@link Long#MIN_VALUE} when either hull is unbounded (an
+     *         unpositionable value takes no part, SPEC §5.2(4))
+     */
+    static long certainGapDays(String end, String start)
+    {
+        String endUpper = IsoDateBounds.upper(end);
+        String startLower = IsoDateBounds.lower(start);
+        if (endUpper == null || startLower == null || IsoDateBounds.lower(end) == null
+                || IsoDateBounds.upper(start) == null)
+        {
+            return Long.MIN_VALUE;
+        }
+        try
+        {
+            return epochDay(startLower) - epochDay(endUpper);
+        }
+        catch (java.time.DateTimeException | IndexOutOfBoundsException e)
+        {
+            // a bound IsoDateBounds rendered but no calendar day reads: positions nothing
+            return Long.MIN_VALUE;
+        }
+    }
+
+
+    /** The epoch day of a rendered bound's calendar day ({@code yyyy-MM-dd…}). */
+    private static long epochDay(String bound)
+    {
+        return java.time.LocalDate.parse(bound.substring(0, DAY_PRECISION)).toEpochDay();
+    }
+
+
+    /**
      * The earliest ({@code high == false}) or latest instant the cell could denote, rendered at the
      * value's own precision but never coarser than a day, or {@code null} when it cannot be
      * positioned. Backs the {@code earliest_possible} / {@code latest_possible} builtins.

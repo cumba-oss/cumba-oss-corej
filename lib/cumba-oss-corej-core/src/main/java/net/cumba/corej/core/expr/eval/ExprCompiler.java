@@ -4998,6 +4998,10 @@ public final class ExprCompiler
         {
             return (_, _, _, _, _) -> GroupSemantics::identityCorresponds;
         }
+        if (rel.dayWindow())
+        {
+            return dayWindowRelation(c);
+        }
         int direction = rel.direction();
         return (table, nameIdx, valueIdx, name, value) ->
         {
@@ -5047,6 +5051,87 @@ public final class ExprCompiler
     }
 
 
+    /**
+     * EL4 ({@code PLAN-engine-limits-unowned} §6a, owner EL-Q2 (a)):
+     * {@code relation="same_or_next_day"} — identity <b>in disjunction with</b> the calendar-day
+     * window on the two date hulls (D71). A pair corresponds when it is identical, or when both
+     * cells are positionable and the hulls make neither a certain overlap ({@code cur > next},
+     * D71a) nor a certain gap of two or more calendar days
+     * ({@link IsoDateComparison#certainGapDays}); a pair the hulls leave open corresponds. A
+     * missing, blank or unpositionable cell keeps its identity disposition (EC-87 D-3, SPEC
+     * §5.2(4)).
+     *
+     * <p>
+     * Kinds, once per run ({@code SVY OQ9}): a kindless side ⇒ identity alone; an <b>all-blank</b>
+     * side takes no part — scanned <b>always</b> for this spelling and <b>before</b> any ERROR (a
+     * provider types an empty column arbitrarily, XLSX Num); no kinded side left ⇒ identity alone;
+     * Num/Char ⇒ the {@link ColumnTypeMismatchException} the order relations raise; a numeric side
+     * ⇒ {@link ColumnTypeMismatchException} too — a number has no calendar day (R7, {@code D35});
+     * Char/Char ⇒ the window.
+     * </p>
+     */
+    private static RelationFactory dayWindowRelation(Expr.Call c)
+    {
+        String spelling = NextRecordRelation.SAME_OR_NEXT_DAY.spelling();
+        return (table, nameIdx, valueIdx, name, value) ->
+        {
+            DataTableMeta meta = table.getMetaData();
+            ColumnTypeGate.Kind nameKind = ColumnTypeGate.kindOf(meta.getColumn(nameIdx).getType());
+            ColumnTypeGate.Kind valueKind = ColumnTypeGate
+                    .kindOf(meta.getColumn(valueIdx).getType());
+            if (nameKind == null || valueKind == null)
+            {
+                return GroupSemantics::identityCorresponds;
+            }
+            if (table.getColumnContent(nameIdx).isBlank())
+            {
+                nameKind = null;
+            }
+            if (table.getColumnContent(valueIdx).isBlank())
+            {
+                valueKind = null;
+            }
+            if (nameKind != null && valueKind != null && nameKind != valueKind)
+            {
+                throw new ColumnTypeMismatchException("column-type mismatch: " + name
+                        + " is declared " + describeKind(nameKind) + " and " + value
+                        + " is declared " + describeKind(valueKind) + ", but " + c.name()
+                        + " relation=\"" + spelling + "\" compares the two columns, which have no"
+                        + " common order; a rule compares a numeric pair or a character pair");
+            }
+            ColumnTypeGate.Kind kind = nameKind != null ? nameKind : valueKind;
+            if (kind == null)
+            {
+                return GroupSemantics::identityCorresponds;
+            }
+            if (kind == ColumnTypeGate.Kind.NUMERIC)
+            {
+                throw new ColumnTypeMismatchException("column-type mismatch: " + name + " and "
+                        + value + " are declared Num, but " + c.name() + " relation=\"" + spelling
+                        + "\" compares ISO 8601 dates — a number has no calendar day; a rule"
+                        + " compares two character date columns");
+            }
+            return (cur, next) -> GroupSemantics.identityCorresponds(cur, next)
+                    || sameOrNextDay(cur, next);
+        };
+    }
+
+
+    /** The day-window arm of {@link #dayWindowRelation}, on two character cells. */
+    private static boolean sameOrNextDay(IDataValue cur, IDataValue next)
+    {
+        if (ScalarSemantics.isMissing(cur) || next.isMissingOrInvalid())
+        {
+            return false;
+        }
+        String end = cur.getValueAsString();
+        String start = next.getValueAsString();
+        long gap = IsoDateComparison.certainGapDays(end, start);
+        return gap != Long.MIN_VALUE && gap < 2
+                && !IsoDateComparison.fires(end, start, 1, false, false);
+    }
+
+
     /** The Num/Num arm of {@link #neighbourRelation}: the cells' own values, or-equal (D-3). */
     private static boolean numericCorresponds(IDataValue cur, IDataValue next, int direction)
     {
@@ -5079,6 +5164,11 @@ public final class ExprCompiler
     private static GroupSemantics.NeighbourRelation durationRelation(Expr.Call c)
     {
         NextRecordRelation rel = relationOf(c);
+        if (rel != null && rel.dayWindow())
+        {
+            // the loader's inline validator refuses this first; the declared-surface backstop
+            throw unsupported(c.name() + " " + NextRecordRelation.DAY_WINDOW_DURATION_REFUSAL);
+        }
         int direction = rel == null ? 0 : rel.direction();
         return (cur, next) -> GroupSemantics.identityCorresponds(cur, next)
                 || (!ScalarSemantics.isMissing(cur) && !next.isMissingOrInvalid()
