@@ -763,6 +763,15 @@ public final class RuleTestCdt
                     + " is not an ADaM-family metadata product (adam/<id> or tig/<v>/adam) — an"
                     + " extra product only extends an ADaM ref");
         }
+        // a plain ADaM product id names a product (adamig-…, adam-adae-…); adamct-… is a CT
+        // package, which would otherwise pass as adam/adamct-… and skip the scenario silently
+        if (key.startsWith("adam/") && !net.cumba.corej.core.metadata.MetadataProductKeys
+                .isAdamProductId(key.substring("adam/".length())))
+        {
+            throw error(aSource, aLineIdx, "#library-ref: product=" + aValue
+                    + " names no ADaM product — an id starts with adamig-, adam-adae-, adam-md-,"
+                    + " adam-nca-, adam-occds-, adam-tte- or adam-poppk-; a CT package goes in ct=");
+        }
         return key;
     }
 

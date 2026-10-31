@@ -105,4 +105,21 @@ class MetadataProductKeysTest
         assertFalse(MetadataProductKeys.isTig("standards/sdtmig/3-4"));
         assertFalse(MetadataProductKeys.isTig("adamig-1-3"));
     }
+
+
+    /** A plain ADaM product id starts with a product name and a dash; a CT package id does not. */
+    @Test
+    void isAdamProductIdTellsAProductFromACtPackage()
+    {
+        for (String id : java.util.List.of("adamig-1-3", "ADAMIG-1-0", "adam-adae-1-0",
+                "adam-md-1-0", "adam-nca-1-0", "adam-occds-1-1", "adam-tte-1-0", "adam-poppk-1-0"))
+        {
+            assertTrue(MetadataProductKeys.isAdamProductId(id), id);
+        }
+        for (String id : java.util.List.of("adamct-2025-09-26", "adamig", "adam", "adam-x-1-0",
+                "sdtmig-3-4", ""))
+        {
+            assertFalse(MetadataProductKeys.isAdamProductId(id), id);
+        }
+    }
 }

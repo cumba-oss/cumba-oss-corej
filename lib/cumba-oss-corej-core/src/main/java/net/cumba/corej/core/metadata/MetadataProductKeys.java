@@ -71,6 +71,30 @@ public final class MetadataProductKeys
 
 
     /**
+     * Whether {@code aId} is the id of a plain ADaM product under {@code standards/adam/} — it
+     * starts with one of the ADaM product names followed by {@code -} ({@code adamig-1-3},
+     * {@code adam-adae-1-0}); ignoring case. A CT package id ({@code adamct-2025-09-26}) starts
+     * with {@code adam} too, but names no product.
+     *
+     * @param aId
+     *            the product id, without the {@code standards/adam/} prefix
+     * @return {@code true} for an ADaM product id
+     */
+    public static boolean isAdamProductId(String aId)
+    {
+        String lower = aId.toLowerCase(Locale.ROOT);
+        for (String product : ADAM_PRODUCTS)
+        {
+            if (lower.startsWith(product + "-"))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
      * The {@code standards/...} product key for a run's {@code (standard, version)} pair — e.g.
      * {@code ("sdtmig", "3-4")} → {@code standards/sdtmig/3-4}, {@code ("adamig", "1-3")} →
      * {@code standards/adam/adamig-1-3} (ADaM products normalise to family {@code adam} with a

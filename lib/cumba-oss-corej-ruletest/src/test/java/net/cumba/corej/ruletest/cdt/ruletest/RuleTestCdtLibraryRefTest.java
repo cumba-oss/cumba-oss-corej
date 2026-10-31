@@ -286,7 +286,8 @@ class RuleTestCdtLibraryRefTest
     /**
      * MP-Q4 (a) / T1 / T2: each refusal is a parse error naming the line — {@code product=} on a
      * non-ADaM ref (even when {@code standard=} comes on a later line), a non-ADaM-family key, a
-     * bare id not starting with {@code adam}, the primary product itself, the same key twice.
+     * bare id not starting with {@code adam}, an {@code adam…} id naming no ADaM product (a CT
+     * package), the primary product itself, the same key twice.
      */
     @Test
     void parse_product_refusalsNameTheLine()
@@ -302,6 +303,12 @@ class RuleTestCdtLibraryRefTest
                 "primary");
         assertRefused("#library-ref standard=adamig version=1-3 product=adam-tte-1-0\n"
                 + "#library-ref product=ADAM/adam-tte-1-0\n", "t:4:", "twice");
+        // a CT package id starts with adam too: refused at parse, never a silently skipped
+        // product (review LOW, cdt-multi)
+        assertRefused("#library-ref standard=adamig version=1-3 product=adamct-2025-09-26\n",
+                "t:3:", "names no ADaM product");
+        assertRefused("#library-ref standard=adamig version=1-3 product=adam/adamct-2025-09-26\n",
+                "t:3:", "a CT package goes in ct=");
         RuntimeException unknown = assertThrows(RuntimeException.class,
                 () -> RuleTestCdt.parse(
                         scenario("#library-ref standard=adamig version=1-3 products=x\n"), "t",
