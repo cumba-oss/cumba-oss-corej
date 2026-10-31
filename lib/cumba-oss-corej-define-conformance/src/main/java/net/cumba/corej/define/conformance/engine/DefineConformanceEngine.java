@@ -266,7 +266,7 @@ public final class DefineConformanceEngine
         List<ConformanceFinding> findings = new ArrayList<>(aPrePassFindings);
         // A refusal without a DOCTYPE needs nothing more: the pre-pass runs the schema validator
         // over the same bytes with the same hardening (minus disallow-doctype-decl) and reports
-        // every fatal as PMDA-OD0001 — the build-time guard is
+        // every well-formedness fatal as PMDA-OD0001 — the build-time guard is
         // DefineConformanceEngineEdgesTest#everyDomRefusalWithoutADoctypeCarriesAPrePassFatal.
         if (aDoctypeRefused)
         {

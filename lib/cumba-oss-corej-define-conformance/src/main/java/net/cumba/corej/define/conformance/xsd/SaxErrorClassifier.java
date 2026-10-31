@@ -29,7 +29,9 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <ul>
- * <li>fatal (well-formedness, no cvc key) → {@code PMDA-OD0001} (Reject)</li>
+ * <li>fatal naming {@code accessExternalDTD} (the hardened validator refused an external DTD or
+ * entity — no well-formedness fault) → {@link #GENERIC_RULE_ID} (Error)</li>
+ * <li>any other fatal (well-formedness, no cvc key) → {@code PMDA-OD0001} (Reject)</li>
  * <li>{@code cvc-elt.1*} (undeclared root element) → {@code PMDA-OD0012} (Reject)</li>
  * <li>{@code cvc-complex-type.3.2*} (attribute not allowed) → {@code PMDA-DD0004} (Warning)</li>
  * <li>{@code cvc-complex-type.4*} (missing required attribute) → {@code PMDA-DD0003} (Reject)</li>
@@ -61,6 +63,13 @@ public final class SaxErrorClassifier
 
     /** Generic rule id for findings not attributable to a PMDA sheet row. */
     public static final String GENERIC_RULE_ID = "DEFINE-XML-XSD";
+
+    /**
+     * The JAXP property name the JDK parser quotes verbatim in its refusal to load an external DTD
+     * or entity ({@code XMLConstants.ACCESS_EXTERNAL_DTD}) — literal in all 11 JDK locales, so the
+     * refusal is recognised by it rather than by English text.
+     */
+    static final String EXTERNAL_DTD_PROPERTY = "accessExternalDTD";
 
     /**
      * The last token quoted in {@code '…'} or {@code "…"}: in every JDK locale this is the simple
@@ -102,6 +111,13 @@ public final class SaxErrorClassifier
     static ConformanceFinding classify(SaxProblem aProblem)
     {
         String message = aProblem.message();
+        if (aProblem.kind() == SaxProblem.Kind.FATAL && message.contains(EXTERNAL_DTD_PROPERTY))
+        {
+            // DD-R1: the hardened validator refusing to fetch an external DTD / entity is not a
+            // well-formedness fault of the document — PMDA-OD0001 Reject would mislabel it
+            return finding(aProblem, GENERIC_RULE_ID, Severity.ERROR,
+                    "external DTD/entity not loaded (XXE hardening); schema validation stopped");
+        }
         if (aProblem.kind() == SaxProblem.Kind.FATAL)
         {
             return finding(aProblem, "PMDA-OD0001", Severity.REJECT, "XML is not well-formed");

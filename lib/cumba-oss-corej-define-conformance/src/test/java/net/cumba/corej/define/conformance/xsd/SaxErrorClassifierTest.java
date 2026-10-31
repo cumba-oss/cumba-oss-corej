@@ -85,13 +85,34 @@ class SaxErrorClassifierTest
 
 
     @Test
-    void fatalProblemsMapToOd0001RegardlessOfMessage()
+    void aWellFormednessFatalMapsToOd0001()
     {
         ConformanceFinding finding = SaxErrorClassifier.classify(new SaxProblem(
                 SaxProblem.Kind.FATAL, "The element type \"Study\" must be terminated.", 4, 3));
         assertEquals("PMDA-OD0001", finding.getRuleId());
         assertEquals(Severity.REJECT, finding.getSeverity());
         assertTrue(finding.getMessage().startsWith("XML is not well-formed: "),
+                finding.getMessage());
+    }
+
+
+    /**
+     * DD-R1: the hardened validator refusing an external DTD or entity reports a FATAL naming the
+     * {@code accessExternalDTD} property (verbatim in every JDK locale). That is no well-formedness
+     * fault of the document, so it is the generic id at Error, never {@code PMDA-OD0001} Reject.
+     */
+    @Test
+    void anExternalDtdRefusalIsNoWellFormednessFault()
+    {
+        String jdk = "External DTD: Failed to read external DTD 'define.dtd', because 'http' access"
+                + " is not allowed due to restriction set by the accessExternalDTD property.";
+        ConformanceFinding finding = SaxErrorClassifier
+                .classify(new SaxProblem(SaxProblem.Kind.FATAL, jdk, 2, 9));
+        assertEquals(SaxErrorClassifier.GENERIC_RULE_ID, finding.getRuleId());
+        assertEquals(Severity.ERROR, finding.getSeverity());
+        assertEquals(Category.XSD, finding.getCategory());
+        assertEquals(
+                "external DTD/entity not loaded (XXE hardening); schema validation stopped: " + jdk,
                 finding.getMessage());
     }
 

@@ -129,8 +129,9 @@ class DefineConformanceEngineEdgesTest
      * (computed in-test from the same document without its DOCTYPE, non-empty and all XSD-category)
      * followed by exactly one {@code DEFINE-XML-XSD} naming the DOCTYPE; no rule ran. Red before
      * the fix: the schema finding suppressed the refusal. Second arm, a {@code SYSTEM} DOCTYPE: the
-     * pre-pass reports the schema validator's own external-DTD refusal, and the DOCTYPE finding
-     * still appears exactly once, last.
+     * pre-pass reports the schema validator's own external-DTD refusal (DD-R1: a
+     * {@code DEFINE-XML-XSD} Error, never {@code PMDA-OD0001}), and the DOCTYPE finding still
+     * appears exactly once, last.
      */
     @Test
     void aDoctypeRefusalIsNamedBesideASchemaFinding(@TempDir Path aDir) throws IOException
@@ -165,7 +166,16 @@ class DefineConformanceEngineEdgesTest
                 .useDefaultSubmissionFolder(false).build());
         List<ConformanceFinding> systemFindings = system.findings();
         assertEquals(1,
-                systemFindings.stream().filter(f -> "DEFINE-XML-XSD".equals(f.getRuleId())).count(),
+                systemFindings.stream().filter(f -> DOCTYPE_MESSAGE.equals(f.getMessage())).count(),
+                systemFindings::toString);
+        // DD-R1: the validator's external-DTD refusal is no well-formedness fault — a clean
+        // define behind a SYSTEM DOCTYPE carries no PMDA-OD0001
+        assertTrue(systemFindings.stream().noneMatch(f -> "PMDA-OD0001".equals(f.getRuleId())),
+                systemFindings::toString);
+        assertTrue(
+                systemFindings.stream()
+                        .anyMatch(f -> "DEFINE-XML-XSD".equals(f.getRuleId())
+                                && f.getMessage().startsWith("external DTD/entity not loaded")),
                 systemFindings::toString);
         assertEquals(DOCTYPE_MESSAGE, systemFindings.get(systemFindings.size() - 1).getMessage(),
                 systemFindings::toString);
