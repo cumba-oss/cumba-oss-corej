@@ -122,10 +122,12 @@ public final class ScenarioLibraryResolver
     /**
      * As {@link #resolve(LibraryRef, StoreMetadataProviderFactory)}, with the host's
      * packaging-declared companion products ({@code PLAN-corej-engine-followups-0e} D11): an ADaM
-     * ref's declared product list is its own product followed by the package's companions (R7's
-     * order), the provider is built over it, and the first SDTM-family companion is wrapped in
-     * through the same {@code CompanionSdtmDefaults.wrap} a validation run uses — so a scenario
-     * sees {@code standard_domains} and the carried-over variable lookup
+     * ref's declared product list is its own product, then the scenario's extra products
+     * ({@code product=}, {@code PLAN-feature-cdt-multi-product-library-ref} MP-Q2), then the
+     * package's companions (R7's order) — {@code [primary] + [products] + [host companions]} — the
+     * provider is built over it, and the first SDTM-family companion is wrapped in through the same
+     * {@code CompanionSdtmDefaults.wrap} a validation run uses — so a scenario sees
+     * {@code standard_domains} and the carried-over variable lookup
      * ({@code getPublishedVariablesByName}, R11) exactly as its package does in production. A ref
      * with {@code companion=none}, or a host without packaging data ({@code null}), stays on the
      * bare product — the R10 no-companion SKIP path. A companion the store lacks is logged and not
@@ -146,17 +148,21 @@ public final class ScenarioLibraryResolver
         if (standard.startsWith("adam"))
         {
             // The declared product an omitted --metadata-products implies for this pair, then the
-            // package's companions as R7 appends them (D11).
+            // scenario's extra products (product=, MP-Q2), then the package's companions as R7
+            // appends them (D11).
             List<String> declared = new ArrayList<>();
             declared.add(MetadataProductKeys.standardsKey(aRef.getStandard(), aRef.getVersion()));
-            if (aCompanions != null && !aRef.declinesCompanion())
+            for (String product : aRef.getProducts())
             {
-                declared.addAll(aCompanions.companionKeys(aRef.getStandard(), aRef.getVersion()));
+                declared.add("standards/" + product);
             }
+            List<String> companions = aCompanions == null || aRef.declinesCompanion() ? List.of()
+                    : aCompanions.companionKeys(aRef.getStandard(), aRef.getVersion());
+            declared.addAll(companions);
             Optional<MetadataProvider> adam = aFactory.forAdam(aRef.getStandard(),
                     aRef.getVersion(), declared, ctIdsWithPrefix(aRef.getCtPackages(), "adamct"),
                     ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
-            if (declared.size() == 1)
+            if (companions.isEmpty())
             {
                 // J-a fold R3 LOW: no companion to wrap (the host has no packaging data, or the
                 // scenario declines one) — say so at INFO in the scenario's own words rather than

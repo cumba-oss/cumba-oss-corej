@@ -22,6 +22,7 @@ import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.core.gen.TokenExpander;
 import net.cumba.corej.core.gen.WildcardExpander;
 import net.cumba.corej.core.metadata.DefineXmlMetadataProvider;
+import net.cumba.corej.core.metadata.MetadataProductKeys;
 import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
 import net.cumba.corej.core.metadata.VlmResolver;
 import net.cumba.corej.core.metadata.store.Presence;
@@ -810,15 +811,33 @@ public final class ScenarioRunner
             return new LibraryResolution(null, new Stop(Outcome.ABORTED, "NO_STORE",
                     aStore.unavailableReason() + " — skipping " + aScenario.getCoreId()));
         }
+        if (!ref.getProducts().isEmpty())
+        {
+            // PLAN-feature-cdt-multi-product-library-ref T3: the primary first (when both are
+            // unserved the stop names the root cause), then every extra in order — an unserved
+            // extra would otherwise empty forAdam and the stop below would name the primary
+            if (!factory.servesProduct(
+                    MetadataProductKeys.standardsKey(ref.getStandard(), ref.getVersion())))
+            {
+                return new LibraryResolution(null, primaryNotServed(aScenario, ref, aStore));
+            }
+            for (String product : ref.getProducts())
+            {
+                if (!factory.servesProduct("standards/" + product))
+                {
+                    return new LibraryResolution(null, new Stop(Outcome.ABORTED,
+                            "PRODUCT_NOT_SERVED",
+                            aStore.origin() + " does not serve declared product " + product
+                                    + " (product= of the scenario's #library-ref) — skipping "
+                                    + aScenario.getCoreId()));
+                }
+            }
+        }
         Optional<MetadataProvider> resolved = ScenarioLibraryResolver.resolve(ref, factory,
                 aCompanions);
         if (resolved.isEmpty())
         {
-            return new LibraryResolution(null,
-                    new Stop(Outcome.ABORTED, "PRODUCT_NOT_SERVED",
-                            aStore.origin() + " does not serve " + ref.getStandard() + " "
-                                    + ref.getVersion() + " (product not in the store) — skipping "
-                                    + aScenario.getCoreId()));
+            return new LibraryResolution(null, primaryNotServed(aScenario, ref, aStore));
         }
         for (String id : ref.getCtPackages())
         {
@@ -833,6 +852,16 @@ public final class ScenarioRunner
             }
         }
         return new LibraryResolution(resolved.get(), null);
+    }
+
+
+    /** The stop for a {@code #library-ref} whose primary product the store does not serve. */
+    private static Stop primaryNotServed(RuleTestScenario aScenario, LibraryRef aRef,
+            RunEnvironment.StoreAvailability aStore)
+    {
+        return new Stop(Outcome.ABORTED, "PRODUCT_NOT_SERVED",
+                aStore.origin() + " does not serve " + aRef.getStandard() + " " + aRef.getVersion()
+                        + " (product not in the store) — skipping " + aScenario.getCoreId());
     }
 
     // ---- execution ----------------------------------------------------------------------------

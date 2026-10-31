@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.metadata.store.MetadataStore;
+import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.Presence;
 import net.cumba.corej.core.metadata.store.StoreManifest;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
@@ -23,6 +24,8 @@ import net.cumba.corej.core.metadata.store.StoredCtPackage;
 import net.cumba.corej.core.metadata.store.StoredDataStructure;
 import net.cumba.corej.core.metadata.store.StoredDataset;
 import net.cumba.corej.core.metadata.store.StoredProduct;
+import net.cumba.corej.core.metadata.store.StoredVariable;
+import net.cumba.corej.core.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.ruletest.cdt.ruletest.RunEnvironment.StoreAvailability;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.Outcome;
@@ -568,5 +571,87 @@ class ScenarioRunnerTest
                 SkipReason.classify("ERROR: Cardinality n:1: DM has duplicate key", true).kind());
         assertEquals(SkipReason.Kind.OTHER,
                 SkipReason.classify("SKIPPED: something", false).kind());
+    }
+
+    // ---- PLAN-feature-cdt-multi-product-library-ref C7: the product= gate ------------------
+
+
+    /** A real store serving ADaMIG 1.3 (ADSL) and adam-adae-1-0 (ADAE), nothing else. */
+    private static StoreAvailability adamStore(Path aDir) throws IOException
+    {
+        Path store = aDir.resolve("adam-store.zip");
+        StoredDataStructure adsl = new StoredDataStructure("ADSL", null, "1",
+                "SUBJECT LEVEL ANALYSIS DATASET", null,
+                List.of(new StoredVariableSet("Identifier", null, "1", List.of(
+                        StoredVariable.builder().name("USUBJID").ordinal("1").core("Req").build()),
+                        null)),
+                null);
+        StoredDataStructure adae = new StoredDataStructure("ADAE", null, "1", "ADAE", null,
+                List.of(new StoredVariableSet("Analysis Event", null, "1", List.of(
+                        StoredVariable.builder().name("AETERM").ordinal("1").core("Req").build()),
+                        null)),
+                null);
+        new MetadataStoreWriter()
+                .addProduct(StoredProduct.builder().key("standards/adam/adamig-1-3").version("1-3")
+                        .dataStructures(List.of(adsl)).build())
+                .addProduct(StoredProduct.builder().key("standards/adam/adam-adae-1-0")
+                        .version("1-0").dataStructures(List.of(adae)).build())
+                .publishedCtPackages(List.of())
+                .productCatalogue(
+                        List.of("standards/adam/adamig-1-3", "standards/adam/adam-adae-1-0"))
+                .write(store);
+        return StoreAvailability.of(StoreMetadataProviderFactory.open(store), "the test store");
+    }
+
+
+    private static ScenarioRunner.LibraryResolution resolve(String aRef, StoreAvailability aStore)
+    {
+        return ScenarioRunner.resolveLibrary(
+                scenario("#test CDISC-XX0001 expect=violation domain=AE\n" + aRef + "\n", AE),
+                aStore, null);
+    }
+
+
+    /**
+     * MP-Q5 (a) / T3: an extra product the store lacks ABORTS the scenario
+     * {@code PRODUCT_NOT_SERVED}, naming the extra (not merely the primary); a served extra does
+     * not stop; an unserved primary keeps today's message, also when an extra is unserved too (the
+     * primary is checked first — the root cause).
+     */
+    @Test
+    void anUnservedExtraProductAbortsNamingIt(@TempDir Path aDir) throws IOException
+    {
+        StoreAvailability store = adamStore(aDir);
+        ScenarioRunner.Stop nca = resolve(
+                "#library-ref standard=adamig version=1-3 product=adam/adam-nca-1-0", store).stop();
+        assertNotNull(nca);
+        assertEquals(Outcome.ABORTED, nca.outcome());
+        assertEquals("PRODUCT_NOT_SERVED", nca.code());
+        assertTrue(nca.detail().contains("adam/adam-nca-1-0")
+                && nca.detail().contains("the test store") && nca.detail().contains("CDISC-XX0001"),
+                nca.detail());
+
+        ScenarioRunner.LibraryResolution served = resolve(
+                "#library-ref standard=adamig version=1-3 product=adam/adam-adae-1-0", store);
+        assertNull(served.stop(), () -> String.valueOf(served.stop()));
+        assertNotNull(served.provider());
+
+        ScenarioRunner.Stop primary = resolve(
+                "#library-ref standard=adamig version=1-2 product=adam/adam-nca-1-0", store).stop();
+        assertNotNull(primary);
+        assertEquals("PRODUCT_NOT_SERVED", primary.code());
+        assertTrue(primary.detail().contains("does not serve adamig 1-2")
+                && !primary.detail().contains("adam-nca"), primary.detail());
+    }
+
+
+    /** C4b: {@code StoreMetadataProviderFactory.servesProduct} — the gate's store question. */
+    @Test
+    void servesProductAnswersByTheStoresProduct(@TempDir Path aDir) throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamStore(aDir).factory();
+        assertNotNull(factory);
+        assertTrue(factory.servesProduct("standards/adam/adam-adae-1-0"));
+        assertFalse(factory.servesProduct("standards/adam/adam-nca-1-0"));
     }
 }

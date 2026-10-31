@@ -21,9 +21,9 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * Only {@code standard}, {@code version} and {@code ctPackages} are passed to the store-backed
- * provider factory. {@code useCase} and {@code defineVersion} are deliberately not modelled:
- * neither reaches the library metadata ({@code useCase} filters rules — a rule whose
+ * Only {@code standard}, {@code version}, {@code ctPackages} and {@code products} are passed to the
+ * store-backed provider factory. {@code useCase} and {@code defineVersion} are deliberately not
+ * modelled: neither reaches the library metadata ({@code useCase} filters rules — a rule whose
  * {@code Scope.Use_Case} names only other use cases is reported SKIPPED, which a {@code .cdt}
  * scenario cannot request; {@code defineVersion} only labels the report).
  * </p>
@@ -42,6 +42,20 @@ public class LibraryRef
     /** Candidate CT-package ids, e.g. {@code "sdtmct-2024-09-27"}. May be empty. */
     @Singular
     List<String> ctPackages;
+
+    /**
+     * Extra ADaM metadata products ({@code product=}, repeatable;
+     * {@code PLAN-feature-cdt-multi-product-library-ref}), canonical ({@code adam/<id>} or
+     * {@code tig/<v>/adam}, no {@code standards/} prefix), in written order. The declared product
+     * list of an ADaM ref is {@code [primary] + [products] + [host companions]} (MP-Q2): the
+     * primary ({@code standard} + {@code version}) keeps every role it has — package selection,
+     * report conformance, first precedence — and the extras are consulted after it, as a production
+     * run's {@code --metadata-products <primary>,<extras>} would. Parse errors (MP-Q4): an extra on
+     * a non-ADaM ref, a non-ADaM-family key, the primary itself, a key given twice. An extra the
+     * store lacks aborts the scenario {@code PRODUCT_NOT_SERVED}, naming it (MP-Q5). May be empty.
+     */
+    @Singular
+    List<String> products;
 
     /**
      * Optional substandard selector ({@code sdtm|send|adam|cdash}). Retained for forward-compat

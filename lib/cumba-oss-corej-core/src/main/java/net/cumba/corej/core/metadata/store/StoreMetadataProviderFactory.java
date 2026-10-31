@@ -106,6 +106,24 @@ public final class StoreMetadataProviderFactory
 
 
     /**
+     * Whether the store holds the product {@code aStandardsKey} — exactly the lookup
+     * {@link #forAdam}'s fetcher makes, so a gate on it and the resolution cannot disagree. The
+     * product twin of {@link #presence}: the {@code .cdt} harness gates a {@code #library-ref}'s
+     * extra products ({@code product=}) on it before resolving, so an unserved extra aborts naming
+     * itself rather than emptying the provider under the primary's name
+     * ({@code PLAN-feature-cdt-multi-product-library-ref} T3).
+     *
+     * @param aStandardsKey
+     *            a {@code standards/...} product key
+     * @return {@code true} when the store serves it
+     */
+    public boolean servesProduct(String aStandardsKey)
+    {
+        return store.product(aStandardsKey).isPresent();
+    }
+
+
+    /**
      * The store's whole published CT enumeration ({@link MetadataStore#publishedCtPackages()}),
      * exposed so a D3 abort can tell a package the store merely lacks from an id no CDISC release
      * carries (PLAN-ct-packages-default-and-ts-source review LOW-2).

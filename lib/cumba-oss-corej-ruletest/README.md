@@ -36,7 +36,7 @@ production — and it shares no code with the rule corpus.
 | `SidecarResolver` | resolves `#library-include` / `#define-include` / `#define-xml` sidecars **confined** to a tree: relative payloads only, no `..` out of the tree, no symbolic link or junction on any component, a regular file opened without following links; messages name paths relative to the tree, never absolute |
 | `ScenarioReports` | one run as the `ReportSections` every report writer takes, assembled as a study run's report is |
 | `ExecutionObserver` | sees every execution of a run (the corpus records its findings snapshot through it) |
-| `ScenarioLibraryResolver`, `LibraryRef`, `LibraryYaml` | a scenario's library metadata from our metadata store (`#library-ref`) or an inline sidecar (`#library-include`) |
+| `ScenarioLibraryResolver`, `LibraryRef`, `LibraryYaml` | a scenario's library metadata from our metadata store (`#library-ref`, with extra ADaM products: `product=`) or an inline sidecar (`#library-include`) |
 | `ScenarioCapture`, `ScenarioResolver`, `ScenarioScopeGate`, `ScenarioRuleSelector` | the scenario's datasets as the engine's dataset resolver, and the scope / rule selection the run applies |
 
 ## Dependencies

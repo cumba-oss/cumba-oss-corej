@@ -231,4 +231,91 @@ class RuleTestCdtLibraryRefTest
         assertEquals(List.of("adamct-2024-03-29", "adamct-2024-09-27"), rt.getCtPackages());
         assertNull(rt.getSubstandard());
     }
+
+    // ---- product= (PLAN-feature-cdt-multi-product-library-ref C5) ------------------------
+
+
+    /**
+     * MP-Q1 (b) / MP-Q3 (a) / T1: {@code product=} names an extra ADaM metadata product; the bare
+     * id, the {@code standards/} form and any case canonicalise to {@code adam/<id>}; repeated over
+     * lines, the extras accumulate in written order.
+     */
+    @Test
+    void parse_product_canonicalisesAndAccumulatesInOrder()
+    {
+        for (String spelling : List.of("adam/adam-adae-1-0", "adam-adae-1-0",
+                "standards/adam/adam-adae-1-0", "ADAM/ADAM-ADAE-1-0", "Adam-Adae-1-0"))
+        {
+            LibraryRef ref = RuleTestCdt.parse(
+                    scenario("#library-ref standard=adamig version=1-1 product=" + spelling + "\n"),
+                    "t", null).getLibraryRef();
+            assertNotNull(ref);
+            assertEquals(List.of("adam/adam-adae-1-0"), ref.getProducts(), spelling);
+        }
+        LibraryRef two = RuleTestCdt.parse(scenario("""
+                #library-ref standard=adamig version=1-3 product=adam-tte-1-0
+                #library-ref product=adam/adam-nca-1-0
+                """), "t", null).getLibraryRef();
+        assertNotNull(two);
+        assertEquals(List.of("adam/adam-tte-1-0", "adam/adam-nca-1-0"), two.getProducts());
+        assertEquals(List.of(),
+                RuleTestCdt.parse(scenario("#library-ref standard=adamig version=1-3\n"), "t", null)
+                        .getLibraryRef().getProducts(),
+                "no product= — no extras");
+    }
+
+
+    /**
+     * C5: the writer emits one {@code product=} per extra, after the {@code ct=} loop; it
+     * round-trips.
+     */
+    @Test
+    void roundTrip_products_writtenCanonicalAfterCt()
+    {
+        RuleTestScenario original = RuleTestCdt
+                .parse(scenario("#library-ref standard=adamig version=1-3 ct=adamct-2024-09-27"
+                        + " product=adam-adae-1-0 product=adam/adam-tte-1-0\n"), "orig", null);
+        String out = RuleTestCdt.toString(original);
+        assertTrue(out.contains("#library-ref standard=adamig version=1-3 ct=adamct-2024-09-27"
+                + " product=adam/adam-adae-1-0 product=adam/adam-tte-1-0"), out);
+        LibraryRef rt = RuleTestCdt.parse(out, "rt", null).getLibraryRef();
+        assertEquals(original.getLibraryRef(), rt);
+    }
+
+
+    /**
+     * MP-Q4 (a) / T1 / T2: each refusal is a parse error naming the line — {@code product=} on a
+     * non-ADaM ref (even when {@code standard=} comes on a later line), a non-ADaM-family key, a
+     * bare id not starting with {@code adam}, the primary product itself, the same key twice.
+     */
+    @Test
+    void parse_product_refusalsNameTheLine()
+    {
+        assertRefused(
+                "#library-ref product=adam-adae-1-0\n#library-ref standard=sdtmig version=3-4\n",
+                "t:3:", "ADaM");
+        assertRefused("#library-ref standard=adamig version=1-3 product=sdtmig/3-4\n", "t:3:",
+                "sdtmig/3-4");
+        assertRefused("#library-ref standard=adamig version=1-3 product=sdtmig-3-4\n", "t:3:",
+                "sdtmig-3-4");
+        assertRefused("#library-ref standard=adamig version=1-3 product=adam/adamig-1-3\n", "t:3:",
+                "primary");
+        assertRefused("#library-ref standard=adamig version=1-3 product=adam-tte-1-0\n"
+                + "#library-ref product=ADAM/adam-tte-1-0\n", "t:4:", "twice");
+        RuntimeException unknown = assertThrows(RuntimeException.class,
+                () -> RuleTestCdt.parse(
+                        scenario("#library-ref standard=adamig version=1-3 products=x\n"), "t",
+                        null));
+        assertTrue(unknown.getMessage().contains("unknown key 'products'")
+                && unknown.getMessage().contains("ct, product,"), unknown.getMessage());
+    }
+
+
+    private static void assertRefused(String aRefBlock, String aLinePrefix, String aToken)
+    {
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> RuleTestCdt.parse(scenario(aRefBlock), "t", null), aRefBlock);
+        assertTrue(ex.getMessage().startsWith(aLinePrefix) && ex.getMessage().contains(aToken),
+                ex.getMessage());
+    }
 }

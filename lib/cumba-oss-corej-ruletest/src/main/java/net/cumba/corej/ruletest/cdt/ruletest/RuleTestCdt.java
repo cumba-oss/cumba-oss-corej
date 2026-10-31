@@ -644,14 +644,19 @@ public final class RuleTestCdt
     /**
      * Build a {@link LibraryRef} from one or more buffered {@code #library-ref} directive lines.
      * Scalar keys ({@code standard}, {@code version}, {@code substandard}, {@code companion})
-     * overwrite across lines; {@code ct=} accumulates. {@code standard} and {@code version} are
-     * required; {@code companion} takes {@code none} only (the opt-out of the host's declared
-     * companion product, {@code PLAN-corej-engine-followups-0e} D11). Returns {@code null} when no
-     * {@code #library-ref} line was seen.
+     * overwrite across lines; {@code ct=} and {@code product=} accumulate. {@code standard} and
+     * {@code version} are required; {@code companion} takes {@code none} only (the opt-out of the
+     * host's declared companion product, {@code PLAN-corej-engine-followups-0e} D11);
+     * {@code product=} names an extra ADaM metadata product, canonicalised by
+     * {@link #canonicalProduct} and checked after the loop ({@code standard=} may come on a later
+     * line): only on an ADaM ref, never the primary, never twice
+     * ({@code PLAN-feature-cdt-multi-product-library-ref} MP-Q1/Q4, T1/T2). Returns {@code null}
+     * when no {@code #library-ref} line was seen.
      *
      * <pre>{@code
      * #library-ref standard=adamig version=1-3
      * #library-ref standard=adamig version=1-3 companion=none
+     * #library-ref standard=adamig version=1-1 product=adam/adam-adae-1-0
      * #library-ref standard=sdtmig version=3-4 ct=sdtmct-2024-09-27 substandard=sdtm
      * }</pre>
      */
@@ -666,6 +671,8 @@ public final class RuleTestCdt
         String version = null;
         String substandard = null;
         String companion = null;
+        List<String> products = new ArrayList<>();
+        List<Integer> productLines = new ArrayList<>();
         for (LibLine line : aLines)
         {
             List<String> tokens = line.tokens();
@@ -685,6 +692,11 @@ public final class RuleTestCdt
                 case "standard" -> standard = v;
                 case "version" -> version = v;
                 case "ct" -> builder.ctPackage(v);
+                case "product" ->
+                {
+                    products.add(canonicalProduct(v, aSource, line.lineIdx()));
+                    productLines.add(line.lineIdx());
+                }
                 case "substandard" -> substandard = v;
                 case "companion" ->
                 {
@@ -699,7 +711,7 @@ public final class RuleTestCdt
                     companion = v;
                 }
                 default -> throw error(aSource, line.lineIdx(), "#library-ref: unknown key '" + k
-                        + "' (expected standard, version, ct, substandard, companion)");
+                        + "' (expected standard, version, ct, product, substandard, companion)");
                 }
             }
         }
@@ -712,8 +724,84 @@ public final class RuleTestCdt
         {
             throw error(aSource, firstLine, "#library-ref: missing required version=");
         }
-        return builder.standard(standard).version(version).substandard(substandard)
-                .companion(companion).build();
+        checkProducts(standard, version, products, productLines, aSource);
+        return builder.standard(standard).version(version).products(products)
+                .substandard(substandard).companion(companion).build();
+    }
+
+
+    /**
+     * T1 of {@code PLAN-feature-cdt-multi-product-library-ref}: a {@code product=} value in its
+     * canonical form, without a store — lower-cased, a leading {@code standards/} stripped, and a
+     * bare id (no {@code /}) read as {@code adam/<id>} only when it starts with {@code adam} (every
+     * plain ADaM-family product lives at {@code standards/adam/<id>}; the only other ADaM-family
+     * shape, {@code tig/<v>/adam}, contains a {@code /}). Anything that is not then an ADaM-family
+     * key is a parse error naming the line (MP-Q4 (a): a silently skipped key would test less than
+     * the scenario says).
+     */
+    private static String canonicalProduct(String aValue, String aSource, int aLineIdx)
+    {
+        String key = aValue.toLowerCase(Locale.ROOT);
+        if (key.startsWith("standards/"))
+        {
+            key = key.substring("standards/".length());
+        }
+        if (key.indexOf('/') < 0)
+        {
+            if (!key.startsWith("adam"))
+            {
+                throw error(aSource, aLineIdx,
+                        "#library-ref: product=" + aValue
+                                + " is not an ADaM metadata product — a bare id must name one"
+                                + " (adamig-…, adam-…); write adam/<id>, or tig/<v>/adam");
+            }
+            key = "adam/" + key;
+        }
+        if (!net.cumba.corej.core.metadata.MetadataProductKeys.isAdamFamily("standards/" + key))
+        {
+            throw error(aSource, aLineIdx, "#library-ref: product=" + aValue
+                    + " is not an ADaM-family metadata product (adam/<id> or tig/<v>/adam) — an"
+                    + " extra product only extends an ADaM ref");
+        }
+        return key;
+    }
+
+
+    /**
+     * T2 of {@code PLAN-feature-cdt-multi-product-library-ref}: the {@code product=} checks that
+     * need {@code standard=} / {@code version=}, which may come on a later line — each a parse
+     * error naming the product's line: an extra on a non-ADaM ref, the primary product itself, a
+     * key given twice ({@code DeclaredAdamProducts} would silently skip or dedupe each).
+     */
+    private static void checkProducts(String aStandard, String aVersion, List<String> aProducts,
+            List<Integer> aLines, String aSource)
+    {
+        String primary = net.cumba.corej.core.metadata.MetadataProductKeys
+                .standardsKey(aStandard, aVersion).toLowerCase(Locale.ROOT);
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < aProducts.size(); i++)
+        {
+            String product = aProducts.get(i);
+            int line = aLines.get(i);
+            if (!aStandard.toLowerCase(Locale.ROOT).startsWith("adam"))
+            {
+                throw error(aSource, line,
+                        "#library-ref: product=" + product + " needs an ADaM" + " ref — standard="
+                                + aStandard + " is not ADaM, and an SDTM/SEND ref"
+                                + " resolves one IG only");
+            }
+            if (("standards/" + product).equals(primary))
+            {
+                throw error(aSource, line,
+                        "#library-ref: product=" + product + " is the primary"
+                                + " product (standard=" + aStandard + " version=" + aVersion
+                                + ") — name only the extra products");
+            }
+            if (!seen.add(product))
+            {
+                throw error(aSource, line, "#library-ref: product=" + product + " is given twice");
+            }
+        }
     }
 
 
@@ -1012,6 +1100,11 @@ public final class RuleTestCdt
         {
             aOut.write(" ct=");
             aOut.write(quoteIfNeeded(ct));
+        }
+        for (String product : aRef.getProducts())
+        {
+            aOut.write(" product=");
+            aOut.write(quoteIfNeeded(product));
         }
         writeOptional(aOut, "substandard", aRef.getSubstandard());
         writeOptional(aOut, "companion", aRef.getCompanion());

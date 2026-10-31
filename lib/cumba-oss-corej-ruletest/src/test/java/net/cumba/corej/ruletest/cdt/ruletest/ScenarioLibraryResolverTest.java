@@ -556,4 +556,131 @@ class ScenarioLibraryResolverTest
                 + " ({1}); the scenario will be skipped.", r.getMessage());
         assertEquals(bogus, r.getParameters()[0]);
     }
+
+    // ---- PLAN-feature-cdt-multi-product-library-ref C6: product= extras ----------------------
+
+
+    /**
+     * ADaMIG 1.3 (ADSL only, no occurrence structure), adam-adae-1-0's single {@code ADAE}
+     * structure (class {@code ADAE}, no subclass — {@code ADAM_CLASS_ALIASES} /
+     * {@code SUBCLASS_OVERRIDES} make it the ADVERSE EVENT occurrence structure) publishing
+     * {@code AETERM} Req, and SDTMIG 3.4. The store holds no OCCDS product.
+     */
+    private static StoreMetadataProviderFactory adamWithAdaeStore(Path aTemp) throws IOException
+    {
+        Path store = aTemp.resolve("adam-adae-store.zip");
+        StoredProduct adam = StoredProduct.builder().key("standards/adam/adamig-1-3").version("1-3")
+                .dataStructures(
+                        List.of(new StoredDataStructure("ADSL", null, "1",
+                                "SUBJECT LEVEL ANALYSIS DATASET", null,
+                                List.of(new StoredVariableSet("Identifier", null, "1",
+                                        List.of(StoredVariable.builder().name("USUBJID")
+                                                .ordinal("1").core("Req").build()),
+                                        null)),
+                                null)))
+                .build();
+        StoredProduct adae = StoredProduct.builder().key("standards/adam/adam-adae-1-0")
+                .version("1-0")
+                .dataStructures(
+                        List.of(new StoredDataStructure(
+                                "ADAE", null, "1", "ADAE", null, List
+                                        .of(new StoredVariableSet("Analysis Event", null, "1",
+                                                List.of(StoredVariable.builder().name("AETERM")
+                                                        .ordinal("1").core("Req").build()),
+                                                null)),
+                                null)))
+                .build();
+        new MetadataStoreWriter().addProduct(adam).addProduct(adae).addProduct(ig("sdtmig", "3-4"))
+                .publishedCtPackages(List.of())
+                .productCatalogue(List.of("standards/adam/adamig-1-3",
+                        "standards/adam/adam-adae-1-0", "standards/sdtmig/3-4"))
+                .write(store);
+        return StoreMetadataProviderFactory.open(store);
+    }
+
+
+    private static LibraryRef withAdae(LibraryRef aRef)
+    {
+        return aRef.toBuilder().product("adam/adam-adae-1-0").build();
+    }
+
+
+    private static @org.jspecify.annotations.Nullable List<String> requiredAe(
+            MetadataProvider aProvider)
+    {
+        return aProvider.getRequiredVariablesForStructure(
+                net.cumba.corej.core.metadata.AdamDataStructureDetector.OCCDS,
+                List.of(net.cumba.corej.core.metadata.AdamSubclassDetector.ADVERSE_EVENT));
+    }
+
+
+    /**
+     * C6 (i), the verdict-differs proof at unit level (T5): without {@code product=} the occurrence
+     * structure is not in the provider — the D10 inference names adam-occds-1-1, which this store
+     * lacks, so nothing is appended (pinned: {@code null}, "not in the product"); with
+     * {@code product=adam/adam-adae-1-0} the extra is consulted and the ADVERSE EVENT occurrence
+     * dataset requires {@code AETERM}.
+     */
+    @Test
+    void aDeclaredExtraProductIsConsulted(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamWithAdaeStore(aTemp);
+        MetadataProvider bare = ScenarioLibraryResolver.resolve(adamRef(), factory, null)
+                .orElseThrow();
+        assertNull(requiredAe(bare), "no occurrence structure without the extra");
+        assertEquals(List.of("standards/adam/adamig-1-3"), bare.declaredStructureKeyedProducts());
+        MetadataProvider extra = ScenarioLibraryResolver.resolve(withAdae(adamRef()), factory, null)
+                .orElseThrow();
+        assertEquals(List.of("AETERM"), requiredAe(extra));
+        assertEquals(List.of("standards/adam/adamig-1-3", "standards/adam/adam-adae-1-0"),
+                extra.declaredStructureKeyedProducts(), "primary first, then the extra");
+    }
+
+
+    /**
+     * C6 (ii): with the packaging's companion the declared list is primary, extra, companion — the
+     * companion still wraps, and the ADaM products keep the primary-then-extra order.
+     */
+    @Test
+    void anExtraProductKeepsTheCompanionWrap(@TempDir Path aTemp) throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamWithAdaeStore(aTemp);
+        MetadataProvider wrapped = ScenarioLibraryResolver
+                .resolve(withAdae(adamRef()), factory, PACKAGING).orElseThrow();
+        assertTrue(wrapped instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider,
+                wrapped.getClass().getName());
+        assertEquals(List.of("DM"), wrapped.getStandardDatasetNames());
+        assertEquals(List.of("standards/adam/adamig-1-3", "standards/adam/adam-adae-1-0"),
+                wrapped.declaredStructureKeyedProducts());
+        assertEquals(List.of("AETERM"), requiredAe(wrapped));
+        assertEquals(List.of(), noCompanionInfos(
+                () -> ScenarioLibraryResolver.resolve(withAdae(adamRef()), factory, PACKAGING)),
+                "a wrapped companion logs no no-companion line");
+    }
+
+
+    /**
+     * C6 (iii): {@code companion=none} with an extra stays unwrapped — the extra alone neither
+     * triggers the companion wrap nor suppresses the no-companion INFO line — and the extra is
+     * still consulted.
+     */
+    @Test
+    void companionNoneWithAnExtraStaysUnwrappedAndConsultsTheExtra(@TempDir Path aTemp)
+        throws IOException
+    {
+        StoreMetadataProviderFactory factory = adamWithAdaeStore(aTemp);
+        LibraryRef declines = withAdae(
+                adamRef().toBuilder().companion(LibraryRef.COMPANION_NONE).build());
+        MetadataProvider bare = ScenarioLibraryResolver.resolve(declines, factory, PACKAGING)
+                .orElseThrow();
+        assertFalse(bare instanceof net.cumba.corej.core.metadata.CompanionDomainsProvider);
+        assertEquals(List.of("AETERM"), requiredAe(bare));
+        assertEquals(List.of(List.of("adamig", "1-3", "the scenario declines it")),
+                noCompanionInfos(
+                        () -> ScenarioLibraryResolver.resolve(declines, factory, PACKAGING)));
+        assertEquals(List.of(List.of("adamig", "1-3", "the host has no packaging data")),
+                noCompanionInfos(
+                        () -> ScenarioLibraryResolver.resolve(withAdae(adamRef()), factory, null)),
+                "an extra is no companion: the no-packaging line still says so");
+    }
 }
