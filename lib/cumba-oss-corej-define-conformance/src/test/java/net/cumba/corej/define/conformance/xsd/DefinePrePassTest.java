@@ -1,6 +1,7 @@
 package net.cumba.corej.define.conformance.xsd;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import net.cumba.cdisc.define.DefineXmlConverter;
@@ -15,6 +19,7 @@ import net.cumba.corej.define.conformance.report.Category;
 import net.cumba.corej.define.conformance.report.ConformanceFinding;
 import net.cumba.corej.define.conformance.report.Severity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * End-to-end pre-pass over the {@code xsd-*} fixtures: every expectation below was pinned
@@ -69,6 +74,102 @@ class DefinePrePassTest
         DefinePrePass.Result result = run("xsd-clean-21.xml");
         assertEquals(DefineXmlConverter.Version.V2_1, result.version());
         assertEquals(List.of(), result.findings());
+    }
+
+
+    private static String fixtureText(String aFixture)
+    {
+        try (InputStream in = DefinePrePassTest.class.getResourceAsStream("/fixtures/" + aFixture))
+        {
+            return new String(Objects.requireNonNull(in, aFixture).readAllBytes(),
+                    StandardCharsets.UTF_8);
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException("cannot load fixture " + aFixture, e);
+        }
+    }
+
+
+    /** {@code aXml} with {@code aDoctype} inserted right after its XML declaration. */
+    private static byte[] withDoctype(String aXml, String aDoctype)
+    {
+        return aXml.replaceFirst("(<\\?xml[^>]*\\?>)", "$1\n" + aDoctype.replace("$", "\\$"))
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+
+    /**
+     * E7 step 0 of {@code PLAN-bugfix-define-doctype-refusal}: the JDK parser accepts every setting
+     * of the version sniff's factory — the seam the production sniff itself uses, so this checks
+     * the real configuration ({@code jdk.xml.dtd.support} is a JDK 22+ property).
+     */
+    @Test
+    void theVersionSniffFactoryAcceptsDtdSupportIgnore()
+    {
+        assertNotNull(DefinePrePass.versionSniffFactory());
+    }
+
+
+    /**
+     * DD-Q1 (a) ({@code PLAN-bugfix-define-doctype-refusal} E7): a document the hardened DOM parse
+     * refuses for its DOCTYPE still has its version detected, by the DOCTYPE-ignoring version sniff
+     * — so a 2.0 document is schema-checked against 2.0, not mislabelled 2.1 with spurious
+     * findings.
+     */
+    @Test
+    void aDoctypeDocumentStillHasItsVersionDetected()
+    {
+        DefinePrePass.Result twoZero = DefinePrePass
+                .run(withDoctype(fixtureText("xsd-clean-20.xml"), "<!DOCTYPE ODM [ ]>"));
+        assertEquals(DefineXmlConverter.Version.V2_0, twoZero.version());
+        assertEquals(List.of(), twoZero.findings());
+        DefinePrePass.Result twoOne = DefinePrePass
+                .run(withDoctype(fixtureText("xsd-clean-21.xml"), "<!DOCTYPE ODM [ ]>"));
+        assertEquals(DefineXmlConverter.Version.V2_1, twoOne.version());
+        assertEquals(List.of(), twoOne.findings());
+    }
+
+
+    /**
+     * DD-Q1 (a), review M2 positive arm: a {@code SYSTEM} DOCTYPE is neither loaded nor fatal to
+     * the version sniff ({@code jdk.xml.dtd.support=ignore}) — the 2.0 label is right; the schema
+     * validator's own external-DTD refusal is a separate finding (DD-R1), not asserted here.
+     */
+    @Test
+    void aSystemDoctypeIsNeitherLoadedNorFatalToTheSniff()
+    {
+        assertEquals(DefineXmlConverter.Version.V2_0,
+                DefinePrePass
+                        .run(withDoctype(fixtureText("xsd-clean-20.xml"),
+                                "<!DOCTYPE ODM SYSTEM \"http://example.invalid/define.dtd\">"))
+                        .version());
+    }
+
+
+    /**
+     * DD-Q1 (a), review M2 negative control: the version sniff never declares or expands a DTD
+     * entity — neither from an external DTD (a readable {@code file:} URI) nor from an internal
+     * subset. Built from the 2.1 fixture, whose namespace alone yields 2.1: a sniff that loaded or
+     * expanded the entity reference <code>&amp;v;</code> would read
+     * {@code def:DefineVersion="2.0.0"} and answer 2.0.
+     */
+    @Test
+    void theVersionSniffNeverExpandsADtdEntity(@TempDir Path aDir) throws IOException
+    {
+        Path dtd = Files.writeString(aDir.resolve("define.dtd"), "<!ENTITY v \"2.0.0\">\n",
+                StandardCharsets.UTF_8);
+        String entityRef = fixtureText("xsd-clean-21.xml").replace("def:DefineVersion=\"2.1.0\"",
+                "def:DefineVersion=\"&v;\"");
+        assertTrue(entityRef.contains("&v;"), "the fixture must carry def:DefineVersion");
+        assertNotEquals(DefineXmlConverter.Version.V2_0,
+                DefinePrePass.run(
+                        withDoctype(entityRef, "<!DOCTYPE ODM SYSTEM \"" + dtd.toUri() + "\">"))
+                        .version(),
+                "external DTD");
+        assertNotEquals(DefineXmlConverter.Version.V2_0, DefinePrePass
+                .run(withDoctype(entityRef, "<!DOCTYPE ODM [<!ENTITY v \"2.0.0\">]>")).version(),
+                "internal subset");
     }
 
 

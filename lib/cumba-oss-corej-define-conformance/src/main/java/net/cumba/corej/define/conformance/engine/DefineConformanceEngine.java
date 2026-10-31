@@ -54,21 +54,26 @@ import org.xml.sax.SAXException;
  * <h2>Unparseable documents</h2>
  * <p>
  * If the DOM parse throws (not well-formed, DOCTYPE, …) the engine does <b>not</b> propagate the
- * exception. It returns a report carrying the pre-pass findings plus one fatal finding: the
- * pre-pass already classifies a well-formedness failure as an XSD-category finding
- * ({@code PMDA-OD0001}), so that finding is reused; only if no such XSD-category finding is present
- * is a synthetic {@code DEFINE-XML-XSD} ({@link Category#XSD}, {@link Severity#ERROR}) finding
- * appended. The execution summary is empty in that case (no rule ran).
+ * exception. It returns a report carrying the pre-pass findings — the pre-pass already classifies a
+ * well-formedness failure as {@code PMDA-OD0001} — plus, for a document refused for its DOCTYPE
+ * declaration (XXE hardening; the document may be well-formed), always one synthetic
+ * {@code DEFINE-XML-XSD} ({@link Category#XSD}, {@link Severity#ERROR}) finding naming the refusal,
+ * whatever else the pre-pass found. The execution summary is empty in that case (no rule ran). A
+ * parser that cannot be hardened is an environment fault, not a document finding: it throws
+ * {@link IllegalStateException}.
  * </p>
  */
 public final class DefineConformanceEngine
 {
 
-    /**
-     * Synthetic rule id for a fatal parse failure not attributable to a classified pre-pass
-     * finding.
-     */
+    /** Synthetic rule id for a DOCTYPE refusal (the DOM parse's XXE hardening). */
     private static final String XSD_FALLBACK_RULE_ID = "DEFINE-XML-XSD";
+
+    /**
+     * The feature the DOM parse refuses a DOCTYPE with — named verbatim in the refusal in every JDK
+     * locale.
+     */
+    private static final String DOCTYPE_BAN_FEATURE = "http://apache.org/xml/features/disallow-doctype-decl";
 
     private static final System.Logger LOGGER = System
             .getLogger(DefineConformanceEngine.class.getName());
@@ -176,7 +181,12 @@ public final class DefineConformanceEngine
         {
             document = DefineDomIo.parse(new ByteArrayInputStream(bytes));
         }
-        catch (IOException | ParserConfigurationException | SAXException e)
+        catch (ParserConfigurationException e)
+        {
+            // the environment, not the document: the same answer as XsdValidator's
+            throw new IllegalStateException("cannot harden the Define-XML DOM parser", e);
+        }
+        catch (IOException | SAXException e)
         {
             return unparseableReport(aInput, version, aGeneratedAt, prePassFindings,
                     isDoctypeRefusal(e));
@@ -236,12 +246,16 @@ public final class DefineConformanceEngine
     /**
      * Whether the parse failed because the document carries a DOCTYPE declaration, which
      * {@code DefineDomIo} refuses ({@code disallow-doctype-decl}, XXE hardening) even when the
-     * document is well-formed and schema-valid — the JDK parser's refusal names the DOCTYPE.
+     * document is well-formed and schema-valid. It matches the feature URI, which the JDK parser
+     * inserts verbatim into the refusal in every locale — never the bare token {@code DOCTYPE},
+     * which other parser messages quote too (an undeclared entity named {@code DOCTYPE}, a
+     * duplicate attribute so named) and which would label a non-well-formed document a DOCTYPE
+     * refusal.
      */
     private static boolean isDoctypeRefusal(Exception aFailure)
     {
         return aFailure instanceof SAXException && aFailure.getMessage() != null
-                && aFailure.getMessage().contains("DOCTYPE");
+                && aFailure.getMessage().contains(DOCTYPE_BAN_FEATURE);
     }
 
 
@@ -250,30 +264,24 @@ public final class DefineConformanceEngine
             boolean aDoctypeRefused)
     {
         List<ConformanceFinding> findings = new ArrayList<>(aPrePassFindings);
-        if (findings.stream().noneMatch(DefineConformanceEngine::isXsdFatal))
+        // A refusal without a DOCTYPE needs nothing more: the pre-pass runs the schema validator
+        // over the same bytes with the same hardening (minus disallow-doctype-decl) and reports
+        // every fatal as PMDA-OD0001 — the build-time guard is
+        // DefineConformanceEngineEdgesTest#everyDomRefusalWithoutADoctypeCarriesAPrePassFatal.
+        if (aDoctypeRefused)
         {
-            // CJ-2 D1: a DOCTYPE refusal is named as such — the document may well be well-formed
+            // CJ-2 D1, A7-6: a DOCTYPE refusal is named as such — the document may well be
+            // well-formed — also beside schema findings, which do not say that no rule ran
             findings.add(ConformanceFinding.builder() //
                     .ruleId(XSD_FALLBACK_RULE_ID) //
-                    .message(aDoctypeRefused
-                            ? "refused: the document carries a DOCTYPE declaration (not accepted,"
-                                    + " XXE hardening)"
-                            : "Define-XML document is not well-formed and could not be parsed") //
+                    .message("refused: the document carries a DOCTYPE declaration (not accepted,"
+                            + " XXE hardening)") //
                     .category(Category.XSD) //
                     .severity(Severity.ERROR) //
                     .build());
         }
         return new DefineConformanceReport(aInput.defineXml().toString(), aVersion, aGeneratedAt,
                 findings, List.of());
-    }
-
-
-    /** A pre-pass finding that already reports the fatal well-formedness / schema failure. */
-    private static boolean isXsdFatal(ConformanceFinding aFinding)
-    {
-        return Category.XSD.equals(aFinding.getCategory())
-                || "PMDA-OD0001".equals(aFinding.getRuleId())
-                || XSD_FALLBACK_RULE_ID.equals(aFinding.getRuleId());
     }
 
 

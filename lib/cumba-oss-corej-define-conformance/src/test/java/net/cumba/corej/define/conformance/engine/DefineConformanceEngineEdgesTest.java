@@ -17,12 +17,14 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import net.cumba.cdisc.define.DefineDomIo;
 import net.cumba.corej.define.conformance.report.Category;
 import net.cumba.corej.define.conformance.report.ConformanceFinding;
 import net.cumba.corej.define.conformance.rule.ConformanceRule;
 import net.cumba.corej.define.conformance.rule.DefineRulePackageManifest;
 import net.cumba.corej.define.conformance.rule.DefineRuleSelectionException;
 import net.cumba.corej.define.conformance.rule.RuleRepository;
+import net.cumba.corej.define.conformance.xsd.DefinePrePass;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,10 +93,10 @@ class DefineConformanceEngineEdgesTest
 
     /**
      * A document that is parsed by the schema validator but refused by the DOM parser (it disallows
-     * a DOCTYPE; the validator does not) reaches the unparseable report with no XSD finding of its
-     * own, and the report must still say the document was refused: an XSD-category finding is
-     * present, after any raw pre-pass finding, and no rule ran. A document whose pre-pass already
-     * reports the fatal gets nothing more.
+     * a DOCTYPE; the validator does not) reaches the unparseable report, and the report must say
+     * the document was refused whatever the pre-pass found: an XSD-category finding is present,
+     * after any raw pre-pass finding, and no rule ran. A document whose pre-pass already reports
+     * the fatal gets nothing more.
      *
      * <p>
      * The fallback's text for a DOCTYPE refusal is pinned by {@link #aDoctypeRefusalNamesItsCause}
@@ -112,8 +114,102 @@ class DefineConformanceEngineEdgesTest
         assertRefused(engine, write(aDir, "doctype.xml", doctype), List.of());
         String undeclared = "<!DOCTYPE ODM [ ]>\n" + clean.replaceFirst("<\\?xml[^>]*\\?>\\s*", "");
         assertRefused(engine, write(aDir, "undeclared.xml", undeclared), List.of("PMDA-OD0010"));
+        // exactly [PMDA-OD0001]: this is what kills an always-true isDoctypeRefusal (a refusal
+        // without a DOCTYPE must get no DOCTYPE finding)
         assertEquals(List.of("PMDA-OD0001"),
                 ruleIds(engine, write(aDir, "broken.xml", fixture("xsd-not-well-formed-21.xml"))));
+    }
+
+    private static final String DOCTYPE_MESSAGE = "refused: the document carries a DOCTYPE"
+            + " declaration (not accepted, XXE hardening)";
+
+    /**
+     * A7-6 ({@code PLAN-bugfix-define-doctype-refusal} E2): a well-formed document refused for its
+     * DOCTYPE that ALSO has schema findings is still reported as refused — the pre-pass findings
+     * (computed in-test from the same document without its DOCTYPE, non-empty and all XSD-category)
+     * followed by exactly one {@code DEFINE-XML-XSD} naming the DOCTYPE; no rule ran. Red before
+     * the fix: the schema finding suppressed the refusal. Second arm, a {@code SYSTEM} DOCTYPE: the
+     * pre-pass reports the schema validator's own external-DTD refusal, and the DOCTYPE finding
+     * still appears exactly once, last.
+     */
+    @Test
+    void aDoctypeRefusalIsNamedBesideASchemaFinding(@TempDir Path aDir) throws IOException
+    {
+        DefineConformanceEngine engine = new DefineConformanceEngine(
+                List.of(exists("NoSuchAttribute", "2.1")));
+        String invalid = fixture("xsd-invalid-enum-value-21.xml");
+        List<ConformanceFinding> baseline = DefinePrePass
+                .run(invalid.getBytes(StandardCharsets.UTF_8)).findings();
+        assertTrue(!baseline.isEmpty(), "the fixture must carry a schema finding");
+        assertTrue(baseline.stream().allMatch(f -> Category.XSD.equals(f.getCategory())),
+                baseline::toString);
+        List<String> expected = new ArrayList<>(
+                baseline.stream().map(ConformanceFinding::getRuleId).toList());
+        expected.add("DEFINE-XML-XSD");
+        DefineConformanceReport report = engine
+                .validate(DefineConformanceInput
+                        .builder(write(aDir, "doctype-invalid.xml",
+                                invalid.replaceFirst("(<\\?xml[^>]*\\?>)",
+                                        "$1\n<!DOCTYPE ODM [ ]>")))
+                        .useDefaultSubmissionFolder(false).build());
+        List<ConformanceFinding> findings = report.findings();
+        assertEquals(expected, findings.stream().map(ConformanceFinding::getRuleId).toList(),
+                findings::toString);
+        assertEquals(DOCTYPE_MESSAGE, findings.get(findings.size() - 1).getMessage());
+        assertEquals(List.of(), report.executions(), "a refused document runs no rule");
+
+        DefineConformanceReport system = engine.validate(DefineConformanceInput
+                .builder(write(aDir, "doctype-system.xml",
+                        fixture("xsd-clean-21.xml").replaceFirst("(<\\?xml[^>]*\\?>)",
+                                "$1\n<!DOCTYPE ODM SYSTEM \"http://example.invalid/define.dtd\">")))
+                .useDefaultSubmissionFolder(false).build());
+        List<ConformanceFinding> systemFindings = system.findings();
+        assertEquals(1,
+                systemFindings.stream().filter(f -> "DEFINE-XML-XSD".equals(f.getRuleId())).count(),
+                systemFindings::toString);
+        assertEquals(DOCTYPE_MESSAGE, systemFindings.get(systemFindings.size() - 1).getMessage(),
+                systemFindings::toString);
+        assertEquals(List.of(), system.executions(), "a refused document runs no rule");
+    }
+
+
+    /**
+     * DD-1 ({@code PLAN-bugfix-define-doctype-refusal} E2): the DOCTYPE refusal is recognised by
+     * the feature URI the JDK parser inserts verbatim into its refusal in every locale, so the
+     * finding appears whatever the JVM's default locale.
+     */
+    @Test
+    void aDoctypeRefusalIsNamedInEveryJdkLocale(@TempDir Path aDir) throws IOException
+    {
+        DefineConformanceEngine engine = new DefineConformanceEngine(
+                List.of(exists("NoSuchAttribute", "2.1")));
+        Path doctype = write(aDir, "doctype.xml", fixture("xsd-clean-21.xml")
+                .replaceFirst("(<\\?xml[^>]*\\?>)", "$1\n<!DOCTYPE ODM [ ]>"));
+        for (java.util.Locale locale : List.of(java.util.Locale.ROOT, java.util.Locale.GERMAN,
+                java.util.Locale.JAPANESE, java.util.Locale.SIMPLIFIED_CHINESE))
+        {
+            java.util.Locale saved = java.util.Locale.getDefault();
+            java.util.Locale savedFormat = java.util.Locale
+                    .getDefault(java.util.Locale.Category.FORMAT);
+            java.util.Locale savedDisplay = java.util.Locale
+                    .getDefault(java.util.Locale.Category.DISPLAY);
+            try
+            {
+                java.util.Locale.setDefault(locale);
+                List<ConformanceFinding> findings = engine.validate(DefineConformanceInput
+                        .builder(doctype).useDefaultSubmissionFolder(false).build()).findings();
+                assertEquals(List.of(DOCTYPE_MESSAGE),
+                        findings.stream().filter(f -> "DEFINE-XML-XSD".equals(f.getRuleId()))
+                                .map(ConformanceFinding::getMessage).toList(),
+                        () -> locale + ": " + findings);
+            }
+            finally
+            {
+                java.util.Locale.setDefault(saved);
+                java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, savedFormat);
+                java.util.Locale.setDefault(java.util.Locale.Category.DISPLAY, savedDisplay);
+            }
+        }
     }
 
 
@@ -139,6 +235,97 @@ class DefineConformanceEngineEdgesTest
                 findings.stream().filter(f -> "DEFINE-XML-XSD".equals(f.getRuleId()))
                         .map(ConformanceFinding::getMessage).toList(),
                 findings.toString());
+    }
+
+    /**
+     * One hostile, DOCTYPE-free input of
+     * {@link #everyDomRefusalWithoutADoctypeCarriesAPrePassFatal}.
+     */
+    private static final class Hostile
+    {
+
+        private final String name;
+
+        private final byte[] bytes;
+
+        Hostile(String aName, byte[] aBytes)
+        {
+            name = aName;
+            bytes = aBytes.clone();
+        }
+
+
+        String name()
+        {
+            return name;
+        }
+
+
+        byte[] bytes()
+        {
+            return bytes.clone();
+        }
+    }
+
+    private static Hostile hostile(String aName, String aXml)
+    {
+        return new Hostile(aName, aXml.getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    /**
+     * The build-time net for the dropped "not well-formed" arm
+     * ({@code PLAN-bugfix-define-doctype-refusal} DD-2, A7-1): every document the hardened DOM
+     * parse refuses <b>without</b> a DOCTYPE already carries the pre-pass fatal
+     * {@code PMDA-OD0001}, so the unparseable report needs no fallback finding of its own. Each
+     * input is first proven to BE refused by {@code DefineDomIo.parse} (an input the DOM accepts
+     * would prove nothing — the population check), then run through the engine: no exception,
+     * {@code PMDA-OD0001} present, no {@code DEFINE-XML-XSD}, no rule run. The last input's parser
+     * message quotes the token {@code DOCTYPE} (<code>&amp;DOCTYPE;</code>, an undeclared entity)
+     * and must not be labelled a DOCTYPE refusal (review M3).
+     */
+    @Test
+    void everyDomRefusalWithoutADoctypeCarriesAPrePassFatal(@TempDir Path aDir) throws IOException
+    {
+        String clean = fixture("xsd-clean-21.xml");
+        byte[] cleanBytes = clean.getBytes(StandardCharsets.UTF_8);
+        int at = clean.indexOf("XSD-STUDY");
+        byte[] badUtf8 = new byte[cleanBytes.length + 2];
+        System.arraycopy(cleanBytes, 0, badUtf8, 0, at);
+        badUtf8[at] = (byte) 0xC3;
+        badUtf8[at + 1] = (byte) 0x28;
+        System.arraycopy(cleanBytes, at, badUtf8, at + 2, cleanBytes.length - at);
+        List<Hostile> roster = List.of(
+                hostile("not-well-formed fixture", fixture("xsd-not-well-formed-21.xml")),
+                hostile("truncated mid-element", clean.substring(0, clean.indexOf("<Study") + 4)),
+                hostile("undeclared namespace prefix",
+                        clean.replaceFirst("<ODM ", "<ODM foo:bar=\"x\" ")),
+                hostile("two root elements", clean + "<ODM/>\n"),
+                hostile("undeclared entity", clean.replace("XSD-STUDY", "&foo;")),
+                hostile("raw control character", clean.replace("XSD-STUDY", "XSD\u0001STUDY")),
+                new Hostile("invalid UTF-8 byte sequence", badUtf8),
+                new Hostile("empty file", new byte[0]),
+                hostile("entity quoting the DOCTYPE token", clean.replace(
+                        "FileOID=\"www.example.org/define/xsd-min\"", "FileOID=\"&DOCTYPE;\"")));
+        assertEquals(9, roster.size());
+        DefineConformanceEngine engine = new DefineConformanceEngine(
+                List.of(exists("NoSuchAttribute", "2.1")));
+        for (Hostile h : roster)
+        {
+            assertTrue(!new String(h.bytes(), StandardCharsets.ISO_8859_1).contains("<!DOCTYPE"),
+                    h.name());
+            assertThrows(Exception.class,
+                    () -> DefineDomIo.parse(new java.io.ByteArrayInputStream(h.bytes())),
+                    () -> h.name() + ": the DOM parse must refuse it, else it proves nothing");
+            Path file = Files.write(aDir.resolve("hostile.xml"), h.bytes());
+            DefineConformanceReport report = engine.validate(
+                    DefineConformanceInput.builder(file).useDefaultSubmissionFolder(false).build());
+            List<String> ids = report.findings().stream().map(ConformanceFinding::getRuleId)
+                    .toList();
+            assertTrue(ids.contains("PMDA-OD0001"), () -> h.name() + ": " + report.findings());
+            assertTrue(!ids.contains("DEFINE-XML-XSD"), () -> h.name() + ": " + report.findings());
+            assertEquals(List.of(), report.executions(), h.name());
+        }
     }
 
 
@@ -184,6 +371,31 @@ class DefineConformanceEngineEdgesTest
                                 .builder(write(aDir, "d20.xml", fixture("xsd-clean-20.xml")))
                                 .useDefaultSubmissionFolder(false).build());
         assertEquals("2.0", report.defineVersion());
+    }
+
+
+    /**
+     * DD-Q1 (a) ({@code PLAN-bugfix-define-doctype-refusal} E7): a clean 2.0 document refused for
+     * its DOCTYPE is labelled 2.0 (the version sniff ignores the DOCTYPE) and, schema-checked
+     * against 2.0, carries exactly the DOCTYPE refusal — no spurious 2.1-schema findings; no rule
+     * ran.
+     */
+    @Test
+    void aDoctypeTwoPointZeroDocumentIsLabelledTwoPointZero(@TempDir Path aDir) throws IOException
+    {
+        DefineConformanceReport report = new DefineConformanceEngine(
+                List.of(exists("FileOID", "2.0")))
+                        .validate(DefineConformanceInput
+                                .builder(write(aDir, "d20-doctype.xml",
+                                        fixture("xsd-clean-20.xml").replaceFirst(
+                                                "(<\\?xml[^>]*\\?>)", "$1\n<!DOCTYPE ODM [ ]>")))
+                                .useDefaultSubmissionFolder(false).build());
+        assertEquals("2.0", report.defineVersion());
+        assertEquals(List.of("DEFINE-XML-XSD"),
+                report.findings().stream().map(ConformanceFinding::getRuleId).toList(),
+                report.findings()::toString);
+        assertEquals(DOCTYPE_MESSAGE, report.findings().get(0).getMessage());
+        assertEquals(List.of(), report.executions(), "a refused document runs no rule");
     }
 
 
