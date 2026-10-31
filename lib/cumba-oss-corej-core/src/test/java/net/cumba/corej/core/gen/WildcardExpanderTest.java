@@ -78,6 +78,26 @@ class WildcardExpanderTest
     }
 
 
+    /**
+     * EL8 (O-463): a {@code /…/}-delimited name is a regular-expression requirement, never a
+     * wildcard template — the same delimiter test {@code ScopeMatcher} decides first. A bare
+     * {@code "/"} or {@code "//"} is no regex and keeps its answer.
+     */
+    @Test
+    void isWildcard_aSlashDelimitedRegexIsNoWildcard()
+    {
+        assertFalse(WildcardExpander.isWildcard("/^TRT(?!01)\\d\\dP$/"),
+                "COREJ-ADAM-0035's regex requirement holds lower-case escapes, not markers");
+        assertFalse(WildcardExpander.isWildcard("/^TRTxxP$/"));
+        assertFalse(WildcardExpander.isWildcard("/x/"));
+        assertFalse(WildcardExpander.isWildcard("/^AE[A-Z]+$/"));
+        assertFalse(WildcardExpander.isWildcard("/"));
+        assertFalse(WildcardExpander.isWildcard("//"));
+        assertTrue(WildcardExpander.isWildcard("/TRTxxP"), "an unclosed slash is no regex");
+        assertTrue(WildcardExpander.isWildcard("TRTxxP"));
+    }
+
+
     @Test
     void isWildcard_engineMetadataNames()
     {

@@ -1186,11 +1186,18 @@ public final class WildcardExpander
      * Returns {@code true} if the name contains wildcard markers. A name is a wildcard if it starts
      * with {@code *} or contains any lowercase letter. Engine metadata names (variable_name, etc.)
      * contain underscores and lowercase but are not wildcards — they never start with an uppercase
-     * letter or {@code *}.
+     * letter or {@code *}. A {@code /…/}-delimited name is a regular-expression requirement, never
+     * a wildcard template — its lowercase letters are regex syntax ({@code \d}), not markers; the
+     * delimiter test is {@code ScopeMatcher.scopePattern}'s, which decides the regex form first
+     * (EL8, O-463).
      */
     static boolean isWildcard(String name)
     {
         if (name == null || name.isEmpty())
+        {
+            return false;
+        }
+        if (name.length() > 2 && name.startsWith("/") && name.endsWith("/"))
         {
             return false;
         }
