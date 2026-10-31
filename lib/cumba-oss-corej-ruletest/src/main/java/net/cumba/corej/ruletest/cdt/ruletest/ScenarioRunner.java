@@ -205,7 +205,9 @@ public final class ScenarioRunner
      * @param totalCount
      *            the engine's violation count (may exceed the list when truncated)
      * @param truncated
-     *            whether the engine capped the list
+     *            whether the engine capped the list — always {@code false} from the scenario
+     *            runner, which runs uncapped; a caller handing in a capped
+     *            {@code RuleExecutionResult} can see {@code true}
      * @param notExecutedReason
      *            {@code status + ": " + statusMessage} when the rule did not execute, else
      *            {@code null}
@@ -986,7 +988,10 @@ public final class ScenarioRunner
         // exactly as StudyValidationService derives them for a production run (Fix #218) — a
         // companion-wrapped ADaM scenario then SKIPs a rule whose whole Check depends on an SDTM
         // dataset it did not supply, rather than passing it; without a companion the set is empty,
-        // as it was
+        // as it was. Integer.MAX_VALUE: the scenario runner runs uncapped on purpose, so
+        // EvalOutcome.truncated is always false from this runner — the field and
+        // ViolationLocationCheck's truncation refusal serve callers that hand in a capped
+        // RuleExecutionResult (DC-cj-2, kept by precedent CL-Q1)
         RuleExecutionResult result = RuleRunner.execute(aRule, aPrimary, aResolver, aDomain,
                 aLibrary, joinCache, aDefine, Integer.MAX_VALUE, null, aDictionaries, aVlm,
                 aReportedDatasets,
