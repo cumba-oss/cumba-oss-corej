@@ -765,7 +765,10 @@ public final class ScenarioRunner
     }
 
     /**
-     * Resolve the {@link MetadataProvider} for a scenario.
+     * Resolve the {@link MetadataProvider} for a scenario, with the host's packaging-declared
+     * companion products wrapped into an ADaM ref's provider
+     * ({@link ScenarioLibraryResolver#resolve(LibraryRef, StoreMetadataProviderFactory, CompanionProducts)},
+     * {@code PLAN-corej-engine-followups-0e} D11).
      *
      * <ul>
      * <li>Non-ref scenario → the inline provider (possibly {@code null}); unchanged behaviour.</li>
@@ -777,25 +780,6 @@ public final class ScenarioRunner
      * checked <em>before</em> the pinned CT, so a store that lacks the product aborts rather than
      * fails (README-CDT, skip gate 1; LAC review round 2, L-4).</li>
      * </ul>
-     *
-     * @param aScenario
-     *            the scenario
-     * @param aStore
-     *            the host's store availability
-     * @return the resolution
-     */
-    public static LibraryResolution resolveLibrary(RuleTestScenario aScenario,
-            RunEnvironment.StoreAvailability aStore)
-    {
-        return resolveLibrary(aScenario, aStore, null);
-    }
-
-
-    /**
-     * As {@link #resolveLibrary(RuleTestScenario, RunEnvironment.StoreAvailability)}, with the
-     * host's packaging-declared companion products wrapped into an ADaM ref's provider
-     * ({@link ScenarioLibraryResolver#resolve(LibraryRef, StoreMetadataProviderFactory, CompanionProducts)},
-     * {@code PLAN-corej-engine-followups-0e} D11).
      *
      * @param aScenario
      *            the scenario
