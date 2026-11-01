@@ -305,7 +305,7 @@ public final class Sequence
                 sided != null ? sided.groupedNames() : names,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
         // The groups ARE the identity partition (GroupIndex), so two blocks never share a key:
-        // the BlockResults tripwire is retired (PLAN-corej-memory-footprint §1.3 item 3).
+        // the per-block key tripwire is retired (PLAN-corej-memory-footprint §1.3 item 3).
         Map<Object, List<Object>> byKey = new LinkedHashMap<>();
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {

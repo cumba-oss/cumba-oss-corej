@@ -543,7 +543,7 @@ public final class Distinct
         // Every block writes its key with a value (never skip): a row of the block always reads
         // its own block's answer.
         // The groups ARE the identity partition (GroupIndex), so two blocks never share a key:
-        // the BlockResults tripwire is retired (PLAN-corej-memory-footprint §1.3 item 3).
+        // the per-block key tripwire is retired (PLAN-corej-memory-footprint §1.3 item 3).
         Map<Object, List<Object>> byKey = new LinkedHashMap<>();
         for (IndexHelper.GroupBlock block : grouping.blocks())
         {

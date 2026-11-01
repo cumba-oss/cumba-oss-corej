@@ -205,9 +205,8 @@ public final class ExpressionPrinter
         // Plain decimal digits for everything else finite — an integral number beyond the long
         // range and every non-integral one (fold 3 LOW-B: Double.toString turns to E-notation
         // below 1e-3 and from 1e7, which the lexer cannot read back). BigDecimal.valueOf is the
-        // shortest decimal that reads back as d, never the double constructor (PMD
-        // AvoidDecimalLiteralsInBigDecimalConstructor); stripTrailingZeros so 1e-4 prints 0.0001,
-        // not 0.00010.
+        // shortest decimal that reads back as d, never the double constructor (a PMD rule refuses
+        // decimal literals there); stripTrailingZeros so 1e-4 prints 0.0001, not 0.00010.
         return java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString();
     }
 

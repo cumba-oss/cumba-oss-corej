@@ -1584,7 +1584,7 @@ public final class GroupedAggregate
         IDataValue[] blockValues = new IDataValue[blocks.size()];
         // Every block writes its key with a value (never skip): a row of the block always reads its
         // own block's answer. The groups ARE the identity partition (GroupIndex), so two blocks
-        // never share a key (the retired BlockResults tripwire, §1.3 item 3).
+        // never share a key (the retired per-block key tripwire, §1.3 item 3).
         Map<Object, IDataValue> results = new java.util.LinkedHashMap<>(
                 Math.max(16, blockValues.length * 2));
         for (int b = 0; b < blockValues.length; b++)

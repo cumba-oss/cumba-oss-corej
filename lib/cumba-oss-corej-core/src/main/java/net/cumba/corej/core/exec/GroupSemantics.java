@@ -1051,7 +1051,8 @@ public final class GroupSemantics
             return new BitSet();
         }
         // PLAN-corej-memory-footprint §2.5 (sink D's census row 5): the two sides as two identity
-        // GroupIndexes over the PARTICIPATING rows — the name, and the value tuple (component-wise
+        // GroupIndex instances over the PARTICIPATING rows — the name, and the value tuple
+        // (component-wise
         // KeyPart identity, so distinct tuples cannot collide, W38-A1) — instead of a KeyPart, a
         // List<KeyPart> and two map-of-set entries per row. A row participates when the name and
         // every value component is PRESENT (a KeyPart TYPE test: a blank or missing cell is a

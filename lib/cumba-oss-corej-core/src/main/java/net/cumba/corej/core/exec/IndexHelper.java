@@ -21,13 +21,12 @@ import org.jspecify.annotations.Nullable;
  * per-group object at all ({@code record_count}, {@code is_unique_set}).
  *
  * <p>
- * ⚑ <b>The {@code BlockResults} tripwire is retired</b> (§1.3 item 3). It refused a second block
- * with the key of an earlier one — the shape of the defect {@code PLAN-grouping-key-identity}
- * closed, possible only while the datatable index and the key identity could disagree (Long 2 vs
- * Double 2.0 formed two blocks with one identity key, and the rule ERRORed). The grouping now IS
- * the identity, so two groups never share a key; {@code GroupIndexDifferentialTest} is the guard
- * that replaces the tripwire (memory {@code silent-disarming-guards}: retired by name, never left
- * disarmed).
+ * ⚑ <b>The per-block key tripwire is retired</b> (§1.3 item 3). It refused a second block with the
+ * key of an earlier one — the shape of the defect {@code PLAN-grouping-key-identity} closed,
+ * possible only while the datatable index and the key identity could disagree (Long 2 vs Double 2.0
+ * formed two blocks with one identity key, and the rule ERRORed). The grouping now IS the identity,
+ * so two groups never share a key; {@code GroupIndexDifferentialTest} is the guard that replaces
+ * the tripwire (memory {@code silent-disarming-guards}: retired by name, never left disarmed).
  * </p>
  */
 final class IndexHelper

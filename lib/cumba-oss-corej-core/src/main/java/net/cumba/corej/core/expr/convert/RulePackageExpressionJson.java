@@ -83,9 +83,8 @@ public final class RulePackageExpressionJson
                 if (sub != null && !sub.isNull())
                 {
                     // raiseSubtree keeps an unraisable shape old-style itself (its raise sits in
-                    // its
-                    // own catch; the level-map arm only builds ObjectNodes), so it cannot throw
-                    // here (CJ-2 C31)
+                    // its own catch; the level-map arm only builds object nodes), so it cannot
+                    // throw here (CJ-2 C31)
                     obj.set(field, raiseSubtree(sub));
                 }
             }

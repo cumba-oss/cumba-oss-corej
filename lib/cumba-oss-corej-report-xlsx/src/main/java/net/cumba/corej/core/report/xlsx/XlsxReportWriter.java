@@ -633,7 +633,7 @@ public final class XlsxReportWriter implements ReportWriter
      * aborted the whole report write on a big study (a CDISC-CG0029 finding's value). A longer text
      * is cut so that it ends with {@value #TRUNCATION_MARKER_PREFIX}{@code n chars]} ({@code n} the
      * original length) and the cell is exactly at the limit, and a WARNING names the lengths — the
-     * {@code ExcelTableExporter} pattern. The cut never splits a surrogate pair.
+     * pattern of the data browser's xlsx table exporter. The cut never splits a surrogate pair.
      *
      * @param aText
      *            the cell text
