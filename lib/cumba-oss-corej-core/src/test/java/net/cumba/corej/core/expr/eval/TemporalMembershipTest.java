@@ -73,13 +73,9 @@ class TemporalMembershipTest
      * equality" true for the temporal family by construction rather than by assertion.
      *
      * <p>
-     * ⚠⚠ <b>The invariant is ISO-SHAPED MEMBERS ONLY, and review round 1 was right to say the
-     * original wording overclaimed.</b> {@link Primitives#dateComparison} passes
-     * {@code mixedVerdict = true} to {@code compareCells} and {@link Primitives#isTemporalMember}
-     * passes {@code false}, so on a malformed mixed numeric/ISO pair the two DELIBERATELY differ —
-     * the operator answers "this row is a finding", membership answers "not a member". That
-     * divergence is pinned by {@link #theMixedShapeVerdictDivergesFromTheOperatorOnPurpose()}
-     * rather than hidden by a fixture that cannot reach it.
+     * ⚠ This fixture holds ISO-shaped members only; the malformed mixed numeric/ISO pair — where
+     * membership once DELIBERATELY differed from the operator ({@code mixedVerdict = false}) until
+     * TN-R1 aligned it under D81 — is pinned by {@link #theMixedShapeVerdictIsTheOperatorsOwn()}.
      * </p>
      */
     @Test
@@ -286,15 +282,17 @@ class TemporalMembershipTest
 
 
     /**
-     * A non-ISO member is "not a member" (the deliberate divergence from the operator,
-     * {@link #theMixedShapeVerdictDivergesFromTheOperatorOnPurpose()}) - so {@code not in} fires.
+     * A numeric non-ISO member against an ISO probe is the malformed mixed pair whose {@code ==}
+     * fires ({@link #theMixedShapeVerdictIsTheOperatorsOwn()}), so it is a member of a dynamic set
+     * too and {@code not in} does not fire (TN-R1; before, "not a member" — the old divergence).
      */
     @Test
-    void aNonIsoMemberOfADynamicSetIsNotAMember()
+    void aNumericNonIsoMemberOfADynamicSetIsAMemberAsItsEqualityFires()
     {
         Map<String, Object> vars = Map.of("$s", List.of("17"));
-        assertFalse(evaluate("date(D) in $s", vars).get(0));
-        assertTrue(evaluate("date(D) not in $s", vars).get(0));
+        assertTrue(evaluate("date(D) == \"17\"").get(0), "the operator fires on the mixed pair");
+        assertTrue(evaluate("date(D) in $s", vars).get(0));
+        assertFalse(evaluate("date(D) not in $s", vars).get(0));
     }
 
 
@@ -359,20 +357,23 @@ class TemporalMembershipTest
 
     /**
      * ⛔⛔ <b>Review round 1, finding 2 — the counterexample the construction pin's fixture could not
-     * reach.</b> A plainly non-ISO member drives {@code compareCells} into its mixed numeric/ISO
-     * arm, where the verdict is the CALLER's: the operator passes {@code true} (a malformed row is
-     * a finding regardless of direction), membership passes {@code false} (a malformed pair is
-     * simply not a member, so {@code not in} still fires). Asserted here so the gap is stated
-     * rather than avoided.
+     * reach — and TN-R1 (2026-11-01).</b> A plainly non-ISO member drives {@code compareCells} into
+     * its mixed numeric/ISO arm, where the operator answers {@code true} (a malformed pair is a
+     * finding regardless of direction, SPEC §5.4). Membership used to pass {@code false} here ("not
+     * a member", so {@code not in} fired) — the divergence this test once pinned on purpose. Under
+     * D81 {@code in} IS the disjunction of {@code ==}, so the pair is a member and {@code not in}
+     * (the negation, D81b) does not fire.
      */
     @Test
-    void theMixedShapeVerdictDivergesFromTheOperatorOnPurpose()
+    void theMixedShapeVerdictIsTheOperatorsOwn()
     {
         BitSet operator = Primitives.dateComparison(dates(), ConstVector.of("17"), ROWS, 0, false,
                 false);
         assertTrue(operator.get(0), "the date OPERATOR reports a malformed mixed pair");
-        assertFalse(Primitives.isTemporalMember(dates().value(0).cell(), Set.of("17")),
-                "MEMBERSHIP answers 'not a member' for the same pair — the deliberate divergence");
+        assertTrue(Primitives.isTemporalMember(dates().value(0).cell(), Set.of("17")),
+                "MEMBERSHIP answers as the operator: the pair is a member (D81)");
+        assertFalse(Primitives.temporalMembership(dates(), Set.of("17"), ROWS, true).get(0),
+                "`not in` is the negation of `in`, so it does not fire on the pair");
     }
 
 
@@ -494,11 +495,10 @@ class TemporalMembershipTest
 
 
     /**
-     * ⭐ <b>Review round 2, finding 4.</b> The TIME arm's {@code aMixedVerdict = false} was pinned
-     * by nothing — flipping it to {@code true} broke no test, so the divergence the design turns on
-     * was asserted only for {@code date}. This is its time counterpart: a numeric-shaped member
-     * against an ISO time cell reaches {@code compareTimeCells}' mixed arm, where the OPERATOR
-     * reports a finding and MEMBERSHIP answers "not a member".
+     * ⭐ <b>Review round 2, finding 4</b>, re-stated by TN-R1: the time counterpart of
+     * {@link #theMixedShapeVerdictIsTheOperatorsOwn()} — a numeric-shaped member against an ISO
+     * time cell reaches {@code compareTimeCells}' mixed arm, where the OPERATOR reports a finding
+     * and MEMBERSHIP, its disjunction (D81), answers "a member".
      */
     @Test
     void theTimeArmsMixedShapeVerdictIsPinnedToo()
@@ -506,8 +506,8 @@ class TemporalMembershipTest
         BitSet operator = Primitives.timeComparison(times(), ConstVector.of("34200"), ROWS, 0,
                 false, false);
         assertTrue(operator.get(0), "the time OPERATOR reports the malformed mixed pair");
-        assertFalse(Primitives.isTimeMember(times().value(0).cell(), Set.of("34200")),
-                "MEMBERSHIP answers 'not a member' — flipping aMixedVerdict must red HERE");
+        assertTrue(Primitives.isTimeMember(times().value(0).cell(), Set.of("34200")),
+                "MEMBERSHIP answers as the operator — reverting the mixed arm must red HERE");
     }
 
 
@@ -566,8 +566,8 @@ class TemporalMembershipTest
                     for (String m : members)
                     {
                         pairwise |= time
-                                ? Primitives.compareTimeCells(cell, m, 0, false, false, false)
-                                : Primitives.compareCells(cell, m, 0, false, false, false);
+                                ? Primitives.compareTimeCells(cell, m, 0, false, false, true)
+                                : Primitives.compareCells(cell, m, 0, false, false, true);
                     }
                     assertEquals(pairwise,
                             Primitives.TemporalMembers.of(members, time).contains(cell),
@@ -579,8 +579,8 @@ class TemporalMembershipTest
         net.cumba.datatable.values.IDataValue number = DataValues.of(5.0);
         for (String a : values)
         {
-            boolean pairwise = time ? Primitives.compareTimeCells(number, a, 0, false, false, false)
-                    : Primitives.compareCells(number, a, 0, false, false, false);
+            boolean pairwise = time ? Primitives.compareTimeCells(number, a, 0, false, false, true)
+                    : Primitives.compareCells(number, a, 0, false, false, true);
             assertEquals(pairwise, Primitives.TemporalMembers.of(Set.of(a), time).contains(number),
                     "5.0 in {" + a + "}");
         }

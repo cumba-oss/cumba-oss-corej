@@ -2094,11 +2094,13 @@ public final class Primitives
      * </p>
      *
      * <p>
-     * ⛔ <b>{@code mixedVerdict} is {@code false} here, unlike the {@code date_*} operators'
-     * {@code true}.</b> Those answer "is this row a finding?", where a malformed numeric/ISO pair
-     * must be reported; this answers "is this a member?", where a malformed pair is simply not one
-     * — so {@code not in} still fires on it, which is the contract {@link #membership} already has
-     * for a blank that is not in the set.
+     * ⛔ <b>{@code mixedVerdict} is {@code true} here, as the {@code date_*} operators'</b> (TN-R1,
+     * 2026-11-01): a malformed numeric/ISO pair's {@code ==} fires ("a violation regardless of
+     * direction", SPEC §5.4), so under D81 the pair is a member and {@code not in} — the negation
+     * of {@code in} (D81b) — does not fire on it. It was {@code false} until then ("a malformed
+     * pair is simply not a member"), which made {@code X in [date(…)]} and {@code X == date(…)}
+     * answer opposite verdicts on every present numeric row. D55's target (a numeric {@code date()}
+     * read is a bind error) would retire the shape; it is not armed.
      * </p>
      *
      * <p>
@@ -2170,12 +2172,15 @@ public final class Primitives
      *
      * <p>
      * ⛔ {@link #contains} IS the pairwise comparator's decision tree at {@code direction == 0},
-     * {@code orEqual} / {@code negate} / {@code mixedVerdict} all {@code false} — the reading
-     * membership has always passed (D81: {@code in} is {@code ==}'s disjunction) — written over the
+     * {@code orEqual} / {@code negate} {@code false} and {@code mixedVerdict} {@code true} — the
+     * operator's own reading (D81: {@code in} is {@code ==}'s disjunction) — written over the
      * pre-read halves: a missing probe is a member of nothing; numeric↔numeric compares the
      * numbers; a non-numeric probe against a non-numeric or ISO-shaped member takes the hull rule;
-     * any other (mixed) pair is not a member. {@code TemporalMembershipTest}'s differential pins it
-     * to the pairwise comparators over a grid of probes and members. Immutable once built.
+     * any other (mixed numeric/ISO) pair IS a member, because its {@code ==} fires (SPEC §5.4,
+     * TN-R1 — until 2026-11-01 membership passed {@code mixedVerdict = false} and answered "not a
+     * member", so {@code X in [date(…)]} fired on no row where {@code X == date(…)} fired on every
+     * one). {@code TemporalMembershipTest}'s differential pins it to the pairwise comparators over
+     * a grid of probes and members. Immutable once built.
      * </p>
      */
     public static final class TemporalMembers
@@ -2270,6 +2275,12 @@ public final class Primitives
                     {
                         return true;
                     }
+                }
+                else
+                {
+                    // TN-R1 (D81, SPEC §5.4): a mixed numeric/ISO pair — the operator's
+                    // "a violation regardless of direction" — is a member, because its == fires
+                    return true;
                 }
             }
             return false;

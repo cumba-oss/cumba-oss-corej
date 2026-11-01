@@ -494,16 +494,48 @@ class ColumnTypeGateTest
         List<Executable> checks = new java.util.ArrayList<>();
         for (String[] pair : pairs)
         {
-            // ⚑ the temporal pair is compared on the ERROR alone: its verdicts differ already
-            // (== fires every row, the list none — a pre-existing temporal-arm question, not the
-            // computed-kind check's)
-            boolean temporal = pair[0].contains("date(");
-            checks.add(() -> assertEquals(
-                    temporal ? "ERROR".equals(outcome(pair[1], c)) : outcome(pair[1], c),
-                    temporal ? "ERROR".equals(outcome(pair[0], c)) : outcome(pair[0], c), pair[0]));
+            // TN-R1: the temporal pair is compared on its verdict too — it once differed (== fired
+            // every row, the list none), the temporal set reading a mixed pair as "not a member"
+            checks.add(() -> assertEquals(outcome(pair[1], c), outcome(pair[0], c), pair[0]));
         }
         assertEquals(6, checks.size());
         assertAll(checks);
+    }
+
+
+    /**
+     * TN-R1 (D81, SPEC §5.4): a number probe against {@code date("…")} members — computed or a
+     * numeric column, a marked {@code date(NUMCOL)} too — answers exactly as its {@code ==}
+     * disjunction: a present number against an ISO date is the mixed pair that fires for every
+     * operator ("a violation regardless of direction"), so it is a member on every present row; a
+     * missing probe is a member of nothing; {@code not in} is the negation (D81b). Neither form is
+     * a {@code COLUMN_TYPE_MISMATCH}: {@code date()} states no static kind, and D55's bind error is
+     * a target, not armed.
+     */
+    @Test
+    @DisplayName("TN-R1 (D81): a number in [date(…)] answers as its == disjunction")
+    void aNumberInDateMembersAnswersAsItsEqualityDisjunction()
+    {
+        IDataTable t = MockTable.of().name("DM").col("USUBJID", "S1", "S2", "S3")
+                .colLong("NUMCOL", 3L, 10L, null).build();
+        EvaluationContext c = ctxOf(t);
+        String d1 = "date(\"2020-01-01\")";
+        String d2 = "date(\"2020-01-02\")";
+        for (String probe : List.of("coalesce(NUMCOL, 0)", "NUMCOL", "date(NUMCOL)"))
+        {
+            String disjunction = probe + " == " + d1 + " or " + probe + " == " + d2;
+            BitSet eq = eval(disjunction, c);
+            assertEquals(eq, eval(probe + " in [" + d1 + ", " + d2 + "]", c), probe);
+            assertEquals(eval(probe + " == " + d1, c), eval(probe + " in [" + d1 + "]", c), probe);
+            BitSet notIn = (BitSet) eq.clone();
+            notIn.flip(0, 3);
+            assertEquals(notIn, eval(probe + " not in [" + d1 + ", " + d2 + "]", c), probe);
+        }
+        assertEquals(bits(0, 1, 2), eval("coalesce(NUMCOL, 0) in [" + d1 + "]", c),
+                "every row: the coalesced probe is present everywhere");
+        assertEquals(bits(0, 1), eval("NUMCOL in [" + d1 + "]", c),
+                "a missing probe is a member of nothing");
+        assertEquals(bits(2), eval("NUMCOL not in [" + d1 + "]", c));
     }
 
 

@@ -2780,8 +2780,9 @@ public final class ExprCompiler
      * Members are compared pairwise — hull equality has no hash — {@code O(k)} per row, each member
      * read once per set ({@link Primitives.TemporalMembers}, R5 A-LOW-2: per {@link ConstVector},
      * per cached row list), never once per row. A missing member matches nothing, as a missing
-     * operand of the temporal {@code ==} does; a non-ISO member is "not a member"
-     * ({@code mixedVerdict = false}). Package-private for the unit tests.
+     * operand of the temporal {@code ==} does; a mixed numeric/ISO pair is a member, as its
+     * {@code ==} fires (TN-R1, {@link Primitives.TemporalMembers}). Package-private for the unit
+     * tests.
      */
     static BitSet temporalBoundMembership(Vector v, Vector bound, int rowCount, boolean negate,
             boolean time)
