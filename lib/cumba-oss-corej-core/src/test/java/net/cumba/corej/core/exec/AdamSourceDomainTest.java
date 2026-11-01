@@ -68,8 +68,52 @@ class AdamSourceDomainTest
                 "AE's own occurrence variables name AE; the copied DECODs add nothing");
         assertEquals(Set.of("AE"), domains("ADAE", "AESEQ", "AEDECOD"),
                 "AESEQ names AE; the DECOD is moot beside it");
-        assertEquals(Set.of("AE", "EX"), domains("ADAE", "AETERM", "EXTRT"),
-                "two topic variables, no --SEQ: two domains (the named residual of BD2 (a))");
+        assertEquals(Set.of("AE"), domains("ADAE", "AETERM", "EXTRT"),
+                "no --SEQ: the --TERM prefix outranks a copied --TRT (owner SR2 (a), 2026-10-31,"
+                        + " closing BD2 (a)'s named residual)");
+    }
+
+
+    /**
+     * Owner ruling SR1 (a) with T1 ({@code PLAN-occds-source-domain-reader-agreement}, 2026-10-31):
+     * FA about AE is part of the AE source (ADaMIG-OCCDS 1.1 §3.1.2, p. 12), so {@code FASEQ} is no
+     * domain evidence beside any AE column the subclass detector reads ({@code AESEQ},
+     * {@code AETERM} or {@code AEDECOD}). Only {@code FASEQ}: an {@code FATERM} still counts.
+     */
+    @Test
+    void faAboutAeIsPartOfTheAeSource()
+    {
+        SourceDomains ex = domainsOf("ADAE", "USUBJID", "AESEQ", "AETERM", "AEDECOD", "FASEQ");
+        assertEquals(Set.of("AE"), ex.domains(), "AESEQ + FASEQ: one AE source");
+        assertFalse(ex.multi());
+        assertEquals("AE", AdamSourceDomain.singleDomainOf(ex));
+        assertEquals(Set.of("AE"), domains("ADAE", "AETERM", "FASEQ"), "T1: no AESEQ needed");
+        assertEquals(Set.of(), domains("ADAE", "AEDECOD", "FASEQ"),
+                "AEDECOD is no evidence (MED-1 (a)) and FASEQ is skipped beside it: D4");
+        assertEquals(Set.of("FA"), domains("ADFA", "FASEQ"), "control: FASEQ alone names FA");
+        SourceDomains faTerm = domainsOf("ADAE", "AETERM", "FATERM");
+        assertEquals(Set.of("AE", "FA"), faTerm.domains(), "control: an FATERM still counts");
+        assertTrue(faTerm.multi());
+    }
+
+
+    /**
+     * Owner ruling SR2 (a) with T2: without any {@code --SEQ} and without {@code SRCDOM}, the
+     * {@code --TERM} prefixes are the domains when there is one; only without any {@code --TERM} do
+     * the {@code --TRT} prefixes decide. Several of the deciding kind stay multi-domain.
+     */
+    @Test
+    void aCopiedTrtWithoutItsSeqIsNoSecondDomain()
+    {
+        SourceDomains copied = domainsOf("ADAE", "AETERM", "AEDECOD", "CMTRT");
+        assertEquals(Set.of("AE"), copied.domains());
+        assertFalse(copied.multi());
+        assertEquals(AdamSourceDomain.EVENTS, AdamSourceDomain.observationClassOf(copied, "AE"),
+                "the evidence map keeps only the returned domain's entries");
+        assertEquals(Set.of("AE"), domains("ADAE", "AETERM", "EXTRT"));
+        assertEquals(Set.of("CM"), domains("ADCM", "CMTRT"), "control: a --TRT alone decides");
+        assertTrue(domainsOf("ADCM", "CMTRT", "EXTRT").multi(), "control: two --TRT, multi");
+        assertTrue(domainsOf("ADAE", "AETERM", "CETERM").multi(), "control: two --TERM, multi");
     }
 
 
@@ -112,10 +156,12 @@ class AdamSourceDomainTest
         assertEquals(Set.of("AE"), srcdomAlone.domains());
         assertNull(AdamSourceDomain.singleDomainOf(srcdomAlone));
 
-        // the named residual: no --SEQ, two topic columns — nothing breaks the tie
+        // BD2 (a)'s former residual (no --SEQ, a --TERM and a copied --TRT): SR2 (a) closes it —
+        // the --TERM prefix names the one domain, so AESEQ is now demanded
         SourceDomains residual = domainsOf("ADAE", "AETERM", "EXTRT");
-        assertTrue(residual.multi());
-        assertNull(AdamSourceDomain.singleDomainOf(residual), "AESEQ is still not demanded here");
+        assertFalse(residual.multi());
+        assertEquals("AE", AdamSourceDomain.singleDomainOf(residual),
+                "AESEQ is demanded (owner SR2 (a), 2026-10-31)");
 
         // T16: the same set feeds predicate (ii) — CMSEQ beside a copied AETERM is {CM}
         SourceDomains cm = domainsOf("ADCM", "CMSEQ", "AETERM");

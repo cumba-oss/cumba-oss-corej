@@ -240,7 +240,10 @@ class AdamSubclassDetectorTest
      * G-301 (ADaMIG-OCCDS 1.1 §3.1.2, §3.2.2): an UNDECLARED OCCDS dataset stacked from AE and
      * another event domain — another domain's {@code --SEQ}, or a non-AE {@code --TERM} — is not
      * SubClass ADVERSE EVENT; FA's {@code FASEQ} is an allowed input; a DECLARED subclass still
-     * wins. Red-first: at {@code ad2ddcaf} the two stacked shapes detected ADVERSE EVENT.
+     * wins. Red-first: at {@code ad2ddcaf} the two stacked shapes detected ADVERSE EVENT. Owner
+     * ruling SR3 (a) ({@code PLAN-occds-source-domain-reader-agreement}, 2026-10-31): a non-AE
+     * {@code --TERM} beside {@code AESEQ} is no veto — one {@code --SEQ} names the domain (BD2
+     * (a)).
      */
     @Test
     void aStackedOccdsDatasetIsNotAdverseEventUnlessDeclared()
@@ -248,10 +251,12 @@ class AdamSubclassDetectorTest
         List<String> occds = OCCDS_SET;
         List<String> aeCe = List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "CESEQ", "CETERM");
         assertNull(AdamSubclassDetector.detect(occds, aeCe), "AE + CE (Example 7)");
-        assertNull(
+        assertEquals(AdamSubclassDetector.ADVERSE_EVENT,
                 AdamSubclassDetector.detect(occds,
                         List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "MHTERM")),
-                "a non-AE --TERM");
+                "a copied non-AE --TERM beside AESEQ is no veto (owner SR3 (a), 2026-10-31)");
+        assertNull(AdamSubclassDetector.detect(occds, List.of("USUBJID", "AETERM", "MHTERM")),
+                "without AESEQ a non-AE --TERM still vetoes");
         assertNull(
                 AdamSubclassDetector.detect(occds, List.of("USUBJID", "AESEQ", "AEDECOD", "MHSEQ")),
                 "another domain's --SEQ");
@@ -264,6 +269,99 @@ class AdamSubclassDetectorTest
                 AdamSubclassDetector.resolve(occds, aeCe,
                         List.of(AdamSubclassDetector.ADVERSE_EVENT), true),
                 "a declared def:SubClass is unaffected");
+    }
+
+
+    /**
+     * Owner ruling SR3 (a) with T3 ({@code PLAN-occds-source-domain-reader-agreement}, 2026-10-31):
+     * G-301's non-AE {@code --TERM} veto yields to {@code AESEQ} — the one AE {@code --SEQ} names
+     * the dataset's domain (BD2 (a)), so a copied {@code CETERM} / {@code MHTERM} beside it leaves
+     * the dataset ADVERSE EVENT. The other vetoes stand.
+     */
+    @Test
+    void aCopiedForeignTermBesideAeseqIsNoVeto()
+    {
+        assertEquals(AdamSubclassDetector.ADVERSE_EVENT,
+                AdamSubclassDetector.detect(OCCDS_SET,
+                        List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "CETERM")),
+                "AESEQ + CETERM");
+        assertEquals(AdamSubclassDetector.ADVERSE_EVENT,
+                AdamSubclassDetector.detect(OCCDS_SET,
+                        List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "MHTERM")),
+                "AESEQ + MHTERM");
+        assertNull(
+                AdamSubclassDetector.detect(OCCDS_SET,
+                        List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "CESEQ", "CETERM")),
+                "control: Example 7 keeps CESEQ, another domain's --SEQ vetoes");
+        assertNull(AdamSubclassDetector.detect(OCCDS_SET, List.of("USUBJID", "AETERM", "CETERM")),
+                "control: no AESEQ, the --TERM veto stands");
+        assertNull(
+                AdamSubclassDetector.detect(OCCDS_SET,
+                        List.of("USUBJID", "AESEQ", "AETERM", "SRCDOM", "CETERM")),
+                "control: SRCDOM vetoes first");
+    }
+
+
+    /**
+     * T5 of {@code PLAN-occds-source-domain-reader-agreement}: for an undeclared OCCDS dataset,
+     * with {@code S = AdamSourceDomain.domainsOf(t)} — (I1) a detected ADVERSE EVENT implies
+     * {@code S} is not multi-domain and names no domain but AE; (I2) {@code S} single {@code {AE}}
+     * on a table carrying {@code AETERM} or {@code AEDECOD} implies ADVERSE EVENT. Asserted over
+     * every subset of eleven columns (2 048 tables, {@code FATERM} in the alphabet guards T1's
+     * {@code FASEQ}-only exemption). The one exemption is T4's residual — {@code AEDECOD} with a
+     * {@code --TRT} and no {@code AETERM}, {@code AESEQ}, {@code SRCDOM}, foreign {@code --SEQ} or
+     * non-AE {@code --TERM} (MED-1 (a) and LG2 (a) both rule it) — computed by its predicate and
+     * its size pinned at 6, so a widened residual reds.
+     */
+    @Test
+    void theTwoReadersAgreeOnEveryShapeOfTheColumnGrid()
+    {
+        List<String> alphabet = List.of("AESEQ", "AETERM", "AEDECOD", "FASEQ", "FATERM", "CESEQ",
+                "CETERM", "CMSEQ", "CMTRT", "EXTRT", "SRCDOM");
+        List<String> disagreements = new java.util.ArrayList<>();
+        int residual = 0;
+        for (int mask = 0; mask < 1 << alphabet.size(); mask++)
+        {
+            List<String> columns = new java.util.ArrayList<>();
+            columns.add("USUBJID");
+            for (int i = 0; i < alphabet.size(); i++)
+            {
+                if ((mask & (1 << i)) != 0)
+                {
+                    columns.add(alphabet.get(i));
+                }
+            }
+            if (isT4Residual(columns))
+            {
+                residual++;
+                continue;
+            }
+            AdamSourceDomain.SourceDomains s = AdamSourceDomain.domainsOf(table("ADAE", columns));
+            boolean adverseEvent = AdamSubclassDetector.ADVERSE_EVENT
+                    .equals(AdamSubclassDetector.detect(OCCDS_SET, columns));
+            boolean i1 = !adverseEvent || (!s.multi() && Set.of("AE").containsAll(s.domains()));
+            boolean singleAe = !s.multi() && s.domains().equals(Set.of("AE"));
+            boolean topic = columns.contains("AETERM") || columns.contains("AEDECOD");
+            boolean i2 = !(singleAe && topic) || adverseEvent;
+            if (!i1 || !i2)
+            {
+                disagreements.add(columns + " -> " + s.domains() + (s.multi() ? " multi" : "")
+                        + ", detector " + (adverseEvent ? "ADVERSE EVENT" : "null"));
+            }
+        }
+        assertEquals(List.of(), disagreements);
+        assertEquals(6, residual, "T4's residual is exactly six shapes of the grid");
+    }
+
+
+    /** T4: AEDECOD + a --TRT, nothing that names AE or vetoes it. */
+    private static boolean isT4Residual(List<String> columns)
+    {
+        return columns.contains("AEDECOD") && !columns.contains("AETERM")
+                && !columns.contains("AESEQ") && !columns.contains("SRCDOM")
+                && !columns.contains("CESEQ") && !columns.contains("CMSEQ")
+                && !columns.contains("CETERM") && !columns.contains("FATERM")
+                && (columns.contains("CMTRT") || columns.contains("EXTRT"));
     }
 
 
@@ -336,7 +434,11 @@ class AdamSubclassDetectorTest
         }
         List<List<String>> aeOnlyShapes = List.of(
                 List.of("STUDYID", "USUBJID", "AESEQ", "AETERM", "AEDECOD", "AESER"),
-                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "SRCSEQ", "ASEQ"));
+                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "SRCSEQ", "ASEQ"),
+                // the three shapes of FA-SOURCE-DOMAIN-DIVERGENCE (SR1, SR2, SR3)
+                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "FASEQ"),
+                List.of("USUBJID", "AETERM", "AEDECOD", "CMTRT"),
+                List.of("USUBJID", "AESEQ", "AETERM", "AEDECOD", "CETERM"));
         for (List<String> columns : aeOnlyShapes)
         {
             AdamSourceDomain.SourceDomains domains = AdamSourceDomain

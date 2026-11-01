@@ -39,9 +39,19 @@ import org.jspecify.annotations.Nullable;
  * ⇒ that is the one domain, whatever topic columns are copied beside it ({@code ADAE} with
  * {@code AESEQ}, {@code AETERM} and a copied {@code EXTRT} is AE); <b>two or more</b> {@code --SEQ}
  * prefixes <b>or</b> an {@code SRCDOM} column ⇒ multi-domain, with every evidence prefix as its
- * domains; no {@code --SEQ} and no {@code SRCDOM} ⇒ the topic prefixes decide (several ⇒
- * multi-domain — the named residual: an {@code ADAE} with no {@code AESEQ} and a copied
- * {@code EXTRT} stays multi-domain, there is no IG anchor to break the tie):
+ * domains; no {@code --SEQ} and no {@code SRCDOM} ⇒ the {@code --TERM} prefixes are the domains
+ * when there is one, else the {@code --TRT} prefixes (several of the deciding kind ⇒ multi-domain)
+ * — owner ruling SR2 (a) ({@code PLAN-occds-source-domain-reader-agreement}, 2026-10-31) amends
+ * BD2 (a)'s third leg: a copied {@code --TRT} without its {@code --SEQ} is no second domain, so an
+ * {@code ADAE} with {@code AETERM} and a copied {@code EXTRT} is AE (BD2's former named residual,
+ * closed). <b>FA about AE is part of the AE source</b> (owner ruling SR1 (a), ADaMIG-OCCDS 1.1
+ * §3.1.2, p. 12): {@code FASEQ} is no evidence when the columns carry {@code AESEQ},
+ * {@code AETERM} or {@code AEDECOD} (only {@code FASEQ} — an {@code FATERM} still counts, as the
+ * subclass detector's {@code --TERM} arm reads it). With these, this reading and
+ * {@code AdamSubclassDetector} agree on every shape but one residual: {@code AEDECOD} with a
+ * {@code --TRT} and no {@code AETERM} / {@code AESEQ} reads the {@code --TRT} domain here and
+ * ADVERSE EVENT there — {@code --DECOD} is no evidence (MED-1 (a)) and the detector has no
+ * {@code --TRT} veto (LG2 (a)); both ruled, the grid test pins the residual:
  * </p>
  * <ul>
  * <li><b>one</b> domain — a {@code --} name resolves to it and is demanded, present or not: an
@@ -165,6 +175,9 @@ public final class AdamSourceDomain
     /** The {@code SRCDOM} column of a multi-domain OCCDS dataset (ADaMIG-OCCDS v1.1 §3). */
     private static final String SRCDOM = "SRCDOM";
 
+    /** FA's {@code --SEQ}: no domain evidence beside an AE column (SR1 (a), T1). */
+    private static final String FASEQ = "FASEQ";
+
     /** The SDTM observation class whose topic variable is {@code --TERM}. */
     public static final String EVENTS = "EVENTS";
 
@@ -206,8 +219,9 @@ public final class AdamSourceDomain
      * {@code <DD>TRT} (letter case ignored), read as the class javadoc says — one {@code --SEQ}
      * prefix without {@code SRCDOM} is the one domain; two or more {@code --SEQ} prefixes or an
      * {@code SRCDOM} column make the dataset multi-domain over every evidence prefix; without any
-     * {@code --SEQ} the topic prefixes decide. The dataset name is not read, nor a kept SDTM
-     * {@code DOMAIN} cell, nor a {@code <DD>DECOD} column (MED-1 (a)).
+     * {@code --SEQ} the {@code --TERM} prefixes decide, else the {@code --TRT} prefixes (SR2 (a));
+     * {@code FASEQ} beside an AE column is no evidence (SR1 (a)). The dataset name is not read, nor
+     * a kept SDTM {@code DOMAIN} cell, nor a {@code <DD>DECOD} column (MED-1 (a)).
      *
      * @param aTable
      *            the dataset
@@ -219,10 +233,17 @@ public final class AdamSourceDomain
         Map<String, SortedSet<String>> evidence = new TreeMap<>();
         SortedSet<String> seqPrefixes = new TreeSet<>();
         boolean srcdom = false;
-        for (String column : AdamStructureContext.columnNamesOf(aTable.getMetaData()))
+        List<String> columns = AdamStructureContext.columnNamesOf(aTable.getMetaData());
+        boolean faIsAe = carriesAnAeColumn(columns);
+        for (String column : columns)
         {
             if (column == null)
             {
+                continue;
+            }
+            if (faIsAe && FASEQ.equalsIgnoreCase(column))
+            {
+                // SR1 (a) + T1: FA about AE is part of the AE source — FASEQ is no second domain
                 continue;
             }
             if (SRCDOM.equalsIgnoreCase(column))
@@ -249,9 +270,63 @@ public final class AdamSourceDomain
             return new SourceDomains(new TreeSet<>(Set.of(domain)), false,
                     Map.of(domain, evidence.get(domain)));
         }
+        if (seqPrefixes.isEmpty() && !srcdom)
+        {
+            // SR2 (a) + T2: without --SEQ the --TERM prefixes are the domains when there is one;
+            // only without any --TERM do the --TRT prefixes decide (a copied --TRT is no domain)
+            SortedSet<String> domains = prefixesWith(evidence, "TERM");
+            if (domains.isEmpty())
+            {
+                domains = prefixesWith(evidence, "TRT");
+            }
+            Map<String, SortedSet<String>> kept = new TreeMap<>();
+            for (Map.Entry<String, SortedSet<String>> e : evidence.entrySet())
+            {
+                if (domains.contains(e.getKey()))
+                {
+                    kept.put(e.getKey(), e.getValue());
+                }
+            }
+            return new SourceDomains(domains, domains.size() > 1, kept);
+        }
         SortedSet<String> domains = new TreeSet<>(evidence.keySet());
         boolean multi = seqPrefixes.size() >= 2 || srcdom || domains.size() > 1;
         return new SourceDomains(domains, multi, evidence);
+    }
+
+
+    /** The evidence prefixes carrying {@code aSuffix}. */
+    private static SortedSet<String> prefixesWith(Map<String, SortedSet<String>> aEvidence,
+            String aSuffix)
+    {
+        SortedSet<String> out = new TreeSet<>();
+        aEvidence.forEach((domain, suffixes) ->
+        {
+            if (suffixes.contains(aSuffix))
+            {
+                out.add(domain);
+            }
+        });
+        return out;
+    }
+
+
+    /**
+     * Whether the columns carry an AE column the subclass detector reads ({@code AESEQ},
+     * {@code AETERM}, {@code AEDECOD}; letter case ignored) — T1's condition for skipping
+     * {@code FASEQ}.
+     */
+    private static boolean carriesAnAeColumn(List<String> aColumns)
+    {
+        for (String column : aColumns)
+        {
+            if (column != null && ("AESEQ".equalsIgnoreCase(column)
+                    || "AETERM".equalsIgnoreCase(column) || "AEDECOD".equalsIgnoreCase(column)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
 

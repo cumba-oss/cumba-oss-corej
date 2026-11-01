@@ -316,6 +316,79 @@ class AdamTemplateRealStoreTest
     }
 
 
+    /**
+     * {@code PLAN-occds-source-domain-reader-agreement} SR1 (a) and SR2 (a) on our store, under
+     * ADaMIG 1.1 — whose inferred {@code adam-occds-1-0} publishes the {@code --} templates — and
+     * under ADaMIG 1.2 ({@code adam-occds-1-1}, concrete AE names; the plan expected no move there,
+     * P0.3 measured one: HEAD stripped the AE names from the subclass list): FA beside AE is one AE
+     * source, so the AE templates are demanded (HEAD read {@code {AE, FA}} multi, D3, and demanded
+     * none); a copied {@code CMTRT} without {@code CMSEQ} is no second domain, so {@code AESEQ} is
+     * demanded and the carried {@code CMTRT} no longer kept (HEAD read {@code {AE, CM}}).
+     */
+    @Test
+    void requiredVariablesOfAnAdaeWithFaOrACopiedTrtUnderAdamig11NameTheAeTemplates()
+        throws IOException
+    {
+        MetadataProvider p = adamig("1-1");
+        List<Object> ae = List.of("STUDYID", "USUBJID", "AESEQ", "AETERM", "AESER");
+        IDataTable withFa = MockTable.of().col("STUDYID", "P1").col("USUBJID", "S1")
+                .col("AESEQ", "1").col("AETERM", "HEADACHE").col("AEDECOD", "HEADACHE")
+                .col("FASEQ", "1").name("ADAE").build();
+        assertEquals(ae, required(p, withFa), "SR1 (a): FASEQ beside AE's own columns is AE");
+        IDataTable copiedTrt = MockTable.of().col("STUDYID", "P1").col("USUBJID", "S1")
+                .col("AETERM", "HEADACHE").col("AEDECOD", "HEADACHE").col("CMTRT", "ASPIRIN")
+                .name("ADAE").build();
+        assertEquals(ae, required(p, copiedTrt), "SR2 (a): AESEQ demanded, the copied CMTRT not");
+        // measured 2026-11-01 (P0.3): under adam-occds-1-1 the readings move too - HEAD's {AE, FA}
+        // / {AE, CM} answered the AE subclass list stripped of every AE name; now the same list
+        // as an ADAE carrying AE's columns alone
+        MetadataProvider occds11 = adamig("1-2");
+        IDataTable aeOnly = MockTable.of().col("STUDYID", "P1").col("USUBJID", "S1")
+                .col("AESEQ", "1").col("AETERM", "HEADACHE").col("AEDECOD", "HEADACHE").name("ADAE")
+                .build();
+        List<Object> subclass = required(occds11, aeOnly);
+        assertTrue(subclass.containsAll(List.of("AESEQ", "AETERM")), subclass.toString());
+        assertEquals(subclass, required(occds11, withFa), "SR1 (a) under adam-occds-1-1");
+        assertEquals(subclass, required(occds11, copiedTrt), "SR2 (a) under adam-occds-1-1");
+    }
+
+
+    /**
+     * SR3 (a) on our store: an {@code ADAE} carrying {@code AESEQ} and a copied {@code CETERM} is
+     * SubClass ADVERSE EVENT now, so {@code required_variables()} answers from the AE subclass of
+     * the inferred {@code adam-occds-1-1} (ADaMIG 1.2), and under a declared {@code adam-adae-1-0}
+     * from its {@code ADAE} structure. HEAD answered the base OCCDS list, and under
+     * {@code adam-adae-1-0} no structure at all (declaring it turns D10 inference off, the HEAD
+     * detector said not ADVERSE EVENT: the walk's unusable-structure error).
+     */
+    @Test
+    void requiredVariablesOfAnAdaeWithAeseqAndACopiedCetermAreTheAeSubclassLists()
+        throws IOException
+    {
+        IDataTable adae = MockTable.of().col("STUDYID", "P1").col("USUBJID", "S1").col("AESEQ", "1")
+                .col("AETERM", "HEADACHE").col("AEDECOD", "HEADACHE").col("CETERM", "FEVER")
+                .name("ADAE").build();
+        IDataTable control = MockTable.of().col("STUDYID", "P1").col("USUBJID", "S1")
+                .col("AESEQ", "1").col("AETERM", "HEADACHE").col("AEDECOD", "HEADACHE").name("ADAE")
+                .build();
+        MetadataProvider occds11 = adamig("1-2");
+        assertEquals(required(occds11, control), required(occds11, adae),
+                "the AE subclass of adam-occds-1-1, as for the same ADAE without CETERM");
+        assertTrue(
+                required(occds11, adae)
+                        .containsAll(List.of("AESEQ", "AETERM", "AEDECOD", "AEBODSYS", "TRTEMFL")),
+                "the AE subclass list names AE's variables");
+        StoreMetadataProviderFactory factory = realStoreFactory();
+        assumeTrue(factory != null, RealCorpusLocator.ABSENT_MESSAGE);
+        MetadataProvider adaeProduct = factory.forAdam("adamig", "1-2",
+                List.of("standards/adam/adamig-1-2", "standards/adam/adam-adae-1-0"), List.of(),
+                List.of()).orElseThrow();
+        assertEquals(
+                List.of("STUDYID", "USUBJID", "AESEQ", "AETERM", "AEDECOD", "AEBODSYS", "AESER"),
+                required(adaeProduct, adae), "adam-adae-1-0's ADAE structure");
+    }
+
+
     private static List<Object> required(MetadataProvider p, IDataTable table)
     {
         return required(p, null, table);

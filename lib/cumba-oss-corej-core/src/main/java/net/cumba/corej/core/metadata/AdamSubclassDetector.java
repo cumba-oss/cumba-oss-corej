@@ -55,7 +55,8 @@ import org.jspecify.annotations.Nullable;
  * <td>{@code ADVERSE EVENT}</td>
  * <td>structure = OCCDS</td>
  * <td>column {@code AEDECOD} or {@code AETERM}, and no {@code SRCDOM}, no foreign {@code --SEQ}, no
- * non-AE {@code --TERM} ({@link #stackedFromAnotherDomain}: G-301 / G-302)</td>
+ * non-AE {@code --TERM} unless {@code AESEQ} ({@link #stackedFromAnotherDomain}: G-301 / G-302, SR3
+ * (a))</td>
  * </tr>
  * </table>
  * ({@code POPULATION PHARMACOKINETIC ANALYSIS} is ordered before {@code NON-COMPARTMENTAL ANALYSIS}
@@ -429,8 +430,12 @@ public final class AdamSubclassDetector
      * p. 14: <i>"Either the --SEQ variable from each domain can be added, or …"</i>). The column
      * signal: a {@code --SEQ} of a domain other than {@code AE} and {@code FA} (FA is an allowed
      * input, its {@code FASEQ} required for traceability, p. 12), or a {@code --TERM} of a domain
-     * other than {@code AE}. Only the UNDECLARED verdict: a declared {@code def:SubClass} wins
-     * before this tier is read ({@link #resolve}).
+     * other than {@code AE} — unless the columns carry {@code AESEQ}: a copied non-AE
+     * {@code --TERM} beside {@code AESEQ} is no veto (owner ruling SR3 (a),
+     * {@code PLAN-occds-source-domain-reader-agreement}, 2026-10-31: one {@code --SEQ} names the
+     * domain, BD2 (a); with {@code SRCDOM} and every other domain's {@code --SEQ} vetoing first,
+     * "exactly one AE {@code --SEQ}" is "{@code AESEQ} present" here, T3). Only the UNDECLARED
+     * verdict: a declared {@code def:SubClass} wins before this tier is read ({@link #resolve}).
      *
      * <p>
      * ⚠ G-302 ({@code PLAN-corej-landing-engine-gaps}, owner ruling LG2 (a), 2026-10-27): the third
@@ -442,9 +447,7 @@ public final class AdamSubclassDetector
      * one or more ADaM datasets"</i>). Owner ruling BD2 (a) ({@code PLAN-bugfix-engine-define},
      * 2026-10-15) already reads an {@code SRCDOM} column as multi-domain evidence in
      * {@code AdamSourceDomain.domainsOf}; with this clause the two column readers agree on every
-     * table carrying {@code SRCDOM} (not on every table: {@code AESEQ} + {@code FASEQ} reads
-     * multi-domain there and ADVERSE EVENT here — FA is an allowed input, above; filed, not this
-     * clause's business). {@code SRCSEQ} alone is NO veto — a stack carrying it without
+     * table carrying {@code SRCDOM}. {@code SRCSEQ} alone is NO veto — a stack carrying it without
      * {@code SRCDOM} has no domain to name (the G-301 test arm pins it), and
      * {@code AdamSourceDomain} reads {@code SRCDOM} only. The price, ruled: an AE-scoped rule is
      * inert on an UNDECLARED dataset carrying {@code SRCDOM} — its firing case needs the
@@ -465,7 +468,7 @@ public final class AdamSubclassDetector
                 return true;
             }
             if (column.length() == 6 && column.endsWith("TERM") && isDomainPrefix(column)
-                    && !column.startsWith("AE"))
+                    && !column.startsWith("AE") && !upper.contains("AESEQ"))
             {
                 return true;
             }
