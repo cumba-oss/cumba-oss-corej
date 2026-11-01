@@ -20,9 +20,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  * <li><b>A resolved payload</b> is keyed only when it is a {@code String}, a {@code Long}, a
- * {@code Double} or a {@code Boolean} (or absent: the computed {@code MIS}); a {@code Double} on
- * its <b>raw bits</b>, so {@code -0.0} stays apart from {@code 0.0} and two NaN payloads stay
- * apart.</li>
+ * {@code Double} or a {@code Boolean}; a {@code Double} on its <b>raw bits</b>, so {@code -0.0}
+ * stays apart from {@code 0.0} and two NaN payloads stay apart.</li>
  * <li><b>A cell-backed carrier</b> is keyed only for the exact classes {@code DataValueMissing},
  * {@code DataValueString}, {@code DataValueLong}, {@code DataValueDouble} and
  * {@code DataValueBoolean} (matched by {@code getClass() ==}, never {@code instanceof}: a subclass
@@ -61,21 +60,18 @@ record InternKey(DataValueType type, @Nullable MissingValue missing, boolean cel
         IDataValue cell = tv.sourceCell();
         if (cell == null)
         {
+            // a carrier without a source cell is a present payload (NF §1: a missing value is a
+            // cell, TypedValue.resolved refuses null) — the four final payload classes, matched by
+            // instanceof, which is the exact class for a final class
             Object payload = tv.resolved();
-            if (payload == null)
+            if (payload instanceof String || payload instanceof Long || payload instanceof Boolean)
             {
-                // the computed MIS: TypedValue.resolved(type, null) is the only resolved missing
-                return new InternKey(tv.type(), tv.missing(), false, null, null);
+                return new InternKey(tv.type(), tv.missing(), false, payload.getClass(), payload);
             }
-            Class<?> c = payload.getClass();
-            if (c == String.class || c == Long.class || c == Boolean.class)
+            if (payload instanceof Double d)
             {
-                return new InternKey(tv.type(), tv.missing(), false, c, payload);
-            }
-            if (c == Double.class)
-            {
-                return new InternKey(tv.type(), tv.missing(), false, c,
-                        Double.doubleToRawLongBits((Double) payload));
+                return new InternKey(tv.type(), tv.missing(), false, Double.class,
+                        Double.doubleToRawLongBits(d));
             }
             return null;
         }
