@@ -261,6 +261,59 @@ public final class SortKeys
 
 
     /**
+     * Whether {@code e} is a sort-key LIST ({@code PLAN-feature-engine-language} EL4, O16 #1): a
+     * list literal every member of which is a written column, a descriptor of one or a
+     * {@code num(COL)} key, with at least one descriptor or {@code num} member — the binding
+     * {@code $order: [asc(USUBJID), desc(VISITNUM, nulls="last"), asc(num(VISITNUMC))]}. A list of
+     * bare columns only stays the shipped name list.
+     *
+     * @param e
+     *            an expression (a binding's)
+     * @return {@code true} for a sort-key list
+     */
+    public static boolean isSortKeyList(@Nullable Expr e)
+    {
+        if (!(e instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST
+                || !(lit.value() instanceof List<?> items) || items.isEmpty())
+        {
+            return false;
+        }
+        boolean keyed = false;
+        for (Object item : items)
+        {
+            if (!(item instanceof Expr member))
+            {
+                return false;
+            }
+            Expr column = column(member);
+            boolean numeric = isNumericKey(column);
+            keyed |= isDescriptor(member) || numeric;
+            Expr written = numeric && column instanceof Expr.Call num && num.args().size() == 1
+                    ? num.args().get(0)
+                    : column;
+            if (!(written instanceof Expr.Ref ref) || !isWrittenColumn(ref))
+            {
+                return false;
+            }
+        }
+        return keyed;
+    }
+
+
+    /**
+     * The load refusal of a sort-key-list binding read outside a {@code by=} slot (EL4).
+     *
+     * @param name
+     *            the binding's name
+     * @return the message
+     */
+    public static String sortKeyListOutsideBy(String name)
+    {
+        return "`" + name + "` is a sort-key list: legal only in a " + PARAMETER + "= slot";
+    }
+
+
+    /**
      * A written column a sort key may name: bare, a dotless {@code --X} prefix, or {@code DS.X}.
      */
     private static boolean isWrittenColumn(Expr.Ref ref)

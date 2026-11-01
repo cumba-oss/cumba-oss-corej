@@ -284,10 +284,22 @@ public final class BindingInliner
         Map<String, Expr> kwargs = null;
         for (Map.Entry<String, Expr> kw : call.kwargs().entrySet())
         {
-            Expr name = NameSlots.isNameSlot(call, kw.getKey()) ? boundName(kw.getValue(), bound)
-                    : StrictColumnSlots.isStrictColumnSlot(call, kw.getKey()) ? boundColumn(
-                            kw.getValue(), bound, StrictColumnSlots.isListSlot(call, kw.getKey()))
-                            : null;
+            // EL4: a sort-key-list binding first (by=$order / a member of a by= list); the
+            // strict-column arm then reads what is left, so by=[$order, asc($c)] moves both
+            Expr sortKeys = isSortKeySlot(call, kw.getKey())
+                    ? sortKeyListInline(kw.getValue(), bound)
+                    : null;
+            Expr value = sortKeys != null ? sortKeys : kw.getValue();
+            Expr name = NameSlots.isNameSlot(call,
+                    kw.getKey())
+                            ? boundName(value, bound)
+                            : StrictColumnSlots.isStrictColumnSlot(call, kw.getKey()) ? boundColumn(
+                                    value, bound, StrictColumnSlots.isListSlot(call, kw.getKey()))
+                                    : null;
+            if (name == null)
+            {
+                name = sortKeys;
+            }
             if (name != null)
             {
                 Map<String, Expr> changed = kwargs == null ? new LinkedHashMap<>(call.kwargs())
@@ -299,6 +311,61 @@ public final class BindingInliner
         return args == null && kwargs == null ? call
                 : new Expr.Call(call.name(), args == null ? call.args() : args,
                         kwargs == null ? call.kwargs() : kwargs);
+    }
+
+
+    /** Whether {@code parameter} of {@code call} is a {@code by=} sort-key slot (EL4). */
+    private static boolean isSortKeySlot(Expr.Call call, String parameter)
+    {
+        if (!net.cumba.corej.core.exec.SortKeys.isSortKeyParameter(parameter))
+        {
+            return false;
+        }
+        net.cumba.corej.core.expr.eval.FunctionDescriptor d = net.cumba.corej.core.expr.eval.FunctionRegistry
+                .descriptor(call.name());
+        return d != null && d.parameters().stream().anyMatch(p -> parameter.equals(p.name())
+                && net.cumba.corej.core.expr.typed.ExprType.isSortKeySlot(p.type()));
+    }
+
+
+    /**
+     * {@code PLAN-feature-engine-language} EL4: a {@code by=} argument with every sort-key-list
+     * binding ({@code SortKeys.isSortKeyList}) written in place — {@code by=$order} becomes the
+     * list, {@code by=[$order, asc(C)]} the list's members flattened before {@code asc(C)} — or
+     * {@code null} when nothing moves. It moves static text, never a value, so the readers see
+     * written keys and every shipped rule about keys applies unchanged; a binding that is no
+     * sort-key list falls through to the strict-column arm.
+     */
+    private static @Nullable Expr sortKeyListInline(Expr arg, Map<String, Expr> bound)
+    {
+        if (isBindingReference(arg))
+        {
+            Expr held = boundExpression(arg, bound);
+            return held != arg && net.cumba.corej.core.exec.SortKeys.isSortKeyList(held) ? held
+                    : null;
+        }
+        if (!(arg instanceof Expr.Lit lit) || lit.kind() != Expr.LitKind.LIST
+                || !(lit.value() instanceof List<?> items))
+        {
+            return null;
+        }
+        List<Expr> out = new ArrayList<>(items.size());
+        boolean changed = false;
+        for (Object item : items)
+        {
+            Expr member = (Expr) item;
+            Expr held = isBindingReference(member) ? boundExpression(member, bound) : member;
+            if (held != member && net.cumba.corej.core.exec.SortKeys.isSortKeyList(held))
+            {
+                out.addAll(net.cumba.corej.core.exec.SortKeys.members(held));
+                changed = true;
+            }
+            else
+            {
+                out.add(member);
+            }
+        }
+        return changed ? new Expr.Lit(Expr.LitKind.LIST, out) : null;
     }
 
 

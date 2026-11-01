@@ -2759,7 +2759,13 @@ public final class RulePackageLoader
         // computed names (concat, printf, a call). Since PLAN-string-literal-prefix-rewrite (S8)
         // every name slot (NameSlots), so colref($c) with $c: "--SEQ" is colref("--SEQ") and the
         // bind-time specialiser rewrites it where it now stands.
-        inlineBoundNames(rule, levels);
+        String sortKeyListRefusal = inlineBoundNames(rule, levels);
+        if (sortKeyListRefusal != null)
+        {
+            // PLAN-feature-engine-language EL4: a sort-key-list binding read outside by=
+            rule.setLoadError(sortKeyListRefusal);
+            return;
+        }
         // ⚑ The Plan J3/J4 absent-column guard injection that stood here is DELETED
         // (2026-08-26, owner-ruled). Every guard the corpus needs is now AUTHORED — as
         // Requirements.Variables.All where absence means there is nothing to check, or as a
@@ -3235,15 +3241,17 @@ public final class RulePackageLoader
      * spelling ({@link net.cumba.corej.core.expr.convert.BindingInliner#inlineNameSlotBindings}) —
      * in the Check levels (against every binding) and in each binding's own expression (against the
      * bindings authored BEFORE it only, so a forward reference stays a {@code $}-reference and
-     * meets stage A's armed {@code FORWARD_OR_CYCLIC_BINDING}). Idempotent.
+     * meets stage A's armed {@code FORWARD_OR_CYCLIC_BINDING}). Idempotent. A sort-key-list binding
+     * (EL4) is inlined into its {@code by=} slots and leaves the compiled bindings; the answer is
+     * the refusal when it is read anywhere else, else {@code null}.
      */
-    private static void inlineBoundNames(Rule rule,
+    private static @Nullable String inlineBoundNames(Rule rule,
             SequencedMap<Severity, net.cumba.corej.core.expr.ast.Expr> levels)
     {
         List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
         if (compiled == null || compiled.isEmpty())
         {
-            return;
+            return null;
         }
         Map<String, net.cumba.corej.core.expr.ast.Expr> earlier = new LinkedHashMap<>();
         List<net.cumba.corej.core.model.CompiledBinding> rewritten = new ArrayList<>(
@@ -3257,12 +3265,72 @@ public final class RulePackageLoader
             rewritten.add(e == binding.expression() ? binding : binding.withExpression(e));
             earlier.put(binding.name(), binding.expression());
         }
-        if (changed)
-        {
-            rule.setCompiledBindings(rewritten);
-        }
         levels.replaceAll((severity, level) -> net.cumba.corej.core.expr.convert.BindingInliner
                 .inlineNameSlotBindings(level, earlier));
+        // PLAN-feature-engine-language EL4: a sort-key-list binding is static text, inlined into
+        // every by= slot above; it is never evaluated, so it leaves the compiled bindings — and a
+        // read of it that survives the inlining (a value position, another slot, another binding,
+        // Output_Variables) is the load error naming the one legal place
+        List<net.cumba.corej.core.model.CompiledBinding> kept = new ArrayList<>(rewritten.size());
+        for (net.cumba.corej.core.model.CompiledBinding binding : rewritten)
+        {
+            if (!net.cumba.corej.core.exec.SortKeys.isSortKeyList(binding.expression()))
+            {
+                kept.add(binding);
+                continue;
+            }
+            String name = binding.name();
+            boolean read = levels.values().stream().anyMatch(level -> readsBinding(level, name))
+                    || rewritten.stream().anyMatch(
+                            other -> other != binding && readsBinding(other.expression(), name))
+                    || outputVariablesRead(rule, name);
+            if (read)
+            {
+                return net.cumba.corej.core.exec.SortKeys.sortKeyListOutsideBy(name);
+            }
+            changed = true;
+        }
+        if (changed)
+        {
+            rule.setCompiledBindings(kept);
+        }
+        return null;
+    }
+
+
+    /** Whether {@code e} reads the binding {@code name} anywhere (EL4). */
+    private static boolean readsBinding(net.cumba.corej.core.expr.ast.Expr e, String name)
+    {
+        return switch (e)
+        {
+        case net.cumba.corej.core.expr.ast.Expr.Ref r -> r
+                .kind() == net.cumba.corej.core.expr.OperandKind.OPERATION_REF
+                && name.equals(r.name());
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit -> lit.value() instanceof List<?> items
+                && items.stream()
+                        .anyMatch(item -> item instanceof net.cumba.corej.core.expr.ast.Expr x
+                                && readsBinding(x, name));
+        case net.cumba.corej.core.expr.ast.Expr.Call c -> c.args().stream()
+                .anyMatch(a -> readsBinding(a, name))
+                || c.kwargs().values().stream().anyMatch(v -> readsBinding(v, name));
+        case net.cumba.corej.core.expr.ast.Expr.Binary b -> readsBinding(b.left(), name)
+                || readsBinding(b.right(), name);
+        case net.cumba.corej.core.expr.ast.Expr.And a -> a.parts().stream()
+                .anyMatch(x -> readsBinding(x, name));
+        case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts().stream()
+                .anyMatch(x -> readsBinding(x, name));
+        case net.cumba.corej.core.expr.ast.Expr.Not n -> readsBinding(n.inner(), name);
+        default -> false;
+        };
+    }
+
+
+    /** Whether the rule's {@code Output_Variables} name the binding {@code name} (EL4). */
+    private static boolean outputVariablesRead(Rule rule, String name)
+    {
+        List<String> outputs = rule.getOutcome() == null ? null
+                : rule.getOutcome().getOutputVariables();
+        return outputs != null && outputs.contains(name);
     }
 
 
