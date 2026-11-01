@@ -532,7 +532,7 @@ class ColumnTypeGateTest
         EvaluationContext c = foldCtx();
         List<String> shapes = List.of("%s == \"\"", "%s == 10", "%s != \"0\"", "%s > 1",
                 "%s in [10]", "%s in [\"3\"]", "%s == num(Y)", "%s =~ /^3$/", "%s == 3");
-        List<org.junit.jupiter.api.function.Executable> checks = new java.util.ArrayList<>();
+        List<Executable> checks = new java.util.ArrayList<>();
         for (String column : List.of("NUMCOL", "CHARCOL", "ALLBLANK"))
         {
             for (String shape : shapes)
