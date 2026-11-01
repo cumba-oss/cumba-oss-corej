@@ -51,7 +51,37 @@ public final class ComputedVector implements Vector
 
     private final DataValueType declaredType;
 
-    private final IntFunction<Object> producer;
+    private final Producer producer;
+
+    /**
+     * The row function of an <b>untyped</b> computed vector — a row's present value
+     * ({@link String}, {@link Number}, {@link Boolean}, a list) or a cell ({@link IDataValue}: a
+     * computed missing, an input's own cell, a column's cell).
+     *
+     * <p>
+     * ⭐ NF §1 ({@code PLAN-feature-null-free-value-channel-target} E4): its return is
+     * <b>non-null</b>, and NullAway (ERROR under {@code -Werror}, JSpecify mode) enforces it on
+     * every producer lambda in the main sources — which it could not while this was the JDK's
+     * generic {@code IntFunction<Object>}, whose lambda returns NullAway does not check. A producer
+     * with no value hands back {@code ScalarSemantics.computedMissing()}; one that must carry an
+     * input's identity hands back that input's cell. A {@code null} that still arrives (a producer
+     * outside NullAway's reach) is refused at the row read, naming the producer — never folded to a
+     * missing.
+     * </p>
+     */
+    @FunctionalInterface
+    public interface Producer
+    {
+
+        /**
+         * The value of a 0-based row.
+         *
+         * @param row
+         *            the row
+         * @return its value or cell; never {@code null}
+         */
+        Object apply(int row);
+    }
 
     /**
      * Optional typed producer ({@code null} for an ordinary computed vector). When present the row
@@ -125,31 +155,26 @@ public final class ComputedVector implements Vector
      *            {@link Number}, {@link Boolean}, a list) goes through
      *            {@link TypedValue#resolved(DataValueType, Object)} unchanged.
      *            <p>
-     *            ⚑ TARGET-INVARIANT(null-free-value-channel) — <b>NOT YET ENFORCED ON THIS
-     *            CONSTRUCTOR.</b> A row value is owed as a real value or a
-     *            {@link net.cumba.datatable.values.MissingValue} and never {@code null}
-     *            ({@link net.cumba.corej.core.exec.ScalarSemantics#computedMissing()} carries the
-     *            rule and the promotion condition), and this is the channel every VALUE builtin
-     *            produces through — so it is the widest surface on which the rule is still
-     *            violated. Today a {@code null} here is tolerated and
-     *            {@link TypedValue#resolved(DataValueType, Object)} folds it to
-     *            {@code MissingValue.MIS}. It is tolerated only because {@code IntFunction<Object>}
-     *            is a GENERIC type argument, whose lambda return NullAway does not check — not
-     *            because {@code null} is legitimate. ⛔ Do not add a new {@code null}-returning
-     *            producer here; hand back {@code ScalarSemantics.computedMissing()} — an
-     *            {@code IDataValue}, so it takes the typed-cell branch above and reads as the
-     *            computed {@code MIS} — or, to carry an input's identity, that input's own
-     *            {@code TypedValue.cell()}, so the day this channel is hardened is a signature
-     *            change and not a sweep.
+     *            ⭐ <b>A row value is a real value or a
+     *            {@link net.cumba.datatable.values.MissingValue}, never {@code null} — enforced</b>
+     *            (NF §1, {@code PLAN-feature-null-free-value-channel-target} E4): the producer is a
+     *            {@link Producer}, whose non-null return NullAway checks on every lambda in the
+     *            main sources (it could not while this was the JDK's {@code IntFunction<Object>});
+     *            a {@code null} from a producer outside its reach is refused at the row read,
+     *            naming the producer, where it used to be folded to {@code MissingValue.MIS}. A
+     *            producer with no result hands back
+     *            {@link net.cumba.corej.core.exec.ScalarSemantics#computedMissing()} — an
+     *            {@code IDataValue}, so it takes the typed-cell branch above — or, to carry an
+     *            input's identity, that input's own {@code TypedValue.cell()}.
      *            </p>
      */
-    public ComputedVector(int rowCount, DataValueType declaredType, IntFunction<Object> producer)
+    public ComputedVector(int rowCount, DataValueType declaredType, Producer producer)
     {
         this(rowCount, declaredType, producer, null, null, null, null, null);
     }
 
 
-    private ComputedVector(int rowCount, DataValueType declaredType, IntFunction<Object> producer,
+    private ComputedVector(int rowCount, DataValueType declaredType, Producer producer,
             @Nullable IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
             @Nullable IntFunction<TypedValue> carrierProducer, @Nullable BooleanSupplier blank,
             ColumnTypeGate.@Nullable Kind definiteKind)
@@ -406,7 +431,7 @@ public final class ComputedVector implements Vector
 
 
     /**
-     * The untyped-producer vector ({@link #ComputedVector(int, DataValueType, IntFunction)}) with a
+     * The untyped-producer vector ({@link #ComputedVector(int, DataValueType, Producer)}) with a
      * <b>definite kind</b> and a <b>blankness</b> ({@code PLAN-corej-typed-number-carriers}
      * TN-2/T4b): a selector that hands back its selected operand's own cell ({@code coalesce}), or
      * a literal-name {@code colref("X")} that reads one column for the whole evaluation.
@@ -426,7 +451,7 @@ public final class ComputedVector implements Vector
      */
     public static ComputedVector ofKind(int rowCount, DataValueType declaredType,
             ColumnTypeGate.@Nullable Kind definiteKind, @Nullable BooleanSupplier blank,
-            IntFunction<Object> producer)
+            Producer producer)
     {
         return new ComputedVector(rowCount, declaredType, producer, null, null, null, blank,
                 definiteKind);
@@ -456,7 +481,7 @@ public final class ComputedVector implements Vector
      */
     public static ComputedVector ofColumnName(int rowCount, DataValueType declaredType,
             ColumnTypeGate.@Nullable Kind definiteKind, String gatedName, BooleanSupplier blank,
-            IntFunction<Object> producer)
+            Producer producer)
     {
         return new ComputedVector(rowCount, declaredType, producer, null, gatedName, null, blank,
                 definiteKind);
@@ -508,7 +533,36 @@ public final class ComputedVector implements Vector
             return carrierProducer.apply(row);
         }
         return typedProducer != null ? TypedValue.typedCell(declaredType, typedProducer.apply(row))
-                : carrier(declaredType, producer.apply(row));
+                : carrier(declaredType, requireRowValue(producer, producer.apply(row), row));
+    }
+
+
+    /**
+     * E4's backstop (NV5 (3)): a row value is never {@code null} — NullAway enforces the
+     * {@link Producer} contract on the main sources; a producer outside its reach (a test fixture,
+     * a method reference into unannotated code) that still answers {@code null} is an engine defect
+     * and raises it here, naming the producer, instead of being folded to a missing as it was
+     * ({@code ScalarSemantics.computedMissing()} warns: a throw is the backstop, never the answer).
+     */
+    private Object requireRowValue(Producer aProducer, @Nullable Object value, int row)
+    {
+        if (value == null)
+        {
+            throw new IllegalStateException("the computed value producer " + producerName(aProducer)
+                    + " answered null at row " + row + " (declared " + declaredType
+                    + ") — a value channel never carries null (NF §1): a producer hands back a"
+                    + " value, a cell or ScalarSemantics.computedMissing()");
+        }
+        return value;
+    }
+
+
+    /** The producer's defining class (a lambda's enclosing class), for the backstop's message. */
+    static String producerName(Producer aProducer)
+    {
+        String name = aProducer.getClass().getName();
+        int lambda = name.indexOf("$$Lambda");
+        return lambda >= 0 ? name.substring(0, lambda) + " (a lambda)" : name;
     }
 
 
@@ -748,7 +802,7 @@ public final class ComputedVector implements Vector
         if (tv.sourceCell() == null && tv.resolved() instanceof String s)
         {
             String interned = CDT.intern(s);
-            if (interned != s)
+            if (interned != null && interned != s)
             {
                 out = TypedValue.resolved(tv.type(), interned);
             }
@@ -767,7 +821,7 @@ public final class ComputedVector implements Vector
      * {@link TypedValue#cell()} wrapped it as a missing, and the two sides of
      * {@code Primitives.equality} would have disagreed on one value.
      */
-    private static TypedValue carrier(DataValueType declaredType, @Nullable Object payload)
+    private static TypedValue carrier(DataValueType declaredType, Object payload)
     {
         return payload instanceof IDataValue cell ? TypedValue.typedCell(declaredType, cell)
                 : TypedValue.resolved(declaredType, payload);

@@ -25,9 +25,10 @@ import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
 
 /**
- * ⚑ TARGET-INVARIANT(null-free-value-channel), {@code PLAN-null-free-value-channel} phase 5: a
- * <b>dotted</b> operand whose dataset is <b>not supplied</b> answers the RULE-EXPECTED default —
- * numeric-expected ⇒ {@link MissingValue#MIS}, otherwise the present empty string {@code ""}.
+ * ⭐ NF §1 (enforced: a value is a real value or a {@code MissingValue}, never {@code null}),
+ * {@code PLAN-null-free-value-channel} phase 5: a <b>dotted</b> operand whose dataset is <b>not
+ * supplied</b> answers the RULE-EXPECTED default — numeric-expected ⇒ {@link MissingValue#MIS},
+ * otherwise the present empty string {@code ""}.
  *
  * <p>
  * ⭐⭐ Owner ruling, 2026-09-18: <i>"a dotted variable should behave like a first-class variable, so

@@ -397,13 +397,14 @@ public final class TypeExpectations
      * no-expectation alike, D76a).
      *
      * <p>
-     * ⚑ TARGET-INVARIANT(null-free-value-channel) — <b>this set now also carries DOTTED names</b>
-     * ({@code DM.AGE}), because {@code expect} records the dotted form's expectation as of
-     * 2026-09-18. The engine's dotted not-supplied arms ({@code ExprCompiler.dottedVector},
-     * {@code ExprCompiler.substitutedScalarCell}) are the readers they are FOR, and until
-     * {@code PLAN-null-free-value-channel} phase 5 lands they do <b>not</b> read them: this is the
-     * recording half only, so no verdict moves from it. ⚠ A dotted entry cannot perturb the four
-     * existing BARE-name readers of this set — every dotted name carries a {@code '.'} and
+     * ⭐ NF §1 (enforced: a value is a real value or a {@code MissingValue}, never {@code null}) —
+     * <b>this set also carries DOTTED names</b> ({@code DM.AGE}), because {@code expect} records
+     * the dotted form's expectation (2026-09-18). They are read by
+     * {@code ExprCompiler.dottedVector} and {@code ExprCompiler.substitutedScalarCell}, the dotted
+     * not-supplied arms, which answer the expectation's type default
+     * ({@code PLAN-null-free-value-channel} phase 5, pinned by
+     * {@code DottedNotSuppliedDefaultTest}). ⚠ A dotted entry cannot perturb the four existing
+     * BARE-name readers of this set — every dotted name carries a {@code '.'} and
      * {@code BroadcastFold.isFoldableColumnReference} rejects every bare name that does, so the two
      * namespaces are disjoint by construction.
      * </p>

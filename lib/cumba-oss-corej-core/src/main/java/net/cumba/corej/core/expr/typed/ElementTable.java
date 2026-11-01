@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  * ⭐ <b>The result type is also a finding's type source</b> ({@code PLAN-output-variable-null-key-
  * provenance} P3, owner ruling OPEN-T (c), 2026-10-05: <i>"#3: yes"</i>). A {@code $} binding that
  * answers no value reports its typed default — {@code ""} for a string, {@code MIS} otherwise — and
- * when the evaluation's carrier lost the type ({@code ConstVector.of(null)}: a library or
+ * when the evaluation's carrier lost the type ({@code ConstVector.computedMissing()}: a library or
  * Define-XML lookup that answered nothing) the binding's stage-A type, which is this table's row,
  * decides ({@code BindingValue.reportedDefault}). So every value function whose result type its
  * semantics pin carries a row here, including the ones that answer a <em>keyed</em> attribute

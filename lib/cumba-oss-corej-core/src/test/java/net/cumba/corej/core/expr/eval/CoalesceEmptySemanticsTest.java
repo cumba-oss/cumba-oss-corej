@@ -100,7 +100,7 @@ class CoalesceEmptySemanticsTest
         // absent char column: the fold product is a broadcast "" (ExprCompiler, D34 #3).
         Vector absentChar = coalesce(4, ConstVector.of(""), b);
         // absent numeric-expected column: the fold product is ALL_MISSING (D34 #4).
-        Vector absentNum = coalesce(4, ConstVector.of(null), b);
+        Vector absentNum = coalesce(4, ConstVector.computedMissing(), b);
         for (int row = 0; row < 4; row++)
         {
             assertEquals("b", absentChar.asString(row), "absent char skipped, row " + row);

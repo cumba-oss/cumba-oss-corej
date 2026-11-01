@@ -39,7 +39,9 @@ class UnionTest
         Vector[] vectors = new Vector[operands.length];
         for (int i = 0; i < operands.length; i++)
         {
-            vectors[i] = ConstVector.of(operands[i]);
+            // NF §1: an absent operand is the computed missing, never a null broadcast
+            vectors[i] = operands[i] == null ? ConstVector.computedMissing()
+                    : ConstVector.of(operands[i]);
         }
         Vector answer = Union.evaluate(run(1), Arrays.asList(vectors));
         return list(answer);

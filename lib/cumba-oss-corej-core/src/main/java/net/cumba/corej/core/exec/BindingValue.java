@@ -361,11 +361,11 @@ public final class BindingValue
      * given the type the evaluation carried ({@code PLAN-output-variable-null-key-provenance} §2.1
      * / H3 / P3) — the one decision {@link #reportedHandOver} and the record path's empty-table arm
      * share (T2 LOW-5): {@code ""} for a string; {@link MissingValue#MIS} for a number or a
-     * boolean; for an untyped carrier ({@code ConstVector.of(null)} — a metadata accessor with no
-     * cell, a function that answered nothing — or a per-row binding with no row to read) the
-     * binding's <em>static</em> type decides: {@code ""} for a string or a date / time (a temporal
-     * value's carrier is its ISO-8601 text, SPEC §1.2 — a char value), {@code MIS} for a number, a
-     * boolean or a list.
+     * boolean; for an untyped carrier ({@code ConstVector.computedMissing()} — a metadata accessor
+     * with no cell, a function that answered nothing — or a per-row binding with no row to read)
+     * the binding's <em>static</em> type decides: {@code ""} for a string or a date / time (a
+     * temporal value's carrier is its ISO-8601 text, SPEC §1.2 — a char value), {@code MIS} for a
+     * number, a boolean or a list.
      *
      * <p>
      * ⛔ <b>No untyped default</b> (owner ruling OPEN-T (c), 2026-10-05: <i>"#3: yes"</i>). Every

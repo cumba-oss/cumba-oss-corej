@@ -189,7 +189,7 @@ class FindVarsUnitTest
         assertEquals(net.cumba.datatable.values.MissingValue.MIS, perRow.value(1).missing());
         assertEquals(List.of("TRT01P", "TRT02P"), perRow.value(2).resolved());
         // a broadcast entry carries no cell identity: its missing is the payload-less MIS
-        Vector broadcast = FindVars.evaluate(run, ConstVector.of(null), true);
+        Vector broadcast = FindVars.evaluate(run, ConstVector.computedMissing(), true);
         for (int row = 0; row < 3; row++)
         {
             assertEquals(net.cumba.datatable.values.MissingValue.MIS,

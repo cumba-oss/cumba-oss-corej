@@ -314,7 +314,8 @@ class TypedNumberCarrierTest
                         "per-row name"),
                 () -> assertNull(value("upper(CHARCOL)").definiteKind(), "a text producer"),
                 () -> assertNull(ConstVector.of("x").definiteKind(), "an unclassified constant"),
-                () -> assertNull(ConstVector.of(null).definiteKind(), "a null broadcast"));
+                () -> assertNull(ConstVector.computedMissing().definiteKind(),
+                        "the computed-missing broadcast"));
     }
 
 
@@ -368,7 +369,7 @@ class TypedNumberCarrierTest
     {
         assertEquals(NUMERIC, ConstVector.of(3L).definiteKind());
         assertEquals(NUMERIC, ConstVector.of(2.5).definiteKind());
-        assertTrue(ConstVector.of(null).isBlank());
+        assertTrue(ConstVector.computedMissing().isBlank());
         assertTrue(ConstVector.of("").isBlank());
         assertFalse(ConstVector.of("x").isBlank());
         assertFalse(ConstVector.of(0L).isBlank());

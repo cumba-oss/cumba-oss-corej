@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.IDataValue;
@@ -63,6 +64,13 @@ class JoinLookupProductionOverrideGuardTest
      */
     private static final String ABSENT_COLUMN = "ZZNOSUCHCOLUMN";
 
+    /**
+     * The present joined column whose probed cell is the SAS special missing {@code .A} — the
+     * identity arm ({@code PLAN-feature-null-free-value-channel-target} E12, R7): a present cell's
+     * own missing identity must come back, never a minted {@code MIS} nor a {@code null}.
+     */
+    private static final String MISSING_A_COLUMN = "AVAL";
+
     /** One built implementation plus the primary table and row to probe it at. */
     private record Probe(JoinLookup lookup, IDataTable primary, long row)
     {
@@ -84,7 +92,8 @@ class JoinLookupProductionOverrideGuardTest
         // W3a: the merged-view lookup reads a built view (real tables: the view copies column
         // metadata), its keyed part DM left-joined on USUBJID.
         IDataTable viewPrimary = RealTables.of("AE").str("USUBJID", "S1").build();
-        IDataTable viewChild = RealTables.of("DM").str("USUBJID", "S1").str("ARM", "A").build();
+        IDataTable viewChild = RealTables.of("DM").str("USUBJID", "S1").str("ARM", "A")
+                .dbl(MISSING_A_COLUMN, MissingValue.MIS_A.asDouble()).build();
         net.cumba.datatable.merge.MergedTable view = net.cumba.datatable.merge.MergedTables
                 .build(net.cumba.datatable.merge.MergeRequest.builder().primary(viewPrimary)
                         .keyed(net.cumba.datatable.merge.KeyedMergeSpec.builder().qualifier("DM")
@@ -96,8 +105,37 @@ class JoinLookupProductionOverrideGuardTest
         net.cumba.datatable.merge.MergedPart keyedPart = view.parts().stream()
                 .filter(p -> p.kind() == net.cumba.datatable.merge.MergeKind.KEYED).findFirst()
                 .orElseThrow();
-        out.put("MergedViewLookup", new Probe(new MergedViewLookup(view, keyedPart, view::partOf,
-                false, Map.of(), null, viewChild), viewPrimary, 0));
+        // ⭐ keyed by the FULL class name (E12, R7): a simple-name key let two implementations of
+        // one simple name share one probe — the second was never probed at all
+        out.put(MergedViewLookup.class.getName(), new Probe(new MergedViewLookup(view, keyedPart,
+                view::partOf, false, Map.of(), null, viewChild), viewPrimary, 0));
+        return out;
+    }
+
+
+    /**
+     * The roster's discrepancy for {@code impls}: the implementations with no probe of their own
+     * and the probes with no implementation, by full class name — empty when every implementation
+     * is probed exactly once.
+     */
+    private static List<String> rosterMismatch(List<Class<?>> impls, Map<String, Probe> probes)
+    {
+        TreeSet<String> names = new TreeSet<>(impls.stream().map(Class::getName).toList());
+        List<String> out = new ArrayList<>();
+        for (String n : names)
+        {
+            if (!probes.containsKey(n))
+            {
+                out.add("no probe: " + n);
+            }
+        }
+        for (String n : probes.keySet())
+        {
+            if (!names.contains(n))
+            {
+                out.add("no implementation: " + n);
+            }
+        }
         return out;
     }
 
@@ -116,8 +154,7 @@ class JoinLookupProductionOverrideGuardTest
         }
 
         Map<String, Probe> probes = probes();
-        assertEquals(new ArrayList<>(probes.keySet()),
-                new ArrayList<>(new TreeSet<>(impls.stream().map(Class::getSimpleName).toList())),
+        assertEquals(List.of(), rosterMismatch(impls, probes),
                 "the set of PRODUCTION JoinLookup implementations in this module changed. Read the"
                         + " new one against the dotted-parity invariant on"
                         + " JoinLookup.lookupValue(…, boolean) and BUILD A PROBE for it in probes()"
@@ -127,10 +164,17 @@ class JoinLookupProductionOverrideGuardTest
         List<String> ignoresTheExpectation = new ArrayList<>();
         for (Class<?> c : impls)
         {
-            if (!honoursTheRuleExpectation(probes.get(c.getSimpleName())))
+            Probe probe = probes.get(c.getName());
+            if (!honoursTheRuleExpectation(probe))
             {
                 ignoresTheExpectation.add(c.getSimpleName());
             }
+            // E12 (R7): the present-but-missing identity arm, roster-wide — .A stays .A, the
+            // value channel never mints MIS for it nor answers null (NF §1)
+            IDataValue missingA = probe.lookup().lookupValue(probe.primary(), probe.row(),
+                    MISSING_A_COLUMN, true);
+            assertEquals(MissingValue.MIS_A, TypedValue.missingIdentityOf(missingA), c.getName()
+                    + ": a present column's .A cell keeps its identity through the" + " lookup");
         }
         assertTrue(ignoresTheExpectation.isEmpty(),
                 "⛔⛔ these production JoinLookup implementations do not HONOUR the expectation-aware"
@@ -141,6 +185,45 @@ class JoinLookupProductionOverrideGuardTest
                         + " expectation — see FlagIgnoringLookup: " + ignoresTheExpectation);
     }
 
+
+    /**
+     * E12 (R7) — the roster is keyed by the FULL class name: an implementation sharing a simple
+     * name with a probed one is an implementation without a probe, never a second user of the first
+     * one's (red while the roster was keyed by {@code getSimpleName()}).
+     */
+    @Test
+    void anImplementationSharingASimpleNameNeedsAProbeOfItsOwn()
+    {
+        List<Class<?>> population = List.of(MergedViewLookup.class, Shadow.MergedViewLookup.class);
+        assertEquals(List.of("no probe: " + Shadow.MergedViewLookup.class.getName()),
+                rosterMismatch(population, probes()),
+                "two implementations of one simple name, one probe: the second is unprobed");
+        assertEquals(List.of(), rosterMismatch(List.of(MergedViewLookup.class), probes()),
+                "control: the real population is probed exactly once");
+    }
+
+    /** A test-scope class sharing the production implementation's simple name (E12 control). */
+    private static final class Shadow
+    {
+
+        private static final class MergedViewLookup implements JoinLookup
+        {
+
+            @Override
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
+            {
+                return ScalarSemantics.computedMissing();
+            }
+
+
+            @Override
+            public String getDatasetName()
+            {
+                return "SHADOW";
+            }
+        }
+    }
 
     /**
      * ⭐ Sensitivity arm, PERMANENT rather than a one-off sabotage: the detector must recognise the

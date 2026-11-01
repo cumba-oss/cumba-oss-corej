@@ -1436,12 +1436,9 @@ public final class GroupedAggregate
     static ConstVector constantCell(DataValueType type, IDataValue cell,
             ColumnTypeGate.@Nullable Kind definiteKind)
     {
-        TypedValue typed = TypedValue.typedCell(type, cell);
-        Object resolved = typed.resolved();
-        Object payload = resolved instanceof String && cell.getValue() instanceof Number number
-                ? number
-                : resolved;
-        return new ConstVector(payload, type, typed, definiteKind);
+        // promoted into ConstVector.ofCell (PLAN-feature-null-free-value-channel-target NV5 (2)):
+        // every broadcast of a cell is built there, the former null broadcasts included
+        return ConstVector.ofCell(type, cell, definiteKind);
     }
 
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -66,7 +67,12 @@ class VectorLayerTest
     @Test
     void constVector_typeDerivation()
     {
-        assertEquals(DataValueType.MISSING, ConstVector.of(null).declaredType());
+        assertEquals(DataValueType.MISSING, ConstVector.computedMissing().declaredType());
+        // NF §1 (E2): a null broadcast no longer exists — a missing one is a cell
+        assertThrows(IllegalArgumentException.class, () -> ConstVector.of(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> ConstVector.of(net.cumba.corej.core.exec.ScalarSemantics.computedMissing()),
+                "a cell handed to of() would be boxed as a present text (H2)");
         assertEquals(DataValueType.STRING, ConstVector.of("x").declaredType());
         assertEquals(DataValueType.LONG, ConstVector.of(5L).declaredType());
         assertEquals(DataValueType.LONG, ConstVector.of(5).declaredType());
@@ -84,9 +90,11 @@ class VectorLayerTest
         assertSame(v.value(0).cell(), v.value(7).cell(), "broadcast cell should be cached");
         assertFalse(v.isMissing(0));
 
-        ConstVector missing = ConstVector.of(null);
+        ConstVector missing = ConstVector.computedMissing();
         assertTrue(missing.isMissing(0));
         assertNull(missing.value(0).resolved());
+        assertNull(missing.value(), "the projection of a missing carrier (NV9)");
+        assertSame(net.cumba.datatable.values.MissingValue.MIS, missing.typed().missing());
     }
 
 
@@ -97,7 +105,8 @@ class VectorLayerTest
         ComputedVector v = new ComputedVector(3, DataValueType.STRING, row ->
         {
             calls.incrementAndGet();
-            return row == 1 ? null : "v" + row;
+            return row == 1 ? net.cumba.corej.core.exec.ScalarSemantics.computedMissing()
+                    : "v" + row;
         });
         assertEquals("v0", v.value(0).resolved());
         assertEquals("v0", v.value(0).resolved());
@@ -112,11 +121,10 @@ class VectorLayerTest
     @Test
     void dataValues_wrapping()
     {
-        IDataValue missing = DataValues.of(null);
-        assertTrue(missing.isMissingOrInvalid());
-        assertEquals("", missing.getValueAsString());
-        assertTrue(Double.isNaN(missing.getValueAsDouble()));
-        assertEquals(DataValueType.MISSING, missing.getType());
+        // NF §1 (E3): a null is no value to wrap — a missing value is a cell already
+        assertThrows(IllegalArgumentException.class, () -> DataValues.of(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> DataValues.of(net.cumba.corej.core.exec.ScalarSemantics.computedMissing()));
 
         IDataValue num = DataValues.of(3.5);
         assertEquals(3.5, num.getValueAsDouble());

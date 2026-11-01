@@ -28,9 +28,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * A dataset-level "no answer" (a metadata key the table does not carry, a Library that classifies
- * nothing) is {@code ConstVector.of(null)} — the {@code MIS} missing value
- * ({@code TypedValue.resolved}), exactly what the retired operations' {@code null} broadcast as.
- * There is no input cell whose identity could be handed through.
+ * nothing) is {@code ConstVector.computedMissing()} — the {@code MIS} missing value carried as a
+ * cell (NF §1: never a {@code null} broadcast), exactly what the retired operations' {@code null}
+ * was folded to. There is no input cell whose identity could be handed through.
  * </p>
  *
  * <p>
@@ -156,7 +156,8 @@ public final class ScalarMetadataFunctions
             throw ListFunctionSupport.unusable(DATASET_CLASS_FROM_LIBRARY,
                     ProviderNeed.Kind.LIBRARY, "the Define-XML fallback could not answer");
         }
-        return ConstVector.of(className);
+        // NF §1: no class name is the computed missing, never a null broadcast
+        return className == null ? ConstVector.computedMissing() : ConstVector.of(className);
     }
 
 
@@ -182,7 +183,7 @@ public final class ScalarMetadataFunctions
                 NAME_PARAMETER);
         if (key == null)
         {
-            return ConstVector.of(null);
+            return ConstVector.computedMissing();
         }
         DataTableMeta meta = run.ctx().getTable().getMetaData();
         Object value = switch (key)
@@ -199,7 +200,8 @@ public final class ScalarMetadataFunctions
         case "dataset_location", "filename" -> fileNameFromUri(meta.getTableURI());
         default -> meta.getMetaData(key);
         };
-        return ConstVector.of(value);
+        // NF §1: a key the table does not carry is the computed missing
+        return value == null ? ConstVector.computedMissing() : ConstVector.of(value);
     }
 
 
@@ -244,7 +246,7 @@ public final class ScalarMetadataFunctions
         if (source == null || (!ALL_DATASETS.equals(source)
                 && !SplitDomainResolution.isPresentAsDomain(resolver, source)))
         {
-            return ConstVector.of(null);
+            return ConstVector.computedMissing();
         }
         return ConstVector.of(VariableMetadataResult.build(resolver, source, field,
                 table.getMetaData().getName()));

@@ -234,7 +234,7 @@ class TextFunctionsTest
     @Test
     void aMissingFormatIsTheComputedMissingOnEveryRow()
     {
-        Vector out = TextFunctions.printf(2, ConstVector.of(null), List.of());
+        Vector out = TextFunctions.printf(2, ConstVector.computedMissing(), List.of());
         assertSame(MissingValue.MIS, missingOf(out, 0));
         assertSame(MissingValue.MIS, missingOf(out, 1));
     }

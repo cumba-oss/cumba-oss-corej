@@ -87,8 +87,8 @@ public final class RowMax
      * is the computed missing the function answered before A1 — what a caller that never resolves
      * it would read.
      */
-    static final ConstVector NO_MATCHING_COLUMN = new ConstVector(null, DataValueType.STRING,
-            TypedValue.resolved(DataValueType.STRING, null));
+    static final ConstVector NO_MATCHING_COLUMN = ConstVector.ofCell(DataValueType.STRING,
+            ScalarSemantics.computedMissing());
 
     private RowMax()
     {

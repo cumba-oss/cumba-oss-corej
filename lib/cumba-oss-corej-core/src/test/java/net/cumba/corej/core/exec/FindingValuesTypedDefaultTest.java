@@ -702,7 +702,8 @@ class FindingValuesTypedDefaultTest
     void aKeyedAttributeReportsItsTypedDefaultWhenTheSourceIsAbsent() throws Exception
     {
         // cross_dataset_variable_metadata("length", domain="ADSL") with no ADSL in the study
-        // answers an untyped no-value (ConstVector.of(null)); "length" is a number, "label" a
+        // answers an untyped no-value (ConstVector.computedMissing()); "length" is a number,
+        // "label" a
         // string — typed by the key literal.
         Rule rule = load(
                 """

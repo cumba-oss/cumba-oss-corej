@@ -48,7 +48,7 @@ class PrimitivesSurvivorPinsTest
     @Test
     void datePartMissingOperandsAnswerNegate()
     {
-        ConstVector missing = ConstVector.of(null);
+        ConstVector missing = ConstVector.computedMissing();
         ConstVector date = ConstVector.of("2024-01-01");
         assertEquals(bits(0), Primitives.datePartComparison(missing, date, 1, false, true));
         assertEquals(bits(), Primitives.datePartComparison(missing, date, 1, false, false));
@@ -200,7 +200,7 @@ class PrimitivesSurvivorPinsTest
     @Test
     void aMissingLeftOrANullRightAnswersNegateForTheDateAndTheTimeVerdict()
     {
-        IDataValue missing = DataValues.of(null);
+        IDataValue missing = net.cumba.corej.core.exec.ScalarSemantics.computedMissing();
         assertTrue(Primitives.compareCells(missing, "2024-01-01", 0, true, true, true));
         assertFalse(Primitives.compareCells(missing, "2024-01-01", 0, true, false, true));
         assertTrue(Primitives.compareTimeCells(missing, "10:30", 0, true, true, true));

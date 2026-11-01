@@ -3,7 +3,6 @@ package net.cumba.corej.core.exec;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
-import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
@@ -45,7 +44,7 @@ public final class ColumnTypedAbsence
      * D34 #4: the constant a directly read absent <b>numeric</b> column folds to — the all-MIS
      * broadcast ({@code ExprCompiler}'s {@code ALL_MISSING}, declared {@code MISSING}).
      */
-    private static final ConstVector NUMERIC = ConstVector.of(null);
+    private static final ConstVector NUMERIC = ConstVector.computedMissing();
 
     /**
      * D34 #3: the constant a directly read absent <b>character</b> (or untyped) column folds to —
@@ -59,12 +58,11 @@ public final class ColumnTypedAbsence
      * {@code value()}'s answer when the variable cursor names a column the evaluated table lacks,
      * before its call site resolves it ({@link #cursorValueAtSite}): one shared instance, so the
      * resolution is an identity test, distinct from the {@code null}-cursor answer (which names no
-     * variable and stays {@code MIS}). Its own value is the all-{@code MIS} broadcast
-     * ({@code ConstVector.of(null)}) the function answered before the fold — what a caller that
-     * never resolves it reads.
+     * variable and stays {@code MIS}). Its own value is the all-{@code MIS} broadcast the function
+     * answered before the fold ({@link ConstVector#computedMissing()}, declared {@code MISSING}) —
+     * what a caller that never resolves it reads.
      */
-    public static final ConstVector ABSENT_CURSOR_COLUMN = new ConstVector(null,
-            DataValueType.MISSING, TypedValue.resolved(DataValueType.MISSING, null));
+    public static final ConstVector ABSENT_CURSOR_COLUMN = ConstVector.computedMissing();
 
     private ColumnTypedAbsence()
     {

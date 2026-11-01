@@ -158,7 +158,7 @@ class TemporalPredicatesTest
     @Test
     void aMissingOuterOrInnerIsNeverAContainment()
     {
-        IDataValue missing = DataValues.of(null);
+        IDataValue missing = net.cumba.corej.core.exec.ScalarSemantics.computedMissing();
         assertEquals(bits(2), TemporalPredicates.dateContains(rows(missing, "2012-06", "2012-06"),
                 rows("2012-06-15", missing, "2012-06-15"), 3));
         assertEquals(bits(2), TemporalPredicates.timeContains(rows(missing, "10", "10"),

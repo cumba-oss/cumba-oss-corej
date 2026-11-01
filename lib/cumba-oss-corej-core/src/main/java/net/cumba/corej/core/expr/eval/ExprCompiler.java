@@ -77,9 +77,29 @@ public final class ExprCompiler
 {
 
     /**
-     * A compiled value operand: yields a {@link Vector}, or {@code null} for a missing/unresolvable
-     * name-position column (which makes the enclosing predicate produce an empty {@link BitSet},
-     * matching the legacy {@code forEachValue} missing-column behaviour).
+     * A compiled value operand: yields a {@link Vector} — whose every row is a real value or a
+     * {@code MissingValue}, never {@code null} ({@code NF §1}, enforced:
+     * {@code PLAN-feature-null-free-value-channel-target}).
+     *
+     * <p>
+     * ⭐ <b>The one {@code null} left is not a value — it is the absence of an operand</b> (NV6
+     * class (iii), plumbing): {@code eval} answers no vector at all for
+     * </p>
+     * <ul>
+     * <li>a {@code $}-name that is not a key of the context — the <i>"Variable not in context"</i>
+     * contract (guard-residual D4: an Operation that never ran must not make {@code $X != v} fire
+     * on every row); a {@code $} that IS a key with no value is the computed missing;</li>
+     * <li>a name-position bareword that is no column, no qualifier and not a foldable column
+     * reference (EC-43: an engine-meta word the canonicaliser did not rewrite yields nothing);</li>
+     * <li>a per-call flag over an empty dataset ({@code datasetLevelFlagPlan}: the absent-flag
+     * default the reader applies),</li>
+     * </ul>
+     * <p>
+     * and every operator answers "no row" ({@code new BitSet()}) — or the parameter's default — on
+     * it before any value is read, so no {@code null} ever enters an operator as a value. Every
+     * other value channel (variable values, function and expression results, parameters, join
+     * lookups, foreign reads, broadcasts — NV1 (a)) carries a cell.
+     * </p>
      */
     @FunctionalInterface
     interface ValuePlan
@@ -243,7 +263,7 @@ public final class ExprCompiler
      * {@link DataValueType#MISSING}, one cached cell for every row — so the fold costs nothing per
      * row. Hoisted to a constant because the fold sits inside a per-evaluation closure.
      */
-    private static final ConstVector ALL_MISSING = ConstVector.of(null);
+    private static final ConstVector ALL_MISSING = ConstVector.computedMissing();
 
     /** The empty membership right-hand side: an absent / unresolvable set contains nothing. */
     private static final Primitives.MemberSet EMPTY_MEMBERS = Primitives.MemberSet
@@ -415,7 +435,7 @@ public final class ExprCompiler
         ValuePlan values = boolListRefused(valueRefPlan(name), name);
         return run ->
         {
-            // valueRefPlan never answers null (an absent $x is ConstVector.of(null)), and
+            // valueRefPlan never answers null (an absent $x is ConstVector.computedMissing()), and
             // boolListRefused passes its vector through (CJ-2 C39)
             Vector v = Objects.requireNonNull(values.eval(run), "a value reference has a vector");
             BitSet bits = new BitSet();
@@ -3859,7 +3879,12 @@ public final class ExprCompiler
         // argument (its bytes are no longer one column's cells) keeps the evaluated table's.
         String qualifier = !bound.isEmpty() && bound.get(0) instanceof Expr.Ref measured
                 && measured.kind() == OperandKind.DOTTED_REF ? qualifierOf(measured.name()) : null;
-        return run -> ConstVector.of(encodingFor(run.ctx(), qualifier));
+        return run ->
+        {
+            // NF §1: no encoding is the computed missing (the byte count is then unknowable)
+            String encoding = encodingFor(run.ctx(), qualifier);
+            return encoding == null ? ConstVector.computedMissing() : ConstVector.of(encoding);
+        };
     }
 
 
@@ -6938,12 +6963,14 @@ public final class ExprCompiler
                 // BL1: the written charset, else the table's own Encoding; none / MIXED / an
                 // unknown name => missing (the byte count is not knowable)
                 // (JB, T14: a qualified J.X defaults to J's declared Encoding, encodingFor)
+                String charsetName = writtenCharset != null ? writtenCharset
+                        : encodingFor(ctx, qualifierOf(colName));
                 java.nio.charset.Charset charset = net.cumba.corej.core.expr.eval.spi.BuiltinFunctions
-                        .charsetOf(ConstVector.of(writtenCharset != null ? writtenCharset
-                                : encodingFor(ctx, qualifierOf(colName))));
+                        .charsetOf(charsetName == null ? ConstVector.computedMissing()
+                                : ConstVector.of(charsetName));
                 if (charset == null)
                 {
-                    return ConstVector.of(null);
+                    return ConstVector.computedMissing();
                 }
                 long maxBytes = joined != null ? maxByteLength(joined, ctx.rowCount(), charset)
                         : OperatorRegistry.maxValueByteLength(ctx, colName, charset);
@@ -7336,7 +7363,7 @@ public final class ExprCompiler
             }
             if (vlm == null || var == null || domain == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             IDataTable table = ctx.getTable();
             DataTableMeta meta = table.getMetaData();
@@ -7356,13 +7383,15 @@ public final class ExprCompiler
                         if (m == null)
                         {
                             // runbook W2 VL (F I7): no value-level entry matches — the computed MIS
-                            // for the one accessor that reads the target cell (its missing target
-                            // keeps its own cell below, so the two are told apart); the metadata
-                            // accessors keep today's null (folded to the same MIS by the vector)
-                            return "vlm_value_length".equals(fn) ? ScalarSemantics.computedMissing()
-                                    : null;
+                            // for every accessor (NF §1: the metadata accessors' former null was
+                            // folded to the same MIS by the vector); the one accessor that reads
+                            // the target cell keeps a missing target's own cell below, so the two
+                            // are told apart
+                            return ScalarSemantics.computedMissing();
                         }
-                        return switch (fn)
+                        // NF §1: an attribute the matched entry does not carry (a null field) is
+                        // the computed missing — it was a null row, folded to the same MIS
+                        Object answer = switch (fn)
                         {
                         case "vlm_data_type" -> m.dataType();
                         case "vlm_length" -> m.length() == null ? null : m.length().longValue();
@@ -7386,6 +7415,7 @@ public final class ExprCompiler
                         case "vlm_origin_type" -> m.originType();
                         default -> throw unsupported("unknown vlm accessor " + fn);
                         };
+                        return answer != null ? answer : ScalarSemantics.computedMissing();
                     });
         };
     }
@@ -7594,7 +7624,7 @@ public final class ExprCompiler
             String codeVar = resolved == null ? null : resolved.toString();
             if (define == null || domain == null || codeVar == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             IDataTable table = ctx.getTable();
             DataTableMeta meta = table.getMetaData();
@@ -7602,26 +7632,27 @@ public final class ExprCompiler
                     define.getVariableMetadata(domain, codeVar).get("codelist_code_decode"));
             if (codeDecode.isEmpty())
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             String decodeVar = resolveDecodePartner(codeVar, codeDecode, define, domain, meta);
             if (decodeVar == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             String codeColumn = codeVar;
             String decodeColumn = decodeVar;
             return new ComputedVector(run.rowCount(), DataValueType.BOOLEAN, row ->
             {
+                // NF §1: no code, or no decode for it, is the computed missing
                 String codeVal = cellString(table, meta, codeColumn, row);
                 if (codeVal == null || codeVal.isEmpty())
                 {
-                    return null;
+                    return ScalarSemantics.computedMissing();
                 }
                 String expected = codeDecode.get(codeVal);
                 if (expected == null)
                 {
-                    return null;
+                    return ScalarSemantics.computedMissing();
                 }
                 return expected.equals(cellString(table, meta, decodeColumn, row));
             });
@@ -7865,21 +7896,23 @@ public final class ExprCompiler
             }
             if (define == null || domain == null || var == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             Map<String, String> codeDecode = DefineMetadataListCodec.decodeStringMap(
                     define.getVariableMetadata(domain, var).get("codelist_code_decode"));
             if (codeDecode.isEmpty())
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             IDataTable table = ctx.getTable();
             DataTableMeta meta = table.getMetaData();
             String column = var;
             return new ComputedVector(run.rowCount(), DataValueType.STRING, row ->
             {
+                // NF §1: an empty cell, or a code with no decode, is the computed missing
                 String value = cellString(table, meta, column, row);
-                return value == null || value.isEmpty() ? null : codeDecode.get(value);
+                String decoded = value == null || value.isEmpty() ? null : codeDecode.get(value);
+                return decoded == null ? ScalarSemantics.computedMissing() : decoded;
             });
         };
     }
@@ -7926,7 +7959,7 @@ public final class ExprCompiler
             String codeVar = resolved == null ? null : resolved.toString();
             if (library == null || domain == null || codeVar == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             IDataTable table = ctx.getTable();
             DataTableMeta meta = table.getMetaData();
@@ -7949,7 +7982,7 @@ public final class ExprCompiler
             }
             if (resolvedCodeMap.isEmpty())
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             // Assigned exactly once so both stay effectively final for the row lambda below.
             final Map<String, String> codeMap = resolvedCodeMap;
@@ -7971,28 +8004,29 @@ public final class ExprCompiler
             });
             if (decodeVar == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             Map<String, String> decodeMap = library.getCodelistCodeMap(libDomain, decodeVar);
             String codeColumn = codeVar;
             String decodeColumn = decodeVar;
             return new ComputedVector(run.rowCount(), DataValueType.BOOLEAN, row ->
             {
+                // NF §1: an unanswerable row is the computed missing
                 String codeVal = cellString(table, meta, codeColumn, row);
                 if (codeVal == null || codeVal.isEmpty())
                 {
-                    return null;
+                    return ScalarSemantics.computedMissing();
                 }
                 String codeCcode = codeMap.get(codeVal);
                 if (codeCcode == null)
                 {
-                    return null;
+                    return ScalarSemantics.computedMissing();
                 }
                 String decodeVal = cellString(table, meta, decodeColumn, row);
                 String decodeCcode = decodeVal == null ? null : decodeMap.get(decodeVal);
                 if (decodeCcode == null)
                 {
-                    return null;
+                    return ScalarSemantics.computedMissing();
                 }
                 return codeCcode.equals(decodeCcode);
             });
@@ -9148,7 +9182,7 @@ public final class ExprCompiler
                 // retired CheckEvaluator's containsKey guard let such leaves evaluate. Only a name
                 // truly ABSENT from the context is unresolved (null ⇒ empty BitSet), mirroring
                 // CheckEvaluator's "Variable not in context" contract.
-                return ctx.getVariables().containsKey(name) ? ConstVector.of(null) : null;
+                return ctx.getVariables().containsKey(name) ? ConstVector.computedMissing() : null;
             }
             DataTableMeta meta = ctx.getTable().getMetaData();
             int idx = meta.getColumnIndex(name);
@@ -9241,7 +9275,7 @@ public final class ExprCompiler
 
     /**
      * Value-position reference, following the column/var/literal-fallback order; never returns
-     * {@code null} (an unresolved operand broadcasts {@code null}).
+     * {@code null} (an unresolved operand is the computed missing — NF §1).
      */
     private static ValuePlan valueRefPlan(String rawName)
     {
@@ -9269,7 +9303,7 @@ public final class ExprCompiler
             }
             if (name.startsWith("$"))
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             DataTableMeta meta = ctx.getTable().getMetaData();
             int idx = meta.getColumnIndex(name);
@@ -9315,14 +9349,16 @@ public final class ExprCompiler
                 return ctx.getNumericExpectedColumns().contains(name) ? ALL_MISSING
                         : ConstVector.of("");
             }
-            // An unresolvable value-position identifier yields null, never the bareword itself:
-            // bareword = column reference, quoted = literal.
+            // An unresolvable value-position identifier yields the computed missing (NF §1 — it
+            // yielded a null row, folded to the same MIS), never the bareword itself: bareword =
+            // column reference, quoted = literal.
             // ⚠ This used to be `row -> firstJoined(ctx, row, name)`. `firstJoined` answered null
             // when no join carried the name, so `row -> null` is that method's no-join behaviour
             // EXACTLY -- the channel (a present ComputedVector of nulls, not an unresolved null
             // Vector) is preserved deliberately, because a non-foldable bareword is not a variable
             // reference and its handling is outside this ruling's scope.
-            return new ComputedVector(rc, DataValueType.STRING, row -> null);
+            return new ComputedVector(rc, DataValueType.STRING,
+                    _ -> ScalarSemantics.computedMissing());
         };
     }
 
@@ -9469,7 +9505,11 @@ public final class ExprCompiler
                 litArgs.add(p == null ? null : p.eval(foldRun));
             }
             Vector folded = (Vector) fn.apply(foldRun, litArgs);
-            ConstVector cv = ConstVector.of(folded == null ? null : folded.value(0).resolved());
+            // NF §1: a fold with no value (or a missing one) is the computed missing — the
+            // identity collapses to MIS, as the null fold always did
+            Object foldedValue = folded == null ? null : folded.value(0).resolved();
+            ConstVector cv = foldedValue == null ? ConstVector.computedMissing()
+                    : ConstVector.of(foldedValue);
             return _ -> cv;
         }
         // ⚠ `pureUnaryTransform(c.name())` was read here to feed the B2 candidate-propagation
@@ -9834,8 +9874,8 @@ public final class ExprCompiler
      * {@link ExpressionException} so it is filed as a rule definition error rather than a legacy
      * fallback. At evaluation time the value is read from the DATA table / DEFINE / LIBRARY source,
      * normalized to its canonical vocabulary (decision D5), and broadcast. A name / dataset /
-     * metadata entry that resolves to nothing at a supported level broadcasts {@code null} (missing
-     * — decision D4).
+     * metadata entry that resolves to nothing at a supported level broadcasts the computed missing
+     * (decision D4; NF §1 — a cell, never a {@code null}).
      */
     private static ValuePlan metadataPlan(MetadataAttribute attr, Expr.Call c)
     {
@@ -10010,7 +10050,7 @@ public final class ExprCompiler
                 Object resolved = ctx.resolveVariable("variable_name");
                 if (resolved == null)
                 {
-                    return ConstVector.of(null);
+                    return ConstVector.computedMissing();
                 }
                 name = resolved.toString();
             }
@@ -10018,10 +10058,14 @@ public final class ExprCompiler
             {
                 String raw = readJoinedMetadata(ctx, attr, level, joinQualifier,
                         Objects.requireNonNull(name), providerKey);
-                return attr.isList()
-                        ? ConstVector.of(DefineMetadataListCodec.decode(raw),
-                                () -> "list accessor " + attr.functionName())
-                        : ConstVector.of(attr.normalize(raw));
+                if (attr.isList())
+                {
+                    return ConstVector.of(DefineMetadataListCodec.decode(raw),
+                            () -> "list accessor " + attr.functionName());
+                }
+                String normalised = attr.normalize(raw);
+                return normalised == null ? ConstVector.computedMissing()
+                        : ConstVector.of(normalised);
             }
             if (foreign != null)
             {
@@ -10037,7 +10081,7 @@ public final class ExprCompiler
                                 .build(ctx.getDatasetResolver(), foreign, field,
                                         ctx.getTable().getMetaData().getName())
                                 .getForVariable(name);
-                return ConstVector.of(value);
+                return value == null ? ConstVector.computedMissing() : ConstVector.of(value);
             }
             String raw = readMetadata(ctx, attr, level, name, providerKey);
             if (attr.isList())
@@ -10049,7 +10093,9 @@ public final class ExprCompiler
                 return ConstVector.of(DefineMetadataListCodec.decode(raw),
                         () -> "list accessor " + accessor);
             }
-            return ConstVector.of(attr.normalize(raw));
+            // NF §1: an attribute the source does not answer is the computed missing
+            String normalised = attr.normalize(raw);
+            return normalised == null ? ConstVector.computedMissing() : ConstVector.of(normalised);
         };
     }
 
@@ -10087,7 +10133,7 @@ public final class ExprCompiler
                 Object resolved = ctx.resolveVariable("variable_name");
                 if (resolved == null)
                 {
-                    return ConstVector.of(null);
+                    return ConstVector.computedMissing();
                 }
                 fixedName = resolved.toString();
             }

@@ -1,5 +1,6 @@
 package net.cumba.corej.core.expr.eval;
 
+import java.util.Objects;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
@@ -78,6 +79,13 @@ public final class TypedValue
     private TypedValue(DataValueType type, @Nullable IDataValue sourceCell,
             @Nullable Object payload, @Nullable MissingValue missing)
     {
+        // NF §1 (PLAN-feature-null-free-value-channel-target E1): a carrier holds a cell or a
+        // present payload — never neither, so a missing value always travels as a cell
+        if (sourceCell == null && payload == null)
+        {
+            throw new IllegalStateException(
+                    "a TypedValue carries a cell or a payload, never neither");
+        }
         this.type = type;
         this.sourceCell = sourceCell;
         this.payload = payload;
@@ -126,19 +134,65 @@ public final class TypedValue
 
 
     /**
-     * A literal or untyped computed value ({@link ConstVector}, plain {@link ComputedVector}).
+     * A literal or untyped computed <b>present</b> value ({@link ConstVector}, plain
+     * {@link ComputedVector}).
+     *
+     * <p>
+     * ⭐ <b>NF §1 — a value is a real value or a {@code MissingValue}, never {@code null}</b>
+     * ({@code PLAN-feature-null-free-value-channel-target} E1, NV5): the payload is non-null —
+     * NullAway (ERROR under {@code -Werror}) rejects a nullable argument at compile time, and this
+     * method rejects one at run time for a caller outside its reach. A missing value is a CELL and
+     * travels through {@link #typedCell} ({@code ScalarSemantics.computedMissing()} for a computed
+     * missing, the input's own cell to carry an identity); this method used to fold a {@code null}
+     * payload to {@link MissingValue#MIS}, which is what let a {@code null} pass for a value. ⚠ A
+     * cell is no payload either: handed in here it would be boxed as a PRESENT value
+     * ({@link #resolved()} answers its {@code toString()}), turning a missing into a present text —
+     * so an {@link IDataValue} payload is refused too (pre-go review H2).
+     * </p>
      *
      * @param declaredType
      *            the statically-declared type
      * @param payload
-     *            the resolved payload — a {@link String}, {@link Number}, {@link Boolean}, list, or
-     *            {@code null} for a computed missing ({@link MissingValue#MIS}, D36 #8)
+     *            the resolved payload — a {@link String}, {@link Number}, {@link Boolean} or a
+     *            list; never {@code null}, never an {@link IDataValue}
      * @return the carrier
+     * @throws IllegalArgumentException
+     *             for a {@code null} or a cell payload — an engine defect, never a data condition
      */
-    public static TypedValue resolved(DataValueType declaredType, @Nullable Object payload)
+    public static TypedValue resolved(DataValueType declaredType, Object payload)
     {
-        return new TypedValue(declaredType, null, payload,
-                payload == null ? MissingValue.MIS : null);
+        return new TypedValue(declaredType, null, requirePayload(payload, "TypedValue.resolved"),
+                null);
+    }
+
+
+    /**
+     * The payload contract of {@link #resolved(DataValueType, Object)}, {@code ConstVector.of} and
+     * {@code DataValues.of} (NF §1, NV5): a present value — never {@code null} (a missing value is
+     * a cell), never an {@link IDataValue} (a cell would be boxed as a present value).
+     *
+     * @param payload
+     *            the payload
+     * @param where
+     *            names the entry point for the message
+     * @return {@code payload}
+     */
+    static Object requirePayload(@Nullable Object payload, String where)
+    {
+        if (payload == null)
+        {
+            throw new IllegalArgumentException(where + " was handed null — a value channel never"
+                    + " carries null (NF §1): a missing value is a cell (computedMissing(), or the"
+                    + " input's own cell to keep its identity)");
+        }
+        if (payload instanceof IDataValue)
+        {
+            throw new IllegalArgumentException(
+                    where + " was handed a cell (" + payload.getClass().getSimpleName()
+                            + ") — a cell is carried as a cell (TypedValue.typedCell /"
+                            + " ConstVector.ofCell), never boxed as a present payload");
+        }
+        return payload;
     }
 
 
@@ -230,7 +284,8 @@ public final class TypedValue
         IDataValue c = derivedCell;
         if (c == null)
         {
-            c = DataValues.of(payload);
+            // a carrier without a cell holds a present payload (the constructor's invariant)
+            c = DataValues.of(Objects.requireNonNull(payload));
             derivedCell = c;
         }
         return c;
@@ -241,6 +296,15 @@ public final class TypedValue
      * The untyped transport channel, reproducing the legacy {@code Vector.resolvedObject} shape:
      * {@code null} for a missing value (consumers that need the identity read {@link #missing()}),
      * the cell's string form for a cell-sourced value, the payload for a literal/computed one.
+     *
+     * <p>
+     * ⭐ NV9 ({@code PLAN-feature-null-free-value-channel-target}): the {@code null} here is a
+     * <b>projection</b>, never a value — it answers {@code null} exactly when this carrier holds a
+     * {@link MissingValue} ({@link #missing()} {@code != null}), because a carrier without a cell
+     * always holds a present payload (the constructor refuses neither). Its consumers are counted
+     * by {@code UntypedProjectionConsumerCensusTest} and may only fall; new code reads
+     * {@link #cell()} / {@link #missing()} (owner NV10 (a): the view retires in its own plan).
+     * </p>
      *
      * <p>
      * ⚠ Still consumed by the SPI/builtin surface, the collection paths (lists and sets SPEC §1.5

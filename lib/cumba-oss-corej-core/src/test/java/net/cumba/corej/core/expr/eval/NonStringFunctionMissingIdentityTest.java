@@ -358,22 +358,31 @@ class NonStringFunctionMissingIdentityTest
 
     /**
      * The helper sensitivity check (§3 evidence (iii)): the one plausible slip is a producer that
-     * answers {@code null} for a missing input — {@code TypedValue.resolved} then mints a fresh
-     * {@code MIS}, so a suite that only feeds {@code MIS} stays green over it. Built through the
-     * real untyped {@link ComputedVector} with the slip in the producer, as {@code len} was before
-     * this plan, and run against the same two assertions: the {@code MIS}-only one passes, the
-     * identity one reds on the first {@code .A} row. (The production mutant — the same slip put
-     * back into {@code BuiltinFunctions} — is run as a negative control against the suite, and is
-     * recorded in the plan's status file.)
+     * mints a fresh {@code MIS} for a missing input instead of handing its cell through — so a
+     * suite that only feeds {@code MIS} stays green over it. Built through the real untyped
+     * {@link ComputedVector} with the slip in the producer, and run against the same two
+     * assertions: the {@code MIS}-only one passes, the identity one reds on the first {@code .A}
+     * row. The slip used to be a {@code null} return, which {@code TypedValue.resolved} folded to
+     * {@code MIS}; since NF §1 ({@code PLAN-feature-null-free-value-channel-target} E4) a
+     * {@code null} row is refused at the read, naming the producer — asserted here too — so the
+     * minted {@code computedMissing()} is the slip that remains. (The production mutant — the same
+     * slip put back into {@code BuiltinFunctions} — is run as a negative control against the suite,
+     * and is recorded in the plan's status file.)
      */
     @Test
-    void aNullReturningProducerPassesTheMisRowsAndRedsTheMisARow()
+    void aMintedMisPassesTheMisRowsAndRedsTheMisARow()
     {
         Case c = new Case("len(%s)", DataValueType.STRING, "a", "bb");
         IDataTable t = grid(c);
         Vector x = VectorLayerTest.col(t, "X");
-        Vector mutant = new ComputedVector(N * N, DataValueType.LONG,
+        Vector nullSlip = new ComputedVector(N * N, DataValueType.LONG,
                 row -> x.value(row).missing() != null ? null : (long) x.asString(row).length());
+        assertThrows(IllegalStateException.class, () -> nullSlip.value(row(A, 0)),
+                "a null row is refused, never folded to MIS (NF §1)");
+        Vector mutant = new ComputedVector(N * N, DataValueType.LONG,
+                row -> x.value(row).missing() != null
+                        ? net.cumba.corej.core.exec.ScalarSemantics.computedMissing()
+                        : (long) x.asString(row).length());
         assertMisRowsAreMissing(c.domain(), mutant); // a MIS-only suite cannot see the slip …
         AssertionFailedError red = assertThrows(AssertionFailedError.class,
                 () -> assertIdentityCarried(c.domain(), mutant), "… the .A rows must");

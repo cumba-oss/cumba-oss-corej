@@ -71,7 +71,13 @@ class TargetInvariantMarkerCensusTest
     // key-match expander, was deleted with the legacy pipeline; its marker stated "a MissingValue
     // is a normal join key" (JKM R4/R5) at the key-part identity, which the datatable's shared
     // matching (KeyedMatcher, cumba-datatable) now holds for every keyed part.
-    private static final int EXPECTED_IN_THIS_REPO = 13;
+    // 13 -> 0 on 2026-11-01 (PLAN-feature-null-free-value-channel-target E11): the target was
+    // REACHED — null is unrepresentable in the value channels (NullAway on every signature,
+    // ComputedVector.Producer, the payload refusals, the producer backstop), so each marker became
+    // the plain statement of the enforced fact (E8-E10) and the marker is gone. ⛔ The census now
+    // works as a BAN: a marker reappearing means someone re-declared the rule a target — read why
+    // before raising this.
+    private static final int EXPECTED_IN_THIS_REPO = 0;
 
     /** ⚠ Assembled, not written out — see the class javadoc. */
     private static final String MARKER = "TARGET-" + "INVARIANT" + "(null-free-value-channel)";
@@ -105,25 +111,12 @@ class TargetInvariantMarkerCensusTest
      * fit.
      * </p>
      */
-    private static final List<String> EXPECTED_FILES = List.of(
-            "lib/cumba-oss-corej-core/src/main/java/net/cumba/corej/core"
-                    + "/exec/ScalarSemantics.java ×4",
-            "lib/cumba-oss-corej-core/src/main/java/net/cumba/corej/core"
-                    + "/expr/eval/ComputedVector.java ×1",
-            "lib/cumba-oss-corej-core/src/main/java/net/cumba/corej/core"
-                    + "/expr/typed/TypeExpectations.java ×1",
-            "lib/cumba-oss-corej-core/src/test/java/net/cumba/corej/core"
-                    + "/exec/MissingValueJoinKeyTest.java ×1",
-            "lib/cumba-oss-corej-core/src/test/java/net/cumba/corej/core"
-                    + "/exec/ScalarSemanticsComputedMissingTest.java ×2",
-            "lib/cumba-oss-corej-core/src/test/java/net/cumba/corej/core"
-                    + "/expr/eval/DottedNotSuppliedDefaultTest.java ×1",
-            "lib/cumba-oss-corej-core/src/test/java/net/cumba/corej/core"
-                    + "/expr/eval/SubstitutedScalarValueChannelTest.java ×1",
-            "lib/cumba-oss-corej-core/src/test/java/net/cumba/corej/core"
-                    + "/expr/typed/DottedRefTypeExpectationTest.java ×1",
-            "lib/cumba-oss-corej-core/src/test/java/net/cumba/corej/core"
-                    + "/expr/typed/StageBCheckerTest.java ×1");
+    // ⭐ Emptied 2026-11-01 (E11): the 13 markers on 9 files were retired as plain statements of
+    // the enforced fact — ScalarSemantics ×4, ComputedVector, TypeExpectations and six tests
+    // (MissingValueJoinKeyTest, ScalarSemanticsComputedMissingTest ×2,
+    // DottedNotSuppliedDefaultTest, SubstitutedScalarValueChannelTest,
+    // DottedRefTypeExpectationTest, StageBCheckerTest).
+    private static final List<String> EXPECTED_FILES = List.of();
 
     /**
      * Population floor over the scanned population ({@code .java} + {@code .md} outside

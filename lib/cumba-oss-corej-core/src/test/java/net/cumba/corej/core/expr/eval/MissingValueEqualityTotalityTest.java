@@ -127,7 +127,7 @@ class MissingValueEqualityTotalityTest
     @DisplayName("date: the same missing on both sides is EQUAL, and <= agrees with ==")
     void dateEquality_sameMissingIsEqual()
     {
-        Vector missing = ConstVector.of(null);
+        Vector missing = ConstVector.computedMissing();
         IDataTable t = MockTable.of().col("A", (String) null).build();
         ColumnVector a = col(t, "A");
         assertEquals(bits(0), Primitives.dateComparison(a, missing, 1, 0, false, false),
@@ -146,7 +146,7 @@ class MissingValueEqualityTotalityTest
     @DisplayName("time: the same missing on both sides is EQUAL too")
     void timeEquality_sameMissingIsEqual()
     {
-        Vector missing = ConstVector.of(null);
+        Vector missing = ConstVector.computedMissing();
         IDataTable t = MockTable.of().col("A", (String) null).build();
         ColumnVector a = col(t, "A");
         assertEquals(bits(0), Primitives.timeComparison(a, missing, 1, 0, false, false),

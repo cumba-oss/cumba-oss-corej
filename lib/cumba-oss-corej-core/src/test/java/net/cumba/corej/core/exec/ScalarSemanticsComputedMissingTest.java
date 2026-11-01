@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.AnnotatedParameterizedType;
 import java.lang.reflect.AnnotatedType;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 import net.cumba.corej.core.expr.eval.ComputedVector;
+import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueSupport;
@@ -27,10 +29,13 @@ import org.junit.jupiter.api.Test;
  * contract</b> — the {@code IDataValue} half of the value rule that nothing pinned.
  *
  * <p>
- * ⚑ TARGET-INVARIANT(null-free-value-channel). Read {@code computedMissing()}'s javadoc first: it
- * carries the rule (a variable value, a function result, an expression result and a parameter are
- * each a real value or a {@link MissingValue}, never {@code null}), the fact that the rule is a
- * TARGET rather than present fact, and the condition for promoting it.
+ * ⭐ NF §1, an engine fact since 2026-11-01 ({@code PLAN-feature-null-free-value-channel-target}).
+ * Read {@code computedMissing()}'s javadoc first: it carries the rule (a variable value, a function
+ * result, an expression result and a parameter are each a real value or a {@link MissingValue},
+ * never {@code null}) and how the types enforce it — which this class asserts: every signature of
+ * the value channels declares a non-null value
+ * ({@link #theTypedCellChannelDeclaresNoNullableValue},
+ * {@link #thePayloadEntryPointsDeclareNoNullablePayload}).
  * </p>
  *
  * <p>
@@ -81,6 +86,68 @@ class ScalarSemanticsComputedMissingTest
                         + " transport and is deliberately unchanged here");
         assertTrue(DataValueSupport.isEmptyOrMissing(cell),
                 "and the empty()/isEmptyOrMissing fold is untouched by this class");
+    }
+
+
+    /**
+     * ⭐ {@code PLAN-feature-null-free-value-channel-target} E10 (pre-go review L3): the PAYLOAD
+     * entry points of the value channel — {@code TypedValue.resolved}, both {@code ConstVector.of}
+     * and {@code DataValues.of} — declare a non-null payload, and the untyped producer is the
+     * dedicated {@code ComputedVector.Producer} with a non-null return (never the JDK's
+     * {@code IntFunction<Object>}, whose lambda returns NullAway does not check). The signature
+     * check above covers only the typed-cell returns; without this one, re-adding {@code @Nullable}
+     * on a payload (which NullAway accepts silently — a wider parameter is always legal) would
+     * re-open the channel with every gate green. The control of the test above proves the detector
+     * sees a {@code @Nullable}.
+     */
+    @Test
+    void thePayloadEntryPointsDeclareNoNullablePayload() throws ReflectiveOperationException
+    {
+        List<String> violations = new ArrayList<>();
+        Method resolved = TypedValue.class.getMethod("resolved", DataValueType.class, Object.class);
+        if (isNullable(resolved.getAnnotatedParameterTypes()[1]))
+        {
+            violations.add("TypedValue.resolved(payload) parameter");
+        }
+        Method of = ConstVector.class.getMethod("of", Object.class);
+        if (isNullable(of.getAnnotatedParameterTypes()[0]))
+        {
+            violations.add("ConstVector.of(value) parameter");
+        }
+        Method ofNamed = ConstVector.class.getMethod("of", Object.class,
+                java.util.function.Supplier.class);
+        if (isNullable(ofNamed.getAnnotatedParameterTypes()[0]))
+        {
+            violations.add("ConstVector.of(value, producer) parameter");
+        }
+        Method dataValuesOf = Class.forName("net.cumba.corej.core.expr.eval.DataValues")
+                .getMethod("of", Object.class);
+        if (isNullable(dataValuesOf.getAnnotatedParameterTypes()[0]))
+        {
+            violations.add("DataValues.of(value) parameter");
+        }
+        Method apply = ComputedVector.Producer.class.getMethod("apply", int.class);
+        if (isNullable(apply.getAnnotatedReturnType()))
+        {
+            violations.add("ComputedVector.Producer.apply return");
+        }
+        assertTrue(violations.isEmpty(),
+                "NF §1 (enforced): a payload entry point of the value channel declares a NULLABLE"
+                        + " value again — a missing value is a cell (computedMissing(),"
+                        + " ConstVector.ofCell), never a null payload: " + violations);
+        // the untyped producer stays the dedicated interface NullAway checks
+        Constructor<?> untyped = ComputedVector.class.getConstructor(int.class, DataValueType.class,
+                ComputedVector.Producer.class);
+        assertEquals(ComputedVector.Producer.class, untyped.getParameterTypes()[2]);
+        for (Constructor<?> c : ComputedVector.class.getConstructors())
+        {
+            for (Class<?> p : c.getParameterTypes())
+            {
+                assertTrue(p != IntFunction.class,
+                        "a public ComputedVector constructor takes an IntFunction again — its"
+                                + " lambda returns are NullAway-blind: " + c);
+            }
+        }
     }
 
 
@@ -148,7 +215,7 @@ class ScalarSemanticsComputedMissingTest
         }
 
         assertTrue(violations.isEmpty(),
-                "⚑ TARGET-INVARIANT(null-free-value-channel): these signatures in the typed-cell"
+                "NF §1 (enforced): these signatures in the typed-cell"
                         + " channel declare a NULLABLE value again, which un-enforces the owner's"
                         + " rule that a value is never null. Produce"
                         + " ScalarSemantics.computedMissing() (or the cell / type default the site"

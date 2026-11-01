@@ -13,12 +13,13 @@ import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 
 /**
- * ⭐⭐ ⚑ TARGET-INVARIANT(null-free-value-channel), §1b: <b>a {@code MissingValue} IS a joinable
- * key</b> — the merged view's keyed part pairs two equal missing key cells ({@code JKM R4} /
- * {@code R5}, KEEP by default since 2026-09-21; {@code MIS} joins {@code MIS}, never {@code ""} nor
- * {@code MIS_A}). Named {@code KeyMatchMissingJoinKeyTest} until T1 of
- * {@code PLAN-merged-evaluation-table}, after the retired key-match expander it first pinned; the
- * history below records how the behaviour moved.
+ * ⭐⭐ NF §1 (enforced: a join lookup answers a real value or a {@code MissingValue}, never
+ * {@code null} — {@code JoinLookup.lookupValue} is non-null under NullAway), §1b: <b>a
+ * {@code MissingValue} IS a joinable key</b> — the merged view's keyed part pairs two equal missing
+ * key cells ({@code JKM R4} / {@code R5}, KEEP by default since 2026-09-21; {@code MIS} joins
+ * {@code MIS}, never {@code ""} nor {@code MIS_A}). Named {@code KeyMatchMissingJoinKeyTest} until
+ * T1 of {@code PLAN-merged-evaluation-table}, after the retired key-match expander it first pinned;
+ * the history below records how the behaviour moved.
  *
  * <p>
  * ⛔⛔ <b>RETIRED CLAIM, corrected 2026-09-21.</b> This javadoc used to assert <i>"a

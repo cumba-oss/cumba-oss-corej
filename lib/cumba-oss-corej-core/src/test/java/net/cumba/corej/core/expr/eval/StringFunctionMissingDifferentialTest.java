@@ -45,8 +45,8 @@ import org.opentest4j.AssertionFailedError;
  * from the engine, and each is asserted non-empty and non-full so an ERROR == ERROR pass cannot
  * hide. The fixture is real ({@link MissingCellTables}): {@code MockTable} cannot mint {@code .A},
  * and the {@code MIS_A} rows are what tell the mechanism apart from its one plausible slip — a
- * {@code null}-returning producer, which {@code TypedValue.resolved} folds to a fresh {@code MIS}.
- * {@link #aNullReturningFoldPassesTheMisRowsAndRedsTheMisARow} runs that slip against the same
+ * producer that mints a fresh {@code MIS} (once a {@code null} return, refused since NF §1).
+ * {@link #aMintedMisFoldPassesTheMisRowsAndRedsTheMisARow} runs that slip against the same
  * assertions — a <b>helper sensitivity check</b> (it proves the assertion helpers can see the
  * slip), not a mutant of the production code; the production mutants are run as negative controls
  * against {@code BuiltinFunctions} itself.
@@ -261,19 +261,28 @@ class StringFunctionMissingDifferentialTest
 
     /**
      * The helper sensitivity check (plan §7): the one plausible mechanism slip is a producer that
-     * returns {@code null} for a missing input — {@code TypedValue.resolved} then mints a fresh
-     * {@code MIS}, so a suite that only ever feeds {@code MIS} stays green over it. Built here
-     * through the real {@link ComputedVector} (its untyped channel, exactly as {@code caseFold}
-     * produces) with the slip in the producer, and run against the same two assertions: the
-     * {@code MIS}-only one passes, the identity one reds on the first {@code MIS_A} row.
+     * mints a fresh {@code MIS} for a missing input instead of handing its cell through, so a suite
+     * that only ever feeds {@code MIS} stays green over it. Built here through the real
+     * {@link ComputedVector} (its untyped channel, exactly as {@code caseFold} produces) with the
+     * slip in the producer, and run against the same two assertions: the {@code MIS}-only one
+     * passes, the identity one reds on the first {@code MIS_A} row. The slip used to be a
+     * {@code null} return folded to {@code MIS}; since NF §1 a {@code null} row is refused at the
+     * read ({@code PLAN-feature-null-free-value-channel-target} E4, asserted here), so the minted
+     * {@code computedMissing()} is the slip that remains.
      */
     @Test
-    void aNullReturningFoldPassesTheMisRowsAndRedsTheMisARow()
+    void aMintedMisFoldPassesTheMisRowsAndRedsTheMisARow()
     {
         IDataTable t = grid();
         Vector x = VectorLayerTest.col(t, "X");
-        Vector mutant = new ComputedVector(N * N, DataValueType.STRING,
+        Vector nullSlip = new ComputedVector(N * N, DataValueType.STRING,
                 row -> x.value(row).missing() != null ? null
+                        : x.asString(row).toUpperCase(Locale.ROOT));
+        assertThrows(IllegalStateException.class, () -> nullSlip.value(N * 4),
+                "a null row is refused, never folded to MIS (NF §1)");
+        Vector mutant = new ComputedVector(N * N, DataValueType.STRING,
+                row -> x.value(row).missing() != null
+                        ? net.cumba.corej.core.exec.ScalarSemantics.computedMissing()
                         : x.asString(row).toUpperCase(Locale.ROOT));
         assertMisRowsAreMissing(mutant); // a MIS-only suite cannot see the slip …
         AssertionFailedError red = assertThrows(AssertionFailedError.class,

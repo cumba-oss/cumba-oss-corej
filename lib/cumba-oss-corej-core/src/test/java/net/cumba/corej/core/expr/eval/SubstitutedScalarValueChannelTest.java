@@ -34,8 +34,9 @@ import org.junit.jupiter.api.Test;
  * {@code ${…}}-substituted scalar operand — pinned per arm.
  *
  * <p>
- * ⚑ TARGET-INVARIANT(null-free-value-channel), Class B and Class A site 1. Two defects lived in
- * this one method and both were invisible to every gate:
+ * ⭐ NF §1 (enforced since {@code PLAN-feature-null-free-value-channel-target}; this channel since
+ * {@code PLAN-null-free-value-channel} phases 2–5), Class B and Class A site 1. Two defects lived
+ * in this one method and both were invisible to every gate:
  * </p>
  * <ol>
  * <li><b>Class B — identity collapse.</b> A PRESENT column's MISSING cell minted a fresh generic

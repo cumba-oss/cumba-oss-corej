@@ -3740,7 +3740,7 @@ public final class RuleRunner
         if (ov.startsWith("library_variable_")
                 && !LibraryAnswerability.libraryAnswerable(colCtx.getLibraryProvider()))
         {
-            return net.cumba.corej.core.expr.eval.ConstVector.of(null);
+            return net.cumba.corej.core.expr.eval.ConstVector.computedMissing();
         }
         BindingProgram program = OPERAND_PROGRAMS.computeIfAbsent(forward,
                 net.cumba.corej.core.expr.eval.NativeExprEvaluator::bindingProgram);

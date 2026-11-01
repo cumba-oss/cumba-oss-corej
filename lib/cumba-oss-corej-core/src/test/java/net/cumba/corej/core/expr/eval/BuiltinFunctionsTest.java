@@ -393,7 +393,8 @@ class BuiltinFunctionsTest
                 "is_missing(MIS) and every special missing are true");
         assertEquals(bits(1, 2, 3), bool("empty", 4, col(nums, "N")));
         assertEquals(bits(), bool("is_missing", 2, ConstVector.of("")), "a constant \"\" too");
-        assertEquals(bits(0, 1), bool("is_missing", 2, ConstVector.of(null)), "the computed MIS");
+        assertEquals(bits(0, 1), bool("is_missing", 2, ConstVector.computedMissing()),
+                "the computed MIS");
     }
 
 

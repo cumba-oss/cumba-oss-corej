@@ -44,10 +44,13 @@ class ComputedVectorCompactionTest
     /** A NaN with a payload that is neither the canonical quiet NaN nor a SAS missing. */
     private static final double ODD_NAN = Double.longBitsToDouble(0x7FF8000000000123L);
 
-    /** Ten resolved payloads of every internable class, cycled over the rows. */
+    /**
+     * Ten resolved payloads of every internable class, cycled over the rows — and the computed
+     * missing, a cell since NF §1 (it was a {@code null} payload).
+     */
     private static final Object[] RESOLVED =
     {
-            "A", "", "B", 1L, 2.0, -0.0, 0.0, true, null, "A"
+            "A", "", "B", 1L, 2.0, -0.0, 0.0, true, ScalarSemantics.computedMissing(), "A"
     };
 
     /** Ten cell payloads: every internable cell class, .A–.Z markers, NaN payloads. */
@@ -60,7 +63,7 @@ class ComputedVectorCompactionTest
             new DataValueBoolean(false)
     };
 
-    private static ComputedVector untyped(DataValueType type, IntFunction<Object> producer)
+    private static ComputedVector untyped(DataValueType type, ComputedVector.Producer producer)
     {
         return new ComputedVector(ROWS, type, producer);
     }
@@ -84,7 +87,7 @@ class ComputedVectorCompactionTest
     @Test
     void aCellVectorFreezesAndEveryChannelOfEveryRowIsUnchanged()
     {
-        IntFunction<Object> cells = r -> copyOf(CELLS[r % CELLS.length]);
+        ComputedVector.Producer cells = r -> copyOf(CELLS[r % CELLS.length]);
         ComputedVector.Stored stored = ComputedVector
                 .storeForm(untyped(DataValueType.DOUBLE, cells));
         assertEquals("compacted", stored.form());
@@ -107,7 +110,7 @@ class ComputedVectorCompactionTest
     @Test
     void theComputedMissingFreezesAsItsOwnLevel()
     {
-        IntFunction<Object> p = r -> r % 3 == 0 ? ScalarSemantics.computedMissing() : "V";
+        ComputedVector.Producer p = r -> r % 3 == 0 ? ScalarSemantics.computedMissing() : "V";
         ComputedVector.Stored stored = ComputedVector.storeForm(untyped(DataValueType.STRING, p));
         assertChannelsEqual(untyped(DataValueType.STRING, p), stored.vector());
     }
@@ -123,7 +126,7 @@ class ComputedVectorCompactionTest
     {
         Object[] alike =
         {
-                -0.0, 0.0, Double.NaN, ODD_NAN, 1L, 1.0, "", null
+                -0.0, 0.0, Double.NaN, ODD_NAN, 1L, 1.0, "", ScalarSemantics.computedMissing()
         };
         ComputedVector frozen = (ComputedVector) ComputedVector
                 .storeForm(untyped(DataValueType.DOUBLE, r -> alike[r % alike.length])).vector();
@@ -143,7 +146,7 @@ class ComputedVectorCompactionTest
     void aRowThatIsNotInternableKeepsTheMaterialisedForm()
     {
         // a list payload, and the engine's NumberCell (equals compares text only): no key
-        IntFunction<Object> p = r -> r % 2 == 0 ? List.of("a", "b") : DataValues.number(r % 4);
+        ComputedVector.Producer p = r -> r % 2 == 0 ? List.of("a", "b") : DataValues.number(r % 4);
         ComputedVector.Stored stored = ComputedVector.storeForm(untyped(DataValueType.STRING, p));
         assertEquals("fallback:not-internable", stored.form());
         ComputedVector fallback = (ComputedVector) stored.vector();
@@ -157,7 +160,7 @@ class ComputedVectorCompactionTest
     void aHighCardinalityVectorKeepsTheMaterialisedFormAndInternsItsStrings()
     {
         String loaded = CDT.intern(fresh("SUBJ-7")); // a "loaded" string, interned
-        IntFunction<Object> p = r -> fresh("SUBJ-" + r);
+        ComputedVector.Producer p = r -> fresh("SUBJ-" + r);
         ComputedVector.Stored stored = ComputedVector.storeForm(untyped(DataValueType.STRING, p));
         assertEquals("fallback:cardinality", stored.form(), "k > rows / 2");
         ComputedVector fallback = (ComputedVector) stored.vector();

@@ -26,7 +26,7 @@ class ListCardinalityFunctionsTest
     private static Vector apply(String name, Object value)
     {
         Object out = FunctionRegistryCalls.resolve(name).apply(EvalRun.ofRowCount(1),
-                List.of(ConstVector.of(value)));
+                List.of(value == null ? ConstVector.computedMissing() : ConstVector.of(value)));
         return (Vector) out;
     }
 

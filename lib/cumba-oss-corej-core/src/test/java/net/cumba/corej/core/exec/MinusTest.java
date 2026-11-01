@@ -67,14 +67,20 @@ class MinusTest
     }
 
 
+    /** A broadcast of {@code value}; {@code null} is the computed missing (NF §1). */
+    private static ConstVector constant(Object value)
+    {
+        return value == null ? ConstVector.computedMissing() : ConstVector.of(value);
+    }
+
+
     private static Object minus(Object minuend, Object subtrahend)
     {
         IDataTable dm = MockTable.of().col("STUDYID", "S1").name("DM").build();
         EvalRun run = EvalRun.fullRange(EvaluationContext.builder().table(dm).build());
         return assertInstanceOf(ConstVector.class,
-                Minus.evaluate(run,
-                        Arrays.asList(ConstVector.of(minuend), ConstVector.of(subtrahend))))
-                                .value();
+                Minus.evaluate(run, Arrays.asList(constant(minuend), constant(subtrahend))))
+                        .value();
     }
 
 

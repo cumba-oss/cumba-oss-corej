@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,8 +11,11 @@ import org.jspecify.annotations.Nullable;
  * reads allocate nothing.
  *
  * @param value
- *            the broadcast value (a {@link String}, {@link Number}, {@link Boolean}, list, or
- *            {@code null})
+ *            the broadcast value's <b>projection</b> (a {@link String}, {@link Number},
+ *            {@link Boolean} or list) — {@code null} exactly when the carrier {@code typed} holds a
+ *            {@link net.cumba.datatable.values.MissingValue} (NV9 of
+ *            {@code PLAN-feature-null-free-value-channel-target}, asserted by the compact
+ *            constructor): the value itself is the carrier, which is never {@code null} (NF §1)
  * @param declaredType
  *            the statically-declared type for operand-homogeneity checks
  * @param typed
@@ -27,6 +31,22 @@ import org.jspecify.annotations.Nullable;
 public record ConstVector(@Nullable Object value, DataValueType declaredType, TypedValue typed,
         ColumnTypeGate.@Nullable Kind definiteKind) implements Vector
 {
+
+    /**
+     * NV9: the {@code value} projection is {@code null} exactly when the carrier holds a
+     * {@code MissingValue} — a {@code null} broadcast no longer exists, a missing one is a cell
+     * ({@link #ofCell}).
+     */
+    public ConstVector
+    {
+        if ((value == null) != (typed.missing() != null))
+        {
+            throw new IllegalArgumentException("a ConstVector's value is null exactly when its"
+                    + " carrier holds a MissingValue (NV9): value=" + value + ", missing="
+                    + typed.missing());
+        }
+    }
+
 
     /**
      * A constant with no definite kind — the record form every unclassified constant producer
@@ -55,11 +75,17 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType, Ty
      * {@code variableVector} over an operation result, the list accessors
      * ({@code DefineMetadataListCodec.decode}), {@code CodelistAttributes}, the injected
      * {@code library_variable_*_values} and every compile-time constant fold. Per-row reads of the
-     * cached {@link TypedValue} never rescan it. A scalar {@code null} is the untyped scalar
-     * channel ({@code NF §1}, still {@code target}) and is not this guard's concern.
+     * cached {@link TypedValue} never rescan it.
+     * </p>
+     * <p>
+     * ⭐ <b>NF §1: the value is never {@code null}, never a cell</b>
+     * ({@code PLAN-feature-null-free-value-channel-target} E2, NV5) — NullAway rejects a nullable
+     * argument, {@link TypedValue#resolved(DataValueType, Object)} refuses one at run time. A
+     * missing broadcast is {@link #computedMissing()} (a computed non-result) or {@link #ofCell} (a
+     * cell's own identity, a column's answer).
      * </p>
      */
-    public static ConstVector of(@Nullable Object value)
+    public static ConstVector of(Object value)
     {
         return of(value, () -> "a constant list value (ConstVector.of)");
     }
@@ -78,9 +104,9 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType, Ty
      *            names the producer — evaluated only when a {@code null} element is found
      * @return the vector
      */
-    public static ConstVector of(@Nullable Object value,
-            java.util.function.Supplier<String> producer)
+    public static ConstVector of(Object value, java.util.function.Supplier<String> producer)
     {
+        TypedValue.requirePayload(value, "ConstVector.of");
         if (value instanceof java.util.Collection<?>)
         {
             net.cumba.corej.core.exec.ListValueGuard.requireNoNullElement(value, producer);
@@ -93,12 +119,74 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType, Ty
     }
 
 
-    private static DataValueType typeOf(@Nullable Object value)
+    /**
+     * A broadcast <b>cell</b> — the carrier is the cell itself ({@link TypedValue#typedCell}), its
+     * missing identity kept ({@code .A} stays {@code .A}, D85c); the {@code value} projection is
+     * what a dataset-level hand-over has always read for it: a numeric cell's number, otherwise the
+     * cell's resolved text, {@code null} for a missing (NV9). Promoted from
+     * {@code GroupedAggregate.constantCell} ({@code PLAN-feature-null-free-value-channel-target}
+     * NV5 (2)): every former {@code null} broadcast hands a cell here, never to {@link #of}, which
+     * would box the cell as a present value (pre-go review H2).
+     *
+     * @param type
+     *            the declared type — a former {@code ConstVector.of(null)} site keeps
+     *            {@link DataValueType#MISSING}, a column answer the column's type
+     * @param cell
+     *            the cell
+     * @return the constant vector, with no definite kind
+     */
+    public static ConstVector ofCell(DataValueType type, IDataValue cell)
     {
-        if (value == null)
-        {
-            return DataValueType.MISSING;
-        }
+        return ofCell(type, cell, null);
+    }
+
+
+    /**
+     * {@link #ofCell(DataValueType, IDataValue)} with a definite kind
+     * ({@code PLAN-corej-typed-number-carriers} TN-2): a dataset-level answer read from a column
+     * ({@code max}, {@code read_value}) carries the column's kind; an absent-column default or a
+     * computed missing carries none.
+     *
+     * @param type
+     *            the declared type
+     * @param cell
+     *            the cell
+     * @param definiteKind
+     *            the kind, or {@code null}
+     * @return the constant vector
+     */
+    public static ConstVector ofCell(DataValueType type, IDataValue cell,
+            ColumnTypeGate.@Nullable Kind definiteKind)
+    {
+        TypedValue typed = TypedValue.typedCell(type, cell);
+        Object resolved = typed.resolved();
+        Object payload = resolved instanceof String && cell.getValue() instanceof Number number
+                ? number
+                : resolved;
+        return new ConstVector(payload, type, typed, definiteKind);
+    }
+
+
+    /**
+     * The <b>computed missing</b> broadcast — {@code MissingValue.MIS}, declared
+     * {@link DataValueType#MISSING}, no definite kind: what every former
+     * {@code ConstVector.of(null)} site answers
+     * ({@code PLAN-feature-null-free-value-channel-target} E2 — a computed non-result, an
+     * unanswerable provider call (NV1 (a)), a numeric absent column's {@code D34 #4} default). A
+     * fresh instance per call, as {@code of(null)} was: callers that test a shared sentinel by
+     * identity ({@code ColumnTypedAbsence.ABSENT_CURSOR_COLUMN}) keep their own.
+     *
+     * @return the broadcast
+     */
+    public static ConstVector computedMissing()
+    {
+        return ofCell(DataValueType.MISSING,
+                net.cumba.corej.core.exec.ScalarSemantics.computedMissing());
+    }
+
+
+    private static DataValueType typeOf(Object value)
+    {
         if (value instanceof Long || value instanceof Integer)
         {
             return DataValueType.LONG;

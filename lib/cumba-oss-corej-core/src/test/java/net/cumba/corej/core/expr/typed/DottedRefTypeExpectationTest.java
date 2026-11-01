@@ -11,8 +11,9 @@ import net.cumba.corej.core.expr.ast.Expr;
 import org.junit.jupiter.api.Test;
 
 /**
- * ⚑ TARGET-INVARIANT(null-free-value-channel), {@code PLAN-null-free-value-channel} phase 4: a
- * <b>dotted</b> cross-dataset reference records its type expectation, exactly as a bare one does.
+ * ⭐ NF §1 (enforced: a value is a real value or a {@code MissingValue}, never {@code null}),
+ * {@code PLAN-null-free-value-channel} phase 4: a <b>dotted</b> cross-dataset reference records its
+ * type expectation, exactly as a bare one does.
  *
  * <p>
  * ⭐⭐ Owner ruling, 2026-09-18: <i>"a dotted variable should behave like a first-class variable, so

@@ -332,8 +332,9 @@ class StageBCheckerTest
     @Test
     void aDottedReferenceFilesNoStageBFindingAlthoughItNowRecordsAnExpectation()
     {
-        // ⚑ TARGET-INVARIANT(null-free-value-channel), PLAN-null-free-value-channel phase 4's
-        // BLAST-RADIUS PIN. TypeExpectations now records the dotted form's expectation (owner
+        // NF §1 (enforced since PLAN-feature-null-free-value-channel-target),
+        // PLAN-null-free-value-channel phase 4's BLAST-RADIUS PIN. TypeExpectations now records the
+        // dotted form's expectation (owner
         // ruling 2026-09-18 — a dotted variable is a first-class variable), and that recording
         // feeds THIS gate. It must file nothing: a dotted name is resolved through the
         // Match_Datasets join map at evaluation time, and this seam holds only the PRIMARY

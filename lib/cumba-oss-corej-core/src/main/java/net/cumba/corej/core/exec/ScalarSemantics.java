@@ -363,7 +363,7 @@ public final class ScalarSemantics
      * The predicate itself now lives on the datatable layer as
      * {@link IDataValue#isEmptyOrMissing()} (so {@code DataValueSupport} and the column
      * implementations can reach it, which they cannot do for a {@code corej-core} class); this
-     * method is the null-safe wrapper its callers already depend on.
+     * method is the engine's wrapper of it — its argument is a cell, never {@code null} (NF §1).
      * </p>
      * <p>
      * ⚠ When you have the column and the row rather than an {@link IDataValue}, call
@@ -386,52 +386,53 @@ public final class ScalarSemantics
      * ⭐⭐ <b>THE VALUE CONTRACT OF THE EXPRESSION ENGINE — the cell a producer hands back when it
      * has no value.</b>
      *
-     * <h4>⚑ TARGET-INVARIANT(null-free-value-channel)</h4>
+     * <h4>⭐ The value rule — an ENGINE FACT since 2026-11-01 ({@code NF §1}, {@code NF §6})</h4>
      *
      * <p>
      * <b>The rule (owner, 2026-09-18):</b> a variable value is either a real value (a string or a
      * number) or a {@link net.cumba.datatable.values.MissingValue}; a <b>function result</b>, an
      * <b>expression result</b> and a <b>parameter passed into</b> a function or operator are
-     * likewise each either a real value or a {@code MissingValue}. <b>Never {@code null}</b>, in
-     * any of those four channels. There is no third state: {@code null} is not a value the engine
-     * may hold, produce, pass or propagate, and it was never defined nor allowed as one.
+     * likewise each either a real value or a {@code MissingValue} — and so are a join lookup, a
+     * foreign read and a broadcast ({@code NV1} (a)). <b>Never {@code null}</b>, in any of those
+     * channels. There is no third state: {@code null} is not a value the engine may hold, produce,
+     * pass or propagate, and it was never defined nor allowed as one.
      * </p>
      *
      * <p>
-     * ⛔⛔ <b>This is the TARGET state, NOT a statement of present fact.</b> A {@code null} value is
-     * still producible in this engine as of 2026-09-18 — that is the defect, and closing it is a
-     * workstream with its own plan, not something this method's existence accomplishes. Where this
-     * sentence appears in code it is marked {@code ⚑ TARGET-INVARIANT(null-free-value-channel)} so
-     * the whole population is greppable.
+     * ⭐ <b>A value is a real value or a {@code MissingValue}, never {@code null} — enforced by
+     * NullAway at {@code ERROR} under {@code -Werror} and the producer backstop</b>
+     * ({@code PLAN-feature-null-free-value-channel-target}): every signature in the value channels
+     * carries a non-null type — the typed cell
+     * ({@link net.cumba.corej.core.expr.eval.TypedValue#typedCell}, {@code ComputedVector.typed},
+     * {@link JoinLookup#lookupValue}), the untyped producer ({@code ComputedVector.Producer}, a
+     * dedicated functional interface so NullAway checks every producer lambda), the payload entry
+     * points ({@code TypedValue.resolved}, {@code ConstVector.of}, {@code DataValues.of}, which
+     * refuse {@code null} and a cell at run time too) — and a missing broadcast is a cell
+     * ({@code ConstVector.computedMissing()} / {@code ConstVector.ofCell}). The backstop is a
+     * row-read refusal, naming the producer, for a producer outside NullAway's reach; it is never
+     * the answer — the answer is this method, a cell's own identity, or the type default.
+     * {@code ScalarSemanticsComputedMissingTest} pins the signatures (a {@code @Nullable} coming
+     * back reds), {@code NullFreeChannelBoundaryTest} every former {@code null} site on its
+     * carrier, and {@code TargetInvariantMarkerCensusTest} keeps the retired target marker from
+     * coming back.
      * </p>
      *
      * <p>
-     * ⭐ <b>The expected count, because §6 requires one: the marker appears 16× in this repo</b>
-     * (re-derived 2026-09-18) — so a grep returning a different number is itself a signal. ⚠ And
-     * the count is <b>asserted</b>, not merely stated: {@code TargetInvariantMarkerCensusTest} reds
-     * on any movement, with a sensitivity arm proving its counter still counts, because a number
-     * written in prose is not re-derived by anything and erosion of the whole marker set to zero
-     * would otherwise be silent — the exact failure mode §6 names. It also reds on either of the
-     * two RETIRED rival spellings coming back. ⛔ The other two repos of the plan (the datatable
-     * repository, the rules repository) carry their own occurrences and need their own censuses; a
-     * run here cannot read them, so no tree-wide total is asserted anywhere.
+     * ⚑ <b>Two {@code null}s remain, and neither is a value.</b> The untyped transport projection
+     * {@code TypedValue.resolved()} (and {@code ConstVector.value} / {@code memberValue()}) answers
+     * {@code null} exactly when the carrier holds a {@code MissingValue} — asserted; its consumers
+     * are ratcheted down by {@code UntypedProjectionConsumerCensusTest} and the view retires in its
+     * own plan (owner {@code NV10} (a)). And {@code ExprCompiler.ValuePlan.eval} answers no vector
+     * for an operand that does not exist at all (a {@code $} not in the context, a non-column
+     * bareword) — every operator answers no row on it before reading a value. ⛔ Never buy a green
+     * by re-adding {@code @Nullable}, by {@code @SuppressWarnings}, or by a {@code requireNonNull}
+     * that throws where a {@code MissingValue} is the right answer — a throw is not an improvement
+     * on a null.
      * </p>
      *
-     * <p>
-     * ⭐ <b>What must be true before the rule may be rewritten as fact:</b> {@code null} must be
-     * <em>unrepresentable</em>, not merely absent — every signature in the four channels carrying a
-     * non-null type with NullAway enforcing it. On that day, each
-     * {@code ⚑ TARGET-INVARIANT(null-free-value-channel)} marker becomes the plain assertion <i>"a
-     * value is a real value or a {@code MissingValue}, never {@code null} — enforced by NullAway at
-     * {@code ERROR} under {@code -Werror}"</i>, and the markers are deleted. ⛔ Until then do not
-     * promote it, and ⛔ never buy a green by re-adding {@code @Nullable}, by
-     * {@code @SuppressWarnings}, or by a {@code requireNonNull} that throws where a
-     * {@code MissingValue} is the right answer — a throw is not an improvement on a null.
-     * </p>
-     *
-     * <h4>How far the types actually enforce it (measured 2026-09-18)</h4>
+     * <h4>How the types enforce it</h4>
      * <ul>
-     * <li>✅ <b>The typed-cell channel IS enforced.</b>
+     * <li>✅ <b>The typed-cell channel</b> (2026-09-18).
      * {@link net.cumba.corej.core.expr.eval.ComputedVector#typed}'s producer,
      * {@link net.cumba.corej.core.expr.eval.TypedValue#typedCell}, {@link JoinLookup#lookupValue}
      * and the three private row functions of {@code ExprCompiler} ({@code arithmeticCell},
@@ -451,23 +452,23 @@ public final class ScalarSemantics
      * 3 and 5): the present-column arm hands its own cell through, the absent-from-primary arm
      * takes the D76 default, and the dotted not-supplied arm reads the rule's expectation — as does
      * the AUTHORED dotted form {@code dottedVector}, fixed in the same pass because the substituted
-     * and authored spellings of one operand must not diverge. ⇒ {@code ExprCompiler} carries
-     * <b>no</b> {@code ⚑ TARGET-INVARIANT(null-free-value-channel)} marker any more; what pins
-     * those arms is {@code SubstitutedScalarValueChannelTest} and
-     * {@code DottedNotSuppliedDefaultTest}. ⚠ The verdict movement this javadoc recorded as
-     * unmeasurable from this repo was then <b>measured</b> — an ordered install plus the rule
-     * corpus with {@code -Dcorej.findingsSnapshot=true} moved <b>zero</b> findings. That says no
-     * rule exercises those paths with the affected shapes; it is <b>not</b> evidence the code is
-     * inert.
+     * and authored spellings of one operand must not diverge. What pins those arms is
+     * {@code SubstitutedScalarValueChannelTest} and {@code DottedNotSuppliedDefaultTest}. ⚠ The
+     * verdict movement this javadoc recorded as unmeasurable from this repo was then
+     * <b>measured</b> — an ordered install plus the rule corpus with
+     * {@code -Dcorej.findingsSnapshot=true} moved <b>zero</b> findings. That says no rule exercises
+     * those paths with the affected shapes; it is <b>not</b> evidence the code is inert.
      * </p>
      * </li>
-     * <li>❌ <b>The untyped result channel is NOT enforced.</b> The plain
-     * {@code ComputedVector(int, DataValueType, IntFunction<Object>)} producer — which every VALUE
-     * builtin in {@code BuiltinFunctions} uses — still returns {@code null} in many places, and
-     * NullAway does not reject it: it does not check a lambda's return against a generic type
-     * argument, so {@code IntFunction<Object>} is unenforced however the package is annotated.
-     * Hardening it needs a dedicated {@code @FunctionalInterface} with an explicitly non-null
-     * return; the population behind it has not been measured.</li>
+     * <li>✅ <b>The untyped result channel and the payloads</b> (2026-11-01,
+     * {@code PLAN-feature-null-free-value-channel-target} P1): the plain
+     * {@code ComputedVector(int, DataValueType, Producer)} producer — which every VALUE builtin in
+     * {@code BuiltinFunctions} uses — was the JDK's {@code IntFunction<Object>}, whose lambda
+     * returns NullAway does not check; as the dedicated {@code ComputedVector.Producer} it is
+     * checked, and NullAway then listed the per-row {@code null} producers (the {@code vlm_*}
+     * fields, the decode / code-pair rows, {@code codelist_decode}, a non-foldable value-position
+     * bareword), which now answer this method. The 22 {@code ConstVector.of(null)} broadcasts and
+     * every nullable payload went the same way ({@code NullFreeChannelBoundaryTest}).</li>
      * </ul>
      *
      * <h4>⚑ Which non-value to produce is a THREE-way choice, not one</h4>

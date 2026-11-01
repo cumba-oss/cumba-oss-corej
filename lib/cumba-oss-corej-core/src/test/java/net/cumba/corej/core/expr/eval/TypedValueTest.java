@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -197,16 +198,31 @@ class TypedValueTest
     }
 
 
+    /**
+     * NF §1 ({@code PLAN-feature-null-free-value-channel-target} E1): a resolved payload is a
+     * present value — {@code null} is refused (it used to fold to {@code MIS}, which is what let a
+     * {@code null} pass for a value), and so is a cell, which would be boxed as a present text
+     * (pre-go review H2). A computed missing is a cell, carried as one.
+     */
     @Test
-    @DisplayName("resolved(null): a computed missing is MIS and derives a missing cell once")
-    void resolvedNullIsComputedMis()
+    @DisplayName("resolved(): a null or a cell payload is refused; a computed missing is a cell")
+    void resolvedRefusesNullAndACellAndAComputedMissingIsACell()
     {
-        TypedValue tv = TypedValue.resolved(DataValueType.MISSING, null);
+        IllegalArgumentException nullPayload = assertThrows(IllegalArgumentException.class,
+                () -> TypedValue.resolved(DataValueType.MISSING, null));
+        assertTrue(nullPayload.getMessage().contains("never carries null"),
+                nullPayload.getMessage());
+        IllegalArgumentException cell = assertThrows(IllegalArgumentException.class,
+                () -> TypedValue.resolved(DataValueType.STRING,
+                        net.cumba.corej.core.exec.ScalarSemantics.computedMissing()));
+        assertTrue(cell.getMessage().contains("a cell"), cell.getMessage());
+        TypedValue tv = TypedValue.typedCell(DataValueType.MISSING,
+                net.cumba.corej.core.exec.ScalarSemantics.computedMissing());
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS, tv.missing());
-        assertNull(tv.resolved());
-        assertSame(tv.cell(), tv.cell(), "the derived cell wrapper is memoised");
+        assertNull(tv.resolved(), "the projection of a carried missing (NV9)");
         assertTrue(tv.cell().isMissingOrInvalid());
+        assertEquals(DataValueType.MISSING, tv.cell().getType(), "never a present STRING");
     }
 
 }

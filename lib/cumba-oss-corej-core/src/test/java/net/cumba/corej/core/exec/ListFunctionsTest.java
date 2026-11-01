@@ -1083,7 +1083,7 @@ class ListFunctionsTest
         // missing constant is handed through as the very same vector (identity kept, D36).
         assertEquals("ab", assertInstanceOf(ConstVector.class,
                 caseFold("lower").apply(run, List.of(ConstVector.of("AB")))).value());
-        ConstVector missing = ConstVector.of(null);
+        ConstVector missing = ConstVector.computedMissing();
         assertSame(missing, caseFold("upper").apply(run, List.of(missing)));
     }
 
@@ -1388,7 +1388,14 @@ class ListFunctionsTest
     {
         return list(
                 Minus.evaluate(EvalRun.fullRange(EvaluationContext.builder().table(dm()).build()),
-                        Arrays.asList(ConstVector.of(minuend), ConstVector.of(subtrahend))));
+                        Arrays.asList(constant(minuend), constant(subtrahend))));
+    }
+
+
+    /** A broadcast of {@code value}; {@code null} is the computed missing (NF §1). */
+    private static ConstVector constant(@Nullable Object value)
+    {
+        return value == null ? ConstVector.computedMissing() : ConstVector.of(value);
     }
 
 

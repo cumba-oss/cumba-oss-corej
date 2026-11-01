@@ -296,7 +296,7 @@ class CaseFoldTest
         assertTrue(CaseFold.caseSensitive(null, 1));
         assertTrue(CaseFold.caseSensitive(ConstVector.of(true), 1));
         assertFalse(CaseFold.caseSensitive(ConstVector.of(false), 1));
-        assertTrue(CaseFold.caseSensitive(ConstVector.of(null), 1));
+        assertTrue(CaseFold.caseSensitive(ConstVector.computedMissing(), 1));
         assertThrows(RuleDefinitionException.class,
                 () -> CaseFold.caseSensitive(ConstVector.of(1.0), 1));
     }

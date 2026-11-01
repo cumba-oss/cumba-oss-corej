@@ -118,7 +118,7 @@ public final class BindingProgram
         ExprCompiler.ValuePlan plan = java.util.Objects.requireNonNull(value,
                 "a binding program is a value or a condition");
         Vector v = plan.eval(run);
-        return v != null ? v : ConstVector.of(null);
+        return v != null ? v : ConstVector.computedMissing();
     }
 
 }

@@ -1196,10 +1196,10 @@ public class Rule
      * (PLAN-classifier-redesign Phase-0 filed hazard): a hand-authored native rule that inlines a
      * library/define/dictionary-dependent operation call <em>without</em> the
      * {@code library_available() and available(<op>)} gate would silently PASS where the legacy
-     * contract demands SKIPPED, because the ungated call broadcasts {@code null} and no row fires.
-     * The loader restores the contract by injecting the gate shape the retired offline converter
-     * {@code OperationInliner} once baked into the corpus. The shipped corpus never needs the
-     * injection (held to zero by a committed corpus test).
+     * contract demands SKIPPED, because the ungated call answers a missing value on every row, so
+     * the verdict says nothing about the data. The loader restores the contract by injecting the
+     * gate shape the retired offline converter {@code OperationInliner} once baked into the corpus.
+     * The shipped corpus never needs the injection (held to zero by a committed corpus test).
      *
      * <p>
      * Populated only at runtime by the loader; never serialised. Also logged at {@code INFO}.

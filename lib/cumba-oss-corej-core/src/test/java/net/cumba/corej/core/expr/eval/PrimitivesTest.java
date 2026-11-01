@@ -672,7 +672,7 @@ class PrimitivesTest
         }
         // The computed missing keeps D36 #8: MIS sorts below both present dates, so > fires on
         // every row and < on none.
-        Vector computedMissing = ConstVector.of(null);
+        Vector computedMissing = ConstVector.computedMissing();
         assertEquals(bits(0, 1),
                 Primitives.dateComparison(lhs, computedMissing, 2, 1, false, false),
                 "present > computed-missing fires (D34 #5)");

@@ -325,8 +325,8 @@ class CtClassTermsTest
         EvalRun run = EvalRun.fullRange(EvaluationContext.builder().table(table)
                 .libraryProvider(new StubMetadataProvider()).build());
         for (List<Vector> args : List.of(
-                List.<Vector> of(ConstVector.of(null), ConstVector.of("Test Code")),
-                List.<Vector> of(ConstVector.of(CC), ConstVector.of(null))))
+                List.<Vector> of(ConstVector.computedMissing(), ConstVector.of("Test Code")),
+                List.<Vector> of(ConstVector.of(CC), ConstVector.computedMissing())))
         {
             Vector v = LibraryLists.ctClassTerms(run, args);
             assertEquals(List.of(), ((ConstVector) v).memberValue());

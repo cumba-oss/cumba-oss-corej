@@ -170,7 +170,7 @@ public final class BuiltinFunctions implements FunctionProvider
             Charset charset = bytes ? charsetOf(args.size() > 2 ? args.get(2) : null) : null;
             if (bytes && charset == null)
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG, NUMERIC, null, row ->
             {
@@ -384,7 +384,8 @@ public final class BuiltinFunctions implements FunctionProvider
         fns.add(new FunctionDescriptor("varname", List.of(), FunctionKind.VALUE, (run, _) ->
         {
             Object name = run.ctx().resolveVariable("variable_name");
-            return ConstVector.of(name);
+            // NF §1: no cursor is the computed missing
+            return name == null ? ConstVector.computedMissing() : ConstVector.of(name);
         }));
         // (record_count() — the primary table's row count, the dataset-level fact the retired
         // legacy dataset fold read — is the ungrouped, unfiltered branch of the compiler-dispatched
@@ -403,7 +404,7 @@ public final class BuiltinFunctions implements FunctionProvider
             Object cursor = ctx.resolveVariable("variable_name");
             if (!(cursor instanceof String colName) || colName.isEmpty())
             {
-                return ConstVector.of(null);
+                return ConstVector.computedMissing();
             }
             DataTableMeta meta = ctx.getTable().getMetaData();
             int idx = meta.getColumnIndex(colName);

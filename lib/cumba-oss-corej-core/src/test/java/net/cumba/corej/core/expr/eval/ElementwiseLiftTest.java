@@ -105,7 +105,7 @@ class ElementwiseLiftTest
         assertSame(missing, folded.get(1), "the original element, not a re-wrapped missing");
         // an empty list folds to an empty list (Q6); a missing constant is handed through
         assertEquals(List.of(), ((ConstVector) apply(UPPER, 0, ConstVector.of(List.of()))).value());
-        ConstVector none = ConstVector.of(null);
+        ConstVector none = ConstVector.computedMissing();
         assertSame(none, apply(UPPER, 0, none));
         // a nested element is the rule's ERROR (Q7, runbook W4 E7a): a lift reaches one level
         // only - before, the fold applied to its rendering ("[A, B]")

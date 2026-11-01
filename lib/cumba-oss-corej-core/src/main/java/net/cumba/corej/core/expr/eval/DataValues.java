@@ -2,7 +2,6 @@ package net.cumba.corej.core.expr.eval;
 
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
-import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -116,30 +115,46 @@ public final class DataValues
         }
     }
 
-    /** Wraps {@code value} as an {@link IDataValue}; {@code null} becomes a missing value. */
-    public static IDataValue of(@Nullable Object value)
+    /**
+     * Wraps a <b>present</b> {@code value} as an {@link IDataValue} — its text is
+     * {@code toString()}, its type DOUBLE for a {@link Number}, else STRING.
+     *
+     * <p>
+     * ⭐ NF §1 ({@code PLAN-feature-null-free-value-channel-target} E3, NV5): never {@code null} — a
+     * missing value is a cell already ({@code ScalarSemantics.computedMissing()}, or the input's
+     * own cell), so the old {@code null ⇒ missing} arms are gone — and never a cell, which this
+     * wrapper would box as a present text. Both refused at run time; NullAway rejects a nullable
+     * argument at compile time.
+     * </p>
+     *
+     * @param value
+     *            the present value
+     * @return the cell
+     */
+    public static IDataValue of(Object value)
     {
+        TypedValue.requirePayload(value, "DataValues.of");
         return new IDataValue()
         {
 
             @Override
             public Object getValue()
             {
-                return value != null ? value : MissingValue.MIS;
+                return value;
             }
 
 
             @Override
             public boolean isMissingOrInvalid()
             {
-                return value == null;
+                return false;
             }
 
 
             @Override
             public String getValueAsString()
             {
-                return value != null ? value.toString() : "";
+                return value.toString();
             }
 
 
@@ -168,10 +183,6 @@ public final class DataValues
             @Override
             public DataValueType getType()
             {
-                if (value == null)
-                {
-                    return DataValueType.MISSING;
-                }
                 if (value instanceof Number)
                 {
                     return DataValueType.DOUBLE;
