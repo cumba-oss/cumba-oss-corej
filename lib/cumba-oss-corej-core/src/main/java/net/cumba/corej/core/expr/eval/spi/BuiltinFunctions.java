@@ -369,6 +369,17 @@ public final class BuiltinFunctions implements FunctionProvider
                         Parameter.collector("args", new ListOf(Unknown.UNKNOWN))),
                 FunctionKind.VALUE, (run, args) -> TextFunctions.printf(run.rowCount(), args.get(0),
                         args.subList(1, args.size()))));
+        // put(x, format) / putn(x, format) (PLAN-feature-engine-language EL3, owner 2026-10-31:
+        // the SAS names, printf's vocabulary for now): one conversion and no other text, checked
+        // at load (TextFunctions.validatePutCall); element-wise over x like str / lpad (EL3-P2)
+        fns.add(new FunctionDescriptor(TextFunctions.PUT,
+                List.of(p("x"), p("format", Primitive.STRING)), FunctionKind.VALUE,
+                (run, args) -> TextFunctions.put(run.rowCount(), args.get(0), args.get(1)))
+                        .liftingElementwise());
+        fns.add(new FunctionDescriptor(TextFunctions.PUTN,
+                List.of(p("x"), p("format", Primitive.STRING)), FunctionKind.VALUE,
+                (run, args) -> TextFunctions.put(run.rowCount(), args.get(0), args.get(1)))
+                        .liftingElementwise());
         fns.add(new FunctionDescriptor(TextFunctions.LPAD,
                 List.of(p("x"), p("width", Primitive.NUMBER), opt("fill", Primitive.STRING)),
                 FunctionKind.VALUE, (run, args) -> TextFunctions.lpad(run.rowCount(), args.get(0),

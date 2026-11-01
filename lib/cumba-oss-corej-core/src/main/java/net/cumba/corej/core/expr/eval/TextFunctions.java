@@ -41,6 +41,18 @@ import org.jspecify.annotations.Nullable;
  * the raw value, never the cleaned one), so SAS noise on an integral period does not read as
  * non-integral, and {@code %f} / {@code %e} format the raw double (review round 1, lane C F4).
  * </p>
+ *
+ * <p>
+ * ⭐ <b>{@code put(x, format)} and {@code putn(x, format)}</b> ({@code PLAN-feature-engine-language}
+ * EL3; owner 2026-10-31: the names after SAS — {@code put} formats any value, {@code putn} numeric
+ * variables only — with printf's vocabulary "for now", under {@link Locale#ROOT}) are a
+ * one-conversion wrapper over {@code printf}: the format is a string literal holding exactly one
+ * conversion and no other text (EL3-P1; {@code "%05.1f"}, {@code "%3d"}, {@code "%-8s"}), checked
+ * at load ({@link #validatePutCall}); {@code putn} takes a numeric conversion only and refuses a
+ * string literal value. Per row they are {@code printf(format, x)}: a missing {@code x} is that
+ * missing (identity kept), a value the conversion cannot take is the computed {@code MIS} — a text
+ * cell at a numeric conversion included, {@code "3"} too (write {@code putn(num(X), …)}).
+ * </p>
  */
 public final class TextFunctions
 {
@@ -53,6 +65,15 @@ public final class TextFunctions
 
     /** {@code lpad}. */
     public static final String LPAD = "lpad";
+
+    /** {@code put} — one conversion, any value ({@code PLAN-feature-engine-language} EL3). */
+    public static final String PUT = "put";
+
+    /** {@code putn} — one numeric conversion, numeric values only (EL3). */
+    public static final String PUTN = "putn";
+
+    /** The numeric conversions, as {@code putn}'s refusal names them. */
+    private static final String NUMERIC_CONVERSIONS = String.join(" ", "%d", "%f", "%e", "%x");
 
     private TextFunctions()
     {
@@ -406,6 +427,78 @@ public final class TextFunctions
                                 + arg.value() + " — printf never truncates");
             }
         }
+    }
+
+
+    /**
+     * The load-time check of a {@code put} / {@code putn} call (EL3, the static-string seam as
+     * {@code printf}'s): the format a string literal holding exactly one supported conversion and
+     * no other text (EL3-P1); for {@code putn} a numeric conversion and no string literal value;
+     * then printf's literal-argument rules ({@link #validateCall}).
+     *
+     * @param function
+     *            {@link #PUT} or {@link #PUTN}
+     * @param bound
+     *            the bound arguments — the value, then the format
+     * @throws IllegalArgumentException
+     *             naming the defect
+     */
+    static void validatePutCall(String function, List<? extends @Nullable Expr> bound)
+    {
+        boolean numericOnly = PUTN.equals(function);
+        Expr value = bound.isEmpty() ? null : bound.get(0);
+        Expr formatArg = bound.size() < 2 ? null : bound.get(1);
+        if (!(formatArg instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING))
+        {
+            throw new IllegalArgumentException("argument 'format' of '" + function + "' takes a"
+                    + " string literal, not a computed value — a format error must fail at load,"
+                    + " not per row");
+        }
+        Format format = parse(String.valueOf(lit.value()));
+        if (format.conversions().size() != 1
+                || !format.literals().stream().allMatch(String::isEmpty))
+        {
+            throw new IllegalArgumentException(function + " format \"" + lit.value()
+                    + "\" must be exactly one conversion — compose text with printf(…) or"
+                    + " concat(…)");
+        }
+        if (numericOnly && !format.conversions().get(0).numeric())
+        {
+            // a message, not a format: the conversions are named, never applied
+            throw new IllegalArgumentException(
+                    "putn takes a numeric format (" + NUMERIC_CONVERSIONS + ") — for text use put");
+        }
+        if (numericOnly && value instanceof Expr.Lit v && v.kind() == Expr.LitKind.STRING)
+        {
+            throw new IllegalArgumentException(
+                    "putn takes a numeric value, not the string literal \"" + v.value()
+                            + "\" — for text use put");
+        }
+        List<@Nullable Expr> printfArgs = new ArrayList<>(2);
+        printfArgs.add(formatArg);
+        printfArgs.add(value);
+        validateCall(printfArgs);
+    }
+
+
+    /**
+     * {@code put(x, format)} / {@code putn(x, format)} over vectors (EL3):
+     * {@code printf(format, x)} — the format validated at load ({@link #validatePutCall}), so
+     * {@code putn}'s numeric-only rule is printf's own per row (a text cell at a numeric conversion
+     * is the computed {@code MIS}).
+     *
+     * @param rowCount
+     *            the run's row count
+     * @param x
+     *            the value
+     * @param format
+     *            the one-conversion format
+     * @return the per-row text; a missing {@code x} is that missing; a value the conversion cannot
+     *         take, the computed missing
+     */
+    public static Vector put(int rowCount, Vector x, Vector format)
+    {
+        return printf(rowCount, format, List.of(x));
     }
 
 

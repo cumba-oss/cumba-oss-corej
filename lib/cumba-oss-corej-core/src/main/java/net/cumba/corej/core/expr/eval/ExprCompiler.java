@@ -12026,7 +12026,10 @@ public final class ExprCompiler
             return;
         }
         boolean printf = TextFunctions.PRINTF.equals(descriptor.name());
-        if (!printf && !TextFunctions.LPAD.equals(descriptor.name()))
+        // engine-language EL3: put / putn take printf's static checks plus the one-conversion rule
+        boolean put = TextFunctions.PUT.equals(descriptor.name())
+                || TextFunctions.PUTN.equals(descriptor.name());
+        if (!printf && !put && !TextFunctions.LPAD.equals(descriptor.name()))
         {
             return;
         }
@@ -12035,6 +12038,10 @@ public final class ExprCompiler
             if (printf)
             {
                 TextFunctions.validateCall(bound);
+            }
+            else if (put)
+            {
+                TextFunctions.validatePutCall(descriptor.name(), bound);
             }
             else
             {
