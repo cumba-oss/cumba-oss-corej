@@ -1206,21 +1206,22 @@ public final class Primitives
      */
     public static Vector numConversion(Vector v, int rowCount)
     {
-        return new ComputedVector(rowCount, net.cumba.datatable.values.DataValueType.DOUBLE, row ->
-        {
-            TypedValue tv = v.value(row);
-            if (tv.missing() != null)
-            {
-                return tv.cell();
-            }
-            IDataValue cell = tv.cell();
-            Double d = ScalarSemantics.comparisonLhsAsDouble(cell);
-            if (d == null || (!Double.isFinite(d) && isTextCell(cell)))
-            {
-                return ScalarSemantics.computedMissing();
-            }
-            return d;
-        });
+        return ComputedVector.ofKind(rowCount, net.cumba.datatable.values.DataValueType.DOUBLE,
+                ColumnTypeGate.Kind.NUMERIC, null, row ->
+                {
+                    TypedValue tv = v.value(row);
+                    if (tv.missing() != null)
+                    {
+                        return tv.cell();
+                    }
+                    IDataValue cell = tv.cell();
+                    Double d = ScalarSemantics.comparisonLhsAsDouble(cell);
+                    if (d == null || (!Double.isFinite(d) && isTextCell(cell)))
+                    {
+                        return ScalarSemantics.computedMissing();
+                    }
+                    return d;
+                });
     }
 
 

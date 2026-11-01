@@ -1059,7 +1059,8 @@ public final class ExprCompiler
             // measured `AVAL / AyLO` family) errors instead of yielding all-missing terms.
             ColumnTypeGate.requireNumericRead(lv, "an arithmetic comparison");
             ColumnTypeGate.requireNumericRead(rv, "an arithmetic comparison");
-            return ComputedVector.typed(run.rowCount(), DataValueType.DOUBLE,
+            return ComputedVector.typedOfKind(run.rowCount(), DataValueType.DOUBLE,
+                    ColumnTypeGate.Kind.NUMERIC,
                     row -> arithmeticCell(op, lv.value(row), rv.value(row)));
         };
     }
@@ -1395,8 +1396,9 @@ public final class ExprCompiler
     /**
      * {@code plan}'s values carried as lists: a row's list as it is, any other value as a
      * one-element list of it — a present value re-carried as its text ({@code DataValues.of}, the
-     * member a set keys it by), a missing one as its own cell (its identity kept, Q4). Review round
-     * 1, lane A L1: the probe of {@code colref($x) in …}.
+     * member a set keys it by; a number as {@code DataValues.number}, TN-4), a missing one as its
+     * own cell (its identity kept, Q4). Review round 1, lane A L1: the probe of
+     * {@code colref($x) in …}.
      */
     private static ValuePlan asMemberLists(ValuePlan plan)
     {
@@ -1415,8 +1417,12 @@ public final class ExprCompiler
                 {
                     return payload;
                 }
-                return List.of(
-                        tv.missing() != null ? tv.cell() : DataValues.of(String.valueOf(payload)));
+                // TN-4 (PLAN-corej-typed-number-carriers): a present number is re-carried as a
+                // typed number member (DataValues.number — keyed by the canonical text a number
+                // column renders), a text as its text
+                return List.of(tv.missing() != null ? tv.cell()
+                        : payload instanceof Number n ? DataValues.number(n)
+                                : DataValues.of(String.valueOf(payload)));
             });
         };
     }
@@ -3598,6 +3604,12 @@ public final class ExprCompiler
                     return new BitSet();
                 }
                 ColumnTypeGate.requireAgreedEquality(lv, rv, lStatic, rStatic);
+                if (!forceNumeric)
+                {
+                    // C86 (CTC R4, PLAN-corej-typed-number-carriers TN-3): a computed operand
+                    // judged by its declared definite kind, once per (rule, dataset) — D35
+                    ColumnTypeGate.requireAgreedComputedKind(lv, rv, lStatic, rStatic);
+                }
                 return Primitives.equality(lv, rv, run.rowCount(), negate, false, false,
                         forceNumeric);
             };
@@ -3614,6 +3626,12 @@ public final class ExprCompiler
             }
             ColumnTypeGate.requireNumericRead(lv, "an order comparison");
             ColumnTypeGate.requireNumericRead(rv, "an order comparison");
+            if (!forceNumeric)
+            {
+                // TN-3: the same check in the order arm (P0-M measured computed text reaching it
+                // un-gated); it fires only with exactly one static side
+                ColumnTypeGate.requireAgreedComputedKind(lv, rv, lStatic, rStatic);
+            }
             return Primitives.comparison(lv, rv, run.rowCount(), direction, orEqual);
         };
     }
@@ -6837,9 +6855,12 @@ public final class ExprCompiler
      * ({@code dropna().astype(str).str.len().max()}). The scan reads the real dataset rows via
      * {@link OperatorRegistry#maxValueLength}, so the single value is well-defined even under
      * {@code evaluateBroadcast}'s 1-row range. The result is rendered as its numeric string so a
-     * comparison against {@code var_length(X,"DATA")} (also a numeric string) is numeric-aware. A
-     * qualified {@code J.X} (reference or string) scans the joined column as the operand
-     * {@code J.X} reads it ({@link #joinedColumnOf}, QNU N4).
+     * comparison against {@code var_length(X,"DATA")} (a numeric string) is numeric-aware. ⭐ Since
+     * {@code PLAN-corej-typed-number-carriers} (M1, C86) the result is a {@link Long}, not its
+     * text: a {@code ConstVector.of(Number)} cell, numeric-typed and NUMERIC in
+     * {@link Vector#definiteKind()}, so the run-time column-type check can judge it. A qualified
+     * {@code J.X} (reference or string) scans the joined column as the operand {@code J.X} reads it
+     * ({@link #joinedColumnOf}, QNU N4).
      */
     private static ValuePlan compileMaxValueLength(Expr.Call c)
     {
@@ -6905,11 +6926,11 @@ public final class ExprCompiler
                 }
                 long maxBytes = joined != null ? maxByteLength(joined, ctx.rowCount(), charset)
                         : OperatorRegistry.maxValueByteLength(ctx, colName, charset);
-                return ConstVector.of(Long.toString(maxBytes));
+                return ConstVector.of(maxBytes);
             }
             long max = joined != null ? maxCodePointLength(joined, ctx.rowCount())
                     : OperatorRegistry.maxValueLength(ctx, colName);
-            return ConstVector.of(Long.toString(max));
+            return ConstVector.of(max);
         };
     }
 
@@ -7305,43 +7326,51 @@ public final class ExprCompiler
             String vlmDecodeVar = "vlm_decode_matches".equals(fn)
                     ? resolvePartner(targetVar, meta, _ -> PartnerVerdict.UNKNOWN)
                     : null;
-            return new ComputedVector(run.rowCount(), type, row ->
-            {
-                VlmResolver.VlmMatch m = vlm.resolve(domain, targetVar,
-                        name -> cellString(table, meta, name, row));
-                if (m == null)
-                {
-                    // runbook W2 VL (F I7): no value-level entry matches — the computed MIS for
-                    // the one accessor that reads the target cell (its missing target keeps its
-                    // own cell below, so the two are told apart); the metadata accessors keep
-                    // today's null (folded to the same MIS by the vector)
-                    return "vlm_value_length".equals(fn) ? ScalarSemantics.computedMissing() : null;
-                }
-                return switch (fn)
-                {
-                case "vlm_data_type" -> m.dataType();
-                case "vlm_length" -> m.length() == null ? null : m.length().longValue();
-                case "vlm_mandatory" -> m.mandatory();
-                case "vlm_codelist_coded_values" -> m.codedValues();
-                case "vlm_codelist_coded_codes" -> m.codedCodes();
-                case "vlm_type_conforms" -> vlmTypeConforms(m.dataType(),
-                        cellString(table, meta, targetVar, row));
-                case "vlm_codelist_extensible" -> vlmExtensible(ctx.getLibraryProvider(),
-                        m.codelistCCode());
-                case "vlm_value_length" -> vlmValueLengthCell(m.dataType(), table, meta, targetVar,
-                        row);
-                case "vlm_has_codelist" -> !m.codedValues().isEmpty();
-                case "vlm_decode_matches" -> vlmDecodeMatches(m, targetVar, vlmDecodeVar, table,
-                        meta, row);
-                // runbook W1b DV (PLAN-engine-gap-define-vlm-method §4.1): the matched entry's
-                // ItemRef/@MethodOID, ItemDef/@def:CommentOID and origin type (the variable-
-                // level rule: def:Origin/@Type, else @Origin, else "")
-                case "vlm_has_method" -> m.hasMethod();
-                case "vlm_has_comment" -> m.hasComment();
-                case "vlm_origin_type" -> m.originType();
-                default -> throw unsupported("unknown vlm accessor " + fn);
-                };
-            });
+            // TN-2: the LONG accessors (vlm_length / vlm_value_length) compute a number
+            return ComputedVector.ofKind(run.rowCount(), type,
+                    type == DataValueType.LONG ? ColumnTypeGate.Kind.NUMERIC : null, null, row ->
+                    {
+                        VlmResolver.VlmMatch m = vlm.resolve(domain, targetVar,
+                                name -> cellString(table, meta, name, row));
+                        if (m == null)
+                        {
+                            // runbook W2 VL (F I7): no value-level entry matches — the computed MIS
+                            // for
+                            // the one accessor that reads the target cell (its missing target keeps
+                            // its
+                            // own cell below, so the two are told apart); the metadata accessors
+                            // keep
+                            // today's null (folded to the same MIS by the vector)
+                            return "vlm_value_length".equals(fn) ? ScalarSemantics.computedMissing()
+                                    : null;
+                        }
+                        return switch (fn)
+                        {
+                        case "vlm_data_type" -> m.dataType();
+                        case "vlm_length" -> m.length() == null ? null : m.length().longValue();
+                        case "vlm_mandatory" -> m.mandatory();
+                        case "vlm_codelist_coded_values" -> m.codedValues();
+                        case "vlm_codelist_coded_codes" -> m.codedCodes();
+                        case "vlm_type_conforms" -> vlmTypeConforms(m.dataType(),
+                                cellString(table, meta, targetVar, row));
+                        case "vlm_codelist_extensible" -> vlmExtensible(ctx.getLibraryProvider(),
+                                m.codelistCCode());
+                        case "vlm_value_length" -> vlmValueLengthCell(m.dataType(), table, meta,
+                                targetVar, row);
+                        case "vlm_has_codelist" -> !m.codedValues().isEmpty();
+                        case "vlm_decode_matches" -> vlmDecodeMatches(m, targetVar, vlmDecodeVar,
+                                table, meta, row);
+                        // runbook W1b DV (PLAN-engine-gap-define-vlm-method §4.1): the matched
+                        // entry's
+                        // ItemRef/@MethodOID, ItemDef/@def:CommentOID and origin type (the
+                        // variable-
+                        // level rule: def:Origin/@Type, else @Origin, else "")
+                        case "vlm_has_method" -> m.hasMethod();
+                        case "vlm_has_comment" -> m.hasComment();
+                        case "vlm_origin_type" -> m.originType();
+                        default -> throw unsupported("unknown vlm accessor " + fn);
+                        };
+                    });
         };
     }
 

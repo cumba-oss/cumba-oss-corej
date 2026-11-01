@@ -52,12 +52,14 @@ class SpliceSlotRowSensitivityTest
 
     /**
      * Rows 1 / 2 share (USUBJID, AETERM); USUBJID has two rows per subject; AESEQ runs 1..4 in file
-     * order, REV against it.
+     * order, REV against it. AESEQ is Num, as in SDTM: {@code max(AESEQ, …) == 2} compares the
+     * selected cell with a number, and a Char AESEQ is the type mismatch the run-time column-type
+     * check now ERRORs ({@code CTC R4}, C86 — {@code PLAN-corej-typed-number-carriers}).
      */
     private static IDataTable ae()
     {
         return MockTable.of().name("AE").col("USUBJID", "S1", "S1", "S2", "S2")
-                .col("AETERM", "a", "a", "b", "c").col("AESEQ", "1", "2", "3", "4")
+                .col("AETERM", "a", "a", "b", "c").colLong("AESEQ", 1L, 2L, 3L, 4L)
                 .col("AESTDTC", "2020-01-01", "2020-01-02", "2020-01-03", "2020-01-04")
                 .col("REV", "9", "8", "7", "6").build();
     }

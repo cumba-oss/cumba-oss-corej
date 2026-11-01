@@ -133,11 +133,11 @@ class ExprCompilerMetadataExistsPlansTest
         IDataTable t = MockTable.of().name("AE").col("M", "ab", "abcd", "").build();
         EvaluationContext c = EvaluationContext.builder().table(t)
                 .variables(Map.of("variable_name", "M")).build();
-        assertEquals(bits(0, 1, 2), eval("max_value_length(\"M\") == \"4\"", c),
+        assertEquals(bits(0, 1, 2), eval("max_value_length(\"M\") == 4", c),
                 "the max non-missing length (4) must broadcast to every row");
-        assertEquals(bits(), eval("max_value_length(\"M\") == \"3\"", c),
+        assertEquals(bits(), eval("max_value_length(\"M\") == 3", c),
                 "a wrong length must not fire — the value is real, not vacuous");
-        assertEquals(bits(0, 1, 2), eval("max_value_length(varname()) == \"4\"", c),
+        assertEquals(bits(0, 1, 2), eval("max_value_length(varname()) == 4", c),
                 "the cursor form must read the same column");
     }
 

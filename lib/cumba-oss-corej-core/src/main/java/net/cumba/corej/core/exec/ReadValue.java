@@ -271,7 +271,8 @@ public final class ReadValue
          */
         private static Vector broadcast(DataValueType type, IDataValue cell)
         {
-            return GroupedAggregate.constantCell(type, cell);
+            return GroupedAggregate.constantCell(type, cell,
+                    net.cumba.corej.core.expr.eval.ColumnTypeGate.kindOf(type));
         }
 
 

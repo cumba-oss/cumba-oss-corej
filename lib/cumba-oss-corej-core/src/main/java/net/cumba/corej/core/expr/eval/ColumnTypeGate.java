@@ -1,5 +1,6 @@
 package net.cumba.corej.core.expr.eval;
 
+import java.util.Objects;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 
@@ -109,6 +110,84 @@ public final class ColumnTypeGate
     private static @Nullable Vector gatedColumn(@Nullable Vector v)
     {
         return v != null && v.gatedName() != null ? v : null;
+    }
+
+
+    /**
+     * Whether {@code v} is blank in every row ({@code ECT-Q5} ⓐ), asked only of a vector class that
+     * defines the answer — a {@link ColumnVector}, {@link ComputedVector} or {@link ConstVector};
+     * any other vector (a list) is never blank. {@link Vector#isBlank()}'s default throws, so a
+     * caller that holds an arbitrary vector asks through here
+     * ({@code PLAN-corej-typed-number-carriers} T4).
+     *
+     * @param v
+     *            the vector
+     * @return whether every row of {@code v} is missing or {@code ""}
+     */
+    public static boolean isBlankVector(Vector v)
+    {
+        return (v instanceof ColumnVector || v instanceof ComputedVector
+                || v instanceof ConstVector) && v.isBlank();
+    }
+
+
+    /**
+     * ⭐ The run-time check of a <b>computed</b> comparison operand ({@code CTC R4}, C86 residue,
+     * {@code PLAN-corej-typed-number-carriers} TN-3): when exactly one side has a statically-known
+     * kind (a literal, a {@code num(...)} conversion, arithmetic) and the other is a computed
+     * vector — not a column read, not a gated vector — whose {@link Vector#definiteKind()}
+     * disagrees, the comparison is a type mismatch without a conversion and raises
+     * {@link ColumnTypeMismatchException}, the rule's ERROR for the (rule, dataset).
+     *
+     * <p>
+     * Judged <b>once per (rule, dataset), by the declared kind</b> — never per cell ({@code D35}: a
+     * per-cell check would make the ERROR depend on which row is read first). A computed operand
+     * with no definite kind (a selector over mixed kinds, a per-row {@code colref} name, an
+     * unclassified producer) is not checked. A blank side is never checked either: a {@code ""} or
+     * missing constant on the static side (a blank comparison), and a computed operand blank in
+     * every row ({@code ECT-Q5} ⓐ, as {@link #requireAgreedEquality} exempts a blank column) —
+     * asked only after the kinds disagree, so the common path costs nothing.
+     * </p>
+     *
+     * @param lv
+     *            the left operand
+     * @param rv
+     *            the right operand
+     * @param lStatic
+     *            the left side's statically-known kind, or {@code null}
+     * @param rStatic
+     *            the right side's statically-known kind, or {@code null}
+     */
+    public static void requireAgreedComputedKind(Vector lv, Vector rv, @Nullable Kind lStatic,
+            @Nullable Kind rStatic)
+    {
+        if ((lStatic == null) == (rStatic == null))
+        {
+            return; // both sides static (the load-time gate's) or neither (nothing to judge by)
+        }
+        boolean leftComputed = lStatic == null;
+        Vector computed = leftComputed ? lv : rv;
+        Kind expected = Objects.requireNonNull(leftComputed ? rStatic : lStatic);
+        if (computed instanceof ColumnVector || computed.gatedName() != null)
+        {
+            return; // a column read: requireAgreedEquality's, or the value() cursor (§10 F9)
+        }
+        Kind actual = computed.definiteKind();
+        if (actual == null || actual == expected)
+        {
+            return;
+        }
+        if (isBlankVector(leftComputed ? rv : lv) || isBlankVector(computed))
+        {
+            return; // a blank comparison, or a computed operand with no value in any row
+        }
+        throw new ColumnTypeMismatchException(actual == Kind.CHARACTER
+                ? "column-type mismatch: a computed text value is compared with a number — a text"
+                        + " and a number do not compare without a conversion; author num(...) around"
+                        + " the text operand if the rule means a numeric comparison"
+                : "column-type mismatch: a computed number is compared with a text value — a"
+                        + " number's text form depends on formatting, so this rule cannot be"
+                        + " evaluated as authored");
     }
 
 

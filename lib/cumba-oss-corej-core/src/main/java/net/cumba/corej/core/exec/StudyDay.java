@@ -71,18 +71,19 @@ public final class StudyDay
     {
         Vector date = args.get(0);
         Vector reference = args.get(1);
-        return new ComputedVector(run.rowCount(), DataValueType.LONG, row ->
-        {
-            TypedValue td = date.value(row);
-            TypedValue tr = reference.value(row);
-            MissingValue missing = ArithmeticSemantics.combinedMissing(td, tr, null);
-            if (missing != null)
-            {
-                return ArithmeticSemantics.carrierCell(missing, td, tr, null);
-            }
-            Long day = studyDay(text(td.cell()), text(tr.cell()));
-            return day != null ? day : ScalarSemantics.computedMissing();
-        });
+        return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG,
+                net.cumba.corej.core.expr.eval.ColumnTypeGate.Kind.NUMERIC, null, row ->
+                {
+                    TypedValue td = date.value(row);
+                    TypedValue tr = reference.value(row);
+                    MissingValue missing = ArithmeticSemantics.combinedMissing(td, tr, null);
+                    if (missing != null)
+                    {
+                        return ArithmeticSemantics.carrierCell(missing, td, tr, null);
+                    }
+                    Long day = studyDay(text(td.cell()), text(tr.cell()));
+                    return day != null ? day : ScalarSemantics.computedMissing();
+                });
     }
 
 

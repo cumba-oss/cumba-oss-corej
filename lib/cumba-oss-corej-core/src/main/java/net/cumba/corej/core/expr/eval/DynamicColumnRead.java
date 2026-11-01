@@ -93,11 +93,30 @@ public final class DynamicColumnRead
      *            whether the first hop is a LITERAL (a string or a list of strings written in the
      *            rule): only then is a {@code --} name a specialiser defect (D77b); a DATA-derived
      *            {@code --} name names no column (review round 1, lane A M1)
-     * @return the dereferenced vector (declared STRING — rows may resolve to different columns)
+     * @return the dereferenced vector — declared STRING with no definite kind (rows may resolve to
+     *         different columns), except for a literal name naming a column of the evaluation
+     *         table, which declares that column (M4)
      */
     public static Vector vector(EvalRun run, Vector names, boolean numericDefault, boolean literal)
     {
         Resolver resolver = new Resolver(run.ctx(), numericDefault, literal);
+        // ⭐ PLAN-corej-typed-number-carriers M4 / T4b (C86): a LITERAL scalar name is one column
+        // for the whole evaluation, so the vector declares that column's type, its definite kind
+        // and its blankness (ECT-Q5 ⓐ, exactly as the authored name is exempt) — resolved once
+        // here through the same memo every row reads. A per-row, list or non-column name keeps
+        // STRING and states no kind. Resolved only when there is a row to read, so a 0-row
+        // evaluation resolves (and notes) nothing it did not before.
+        if (literal && run.rowCount() > 0 && names instanceof ConstVector constant
+                && constant.value() instanceof String name
+                && resolver.target(name) instanceof Primary primary)
+        {
+            IDataTableColumn column = run.ctx().getTable().getColumn(primary.colIdx());
+            DataValueType type = run.ctx().getTable().getMetaData().getColumn(primary.colIdx())
+                    .getType();
+            ColumnVector blankness = new ColumnVector(null, column, type);
+            return ComputedVector.ofKind(run.rowCount(), type, ColumnTypeGate.kindOf(type),
+                    blankness::isBlank, row -> resolver.resolve(names.value(row), row));
+        }
         return new ComputedVector(run.rowCount(), DataValueType.STRING,
                 row -> resolver.resolve(names.value(row), row));
     }

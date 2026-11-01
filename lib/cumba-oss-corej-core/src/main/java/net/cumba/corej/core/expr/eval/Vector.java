@@ -93,6 +93,30 @@ public sealed interface Vector
 
 
     /**
+     * The kind every present value of this vector has, when its producer can state it once for the
+     * whole evaluation — a <b>definite kind</b> ({@code PLAN-corej-typed-number-carriers}
+     * TN-2/TN-3, C86). A computing producer with a numeric result ({@code max_value_length}, a
+     * broadcast number) is {@link ColumnTypeGate.Kind#NUMERIC}; a selector ({@code coalesce},
+     * {@code max}, {@code read_value}) the kind its operands agree on; a literal-name
+     * {@code colref("X")} the named column's kind. The column-type gate judges a computed operand
+     * by it, once per (rule, dataset) ({@code D35}), never by a cell
+     * ({@link ColumnTypeGate#requireAgreedComputedKind}).
+     *
+     * <p>
+     * ⚑ The default is {@code null} — <i>no definite kind</i>, so the vector is never checked. A
+     * vector reports one only where the producer census classified it; mixed selector operands
+     * ({@code coalesce(NUMCOL, CHARCOL)}) and a per-row {@code colref} name report none.
+     * </p>
+     *
+     * @return the definite kind, or {@code null} when this vector has none
+     */
+    default ColumnTypeGate.@Nullable Kind definiteKind()
+    {
+        return null;
+    }
+
+
+    /**
      * The statically-declared type of this vector, used by the compiler's operand-homogeneity check
      * (decision #15) and by callers that need a type hint without reading a cell.
      */

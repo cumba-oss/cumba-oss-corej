@@ -264,6 +264,76 @@ class ColumnTypeGateTest
         assertEquals(bits(1, 2), eval("AVAL != 10 and not empty(AVAL)", c));
     }
 
+
+    /**
+     * NUMCOL Num; CHARCOL Char holding DIGITS (so a per-cell reading could not tell it from a
+     * number — the kind is the column's declared one); ALLBLANK Char, blank in every row; NAMECOL
+     * names a Num column and a Char column, in the given order.
+     */
+    private static IDataTable computedTable(String firstName, String secondName)
+    {
+        return MockTable.of().name("DM").colLong("NUMCOL", 2L, 5L).col("CHARCOL", "10", "")
+                .col("ALLBLANK", "", "").col("NAMECOL", firstName, secondName).build();
+    }
+
+
+    @Test
+    @DisplayName("C86 (CTC R4, D35): a computed operand of the other kind errors, once per dataset")
+    void computedOperandOfTheOtherKindErrorsOncePerDataset()
+    {
+        EvaluationContext c = ctxOf(computedTable("NUMCOL", "CHARCOL"));
+        // the computed side's declared definite kind disagrees with the static side: ERROR, both
+        // operand orders, both directions (a text vs a number, a number vs a text)
+        for (String e : List.of("coalesce(CHARCOL, \"x\") == 10", "10 == coalesce(CHARCOL, \"x\")",
+                "coalesce(CHARCOL, \"x\") != 10", "colref(\"CHARCOL\") == 10",
+                "coalesce(NUMCOL, 0) == \"2\"", "colref(\"NUMCOL\") == \"2\"",
+                "coalesce(CHARCOL, \"x\") > 10"))
+        {
+            ColumnTypeMismatchException ex = assertThrows(ColumnTypeMismatchException.class,
+                    () -> eval(e, c), e);
+            assertTrue(ex.getMessage().startsWith("column-type mismatch: a computed "),
+                    e + ": " + ex.getMessage());
+        }
+        assertTrue(assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("coalesce(CHARCOL, \"x\") == 10", c)).getMessage().contains("num("),
+                "a text operand names the conversion");
+        // agreeing kinds, the conversion, a mixed selector, a blank comparison, the cursor
+        assertEquals(bits(0), eval("colref(\"NUMCOL\") == 2", c), "M4 fixed: Num is Num");
+        assertEquals(bits(0), eval("num(coalesce(CHARCOL, \"x\")) == 10", c), "num() converts");
+        assertEquals(bits(0), eval("coalesce(CHARCOL, \"x\") == \"10\"", c));
+        assertEquals(bits(0), eval("coalesce(NUMCOL, 0) == 2", c));
+        assertEquals(bits(1), eval("coalesce(NUMCOL, 0) > 2", c));
+        assertDoesNotThrow(() -> eval("coalesce(NUMCOL, CHARCOL) == 10", c),
+                "mixed operand kinds: no definite kind, unchecked");
+        assertDoesNotThrow(() -> eval("coalesce(NUMCOL, 0) == \"\"", c), "a blank comparison");
+        assertDoesNotThrow(() -> eval("ALLBLANK == 10", c), "ECT-Q5: the blank column");
+        assertDoesNotThrow(() -> eval("colref(\"ALLBLANK\") == 10", c),
+                "ECT-Q5: the blank column read through colref");
+        EvaluationContext withText = EvaluationContext.builder()
+                .table(computedTable("NUMCOL", "CHARCOL")).variables(Map.of("s", "abc")).build();
+        assertDoesNotThrow(() -> eval("$s == 10", withText),
+                "an unclassified constant (a text $ value) states no kind");
+        EvaluationContext cursor = EvaluationContext.builder()
+                .table(computedTable("NUMCOL", "CHARCOL"))
+                .variables(Map.of("variable_name", "CHARCOL")).build();
+        assertDoesNotThrow(() -> eval("value() == 10", cursor), "the value() cursor (§10 F9)");
+    }
+
+
+    @Test
+    @DisplayName("C86 D35 control: a per-row colref name is unchecked, in either row order")
+    void perRowColrefIsUncheckedInEitherRowOrder()
+    {
+        EvaluationContext c = ctxOf(computedTable("NUMCOL", "CHARCOL"));
+        // ⭐ the D35 control: a per-row name resolves to a Num column on one row and a Char column
+        // on the other — no single declared kind, so the verdict never depends on which row is
+        // read first, in either row order
+        assertDoesNotThrow(() -> eval("colref(NAMECOL) == 10", c), "Num row first");
+        assertDoesNotThrow(
+                () -> eval("colref(NAMECOL) == 10", ctxOf(computedTable("CHARCOL", "NUMCOL"))),
+                "Char row first");
+    }
+
     // ---- §10 F9: where the gate must stay silent --------------------------------
 
 

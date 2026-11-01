@@ -16,10 +16,34 @@ import org.jspecify.annotations.Nullable;
  *            the statically-declared type for operand-homogeneity checks
  * @param typed
  *            the cached {@link TypedValue} carrier for {@code value}
+ * @param definiteKind
+ *            the vector's definite kind ({@link Vector#definiteKind()}) — set only where the
+ *            producer census classifies the constant ({@code PLAN-corej-typed-number-carriers}
+ *            TN-2): a broadcast {@link Number} ({@link #of}) is {@code NUMERIC}, a dataset-level
+ *            answer read from a column ({@code GroupedAggregate.constantCell}) the column's kind;
+ *            every other constant — a string, a {@code null} broadcast, an absent-column default —
+ *            is {@code null} and never checked
  */
-public record ConstVector(@Nullable Object value, DataValueType declaredType,
-        TypedValue typed) implements Vector
+public record ConstVector(@Nullable Object value, DataValueType declaredType, TypedValue typed,
+        ColumnTypeGate.@Nullable Kind definiteKind) implements Vector
 {
+
+    /**
+     * A constant with no definite kind — the record form every unclassified constant producer
+     * builds.
+     *
+     * @param value
+     *            the broadcast value
+     * @param declaredType
+     *            the statically-declared type
+     * @param typed
+     *            the cached carrier for {@code value}
+     */
+    public ConstVector(@Nullable Object value, DataValueType declaredType, TypedValue typed)
+    {
+        this(value, declaredType, typed, null);
+    }
+
 
     /**
      * Builds a {@code ConstVector} for {@code value}, deriving its declared type.
@@ -62,7 +86,10 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType,
             net.cumba.corej.core.exec.ListValueGuard.requireNoNullElement(value, producer);
         }
         DataValueType type = typeOf(value);
-        return new ConstVector(value, type, TypedValue.resolved(type, value));
+        // TN-2: a broadcast number is a computed number — its kind is definite (NUMERIC); a
+        // string, a list, a boolean or a null broadcast states none
+        return new ConstVector(value, type, TypedValue.resolved(type, value),
+                value instanceof Number ? ColumnTypeGate.Kind.NUMERIC : null);
     }
 
 
@@ -92,6 +119,19 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType,
     public TypedValue value(int row)
     {
         return typed;
+    }
+
+
+    /**
+     * {@inheritDoc} A constant is blank when its one value is missing or {@code ""} — the
+     * {@code ECT-Q5} ⓐ notion the column-type gate applies to a blank column, asked by
+     * {@link ColumnTypeGate#requireAgreedComputedKind} of a computed constant with a definite kind
+     * ({@code PLAN-corej-typed-number-carriers} T4a; the interface default throws).
+     */
+    @Override
+    public boolean isBlank()
+    {
+        return typed.isMissing() || (value instanceof String s && s.isEmpty());
     }
 
 

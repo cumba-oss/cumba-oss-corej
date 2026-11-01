@@ -157,7 +157,9 @@ public final class ScalarDateExtremes
         ColumnTypeGate.observeIsoConversionRead(a, context);
         ColumnTypeGate.observeIsoConversionRead(b, context);
         DataValueType declared = declaredType(a, b);
-        return ComputedVector.typed(run.rowCount(), declared,
+        // TN-2: a selector — a definite kind only when both operands declare the same type
+        return ComputedVector.typedOfKind(run.rowCount(), declared,
+                a.declaredType() == b.declaredType() ? ColumnTypeGate.kindOf(declared) : null,
                 row -> pairExtreme(a.value(row), b.value(row), findMax, precise));
     }
 

@@ -446,7 +446,8 @@ public final class ReferencedRecordCount
             }
             counts[row] = count;
         }
-        return new ComputedVector(rowCount, DataValueType.LONG,
+        return ComputedVector.ofKind(rowCount, DataValueType.LONG,
+                net.cumba.corej.core.expr.eval.ColumnTypeGate.Kind.NUMERIC, null,
                 row -> missing[row] ? ScalarSemantics.computedMissing() : (Object) counts[row]);
     }
 

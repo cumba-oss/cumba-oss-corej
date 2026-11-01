@@ -60,37 +60,37 @@ class ExprCompilerMaxValueLengthTest
     @Test
     void aBareColumnReferenceMeasuresThatColumn()
     {
-        assertTrue(fires("max_value_length(AETERM) == \"8\"", Map.of()));
-        assertFalse(fires("max_value_length(AETERM) == \"4\"", Map.of()));
-        assertTrue(fires("max_value_length(AEDECOD) == \"4\"", Map.of()));
+        assertTrue(fires("max_value_length(AETERM) == 8", Map.of()));
+        assertFalse(fires("max_value_length(AETERM) == 4", Map.of()));
+        assertTrue(fires("max_value_length(AEDECOD) == 4", Map.of()));
     }
 
 
     @Test
     void aStringLiteralNamesTheSameColumnAsTheBareReference()
     {
-        assertTrue(fires("max_value_length(\"AETERM\") == \"8\"", Map.of()));
-        assertFalse(fires("max_value_length(\"AETERM\") == \"4\"", Map.of()));
-        assertTrue(fires("max_value_length(\"AEDECOD\") == \"4\"", Map.of()));
+        assertTrue(fires("max_value_length(\"AETERM\") == 8", Map.of()));
+        assertFalse(fires("max_value_length(\"AETERM\") == 4", Map.of()));
+        assertTrue(fires("max_value_length(\"AEDECOD\") == 4", Map.of()));
     }
 
 
     @Test
     void noArgumentMeasuresTheVariableUnderTheCursor()
     {
-        assertTrue(fires("max_value_length() == \"4\"", Map.of("variable_name", "AEDECOD")));
-        assertFalse(fires("max_value_length() == \"8\"", Map.of("variable_name", "AEDECOD")));
-        assertTrue(fires("max_value_length() == \"8\"", Map.of("variable_name", "AETERM")));
+        assertTrue(fires("max_value_length() == 4", Map.of("variable_name", "AEDECOD")));
+        assertFalse(fires("max_value_length() == 8", Map.of("variable_name", "AEDECOD")));
+        assertTrue(fires("max_value_length() == 8", Map.of("variable_name", "AETERM")));
     }
 
 
     @Test
     void anExplicitVariableNameArgumentIsTheCursorNotAColumnName()
     {
-        assertTrue(fires("max_value_length(variable_name) == \"4\"",
-                Map.of("variable_name", "AEDECOD")));
-        assertTrue(fires("max_value_length(variable_name) == \"8\"",
-                Map.of("variable_name", "AETERM")));
+        assertTrue(
+                fires("max_value_length(variable_name) == 4", Map.of("variable_name", "AEDECOD")));
+        assertTrue(
+                fires("max_value_length(variable_name) == 8", Map.of("variable_name", "AETERM")));
     }
 
 
@@ -98,15 +98,14 @@ class ExprCompilerMaxValueLengthTest
     void anUnresolvedCursorMeasuresNothing()
     {
         // resolveVariable misses → the probe is asked about a null column, which reads as 0.
-        assertTrue(fires("max_value_length() == \"0\"", Map.of()));
+        assertTrue(fires("max_value_length() == 0", Map.of()));
     }
 
 
     @Test
     void anArgumentThatNamesNoColumnIsRejected()
     {
-        assertThrows(ExpressionException.class,
-                () -> fires("max_value_length(1) == \"0\"", Map.of()));
+        assertThrows(ExpressionException.class, () -> fires("max_value_length(1) == 0", Map.of()));
     }
 
 }

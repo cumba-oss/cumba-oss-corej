@@ -12,6 +12,7 @@ import net.cumba.corej.core.expr.ExpressionPrinter;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.ArgumentBinder;
+import net.cumba.corej.core.expr.eval.ColumnTypeGate;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.DatasetExpressionCache;
@@ -1400,12 +1401,25 @@ public final class GroupedAggregate
      */
     static ConstVector constantCell(DataValueType type, IDataValue cell)
     {
+        return constantCell(type, cell, null);
+    }
+
+
+    /**
+     * {@link #constantCell(DataValueType, IDataValue)} with a definite kind
+     * ({@code PLAN-corej-typed-number-carriers} TN-2): a dataset-level answer read from a column
+     * ({@code max}, {@code read_value}) carries the column's kind; an absent-column default carries
+     * none.
+     */
+    static ConstVector constantCell(DataValueType type, IDataValue cell,
+            ColumnTypeGate.@Nullable Kind definiteKind)
+    {
         TypedValue typed = TypedValue.typedCell(type, cell);
         Object resolved = typed.resolved();
         Object payload = resolved instanceof String && cell.getValue() instanceof Number number
                 ? number
                 : resolved;
-        return new ConstVector(payload, type, typed);
+        return new ConstVector(payload, type, typed, definiteKind);
     }
 
 
@@ -1507,25 +1521,27 @@ public final class GroupedAggregate
                 return ColumnTypedAbsence.answer(run, site);
             }
             // One answer for every row (XCUT PERF 2): a constant, not a per-row carrier.
-            return constantCell(grouped.type(), absent);
+            return constantCell(grouped.type(), absent, ColumnTypeGate.kindOf(grouped.type()));
         }
         RowAnswers direct = grouped.direct();
         if (direct != null)
         {
             // The groups were formed over the evaluated dataset itself: each row reads its own
             // block's answer by row, with no key derived per row (XCUT PERF 3).
-            return ComputedVector.typed(run.rowCount(), grouped.type(), direct::at);
+            return ComputedVector.typedOfKind(run.rowCount(), grouped.type(),
+                    ColumnTypeGate.kindOf(grouped.type()), direct::at);
         }
         DataTableMeta meta = primary.getMetaData();
         // A non-empty byKey without `direct` was formed with a keyer (groupTarget), so it is
         // never null here (CJ-2 C96).
         RowKey keyer = Objects.requireNonNull(grouped.keyer(),
                 "a keyed grouping carries its keyer");
-        return ComputedVector.typed(run.rowCount(), grouped.type(), row ->
-        {
-            IDataValue v = byKey.get(keyer.of(meta, primary, row));
-            return v != null ? v : absent;
-        });
+        return ComputedVector.typedOfKind(run.rowCount(), grouped.type(),
+                ColumnTypeGate.kindOf(grouped.type()), row ->
+                {
+                    IDataValue v = byKey.get(keyer.of(meta, primary, row));
+                    return v != null ? v : absent;
+                });
     }
 
 

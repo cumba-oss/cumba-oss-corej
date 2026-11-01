@@ -15,6 +15,7 @@ import net.cumba.corej.core.exec.LibraryAnswerability;
 import net.cumba.corej.core.exec.ScalarMetadataFunctions;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.corej.core.expr.eval.CalendarDates;
+import net.cumba.corej.core.expr.eval.ColumnTypeGate;
 import net.cumba.corej.core.expr.eval.ColumnVector;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.ConstVector;
@@ -111,6 +112,13 @@ import org.jspecify.annotations.Nullable;
 public final class BuiltinFunctions implements FunctionProvider
 {
 
+    /**
+     * The definite kind of a computing producer with a numeric result
+     * ({@code PLAN-corej-typed-number-carriers} TN-2: {@code len}, {@code count}, {@code char}, the
+     * numeric transforms, the date components).
+     */
+    private static final ColumnTypeGate.Kind NUMERIC = ColumnTypeGate.Kind.NUMERIC;
+
     @Override
     public List<FunctionDescriptor> functions()
     {
@@ -164,7 +172,7 @@ public final class BuiltinFunctions implements FunctionProvider
             {
                 return ConstVector.of(null);
             }
-            return new ComputedVector(run.rowCount(), DataValueType.LONG, row ->
+            return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG, NUMERIC, null, row ->
             {
                 TypedValue tv = x.value(row);
                 if (tv.missing() != null)
@@ -207,7 +215,7 @@ public final class BuiltinFunctions implements FunctionProvider
                 // member), so its cardinality is answered once, without materialising a row's list
                 return ConstVector.of((long) list.size());
             }
-            return new ComputedVector(run.rowCount(), DataValueType.LONG, row ->
+            return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG, NUMERIC, null, row ->
             {
                 if (x.isMissing(row))
                 {
@@ -245,7 +253,7 @@ public final class BuiltinFunctions implements FunctionProvider
         elementwise(fns, "char", (run, args) ->
         {
             Vector x = args.get(0);
-            return new ComputedVector(run.rowCount(), DataValueType.LONG, row ->
+            return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG, NUMERIC, null, row ->
             {
                 // One carrier per row: every test below reads this tv's cell, never x again (a
                 // ColumnVector builds a fresh carrier on each value(row) call).
@@ -472,7 +480,10 @@ public final class BuiltinFunctions implements FunctionProvider
                     Vector a = args.get(0);
                     Vector b = args.get(1);
                     Vector c = args.get(2);
-                    return new ComputedVector(run.rowCount(), DataValueType.STRING,
+                    // TN-2 (M3): a selector — declared the operands' common type, a definite
+                    // kind only when every operand's kind agrees, blank when every operand is
+                    return ComputedVector.ofKind(run.rowCount(), selectedType(a, b, c),
+                            agreedKind(a, b, c), () -> allBlank(a, b, c),
                             row -> coalesce(a, b, c, row));
                 }));
 
@@ -495,10 +506,8 @@ public final class BuiltinFunctions implements FunctionProvider
                     // row): a missing x takes the D36 early return before start/length are read,
                     // so a per-row gate would let a Char start/length column pass on data where
                     // x is missing on every row.
-                    net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(start,
-                            "a numeric function operand");
-                    net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(length,
-                            "a numeric function operand");
+                    ColumnTypeGate.requireNumericRead(start, "a numeric function operand");
+                    ColumnTypeGate.requireNumericRead(length, "a numeric function operand");
                     return new ComputedVector(run.rowCount(), DataValueType.STRING,
                             row -> substring(x, start, length, row));
                 }).liftingElementwise());
@@ -574,12 +583,9 @@ public final class BuiltinFunctions implements FunctionProvider
                     // to get the same answer. Raised here, before the loop, so an operand of the
                     // wrong
                     // declared type still errors the rule exactly as before — just once.
-                    net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(x,
-                            "a numeric function operand");
-                    net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(lo,
-                            "a numeric function operand");
-                    net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(hi,
-                            "a numeric function operand");
+                    ColumnTypeGate.requireNumericRead(x, "a numeric function operand");
+                    ColumnTypeGate.requireNumericRead(lo, "a numeric function operand");
+                    ColumnTypeGate.requireNumericRead(hi, "a numeric function operand");
                     BitSet result = new BitSet(run.rowCount());
                     for (int row = 0; row < run.rowCount(); row++)
                     {
@@ -1026,9 +1032,8 @@ public final class BuiltinFunctions implements FunctionProvider
         // Gate hoisted out of numeric() — pure in the vector, so once is enough. ⚠ Raised at plan
         // construction rather than on first row access, which is strictly earlier and therefore
         // still cannot let a mistyped operand through.
-        net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(x,
-                "a numeric function operand");
-        return new ComputedVector(rowCount, type, row ->
+        ColumnTypeGate.requireNumericRead(x, "a numeric function operand");
+        return ComputedVector.ofKind(rowCount, type, NUMERIC, null, row ->
         {
             TypedValue tv = x.value(row);
             if (tv.missing() != null)
@@ -1299,8 +1304,7 @@ public final class BuiltinFunctions implements FunctionProvider
         // Gate at vector construction, as between/numericValue do: a missing x takes the D36
         // early return before n is read, so a gate reached only per row (integral() has none
         // since B5 review MED-1) would let a Char n column pass wherever x is missing on every row.
-        net.cumba.corej.core.expr.eval.ColumnTypeGate.requireNumericRead(n,
-                "a numeric function operand");
+        ColumnTypeGate.requireNumericRead(n, "a numeric function operand");
         return new ComputedVector(rowCount, DataValueType.STRING, row ->
         {
             TypedValue tx = x.value(row);
@@ -1399,7 +1403,7 @@ public final class BuiltinFunctions implements FunctionProvider
      */
     private static ComputedVector dateComponent(int rowCount, Vector x, int component)
     {
-        return new ComputedVector(rowCount, DataValueType.LONG, row ->
+        return ComputedVector.ofKind(rowCount, DataValueType.LONG, NUMERIC, null, row ->
         {
             TypedValue tv = x.value(row);
             IDataValue cell = tv.cell();
@@ -1536,6 +1540,12 @@ public final class BuiltinFunctions implements FunctionProvider
      * {@code ""}) ⇒ the computed {@code MIS} ({@code PLAN-missing-identity-nonstring-functions}).
      * So {@code coalesce(.A, "")} is {@code .A}, {@code coalesce(.A, .B)} is {@code MIS}. Never
      * {@code null}: a kept operand is present, so its resolved payload is non-null.
+     *
+     * <p>
+     * ⭐ {@code PLAN-corej-typed-number-carriers} M2 (C86): the kept operand is handed back as
+     * {@link #selected} — its own cell when it is cell-sourced (a numeric column's {@code 0} stays
+     * a number cell instead of the text {@code "0"}), its payload otherwise.
+     * </p>
      */
     private static Object coalesce(Vector a, Vector b, @Nullable Vector c, int row)
     {
@@ -1544,21 +1554,89 @@ public final class BuiltinFunctions implements FunctionProvider
         TypedValue ta = a.value(row);
         if (!ScalarSemantics.isMissing(ta.cell()))
         {
-            return Objects.requireNonNull(ta.resolved());
+            return selected(ta);
         }
         TypedValue tb = b.value(row);
         if (!ScalarSemantics.isMissing(tb.cell()))
         {
-            return Objects.requireNonNull(tb.resolved());
+            return selected(tb);
         }
         TypedValue tc = c == null ? null : c.value(row);
         if (tc != null && !ScalarSemantics.isMissing(tc.cell()))
         {
-            return Objects.requireNonNull(tc.resolved());
+            return selected(tc);
         }
         MissingValue missing = ArithmeticSemantics.combinedMissing(ta, tb, tc);
         return missing != null ? ArithmeticSemantics.carrierCell(missing, ta, tb, tc)
                 : ScalarSemantics.computedMissing();
+    }
+
+
+    /**
+     * The selected operand of a selector, as the row's value (TN-2, M2): a cell-sourced operand
+     * whose cell is not text — a numeric column's {@code 0} — hands back its own cell, so the
+     * number keeps its type instead of travelling as the text {@code "0"}; everything else is
+     * handed back as {@code resolved()} answered before — a text cell as its text, a literal /
+     * computed payload ({@link Number}, {@link Boolean}, a list, a string) as it is.
+     *
+     * <p>
+     * ⚠ Not a bare {@code cell()}: a payload's derived cell renders a number through
+     * {@code Double.toString} and would turn a numeric literal into a string payload (census H-1);
+     * and a TEXT cell stays its text, because a text payload is what the membership arms parse (D2:
+     * {@code coalesce(…, S) in [1]} matches the text {@code "1.0"}, pinned by
+     * {@code ExprCompilerResultContentTest}) where a column's own text cell is a hard {@code NaN}
+     * ({@code CTC R1}) — phase 1 is verdict-identical (Q-c).
+     * </p>
+     */
+    private static Object selected(TypedValue tv)
+    {
+        Object payload = Objects.requireNonNull(tv.resolved());
+        return payload instanceof String && tv.cell().getType() != DataValueType.STRING ? tv.cell()
+                : payload;
+    }
+
+
+    /**
+     * A selector's declared type: the operands' common type when they all declare the same one,
+     * {@code DOUBLE} when they are all numeric but differ ({@code LONG} and {@code DOUBLE}), else
+     * {@code STRING} — the type a selector was declared before TN-2.
+     */
+    private static DataValueType selectedType(Vector a, Vector b, @Nullable Vector c)
+    {
+        DataValueType ta = a.declaredType();
+        DataValueType tb = b.declaredType();
+        DataValueType tc = c == null ? ta : c.declaredType();
+        if (ta == tb && tb == tc)
+        {
+            return ta;
+        }
+        return agreedKind(a, b, c) == ColumnTypeGate.Kind.NUMERIC ? DataValueType.DOUBLE
+                : DataValueType.STRING;
+    }
+
+
+    /**
+     * The kind every operand of a selector agrees on ({@link Vector#definiteKind()}, TN-2): each
+     * operand's declared kind ({@code ColumnTypeGate.kindOf}); any operand without one (a
+     * {@code MISSING} / boolean / date declaration) or a disagreement ⇒ {@code null}.
+     */
+    private static ColumnTypeGate.@Nullable Kind agreedKind(Vector a, Vector b, @Nullable Vector c)
+    {
+        var ka = ColumnTypeGate.kindOf(a.declaredType());
+        var kb = ColumnTypeGate.kindOf(b.declaredType());
+        var kc = c == null ? ka : ColumnTypeGate.kindOf(c.declaredType());
+        return ka != null && ka == kb && kb == kc ? ka : null;
+    }
+
+
+    /**
+     * Whether every operand of a selector is blank ({@code ECT-Q5} ⓐ): then every row of the
+     * selector is blank too. Asked only by the column-type gate at its throw point.
+     */
+    private static boolean allBlank(Vector a, Vector b, @Nullable Vector c)
+    {
+        return ColumnTypeGate.isBlankVector(a) && ColumnTypeGate.isBlankVector(b)
+                && (c == null || ColumnTypeGate.isBlankVector(c));
     }
 
 

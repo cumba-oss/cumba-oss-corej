@@ -215,7 +215,8 @@ public final class RowMax
         DataValueType declared = numeric && numericType != null ? numericType
                 : DataValueType.STRING;
         boolean numericBranch = numeric;
-        return ComputedVector.typed(run.rowCount(), declared,
+        // TN-2: a selector — the kind of the matched set's declared type, decided once
+        return ComputedVector.typedOfKind(run.rowCount(), declared, ColumnTypeGate.kindOf(declared),
                 row -> rowMax(columns, row, numericBranch));
     }
 

@@ -83,6 +83,13 @@ public final class ComputedVector implements Vector
      */
     private final @Nullable BooleanSupplier blank;
 
+    /**
+     * TN-2/TN-3 of {@code PLAN-corej-typed-number-carriers}: the kind every present row has
+     * ({@link Vector#definiteKind()}), {@code null} when the producer states none. F8: final and
+     * constructor-set, like {@link #gatedName} — it decides whether the vector is checked at all.
+     */
+    private final ColumnTypeGate.@Nullable Kind definiteKind;
+
     /** The number of rows the vector spans. */
     private final int rowCount;
 
@@ -138,13 +145,14 @@ public final class ComputedVector implements Vector
      */
     public ComputedVector(int rowCount, DataValueType declaredType, IntFunction<Object> producer)
     {
-        this(rowCount, declaredType, producer, null, null, null, null);
+        this(rowCount, declaredType, producer, null, null, null, null, null);
     }
 
 
     private ComputedVector(int rowCount, DataValueType declaredType, IntFunction<Object> producer,
             @Nullable IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
-            @Nullable IntFunction<TypedValue> carrierProducer, @Nullable BooleanSupplier blank)
+            @Nullable IntFunction<TypedValue> carrierProducer, @Nullable BooleanSupplier blank,
+            ColumnTypeGate.@Nullable Kind definiteKind)
     {
         this.declaredType = declaredType;
         this.producer = producer;
@@ -154,6 +162,7 @@ public final class ComputedVector implements Vector
         // an unsafely-published instance reading null would silently exit the column-type gate.
         this.gatedName = gatedName;
         this.blank = blank;
+        this.definiteKind = definiteKind;
         this.rowCount = rowCount;
         this.stored = false;
         this.rowCache = null;
@@ -164,7 +173,8 @@ public final class ComputedVector implements Vector
 
     /** A store form: frozen ({@code aCodes != null}) or materialised ({@code aRows} complete). */
     private ComputedVector(int aRowCount, DataValueType aDeclaredType, @Nullable String aGatedName,
-            boolean aBlank, TypedValue @Nullable [] aLevels, @Nullable INumericBuffer aCodes,
+            ColumnTypeGate.@Nullable Kind aDefiniteKind, boolean aBlank,
+            TypedValue @Nullable [] aLevels, @Nullable INumericBuffer aCodes,
             @Nullable TypedValue @Nullable [] aRows)
     {
         this.declaredType = aDeclaredType;
@@ -173,6 +183,7 @@ public final class ComputedVector implements Vector
         this.typedProducer = null;
         this.carrierProducer = null;
         this.gatedName = aGatedName;
+        this.definiteKind = aDefiniteKind;
         this.blank = aBlank ? ComputedVector::blankAtStoreTime : null;
         this.rowCount = aRowCount;
         this.stored = true;
@@ -290,7 +301,7 @@ public final class ComputedVector implements Vector
         {
             throw new IllegalStateException(
                     "a carried ComputedVector must produce through its carrier producer");
-        }, null, null, carrierProducer, null);
+        }, null, null, carrierProducer, null, null);
     }
 
 
@@ -314,13 +325,22 @@ public final class ComputedVector implements Vector
         {
             throw new IllegalStateException(
                     "a remapped ComputedVector must produce through its carrier producer");
-        }, null, inner.gatedName(), row -> inner.value(rowMap.applyAsInt(row)), inner::isBlank);
+        }, null, inner.gatedName(), row -> inner.value(rowMap.applyAsInt(row)), inner::isBlank,
+                inner.definiteKind());
     }
 
 
     private static ComputedVector typedInternal(int rowCount, DataValueType declaredType,
             IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
             @Nullable BooleanSupplier blank)
+    {
+        return typedInternal(rowCount, declaredType, typedProducer, gatedName, blank, null);
+    }
+
+
+    private static ComputedVector typedInternal(int rowCount, DataValueType declaredType,
+            IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
+            @Nullable BooleanSupplier blank, ColumnTypeGate.@Nullable Kind definiteKind)
     {
         // ⚑ The untyped producer is never invoked for a typed vector (value() branches on
         // typedProducer), so it is a guard rather than a code path: if the branching is ever
@@ -329,7 +349,58 @@ public final class ComputedVector implements Vector
         {
             throw new IllegalStateException(
                     "a typed ComputedVector must produce through its typed producer");
-        }, typedProducer, gatedName, null, blank);
+        }, typedProducer, gatedName, null, blank, definiteKind);
+    }
+
+
+    /**
+     * {@link #typed(int, DataValueType, IntFunction)} with a <b>definite kind</b>
+     * ({@link Vector#definiteKind()}, {@code PLAN-corej-typed-number-carriers} TN-2): a selector
+     * that hands back a cell of a column whose kind is known for the evaluation — a grouped
+     * {@code max} / {@code read_value} over its target column.
+     *
+     * @param rowCount
+     *            the number of rows the vector spans
+     * @param declaredType
+     *            the produced cells' declared type
+     * @param definiteKind
+     *            the kind every present row has, or {@code null} for none
+     * @param typedProducer
+     *            computes the row's typed value; never {@code null}
+     * @return the typed vector
+     */
+    public static ComputedVector typedOfKind(int rowCount, DataValueType declaredType,
+            ColumnTypeGate.@Nullable Kind definiteKind, IntFunction<IDataValue> typedProducer)
+    {
+        return typedInternal(rowCount, declaredType, typedProducer, null, null, definiteKind);
+    }
+
+
+    /**
+     * The untyped-producer vector ({@link #ComputedVector(int, DataValueType, IntFunction)}) with a
+     * <b>definite kind</b> and a <b>blankness</b> ({@code PLAN-corej-typed-number-carriers}
+     * TN-2/T4b): a selector that hands back its selected operand's own cell ({@code coalesce}), or
+     * a literal-name {@code colref("X")} that reads one column for the whole evaluation.
+     *
+     * @param rowCount
+     *            the number of rows the vector spans
+     * @param declaredType
+     *            the statically-declared result type
+     * @param definiteKind
+     *            the kind every present row has, or {@code null} for none
+     * @param blank
+     *            whether every row is blank ({@code ECT-Q5} ⓐ, asked by the column-type gate only
+     *            at its throw point), or {@code null} for never blank
+     * @param producer
+     *            computes the value of a 0-based row, as the untyped constructor's producer
+     * @return the vector
+     */
+    public static ComputedVector ofKind(int rowCount, DataValueType declaredType,
+            ColumnTypeGate.@Nullable Kind definiteKind, @Nullable BooleanSupplier blank,
+            IntFunction<Object> producer)
+    {
+        return new ComputedVector(rowCount, declaredType, producer, null, null, null, blank,
+                definiteKind);
     }
 
 
@@ -577,9 +648,8 @@ public final class ComputedVector implements Vector
             {
                 c.addValue((long) scratch[i]);
             }
-            return new Stored(
-                    new ComputedVector(rows, declaredType, gatedName, blankNow, lv, c, null),
-                    "compacted");
+            return new Stored(new ComputedVector(rows, declaredType, gatedName, definiteKind,
+                    blankNow, lv, c, null), "compacted");
         }
         if (materialisedBytes() + STORE_ENTRY_OVERHEAD > limit)
         {
@@ -598,9 +668,8 @@ public final class ComputedVector implements Vector
         {
             all[i] = canonical(peek(i));
         }
-        return new Stored(
-                new ComputedVector(rows, declaredType, gatedName, blankNow, null, null, all),
-                reason);
+        return new Stored(new ComputedVector(rows, declaredType, gatedName, definiteKind, blankNow,
+                null, null, all), reason);
     }
 
 
@@ -657,6 +726,13 @@ public final class ComputedVector implements Vector
     public @Nullable String gatedName()
     {
         return gatedName;
+    }
+
+
+    @Override
+    public ColumnTypeGate.@Nullable Kind definiteKind()
+    {
+        return definiteKind;
     }
 
 
