@@ -221,6 +221,9 @@ class NameSlotRosterTest
         BASE.put("present_on_multiple_rows_within",
                 "present_on_multiple_rows_within(X, within=USUBJID)");
         BASE.put("printf", "printf(\"%s\", X)");
+        // PLAN-feature-engine-language EL3: the one-conversion formatters
+        BASE.put("put", "put(X, \"%s\")");
+        BASE.put("putn", "putn(X, \"%d\")");
         BASE.put("minus", "minus([\"a\", \"b\"], [\"a\"])");
         BASE.put("union", "union([\"a\"], [\"b\"], [\"c\"])");
         BASE.put("tuple", "tuple(X, Y)");

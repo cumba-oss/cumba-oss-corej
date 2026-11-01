@@ -35,12 +35,14 @@ class ElementwiseLiftRosterDriftTest
      * {@code lowcase} and {@code length} retired since, {@code PLAN-language-retirements}), the 17
      * further names of census class (a) ({@code PLAN-elementwise-list-functions} §7.1) and the five
      * conversions / formatters registered since {@code PLAN-dynamic-column-functions} (owner Q2:
-     * {@code num}, {@code str}, {@code date}, {@code time}, {@code lpad}) — 23 names.
+     * {@code num}, {@code str}, {@code date}, {@code time}, {@code lpad}) — 23 names; and the two
+     * one-conversion formatters of {@code PLAN-feature-engine-language} EL3 ({@code put},
+     * {@code putn}, EL3-P2) — 25.
      */
     static final Set<String> ROSTER = Set.of("upper", "lower", "abs", "ceil", "floor", "round",
             "char", "day", "month", "year", "earliest_possible", "latest_possible", "len",
             "normalize_space", "trim", "prefix", "suffix", "substring", "num", "str", "date",
-            "time", "lpad");
+            "time", "lpad", "put", "putn");
 
     /**
      * The value parameter 0 each roster function's purity probe hands its kernel: an ISO date for
@@ -72,7 +74,10 @@ class ElementwiseLiftRosterDriftTest
         for (int i = 1; i < args.length; i++)
         {
             Parameter p = d.parameters().get(i);
-            args[i] = p.required() ? ConstVector.of(2L) : null;
+            // put / putn's format is a one-conversion string (EL3); %s renders the probe's text
+            args[i] = TextFunctions.PUT.equals(d.name()) || TextFunctions.PUTN.equals(d.name())
+                    ? ConstVector.of("%s")
+                    : p.required() ? ConstVector.of(2L) : null;
         }
         return java.util.Arrays.asList(args);
     }

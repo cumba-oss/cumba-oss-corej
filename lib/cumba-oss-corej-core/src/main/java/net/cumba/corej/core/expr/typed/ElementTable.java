@@ -84,6 +84,8 @@ public final class ElementTable
             // StageAChecker's colref arm, which a name-keyed row cannot do.
             Map.entry("str", Primitive.STRING), Map.entry("printf", Primitive.STRING),
             Map.entry("lpad", Primitive.STRING),
+            // PLAN-feature-engine-language EL3: the one-conversion formatters answer text
+            Map.entry("put", Primitive.STRING), Map.entry("putn", Primitive.STRING),
             // find_vars (§2.4): a list of column NAMES — only colref dereferences them.
             Map.entry("find_vars", new ListOf(Primitive.STRING)),
             // temporal results (phase 3b). ⭐ min_date/max_date are the corpus' only two
