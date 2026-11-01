@@ -200,7 +200,7 @@ class PrimitivesSurvivorPinsTest
     @Test
     void aMissingLeftOrANullRightAnswersNegateForTheDateAndTheTimeVerdict()
     {
-        IDataValue missing = net.cumba.corej.core.exec.ScalarSemantics.computedMissing();
+        IDataValue missing = ScalarSemantics.computedMissing();
         assertTrue(Primitives.compareCells(missing, "2024-01-01", 0, true, true, true));
         assertFalse(Primitives.compareCells(missing, "2024-01-01", 0, true, false, true));
         assertTrue(Primitives.compareTimeCells(missing, "10:30", 0, true, true, true));
