@@ -684,9 +684,8 @@ public class DatasetRuleResolver
                 continue;
             }
             // A loaded rule never reaches this without a Check: the loader refuses a Check-less
-            // rule
-            // (unit NC, RulePackageLoader.noCheckError) and parks a Not Executable one. Kept for
-            // hand-built rules, as RuleSpecialiser's own null guard (EL1, catalog G-22).
+            // rule (unit NC, RulePackageLoader.noCheckError) and parks a Not Executable one. Kept
+            // for hand-built rules, as RuleSpecialiser's own null guard (EL1, catalog G-22).
             if (staticRule.getCheck() == null)
             {
                 continue;
