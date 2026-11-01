@@ -903,7 +903,10 @@ class ScalarSemanticsComputedMissingTest
     // 39 -> 40 (null-free terminal review M2): ComputedVector.CellProducer.apply (+1), the typed
     // producer's dedicated interface — READ: its return is non-null, NullAway-checked on every
     // lambda, and refused at the row read naming the producer (ComputedVector.requireRow).
-    private static final int EXPECTED_VALUE_PRODUCERS = 40;
+    // 40 -> 41 (PLAN-feature-engine-language EL1): GroupedPredicates.numericOrdering (+1), the
+    // num(COL) key's ranked cell — READ: a missing cell itself, the computed MIS for a cell that
+    // does not convert, else a DOUBLE cell; never null.
+    private static final int EXPECTED_VALUE_PRODUCERS = 41;
 
     private static Method declared(Class<?> owner, String name)
     {
