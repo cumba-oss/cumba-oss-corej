@@ -431,6 +431,12 @@ class ColumnTypeGateTest
         {
             assertThrows(ColumnTypeMismatchException.class, () -> eval(e, c), "control: " + e);
         }
+        // null-free terminal review (clean, pinned): a filter that keeps no row leaves every group
+        // without a value, but the kind and the blankness are the TARGET COLUMN's (D35), never
+        // the selected cells' — a populated Char target still ERRORs
+        assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("max(CHARCOL, group=[USUBJID], filter=(Y == \"never\")) == 5", c),
+                "an empty filter does not exempt a populated Char target");
     }
 
 
