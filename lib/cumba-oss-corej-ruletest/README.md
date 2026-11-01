@@ -44,7 +44,7 @@ production — and it shares no code with the rule corpus.
 | Artifact | Scope | Why |
 |---|---|---|
 | `net.cumba:cumba-oss-datatable` | compile | the table contract |
-| `net.cumba:cumba-oss-datatable-impl` | compile | concrete tables / overlays |
+| `net.cumba:cumba-oss-datatable-impl` | runtime | the implementation behind the contract; excluded from `cumba-oss-datatable-provider-cdt` |
 | `net.cumba:cumba-oss-datatable-provider-cdt` | compile | reads `.cdt` fixture files |
 | `net.cumba:cumba-oss-corej-core` | compile | the engine the harness drives |
 
@@ -58,7 +58,8 @@ gets the harness without JUnit on its classpath.
   codebase — with the Java packages renamed into
   `net.cumba.corej.ruletest.*` for this repository.
 - The `OverlayDataTable` (formerly `TestDataTable`) used by the
-  scenario capture lives in `cumba-oss-datatable-impl`.
+  scenario capture is the contract's `net.cumba.datatable.view.OverlayDataTable`
+  (`cumba-oss-datatable`, since MQ13).
 - **Per-module gate overrides**: `jacoco.line.coverage` is `0.75` (vs the
   project default of `0.80`), and pitest runs at coverage `40` / mutation
   `35`. Some of this module's main sources are exercised by callers that

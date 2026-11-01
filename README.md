@@ -35,6 +35,9 @@ obligation beyond not misrepresenting them.
 
 Depends on **`cumba-oss-commons`** and **`cumba-oss-datatable`**. Both must be on the
 classpath first; they are released separately to Maven Central.
+The engine compiles against the `cumba-oss-datatable` contract module only;
+`cumba-oss-datatable-impl` is a runtime dependency, held by the enforcer rule
+`ban-datatable-impl-at-compile` and `ImplFreeMainCodeTest` in every module.
 
 ## Modules
 

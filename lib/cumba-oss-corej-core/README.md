@@ -26,7 +26,7 @@ output.
 | Artifact | Scope | Why |
 |---|---|---|
 | `net.cumba:cumba-oss-datatable` | compile | the table / SPI contract the engine evaluates against |
-| `net.cumba:cumba-oss-datatable-impl` | compile | concrete table / buffer / view / index impls |
+| `net.cumba:cumba-oss-datatable-impl` | runtime | the implementation behind the contract (`MergedTables`' `ServiceLoader`); never at compile scope (`ban-datatable-impl-at-compile`, `ImplFreeMainCodeTest`) |
 | `net.cumba:cumba-oss-cdisc-library` | compile | rule-package loading (REST + DTO model) |
 | `net.cumba:cumba-oss-web-api` | compile | transitively needed by `cumba-oss-cdisc-library` |
 | `net.cumba:cumba-oss-cdisc-define` | compile | Define-XML object model used by the define-level checks |
