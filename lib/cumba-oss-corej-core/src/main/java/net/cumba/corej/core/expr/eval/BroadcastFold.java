@@ -426,16 +426,16 @@ public final class BroadcastFold
                 || MetadataAttribute.fromFunction(name) != null
                 || MetadataExprScan.readsDefinePerRecord(name)
                 || DomainScan.VARNAME_ANCHORED_CALLS.contains(name)
-                || net.cumba.corej.core.exec.RecordCount.NAME.equals(name)
-                || net.cumba.corej.core.exec.Distinct.NAME.equals(name)
-                || net.cumba.corej.core.exec.Sequence.NAME.equals(name)
-                // G-303 fold 1 (review R-ENG L1): the value-addressed count is a declared row
-                // reader (its descriptor readingRows()) whose filter= reads the REFERENCED
-                // dataset — its arguments are never reads of the evaluated table's columns
-                || net.cumba.corej.core.exec.ReferencedRecordCount.NAME.equals(name)
+                // PLAN-feature-engine-language EL2-pre (EL2-P0): EVERY call that reads another
+                // table — the one predicate the collapse uses (record_count, distinct, sequence,
+                // referenced_record_count as before, and read_value, max / max_date / min_date and
+                // any domain= call, which used to join their arguments' levels); ⚠ a same-table
+                // max(X, group=[G]) is ROW too now, so it no longer absent-folds
+                || EmptyColumnCollapse.readsAnotherTable(c)
                 || net.cumba.corej.core.exec.JoinedRowFold.isQuantifier(name))
         {
             // (record_count, distinct and sequence keep the level their inline operations had —
+            // and every other reader of another table since EL2-pre;
             // runbook W6 D-W6-9 / W7 D-W7-12 / W1b RO: their arguments are parameters, not reads.
             // A quantifier — any / all / none over joined(…) — is never a dataset fact: all / none
             // over a record with no joined rows answer TRUE, over a matched record the condition,
