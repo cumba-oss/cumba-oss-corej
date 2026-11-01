@@ -319,11 +319,12 @@ class AdamTemplateRealStoreTest
     /**
      * {@code PLAN-occds-source-domain-reader-agreement} SR1 (a) and SR2 (a) on our store, under
      * ADaMIG 1.1 — whose inferred {@code adam-occds-1-0} publishes the {@code --} templates — and
-     * under ADaMIG 1.2 ({@code adam-occds-1-1}, concrete AE names; the plan expected no move there,
-     * P0.3 measured one: HEAD stripped the AE names from the subclass list): FA beside AE is one AE
-     * source, so the AE templates are demanded (HEAD read {@code {AE, FA}} multi, D3, and demanded
-     * none); a copied {@code CMTRT} without {@code CMSEQ} is no second domain, so {@code AESEQ} is
-     * demanded and the carried {@code CMTRT} no longer kept (HEAD read {@code {AE, CM}}).
+     * under ADaMIG 1.2 ({@code adam-occds-1-1}, whose AE subclass publishes {@code --} templates
+     * too, not concrete AE names; the plan expected no move there, P0.3 measured one: HEAD dropped
+     * every {@code --} template from the subclass list): FA beside AE is one AE source, so the AE
+     * templates are demanded (HEAD read {@code {AE, FA}} multi, D3, and demanded none); a copied
+     * {@code CMTRT} without {@code CMSEQ} is no second domain, so {@code AESEQ} is demanded and the
+     * carried {@code CMTRT} no longer kept (HEAD read {@code {AE, CM}}).
      */
     @Test
     void requiredVariablesOfAnAdaeWithFaOrACopiedTrtUnderAdamig11NameTheAeTemplates()

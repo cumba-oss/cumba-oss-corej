@@ -51,7 +51,11 @@ import org.jspecify.annotations.Nullable;
  * {@code AdamSubclassDetector} agree on every shape but one residual: {@code AEDECOD} with a
  * {@code --TRT} and no {@code AETERM} / {@code AESEQ} reads the {@code --TRT} domain here and
  * ADVERSE EVENT there — {@code --DECOD} is no evidence (MED-1 (a)) and the detector has no
- * {@code --TRT} veto (LG2 (a)); both ruled, the grid test pins the residual:
+ * {@code --TRT} veto (LG2 (a)); both ruled, the grid test pins the residual. Its real cost is under
+ * ADaMIG 1.2 / 1.3, whose AE subclass publishes {@code --} templates: such an {@code ADAE} reads as
+ * that {@code --TRT} domain, so every AE-subclass template except {@code --TERM} (not demanded of an
+ * Interventions domain, below) resolves there ({@code CMSEQ}, {@code CMSTDTC}, … in place of
+ * {@code AESEQ}, {@code AESTDTC}). The number of domains decides:
  * </p>
  * <ul>
  * <li><b>one</b> domain — a {@code --} name resolves to it and is demanded, present or not: an

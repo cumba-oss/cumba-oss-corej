@@ -310,8 +310,9 @@ class AdamSubclassDetectorTest
      * every subset of eleven columns (2 048 tables, {@code FATERM} in the alphabet guards T1's
      * {@code FASEQ}-only exemption). The one exemption is T4's residual — {@code AEDECOD} with a
      * {@code --TRT} and no {@code AETERM}, {@code AESEQ}, {@code SRCDOM}, foreign {@code --SEQ} or
-     * non-AE {@code --TERM} (MED-1 (a) and LG2 (a) both rule it) — computed by its predicate and
-     * its size pinned at 6, so a widened residual reds.
+     * non-AE {@code --TERM} (MED-1 (a) and LG2 (a) both rule it) — computed by its predicate, its
+     * exact behaviour asserted per shape ({@code domainsOf} = the {@code --TRT} prefixes, the
+     * detector ADVERSE EVENT) and its size pinned at 6, so a widened residual reds.
      */
     @Test
     void theTwoReadersAgreeOnEveryShapeOfTheColumnGrid()
@@ -331,14 +332,27 @@ class AdamSubclassDetectorTest
                     columns.add(alphabet.get(i));
                 }
             }
-            if (isT4Residual(columns))
-            {
-                residual++;
-                continue;
-            }
             AdamSourceDomain.SourceDomains s = AdamSourceDomain.domainsOf(table("ADAE", columns));
             boolean adverseEvent = AdamSubclassDetector.ADVERSE_EVENT
                     .equals(AdamSubclassDetector.detect(OCCDS_SET, columns));
+            if (isT4Residual(columns))
+            {
+                // the residual's exact behaviour: the --TRT prefixes are the domains here, ADVERSE
+                // EVENT there
+                residual++;
+                Set<String> trt = new java.util.TreeSet<>();
+                for (String c : columns)
+                {
+                    if (c.endsWith("TRT"))
+                    {
+                        trt.add(c.substring(0, 2));
+                    }
+                }
+                assertEquals(trt, new java.util.TreeSet<>(s.domains()), columns.toString());
+                assertEquals(trt.size() > 1, s.multi(), columns.toString());
+                assertTrue(adverseEvent, columns + ": the detector says ADVERSE EVENT");
+                continue;
+            }
             boolean i1 = !adverseEvent || (!s.multi() && Set.of("AE").containsAll(s.domains()));
             boolean singleAe = !s.multi() && s.domains().equals(Set.of("AE"));
             boolean topic = columns.contains("AETERM") || columns.contains("AEDECOD");
