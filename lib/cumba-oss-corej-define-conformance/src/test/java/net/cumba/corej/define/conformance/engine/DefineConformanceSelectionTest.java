@@ -16,6 +16,7 @@ import net.cumba.corej.define.conformance.report.RuleExecution;
 import net.cumba.corej.define.conformance.rule.DefineFamilySelectionException;
 import net.cumba.corej.define.conformance.rule.DefineRulePackageManifest;
 import net.cumba.corej.define.conformance.rule.DefineRuleSelectionException;
+import net.cumba.corej.define.conformance.rule.DefineVersionUndeterminedException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -180,16 +181,28 @@ class DefineConformanceSelectionTest
     }
 
 
+    /**
+     * An undetectable version is refused, never defaulted — and since DV4
+     * ({@code PLAN-define-check-version-display}) by its own type, a sibling of the family
+     * selection failure: the corpus is fine, so a front end must not report it as "rules could not
+     * be loaded" with a corpus remedy. It stays a {@link DefineRuleSelectionException} (the CLI's
+     * usage-error mapping).
+     */
     @Test
     void anUndetectableVersionIsARefusalRatherThanADefault(@TempDir Path aDir) throws IOException
     {
-        DefineConformanceInput input = DefineConformanceInput
-                .builder(define(aDir, "d.xml", DEFINE_UNKNOWN)).useDefaultSubmissionFolder(false)
-                .rulesDir(corpus(aDir)).families(List.of("CDISC")).build();
+        Path xml = define(aDir, "d.xml", DEFINE_UNKNOWN);
+        DefineConformanceInput input = DefineConformanceInput.builder(xml)
+                .useDefaultSubmissionFolder(false).rulesDir(corpus(aDir)).families(List.of("CDISC"))
+                .build();
 
         DefineRuleSelectionException e = assertThrows(DefineRuleSelectionException.class,
                 () -> new DefineConformanceEngine().validate(input));
-        assertTrue(e.getMessage().contains("--define-version"), e.getMessage());
+        assertEquals(DefineVersionUndeterminedException.class, e.getClass(), e.toString());
+        assertFalse(e instanceof DefineFamilySelectionException, "no family was selected wrongly");
+        assertEquals("the Define-XML version of " + xml + " could not be determined, and it"
+                + " selects the rule package to validate against. State it explicitly: 2.0 or"
+                + " 2.1 (CLI: --define-version).", e.getMessage());
     }
 
 
@@ -611,7 +624,7 @@ class DefineConformanceSelectionTest
                 .builder(define(aDir, "d.xml", DEFINE_UNKNOWN)).useDefaultSubmissionFolder(false)
                 .versionOverride("   ").rulesDir(corpus(aDir)).families(List.of("CDISC")).build();
 
-        DefineRuleSelectionException e = assertThrows(DefineRuleSelectionException.class,
+        DefineRuleSelectionException e = assertThrows(DefineVersionUndeterminedException.class,
                 () -> new DefineConformanceEngine().validate(input));
         assertTrue(e.getMessage().contains("--define-version"), e.getMessage());
     }

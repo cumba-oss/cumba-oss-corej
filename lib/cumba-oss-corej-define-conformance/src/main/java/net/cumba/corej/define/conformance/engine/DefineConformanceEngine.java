@@ -24,6 +24,7 @@ import net.cumba.corej.define.conformance.rule.DefineFamilySelectionException;
 import net.cumba.corej.define.conformance.rule.DefineRulePackage;
 import net.cumba.corej.define.conformance.rule.DefineRulePackageManifest;
 import net.cumba.corej.define.conformance.rule.DefineRuleSelectionException;
+import net.cumba.corej.define.conformance.rule.DefineVersionUndeterminedException;
 import net.cumba.corej.define.conformance.rule.RuleRepository;
 import net.cumba.corej.define.conformance.tree.ElementNode;
 import net.cumba.corej.define.conformance.tree.ElementNodeBuilder;
@@ -325,9 +326,12 @@ public final class DefineConformanceEngine
         // blank to null — but an embedder passing cfg.getOrDefault(..., "") would hit it.
         if (isBlank(aInput.versionOverride()) && aDetected == null)
         {
-            throw new DefineRuleSelectionException("the Define-XML version of " + aInput.defineXml()
-                    + " could not be determined, and it selects the rule package to validate"
-                    + " against. State it explicitly with --define-version 2.0 / 2.1.");
+            // DV4: its own type — the corpus is fine, the caller states the version — so a front
+            // end never reports it as "rules could not be loaded" with a corpus remedy.
+            throw new DefineVersionUndeterminedException("the Define-XML version of "
+                    + aInput.defineXml() + " could not be determined, and it selects the rule"
+                    + " package to validate against. State it explicitly: 2.0 or 2.1"
+                    + " (CLI: --define-version).");
         }
 
         Path dir = RuleRepository
