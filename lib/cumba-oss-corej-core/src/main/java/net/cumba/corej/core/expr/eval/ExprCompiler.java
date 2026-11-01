@@ -5163,11 +5163,7 @@ public final class ExprCompiler
         {
             return false;
         }
-        String end = cur.getValueAsString();
-        String start = next.getValueAsString();
-        long gap = IsoDateComparison.certainGapDays(end, start);
-        return gap != Long.MIN_VALUE && gap < 2
-                && !IsoDateComparison.fires(end, start, 1, false, false);
+        return IsoDateComparison.withinDayWindow(cur.getValueAsString(), next.getValueAsString());
     }
 
 

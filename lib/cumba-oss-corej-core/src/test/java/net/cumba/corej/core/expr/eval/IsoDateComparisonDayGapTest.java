@@ -1,7 +1,16 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import net.cumba.corej.core.exec.IsoDateCorpus;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -14,6 +23,8 @@ class IsoDateComparisonDayGapTest
 {
 
     private static final long UNBOUNDED = Long.MIN_VALUE;
+
+    private static final int UNPOSITIONABLE_SAMPLE = 60;
 
     @ParameterizedTest(name = "{0} -> {1}: {2}")
     @CsvSource(
@@ -32,6 +43,77 @@ class IsoDateComparisonDayGapTest
     void dayDistance(String end, String start, long expected)
     {
         assertEquals(expected, IsoDateComparison.certainGapDays(end, start));
+    }
+
+
+    /**
+     * The single reading ({@code Side.readOnce}: both bounds from one {@link IsoDateBounds#hullOf})
+     * answers the gap and the whole window exactly as the separate bound reads
+     * ({@link IsoDateBounds#lower} / {@link IsoDateBounds#upper}) and the string form of
+     * {@link IsoDateComparison#fires} do — over every ordered pair of the positionable
+     * {@code IsoDateCorpus} values and the first {@value #UNPOSITIONABLE_SAMPLE} unpositionable
+     * ones (the whole corpus squared is out of a unit test's reach).
+     */
+    @Test
+    void theOneHullReadingAnswersAsTheSeparateBoundReads()
+    {
+        List<String> values = new ArrayList<>();
+        int unpositionable = 0;
+        for (String v : new LinkedHashSet<>(IsoDateCorpus.all()))
+        {
+            boolean positionable = IsoDateBounds.lower(v) != null && IsoDateBounds.upper(v) != null;
+            if (positionable || unpositionable++ < UNPOSITIONABLE_SAMPLE)
+            {
+                values.add(v);
+            }
+        }
+        List<String> disagreements = new ArrayList<>();
+        long inWindow = 0;
+        long bounded = 0;
+        for (String end : values)
+        {
+            for (String start : values)
+            {
+                long gap = referenceGap(end, start);
+                boolean window = gap != UNBOUNDED && gap < 2
+                        && !IsoDateComparison.fires(end, start, 1, false, false);
+                if (IsoDateComparison.certainGapDays(end, start) != gap
+                        || IsoDateComparison.withinDayWindow(end, start) != window)
+                {
+                    disagreements.add(end + " -> " + start);
+                }
+                bounded += gap != UNBOUNDED ? 1 : 0;
+                inWindow += window ? 1 : 0;
+            }
+        }
+        assertEquals(List.of(), disagreements.subList(0, Math.min(20, disagreements.size())),
+                disagreements.size() + " disagreements");
+        assertTrue(inWindow > 1_000 && bounded - inWindow > 1_000, "a non-vacuous pair space: "
+                + bounded + " bounded, " + inWindow + " in the window");
+    }
+
+
+    /** The gap as the pre-EL4-fold code read it: four separate bound reads. */
+    private static long referenceGap(String end, String start)
+    {
+        @Nullable
+        String endUpper = IsoDateBounds.upper(end);
+        @Nullable
+        String startLower = IsoDateBounds.lower(start);
+        if (endUpper == null || startLower == null || IsoDateBounds.lower(end) == null
+                || IsoDateBounds.upper(start) == null)
+        {
+            return UNBOUNDED;
+        }
+        try
+        {
+            return LocalDate.parse(startLower.substring(0, 10)).toEpochDay()
+                    - LocalDate.parse(endUpper.substring(0, 10)).toEpochDay();
+        }
+        catch (DateTimeException | IndexOutOfBoundsException e)
+        {
+            return UNBOUNDED;
+        }
     }
 
 

@@ -315,10 +315,37 @@ public final class IsoDateComparison
      */
     static long certainGapDays(String end, String start)
     {
-        String endUpper = IsoDateBounds.upper(end);
-        String startLower = IsoDateBounds.lower(start);
-        if (endUpper == null || startLower == null || IsoDateBounds.lower(end) == null
-                || IsoDateBounds.upper(start) == null)
+        return certainGapDays(Side.readOnce(end), Side.readOnce(start));
+    }
+
+
+    /**
+     * EL4's whole day window on two character values: the pair corresponds when both hulls are
+     * bounded, the certain gap is below two days ({@link #certainGapDays}) and D71a's strict
+     * {@code end > start} does not fire. Each value is read <b>once</b> ({@link Side#readOnce}: one
+     * {@link IsoDateBounds#hullOf} pass for both bounds) and the reading serves the gap and the
+     * overlap test alike — the neighbour pair loop calls this per pair.
+     *
+     * @param end
+     *            the earlier record's value
+     * @param start
+     *            the next record's value
+     * @return whether the hulls leave the pair within the window
+     */
+    static boolean withinDayWindow(String end, String start)
+    {
+        Side e = Side.readOnce(end);
+        Side s = Side.readOnce(start);
+        long gap = certainGapDays(e, s);
+        return gap != Long.MIN_VALUE && gap < 2 && !fires(e, s, 1, false, false);
+    }
+
+
+    private static long certainGapDays(Side end, Side start)
+    {
+        String endUpper = end.upper();
+        String startLower = start.lower();
+        if (endUpper == null || startLower == null || end.lower() == null || start.upper() == null)
         {
             return Long.MIN_VALUE;
         }
@@ -384,7 +411,7 @@ public final class IsoDateComparison
         {
             return false;
         }
-        Side side = new Side(value, true);
+        Side side = Side.readOnce(value);
         String lo = side.lower();
         String hi = side.upper();
         if (lo == null || hi == null)
@@ -531,6 +558,23 @@ public final class IsoDateComparison
          */
         Side(String aText, boolean aPreRead)
         {
+            this(aText, aPreRead, false);
+        }
+
+
+        /**
+         * An operand read in full whatever its shape, both bounds from one
+         * {@link IsoDateBounds#hullOf} pass (one core computation instead of one per bound; the two
+         * agree, {@code IsoDateBoundsTest}) — for a caller that needs the bounds anyway.
+         */
+        static Side readOnce(String aText)
+        {
+            return new Side(aText, true, true);
+        }
+
+
+        private Side(String aText, boolean aPreRead, boolean aOneHull)
+        {
             text = aText;
             core = IsoDateBounds.core(aText);
             // EB1 (J-a fold, R1 HIGH): an hour-precision value with a sub-hour offset has a
@@ -551,8 +595,17 @@ public final class IsoDateComparison
                 complete = false;
             }
             read = aPreRead || !complete;
-            lower = read ? IsoDateBounds.lower(aText) : null;
-            upper = read ? IsoDateBounds.upper(aText) : null;
+            if (read && aOneHull)
+            {
+                IsoDateBounds.Hull hull = IsoDateBounds.hullOf(aText);
+                lower = hull == null ? null : hull.lower();
+                upper = hull == null ? null : hull.upper();
+            }
+            else
+            {
+                lower = read ? IsoDateBounds.lower(aText) : null;
+                upper = read ? IsoDateBounds.upper(aText) : null;
+            }
             precision = read ? precisionOf(core) : 0;
         }
 
