@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
-import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 import net.cumba.datatable.INumericBuffer;
 import net.cumba.datatable.help.CDT;
@@ -83,6 +82,48 @@ public final class ComputedVector implements Vector
         Object apply(int row);
     }
 
+
+    /**
+     * The TYPED producer ({@link #typed}, {@link #typedOfKind}, {@link #ofColumnName}'s shape): one
+     * row's cell, which keeps its own type and its missing identity. A dedicated interface — not
+     * the JDK's {@code IntFunction<IDataValue>}, whose lambda returns NullAway does not check — so
+     * a {@code row -> null} producer is a compile error in the main sources (null-free terminal
+     * review M2, as E4 did for {@link Producer}); a {@code null} from a producer outside NullAway's
+     * reach is refused at the row read, naming the producer.
+     */
+    @FunctionalInterface
+    public interface CellProducer
+    {
+
+        /**
+         * The cell of a 0-based row.
+         *
+         * @param row
+         *            the row
+         * @return its cell; never {@code null} — a missing value is a cell
+         */
+        IDataValue apply(int row);
+    }
+
+
+    /**
+     * The CARRIER producer ({@link #remapped}, {@link #carried}): one row's carrier, handed through
+     * with every channel kept. Dedicated for the same reason as {@link CellProducer}.
+     */
+    @FunctionalInterface
+    public interface CarrierProducer
+    {
+
+        /**
+         * The carrier of a 0-based row.
+         *
+         * @param row
+         *            the row
+         * @return its carrier; never {@code null}
+         */
+        TypedValue apply(int row);
+    }
+
     /**
      * Optional typed producer ({@code null} for an ordinary computed vector). When present the row
      * is produced as an {@link IDataValue} that keeps its own type, and the carrier's resolved
@@ -95,13 +136,13 @@ public final class ComputedVector implements Vector
      * noise folding; it reads the typed cell of {@code JoinLookup.lookupValue} now.
      * </p>
      */
-    private final @Nullable IntFunction<IDataValue> typedProducer;
+    private final @Nullable CellProducer typedProducer;
 
     /**
      * Optional carrier producer ({@code null} for every vector but a {@link #remapped} one): hands
      * another vector's carrier through unchanged, every channel kept.
      */
-    private final @Nullable IntFunction<TypedValue> carrierProducer;
+    private final @Nullable CarrierProducer carrierProducer;
 
     /** J7: the authored name this vector stands for, when it is a gated column reference. */
     private final @Nullable String gatedName;
@@ -175,8 +216,8 @@ public final class ComputedVector implements Vector
 
 
     private ComputedVector(int rowCount, DataValueType declaredType, Producer producer,
-            @Nullable IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
-            @Nullable IntFunction<TypedValue> carrierProducer, @Nullable BooleanSupplier blank,
+            @Nullable CellProducer typedProducer, @Nullable String gatedName,
+            @Nullable CarrierProducer carrierProducer, @Nullable BooleanSupplier blank,
             ColumnTypeGate.@Nullable Kind definiteKind)
     {
         this.declaredType = declaredType;
@@ -249,14 +290,14 @@ public final class ComputedVector implements Vector
      * @return the typed vector
      */
     public static ComputedVector typed(int rowCount, DataValueType declaredType,
-            IntFunction<IDataValue> typedProducer)
+            CellProducer typedProducer)
     {
         return typedInternal(rowCount, declaredType, typedProducer, null, null);
     }
 
 
     /**
-     * {@link #typed(int, DataValueType, IntFunction)} with a <b>gated name</b> (J7), so the
+     * {@link #typed(int, DataValueType, CellProducer)} with a <b>gated name</b> (J7), so the
      * column-type gate can check this vector and name it in a mismatch message.
      *
      * @param rowCount
@@ -265,20 +306,20 @@ public final class ComputedVector implements Vector
      *            the joined column's declared type
      * @param typedProducer
      *            computes the row's typed value; never {@code null} (see
-     *            {@link #typed(int, DataValueType, IntFunction)})
+     *            {@link #typed(int, DataValueType, CellProducer)})
      * @param gatedName
      *            the authored name, or {@code null} to stay outside the gate
      * @return the typed vector
      */
     public static ComputedVector typed(int rowCount, DataValueType declaredType,
-            IntFunction<IDataValue> typedProducer, @Nullable String gatedName)
+            CellProducer typedProducer, @Nullable String gatedName)
     {
         return typedInternal(rowCount, declaredType, typedProducer, gatedName, null);
     }
 
 
     /**
-     * {@link #typed(int, DataValueType, IntFunction, String)} with the gated column's
+     * {@link #typed(int, DataValueType, CellProducer, String)} with the gated column's
      * <b>blankness</b> (B5 S12 / T14): {@code blank} answers whether the authored column holds no
      * value in any row, asked by the column-type gate only at its throw point — for a joined column
      * it is {@code JoinLookup.sourceColumnIsBlank}, the SOURCE column's content (never the merged
@@ -297,8 +338,7 @@ public final class ComputedVector implements Vector
      * @return the typed vector
      */
     public static ComputedVector typed(int rowCount, DataValueType declaredType,
-            IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
-            BooleanSupplier blank)
+            CellProducer typedProducer, @Nullable String gatedName, BooleanSupplier blank)
     {
         return typedInternal(rowCount, declaredType, typedProducer, gatedName, blank);
     }
@@ -320,7 +360,7 @@ public final class ComputedVector implements Vector
      * @return the vector
      */
     static ComputedVector carried(int rowCount, DataValueType declaredType,
-            IntFunction<TypedValue> carrierProducer)
+            CarrierProducer carrierProducer)
     {
         return new ComputedVector(rowCount, declaredType, _ ->
         {
@@ -356,16 +396,15 @@ public final class ComputedVector implements Vector
 
 
     private static ComputedVector typedInternal(int rowCount, DataValueType declaredType,
-            IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
-            @Nullable BooleanSupplier blank)
+            CellProducer typedProducer, @Nullable String gatedName, @Nullable BooleanSupplier blank)
     {
         return typedInternal(rowCount, declaredType, typedProducer, gatedName, blank, null);
     }
 
 
     private static ComputedVector typedInternal(int rowCount, DataValueType declaredType,
-            IntFunction<IDataValue> typedProducer, @Nullable String gatedName,
-            @Nullable BooleanSupplier blank, ColumnTypeGate.@Nullable Kind definiteKind)
+            CellProducer typedProducer, @Nullable String gatedName, @Nullable BooleanSupplier blank,
+            ColumnTypeGate.@Nullable Kind definiteKind)
     {
         // ⚑ The untyped producer is never invoked for a typed vector (value() branches on
         // typedProducer), so it is a guard rather than a code path: if the branching is ever
@@ -379,7 +418,7 @@ public final class ComputedVector implements Vector
 
 
     /**
-     * {@link #typed(int, DataValueType, IntFunction)} with a <b>definite kind</b>
+     * {@link #typed(int, DataValueType, CellProducer)} with a <b>definite kind</b>
      * ({@link Vector#definiteKind()}, {@code PLAN-corej-typed-number-carriers} TN-2): a selector
      * that hands back a cell of a column whose kind is known for the evaluation — a grouped
      * {@code max} / {@code read_value} over its target column.
@@ -395,14 +434,14 @@ public final class ComputedVector implements Vector
      * @return the typed vector
      */
     public static ComputedVector typedOfKind(int rowCount, DataValueType declaredType,
-            ColumnTypeGate.@Nullable Kind definiteKind, IntFunction<IDataValue> typedProducer)
+            ColumnTypeGate.@Nullable Kind definiteKind, CellProducer typedProducer)
     {
         return typedInternal(rowCount, declaredType, typedProducer, null, null, definiteKind);
     }
 
 
     /**
-     * {@link #typedOfKind(int, DataValueType, ColumnTypeGate.Kind, IntFunction)} with the
+     * {@link #typedOfKind(int, DataValueType, ColumnTypeGate.Kind, CellProducer)} with the
      * selector's <b>blankness</b> ({@code ECT-Q5} ⓐ, typed-number terminal review M2):
      * {@code blank} answers whether the vector holds no value in any row — the target column of a
      * grouped {@code max} / {@code read_value} is blank, every {@code row_max} candidate column is,
@@ -424,7 +463,7 @@ public final class ComputedVector implements Vector
      */
     public static ComputedVector typedOfKind(int rowCount, DataValueType declaredType,
             ColumnTypeGate.@Nullable Kind definiteKind, BooleanSupplier blank,
-            IntFunction<IDataValue> typedProducer)
+            CellProducer typedProducer)
     {
         return typedInternal(rowCount, declaredType, typedProducer, null, blank, definiteKind);
     }
@@ -530,10 +569,30 @@ public final class ComputedVector implements Vector
     {
         if (carrierProducer != null)
         {
-            return carrierProducer.apply(row);
+            return requireRow(carrierProducer, carrierProducer.apply(row), row);
         }
-        return typedProducer != null ? TypedValue.typedCell(declaredType, typedProducer.apply(row))
+        return typedProducer != null
+                ? TypedValue.typedCell(declaredType,
+                        requireRow(typedProducer, typedProducer.apply(row), row))
                 : carrier(declaredType, requireRowValue(producer, producer.apply(row), row));
+    }
+
+
+    /**
+     * The typed and carrier producers' backstop (null-free terminal review M2): as
+     * {@link #requireRowValue}, a {@code null} from a producer outside NullAway's reach is an
+     * engine defect, raised here naming the producer.
+     */
+    private <T> T requireRow(Object aProducer, @Nullable T value, int row)
+    {
+        if (value == null)
+        {
+            throw new IllegalStateException("the computed value producer "
+                    + producerClassName(aProducer) + " answered null at row " + row + " (declared "
+                    + declaredType + ") — a value channel never carries null (NF §1): a producer"
+                    + " hands back a cell or ScalarSemantics.computedMissing()");
+        }
+        return value;
     }
 
 
@@ -559,6 +618,13 @@ public final class ComputedVector implements Vector
 
     /** The producer's defining class (a lambda's enclosing class), for the backstop's message. */
     static String producerName(Producer aProducer)
+    {
+        return producerClassName(aProducer);
+    }
+
+
+    /** Any producer's defining class (a lambda's enclosing class). */
+    private static String producerClassName(Object aProducer)
     {
         String name = aProducer.getClass().getName();
         int lambda = name.indexOf("$$Lambda");

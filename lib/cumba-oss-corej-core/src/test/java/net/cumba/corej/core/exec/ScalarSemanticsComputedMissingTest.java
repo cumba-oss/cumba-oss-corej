@@ -131,6 +131,29 @@ class ScalarSemanticsComputedMissingTest
         {
             violations.add("ComputedVector.Producer.apply return");
         }
+        // null-free terminal review M2: the typed and carrier producers are dedicated interfaces
+        // with a non-null return too, never the JDK's IntFunction
+        Method cell = ComputedVector.CellProducer.class.getMethod("apply", int.class);
+        if (isNullable(cell.getAnnotatedReturnType()))
+        {
+            violations.add("ComputedVector.CellProducer.apply return");
+        }
+        Method carrier = ComputedVector.CarrierProducer.class.getMethod("apply", int.class);
+        if (isNullable(carrier.getAnnotatedReturnType()))
+        {
+            violations.add("ComputedVector.CarrierProducer.apply return");
+        }
+        for (Method factory : ComputedVector.class.getDeclaredMethods())
+        {
+            for (Class<?> parameter : factory.getParameterTypes())
+            {
+                if (parameter == IntFunction.class)
+                {
+                    violations.add("ComputedVector." + factory.getName()
+                            + " takes an IntFunction producer");
+                }
+            }
+        }
         assertTrue(violations.isEmpty(),
                 "NF §1 (enforced): a payload entry point of the value channel declares a NULLABLE"
                         + " value again — a missing value is a cell (computedMissing(),"
@@ -201,17 +224,15 @@ class ScalarSemanticsComputedMissingTest
         {
             violations.add("TypedValue.typedCell(cell) parameter");
         }
+        // ComputedVector.typed's producer: since the null-free terminal review M2 a dedicated
+        // CellProducer, whose return NullAway checks on every lambda (the IntFunction<IDataValue>
+        // type argument this read one level in is gone) — its return is censused in
+        // thePayloadEntryPointsDeclareNoNullablePayload
         Method typed = ComputedVector.class.getMethod("typed", int.class, DataValueType.class,
-                IntFunction.class);
-        AnnotatedType producer = typed.getAnnotatedParameterTypes()[2];
-        assertTrue(producer instanceof AnnotatedParameterizedType,
-                "ComputedVector.typed's producer must stay a parameterised IntFunction<IDataValue>"
-                        + " — a raw or erased parameter would make the check below blind");
-        AnnotatedType arg = ((AnnotatedParameterizedType) producer)
-                .getAnnotatedActualTypeArguments()[0];
-        if (isNullable(arg))
+                ComputedVector.CellProducer.class);
+        if (isNullable(typed.getAnnotatedParameterTypes()[2]))
         {
-            violations.add("ComputedVector.typed producer type argument");
+            violations.add("ComputedVector.typed producer parameter");
         }
 
         assertTrue(violations.isEmpty(),
@@ -879,7 +900,10 @@ class ScalarSemanticsComputedMissingTest
     // 40 -> 39 (PACK J block J-b fold, review RB7b M1): KeyColumns.cellOf went (-1) — the
     // blankness question is answered on the key identity itself (KeyColumns.blankIdentity), so no
     // data value is built per cell and no producer replaced it.
-    private static final int EXPECTED_VALUE_PRODUCERS = 39;
+    // 39 -> 40 (null-free terminal review M2): ComputedVector.CellProducer.apply (+1), the typed
+    // producer's dedicated interface — READ: its return is non-null, NullAway-checked on every
+    // lambda, and refused at the row read naming the producer (ComputedVector.requireRow).
+    private static final int EXPECTED_VALUE_PRODUCERS = 40;
 
     private static Method declared(Class<?> owner, String name)
     {

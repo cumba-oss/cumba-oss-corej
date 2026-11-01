@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
-import java.util.function.IntFunction;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.help.CDT;
 import net.cumba.datatable.values.DataValueBoolean;
@@ -98,7 +97,7 @@ class ComputedVectorCompactionTest
     @Test
     void aTypedVectorFreezesAndEveryChannelOfEveryRowIsUnchanged()
     {
-        IntFunction<IDataValue> cells = r -> copyOf(CELLS[r % CELLS.length]);
+        ComputedVector.CellProducer cells = r -> copyOf(CELLS[r % CELLS.length]);
         ComputedVector.Stored stored = ComputedVector
                 .storeForm(ComputedVector.typed(ROWS, DataValueType.STRING, cells));
         assertEquals("compacted", stored.form());
@@ -191,7 +190,7 @@ class ComputedVectorCompactionTest
     @Test
     void theFrozenBlanknessIsTheSuppliersStoreTimeAnswerNotTheCells()
     {
-        IntFunction<IDataValue> allMissing = _ -> new DataValueMissing(MissingValue.MIS);
+        ComputedVector.CellProducer allMissing = _ -> new DataValueMissing(MissingValue.MIS);
         ComputedVector notBlank = ComputedVector.typed(ROWS, DataValueType.STRING, allMissing,
                 "X.COL", () -> false);
         ComputedVector blank = ComputedVector.typed(ROWS, DataValueType.STRING,

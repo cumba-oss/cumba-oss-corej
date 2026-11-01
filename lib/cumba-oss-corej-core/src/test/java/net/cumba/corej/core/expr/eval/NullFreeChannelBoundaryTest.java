@@ -224,6 +224,34 @@ class NullFreeChannelBoundaryTest
 
 
     /**
+     * Null-free terminal review M2: the TYPED and CARRIER producers take E4's backstop too — a
+     * {@code null} cell or carrier from a producer outside NullAway's reach (this test source)
+     * raises an engine error naming the producer at the row read, where it used to NPE later with
+     * no producer named.
+     */
+    @Test
+    @DisplayName("M2: a null from a typed or carrier producer errors, naming the producer")
+    void aNullFromATypedOrCarrierProducerErrorsNamingIt()
+    {
+        ComputedVector typed = ComputedVector.typed(2, DataValueType.STRING,
+                row -> row == 0 ? DataValues.of("a") : null);
+        assertEquals("a", typed.value(0).resolved());
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> typed.value(1));
+        assertTrue(e.getMessage().contains(NullFreeChannelBoundaryTest.class.getName()),
+                e.getMessage());
+        assertTrue(e.getMessage().contains("row 1"), e.getMessage());
+
+        ComputedVector carried = ComputedVector.remapped(typed, 2, row -> row == 0 ? 0 : -1);
+        assertEquals("a", carried.value(0).resolved());
+        ComputedVector nullCarrier = ComputedVector.carried(1, DataValueType.STRING, _ -> null);
+        IllegalStateException c = assertThrows(IllegalStateException.class,
+                () -> nullCarrier.value(0));
+        assertTrue(c.getMessage().contains(NullFreeChannelBoundaryTest.class.getName()),
+                c.getMessage());
+    }
+
+
+    /**
      * E5 / NV1 (a): an ungated provider call compares as the {@code MissingValue} it broadcasts —
      * {@code D34 #5-2}: a missing and a present value are not equal, two identical missings are.
      */
