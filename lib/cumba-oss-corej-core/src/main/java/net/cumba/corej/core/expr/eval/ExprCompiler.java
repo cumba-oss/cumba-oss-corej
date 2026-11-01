@@ -11185,24 +11185,26 @@ public final class ExprCompiler
     /**
      * Whether the string list literal {@code right} ({@link #isAllStringList}) states a character
      * kind to a computed probe exactly as its {@code ==} disjunction does (typed-number terminal
-     * review M3, D81): every member a plain string literal — a {@code date("…")} /
-     * {@code time("…")} member's {@code ==} is the temporal family's, which no computed check reads
-     * — and at least one not the blank {@code ""} (a blank comparison is never checked, TN-3).
+     * review M3, D81): at least one member a plain string literal other than the blank {@code ""}
+     * (a blank comparison is never checked, TN-3). A {@code date("…")} / {@code time("…")} member
+     * is skipped, not disqualifying (typed-number fold 2, LOW-B): its {@code ==} is the temporal
+     * family's, which no computed check reads, but the disjunction's plain {@code == "A"} term
+     * still errors — so {@code coalesce(NUMCOL, 0) in ["A", date("2020-01-01")]} errors as
+     * {@code … == "A" or … == date("2020-01-01")} does.
      */
     private static boolean isPlainNonBlankStringList(Expr right)
     {
         @SuppressWarnings("unchecked")
         List<Expr> items = (List<Expr>) ((Expr.Lit) right).value();
-        boolean nonBlank = false;
         for (Expr item : items)
         {
-            if (temporalConversionOf(item) != null)
+            if (temporalConversionOf(item) == null
+                    && (!(item instanceof Expr.Lit lit) || !"".equals(lit.value())))
             {
-                return false;
+                return true;
             }
-            nonBlank |= !(item instanceof Expr.Lit lit) || !"".equals(lit.value());
         }
-        return nonBlank;
+        return false;
     }
 
 

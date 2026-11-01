@@ -461,6 +461,28 @@ class ColumnTypeGateTest
 
 
     /**
+     * Typed-number fold 2, LOW-B (D81, member by member): a {@code date("…")} member does not
+     * disarm the check of the plain string members beside it — the disjunction's {@code == "A"}
+     * term errors, so the list errors; a list whose only plain member is the blank {@code ""}
+     * states no kind (TN-3), with or without a temporal member.
+     */
+    @Test
+    @DisplayName("fold 2 LOW-B: a date() member does not disarm the string members' check")
+    void aTemporalMemberDoesNotDisarmTheStringMembersCheck()
+    {
+        EvaluationContext c = foldCtx();
+        for (String e : List.of("coalesce(NUMCOL, 0) in [\"A\", date(\"2020-01-01\")]",
+                "coalesce(NUMCOL, 0) == \"A\" or coalesce(NUMCOL, 0) == date(\"2020-01-01\")",
+                "coalesce(NUMCOL, 0) not in [date(\"2020-01-01\"), \"A\"]"))
+        {
+            assertThrows(ColumnTypeMismatchException.class, () -> eval(e, c), e);
+        }
+        assertDoesNotThrow(() -> eval("coalesce(NUMCOL, 0) in [\"\", date(\"2020-01-01\")]", c),
+                "a blank plain member states no kind");
+    }
+
+
+    /**
      * Review M3 follow-up (D81, member by member): a membership answers exactly as its {@code ==}
      * disjunction — a probe with a static kind ({@code num()}, arithmetic) is no computed operand,
      * and a temporal member's {@code ==} is the temporal family's; neither is judged by the
