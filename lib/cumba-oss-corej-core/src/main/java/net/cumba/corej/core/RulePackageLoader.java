@@ -2351,16 +2351,21 @@ public final class RulePackageLoader
     /**
      * Restores the legacy SKIP contract for <b>hand-authored</b> native rules
      * ({@code PLAN-classifier-redesign}, Phase-0 filed hazard): a Check that inlines a
-     * library/define/dictionary-dependent operation call without an availability gate broadcasts
-     * {@code null} when the provider is absent — no row fires and the rule silently PASSes where
-     * the declaration-keyed legacy path reports SKIPPED. This pass injects, per missing term, the
-     * exact gate shape the retired offline converter {@code OperationInliner} once baked into the
-     * corpus: {@code library_available()} plus {@code available(<op-call>)} for a library-dependent
-     * call, {@code dictionary_available("<type>")} per distinct dictionary type, and
+     * library/define/dictionary-dependent operation call without an availability gate is not
+     * answered when the provider is absent or unusable: the call raises
+     * {@code UnusableProviderAnswerException} at evaluation, which {@code RuleRunner} reports
+     * SKIPPED with the provider's reason (since the null-free value channel; before it, the call
+     * broadcast {@code null}, no row fired and the rule silently PASSed where the declaration-keyed
+     * legacy path reports SKIPPED). The gate makes that SKIP a declared precondition, decided
+     * before any row is read. This pass injects, per missing term, the exact gate shape the retired
+     * offline converter {@code OperationInliner} once baked into the corpus:
+     * {@code library_available()} plus {@code available(<op-call>)} for a library-dependent call,
+     * {@code dictionary_available("<type>")} per distinct dictionary type, and
      * {@code available(<op-call>)} for a define-dependent call ({@code available} covers the
      * absent-provider case; there is no define-presence builtin). The inliner's emptiness exemption
-     * is honoured: a call whose every use is a direct {@code empty()} / {@code is_missing()}
-     * operand gets no {@code available()} term, or the gate would make the rule unreachable.
+     * is honoured: a call whose every use is a direct {@code empty()} operand gets no
+     * {@code available()} term, or the gate would make the rule unreachable
+     * ({@link #testsOnlyEmptiness}; {@code is_missing()} no longer earns it, D50).
      *
      * <p>
      * Idempotent by term presence: gates already in the {@code Precondition} (the entire shipped
@@ -2552,8 +2557,12 @@ public final class RulePackageLoader
      * {@code available(<op>)} gate would make it unreachable. Ported from the retired
      * {@code OperationInliner}, so loader-injected gates keep the exact shape it baked.
      * {@code is_missing} no longer earns the exemption (register D50, owner 2026-10-05): it is true
-     * only for a {@code MissingValue}, and an unavailable provider answer is an empty result, not a
-     * missing one — exempting it would let such a rule pass silently instead of SKIP.
+     * only for a {@code MissingValue}, and an available provider's empty answer is an empty result
+     * ({@code []} / {@code ""}), never a missing one — so {@code is_missing(<call>)} cannot test
+     * what {@code empty(<call>)} tests, and it gets the {@code available()} term like any other
+     * use. (An UNAVAILABLE provider's answer is no value at all: the call raises
+     * {@code UnusableProviderAnswerException} and the rule is SKIPPED at evaluation — the gate this
+     * shapes only moves that SKIP to the precondition.)
      */
     private static boolean testsOnlyEmptiness(net.cumba.corej.core.expr.ast.Expr check,
             net.cumba.corej.core.expr.ast.Expr opCall)
