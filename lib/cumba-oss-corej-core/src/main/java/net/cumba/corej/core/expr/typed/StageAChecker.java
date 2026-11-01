@@ -3311,7 +3311,7 @@ public final class StageAChecker
             net.cumba.corej.core.exec.SortKeys.numericKeyColumn(c.name(), node,
                     (Expr.Call) net.cumba.corej.core.exec.SortKeys.column(node));
         }
-        catch (net.cumba.corej.core.expr.ExpressionException ex)
+        catch (ExpressionException ex)
         {
             find(StageAErrorKind.PARAMETER_TYPE, ex.getMessage() + at(c));
         }

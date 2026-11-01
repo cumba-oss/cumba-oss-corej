@@ -3320,7 +3320,6 @@ public final class RulePackageLoader
         case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts().stream()
                 .anyMatch(x -> readsBinding(x, name));
         case net.cumba.corej.core.expr.ast.Expr.Not n -> readsBinding(n.inner(), name);
-        default -> false;
         };
     }
 
