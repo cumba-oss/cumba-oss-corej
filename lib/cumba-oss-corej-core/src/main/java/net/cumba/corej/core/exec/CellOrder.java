@@ -159,7 +159,82 @@ public final class CellOrder
     }
 
 
+    /**
+     * One sort key over CONVERTED values ({@code PLAN-feature-engine-language} EL1-P3, the
+     * {@code num(COL)} key): classified and ordered by {@code converted} — a {@link Number}, a
+     * {@link Primitives.MissingMember} — with an equal-number tie broken by {@code tieText}, the
+     * cell's own text ({@code "5"} before {@code "5.0"}, as a plain numeric key under O22 / O24),
+     * never by the converted number's canonical text, which would tie the two fully.
+     *
+     * @param converted
+     *            the key's converted values, position {@code i} the {@code i}-th row
+     * @param tieText
+     *            the value whose text breaks a tie at position {@code i} ({@link #valueOf} of the
+     *            unconverted cell)
+     * @return the decorated key
+     */
+    public static Key key(List<?> converted,
+            java.util.function.IntFunction<@Nullable Object> tieText)
+    {
+        return decorate(converted.size(), converted::get, tieText);
+    }
+
+
+    /**
+     * The {@code num(COL)} sort key read straight from a table column at {@code rows}
+     * ({@code PLAN-feature-engine-language} EL1): each cell converted as {@code num()} converts it
+     * ({@link Primitives#numValueOfPresent}) — a missing cell keeps its marker (D85c), a cell that
+     * does not convert ({@code "UNS"}, {@code ""}) is the computed {@code MIS} and sorts with the
+     * missings — and a tie broken by the cell's own text
+     * ({@link #key(List, java.util.function.IntFunction)}).
+     *
+     * @param column
+     *            the key's column
+     * @param rows
+     *            the rows, position {@code i} is row {@code rows[i]} (not copied, not modified)
+     * @return the decorated key
+     */
+    public static Key numericKey(net.cumba.datatable.IDataTableColumn column, int[] rows)
+    {
+        return decorate(rows.length, i -> numericValueOf(column.getDataValue(rows[i])),
+                i -> valueOf(column.getDataValue(rows[i])));
+    }
+
+
+    /**
+     * The value of a cell under {@code num()} as this order compares it: a missing cell its
+     * {@link Primitives.MissingMember}, a cell that does not convert the computed {@code MIS}'s,
+     * else the number.
+     *
+     * @param cell
+     *            the cell
+     * @return the comparable converted value
+     */
+    public static Object numericValueOf(IDataValue cell)
+    {
+        MissingValue missing = TypedValue.missingIdentityOf(cell);
+        if (missing != null)
+        {
+            return new Primitives.MissingMember(missing);
+        }
+        Object converted = Primitives.numValueOfPresent(cell);
+        if (converted instanceof IDataValue computed)
+        {
+            MissingValue marker = TypedValue.missingIdentityOf(computed);
+            return new Primitives.MissingMember(marker != null ? marker : MissingValue.MIS);
+        }
+        return converted;
+    }
+
+
     private static Key decorate(int n, java.util.function.IntFunction<@Nullable Object> valueAt)
+    {
+        return decorate(n, valueAt, valueAt);
+    }
+
+
+    private static Key decorate(int n, java.util.function.IntFunction<@Nullable Object> valueAt,
+            java.util.function.IntFunction<@Nullable Object> tieAt)
     {
         long[] packed = new long[n];
         double[] number = new double[n];
@@ -188,7 +263,7 @@ public final class CellOrder
         }
         if (!numeric)
         {
-            return new Key(false, packed, null, valueAt);
+            return new Key(false, packed, null, valueAt, tieAt);
         }
         for (int i = 0; i < n; i++)
         {
@@ -197,7 +272,7 @@ public final class CellOrder
                 packed[i] = NUMBER << CLASS_SHIFT;
             }
         }
-        return new Key(true, packed, number, valueAt);
+        return new Key(true, packed, number, valueAt, tieAt);
     }
 
     /**
@@ -216,13 +291,18 @@ public final class CellOrder
 
         private final java.util.function.IntFunction<@Nullable Object> valueAt;
 
+        /** The value whose text breaks a tie — the cell's own, for a converted key (EL1-P3). */
+        private final java.util.function.IntFunction<@Nullable Object> tieAt;
+
         private Key(boolean aNumeric, long[] aPacked, double @Nullable [] aNumber,
-                java.util.function.IntFunction<@Nullable Object> aValueAt)
+                java.util.function.IntFunction<@Nullable Object> aValueAt,
+                java.util.function.IntFunction<@Nullable Object> aTieAt)
         {
             numeric = aNumeric;
             packed = aPacked;
             number = aNumber;
             valueAt = aValueAt;
+            tieAt = aTieAt;
         }
 
 
@@ -282,8 +362,9 @@ public final class CellOrder
                     return c;
                 }
             }
-            // O24: equal parts (or class) fall back to the text, so the order stays total
-            return text(valueAt.apply(i)).compareTo(text(valueAt.apply(j)));
+            // O24: equal parts (or class) fall back to the text, so the order stays total — the
+            // cell's own text for a converted key (EL1-P3)
+            return text(tieAt.apply(i)).compareTo(text(tieAt.apply(j)));
         }
     }
 

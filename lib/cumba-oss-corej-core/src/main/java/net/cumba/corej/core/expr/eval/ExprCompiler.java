@@ -4590,8 +4590,9 @@ public final class ExprCompiler
         List<@Nullable Expr> bound = bindStrict(c);
         // W1b SK / W4 OR2 (O17): by=, one ascending key — the one sort-key reader; a written key
         // is read strictly (R1), a $ / computed one spliced at evaluation (BS2c)
-        net.cumba.corej.core.exec.GroupSplice.Member orderMember = sortKeyMember(c.name(),
-                bound.get(0));
+        net.cumba.corej.core.exec.SortKeys.Key orderKey = sortKeyMember(c.name(), bound.get(0));
+        net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderKey.member();
+        boolean numericOrder = orderKey.numeric();
         List<net.cumba.corej.core.exec.GroupSplice.Member> groupMembers = strictColumnMembers(
                 bound.get(1), c.name(), "group");
         GroupKeyPolicy policy = groupKeyPolicyRequiringGroup(c.name(), bound.get(2),
@@ -4604,7 +4605,7 @@ public final class ExprCompiler
             String order = resolveDomainPrefix(
                     spliceSingle(c.name(), "by", List.of(orderMember), ctx), ctx);
             return net.cumba.corej.core.exec.GroupedPredicates.isLastInGroup(
-                    groupReadTable(ctx, List.of(group), order), group, order, policy);
+                    groupReadTable(ctx, List.of(group), order), group, order, numericOrder, policy);
         };
     }
 
@@ -4813,7 +4814,7 @@ public final class ExprCompiler
      * {@code has_next_corresponding_record} and {@code empty_within_except_last_row} — {@code by=},
      * read by the one sort-key reader ({@code SortKeys.single}).
      */
-    private static net.cumba.corej.core.exec.GroupSplice.Member sortKeyMember(String function,
+    private static net.cumba.corej.core.exec.SortKeys.Key sortKeyMember(String function,
             @Nullable Expr by)
     {
         try
@@ -4923,7 +4924,9 @@ public final class ExprCompiler
         String rawName = groupOperandName(c.args().get(0));
         List<net.cumba.corej.core.exec.GroupSplice.Member> groupMembers = singleColumnMembers(
                 c.name(), "group", c.args().get(1), "takes one group column");
-        net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderingMember(c);
+        net.cumba.corej.core.exec.SortKeys.Key orderKey = orderingMember(c);
+        net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderKey.member();
+        boolean numericOrder = orderKey.numeric();
         GroupKeyPolicy policy = groupKeyPolicy(c, GroupKeyPolicy.DROP_MISSING_KEYS);
         return run ->
         {
@@ -4949,7 +4952,8 @@ public final class ExprCompiler
             BitSet result = new BitSet(run.rowCount());
             for (int[] rows : groups)
             {
-                GroupSemantics.flagEmptyExceptLastRow(nameCol, orderCol, rows, result);
+                GroupSemantics.flagEmptyExceptLastRow(nameCol, orderCol, numericOrder, rows,
+                        result);
             }
             return result;
         };
@@ -4995,7 +4999,9 @@ public final class ExprCompiler
                 valueMarked ? ((Expr.Call) valueArg).args().get(0) : valueArg);
         List<net.cumba.corej.core.exec.GroupSplice.Member> within = singleColumnMembers(c.name(),
                 "within", c.kwargs().get("within"), "requires a single within column");
-        net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderingMember(c);
+        net.cumba.corej.core.exec.SortKeys.Key orderKey = orderingMember(c);
+        net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderKey.member();
+        boolean numericOrder = orderKey.numeric();
         GroupKeyPolicy policy = groupKeyPolicy(c, GroupKeyPolicy.DROP_MISSING_KEYS);
         // SVY OQ9 (B5 S9): the unmarked relation's arm is chosen ONCE per run from the two
         // operands' declared kinds, inside the run lambda once the columns resolve — never per
@@ -5031,8 +5037,8 @@ public final class ExprCompiler
             BitSet result = new BitSet(run.rowCount());
             for (int[] rows : groups)
             {
-                GroupSemantics.flagNoNextCorrespondingRecord(nameCol, valueCol, orderCol, rows,
-                        result, corresponds);
+                GroupSemantics.flagNoNextCorrespondingRecord(nameCol, valueCol, orderCol,
+                        numericOrder, rows, result, corresponds);
             }
             return result;
         };
@@ -5384,8 +5390,10 @@ public final class ExprCompiler
                     .resolve(c.name(), keys, ctx, false))
             {
                 String column = resolveDomainPrefix(key.column(), ctx);
+                // engine-language EL1: the rebuilt key keeps its num() flag (dropping it here
+                // would silently order a num(COL) key as text)
                 sortKeys.add(new net.cumba.corej.core.exec.SortKeys.ResolvedKey(column,
-                        key.descending(), key.nulls()));
+                        key.descending(), key.nulls(), key.numeric()));
                 sortVars.add(column);
             }
             String withinCol = within.isEmpty() ? null
@@ -5404,7 +5412,7 @@ public final class ExprCompiler
      * {@code SortKeys.checkSingleKeyCall}, W4 fold R5 P1-M1), through {@link #sortKeyMember}; the
      * retired {@code ordering=} refused with its hint (W4 OR2).
      */
-    private static net.cumba.corej.core.exec.GroupSplice.Member orderingMember(Expr.Call c)
+    private static net.cumba.corej.core.exec.SortKeys.Key orderingMember(Expr.Call c)
     {
         rejectRetiredOrdering(c);
         return sortKeyMember(c.name(),

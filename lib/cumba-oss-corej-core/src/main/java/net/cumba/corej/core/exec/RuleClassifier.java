@@ -1041,13 +1041,12 @@ public final class RuleClassifier
                     : java.util.Objects.requireNonNull(collector,
                             "the loop runs past the" + " declared parameters only for a collector");
             ExprType type = param.type();
-            boolean column = type == ExprType.Primitive.COLUMN_REFERENCE
-                    || (type instanceof ExprType.ListOf list
-                            && list.element() == ExprType.Primitive.COLUMN_REFERENCE);
-            if (column)
+            // engine-language EL1-P2: the one column-slot predicate (a list<sort-key> by= too)
+            if (ExprType.namesColumns(type))
             {
                 collectColumnRefs(bound.get(i), usages, out,
-                        GroupSplice.splices(call.name(), param.name()));
+                        GroupSplice.splices(call.name(), param.name()),
+                        ExprType.isSortKeySlot(type));
             }
         }
         return out;
@@ -1055,7 +1054,7 @@ public final class RuleClassifier
 
 
     private static void collectColumnRefs(@Nullable Expr e, List<CallUsage> usages,
-            List<String> out, boolean splices)
+            List<String> out, boolean splices, boolean sortKey)
     {
         if (e instanceof Expr.Ref ref)
         {
@@ -1077,7 +1076,7 @@ public final class RuleClassifier
             {
                 if (item instanceof Expr member)
                 {
-                    collectColumnRefs(member, usages, out, splices);
+                    collectColumnRefs(member, usages, out, splices, sortKey);
                 }
             }
         }
@@ -1085,7 +1084,13 @@ public final class RuleClassifier
                 && !call.args().isEmpty())
         {
             // a sort-key descriptor names the column it wraps (W1b SK)
-            collectColumnRefs(call.args().get(0), usages, out, splices);
+            collectColumnRefs(call.args().get(0), usages, out, splices, sortKey);
+        }
+        else if (sortKey && e instanceof Expr.Call call && SortKeys.isNumericKey(call)
+                && call.args().size() == 1 && call.args().get(0) instanceof Expr.Ref)
+        {
+            // engine-language EL1-P2: a num(COL) sort key names the column it converts
+            collectColumnRefs(call.args().get(0), usages, out, splices, sortKey);
         }
         else if (splices && e instanceof Expr.Call && !usages.contains(CallUsage.UNRESOLVED))
         {

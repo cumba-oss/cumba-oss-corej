@@ -219,7 +219,7 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         // has_mixed_emptiness_within_group keeps its subject column as `name`.
         bool(fns, "is_last_in_group",
                 Parameter.required(net.cumba.corej.core.exec.SortKeys.PARAMETER,
-                        new ListOf(Primitive.COLUMN_REFERENCE)),
+                        new ListOf(Primitive.SORT_KEY)),
                 Parameter.required("group", new ListOf(Primitive.COLUMN_REFERENCE)),
                 keepMissings());
         bool(fns, "has_mixed_emptiness_within_group",
@@ -274,8 +274,7 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         bool(fns, "has_next_corresponding_record", req("name"), req("value"), reqWithin(), by(),
                 Parameter.optional("relation", Primitive.STRING), keepMissings());
         bool(fns, "is_sorted_by", req("target"),
-                Parameter.required("by", new ListOf(Primitive.COLUMN_REFERENCE)), within(),
-                keepMissings());
+                Parameter.required("by", new ListOf(Primitive.SORT_KEY)), within(), keepMissings());
         // EL5 (PLAN-engine-limits-unowned §6b): the key a column or a per-row value expression
         // (unknown by the union rule), the date ONE column read by keyword only (a positional date
         // is DateOrderViolations.spec's load error), group= sequence's splice slot, filter= the
@@ -406,7 +405,7 @@ public final class CompilerDispatchedCalls implements FunctionProvider
                         net.cumba.corej.core.expr.typed.ExprType.Primitive.DATASET_REFERENCE),
                 opt("filter"), Parameter.optional("group", new ListOf(Primitive.COLUMN_REFERENCE)),
                 Parameter.optional(net.cumba.corej.core.exec.SortKeys.PARAMETER,
-                        new ListOf(Primitive.COLUMN_REFERENCE)),
+                        new ListOf(Primitive.SORT_KEY)),
                 keepMissings());
         // runbook W1b VA (PLAN-engine-gap-value-addressed V1 / V4): the value-addressed record
         // count and key verdict, compiled by ExprCompiler's dedicated arms (the keys= list is a
@@ -506,7 +505,9 @@ public final class CompilerDispatchedCalls implements FunctionProvider
     {
         // T2 fold (review L4-MED-1, O17 "pure rename"): the retired ordering= was REQUIRED, so is
         // by= - declared so, the binder refuses a call without it on every path
-        return Parameter.required(net.cumba.corej.core.exec.SortKeys.PARAMETER, Unknown.UNKNOWN);
+        // engine-language EL1-P2: typed list<sort-key> like the other three by= slots
+        return Parameter.required(net.cumba.corej.core.exec.SortKeys.PARAMETER,
+                new ListOf(Primitive.SORT_KEY));
     }
 
 

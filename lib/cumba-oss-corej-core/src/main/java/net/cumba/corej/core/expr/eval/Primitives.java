@@ -1214,14 +1214,31 @@ public final class Primitives
                     {
                         return tv.cell();
                     }
-                    IDataValue cell = tv.cell();
-                    Double d = ScalarSemantics.comparisonLhsAsDouble(cell);
-                    if (d == null || (!Double.isFinite(d) && isTextCell(cell)))
-                    {
-                        return ScalarSemantics.computedMissing();
-                    }
-                    return d;
+                    return numValueOfPresent(tv.cell());
                 });
+    }
+
+
+    /**
+     * {@code num()} of one PRESENT cell — the per-row arm of {@link #numConversion}, shared with
+     * the {@code num(COL)} sort key ({@code PLAN-feature-engine-language} EL1, {@code CellOrder}
+     * and {@code GroupedPredicates}): the number it reads as, or the computed {@code MIS}
+     * ({@link ScalarSemantics#computedMissing()}) for a cell that does not convert ({@code ""},
+     * {@code "UNS"}, a text {@code ±Infinity}). A missing cell is the caller's (it keeps its own
+     * identity, D85c).
+     *
+     * @param cell
+     *            a present cell
+     * @return a {@link Double}, or the computed missing cell
+     */
+    public static Object numValueOfPresent(IDataValue cell)
+    {
+        Double d = ScalarSemantics.comparisonLhsAsDouble(cell);
+        if (d == null || (!Double.isFinite(d) && isTextCell(cell)))
+        {
+            return ScalarSemantics.computedMissing();
+        }
+        return d;
     }
 
 

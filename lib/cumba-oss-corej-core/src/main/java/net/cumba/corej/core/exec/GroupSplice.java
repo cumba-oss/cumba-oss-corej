@@ -641,8 +641,14 @@ public final class GroupSplice
             }
             if (SORT_KEY_PARAMETERS.contains(parameter))
             {
-                // SK (O16 #2): the seams judge the member a descriptor wraps
+                // SK (O16 #2): the seams judge the member a descriptor wraps — and
+                // engine-language EL1: the column a num(COL) key wraps (a written column, never
+                // a per-row splice; a malformed num() is SortKeys.read's refusal)
                 items.replaceAll(SortKeys::column);
+                items.replaceAll(
+                        item -> SortKeys.isNumericKey(item) && ((Expr.Call) item).args().size() == 1
+                                ? ((Expr.Call) item).args().get(0)
+                                : item);
             }
             out.add(new Slot(parameter, items, operand));
         }

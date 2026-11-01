@@ -48,7 +48,15 @@ public sealed interface ExprType permits ExprType.Primitive, ExprType.ListOf, Ex
          */
         DATASET_REFERENCE,
         /** The closed parameter-only enum {@code {DATA, DEFINE, LIBRARY}} (§1.1). */
-        METADATA_LEVEL;
+        METADATA_LEVEL,
+        /**
+         * A sort key ({@code PLAN-feature-engine-language} EL1, owner EL1-Q2 (a)): a column
+         * reference, a descriptor of one ({@code asc(X)} / {@code desc(X)}), or {@code num(column)}
+         * — the numeric order of a text column. Parameter-only: the element type of the five
+         * {@code by=} slots and of no other; a {@link #COLUMN_REFERENCE} is assignable to it
+         * ({@link ExprType#compatible}), so every shipped spelling of a key loads as before.
+         */
+        SORT_KEY;
 
         @Override
         public String describe()
@@ -127,7 +135,45 @@ public sealed interface ExprType permits ExprType.Primitive, ExprType.ListOf, Ex
         {
             return b.isCollection() && compatible(la.element(), elementOf(b));
         }
-        return !b.isCollection() && a == b;
+        return !b.isCollection() && (a == b || isSortKeyPair(a, b));
+    }
+
+
+    /** A column reference and a sort key are assignable to each other (EL1-Q2 (a)). */
+    private static boolean isSortKeyPair(ExprType a, ExprType b)
+    {
+        return (a == Primitive.SORT_KEY && b == Primitive.COLUMN_REFERENCE)
+                || (a == Primitive.COLUMN_REFERENCE && b == Primitive.SORT_KEY);
+    }
+
+
+    /**
+     * Whether a parameter of type {@code t} names columns — {@code column-reference},
+     * {@code list<column-reference>} or {@code list<sort-key>}: the one predicate the column-slot
+     * tests share (stage A's column-list arms, the classifier's declared operands, the compiler's
+     * literal check — {@code PLAN-feature-engine-language} EL1-P2).
+     *
+     * @param t
+     *            a declared parameter type
+     * @return {@code true} for a column-naming slot
+     */
+    static boolean namesColumns(ExprType t)
+    {
+        return t == Primitive.COLUMN_REFERENCE || t.equals(new ListOf(Primitive.COLUMN_REFERENCE))
+                || t.equals(new ListOf(Primitive.SORT_KEY));
+    }
+
+
+    /**
+     * Whether {@code t} is a sort-key slot type, {@code list<sort-key>} (EL1).
+     *
+     * @param t
+     *            a declared parameter type
+     * @return {@code true} for a {@code by=} slot
+     */
+    static boolean isSortKeySlot(ExprType t)
+    {
+        return t.equals(new ListOf(Primitive.SORT_KEY));
     }
 
 

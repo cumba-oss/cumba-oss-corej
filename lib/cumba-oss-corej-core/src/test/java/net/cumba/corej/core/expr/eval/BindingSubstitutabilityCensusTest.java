@@ -62,6 +62,7 @@ class BindingSubstitutabilityCensusTest
         case COLUMN_REFERENCE -> "X";
         case DATASET_REFERENCE -> "DM";
         case METADATA_LEVEL -> "\"DATA\"";
+        case SORT_KEY -> "X";
         };
         case ExprType.ListOf l -> l.element() == ExprType.Primitive.STRING
                 ? "minus([\"a\"], subtract=[\"b\"])"
@@ -92,6 +93,7 @@ class BindingSubstitutabilityCensusTest
         case COLUMN_REFERENCE -> "X";
         case DATASET_REFERENCE -> "DM";
         case METADATA_LEVEL -> "\"DATA\"";
+        case SORT_KEY -> "X";
         };
         case ExprType.ListOf _ -> "[\"a\"]";
         case ExprType.Unknown _ -> "\"a\"";
@@ -145,14 +147,18 @@ class BindingSubstitutabilityCensusTest
      * bound arm folds the hint's own placeholder {@code X} (the plant's name) to
      * {@code ‹arg›}.</li>
      * <li><b>The bare-column plant (BF-C2, since 2026-10-18 — {@code $x: X} against the inline
-     * {@code X}, {@code [X]} at a list slot):</b> three rows, each by design, none a G2 miss:
+     * {@code X}, {@code [X]} at a list slot):</b> five rows, each by design, none a G2 miss:
      * {@code distinct} / {@code sequence} {@code name} — the grouped readers' target is read over
      * the TARGET table while a {@code $} inside it is the RULE's pre-resolved dataset-level value
      * (W1b DT / BS3, SPEC exception 2: the two spellings mean different columns, so the per-row
      * binding is the level refusal and the inline column loads); {@code is_sorted_by} {@code by}
      * and, since {@code PLAN-language-retirements} P5, {@code is_last_in_group} {@code by} — both
      * spellings refuse the positional sort key ("takes its sort key(s) by keyword"), the hint
-     * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline.</li>
+     * naming {@code by=[‹arg›]} for a binding and {@code by=‹arg›} inline; since
+     * {@code PLAN-feature-engine-language} EL1 (the five {@code by=} slots typed
+     * {@code list<sort-key>}) {@code empty_within_except_last_row} and
+     * {@code has_next_corresponding_record} {@code by} plant as a list slot too and take the same
+     * by-design row.</li>
      * <li><b>{@code is_increasing_by_date} {@code group} ({@code PLAN-engine-limits-unowned} EL5,
      * 2026-10-31), an artefact of the normaliser, not a difference in judgement:</b> the census
      * plants {@code group} positionally, so both spellings meet the one refusal of a positional
@@ -179,6 +185,8 @@ class BindingSubstitutabilityCensusTest
      */
     private static final Set<String> EXPECTED = new TreeSet<>(Set.of(
             "distinct[0] name (bare-column binding): bound=stage A: OPERATION_READS_CURSOR_BINDING: argument 'name' of 'distinct' in the binding $v reads the per-row or per-variab | inline=clean",
+            "empty_within_except_last_row[2] by (bare-column binding): bound=empty_within_except_last_row takes its sort key by keyword — write by=[‹arg›] | inline=empty_within_except_last_row takes its sort key by keyword — write by=‹arg›",
+            "has_next_corresponding_record[3] by (bare-column binding): bound=has_next_corresponding_record takes its sort key by keyword — write by=[‹arg›] | inline=has_next_corresponding_record takes its sort key by keyword — write by=‹arg›",
             "is_increasing_by_date[2] group (bare-column binding): bound=is_increasing_by_date takes one positional argument, its key — the date is read by keyword only: write date=‹arg› (and g | inline=is_increasing_by_date takes one positional argument, its key — the date is read by keyword only: write date=X (and group",
             "is_last_in_group[0] by (bare-column binding): bound=is_last_in_group takes its sort key by keyword — write by=[‹arg›] | inline=is_last_in_group takes its sort key by keyword — write by=‹arg›",
             "is_sorted_by[1] by (bare-column binding): bound=is_sorted_by takes its sort keys by keyword — write by=[‹arg›] | inline=is_sorted_by takes its sort keys by keyword — write by=‹arg›",
@@ -197,9 +205,11 @@ class BindingSubstitutabilityCensusTest
      */
     private static boolean isColumnOperand(ExprType type)
     {
+        // engine-language EL1: a list<sort-key> by= slot is a list of columns too
         return type == ExprType.Primitive.COLUMN_REFERENCE || type == ExprType.Unknown.UNKNOWN
                 || (type instanceof ExprType.ListOf l
-                        && l.element() == ExprType.Primitive.COLUMN_REFERENCE);
+                        && (l.element() == ExprType.Primitive.COLUMN_REFERENCE
+                                || l.element() == ExprType.Primitive.SORT_KEY));
     }
 
 

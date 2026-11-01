@@ -201,9 +201,11 @@ class GroupOperatorKeywordSpellingTest
         case COLUMN_REFERENCE -> "X";
         case DATASET_REFERENCE -> "DM";
         case METADATA_LEVEL -> "\"DATA\"";
+        case SORT_KEY -> "X";
         };
         case ExprType.ListOf list -> list.element() instanceof ExprType.Primitive prim
-                && prim == ExprType.Primitive.COLUMN_REFERENCE ? "[X]" : "[\"a\"]";
+                && (prim == ExprType.Primitive.COLUMN_REFERENCE
+                        || prim == ExprType.Primitive.SORT_KEY) ? "[X]" : "[\"a\"]";
         case ExprType.Unknown _ -> "X";
         };
     }

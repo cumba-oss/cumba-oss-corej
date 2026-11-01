@@ -729,7 +729,30 @@ public final class GroupSemantics
     public static void flagEmptyExceptLastRow(IDataTableColumn nameCol, IDataTableColumn orderCol,
             int[] rows, BitSet result)
     {
-        sortByOrderColumn(rows, orderCol);
+        flagEmptyExceptLastRow(nameCol, orderCol, false, rows, result);
+    }
+
+
+    /**
+     * {@link #flagEmptyExceptLastRow(IDataTableColumn, IDataTableColumn, int[], BitSet)} with a
+     * {@code num(COL)} key ({@code PLAN-feature-engine-language} EL1): {@code numeric} orders the
+     * group by the converted cells.
+     *
+     * @param nameCol
+     *            the checked column
+     * @param orderCol
+     *            the ordering column
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key
+     * @param rows
+     *            the group's absolute row indices (sorted in place)
+     * @param result
+     *            the absolute-row violation set to populate
+     */
+    public static void flagEmptyExceptLastRow(IDataTableColumn nameCol, IDataTableColumn orderCol,
+            boolean numeric, int[] rows, BitSet result)
+    {
+        sortByOrderColumn(rows, orderCol, numeric);
         for (int i = 0; i < rows.length - 1; i++)
         {
             int r = rows[i];
@@ -821,7 +844,34 @@ public final class GroupSemantics
             IDataTableColumn valueCol, IDataTableColumn orderCol, int[] rows, BitSet result,
             NeighbourRelation relation)
     {
-        sortByOrderColumn(rows, orderCol);
+        flagNoNextCorrespondingRecord(nameCol, valueCol, orderCol, false, rows, result, relation);
+    }
+
+
+    /**
+     * {@link #flagNoNextCorrespondingRecord(IDataTableColumn, IDataTableColumn, IDataTableColumn, int[], BitSet, NeighbourRelation)}
+     * with a {@code num(COL)} key ({@code PLAN-feature-engine-language} EL1).
+     *
+     * @param nameCol
+     *            the current record's column
+     * @param valueCol
+     *            the next record's column
+     * @param orderCol
+     *            the ordering column
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key
+     * @param rows
+     *            the group's absolute row indices (sorted in place)
+     * @param result
+     *            the absolute-row violation set to populate
+     * @param relation
+     *            the correspondence
+     */
+    public static void flagNoNextCorrespondingRecord(IDataTableColumn nameCol,
+            IDataTableColumn valueCol, IDataTableColumn orderCol, boolean numeric, int[] rows,
+            BitSet result, NeighbourRelation relation)
+    {
+        sortByOrderColumn(rows, orderCol, numeric);
         for (int i = 0; i < rows.length - 1; i++)
         {
             int currentRow = rows[i];
@@ -857,11 +907,29 @@ public final class GroupSemantics
      */
     public static void sortByOrderColumn(int[] rows, IDataTableColumn orderCol)
     {
+        sortByOrderColumn(rows, orderCol, false);
+    }
+
+
+    /**
+     * {@link #sortByOrderColumn(int[], IDataTableColumn)} with a {@code num(COL)} key
+     * ({@code PLAN-feature-engine-language} EL1): {@code numeric} orders by the converted cells, an
+     * unconvertible cell first with the missings.
+     *
+     * @param rows
+     *            the absolute row indices to sort in place
+     * @param orderCol
+     *            the ordering column
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key
+     */
+    public static void sortByOrderColumn(int[] rows, IDataTableColumn orderCol, boolean numeric)
+    {
         if (rows.length < 2)
         {
             return;
         }
-        int[] ordered = SortKeys.sortRowsByColumn(orderCol, rows);
+        int[] ordered = SortKeys.sortRowsByColumn(orderCol, numeric, rows);
         System.arraycopy(ordered, 0, rows, 0, rows.length);
     }
 

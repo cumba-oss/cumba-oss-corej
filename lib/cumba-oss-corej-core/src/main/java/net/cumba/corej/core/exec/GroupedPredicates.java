@@ -56,6 +56,33 @@ public final class GroupedPredicates
     public static BitSet isLastInGroup(IDataTable table, List<String> groupColumns,
             String orderingColumn, GroupKeyPolicy policy)
     {
+        return isLastInGroup(table, groupColumns, orderingColumn, false, policy);
+    }
+
+
+    /**
+     * {@link #isLastInGroup(IDataTable, List, String, GroupKeyPolicy)} with a {@code num(COL)} key
+     * ({@code PLAN-feature-engine-language} EL1): {@code numeric} ranks each cell by its
+     * {@code num()} conversion through the same {@link #compareOrdering} — numbers by value with
+     * {@code -0.0} = {@code 0.0} (D84), so {@code "5"} and {@code "5.0"} tie and {@code "10"} beats
+     * {@code "9"}; a cell that does not convert is the computed {@code MIS} and a missing cell
+     * keeps its marker (D85c), both below every number (D34 #5, two markers by their byte).
+     *
+     * @param table
+     *            the evaluated table
+     * @param groupColumns
+     *            the group column names
+     * @param orderingColumn
+     *            the ordering column name (absent ⇒ the empty result, EC-44 — EL1-Q1 (a))
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key
+     * @param policy
+     *            the missing-key policy
+     * @return the rows that are last in their group
+     */
+    public static BitSet isLastInGroup(IDataTable table, List<String> groupColumns,
+            String orderingColumn, boolean numeric, GroupKeyPolicy policy)
+    {
         DataTableMeta meta = table.getMetaData();
         int ordIdx = meta.getColumnIndex(orderingColumn);
         BitSet out = new BitSet((int) table.getRowCount());
@@ -70,20 +97,26 @@ public final class GroupedPredicates
             {
                 continue;
             }
-            int max = group[0];
-            for (int row : group)
+            // the ranked value per row of the group, read once: the cell, or its num() conversion
+            IDataValue[] ranked = new IDataValue[group.length];
+            for (int i = 0; i < group.length; i++)
             {
-                if (compareOrdering(ordering.getDataValue(row), ordering.getDataValue(max)) > 0)
+                IDataValue cell = ordering.getDataValue(group[i]);
+                ranked[i] = numeric ? numericOrdering(cell) : cell;
+            }
+            IDataValue top = ranked[0];
+            for (IDataValue value : ranked)
+            {
+                if (compareOrdering(value, top) > 0)
                 {
-                    max = row;
+                    top = value;
                 }
             }
-            IDataValue top = ordering.getDataValue(max);
-            for (int row : group)
+            for (int i = 0; i < group.length; i++)
             {
-                if (compareOrdering(ordering.getDataValue(row), top) == 0)
+                if (compareOrdering(ranked[i], top) == 0)
                 {
-                    out.set(row);
+                    out.set(group[i]);
                 }
             }
         }
@@ -98,8 +131,8 @@ public final class GroupedPredicates
      * {@code D84}); two textual cells compare as text — {@code "10" < "9"}, and {@code "5"} and
      * {@code "5.0"} are two distinct values that never tie, as are {@code "-0.0"} and {@code "0.0"}
      * — the {@code ±0} fold is numeric only (owner, same day). A textual value is never parsed as a
-     * number; numeric order of a text column is the author's {@code num(X)} — not yet spellable as
-     * an {@code ordering}, which takes a plain column (review round 2, FINDINGS §3). A missing
+     * number; numeric order of a text column is the author's {@code by=num(X)}
+     * ({@code PLAN-feature-engine-language} EL1, ranked here on the converted cells). A missing
      * ranks below every value ({@code D34 #5}) and identical to the same missing marker; two
      * markers order by their value byte ({@code D34 #5-1}, the order
      * {@code Primitives.compareWithMissing} ships for {@code <}), so {@code ._} ({@code MIS__},
@@ -152,6 +185,22 @@ public final class GroupedPredicates
         }
         return Objects.requireNonNullElse(a.getValueAsString(), "")
                 .compareTo(Objects.requireNonNullElse(b.getValueAsString(), ""));
+    }
+
+
+    /**
+     * A cell under {@code num()} (EL1): a missing cell itself, else the number or the computed MIS.
+     */
+    private static IDataValue numericOrdering(IDataValue cell)
+    {
+        if (cell.isMissingOrInvalid())
+        {
+            return cell;
+        }
+        Object converted = net.cumba.corej.core.expr.eval.Primitives.numValueOfPresent(cell);
+        return converted instanceof IDataValue computed ? computed
+                : net.cumba.datatable.values.DataValueSupport.getAsDataValue(converted,
+                        net.cumba.datatable.values.DataValueType.DOUBLE);
     }
 
 

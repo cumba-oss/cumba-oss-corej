@@ -257,8 +257,9 @@ public final class Sequence
         for (SortKeys.ResolvedKey key : resolved)
         {
             // R5 PC-1: the key's nulls= rides along (it used to be dropped here)
+            // engine-language EL1: and its num() flag
             out.add(new SortKeys.ResolvedKey(GroupedAggregate.resolvePrefix(key.column(), ctx),
-                    key.descending(), key.nulls()));
+                    key.descending(), key.nulls(), key.numeric()));
         }
         return out;
     }

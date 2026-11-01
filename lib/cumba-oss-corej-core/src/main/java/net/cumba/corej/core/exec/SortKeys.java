@@ -94,10 +94,27 @@ public final class SortKeys
      *            {@code true} for {@code desc(...)}
      * @param nulls
      *            the written {@code nulls=} placement; absent when omitted
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key ({@code PLAN-feature-engine-language} EL1)
      */
-    public record Key(GroupSplice.Member member, boolean descending, @Nullable Nulls nulls)
+    public record Key(GroupSplice.Member member, boolean descending, @Nullable Nulls nulls,
+            boolean numeric)
     {
 
+        /**
+         * A key that orders by the column's cells as they are (no {@code num()}).
+         *
+         * @param member
+         *            the column — a written name, or a spliced member
+         * @param descending
+         *            {@code true} for {@code desc(...)}
+         * @param nulls
+         *            the written {@code nulls=} placement; absent when omitted
+         */
+        public Key(GroupSplice.Member member, boolean descending, @Nullable Nulls nulls)
+        {
+            this(member, descending, nulls, false);
+        }
     }
 
 
@@ -111,9 +128,29 @@ public final class SortKeys
      *            {@code true} for {@code desc(...)}
      * @param nulls
      *            the written {@code nulls=} placement; absent when omitted
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key: ordered by the converted value
+     *            ({@code PLAN-feature-engine-language} EL1)
      */
-    public record ResolvedKey(String column, boolean descending, @Nullable Nulls nulls)
+    public record ResolvedKey(String column, boolean descending, @Nullable Nulls nulls,
+            boolean numeric)
     {
+
+        /**
+         * A key that orders by the column's cells as they are.
+         *
+         * @param column
+         *            the column name
+         * @param descending
+         *            {@code true} for {@code desc(...)}
+         * @param nulls
+         *            the written {@code nulls=} placement; absent when omitted
+         */
+        public ResolvedKey(String column, boolean descending, @Nullable Nulls nulls)
+        {
+            this(column, descending, nulls, false);
+        }
+
 
         /**
          * A key with no written {@code nulls=}.
@@ -125,7 +162,7 @@ public final class SortKeys
          */
         public ResolvedKey(String column, boolean descending)
         {
-            this(column, descending, null);
+            this(column, descending, null, false);
         }
 
 
@@ -166,6 +203,72 @@ public final class SortKeys
     public static Expr column(Expr member)
     {
         return member instanceof Expr.Call c && isDescriptor(c) ? c.args().get(0) : member;
+    }
+
+    /**
+     * The conversion a {@code num(COL)} sort key writes ({@code PLAN-feature-engine-language} EL1).
+     */
+    public static final String NUMERIC_KEY = "num";
+
+    /**
+     * Whether {@code e} is a {@code num(...)} call — a numeric sort key in a {@code by=} slot
+     * (EL1), well-formed or not ({@link #numericKeyColumn} judges its argument). The caller strips
+     * a descriptor first ({@link #column}).
+     *
+     * @param e
+     *            a key operand
+     * @return {@code true} for a {@code num(...)} call
+     */
+    public static boolean isNumericKey(@Nullable Expr e)
+    {
+        return e instanceof Expr.Call c && NUMERIC_KEY.equals(c.name());
+    }
+
+
+    /**
+     * The one written column a {@code num(COL)} key wraps ({@code PLAN-feature-engine-language}
+     * EL1-P1: a bare column, a {@code --X} domain prefix or a {@code DS.X} dotted name — the kinds
+     * {@link #read} admits for a plain key), or the load refusal.
+     *
+     * @param fn
+     *            the function, for the message
+     * @param member
+     *            the member as authored (for the message)
+     * @param numCall
+     *            the {@code num(...)} call
+     * @return the column reference
+     * @throws ExpressionException
+     *             for {@code num($c)}, {@code num(upper(X))}, {@code num("X")}, {@code num(X, Y)},
+     *             a keyword, or {@code num(asc(X))}
+     */
+    public static Expr.Ref numericKeyColumn(String fn, Expr member, Expr.Call numCall)
+    {
+        if (numCall.args().size() == 1 && numCall.kwargs().isEmpty()
+                && isDescriptor(numCall.args().get(0)))
+        {
+            throw new ExpressionException(fn + " sort key " + ExpressionPrinter.print(member)
+                    + " wraps a descriptor in num() — write "
+                    + ((Expr.Call) numCall.args().get(0)).name() + "(num(COL))");
+        }
+        if (numCall.args().size() != 1 || !numCall.kwargs().isEmpty()
+                || !(numCall.args().get(0) instanceof Expr.Ref ref) || !isWrittenColumn(ref))
+        {
+            throw new ExpressionException(fn + " sort key " + ExpressionPrinter.print(member)
+                    + " takes one written column — write num(COL)");
+        }
+        return ref;
+    }
+
+
+    /**
+     * A written column a sort key may name: bare, a dotless {@code --X} prefix, or {@code DS.X}.
+     */
+    private static boolean isWrittenColumn(Expr.Ref ref)
+    {
+        return ref.kind() == OperandKind.COLUMN
+                || (ref.kind() == OperandKind.WILDCARD_COLUMN
+                        && GroupedAggregate.isDomainPrefixWildcard(ref.name()))
+                || ref.kind() == OperandKind.DOTTED_REF;
     }
 
 
@@ -253,6 +356,14 @@ public final class SortKeys
                     && "desc".equals(c.name());
             Nulls nulls = nullsOf(fn, member);
             Expr column = column(member);
+            if (column instanceof Expr.Call numCall && isNumericKey(numCall))
+            {
+                // EL1: num(COL) — read before the computed-member reading (a num() is not a name
+                // yielded once per run, it orders by the column's converted cells)
+                Expr.Ref ref = numericKeyColumn(fn, member, numCall);
+                out.add(new Key(new GroupSplice.Name(ref.name()), descending, nulls, true));
+                continue;
+            }
             GroupSplice.Member spliced = GroupSplice.spliced(column);
             if (spliced != null)
             {
@@ -270,13 +381,10 @@ public final class SortKeys
             }
             // R5 A-L1: a wildcard key is the dotless `--X` domain prefix the pre-SK readers took
             // (GroupedAggregate.isDomainPrefixWildcard); `DM.--SEQ` / `SUPP--.QVAL` order nothing
-            if (!(column instanceof Expr.Ref ref) || !(ref.kind() == OperandKind.COLUMN
-                    || (ref.kind() == OperandKind.WILDCARD_COLUMN
-                            && GroupedAggregate.isDomainPrefixWildcard(ref.name()))
-                    || ref.kind() == OperandKind.DOTTED_REF))
+            if (!(column instanceof Expr.Ref ref) || !isWrittenColumn(ref))
             {
                 throw new ExpressionException(fn + " sort key " + ExpressionPrinter.print(member)
-                        + " must be a column, asc(COL) or desc(COL)");
+                        + " must be a column, num(COL), asc(COL) or desc(COL)");
             }
             out.add(new Key(new GroupSplice.Name(ref.name()), descending, nulls));
         }
@@ -347,11 +455,11 @@ public final class SortKeys
      *            the function
      * @param by
      *            the {@code by=} argument, or {@code null}
-     * @return the one key's member
+     * @return the one key (its member, and whether it is a {@code num(COL)} key — EL1)
      * @throws ExpressionException
      *             when it is absent, or the key is not one ascending column
      */
-    public static GroupSplice.Member single(String fn, @Nullable Expr by)
+    public static Key single(String fn, @Nullable Expr by)
     {
         if (by == null)
         {
@@ -365,7 +473,7 @@ public final class SortKeys
                     + "= is not supported for " + fn + ": write " + PARAMETER + "=COL or "
                     + PARAMETER + "=[asc(COL)] (" + ExpressionPrinter.print(by) + ")");
         }
-        return keys.get(0).member();
+        return keys.get(0);
     }
 
 
@@ -433,6 +541,8 @@ public final class SortKeys
         keywordOnly.add(IS_SORTED_BY);
         return List.of("descriptors: " + String.join(",", descriptors),
                 "bare-column: " + DESCRIPTORS.get(0),
+                "numeric-key: " + NUMERIC_KEY + "(column) (one written column; bare or in a"
+                        + " descriptor)",
                 NULLS_PARAMETER + ": " + String.join(",", nulls)
                         + " (static string literal; default "
                         + Nulls.FIRST.name().toLowerCase(java.util.Locale.ROOT) + ")",
@@ -553,14 +663,14 @@ public final class SortKeys
         {
             if (key.member() instanceof GroupSplice.Name name)
             {
-                out.add(new ResolvedKey(name.name(), key.descending(), key.nulls()));
+                out.add(new ResolvedKey(name.name(), key.descending(), key.nulls(), key.numeric()));
                 continue;
             }
             for (String column : GroupSplice.splice(fn, PARAMETER + "= sort key",
                     List.of(key.member()), ctx, foreign,
                     "a sort key is a column of the ordered table, written bare"))
             {
-                out.add(new ResolvedKey(column, key.descending(), key.nulls()));
+                out.add(new ResolvedKey(column, key.descending(), key.nulls(), key.numeric()));
             }
         }
         return List.copyOf(out);
@@ -628,8 +738,29 @@ public final class SortKeys
      */
     public static int[] sortRowsByColumn(IDataTableColumn column, int[] rows)
     {
-        return sortDecorated(List.of(CellOrder.key(column, rows)), new boolean[1], new boolean[1],
-                rows);
+        return sortRowsByColumn(column, false, rows);
+    }
+
+
+    /**
+     * {@link #sortRowsByColumn(IDataTableColumn, int[])} with a {@code num(COL)} key
+     * ({@code PLAN-feature-engine-language} EL1): {@code numeric} orders by the converted cells
+     * ({@link CellOrder#numericKey}), an unconvertible cell with the missings (first), an
+     * equal-number tie by the cell's own text.
+     *
+     * @param column
+     *            the key's column
+     * @param numeric
+     *            {@code true} for a {@code num(COL)} key
+     * @param rows
+     *            the row indices to order (not modified)
+     * @return the row indices in key order
+     */
+    public static int[] sortRowsByColumn(IDataTableColumn column, boolean numeric, int[] rows)
+    {
+        CellOrder.Key key = numeric ? CellOrder.numericKey(column, rows)
+                : CellOrder.key(column, rows);
+        return sortDecorated(List.of(key), new boolean[1], new boolean[1], rows);
     }
 
 
@@ -646,7 +777,8 @@ public final class SortKeys
                 // O24: one packed long per row, read straight from the column (a tie re-reads
                 // the cell's text) - no list of values, no retained string copy
                 IDataTableColumn column = table.getColumn(idx);
-                decorated.add(CellOrder.key(column, rows));
+                decorated.add(key.numeric() ? CellOrder.numericKey(column, rows)
+                        : CellOrder.key(column, rows));
                 present.add(key);
             }
         }

@@ -667,6 +667,27 @@ class RuleClassifierTest
         }
 
 
+        /**
+         * {@code PLAN-feature-engine-language} EL1-P2: a {@code num(COL)} sort key names the column
+         * it converts, so {@code by=num(ORD)} classifies exactly as {@code by=ORD} — before EL1 it
+         * was a computed member, an UNRESOLVED usage.
+         */
+        @Test
+        void aNumericSortKeyReadsTheColumnItConverts()
+        {
+            RuleClassifier.Derived<Sensitivity> bare = RuleClassifier.deriveSensitivity(rule(
+                    "{\"Check\":{\"expression\":\"is_last_in_group(by=[ORD], group=[G]) == true\"}}"));
+            for (String key : List.of("num(ORD)", "[asc(num(ORD))]"))
+            {
+                RuleClassifier.Derived<Sensitivity> numeric = RuleClassifier
+                        .deriveSensitivity(rule("{\"Check\":{\"expression\":"
+                                + "\"is_last_in_group(by=" + key + ", group=[G]) == true\"}}"));
+                assertEquals(bare.value(), numeric.value(), numeric.rationale());
+                assertEquals(bare.rationale(), numeric.rationale(), key);
+            }
+        }
+
+
         @Test
         void anOperationReferenceAtAColumnParameterIsAUsageNotAColumnName()
         {

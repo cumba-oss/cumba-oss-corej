@@ -2770,6 +2770,12 @@ public final class StageAChecker
                 }
                 continue;
             }
+            if (isNumericSortKey(param, arg))
+            {
+                // engine-language EL1: by=num(COL) / by=asc(num(COL)) — a sort key, not a value
+                judgeNumericSortKey(c, arg);
+                continue;
+            }
             if (isNameListRef(arg) && isColumnReferenceList(declared))
             {
                 // D1-A (W1a E2): the whole operand is a name-list binding — the names at a
@@ -2986,6 +2992,12 @@ public final class StageAChecker
     private void judgeSpliceSlot(Expr.Call c, Parameter param, TypedExpr arg)
     {
         Expr node = arg.node();
+        if (isNumericSortKey(param, node))
+        {
+            // engine-language EL1: a num(COL) key is no per-row splice
+            judgeNumericSortKey(c, node);
+            return;
+        }
         if (node instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
         {
             judgedLiterals.add(node);
@@ -3161,6 +3173,12 @@ public final class StageAChecker
         {
             position++;
             ExprType type = element.type();
+            if (isNumericSortKey(param, element.node()))
+            {
+                // engine-language EL1: a num(COL) member, bare or in a descriptor
+                judgeNumericSortKey(c, element.node());
+                continue;
+            }
             if (splicing && net.cumba.corej.core.exec.SortKeys.isDescriptor(element.node()))
             {
                 // W1b SK (O16 #2): a sort-key descriptor is judged by the member it wraps
@@ -3263,7 +3281,40 @@ public final class StageAChecker
 
     private static boolean isColumnReferenceList(ExprType declared)
     {
-        return declared instanceof ListOf list && list.element() == Primitive.COLUMN_REFERENCE;
+        // engine-language EL1-P2: a list<sort-key> by= slot is judged by every column-list arm
+        return declared instanceof ListOf list && (list.element() == Primitive.COLUMN_REFERENCE
+                || list.element() == Primitive.SORT_KEY);
+    }
+
+
+    /**
+     * Whether {@code node} — bare or wrapped in {@code asc} / {@code desc} — is a {@code num(...)}
+     * sort key at a {@code by=} slot ({@code PLAN-feature-engine-language} EL1).
+     */
+    private static boolean isNumericSortKey(Parameter param, Expr node)
+    {
+        return net.cumba.corej.core.exec.SortKeys.isSortKeyParameter(param.name())
+                && ExprType.isSortKeySlot(param.type()) && net.cumba.corej.core.exec.SortKeys
+                        .isNumericKey(net.cumba.corej.core.exec.SortKeys.column(node));
+    }
+
+
+    /**
+     * A {@code num(COL)} sort key (EL1): judged by the one sentence source,
+     * {@code SortKeys.numericKeyColumn} — one written column, never a per-row splice and never the
+     * generic type mismatch (its value is a number, its slot a sort key).
+     */
+    private void judgeNumericSortKey(Expr.Call c, Expr node)
+    {
+        try
+        {
+            net.cumba.corej.core.exec.SortKeys.numericKeyColumn(c.name(), node,
+                    (Expr.Call) net.cumba.corej.core.exec.SortKeys.column(node));
+        }
+        catch (net.cumba.corej.core.expr.ExpressionException ex)
+        {
+            find(StageAErrorKind.PARAMETER_TYPE, ex.getMessage() + at(c));
+        }
     }
 
 
