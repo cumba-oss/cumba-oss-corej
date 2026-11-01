@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ExpressionPrinter;
@@ -17,10 +18,12 @@ import net.cumba.corej.core.expr.eval.FunctionDescriptor;
 import net.cumba.corej.core.expr.eval.FunctionRegistry;
 import net.cumba.corej.core.expr.eval.IsoDateComparison;
 import net.cumba.corej.core.expr.eval.Parameter;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
+import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
@@ -435,13 +438,13 @@ public final class DateOrderViolations
                 {
                     continue;
                 }
-                Object key = CellOrder.valueOf(keyVector.value(r).cell());
-                if (CellOrder.isMissing(key))
+                IDataValue cell = keyVector.value(r).cell();
+                if (TypedValue.missingIdentityOf(cell) != null)
                 {
                     continue;
                 }
                 rows[m] = r;
-                kernel.keys[m] = key;
+                kernel.setCell(m, cell);
                 kernel.dates[m] = datesTakePart ? dateText(dateColumn.getDataValue(r)) : null;
                 m++;
             }
@@ -480,7 +483,10 @@ public final class DateOrderViolations
     {
         int m = keys.length;
         Kernel kernel = new Kernel(m);
-        System.arraycopy(keys, 0, kernel.keys, 0, m);
+        for (int i = 0; i < m; i++)
+        {
+            kernel.setKey(i, keys[i]);
+        }
         System.arraycopy(dates, 0, kernel.dates, 0, m);
         kernel.run(m);
         return Arrays.copyOf(kernel.fires, m);
@@ -493,7 +499,30 @@ public final class DateOrderViolations
     static final class Kernel
     {
 
-        final Object[] keys;
+        /** {@link #kind}: the key is the object in {@link #keys}. */
+        private static final byte GENERIC = 0;
+
+        /** {@link #kind}: the key is an integral number, exact in {@link #numbers}. */
+        private static final byte INTEGRAL = 1;
+
+        /** {@link #kind}: the key is a finite floating-point number, in {@link #numbers}. */
+        private static final byte FLOATING = 2;
+
+        /** {@code 2^53}: every {@code long} of a smaller magnitude is exact as a {@code double}. */
+        private static final double EXACT_LONG_LIMIT = 0x1p53;
+
+        /** The {@link #GENERIC} keys ({@link Number} or text); {@code null} on a numeric row. */
+        private final @Nullable Object[] keys;
+
+        /** How each row's key is held: {@link #GENERIC}, {@link #INTEGRAL}, {@link #FLOATING}. */
+        private final byte[] kind;
+
+        /**
+         * The numeric rows' keys, written by {@link #setCell} / {@link #setKey} without a box; the
+         * numeric ranking then holds every row's number here. Allocated with {@link #sortedNumbers}
+         * on the first number, so a text-keyed run carries neither.
+         */
+        private double @Nullable [] numbers;
 
         final @Nullable String[] dates;
 
@@ -501,11 +530,14 @@ public final class DateOrderViolations
 
         private final int[] rank;
 
-        /** The numeric keys, allocated on the first numeric group. */
-        private double @Nullable [] numbers;
+        /** The sort scratch of the numeric ranking. */
+        private double @Nullable [] sortedNumbers;
 
         /** The text keys, allocated on the first text group. */
         private String @Nullable [] texts;
+
+        /** The sort scratch of the text ranking, allocated with {@link #texts}. */
+        private String @Nullable [] sortedTexts;
 
         private final int[] counts;
 
@@ -525,6 +557,7 @@ public final class DateOrderViolations
         Kernel(int capacity)
         {
             keys = new Object[capacity];
+            kind = new byte[capacity];
             dates = new String[capacity];
             fires = new boolean[capacity];
             rank = new int[capacity];
@@ -538,7 +571,88 @@ public final class DateOrderViolations
         }
 
 
-        /** The verdicts of the first {@code m} rows of {@link #keys} / {@link #dates}. */
+        /**
+         * Row {@code i}'s key from its cell: a present LONG / DOUBLE cell goes straight into
+         * {@link #numbers} ({@link IDataValue#getValueAsDouble()}, no box), any other cell through
+         * {@link CellOrder#valueOf} into {@link #keys}. The caller has skipped a missing cell.
+         */
+        void setCell(int i, IDataValue cell)
+        {
+            DataValueType type = cell.getType();
+            if (type == DataValueType.LONG || type == DataValueType.DOUBLE)
+            {
+                double d = cell.getValueAsDouble();
+                if (setNumber(i, d, type == DataValueType.LONG))
+                {
+                    return;
+                }
+            }
+            setGeneric(i, CellOrder.valueOf(cell));
+        }
+
+
+        /** Row {@code i}'s key from its value, a {@link Number} or text that is not missing. */
+        void setKey(int i, Object key)
+        {
+            boolean held = false;
+            if (key instanceof Long l)
+            {
+                held = setNumber(i, l, true);
+            }
+            else if (key instanceof Double d)
+            {
+                held = setNumber(i, d, false);
+            }
+            if (!held)
+            {
+                setGeneric(i, key);
+            }
+        }
+
+
+        /**
+         * Holds {@code d} as row {@code i}'s numeric key when the number reads back exactly — an
+         * integral one below {@code 2^53} (its digits are then {@code (long) d}'s), a floating one
+         * finite — and answers whether it did; otherwise the caller keeps the boxed value, so the
+         * text ranking of a mixed group spells it as {@link ExprCompiler#canonicalNumberText}
+         * would.
+         */
+        private boolean setNumber(int i, double d, boolean integral)
+        {
+            // strictly below 2^53: a long at or beyond it may round onto 2^53 itself
+            if (integral ? Math.abs(d) < EXACT_LONG_LIMIT : Double.isFinite(d))
+            {
+                numbers()[i] = d;
+                kind[i] = integral ? INTEGRAL : FLOATING;
+                keys[i] = null;
+                return true;
+            }
+            return false;
+        }
+
+
+        /** {@link #numbers}, allocated (with {@link #sortedNumbers}) on first use. */
+        private double[] numbers()
+        {
+            double[] values = numbers;
+            if (values == null)
+            {
+                values = new double[keys.length];
+                numbers = values;
+                sortedNumbers = new double[keys.length];
+            }
+            return values;
+        }
+
+
+        private void setGeneric(int i, Object key)
+        {
+            keys[i] = key;
+            kind[i] = GENERIC;
+        }
+
+
+        /** The verdicts of the first {@code m} rows set by {@link #setCell} / {@link #setKey}. */
         void run(int m)
         {
             Arrays.fill(fires, 0, m, false);
@@ -578,24 +692,19 @@ public final class DateOrderViolations
             boolean numeric = true;
             for (int i = 0; i < m && numeric; i++)
             {
-                numeric = CellOrder.isNumeric(keys[i]);
+                numeric = kind[i] != GENERIC || CellOrder.isNumeric(keys[i]);
             }
             if (numeric)
             {
-                double[] values = numbers;
-                if (values == null)
-                {
-                    values = new double[keys.length];
-                    numbers = values;
-                }
+                double[] values = numbers();
                 for (int i = 0; i < m; i++)
                 {
-                    double d = keys[i] instanceof Number n ? n.doubleValue()
-                            : Double.parseDouble(String.valueOf(keys[i]));
+                    double d = kind[i] != GENERIC ? values[i] : genericNumber(keys[i]);
                     values[i] = d == 0.0 ? 0.0 : d; // -0 = 0
                 }
-                double[] sorted = Arrays.copyOf(values, m);
-                Arrays.sort(sorted);
+                double[] sorted = Objects.requireNonNull(sortedNumbers);
+                System.arraycopy(values, 0, sorted, 0, m);
+                Arrays.sort(sorted, 0, m);
                 int d = dedupe(sorted, m);
                 for (int i = 0; i < m; i++)
                 {
@@ -604,18 +713,20 @@ public final class DateOrderViolations
                 return d;
             }
             String[] spelled = texts;
-            if (spelled == null)
+            String[] sorted = sortedTexts;
+            if (spelled == null || sorted == null)
             {
                 spelled = new String[keys.length];
                 texts = spelled;
+                sorted = new String[keys.length];
+                sortedTexts = sorted;
             }
             for (int i = 0; i < m; i++)
             {
-                spelled[i] = keys[i] instanceof Number n ? ExprCompiler.canonicalNumberText(n)
-                        : String.valueOf(keys[i]);
+                spelled[i] = spell(i);
             }
-            String[] sorted = Arrays.copyOf(spelled, m);
-            Arrays.sort(sorted);
+            System.arraycopy(spelled, 0, sorted, 0, m);
+            Arrays.sort(sorted, 0, m);
             int d = 0;
             for (int i = 0; i < m; i++)
             {
@@ -629,6 +740,27 @@ public final class DateOrderViolations
                 rank[i] = Arrays.binarySearch(sorted, 0, d, spelled[i]);
             }
             return d;
+        }
+
+
+        /** A {@link #GENERIC} key that {@link CellOrder#isNumeric} admitted, as a number. */
+        private static double genericNumber(@Nullable Object key)
+        {
+            return key instanceof Number n ? n.doubleValue()
+                    : Double.parseDouble(String.valueOf(key));
+        }
+
+
+        /** Row {@code i}'s key as text — a number in its canonical spelling. */
+        private String spell(int i)
+        {
+            return switch (kind[i])
+            {
+            case INTEGRAL -> Long.toString((long) numbers()[i]);
+            case FLOATING -> ExprCompiler.canonicalNumberText(numbers()[i]);
+            default -> keys[i] instanceof Number n ? ExprCompiler.canonicalNumberText(n)
+                    : String.valueOf(keys[i]);
+            };
         }
 
 

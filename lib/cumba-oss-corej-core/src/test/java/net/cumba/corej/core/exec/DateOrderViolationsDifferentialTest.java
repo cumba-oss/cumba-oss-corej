@@ -248,6 +248,64 @@ class DateOrderViolationsDifferentialTest
     }
 
 
+    /**
+     * Groups that mix the ways a key is held — {@code Long} and {@code Double} keys (ranked from a
+     * {@code double[]} without their box), numeric text, {@code -0.0}, longs on both sides of
+     * {@code 2^53} and, in half of them, non-numeric text that turns the whole group to the text
+     * ranking: the sweep equals the oracle, which spells a number by
+     * {@link ExprCompiler#canonicalNumberText} — so a long beyond {@code 2^53} keeps its own digits
+     * there ({@code 9007199254740993} is not {@code 9007199254740992}).
+     */
+    @Test
+    void theSweepEqualsTheOracleOnGroupsMixingNumericAndTextKeys()
+    {
+        Random rnd = new Random(20_261_101L);
+        int numericGroups = 0;
+        int textGroups = 0;
+        for (int g = 0; g < 3_000; g++)
+        {
+            int n = 2 + rnd.nextInt(30);
+            boolean withText = g % 2 == 1;
+            Object[] keys = new Object[n];
+            String[] dates = new String[n];
+            boolean numeric = true;
+            for (int i = 0; i < n; i++)
+            {
+                keys[i] = mixedKey(rnd, n, withText);
+                dates[i] = randomDate(rnd, rnd.nextInt(4));
+                numeric &= CellOrder.isNumeric(keys[i]);
+            }
+            numericGroups += numeric ? 1 : 0;
+            textGroups += numeric ? 0 : 1;
+            boolean[] actual = DateOrderViolations.flagGroup(keys, dates);
+            boolean[][] expected = bruteForce(keys, dates);
+            for (int i = 0; i < n; i++)
+            {
+                assertEquals(expected[0][i] || expected[1][i], actual[i],
+                        () -> "keys " + java.util.Arrays.toString(keys) + "\ndates "
+                                + java.util.Arrays.toString(dates));
+            }
+        }
+        assertTrue(numericGroups > 1_000 && textGroups > 1_000,
+                "both rankings reached: " + numericGroups + " numeric, " + textGroups + " text");
+    }
+
+
+    private static Object mixedKey(Random rnd, int n, boolean withText)
+    {
+        int range = Math.max(2, n / 2);
+        return switch (rnd.nextInt(withText ? 6 : 5))
+        {
+        case 0 -> (long) rnd.nextInt(range);
+        case 1 -> rnd.nextInt(range) / 2.0; // 3.0 ranks with 3L
+        case 2 -> "0".repeat(rnd.nextInt(2)) + rnd.nextInt(range);
+        case 3 -> rnd.nextBoolean() ? -0.0 : 0L;
+        case 4 -> (1L << 53) - 1 + rnd.nextInt(3); // 2^53 - 1, 2^53, 2^53 + 1
+        default -> String.valueOf((char) ('A' + rnd.nextInt(3)));
+        };
+    }
+
+
     /** Per row: [0] fired by a larger key with a certainly earlier date, [1] by an equal key. */
     private static boolean[][] bruteForce(Object[] keys, @Nullable String[] dates)
     {
