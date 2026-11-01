@@ -104,9 +104,11 @@ import org.jspecify.annotations.Nullable;
  * </tr>
  * <tr>
  * <td>{@code #library-ref} rescue in {@code judge}</td>
- * <td>{@code #library-ref}, {@code expect≠skipped}, the rule neither executed nor errored (a
- * degraded Library ⇒ SKIPPED); an ERRORED run is judged by {@code ExecutionVerdictCheck}
- * ({@code PLAN-scenario-scope-gate-execution-error} C6)</td>
+ * <td>{@code #library-ref}, {@code expect≠skipped}, the rule was SKIPPED because the store could
+ * not answer what it asked ({@link SkipReason#storeUnservable()}: a degraded Library); a rule
+ * SKIPPED by its own gates ({@code PLAN-engine-limits-unowned} EL-R1) and an ERRORED run
+ * ({@code PLAN-scenario-scope-gate-execution-error} C6) are judged by
+ * {@code ExecutionVerdictCheck}</td>
  * <td>{@link Outcome#ABORTED} {@code REF_NOT_EXECUTED}</td>
  * </tr>
  * <tr>
@@ -317,6 +319,28 @@ public final class ScenarioRunner
                 kind = Kind.OTHER;
             }
             return new SkipReason(kind, aText);
+        }
+
+
+        /**
+         * Whether this skip says the CDISC Library — for a {@code #library-ref} scenario, the
+         * metadata store — could not answer what the rule asked: no Library access, a Library that
+         * could not be consulted, a Library read that returned no data, or no Library metadata at
+         * all. Every other skip (the rule's {@code Requirements}, its precondition, its levels, an
+         * expansion, Define-XML or a dictionary) is the rule's own answer on data the store served,
+         * and is judged ({@code PLAN-engine-limits-unowned} EL-R1).
+         *
+         * @return {@code true} for the unservable case the {@code #library-ref} rescue aborts
+         */
+        public boolean storeUnservable()
+        {
+            if (kind == Kind.LIBRARY_UNAVAILABLE)
+            {
+                return true;
+            }
+            String t = text.toLowerCase(Locale.ROOT);
+            return kind != Kind.ERROR && (t.contains("library returned no data")
+                    || t.contains("no library metadata"));
         }
     }
 
@@ -707,12 +731,18 @@ public final class ScenarioRunner
         // PLAN-scenario-scope-gate-execution-error C6: an ERRORED run is not a degraded Library —
         // it is judged below (ExecutionVerdictCheck), so an ERROR shows red, never as a skip, and
         // an expect=executionError #library-ref scenario can pass.
+        // PLAN-engine-limits-unowned EL-R1: only a skip that says the store could not answer what
+        // the rule asked is rescued. A rule SKIPPED by its own Requirements, precondition, levels
+        // or an expansion ran on data the store served — not executing is the rule's answer, and
+        // ExecutionVerdictCheck below fails an expect=violation / noViolation scenario naming the
+        // gate. Before EL-R1 every non-executed #library-ref run aborted, so a rule that gained a
+        // gate read as JUnit-skipped and a red-first run against such a rule was blinded.
         if (aScenario.getExpect() != RuleTestScenario.Verdict.SKIPPED
-                && aScenario.getLibraryRef() != null && !outcome.executed() && !outcome.errored())
+                && aScenario.getLibraryRef() != null && skip != null && skip.storeUnservable())
         {
             return new ScenarioRunResult(Outcome.ABORTED, "REF_NOT_EXECUTED",
-                    "metadata store available but rule not executable — skipping "
-                            + aScenario.getCoreId(),
+                    "metadata store available but it cannot serve the rule (" + skip.text()
+                            + ") — skipping " + aScenario.getCoreId(),
                     aEvaluation.scopeGate(), outcome, aEvaluation.results(), skip, null, null);
         }
 

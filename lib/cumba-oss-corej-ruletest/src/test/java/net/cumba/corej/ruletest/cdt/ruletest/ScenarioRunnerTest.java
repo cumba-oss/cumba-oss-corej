@@ -356,27 +356,103 @@ class ScenarioRunnerTest
 
 
     /**
-     * Review 8a-B L6: a {@code #library-ref} scenario whose rule does not execute — and did not
-     * error (the degraded-Library shape: the rule reports SKIPPED) — aborts
-     * ({@code REF_NOT_EXECUTED}). An errored run is judged instead
-     * ({@link #aLibraryRefScenarioWhoseRuleErroredIsJudged}).
+     * {@code PLAN-engine-limits-unowned} EL-R1: a {@code #library-ref} scenario whose rule was
+     * SKIPPED by its own {@code Requirements} is judged, not aborted — the store served the
+     * scenario, so not executing is the rule's answer and an {@code expect=violation} /
+     * {@code expect=noViolation} scenario is RED, naming the gate. Before EL-R1 every non-executed
+     * {@code #library-ref} run aborted ({@code REF_NOT_EXECUTED}) and read as JUnit-skipped, so a
+     * rule that gained a gate went unseen. An errored run is judged too
+     * ({@link #aLibraryRefScenarioWhoseRuleErroredIsJudged}); only a store that cannot serve the
+     * rule still aborts ({@link #aLibraryRefScenarioTheStoreCannotServeAborts}).
      */
     @Test
-    void aLibraryRefScenarioWhoseRuleDidNotRunAborts() throws IOException
+    void aLibraryRefScenarioSkippedByItsRequirementsFailsNamingTheGate() throws IOException
     {
         Rule needsAbsent = RulePackageLoader
                 .loadFromString(PACKAGE.replace("\"Check\":",
                         "\"Requirements\":{\"Variables\":{\"All\":[\"AEXXX\"]}},\"Check\":"))
                 .getRules().get("CDISC-XX0001");
         assertNull(needsAbsent.getLoadError(), needsAbsent.getLoadError());
-        ScenarioRunResult r = ScenarioRunner.run(needsAbsent,
-                scenario("#test CDISC-XX0001 expect=violation domain=AE\n"
+        for (String expect : List.of("violation", "noViolation"))
+        {
+            ScenarioRunResult r = ScenarioRunner.run(needsAbsent,
+                    scenario("#test CDISC-XX0001 expect=" + expect + " domain=AE\n"
+                            + "#library-ref standard=sdtmig version=3-4\n", AE),
+                    null, environment(store(false)), null);
+            assertEquals(Outcome.FAIL, r.outcome(), expect + ": " + r.code() + " " + r.detail());
+            assertEquals("VERDICT", r.code(), r.detail());
+            assertTrue(
+                    r.detail()
+                            .contains("declares expect=" + expect + " but the rule never executed"),
+                    r.detail());
+            assertTrue(r.detail().contains("AEXXX"), "the failure names the gate: " + r.detail());
+            assertNotNull(r.skip());
+            assertEquals(SkipReason.Kind.REQUIREMENTS, r.skip().kind(), r.skip().text());
+        }
+
+        // the positive form still passes: not executing IS the contract under test
+        ScenarioRunResult skipped = ScenarioRunner.run(needsAbsent,
+                scenario("#test CDISC-XX0001 expect=skipped domain=AE\n"
                         + "#library-ref standard=sdtmig version=3-4\n", AE),
                 null, environment(store(false)), null);
-        assertEquals(Outcome.ABORTED, r.outcome(), r.detail());
+        assertEquals(Outcome.PASS, skipped.outcome(), skipped.code() + " " + skipped.detail());
+    }
+
+
+    /**
+     * EL-R1's other arm: a {@code #library-ref} scenario whose rule was SKIPPED because the store
+     * could not answer what it asked (the engine's "library returned no data", "no Library access",
+     * a Library that could not be consulted) still aborts {@code REF_NOT_EXECUTED} — the unservable
+     * case the rescue exists for — and the abort says why; the same skip judged with
+     * {@code expect=skipped} passes. Judged directly: the fake store cannot be made to answer "no
+     * data" through a real rule without a CT fixture, and the branch under test is the judge's.
+     */
+    @Test
+    void aLibraryRefScenarioTheStoreCannotServeAborts() throws IOException
+    {
+        String why = "SKIPPED: Rule skipped — library returned no data for get_codelist_attributes";
+        ScenarioRunner.ScenarioEvaluation skippedByTheStore = new ScenarioRunner.ScenarioEvaluation(
+                ScenarioRunner.ScopeGate.IN,
+                new ScenarioRunner.EvalOutcome(false, false, false, List.of(), 0, false, why),
+                List.of(), null);
+        RuleTestScenario ref = scenario("#test CDISC-XX0001 expect=violation domain=AE\n"
+                + "#library-ref standard=sdtmig version=3-4\n", AE);
+        ScenarioRunResult r = ScenarioRunner.judge(ref, skippedByTheStore, ref.primaryTable());
+        assertEquals(Outcome.ABORTED, r.outcome(), r.code() + " " + r.detail());
         assertEquals("REF_NOT_EXECUTED", r.code());
         assertNotNull(r.skip());
-        assertEquals(SkipReason.Kind.REQUIREMENTS, r.skip().kind(), r.skip().text());
+        assertEquals(SkipReason.Kind.NO_DATA, r.skip().kind(), r.skip().text());
+        assertTrue(r.detail().contains("library returned no data for get_codelist_attributes"),
+                r.detail());
+        assertTrue(r.detail().endsWith("— skipping CDISC-XX0001"), r.detail());
+
+        RuleTestScenario skipped = scenario("#test CDISC-XX0001 expect=skipped domain=AE\n"
+                + "#library-ref standard=sdtmig version=3-4\n", AE);
+        assertEquals(Outcome.PASS,
+                ScenarioRunner.judge(skipped, skippedByTheStore, skipped.primaryTable()).outcome());
+    }
+
+
+    /** EL-R1: which engine skips the {@code #library-ref} rescue treats as unservable. */
+    @Test
+    void onlyAStoreThatCannotAnswerIsUnservable()
+    {
+        for (String text : List.of("SKIPPED: Rule skipped — no Library access",
+                "SKIPPED: Rule skipped — the CDISC Library could not be consulted for this run",
+                "SKIPPED: Rule skipped — library returned no data for get_codelist_attributes",
+                "SKIPPED: Rule skipped — no Library metadata (rule requires library_* operands)"))
+        {
+            assertTrue(SkipReason.classify(text, false).storeUnservable(), text);
+        }
+        for (String text : List.of("SKIPPED: Rule skipped — Requirements.Variables not met: AEXXX",
+                "SKIPPED: Rule skipped — Define-XML returned no data for define_variable_role",
+                "SKIPPED: Rule skipped — the external dictionary returned no data for meddra",
+                "SKIPPED: Rule skipped — precondition not met", "SKIPPED: anything else"))
+        {
+            assertFalse(SkipReason.classify(text, false).storeUnservable(), text);
+        }
+        assertFalse(SkipReason.classify("ERROR: library returned no data", true).storeUnservable(),
+                "an error is judged, never rescued");
     }
 
 
