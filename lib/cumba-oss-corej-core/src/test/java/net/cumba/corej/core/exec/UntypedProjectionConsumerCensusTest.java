@@ -73,10 +73,26 @@ class UntypedProjectionConsumerCensusTest
             "exec/OrderedLists.java=1", "expr/eval/ExprCompiler.java=3",
             "expr/eval/Primitives.java=1");
 
+    /**
+     * The ceiling of {@code ConstVector.value()} code lines, per file, 2026-11-01 (null-free
+     * terminal review L2: the same projection, read on the broadcast form). Counted on a receiver
+     * the file declares as a {@code ConstVector} and as no other type ({@link #constValueScan}).
+     */
+    private static final Map<String, Integer> CONST_VALUE_CEILING = ceiling(
+            "exec/BindingValue.java=1", "expr/eval/DynamicColumnRead.java=1",
+            "expr/eval/ElementwiseLift.java=1", "expr/eval/ExprCompiler.java=1",
+            "expr/eval/ListArgument.java=1");
+
     /** The totals the rosters add up to — asserted, so a roster edit cannot drift from them. */
     private static final int RESOLVED_TOTAL = 67;
 
     private static final int MEMBER_VALUE_TOTAL = 6;
+
+    private static final int CONST_VALUE_TOTAL = 5;
+
+    /** A no-argument {@code x.value()} read on a lower-case receiver. */
+    private static final Pattern VALUE_READ = Pattern
+            .compile("\\b([a-z]\\w*)\\s*\\.\\s*value\\s*\\(\\s*\\)");
 
     private static Map<String, Integer> ceiling(String... entries)
     {
@@ -107,6 +123,87 @@ class UntypedProjectionConsumerCensusTest
                 "the untyped projection's consumers moved");
         assertEquals(List.of(), movement(MEMBER_VALUE_CEILING, memberValue, ".memberValue()"),
                 "the member projection's consumers moved");
+        assertEquals(CONST_VALUE_TOTAL, sum(CONST_VALUE_CEILING),
+                "the ConstVector.value() roster's total");
+        assertEquals(List.of(),
+                movement(CONST_VALUE_CEILING, constValueScan(MAIN), "ConstVector.value()"),
+                "the broadcast projection's consumers moved");
+    }
+
+
+    /**
+     * The code lines reading {@code x.value()} where the NEAREST preceding declaration of {@code x}
+     * in the file ({@code Type x}, a pattern variable included) declares a {@code ConstVector} — so
+     * an {@code Expr.Lit list} read beside a {@code ConstVector list} elsewhere in one file is not
+     * counted (the scan is textual: a heuristic, held to the roster exactly and to the sensitivity
+     * arm below).
+     */
+    static Map<String, Integer> constValueScan(Path root) throws IOException
+    {
+        Map<String, Integer> out = new TreeMap<>();
+        try (Stream<Path> files = Files.walk(root))
+        {
+            for (Path p : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
+            {
+                String code = stripComments(Files.readString(p, StandardCharsets.UTF_8));
+                java.util.Set<Integer> lines = new java.util.TreeSet<>();
+                java.util.regex.Matcher read = VALUE_READ.matcher(code);
+                while (read.find())
+                {
+                    String name = read.group(1);
+                    java.util.regex.Matcher decl = Pattern
+                            .compile("\\b([A-Z][\\w.]*(?:<[^>]*>)?)\\s+" + name + "\\b")
+                            .matcher(code.substring(0, read.start()));
+                    String type = null;
+                    while (decl.find())
+                    {
+                        type = decl.group(1);
+                    }
+                    if ("ConstVector".equals(type))
+                    {
+                        lines.add(lineOf(code, read.start()));
+                    }
+                }
+                if (!lines.isEmpty())
+                {
+                    out.put(root.relativize(p).toString().replace('\\', '/'), lines.size());
+                }
+            }
+        }
+        return out;
+    }
+
+
+    private static int lineOf(String code, int offset)
+    {
+        int line = 0;
+        for (int k = 0; k < offset; k++)
+        {
+            if (code.charAt(k) == '\n')
+            {
+                line++;
+            }
+        }
+        return line;
+    }
+
+
+    /** L2's sensitivity arm: the broadcast scan counts a planted reader, not a same-named other. */
+    @Test
+    void theConstValueScanCountsAPlantedReaderAndNotAnotherType(@TempDir Path fixture)
+        throws IOException
+    {
+        Path pkg = Files.createDirectories(fixture.resolve("expr/eval"));
+        Files.writeString(pkg.resolve("Planted.java"), String.join("\n", "package x;",
+                "class Planted {",
+                "  Object a(Vector v) { return v instanceof ConstVector cv ? cv.value() : null; }",
+                "  // cv.value() in a comment", "}"), StandardCharsets.UTF_8);
+        Files.writeString(pkg.resolve("Shadowed.java"),
+                String.join("\n", "package x;", "class Shadowed {",
+                        "  void a() { ConstVector list = null; }",
+                        "  Object b(Expr.Lit list) { return list.value(); }", "}"),
+                StandardCharsets.UTF_8);
+        assertEquals(Map.of("expr/eval/Planted.java", 1), constValueScan(fixture));
     }
 
 
