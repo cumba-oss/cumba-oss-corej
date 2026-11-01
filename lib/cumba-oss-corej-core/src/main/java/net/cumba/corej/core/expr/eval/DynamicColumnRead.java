@@ -107,20 +107,61 @@ public final class DynamicColumnRead
         // STRING and states no kind. Resolved only when there is a row to read, so a 0-row
         // evaluation resolves (and notes) nothing it did not before.
         if (literal && run.rowCount() > 0 && names instanceof ConstVector constant
-                && constant.value() instanceof String name
-                && resolver.target(name) instanceof Primary primary)
+                && constant.value() instanceof String name)
         {
-            IDataTableColumn column = run.ctx().getTable().getColumn(primary.colIdx());
-            DataValueType type = run.ctx().getTable().getMetaData().getColumn(primary.colIdx())
-                    .getType();
-            ColumnVector blankness = new ColumnVector(null, column, type);
-            // typed-number terminal review LOW-3: the authored name read through a function —
-            // gated under that name, so every gate answers as it answers the bare name
-            return ComputedVector.ofColumnName(run.rowCount(), type, ColumnTypeGate.kindOf(type),
-                    name, blankness::isBlank, row -> resolver.resolve(names.value(row), row));
+            Vector gated = literalNameVector(run, name, resolver.target(name),
+                    row -> resolver.resolve(names.value(row), row));
+            if (gated != null)
+            {
+                return gated;
+            }
         }
         return new ComputedVector(run.rowCount(), DataValueType.STRING,
                 row -> resolver.resolve(names.value(row), row));
+    }
+
+
+    /**
+     * The gated vector of a LITERAL scalar name, declared and gated exactly as the authored name's
+     * own read is — so every gate answers {@code colref("X")} as it answers {@code X} (typed-number
+     * terminal review LOW-3; fold 2 LOW-A for the joined and qualifier arms): a primary column with
+     * its declared type, definite kind and blankness; a joined column with the joined dataset's
+     * declared type and its SOURCE column's blankness, under the dotted name (J7, B5 S12 —
+     * {@code dottedVector}'s shape); a SUPP qualifier as a character column (the authored read's
+     * {@code ColumnVector(name, qualifier, STRING)}). A joined column the joined dataset lacks on
+     * every row, and a constant, are the authored absent default — no gate — and answer
+     * {@code null} here.
+     */
+    private static @Nullable Vector literalNameVector(EvalRun run, String name, Target target,
+            ComputedVector.Producer producer)
+    {
+        EvaluationContext ctx = run.ctx();
+        int rowCount = run.rowCount();
+        if (target instanceof Primary primary)
+        {
+            IDataTableColumn column = ctx.getTable().getColumn(primary.colIdx());
+            DataValueType type = ctx.getTable().getMetaData().getColumn(primary.colIdx()).getType();
+            ColumnVector blankness = new ColumnVector(null, column, type);
+            return ComputedVector.ofColumnName(rowCount, type, ColumnTypeGate.kindOf(type), name,
+                    blankness::isBlank, producer);
+        }
+        if (target instanceof Joined joined
+                && !joined.lookup().lacksColumnOnEveryRow(joined.column()))
+        {
+            // no definite kind: the authored dotted read (ExprCompiler.dottedVector) states none
+            return ComputedVector.ofColumnName(rowCount,
+                    joined.lookup().declaredTypeOf(joined.column()), null, name,
+                    () -> joined.lookup().sourceColumnIsBlank(joined.column()), producer);
+        }
+        if (target instanceof Qualifier qualifier)
+        {
+            ColumnVector blankness = new ColumnVector(null, qualifier.column(),
+                    DataValueType.STRING);
+            // no definite kind: the authored read is a plain gated ColumnVector, which states none
+            return ComputedVector.ofColumnName(rowCount, DataValueType.STRING, null, name,
+                    blankness::isBlank, producer);
+        }
+        return null;
     }
 
     /**

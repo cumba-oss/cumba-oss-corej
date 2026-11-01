@@ -602,6 +602,41 @@ class ColumnTypeGateTest
                 "the authored name's answer: a Num column against a string literal (R12)");
     }
 
+
+    /**
+     * Typed-number fold 2, LOW-A: a literal {@code colref} over a JOINED name is the authored
+     * dotted read through a function — the joined column's declared type and its source column's
+     * blankness — so every gate answers {@code colref("DM.AGE")} as it answers {@code DM.AGE} (J7).
+     * Before, only a primary name was gated: {@code colref("DM.AGE") == "3"} was silent while
+     * {@code DM.AGE == "3"} ERRORs.
+     */
+    @Test
+    @DisplayName("fold 2 LOW-A: a literal colref over a joined name answers as the dotted name")
+    void aLiteralColrefOverAJoinedNameAnswersEveryGateAsTheDottedNameDoes()
+    {
+        IDataTable ae = MockTable.of().name("AE").col("USUBJID", "U1", "U2").build();
+        IDataTable dm = MockTable.of().name("DM").col("USUBJID", "U1", "U2").colLong("AGE", 3L, 40L)
+                .col("ARM", "3", "B").col("BLANKC", "", "").build();
+        EvaluationContext c = joinedCtx(ae, dm);
+        List<String> shapes = List.of("%s == \"3\"", "%s == 3", "%s > 1", "%s in [\"3\"]",
+                "%s in [3]", "%s == \"\"", "%s != \"0\"");
+        List<Executable> checks = new java.util.ArrayList<>();
+        for (String column : List.of("DM.AGE", "DM.ARM", "DM.BLANKC"))
+        {
+            for (String shape : shapes)
+            {
+                String bare = String.format(shape, column);
+                String viaColref = String.format(shape, "colref(\"" + column + "\")");
+                checks.add(() -> assertEquals(outcome(bare, c), outcome(viaColref, c), viaColref));
+            }
+        }
+        assertEquals(21, checks.size(), "every shape ran for every column");
+        assertAll(checks);
+        assertEquals("ERROR", outcome("colref(\"DM.AGE\") == \"3\"", c),
+                "the dotted name's answer: a Num joined column against a string literal (J7)");
+        assertEquals("ERROR", outcome("colref(\"DM.ARM\") > 1", c), "both directions (R9)");
+    }
+
     // ---- §10 F9: where the gate must stay silent --------------------------------
 
 

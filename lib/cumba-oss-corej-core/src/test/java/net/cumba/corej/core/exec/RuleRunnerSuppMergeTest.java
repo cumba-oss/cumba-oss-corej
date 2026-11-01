@@ -319,6 +319,28 @@ class RuleRunnerSuppMergeTest
 
 
     /**
+     * Typed-number fold 2, LOW-A: a literal {@code colref} over a merged SUPP qualifier is gated as
+     * the authored name's read is (a character column): {@code colref("PCCALCN") > 0} ERRORs
+     * exactly as {@code PCCALCN > 0} does (CTC R9), where before it compared silently.
+     */
+    @Test
+    void colrefOverAMergedQualifierIsGatedAsTheAuthoredName()
+    {
+        IDataTable pc = pc();
+        RuleExecutionResult authored = RuleRunnerCalls.execute(
+                load(pcRule("PCSTRESC == \\\"BLQ\\\" and PCCALCN > 0", "")), pc,
+                inventory(pc, suppPc()));
+        assertEquals(RuleExecutionStatus.ERROR, authored.getStatus(),
+                "the authored name: a character qualifier in a numeric comparison");
+        RuleExecutionResult dynamic = RuleRunnerCalls.execute(
+                load(pcRule("PCSTRESC == \\\"BLQ\\\" and colref(\\\"PCCALCN\\\") > 0", "")), pc,
+                inventory(pc, suppPc()));
+        assertEquals(RuleExecutionStatus.ERROR, dynamic.getStatus(), dynamic.getStatusMessage());
+        assertTrue(dynamic.getStatusMessage().contains("PCCALCN"), dynamic.getStatusMessage());
+    }
+
+
+    /**
      * The read-time backstop of OD-7 ({@code MergeErrorReadException}) becomes reachable through
      * {@code colref} (W3d, MQ7): the static gate sees no reference to the flagged qualifier, the
      * dynamic read reaches the flagged column and the rule ERRORs under the {@code MERGE_ERROR on}
