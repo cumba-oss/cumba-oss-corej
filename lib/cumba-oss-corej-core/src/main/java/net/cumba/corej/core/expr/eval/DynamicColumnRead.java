@@ -114,8 +114,10 @@ public final class DynamicColumnRead
             DataValueType type = run.ctx().getTable().getMetaData().getColumn(primary.colIdx())
                     .getType();
             ColumnVector blankness = new ColumnVector(null, column, type);
-            return ComputedVector.ofKind(run.rowCount(), type, ColumnTypeGate.kindOf(type),
-                    blankness::isBlank, row -> resolver.resolve(names.value(row), row));
+            // typed-number terminal review LOW-3: the authored name read through a function —
+            // gated under that name, so every gate answers as it answers the bare name
+            return ComputedVector.ofColumnName(run.rowCount(), type, ColumnTypeGate.kindOf(type),
+                    name, blankness::isBlank, row -> resolver.resolve(names.value(row), row));
         }
         return new ComputedVector(run.rowCount(), DataValueType.STRING,
                 row -> resolver.resolve(names.value(row), row));

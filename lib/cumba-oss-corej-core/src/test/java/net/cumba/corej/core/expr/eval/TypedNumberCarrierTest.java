@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -42,8 +43,13 @@ import org.junit.jupiter.api.Test;
 class TypedNumberCarrierTest
 {
 
-    /** The census count of classified producers (P0-C §"P1 change list", roster C). */
-    private static final int CENSUS_ROSTER_SIZE = 30;
+    /**
+     * The census count of classified producers (P0-C §"P1 change list", roster C: 30) plus the
+     * dataset-level {@code read_value} — the census's K2 site
+     * ({@code GroupedAggregate.constantCell}), a producer of its own carrier shape (a constant),
+     * added by the terminal review (LOW-1).
+     */
+    private static final int CENSUS_ROSTER_SIZE = 31;
 
     /**
      * The census producers that need a context the plain fixture lacks (a VLM resolver, table
@@ -131,6 +137,8 @@ class TypedNumberCarrierTest
             new Case("max", "max(NUMCOL, group=[USUBJID])", NUMERIC),
             new Case("row_max", "row_max(name_pattern=\"^NUM[0-9A-Z]*$\")", NUMERIC),
             new Case("read_value", "read_value(NUMCOL, domain=AE, mode=\"MAX\", group=[USUBJID])",
+                    NUMERIC),
+            new Case("read_value/dataset-level", "read_value(NUMCOL, domain=AE, mode=\"MAX\")",
                     NUMERIC),
             new Case("min_date", "min_date(D1, group=[USUBJID])", CHARACTER),
             new Case("max_date", "max_date(D1, group=[USUBJID])", CHARACTER),
@@ -314,12 +322,43 @@ class TypedNumberCarrierTest
     @DisplayName("the definite kind survives the store form (frozen and materialised) and a remap")
     void definiteKindSurvivesStoreAndRemap()
     {
-        Vector v = value("coalesce(NUMCOL, 7)");
-        ComputedVector cv = (ComputedVector) v;
-        ComputedVector.Stored stored = ComputedVector.storeForm(cv);
-        assertEquals(NUMERIC, stored.vector().definiteKind(), stored.form());
-        assertTrue(((ComputedVector) stored.vector()).isStored(), stored.form());
-        assertEquals(NUMERIC, ComputedVector.remapped(cv, 3, r -> r).definiteKind());
+        // review LOW-1: six rows — two levels freeze (the cap is rows / 2 = 3), six distinct
+        // values exceed it and materialise; the 3-row fixture never reached the frozen form
+        IDataTable six = MockTable.of().name("AE").colLong("TWO", 1L, 2L, 1L, 2L, 1L, null)
+                .colLong("SIX", 1L, 2L, 3L, 4L, 5L, 6L).build();
+        EvaluationContext c = EvaluationContext.builder().table(six).build();
+        for (String e : List.of("coalesce(TWO, 2)", "coalesce(SIX, 7)"))
+        {
+            ComputedVector cv = (ComputedVector) ExprCompiler
+                    .evaluateValueExpression(CheckExpressionParser.parse(e), c);
+            assertNotNull(cv, e);
+            ComputedVector.Stored stored = ComputedVector.storeForm(cv);
+            ComputedVector form = (ComputedVector) stored.vector();
+            assertTrue(form.isStored(), e + ": " + stored.form());
+            assertEquals(e.contains("TWO"), form.isFrozen(), e + ": " + stored.form());
+            assertEquals(NUMERIC, form.definiteKind(), e + ": " + stored.form());
+            assertEquals(NUMERIC, ComputedVector.remapped(cv, 6, r -> r).definiteKind(), e);
+        }
+    }
+
+
+    /**
+     * Review LOW-1 — census negatives that fix the kind decision of the two selectors with a type
+     * rule of their own: {@code earliest_date} over operands of different types states none (the
+     * {@code ScalarDateExtremes} kind condition, not a constant), and {@code row_max} over both
+     * kinds with values in both ERRORs while one all-blank kind leaves the live one.
+     */
+    @Test
+    @DisplayName("negatives: earliest_date over mixed types states no kind; row_max over mixed kinds")
+    void mixedTypeSelectorsStateNoKindOrError()
+    {
+        assertNull(value("earliest_date(D1, NUMCOL)").definiteKind(), "a Char and a Num operand");
+        assertNull(value("latest_date(NUMCOL, D2)").definiteKind(), "a Num and a Char operand");
+        assertThrows(ColumnTypeMismatchException.class,
+                () -> value("row_max(name_pattern=\"^(NUMCOL|CHARCOL)$\")"),
+                "both kinds carry values: no common order");
+        assertEquals(NUMERIC, value("row_max(name_pattern=\"^(NUMCOL|ALLBLANK)$\")").definiteKind(),
+                "the blank Char column takes no part: the live kind decides");
     }
 
 

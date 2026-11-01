@@ -1681,6 +1681,9 @@ public final class ExprCompiler
             }
         }
         Expr nameExpr = b.left();
+        // typed-number terminal review M3: whether the probe is a COMPUTED operand (no static
+        // kind) — the one shape the == form's computed check judges
+        boolean computedProbe = staticKind(nameExpr) == null;
         // PLAN-dynamic-column-functions (review round 1 lane A L1, round 2 engine 2): a colref
         // whose argument is a $-binding may yield a list on one row and a name's cell on another;
         // the caller decides per row, and this is its element-wise half. Runbook W2 BS4: so may a
@@ -1795,6 +1798,14 @@ public final class ExprCompiler
                     // probe is the dataset-wide-false-positive family (`not in` firing on every
                     // row); it errors — the authoring is num(X) in [10, 20].
                     ColumnTypeGate.requireNumericRead(v, "membership in a numeric list");
+                    // typed-number terminal review M3 (D81: `in` is a disjunction of ==): a
+                    // computed text probe errors as `probe == 10` does — and only a computed one:
+                    // a probe with a static kind (num(), arithmetic, a literal) is checked by no
+                    // computed check in the == form either (both sides static)
+                    if (computedProbe)
+                    {
+                        ColumnTypeGate.requireComputedMemberKind(v, ColumnTypeGate.Kind.NUMERIC);
+                    }
                     return Primitives.numericMembership(v, numericMembers, run.rowCount(), negate);
                 };
             }
@@ -1938,6 +1949,12 @@ public final class ExprCompiler
         // (upper(X)) is a ComputedVector without a gated name, so the gate never sees it — the
         // fold is an explicit text reading, as str() is (B5 C13 (6)).
         boolean allStringLiteralList = isAllStringList(right);
+        // M3: a list whose every member is "" is a blank comparison and states no kind to a
+        // computed probe (TN-3), exactly as `probe == ""` is never checked; a temporal member
+        // (date("…")) routes its == to the temporal family, which no computed check reads; and a
+        // probe with a static kind is no computed operand — the == disjunction, member by member
+        boolean nonBlankStringList = computedProbe && allStringLiteralList
+                && isPlainNonBlankStringList(right);
         return run ->
         {
             Vector v = nameP.eval(run);
@@ -1954,6 +1971,12 @@ public final class ExprCompiler
             if (allStringLiteralList)
             {
                 ColumnTypeGate.requireCharacterRead(v, "membership in a string list");
+            }
+            if (nonBlankStringList)
+            {
+                // typed-number terminal review M3 (D81): a computed number probe errors as
+                // `probe == "A"` does
+                ColumnTypeGate.requireComputedMemberKind(v, ColumnTypeGate.Kind.CHARACTER);
             }
             // Wave 0 (PLAN-binding-expressions I4): a COMPILED binding on the right is a Vector —
             // a dataset-level list broadcast as a ConstVector (the set is built once, exactly as
@@ -3604,12 +3627,12 @@ public final class ExprCompiler
                     return new BitSet();
                 }
                 ColumnTypeGate.requireAgreedEquality(lv, rv, lStatic, rStatic);
-                if (!forceNumeric)
-                {
-                    // C86 (CTC R4, PLAN-corej-typed-number-carriers TN-3): a computed operand
-                    // judged by its declared definite kind, once per (rule, dataset) — D35
-                    ColumnTypeGate.requireAgreedComputedKind(lv, rv, lStatic, rStatic);
-                }
+                // C86 (CTC R4, PLAN-corej-typed-number-carriers TN-3): a computed operand judged by
+                // its declared definite kind, once per (rule, dataset) — D35. ⚠ Also when num()
+                // is the OTHER side (terminal review M1): num() converts its own operand, never
+                // the opposite one, so colref("CHARCOL") == num(Y) is the same mismatch as the
+                // authored CHARCOL == num(Y)
+                ColumnTypeGate.requireAgreedComputedKind(lv, rv, lStatic, rStatic);
                 return Primitives.equality(lv, rv, run.rowCount(), negate, false, false,
                         forceNumeric);
             };
@@ -3626,12 +3649,10 @@ public final class ExprCompiler
             }
             ColumnTypeGate.requireNumericRead(lv, "an order comparison");
             ColumnTypeGate.requireNumericRead(rv, "an order comparison");
-            if (!forceNumeric)
-            {
-                // TN-3: the same check in the order arm (P0-M measured computed text reaching it
-                // un-gated); it fires only with exactly one static side
-                ColumnTypeGate.requireAgreedComputedKind(lv, rv, lStatic, rStatic);
-            }
+            // TN-3: the same check in the order arm (P0-M measured computed text reaching it
+            // un-gated); it fires only with exactly one static side — a num() side included
+            // (review M1)
+            ColumnTypeGate.requireAgreedComputedKind(lv, rv, lStatic, rStatic);
             return Primitives.comparison(lv, rv, run.rowCount(), direction, orEqual);
         };
     }
@@ -7335,12 +7356,9 @@ public final class ExprCompiler
                         if (m == null)
                         {
                             // runbook W2 VL (F I7): no value-level entry matches — the computed MIS
-                            // for
-                            // the one accessor that reads the target cell (its missing target keeps
-                            // its
-                            // own cell below, so the two are told apart); the metadata accessors
-                            // keep
-                            // today's null (folded to the same MIS by the vector)
+                            // for the one accessor that reads the target cell (its missing target
+                            // keeps its own cell below, so the two are told apart); the metadata
+                            // accessors keep today's null (folded to the same MIS by the vector)
                             return "vlm_value_length".equals(fn) ? ScalarSemantics.computedMissing()
                                     : null;
                         }
@@ -7361,10 +7379,8 @@ public final class ExprCompiler
                         case "vlm_decode_matches" -> vlmDecodeMatches(m, targetVar, vlmDecodeVar,
                                 table, meta, row);
                         // runbook W1b DV (PLAN-engine-gap-define-vlm-method §4.1): the matched
-                        // entry's
-                        // ItemRef/@MethodOID, ItemDef/@def:CommentOID and origin type (the
-                        // variable-
-                        // level rule: def:Origin/@Type, else @Origin, else "")
+                        // entry's ItemRef/@MethodOID, ItemDef/@def:CommentOID and origin type (the
+                        // variable-level rule: def:Origin/@Type, else @Origin, else "")
                         case "vlm_has_method" -> m.hasMethod();
                         case "vlm_has_comment" -> m.hasComment();
                         case "vlm_origin_type" -> m.originType();
@@ -11116,6 +11132,30 @@ public final class ExprCompiler
         return run.ctx().getVariables().get(name) instanceof BindingValue binding
                 ? binding.vector(run)
                 : null;
+    }
+
+
+    /**
+     * Whether the string list literal {@code right} ({@link #isAllStringList}) states a character
+     * kind to a computed probe exactly as its {@code ==} disjunction does (typed-number terminal
+     * review M3, D81): every member a plain string literal — a {@code date("…")} /
+     * {@code time("…")} member's {@code ==} is the temporal family's, which no computed check reads
+     * — and at least one not the blank {@code ""} (a blank comparison is never checked, TN-3).
+     */
+    private static boolean isPlainNonBlankStringList(Expr right)
+    {
+        @SuppressWarnings("unchecked")
+        List<Expr> items = (List<Expr>) ((Expr.Lit) right).value();
+        boolean nonBlank = false;
+        for (Expr item : items)
+        {
+            if (temporalConversionOf(item) != null)
+            {
+                return false;
+            }
+            nonBlank |= !(item instanceof Expr.Lit lit) || !"".equals(lit.value());
+        }
+        return nonBlank;
     }
 
 

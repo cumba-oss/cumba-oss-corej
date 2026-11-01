@@ -150,6 +150,7 @@ public final class RowMax
         IDataTable table = run.ctx().getTable();
         DataTableMeta meta = table.getMetaData();
         List<IDataTableColumn> matched = new ArrayList<>();
+        List<String> matchedNames = new ArrayList<>();
         List<String> numericNames = new ArrayList<>();
         List<String> characterNames = new ArrayList<>();
         DataValueType numericType = null;
@@ -161,6 +162,7 @@ public final class RowMax
                 continue;
             }
             matched.add(table.getColumn(c));
+            matchedNames.add(name);
             DataValueType type = meta.getColumn(c).getType();
             ColumnTypeGate.Kind kind = ColumnTypeGate.kindOf(type);
             if (kind == ColumnTypeGate.Kind.NUMERIC)
@@ -215,8 +217,11 @@ public final class RowMax
         DataValueType declared = numeric && numericType != null ? numericType
                 : DataValueType.STRING;
         boolean numericBranch = numeric;
-        // TN-2: a selector — the kind of the matched set's declared type, decided once
+        // TN-2: a selector — the kind of the matched set's declared type, decided once; blank
+        // when no matched column carries a candidate in any row (ECT-Q5 ⓐ, typed-number terminal
+        // review M2 — asked only at the gate's throw point)
         return ComputedVector.typedOfKind(run.rowCount(), declared, ColumnTypeGate.kindOf(declared),
+                () -> candidateBearing(table, matchedNames).isEmpty(),
                 row -> rowMax(columns, row, numericBranch));
     }
 

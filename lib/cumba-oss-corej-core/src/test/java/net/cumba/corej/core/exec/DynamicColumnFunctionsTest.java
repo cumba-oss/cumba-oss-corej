@@ -375,8 +375,18 @@ class DynamicColumnFunctionsTest
     @Test
     void theCellKeepsItsColumnsType()
     {
-        assertEquals(List.of(), fired("colref(\"LONGCOL\") != TXT", false),
+        // against a text with no static kind (a text producer), the LONG cell compares as a number
+        assertEquals(List.of(), fired("colref(\"LONGCOL\") != concat(TXT, \"\")", false),
                 "a LONG cell compares numerically with \"1.0\" (a text read would say \"1\" != \"1.0\")");
+        // against the Char COLUMN a literal colref answers as the bare name does (typed-number
+        // terminal review LOW-3): the column-pair type mismatch (R4), never a per-row compare
+        for (String check : List.of("colref(\"LONGCOL\") != TXT", "LONGCOL != TXT"))
+        {
+            Rule r = load(rule("not empty(USUBJID) and (" + check + ")", false));
+            RuleExecutionResult result = RuleRunnerCalls.execute(r, adae(),
+                    RealTables.inventoryOf(adae(), adsl()), adae().getMetaData().getName(), null);
+            assertEquals(RuleExecutionStatus.ERROR, result.getStatus(), check);
+        }
     }
 
 

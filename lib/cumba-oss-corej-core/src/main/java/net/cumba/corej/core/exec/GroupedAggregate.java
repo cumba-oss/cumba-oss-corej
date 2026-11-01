@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ExpressionPrinter;
@@ -1279,7 +1280,8 @@ public final class GroupedAggregate
      * PERF 3), else {@code null}.
      */
     record Grouped(Map<Object, IDataValue> byKey, DataValueType type, @Nullable RowKey keyer,
-            @Nullable RowAnswers direct, boolean absentColumn)
+            @Nullable RowAnswers direct, boolean absentColumn, ColumnTypeGate.@Nullable Kind kind,
+            BooleanSupplier blank)
     {
 
         /**
@@ -1308,10 +1310,30 @@ public final class GroupedAggregate
         }
 
 
+        /**
+         * A grouping whose answers' kind is their declared type's ({@code ColumnTypeGate.kindOf})
+         * and which is never blank — every builder but a computed or column target's
+         * ({@link GroupedAggregate#groupTarget}, typed-number terminal review H1 / M2).
+         */
+        Grouped(Map<Object, IDataValue> byKey, DataValueType type, @Nullable RowKey keyer,
+                @Nullable RowAnswers direct, boolean absentColumn)
+        {
+            this(byKey, type, keyer, direct, absentColumn, ColumnTypeGate.kindOf(type),
+                    Grouped::neverBlank);
+        }
+
+
         Grouped(Map<Object, IDataValue> byKey, DataValueType type, @Nullable RowKey keyer,
                 @Nullable RowAnswers direct)
         {
             this(byKey, type, keyer, direct, false);
+        }
+
+
+        /** The blankness of a grouping that always holds a value (a count). */
+        private static boolean neverBlank()
+        {
+            return false;
         }
 
 
@@ -1521,23 +1543,23 @@ public final class GroupedAggregate
                 return ColumnTypedAbsence.answer(run, site);
             }
             // One answer for every row (XCUT PERF 2): a constant, not a per-row carrier.
-            return constantCell(grouped.type(), absent, ColumnTypeGate.kindOf(grouped.type()));
+            return constantCell(grouped.type(), absent, grouped.kind());
         }
         RowAnswers direct = grouped.direct();
         if (direct != null)
         {
             // The groups were formed over the evaluated dataset itself: each row reads its own
             // block's answer by row, with no key derived per row (XCUT PERF 3).
-            return ComputedVector.typedOfKind(run.rowCount(), grouped.type(),
-                    ColumnTypeGate.kindOf(grouped.type()), direct::at);
+            return ComputedVector.typedOfKind(run.rowCount(), grouped.type(), grouped.kind(),
+                    grouped.blank(), direct::at);
         }
         DataTableMeta meta = primary.getMetaData();
         // A non-empty byKey without `direct` was formed with a keyer (groupTarget), so it is
         // never null here (CJ-2 C96).
         RowKey keyer = Objects.requireNonNull(grouped.keyer(),
                 "a keyed grouping carries its keyer");
-        return ComputedVector.typedOfKind(run.rowCount(), grouped.type(),
-                ColumnTypeGate.kindOf(grouped.type()), row ->
+        return ComputedVector.typedOfKind(run.rowCount(), grouped.type(), grouped.kind(),
+                grouped.blank(), row ->
                 {
                     IDataValue v = byKey.get(keyer.of(meta, primary, row));
                     return v != null ? v : absent;
@@ -1563,6 +1585,12 @@ public final class GroupedAggregate
         DataTableMeta meta = table.getMetaData();
         IntFunction<IDataValue> cellAt;
         DataValueType type;
+        // typed-number terminal review H1 / M2: the answers' kind and blankness — a column
+        // target's from its column (its declared type; ECT-Q5 ⓐ, as the authored name), a
+        // computed target's from its vector (its definite kind — a STRING declared because the
+        // type is unknown states none — and its own blankness)
+        ColumnTypeGate.Kind kind;
+        BooleanSupplier blank;
         if (target instanceof Expr.Ref ref && ref.kind() != OperandKind.OPERATION_REF)
         {
             // The fast path (every corpus site): a direct column read, no compile. A $-binding
@@ -1576,6 +1604,8 @@ public final class GroupedAggregate
             IDataTableColumn column = table.getColumn(colIdx);
             cellAt = column::getDataValue;
             type = meta.getColumn(colIdx).getType();
+            kind = ColumnTypeGate.kindOf(type);
+            blank = new net.cumba.corej.core.expr.eval.ColumnVector(null, column, type)::isBlank;
         }
         else
         {
@@ -1589,6 +1619,8 @@ public final class GroupedAggregate
                     "a computed grouped target always evaluates to a vector");
             cellAt = row -> v.value(row).cell();
             type = v.declaredType();
+            kind = v.definiteKind();
+            blank = () -> ColumnTypeGate.isBlankVector(v);
         }
         BitSet keep = filterMask(ctx, table, filter, foreign);
         // Under domain= the key is the members both sides carry (SidedKey: REG-Q3 / QK14 / QK16);
@@ -1620,14 +1652,15 @@ public final class GroupedAggregate
             // PERF 3); the key map stays for the empty-grouping test.
             return new Grouped(results, type, null,
                     Grouped.perRow(Math.toIntExact(table.getRowCount()), noGroup.apply(type),
-                            blocks, b -> blockValues[b]));
+                            blocks, b -> blockValues[b]),
+                    false, kind, blank);
         }
         // GKI Q2 (owner 2026-09-27): a Char/Num key pair between the grouped table and the
         // evaluated one ERRORs the rule instead of silently matching no row. Once per evaluation,
         // never per row. A qualified member is judged against its merged column's type (C2).
         sided.requireCompatible(table);
         // Built for this grouping and handed over — Grouped wraps it, never copies (W5/W6 L2).
-        return new Grouped(results, type, sided.keyer());
+        return new Grouped(results, type, sided.keyer(), null, false, kind, blank);
     }
 
 

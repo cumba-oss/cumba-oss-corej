@@ -96,6 +96,36 @@ public final class ColumnTypeGate
 
 
     /**
+     * The kind an <b>operand</b> of a selector or a kind-propagating producer contributes
+     * ({@code PLAN-corej-typed-number-carriers} TN-2, terminal review H1): its
+     * {@link Vector#definiteKind()} when it states one; else its declared type's kind
+     * ({@link #kindOf}) — but <b>only</b> for a vector whose declared type is a real one: a column
+     * read ({@link ColumnVector}), a gated vector (an authored column name that resolved to a typed
+     * column, {@link Vector#gatedName()}) or a broadcast constant ({@link ConstVector}, its type
+     * derived from its value). Every other vector declares {@code STRING} because its type is
+     * <em>unknown</em> — a per-row {@code colref} name, a mixed selector, a provider string — and
+     * reading that {@code STRING} as {@code CHARACTER} made a selector over it claim a text kind
+     * its rows do not have, a false ERROR on correct data. Such an operand contributes
+     * {@code null}.
+     *
+     * @param v
+     *            the operand
+     * @return its kind, or {@code null} when it states none
+     */
+    public static @Nullable Kind operandKind(Vector v)
+    {
+        Kind definite = v.definiteKind();
+        if (definite != null)
+        {
+            return definite;
+        }
+        return v instanceof ColumnVector || v.gatedName() != null || v instanceof ConstVector
+                ? kindOf(v.declaredType())
+                : null;
+    }
+
+
+    /**
      * The gated operand behind {@code v}: any vector that names an authored column and carries a
      * real declared type, else {@code null}.
      *
@@ -181,7 +211,44 @@ public final class ColumnTypeGate
         {
             return; // a blank comparison, or a computed operand with no value in any row
         }
-        throw new ColumnTypeMismatchException(actual == Kind.CHARACTER
+        throw computedMismatch(actual);
+    }
+
+
+    /**
+     * {@link #requireAgreedComputedKind} for a <b>membership</b> probe against a static list
+     * literal (typed-number terminal review M3, precedent {@code D81}: {@code x in [a, b]} IS
+     * {@code x == a or x == b}, so it errors exactly where the disjunction does): a computed probe
+     * — not a column read, not a gated vector, those are {@link #requireNumericRead} /
+     * {@link #requireCharacterRead}'s — whose definite kind disagrees with the list's raises the
+     * rule's ERROR, once per (rule, dataset). The caller passes only a list with a non-blank member
+     * (a list of {@code ""} alone is a blank comparison, never checked); a probe blank in every row
+     * is exempt ({@code ECT-Q5} ⓐ).
+     *
+     * @param probe
+     *            the membership probe
+     * @param listKind
+     *            the kind the list literal states ({@code NUMERIC} for an all-number list,
+     *            {@code CHARACTER} for an all-string one)
+     */
+    public static void requireComputedMemberKind(Vector probe, Kind listKind)
+    {
+        if (probe instanceof ColumnVector || probe.gatedName() != null)
+        {
+            return;
+        }
+        Kind actual = probe.definiteKind();
+        if (actual == null || actual == listKind || isBlankVector(probe))
+        {
+            return;
+        }
+        throw computedMismatch(actual);
+    }
+
+
+    private static ColumnTypeMismatchException computedMismatch(Kind actual)
+    {
+        return new ColumnTypeMismatchException(actual == Kind.CHARACTER
                 ? "column-type mismatch: a computed text value is compared with a number — a text"
                         + " and a number do not compare without a conversion; author num(...) around"
                         + " the text operand if the rule means a numeric comparison"

@@ -157,9 +157,14 @@ public final class ScalarDateExtremes
         ColumnTypeGate.observeIsoConversionRead(a, context);
         ColumnTypeGate.observeIsoConversionRead(b, context);
         DataValueType declared = declaredType(a, b);
-        // TN-2: a selector — a definite kind only when both operands declare the same type
+        // TN-2: a selector — a definite kind only when both operands state the same one
+        // (ColumnTypeGate.operandKind: an operand declared STRING because its type is unknown, a
+        // per-row colref, states none — terminal review H1), blank when both operands are (ECT-Q5
+        // ⓐ, review M2)
+        ColumnTypeGate.Kind ka = ColumnTypeGate.operandKind(a);
         return ComputedVector.typedOfKind(run.rowCount(), declared,
-                a.declaredType() == b.declaredType() ? ColumnTypeGate.kindOf(declared) : null,
+                ka != null && ka == ColumnTypeGate.operandKind(b) ? ka : null,
+                () -> ColumnTypeGate.isBlankVector(a) && ColumnTypeGate.isBlankVector(b),
                 row -> pairExtreme(a.value(row), b.value(row), findMax, precise));
     }
 

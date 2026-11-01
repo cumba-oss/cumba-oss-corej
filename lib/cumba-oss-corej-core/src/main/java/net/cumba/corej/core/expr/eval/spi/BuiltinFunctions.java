@@ -1617,14 +1617,16 @@ public final class BuiltinFunctions implements FunctionProvider
 
     /**
      * The kind every operand of a selector agrees on ({@link Vector#definiteKind()}, TN-2): each
-     * operand's declared kind ({@code ColumnTypeGate.kindOf}); any operand without one (a
-     * {@code MISSING} / boolean / date declaration) or a disagreement ⇒ {@code null}.
+     * operand's kind ({@link ColumnTypeGate#operandKind} — terminal review H1: a vector declared
+     * {@code STRING} because its type is unknown, a per-row {@code colref}, contributes none); any
+     * operand without one (a {@code MISSING} / boolean / date declaration, an unknown type) or a
+     * disagreement ⇒ {@code null}.
      */
     private static ColumnTypeGate.@Nullable Kind agreedKind(Vector a, Vector b, @Nullable Vector c)
     {
-        var ka = ColumnTypeGate.kindOf(a.declaredType());
-        var kb = ColumnTypeGate.kindOf(b.declaredType());
-        var kc = c == null ? ka : ColumnTypeGate.kindOf(c.declaredType());
+        var ka = ColumnTypeGate.operandKind(a);
+        var kb = ColumnTypeGate.operandKind(b);
+        var kc = c == null ? ka : ColumnTypeGate.operandKind(c);
         return ka != null && ka == kb && kb == kc ? ka : null;
     }
 

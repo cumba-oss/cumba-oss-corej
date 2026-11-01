@@ -377,6 +377,35 @@ public final class ComputedVector implements Vector
 
 
     /**
+     * {@link #typedOfKind(int, DataValueType, ColumnTypeGate.Kind, IntFunction)} with the
+     * selector's <b>blankness</b> ({@code ECT-Q5} ⓐ, typed-number terminal review M2):
+     * {@code blank} answers whether the vector holds no value in any row — the target column of a
+     * grouped {@code max} / {@code read_value} is blank, every {@code row_max} candidate column is,
+     * both operands of {@code earliest_date} are — so a comparison of the selector with a number is
+     * exempt exactly where the same comparison of the column is. Asked by the column-type gate only
+     * at its throw point.
+     *
+     * @param rowCount
+     *            the number of rows the vector spans
+     * @param declaredType
+     *            the produced cells' declared type
+     * @param definiteKind
+     *            the kind every present row has, or {@code null} for none
+     * @param blank
+     *            whether the vector is blank in every row
+     * @param typedProducer
+     *            computes the row's typed value; never {@code null}
+     * @return the typed vector
+     */
+    public static ComputedVector typedOfKind(int rowCount, DataValueType declaredType,
+            ColumnTypeGate.@Nullable Kind definiteKind, BooleanSupplier blank,
+            IntFunction<IDataValue> typedProducer)
+    {
+        return typedInternal(rowCount, declaredType, typedProducer, null, blank, definiteKind);
+    }
+
+
+    /**
      * The untyped-producer vector ({@link #ComputedVector(int, DataValueType, IntFunction)}) with a
      * <b>definite kind</b> and a <b>blankness</b> ({@code PLAN-corej-typed-number-carriers}
      * TN-2/T4b): a selector that hands back its selected operand's own cell ({@code coalesce}), or
@@ -400,6 +429,36 @@ public final class ComputedVector implements Vector
             IntFunction<Object> producer)
     {
         return new ComputedVector(rowCount, declaredType, producer, null, null, null, blank,
+                definiteKind);
+    }
+
+
+    /**
+     * {@link #ofKind} for a vector that stands for an <b>authored column name</b> — a
+     * {@code colref} over a literal name (typed-number terminal review LOW-3): the gated name makes
+     * the column-type gate judge it exactly as the bare name
+     * ({@link ColumnTypeGate#requireAgreedEquality}, {@code requireNumericRead},
+     * {@code requireCharacterRead}), blankness included.
+     *
+     * @param rowCount
+     *            the number of rows the vector spans
+     * @param declaredType
+     *            the named column's declared type
+     * @param definiteKind
+     *            the column's kind, or {@code null}
+     * @param gatedName
+     *            the authored column name
+     * @param blank
+     *            whether the named column is blank in every row
+     * @param producer
+     *            computes the row's value (the named column's cell)
+     * @return the vector
+     */
+    public static ComputedVector ofColumnName(int rowCount, DataValueType declaredType,
+            ColumnTypeGate.@Nullable Kind definiteKind, String gatedName, BooleanSupplier blank,
+            IntFunction<Object> producer)
+    {
+        return new ComputedVector(rowCount, declaredType, producer, null, gatedName, null, blank,
                 definiteKind);
     }
 

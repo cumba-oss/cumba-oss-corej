@@ -285,14 +285,21 @@ class ColumnTypeGateTest
         // the computed side's declared definite kind disagrees with the static side: ERROR, both
         // operand orders, both directions (a text vs a number, a number vs a text)
         for (String e : List.of("coalesce(CHARCOL, \"x\") == 10", "10 == coalesce(CHARCOL, \"x\")",
-                "coalesce(CHARCOL, \"x\") != 10", "colref(\"CHARCOL\") == 10",
-                "coalesce(NUMCOL, 0) == \"2\"", "colref(\"NUMCOL\") == \"2\"",
+                "coalesce(CHARCOL, \"x\") != 10", "coalesce(NUMCOL, 0) == \"2\"",
                 "coalesce(CHARCOL, \"x\") > 10"))
         {
             ColumnTypeMismatchException ex = assertThrows(ColumnTypeMismatchException.class,
                     () -> eval(e, c), e);
             assertTrue(ex.getMessage().startsWith("column-type mismatch: a computed "),
                     e + ": " + ex.getMessage());
+        }
+        // a literal colref is the authored name read through a function (review LOW-3): it
+        // errors with the authored name's message, naming the column
+        for (String e : List.of("colref(\"CHARCOL\") == 10", "colref(\"NUMCOL\") == \"2\""))
+        {
+            ColumnTypeMismatchException ex = assertThrows(ColumnTypeMismatchException.class,
+                    () -> eval(e, c), e);
+            assertTrue(ex.getMessage().contains(" is declared "), e + ": " + ex.getMessage());
         }
         assertTrue(assertThrows(ColumnTypeMismatchException.class,
                 () -> eval("coalesce(CHARCOL, \"x\") == 10", c)).getMessage().contains("num("),
@@ -332,6 +339,213 @@ class ColumnTypeGateTest
         assertDoesNotThrow(
                 () -> eval("colref(NAMECOL) == 10", ctxOf(computedTable("CHARCOL", "NUMCOL"))),
                 "Char row first");
+    }
+
+    // ---- PLAN-corej-typed-number-carriers terminal review fold (H1, M1, M2, M3, LOW-3) ----
+
+
+    /**
+     * USUBJID two subjects; NUMCOL Num (3, 10); CHARCOL Char ("3", "x"); Y Char digits ("3", "4");
+     * ALLBLANK / ALLBLANK2 Char, blank in every row; NAMECOL names the Num column on every row (a
+     * per-row {@code colref} name whose type the vector cannot declare).
+     */
+    private static IDataTable foldTable()
+    {
+        return MockTable.of().name("DM").col("USUBJID", "S1", "S2").colLong("NUMCOL", 3L, 10L)
+                .col("CHARCOL", "3", "x").col("Y", "3", "4").col("ALLBLANK", "", "")
+                .col("ALLBLANK2", "", "").col("NAMECOL", "NUMCOL", "NUMCOL").build();
+    }
+
+
+    private static EvaluationContext foldCtx()
+    {
+        IDataTable t = foldTable();
+        return EvaluationContext.builder().table(t)
+                .datasetResolver(name -> "DM".equalsIgnoreCase(name) ? t : null).build();
+    }
+
+
+    /**
+     * Review H1: a selector over an operand declared {@code STRING} because its type is unknown (a
+     * per-row {@code colref}, a mixed {@code coalesce}) states no kind — it used to claim CHARACTER
+     * and ERROR on correct data. The controls: a Char column still errors through the same
+     * selectors.
+     */
+    @Test
+    @DisplayName("review H1: a selector over an operand of unknown type states no kind — no false ERROR")
+    void aSelectorOverAnOperandOfUnknownTypeStatesNoKind()
+    {
+        EvaluationContext c = foldCtx();
+        assertEquals(bits(1), eval("coalesce(colref(NAMECOL), \"\") == 10", c));
+        assertEquals(bits(0), eval("max(colref(NAMECOL), group=[USUBJID]) == 3", c));
+        assertEquals(bits(0), eval("max(coalesce(NUMCOL, CHARCOL), group=[USUBJID]) == 3", c));
+        assertEquals(new BitSet(), eval("earliest_date(colref(NAMECOL), colref(NAMECOL)) == 3", c),
+                "a number never wins a date extreme; no ERROR");
+        assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("max(CHARCOL, group=[USUBJID]) == 3", c), "control: a Char target");
+        assertThrows(ColumnTypeMismatchException.class,
+                () -> eval("coalesce(CHARCOL, \"\") == 10", c), "control: Char operands");
+    }
+
+
+    /**
+     * Review M1: {@code num()} converts its own operand, never the other one — a computed text on
+     * the other side is the same mismatch as the authored Char column there.
+     */
+    @Test
+    @DisplayName("review M1: num() on the other side does not disarm the computed check")
+    void numOnTheOtherSideDoesNotDisarmTheComputedCheck()
+    {
+        EvaluationContext c = foldCtx();
+        for (String e : List.of("colref(\"CHARCOL\") == num(Y)",
+                "coalesce(CHARCOL, \"x\") == num(Y)", "num(Y) > colref(\"CHARCOL\")",
+                "CHARCOL == num(Y)"))
+        {
+            assertThrows(ColumnTypeMismatchException.class, () -> eval(e, c), e);
+        }
+        assertEquals(bits(0), eval("num(coalesce(CHARCOL, \"x\")) == num(Y)", c), "num() both");
+        assertEquals(bits(0), eval("coalesce(NUMCOL, 0) == num(Y)", c), "a Num computed side");
+    }
+
+
+    /**
+     * Review M2 ({@code ECT-Q5} ⓐ): a grouped selector, {@code row_max} and a date extreme over an
+     * all-blank column are exempt exactly as the column is; populated Char controls still ERROR.
+     */
+    @Test
+    @DisplayName("review M2: a selector over an all-blank column is exempt, as the column is")
+    void aSelectorOverAnAllBlankColumnIsExemptAsTheColumnIs()
+    {
+        EvaluationContext c = foldCtx();
+        assertEquals(new BitSet(), eval("ALLBLANK == 5", c), "the column itself (ECT-Q5)");
+        for (String e : List.of("max(ALLBLANK, group=[USUBJID]) == 5",
+                "read_value(ALLBLANK, domain=DM, mode=\"MAX\", group=[USUBJID]) == 5",
+                "row_max(name_pattern=\"^ALLBLANK[0-9]*$\") == 5",
+                "earliest_date(ALLBLANK, ALLBLANK2) == 5"))
+        {
+            assertEquals(new BitSet(), assertDoesNotThrow(() -> eval(e, c), e), e);
+        }
+        for (String e : List.of("max(CHARCOL, group=[USUBJID]) == 5",
+                "read_value(CHARCOL, domain=DM, mode=\"MAX\", group=[USUBJID]) == 5",
+                "row_max(name_pattern=\"^CHARCOL$\") == 5"))
+        {
+            assertThrows(ColumnTypeMismatchException.class, () -> eval(e, c), "control: " + e);
+        }
+    }
+
+
+    /**
+     * Review M3 (precedent {@code D81}: {@code x in [a, b]} IS {@code x == a or x == b}): a
+     * computed probe errors in a list literal exactly where its {@code ==} disjunction does; a list
+     * of {@code ""} alone is a blank comparison and a mixed selector states no kind.
+     */
+    @Test
+    @DisplayName("review M3 (D81): membership errors exactly where its == disjunction does")
+    void membershipErrorsExactlyWhereItsEqualityDisjunctionDoes()
+    {
+        EvaluationContext c = foldCtx();
+        for (String e : List.of("coalesce(CHARCOL, \"x\") in [10, 20]",
+                "coalesce(CHARCOL, \"x\") == 10 or coalesce(CHARCOL, \"x\") == 20",
+                "colref(\"CHARCOL\") in [10]", "coalesce(NUMCOL, 0) in [\"3\"]",
+                "coalesce(NUMCOL, 0) not in [\"3\", \"\"]"))
+        {
+            assertThrows(ColumnTypeMismatchException.class, () -> eval(e, c), e);
+        }
+        assertEquals(bits(0), eval("coalesce(CHARCOL, \"x\") in [\"3\"]", c), "agreeing kinds");
+        assertEquals(bits(1), eval("coalesce(NUMCOL, 0) in [10, 20]", c), "agreeing kinds");
+        assertEquals(new BitSet(),
+                assertDoesNotThrow(() -> eval("coalesce(NUMCOL, 0) in [\"\"]", c)), "a blank list");
+        assertDoesNotThrow(() -> eval("coalesce(NUMCOL, CHARCOL) in [10]", c), "no definite kind");
+        assertDoesNotThrow(() -> eval("coalesce(ALLBLANK, \"\") in [10]", c), "a blank probe");
+    }
+
+
+    /**
+     * Review M3 follow-up (D81, member by member): a membership answers exactly as its {@code ==}
+     * disjunction — a probe with a static kind ({@code num()}, arithmetic) is no computed operand,
+     * and a temporal member's {@code ==} is the temporal family's; neither is judged by the
+     * computed check in the {@code ==} form, so neither is in the list form.
+     */
+    @Test
+    @DisplayName("review M3 (D81): a list answers as its == disjunction for every probe shape")
+    void aListAnswersAsItsEqualityDisjunctionForEveryProbeShape()
+    {
+        EvaluationContext c = foldCtx();
+        List<String[]> pairs = List.of(new String[]
+        {
+                "num(Y) in [\"3\"]", "num(Y) == \"3\""
+        }, new String[]
+        {
+                "NUMCOL + 0 in [\"3\"]", "NUMCOL + 0 == \"3\""
+        }, new String[]
+        {
+                "coalesce(NUMCOL, 0) in [\"3\"]", "coalesce(NUMCOL, 0) == \"3\""
+        }, new String[]
+        {
+                "coalesce(CHARCOL, \"x\") in [10]", "coalesce(CHARCOL, \"x\") == 10"
+        }, new String[]
+        {
+                "coalesce(NUMCOL, 0) in [date(\"2020-01-01\")]",
+                "coalesce(NUMCOL, 0) == date(\"2020-01-01\")"
+        }, new String[]
+        {
+                "coalesce(NUMCOL, 0) in [\"\"]", "coalesce(NUMCOL, 0) == \"\""
+        });
+        List<Executable> checks = new java.util.ArrayList<>();
+        for (String[] pair : pairs)
+        {
+            // ⚑ the temporal pair is compared on the ERROR alone: its verdicts differ already
+            // (== fires every row, the list none — a pre-existing temporal-arm question, not the
+            // computed-kind check's)
+            boolean temporal = pair[0].contains("date(");
+            checks.add(() -> assertEquals(
+                    temporal ? "ERROR".equals(outcome(pair[1], c)) : outcome(pair[1], c),
+                    temporal ? "ERROR".equals(outcome(pair[0], c)) : outcome(pair[0], c), pair[0]));
+        }
+        assertEquals(6, checks.size());
+        assertAll(checks);
+    }
+
+
+    /** The outcome of {@code expr}: its rows, or the mismatch ERROR. */
+    private static String outcome(String expr, EvaluationContext c)
+    {
+        try
+        {
+            return eval(expr, c).toString();
+        }
+        catch (ColumnTypeMismatchException e)
+        {
+            return "ERROR";
+        }
+    }
+
+
+    /**
+     * Review LOW-3: {@code colref} over a literal name is the authored name read through a function
+     * (M4) — it answers every gate exactly as the bare name does, the blank comparison included.
+     */
+    @Test
+    @DisplayName("review LOW-3: a literal colref answers every gate as the authored name does")
+    void aLiteralColrefAnswersEveryGateAsTheAuthoredNameDoes()
+    {
+        EvaluationContext c = foldCtx();
+        List<String> shapes = List.of("%s == \"\"", "%s == 10", "%s != \"0\"", "%s > 1",
+                "%s in [10]", "%s in [\"3\"]", "%s == num(Y)", "%s =~ /^3$/", "%s == 3");
+        List<org.junit.jupiter.api.function.Executable> checks = new java.util.ArrayList<>();
+        for (String column : List.of("NUMCOL", "CHARCOL", "ALLBLANK"))
+        {
+            for (String shape : shapes)
+            {
+                String bare = String.format(shape, column);
+                String viaColref = String.format(shape, "colref(\"" + column + "\")");
+                checks.add(() -> assertEquals(outcome(bare, c), outcome(viaColref, c), viaColref));
+            }
+        }
+        assertEquals(27, checks.size(), "every shape ran for every column");
+        assertAll(checks);
+        assertEquals("ERROR", outcome("NUMCOL == \"\"", c),
+                "the authored name's answer: a Num column against a string literal (R12)");
     }
 
     // ---- §10 F9: where the gate must stay silent --------------------------------

@@ -263,6 +263,28 @@ class ExprCompilerResultContentTest
     }
 
 
+    /**
+     * Typed-number terminal review LOW-2 (TN-4): a dynamic probe's number row against a string list
+     * answers as the language spec renders a number — plain notation, {@code str(3.0)} is
+     * {@code "3"} (SPEC-typed-expression-engine §1.2, settled {@code SVY OQ4}) — so the member
+     * {@code "3"} matches a {@code 3.0} row, and the list rows decide element-wise (D81d).
+     */
+    @Test
+    void aDynamicProbesNumberRowIsKeyedAsTheSpecRendersANumber()
+    {
+        IDataTable mixed = RealTables.of("AE").str("X", "a,3", null, "b").dbl("N", 1.0, 3.0, 2.0)
+                .build();
+        EvaluationContext c = EvaluationContext.builder().table(mixed)
+                .variables(Map.of("$m",
+                        new BindingValue(new CompiledBinding("$m",
+                                CheckExpressionParser.parse("coalesce(split_by(X, \",\"), N)"),
+                                List.of(), Domain.ROW))))
+                .build();
+        assertEquals(rows(0, 1), eval("$m in [\"3\"]", c));
+        assertEquals(rows(2), eval("$m not in [\"3\"]", c));
+    }
+
+
     /** {@code vlmListMembership}: no value-level list vector decides no row, either polarity. */
     @Test
     void noValueLevelListDecidesNoRow()
