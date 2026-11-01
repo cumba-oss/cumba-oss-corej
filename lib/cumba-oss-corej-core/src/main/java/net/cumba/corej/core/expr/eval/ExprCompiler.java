@@ -95,10 +95,28 @@ public final class ExprCompiler
      * default the reader applies),</li>
      * </ul>
      * <p>
-     * and every operator answers "no row" ({@code new BitSet()}) — or the parameter's default — on
-     * it before any value is read, so no {@code null} ever enters an operator as a value. Every
-     * other value channel (variable values, function and expression results, parameters, join
-     * lookups, foreign reads, broadcasts — NV1 (a)) carries a cell.
+     * and no {@code null} ever enters an operator as a value — but what an operator answers for
+     * such an operand depends on its POSITION and on the operator, not on one rule (null-free
+     * terminal review H1; the question is open with the owner as {@code NV11}, pinned by
+     * {@code AbsentOperandPositionPinsTest}):
+     * </p>
+     * <ul>
+     * <li>the LEFT operand of a comparison or membership is compiled by
+     * {@code operandPlan(…, true)} → {@code nameRefPlan}, which answers no vector, and the operator
+     * answers no row ({@code new BitSet()}) — for {@code ==} and {@code !=} alike, {@code in} and
+     * {@code not in} alike;</li>
+     * <li>the RIGHT operand is compiled by {@code valuePlan} → {@code valueRefPlan}, which answers
+     * the computed missing, and the operator judges it as a value: {@code AESEV != $sev} fires on
+     * every row, {@code AESEV == $sev} on none, {@code AESEV not in $sev} on every row;</li>
+     * <li>{@code not} flips the no-row answer through {@code invert}, so {@code not ($sev == X)}
+     * fires on every row; {@code empty} fires on every row ({@code FIRES_ON_ABSENT_COLUMN}); a
+     * grouped computed target answers its own empty value; a parameter takes its default.</li>
+     * </ul>
+     * <p>
+     * Every other value channel (variable values, function and expression results, parameters, join
+     * lookups, foreign reads, broadcasts — NV1 (a)) carries a cell. The {@code List<Vector>}
+     * argument list a registry function receives holds a {@code null} entry for an ABSENT optional
+     * parameter — documented plumbing (the slot was not written), never a value.
      * </p>
      */
     @FunctionalInterface
@@ -4012,6 +4030,9 @@ public final class ExprCompiler
             args.add(v0);
             for (ValuePlan p : rest)
             {
+                // a null ENTRY is plumbing, never a value: an absent optional parameter (p ==
+                // null, the slot was not written) or an operand that does not exist at all (NV6
+                // class (iii), ValuePlan) — the implementation applies its default
                 args.add(p == null ? null : p.eval(run));
             }
             return fn.apply(run, args, c.kwargs());
@@ -8094,8 +8115,13 @@ public final class ExprCompiler
      * a flag {@link #compileBinding} refuses is a load error, never a run ERROR) and read once per
      * run as the binding is handed over ({@code GroupSplice.datasetLevelValue}) — a data-dependent
      * flag ({@code record_count() > 1}) differs per dataset, so it is never folded to a constant.
-     * An empty dataset answers {@code null}, the absent-flag default the reader applies (review L3:
-     * the bound form's {@code firstValue} of an empty vector is the same).
+     * {@code null} — no flag operand, the absent-flag default the reader applies — is answered
+     * whenever the binding's hand-over value is {@code null}: on an empty dataset (review L3: the
+     * bound form's {@code firstValue} of an empty vector is the same) and for a MISSING value
+     * ({@code BindingValue.firstValue} projects a missing carrier to {@code null} through
+     * {@code ConstVector.value} / {@code TypedValue.resolved}, NV10). The second is clean in
+     * practice: a flag is a comparison, whose value is a boolean and never missing (null-free
+     * terminal review L5).
      */
     private static ValuePlan datasetLevelFlagPlan(Expr arg)
     {
@@ -9523,7 +9549,9 @@ public final class ExprCompiler
             {
                 if (p == null)
                 {
-                    args.add(null); // absent optional parameter — the implementation's default
+                    // a null ENTRY is plumbing, never a value (ValuePlan): an absent optional
+                    // parameter — the slot was not written; the implementation applies its default
+                    args.add(null);
                     continue;
                 }
                 Vector v = p.eval(run);

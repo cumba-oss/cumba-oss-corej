@@ -424,8 +424,12 @@ public final class ScalarSemantics
      * are ratcheted down by {@code UntypedProjectionConsumerCensusTest} and the view retires in its
      * own plan (owner {@code NV10} (a)). And {@code ExprCompiler.ValuePlan.eval} answers no vector
      * for an operand that does not exist at all (a {@code $} not in the context, a non-column
-     * bareword) — every operator answers no row on it before reading a value. ⛔ Never buy a green
-     * by re-adding {@code @Nullable}, by {@code @SuppressWarnings}, or by a {@code requireNonNull}
+     * bareword) — no value is read from it, but the answer depends on the operand's position: on
+     * the left of a comparison the operator answers no row, on the right the operand is the
+     * computed missing and is judged ({@code AESEV != $sev} fires on every row), {@code not}
+     * inverts and {@code empty} fires (the per-position dispositions are listed on
+     * {@code ExprCompiler.ValuePlan}; open with the owner as {@code NV11}). ⛔ Never buy a green by
+     * re-adding {@code @Nullable}, by {@code @SuppressWarnings}, or by a {@code requireNonNull}
      * that throws where a {@code MissingValue} is the right answer — a throw is not an improvement
      * on a null.
      * </p>
