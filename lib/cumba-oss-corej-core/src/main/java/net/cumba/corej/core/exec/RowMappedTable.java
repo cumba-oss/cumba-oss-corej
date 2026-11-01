@@ -1,8 +1,8 @@
 package net.cumba.corej.core.exec;
 
+import net.cumba.datatable.AbstractDataTable;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.AbstractDataTable;
-import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
+import net.cumba.datatable.INumericBuffer;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * Implemented as a self-contained {@link AbstractDataTable} — using only the contract types present
- * across engine variants ({@link IDataTable}, {@link IDataBufferNumeric}) — rather than a
+ * across engine variants ({@link IDataTable}, {@link INumericBuffer}) — rather than a
  * {@code datatable-impl} view class, which keeps it portable and avoids rebuilding the base
  * metadata (unnecessary here, since {@link #getRowCount} is overridden and the engine iterates via
  * {@code table.getRowCount()}). Born as the RELREC expander's table; renamed in W6 of
@@ -29,7 +29,7 @@ final class RowMappedTable extends AbstractDataTable
     private final IDataTable base;
 
     /** Expanded row index -> base (primary) row index. */
-    private final IDataBufferNumeric rowMap;
+    private final INumericBuffer rowMap;
 
     /**
      * The real-row projection ({@link RealRows}, W3e of {@code PLAN-merged-evaluation-table}),
@@ -38,7 +38,7 @@ final class RowMappedTable extends AbstractDataTable
      */
     private volatile @Nullable RealRows realRows;
 
-    RowMappedTable(IDataTable base, IDataBufferNumeric rowMap)
+    RowMappedTable(IDataTable base, INumericBuffer rowMap)
     {
         this.base = base;
         this.rowMap = rowMap;

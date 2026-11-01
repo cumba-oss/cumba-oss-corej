@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.ruletest.cdt.CdtLoader;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.Test;
 
 /**

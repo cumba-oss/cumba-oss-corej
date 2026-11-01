@@ -16,8 +16,7 @@ import net.cumba.datatable.AbstractDataTableColumn;
 import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
-import net.cumba.datatable.impl.databuffer.DataBufferFactory;
-import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
+import net.cumba.datatable.INumericBuffer;
 import net.cumba.datatable.merge.Cardinality;
 import net.cumba.datatable.merge.ChildMergeSpec;
 import net.cumba.datatable.merge.KeyColumn;
@@ -642,8 +641,7 @@ public final class MergedEvaluation
             // RowMappedTable maps the entry through the primary again (T2 L1)
             int rows = Math.toIntExact(view.getRowCount());
             int primaryRows = Math.toIntExact(primary.getRowCount());
-            IDataBufferNumeric rowMap = DataBufferFactory.get().createForRange(0,
-                    Math.max(0, primaryRows - 1L));
+            INumericBuffer rowMap = INumericBuffer.forRange(0, Math.max(0, primaryRows - 1L));
             rowMap.setExpectedSize(rows);
             for (int i = 0; i < rows; i++)
             {

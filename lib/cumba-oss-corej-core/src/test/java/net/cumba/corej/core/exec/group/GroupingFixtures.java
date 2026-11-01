@@ -5,16 +5,16 @@ import java.util.Random;
 import net.cumba.corej.core.exec.GroupReadTable;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.Vector;
+import net.cumba.datatable.ColumnCachedDataTable;
 import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.CachedDataTableColumn;
-import net.cumba.datatable.impl.ColumnCachedDataTable;
-import net.cumba.datatable.impl.view.UnionDataTable;
 import net.cumba.datatable.values.DataValueDouble;
 import net.cumba.datatable.values.DataValueLong;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.view.UnionDataTable;
 
 /**
  * The adversarial grouping inputs both differentials read ({@code GroupIndexDifferentialTest} over

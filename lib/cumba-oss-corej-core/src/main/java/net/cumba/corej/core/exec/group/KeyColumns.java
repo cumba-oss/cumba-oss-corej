@@ -9,9 +9,9 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.GroupReadTable;
+import net.cumba.datatable.ColumnReaders;
+import net.cumba.datatable.IColumnReader;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.merge.KeyCellReader;
-import net.cumba.datatable.impl.view.UnionDataTable;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
@@ -20,14 +20,12 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The {@link KeyColumn}s of a grouping ({@code PLAN-corej-memory-footprint} §2.5): a column read
- * through datatable's {@link KeyCellReader} — resolved <b>once per column</b>, never per row, on
- * the base table under any {@link GroupReadTable} wrapper (the recursive unwrap, review MED-2 /
- * MED-5) — and, for a {@code regex=}-gated column, its folded form.
- *
- * <p>
- * ⚠ The engine's import of {@code cumba-datatable-impl} grows by {@code KeyCellReader} here (review
- * LOW-8): {@code PLAN-datatable-api-for-engine-mq13}'s census must list this site.
- * </p>
+ * through the datatable contract's {@link IColumnReader} ({@link IDataTable#reader(int)}) —
+ * resolved <b>once per column</b>, never per row, on the base table under any
+ * {@link GroupReadTable} wrapper (the recursive unwrap, review MED-2 / MED-5) — and, for a
+ * {@code regex=}-gated column, its folded form. The reader's {@link IColumnReader.Kind} is the one
+ * classification of the key path ({@code PLAN-datatable-api-for-engine-mq13} E13): the engine names
+ * no implementation class.
  */
 public final class KeyColumns
 {
@@ -69,15 +67,13 @@ public final class KeyColumns
             {
                 continue;
             }
-            IDataTable base = base(table, columns[i]);
-            KeyCellReader reader = KeyCellReader.of(base, columns[i]);
-            boolean slow = isSlow(reader, base, columns[i]);
+            IColumnReader reader = base(table, columns[i]).reader(columns[i]);
             Pattern p = patterns == null ? null : patterns[i];
-            out.add(p == null ? new ReaderColumn(reader, slow) : folded(reader, n, p));
+            out.add(p == null ? new ReaderColumn(reader) : folded(reader, n, p));
             if (kinds != null)
             {
-                kinds.add(table.getMetaData().getColumn(columns[i]).getName() + "="
-                        + kindOf(reader, slow) + (p == null ? "" : "/folded"));
+                kinds.add(table.getMetaData().getColumn(columns[i]).getName() + "=" + kindOf(reader)
+                        + (p == null ? "" : "/folded"));
             }
         }
         if (kinds != null)
@@ -136,42 +132,23 @@ public final class KeyColumns
 
 
     /**
-     * Whether the reader answers its primitive reads the allocating way, so the column compares
-     * {@link KeyCellReader#read} identities instead (review RB1 L9 / RB7b L10): the slow reader
-     * itself, and a split-domain union whose every member reads its cells the slow way (a member
-     * that lacks the column reads through the union, slowly too) — where {@code isMissing} plus a
-     * typed getter would each build a data value per cell, twice {@code read}'s cost, and a typed
-     * getter would refuse a cell whose identity contradicts the declared type where {@code read}
-     * keys it.
+     * The reader's kind as the FINE log names it: {@code direct}, {@code union} or {@code slow}. A
+     * {@link IColumnReader.Kind#SLOW} reader answers its primitive reads the allocating way, so the
+     * column compares {@link ColumnReaders#keyIdentity} identities instead (review RB1 L9 / RB7b
+     * L10): the boxing reader itself, and a split-domain union whose every member holding the
+     * column reads slowly — at any depth, a nested union included (the union reader classifies its
+     * members by their own readers' kinds) — where {@code isMissing} plus a typed read would each
+     * build a data value per cell, twice the identity's cost, and a typed read would refuse a cell
+     * whose value contradicts the declared type where the identity keys it.
      */
-    static boolean isSlow(KeyCellReader reader, IDataTable base, int column)
+    static String kindOf(IColumnReader reader)
     {
-        if (reader instanceof KeyCellReader.Slow)
+        return switch (reader.kind())
         {
-            return true;
-        }
-        if (!(reader instanceof KeyCellReader.Union) || !(base instanceof UnionDataTable union))
-        {
-            return false;
-        }
-        for (int m = 0; m < union.memberCount(); m++)
-        {
-            int memberColumn = union.memberColumnOf(m, column);
-            if (memberColumn >= 0 && !(KeyCellReader.of(union.member(m),
-                    memberColumn) instanceof KeyCellReader.Slow))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-
-    private static String kindOf(KeyCellReader r, boolean slow)
-    {
-        return slow ? "slow"
-                : r instanceof KeyCellReader.Direct ? "direct"
-                        : r instanceof KeyCellReader.Union ? "union" : "other";
+        case DIRECT -> "direct";
+        case UNION -> "union";
+        case SLOW -> "slow";
+        };
     }
 
 
@@ -229,7 +206,7 @@ public final class KeyColumns
      * non-matching present cell folds to the same {@code ""} id as a blank one, so an id cannot
      * answer it.
      */
-    static KeyColumn folded(KeyCellReader reader, int n, Pattern pattern)
+    static KeyColumn folded(IColumnReader reader, int n, Pattern pattern)
     {
         int[] ids = new int[n];
         Map<Object, Integer> dict = new HashMap<>();
@@ -238,7 +215,7 @@ public final class KeyColumns
         BitSet whitespace = new BitSet(n);
         for (int r = 0; r < n; r++)
         {
-            Object raw = reader.read(r);
+            Object raw = ColumnReaders.keyIdentity(reader, r);
             if (raw instanceof MissingValue || (raw instanceof String text && text.isEmpty()))
             {
                 emptyOrMissing.set(r);
@@ -278,30 +255,31 @@ public final class KeyColumns
 
     /**
      * A column read through its reader: the component is the cell's key identity. ⭐ MO6 (b) (owner
-     * 2026-10-21): on the fast readers (a {@code ColumnCachedDataTable}'s cached column, a
+     * 2026-10-21): on the fast readers ({@link IColumnReader.Kind#DIRECT}: a
+     * {@code ColumnCachedDataTable}'s cached column; {@link IColumnReader.Kind#UNION}: a
      * {@code UnionDataTable}'s members) a STRING, DOUBLE or LONG component is hashed and compared
-     * through the reader's PRIMITIVE read — {@code isMissing(row) ? getMissingValue(row) :
-     * getString / getDouble / getLong(row)} — so a grouping pass allocates nothing per cell: no
-     * data value, no {@code KeyPart}, no boxed number. Equal primitives are equal identities: a
+     * through the reader's PRIMITIVE read — {@code isMissing(row) ? missingValue(row) :
+     * stringValue / doubleValue / longValue(row)} — so a grouping pass allocates nothing per cell:
+     * no data value, no {@code KeyPart}, no boxed number. Equal primitives are equal identities: a
      * missing keys as its constant, a string as itself ({@code ""} included), a double as
      * {@code numberKeyIdentity} (−0.0 folds to 0.0, a NaN is never present), a long exactly. Any
-     * other declared type, and a slow reader ({@link #isSlow}: the slow reader, a union of slow
-     * members — whose primitive reads would each build a data value), compare
-     * {@link KeyCellReader#read} identities.
+     * other declared type, and a {@link IColumnReader.Kind#SLOW} reader ({@link #kindOf}: the
+     * boxing reader, a union of slow members — whose primitive reads would each build a data
+     * value), compare {@link ColumnReaders#keyIdentity} identities.
      */
     private static final class ReaderColumn implements KeyColumn
     {
 
-        private final KeyCellReader reader;
+        private final IColumnReader reader;
 
         /** The declared type when the primitive path applies, else {@code null}. */
         private final @Nullable DataValueType primitive;
 
-        ReaderColumn(KeyCellReader aReader, boolean aSlow)
+        ReaderColumn(IColumnReader aReader)
         {
             reader = aReader;
-            // a slow reader is never asked its type: it answers every read the allocating way
-            DataValueType t = aSlow ? null : aReader.type();
+            // a slow reader takes no primitive path: it answers every read the allocating way
+            DataValueType t = aReader.kind() == IColumnReader.Kind.SLOW ? null : aReader.type();
             primitive = t == DataValueType.STRING || t == DataValueType.DOUBLE
                     || t == DataValueType.LONG ? t : null;
         }
@@ -313,17 +291,17 @@ public final class KeyColumns
             DataValueType t = primitive;
             if (t == null)
             {
-                return reader.read(row).hashCode();
+                return ColumnReaders.keyIdentity(reader, row).hashCode();
             }
             if (reader.isMissing(row))
             {
-                return reader.getMissingValue(row).hashCode();
+                return reader.missingValue(row).hashCode();
             }
             return switch (t)
             {
-            case STRING -> reader.getString(row).hashCode();
-            case DOUBLE -> Double.hashCode(canonical(reader.getDouble(row)));
-            default -> Long.hashCode(reader.getLong(row));
+            case STRING -> reader.stringValue(row).hashCode();
+            case DOUBLE -> Double.hashCode(canonical(reader.doubleValue(row)));
+            default -> Long.hashCode(reader.longValue(row));
             };
         }
 
@@ -334,7 +312,8 @@ public final class KeyColumns
             DataValueType t = primitive;
             if (t == null)
             {
-                return Objects.equals(reader.read(a), reader.read(b));
+                return Objects.equals(ColumnReaders.keyIdentity(reader, a),
+                        ColumnReaders.keyIdentity(reader, b));
             }
             boolean ma = reader.isMissing(a);
             if (ma != reader.isMissing(b))
@@ -343,15 +322,15 @@ public final class KeyColumns
             }
             if (ma)
             {
-                return reader.getMissingValue(a) == reader.getMissingValue(b);
+                return reader.missingValue(a) == reader.missingValue(b);
             }
             return switch (t)
             {
-            case STRING -> reader.getString(a).equals(reader.getString(b));
+            case STRING -> reader.stringValue(a).equals(reader.stringValue(b));
             // Double.compare: exact (a NaN is never present, -0.0 is folded first)
-            case DOUBLE -> Double.compare(canonical(reader.getDouble(a)),
-                    canonical(reader.getDouble(b))) == 0;
-            default -> reader.getLong(a) == reader.getLong(b);
+            case DOUBLE -> Double.compare(canonical(reader.doubleValue(a)),
+                    canonical(reader.doubleValue(b))) == 0;
+            default -> reader.longValue(a) == reader.longValue(b);
             };
         }
 
@@ -368,10 +347,10 @@ public final class KeyColumns
             DataValueType t = primitive;
             if (t == null)
             {
-                return blankIdentity(reader.read(row), policy);
+                return blankIdentity(ColumnReaders.keyIdentity(reader, row), policy);
             }
             return reader.isMissing(row)
-                    || (t == DataValueType.STRING && blankText(reader.getString(row), policy));
+                    || (t == DataValueType.STRING && blankText(reader.stringValue(row), policy));
         }
 
 

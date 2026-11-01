@@ -1943,6 +1943,33 @@
                             <fail>true</fail>
                         </configuration>
                     </execution>
+                    <!--
+                        PLAN-datatable-api-for-engine-mq13 G2 (owner ruling MQ-2 (a), 2026-10-31):
+                        the engine names no cumba-oss-datatable-impl class, so the implementation may
+                        reach no engine module at compile scope (G1 declares it runtime in core and
+                        ruletest). searchTransitive walks every path of the unmediated graph: a new
+                        transitive compile edge reds here, whatever a direct declaration says.
+                        ImplFreeMainCodeTest (G3, each module) catches what compiles without it.
+                    -->
+                    <execution>
+                        <id>ban-datatable-impl-at-compile</id>
+                        <phase>validate</phase>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>net.cumba:cumba-oss-datatable-impl:*:*:compile</exclude>
+                                        <exclude>net.cumba:cumba-oss-datatable-impl:*:*:provided</exclude>
+                                        <exclude>net.cumba:cumba-oss-datatable-impl:*:*:system</exclude>
+                                    </excludes>
+                                    <message>cumba-oss-datatable-impl reached an engine module at compile scope. The engine compiles against the datatable contract only (PLAN-datatable-api-for-engine-mq13): declare the implementation with scope runtime, and exclude it from any dependency that brings it in at compile scope.</message>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                            <fail>true</fail>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 

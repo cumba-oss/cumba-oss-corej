@@ -9,12 +9,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.provider.cdt.CdtColumn;
 import net.cumba.datatable.provider.cdt.CdtDataset;
 import net.cumba.datatable.provider.cdt.CdtParser;
 import net.cumba.datatable.provider.cdt.CdtValues;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.view.OverlayDataTable;
 
 /**
  * Loader for <code>.cdt</code> (Cumba Data Table) test-data files. This class is a thin adapter

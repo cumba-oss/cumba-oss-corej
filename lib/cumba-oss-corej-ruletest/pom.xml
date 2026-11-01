@@ -74,14 +74,28 @@
             <artifactId>cumba-oss-datatable</artifactId>
         </dependency>
 
+        <!--
+            PLAN-datatable-api-for-engine-mq13 G1: the harness names no implementation class, so
+            the implementation is RUNTIME only, and the CDT provider's own compile edge to it is
+            excluded: the enforcer's ban-datatable-impl-at-compile (G2) walks every path of the
+            unmediated graph, so the direct runtime declaration alone would not hold
+            (cumba-oss-corej-ruletest -> cumba-oss-datatable-provider-cdt -> cumba-oss-datatable-impl, compile).
+        -->
         <dependency>
             <groupId>net.cumba</groupId>
             <artifactId>cumba-oss-datatable-impl</artifactId>
+            <scope>runtime</scope>
         </dependency>
 
         <dependency>
             <groupId>net.cumba</groupId>
             <artifactId>cumba-oss-datatable-provider-cdt</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>net.cumba</groupId>
+                    <artifactId>cumba-oss-datatable-impl</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

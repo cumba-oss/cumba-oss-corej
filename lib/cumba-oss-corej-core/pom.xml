@@ -101,9 +101,17 @@
             <artifactId>cumba-oss-datatable-dictionary</artifactId>
         </dependency>
 
+        <!--
+            PLAN-datatable-api-for-engine-mq13 G1: the engine names no implementation class, so
+            the implementation is RUNTIME only (MergedTables' ServiceLoader finds its
+            MergedTableFactory; tests build fixtures with it). A direct declaration's scope wins
+            over any transitive compile edge; the root pom's ban-datatable-impl-at-compile
+            enforcer execution (G2) and ImplFreeMainCodeTest (G3) hold it there.
+        -->
         <dependency>
             <groupId>net.cumba</groupId>
             <artifactId>cumba-oss-datatable-impl</artifactId>
+            <scope>runtime</scope>
         </dependency>
 
         <dependency>

@@ -16,7 +16,7 @@ import net.cumba.corej.core.exec.RuleRunner;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.ruletest.cdt.CdtTestResources;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.Test;
 
 /**

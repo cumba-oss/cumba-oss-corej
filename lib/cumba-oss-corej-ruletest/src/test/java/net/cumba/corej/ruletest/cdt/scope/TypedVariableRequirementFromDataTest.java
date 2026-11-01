@@ -20,7 +20,7 @@ import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.corej.ruletest.cdt.CdtTestResources;
 import net.cumba.corej.ruletest.cdt.ruletest.MapBackedLibraryMetadataProvider;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

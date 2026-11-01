@@ -6,13 +6,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import net.cumba.datatable.ColumnCachedDataTable;
 import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.impl.CachedDataTableColumn;
-import net.cumba.datatable.impl.ColumnCachedDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

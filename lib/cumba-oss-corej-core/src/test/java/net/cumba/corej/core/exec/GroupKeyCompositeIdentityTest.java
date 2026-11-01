@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.cumba.datatable.ColumnReaders;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
@@ -88,6 +89,9 @@ class GroupKeyCompositeIdentityTest
             lenient().when(col.getDataValue(anyLong()))
                     .thenAnswer(inv -> cells[((Long) inv.getArgument(0)).intValue()]);
             lenient().when(t.getColumn(i)).thenReturn(col);
+            // the key path reads through the table's column reader (MQ13 E13): the boxing reader
+            // over this column, as the old key reader read it (getColumn(i).getDataValue)
+            lenient().when(t.reader(i)).thenReturn(ColumnReaders.column(col));
         }
         lenient().when(t.getMetaData()).thenReturn(meta);
         lenient().when(t.getRowCount()).thenReturn((long) cols[0].length);

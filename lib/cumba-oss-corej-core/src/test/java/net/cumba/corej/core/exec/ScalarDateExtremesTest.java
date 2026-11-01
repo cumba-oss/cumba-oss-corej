@@ -27,12 +27,12 @@ import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.report.Severity;
 import net.cumba.datatable.values.DataValueMissing;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

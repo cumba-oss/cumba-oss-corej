@@ -29,9 +29,9 @@ import net.cumba.corej.core.metadata.store.Presence;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.dictionary.house.RuntimeDictionaryProvider;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.merge.MergeStandard;
 import net.cumba.datatable.report.Severity;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

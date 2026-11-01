@@ -11,11 +11,11 @@ import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleExecutionStatus;
 import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.ruletest.cdt.ruletest.ViolationLocationCheck.Expectations;
+import net.cumba.datatable.AbstractDataTable;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.AbstractDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.report.Severity;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.Test;
 
 /**

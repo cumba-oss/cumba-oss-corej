@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.merge.KeyMatchIndex;
+import net.cumba.datatable.merge.KeyMatchIndex;
 import org.junit.jupiter.api.Test;
 
 /**

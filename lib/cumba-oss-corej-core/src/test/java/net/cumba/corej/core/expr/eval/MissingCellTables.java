@@ -2,12 +2,11 @@ package net.cumba.corej.core.expr.eval;
 
 import java.util.ArrayList;
 import java.util.List;
-
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.values.DataValueMissing;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.view.OverlayDataTable;
 
 /**
  * A <b>real</b>, Mockito-free table fixture whose cells may be any {@link MissingValue} — the one

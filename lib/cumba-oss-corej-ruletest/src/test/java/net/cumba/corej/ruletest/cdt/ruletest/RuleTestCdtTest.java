@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.ruletest.cdt.ruletest.RuleTestScenario.Verdict;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;

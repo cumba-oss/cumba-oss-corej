@@ -8,7 +8,7 @@ import lombok.Singular;
 import lombok.Value;
 
 import net.cumba.corej.core.exec.DatasetResolver;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

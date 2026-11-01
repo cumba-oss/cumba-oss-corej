@@ -107,7 +107,7 @@ class NativeColumnStatusFunctionsTest
                 0, net.cumba.datatable.values.DataValueType.DOUBLE);
         col.addElement(net.cumba.datatable.values.MissingValue.MIS_A);
         col.addElement(net.cumba.datatable.values.MissingValue.MIS__);
-        return new net.cumba.datatable.impl.ColumnCachedDataTable(meta, col);
+        return new net.cumba.datatable.ColumnCachedDataTable(meta, col);
     }
 
 

@@ -23,8 +23,8 @@ import net.cumba.corej.core.exec.OperatorRegistry;
 import net.cumba.corej.ruletest.cdt.CdtLoader;
 import net.cumba.corej.ruletest.cdt.ruletest.RuleTestScenario.Verdict;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.report.Severity;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

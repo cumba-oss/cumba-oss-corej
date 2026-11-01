@@ -24,7 +24,7 @@ import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.Scope;
 import net.cumba.corej.ruletest.cdt.CdtTestResources;
 import net.cumba.corej.ruletest.cdt.ruletest.MapBackedLibraryMetadataProvider;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

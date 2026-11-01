@@ -6,8 +6,8 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.report.ReportAssembler;
 import net.cumba.corej.core.report.ReportSections;
 import net.cumba.corej.core.report.ValidationReportBuilder;
-import net.cumba.datatable.impl.support.OverlayDataTable;
 import net.cumba.datatable.report.ValidationReport;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

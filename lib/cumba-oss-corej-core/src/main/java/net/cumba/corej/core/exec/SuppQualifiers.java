@@ -5,8 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.databuffer.DataBufferFactory;
-import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
+import net.cumba.datatable.INumericBuffer;
 import net.cumba.datatable.merge.MergeRequest;
 import net.cumba.datatable.merge.MergedTables;
 import net.cumba.datatable.merge.SuppMergeSpec;
@@ -137,8 +136,7 @@ final class SuppQualifiers
     private static Set<String> build(IDataTable table, String domain, IDataTable supp)
     {
         // the dataset with no rows: the matching derives the QNAM set from the SUPP table alone
-        IDataBufferNumeric empty = DataBufferFactory.get().createForRange(0,
-                Math.max(0, table.getRowCount() - 1));
+        INumericBuffer empty = INumericBuffer.forRange(0, Math.max(0, table.getRowCount() - 1));
         empty.setExpectedSize(0);
         IDataTable primary = new RowMappedTable(table, empty);
         String suppName = Objects.requireNonNullElse(supp.getMetaData().getName(), "");

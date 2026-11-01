@@ -14,8 +14,8 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.CustomLog;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.view.UnionDataTable;
 import net.cumba.datatable.merge.SuppMergeSpec;
+import net.cumba.datatable.view.UnionDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

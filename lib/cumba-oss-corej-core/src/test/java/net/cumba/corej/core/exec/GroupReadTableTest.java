@@ -49,7 +49,7 @@ class GroupReadTableTest
     /** A table whose row 1 of its first column is the not-supplied marker of a merged view. */
     private static IDataTable withAnUnsuppliedCell()
     {
-        return new net.cumba.datatable.impl.support.OverlayDataTable(
+        return new net.cumba.datatable.view.OverlayDataTable(
                 RealTables.of("AE").str("AETERM", "a", "b").str("AESEQ", "1", "2").build())
         {
 
@@ -95,7 +95,7 @@ class GroupReadTableTest
     @Test
     void anEditBelowMovesTheGrownTablesContentGeneration()
     {
-        net.cumba.datatable.impl.support.OverlayDataTable base = new net.cumba.datatable.impl.support.OverlayDataTable(
+        net.cumba.datatable.view.OverlayDataTable base = new net.cumba.datatable.view.OverlayDataTable(
                 RealTables.of("AE").str("AETERM", "a", "b").build());
         IDataTable grown = grownByOneValue(base);
         long before = grown.contentGeneration();
@@ -340,7 +340,7 @@ class GroupReadTableTest
     @Test
     void aValueColumnIsSuppliedOnARowTheBaseLeavesUnsupplied()
     {
-        IDataTable base = new net.cumba.datatable.impl.support.OverlayDataTable(
+        IDataTable base = new net.cumba.datatable.view.OverlayDataTable(
                 RealTables.of("AE").str("AETERM", "a", "b").build())
         {
 

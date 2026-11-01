@@ -1,9 +1,7 @@
 package net.cumba.corej.core.exec.group;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -348,16 +346,15 @@ class GroupIndexDifferentialTest
         IDataTable a = MockTable.of().name("XA").col("K", "1", "x", "1").col("S", "a", "", "b")
                 .build();
         IDataTable b = MockTable.of().name("XB").col("K", "x", "2").build();
-        IDataTable slow = new net.cumba.datatable.impl.view.UnionDataTable("X", a, b);
+        IDataTable slow = new net.cumba.datatable.view.UnionDataTable("X", a, b);
         assertAll(slow, List.of("K"));
         assertAll(slow, List.of("K", "S"));
         int k = slow.getMetaData().getColumnIndex("K");
-        assertTrue(KeyColumns.isSlow(net.cumba.datatable.impl.merge.KeyCellReader.of(slow, k), slow,
-                k), "every member reads the slow way");
+        assertEquals("slow", KeyColumns.kindOf(slow.reader(k)), "every member reads the slow way");
         IDataTable mixed = GroupingFixtures.unionWithAbsentMemberColumn();
         int d = mixed.getMetaData().getColumnIndex("D");
-        assertFalse(KeyColumns.isSlow(net.cumba.datatable.impl.merge.KeyCellReader.of(mixed, d),
-                mixed, d), "fast members keep the primitive path");
+        assertEquals("union", KeyColumns.kindOf(mixed.reader(d)),
+                "fast members keep the primitive path");
     }
 
 

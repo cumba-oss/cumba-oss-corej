@@ -9,7 +9,7 @@ import net.cumba.corej.core.metadata.AdamSubclassDetector;
 import net.cumba.corej.core.model.ClassScope;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.DataTableMeta;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**

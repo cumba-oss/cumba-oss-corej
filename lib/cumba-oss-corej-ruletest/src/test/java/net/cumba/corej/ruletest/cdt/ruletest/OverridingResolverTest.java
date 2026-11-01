@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.support.OverlayDataTable;
+import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 

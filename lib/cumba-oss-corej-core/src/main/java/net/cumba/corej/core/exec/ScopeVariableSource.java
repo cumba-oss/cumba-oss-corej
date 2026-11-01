@@ -352,7 +352,7 @@ public final class ScopeVariableSource
         {
             List<IDataTable> sources = suppSourcesOf(name);
             DataValueType type = sources.isEmpty() ? null
-                    : net.cumba.datatable.impl.view.UnionDataTable
+                    : net.cumba.datatable.view.UnionDataTable
                             .resolvedColumnType(sources.toArray(IDataTable[]::new), "QVAL");
             return type == null ? DataValueType.MISSING : type;
         });

@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.view.UnionDataTable;
 import net.cumba.datatable.testkit.LoggerCapture;
+import net.cumba.datatable.view.UnionDataTable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

@@ -1503,9 +1503,9 @@ class RuleTestCdtEdgeCaseTest
 
     // ---- helpers --------------------------------------------------------------------
 
-    private static net.cumba.datatable.impl.support.OverlayDataTable makeAeTable()
+    private static net.cumba.datatable.view.OverlayDataTable makeAeTable()
     {
-        net.cumba.datatable.impl.support.OverlayDataTable t = net.cumba.datatable.impl.support.OverlayDataTable
+        net.cumba.datatable.view.OverlayDataTable t = net.cumba.datatable.view.OverlayDataTable
                 .empty("AE", "AE", 1);
         t.addColumn("A");
         t.setValue(0, "A", "x");

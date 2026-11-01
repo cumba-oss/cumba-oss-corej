@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.merge.KeyMatchIndex;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -73,7 +74,7 @@ public final class JoinCache
          * The value-addressed pointer indexes per target table ({@link ReferencedRecordCount},
          * runbook W1b VA) — sub-key: the pointer column, its numeric-ness and the key columns.
          */
-        private final IdentityWeakCache<String, net.cumba.datatable.impl.merge.KeyMatchIndex> pointerIndexes;
+        private final IdentityWeakCache<String, KeyMatchIndex> pointerIndexes;
 
         /** A cache for one validation run. */
         public SharedIndexCache()
@@ -99,9 +100,8 @@ public final class JoinCache
          * The pointer index of one target table under one key shape, built once per table and shape
          * per run ({@link ReferencedRecordCount}, runbook W1b VA).
          */
-        net.cumba.datatable.impl.merge.KeyMatchIndex getOrBuildPointerIndex(IDataTable aTarget,
-                String aShape,
-                java.util.function.Function<IDataTable, net.cumba.datatable.impl.merge.KeyMatchIndex> aBuild)
+        KeyMatchIndex getOrBuildPointerIndex(IDataTable aTarget, String aShape,
+                java.util.function.Function<IDataTable, KeyMatchIndex> aBuild)
         {
             return pointerIndexes.getOrBuild(aTarget, aShape, _ -> aBuild.apply(aTarget));
         }

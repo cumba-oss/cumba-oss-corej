@@ -3,8 +3,7 @@ package net.cumba.corej.core.exec;
 import java.util.Arrays;
 import java.util.function.IntToLongFunction;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.impl.databuffer.DataBufferFactory;
-import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
+import net.cumba.datatable.INumericBuffer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -37,14 +36,14 @@ public final class RealRows
     private final IDataTable table;
 
     /** Merged row → index of its representative among the distinct real rows. */
-    private final IDataBufferNumeric representativeOf;
+    private final INumericBuffer representativeOf;
 
     private final int count;
 
     /** Whether some real row repeats (else no buffer is kept and {@link #ofRepeating} is null). */
     private final boolean repeats;
 
-    private RealRows(IDataTable aTable, IDataBufferNumeric aRepresentativeOf, int aCount,
+    private RealRows(IDataTable aTable, INumericBuffer aRepresentativeOf, int aCount,
             boolean aRepeats)
     {
         table = aTable;
@@ -143,11 +142,9 @@ public final class RealRows
         int rows = Math.toIntExact(expanded.getRowCount());
         int[] firstSeen = new int[Math.toIntExact(baseRows)];
         Arrays.fill(firstSeen, -1);
-        IDataBufferNumeric representativeOf = DataBufferFactory.get().createForRange(0,
-                Math.max(0, rows - 1L));
+        INumericBuffer representativeOf = INumericBuffer.forRange(0, Math.max(0, rows - 1L));
         representativeOf.setExpectedSize(rows);
-        IDataBufferNumeric representatives = DataBufferFactory.get().createForRange(0,
-                Math.max(0, rows - 1L));
+        INumericBuffer representatives = INumericBuffer.forRange(0, Math.max(0, rows - 1L));
         int distinct = 0;
         for (int r = 0; r < rows; r++)
         {
@@ -165,8 +162,7 @@ public final class RealRows
         {
             // No real row repeats: the rows already are distinct records. Keep nothing but the
             // count (an inner merge that only dropped rows lands here).
-            return new RealRows(expanded, DataBufferFactory.get().createForRange(0, 0), distinct,
-                    false);
+            return new RealRows(expanded, INumericBuffer.forRange(0, 0), distinct, false);
         }
         return new RealRows(new RowMappedTable(expanded, representatives), representativeOf,
                 distinct, true);

@@ -808,7 +808,7 @@ public final class LibraryValidator
         {
             return List.of();
         }
-        IDataTable anchor = net.cumba.datatable.impl.support.OverlayDataTable.empty(STUDY_DATASET,
+        IDataTable anchor = net.cumba.datatable.view.OverlayDataTable.empty(STUDY_DATASET,
                 "Study-level check", 1);
         List<StudyRuleResult> executed = new ArrayList<>(anchorRules.size());
         for (Rule rule : anchorRules)

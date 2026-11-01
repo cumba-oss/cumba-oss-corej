@@ -7,10 +7,8 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
-
+import net.cumba.datatable.INumericBuffer;
 import net.cumba.datatable.help.CDT;
-import net.cumba.datatable.impl.databuffer.DataBufferFactory;
-import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
@@ -30,8 +28,8 @@ import org.jspecify.annotations.Nullable;
  * </p>
  * <ul>
  * <li><b>frozen</b> — the distinct carriers once ({@code levels}, a string payload canonicalised
- * through {@link CDT#intern}) plus one bit-packed code per row
- * ({@link DataBufferFactory#createForRange}); a row read allocates nothing;</li>
+ * through {@link CDT#intern}) plus one bit-packed code per row ({@link INumericBuffer#forRange}); a
+ * row read allocates nothing;</li>
  * <li><b>materialised</b> (the high-cardinality fallback) — every row's carrier, a string payload
  * canonicalised the same way.</li>
  * </ul>
@@ -45,9 +43,9 @@ public final class ComputedVector implements Vector
 {
 
     /**
-     * The largest dictionary a frozen form keeps: beyond it (or beyond half the rows, the
-     * datatable's own factor-buffer threshold, {@code DefaultDataBufferFactory.optimize}) the
-     * dictionary would not pay for itself and the vector is stored materialised (§1.3 item 4).
+     * The largest dictionary a frozen form keeps: beyond it (or beyond half the rows, the datatable
+     * implementation's own factor-buffer threshold) the dictionary would not pay for itself and the
+     * vector is stored materialised (§1.3 item 4).
      */
     static final int MAX_LEVELS = 500_000;
 
@@ -104,7 +102,7 @@ public final class ComputedVector implements Vector
     private final TypedValue @Nullable [] levels;
 
     /** The frozen form's per-row index into {@link #levels}, {@code null} otherwise. */
-    private final @Nullable IDataBufferNumeric codes;
+    private final @Nullable INumericBuffer codes;
 
     /**
      * @param rowCount
@@ -166,7 +164,7 @@ public final class ComputedVector implements Vector
 
     /** A store form: frozen ({@code aCodes != null}) or materialised ({@code aRows} complete). */
     private ComputedVector(int aRowCount, DataValueType aDeclaredType, @Nullable String aGatedName,
-            boolean aBlank, TypedValue @Nullable [] aLevels, @Nullable IDataBufferNumeric aCodes,
+            boolean aBlank, TypedValue @Nullable [] aLevels, @Nullable INumericBuffer aCodes,
             @Nullable TypedValue @Nullable [] aRows)
     {
         this.declaredType = aDeclaredType;
@@ -338,7 +336,7 @@ public final class ComputedVector implements Vector
     @Override
     public TypedValue value(int row)
     {
-        IDataBufferNumeric frozen = codes;
+        INumericBuffer frozen = codes;
         if (frozen != null)
         {
             // an explicit bounds check: the codes buffer may hold spare capacity past the last row
@@ -432,7 +430,7 @@ public final class ComputedVector implements Vector
      */
     public long estimatedBytes()
     {
-        IDataBufferNumeric frozen = codes;
+        INumericBuffer frozen = codes;
         if (frozen != null)
         {
             return frozen.getEstimatedMemoryBytes() + Objects.requireNonNull(levels).length * 96L
@@ -573,8 +571,7 @@ public final class ComputedVector implements Vector
         if (reason == null)
         {
             TypedValue[] lv = levelList.toArray(TypedValue[]::new);
-            IDataBufferNumeric c = DataBufferFactory.get().createForRange(0,
-                    Math.max(0, lv.length - 1L));
+            INumericBuffer c = INumericBuffer.forRange(0, Math.max(0, lv.length - 1L));
             c.setExpectedSize(rows);
             for (int i = 0; i < rows; i++)
             {

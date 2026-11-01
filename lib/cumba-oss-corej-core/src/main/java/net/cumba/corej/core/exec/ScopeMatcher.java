@@ -1444,7 +1444,7 @@ public final class ScopeMatcher
         {
             return null;
         }
-        DataValueType agreed = net.cumba.datatable.impl.view.UnionDataTable
+        DataValueType agreed = net.cumba.datatable.view.UnionDataTable
                 .resolvedColumnType(members.toArray(IDataTable[]::new), column);
         return agreed == null ? null : ColumnTypeGate.kindOf(agreed);
     }

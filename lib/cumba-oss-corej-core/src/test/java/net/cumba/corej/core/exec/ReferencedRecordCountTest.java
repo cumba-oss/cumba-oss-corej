@@ -413,7 +413,7 @@ class ReferencedRecordCountTest
                 1, 2, ReferencedRecordCount.HASH_BITS
         })
         {
-            net.cumba.datatable.impl.merge.KeyMatchIndex index = ReferencedRecordCount.index(target,
+            net.cumba.datatable.merge.KeyMatchIndex index = ReferencedRecordCount.index(target,
                     pointer, false, targetKeys, bits);
             if (bits == 1)
             {
@@ -460,8 +460,8 @@ class ReferencedRecordCountTest
         {
                 target.getMetaData().getColumnIndex("USUBJID")
         };
-        net.cumba.datatable.impl.merge.KeyMatchIndex index = ReferencedRecordCount.index(target,
-                pointer, false, keys, ReferencedRecordCount.HASH_BITS);
+        net.cumba.datatable.merge.KeyMatchIndex index = ReferencedRecordCount.index(target, pointer,
+                false, keys, ReferencedRecordCount.HASH_BITS);
         assertEquals(distinct, index.keyCount());
         ReferencedRecordCount.Probe probe = new ReferencedRecordCount.Probe(index, target, keys,
                 keys, pointer, false, ReferencedRecordCount.HASH_BITS);
@@ -480,7 +480,7 @@ class ReferencedRecordCountTest
     void thePointerIndexKeysOnTheHashsDoubleIdentity()
     {
         IDataTable target = dv();
-        net.cumba.datatable.impl.merge.KeyMatchIndex index = ReferencedRecordCount.index(target,
+        net.cumba.datatable.merge.KeyMatchIndex index = ReferencedRecordCount.index(target,
                 target.getMetaData().getColumnIndex("DVSPID"), false, new int[]
                 {
                         target.getMetaData().getColumnIndex("USUBJID")
