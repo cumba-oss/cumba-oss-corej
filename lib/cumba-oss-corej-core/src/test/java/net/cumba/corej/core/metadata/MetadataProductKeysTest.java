@@ -111,13 +111,13 @@ class MetadataProductKeysTest
     @Test
     void isAdamProductIdTellsAProductFromACtPackage()
     {
-        for (String id : java.util.List.of("adamig-1-3", "ADAMIG-1-0", "adam-adae-1-0",
-                "adam-md-1-0", "adam-nca-1-0", "adam-occds-1-1", "adam-tte-1-0", "adam-poppk-1-0"))
+        for (String id : List.of("adamig-1-3", "ADAMIG-1-0", "adam-adae-1-0", "adam-md-1-0",
+                "adam-nca-1-0", "adam-occds-1-1", "adam-tte-1-0", "adam-poppk-1-0"))
         {
             assertTrue(MetadataProductKeys.isAdamProductId(id), id);
         }
-        for (String id : java.util.List.of("adamct-2025-09-26", "adamig", "adam", "adam-x-1-0",
-                "sdtmig-3-4", ""))
+        for (String id : List.of("adamct-2025-09-26", "adamig", "adam", "adam-x-1-0", "sdtmig-3-4",
+                ""))
         {
             assertFalse(MetadataProductKeys.isAdamProductId(id), id);
         }

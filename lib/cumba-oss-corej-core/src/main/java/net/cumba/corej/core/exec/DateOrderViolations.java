@@ -637,7 +637,8 @@ public final class DateOrderViolations
             int d = 0;
             for (int i = 0; i < m; i++)
             {
-                if (d == 0 || sorted[d - 1] != sorted[i])
+                // the values are finite and -0 is folded to 0, so compare is equality here
+                if (d == 0 || Double.compare(sorted[d - 1], sorted[i]) != 0)
                 {
                     sorted[d++] = sorted[i];
                 }

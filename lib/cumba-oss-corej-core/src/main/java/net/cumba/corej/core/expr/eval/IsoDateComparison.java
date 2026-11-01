@@ -457,7 +457,7 @@ public final class IsoDateComparison
             {
                 throw malformedBound(bound);
             }
-            v = v * 10 + (ch - '0');
+            v = v * 10 + ch - '0';
         }
         return v;
     }
