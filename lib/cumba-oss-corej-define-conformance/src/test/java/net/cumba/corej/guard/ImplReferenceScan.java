@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -24,12 +25,15 @@ import java.util.stream.Stream;
  * <ul>
  * <li><b>Bytecode</b> ({@link #scanClasses}): every {@code *.class} of a module's main output —
  * inner classes included — is searched for the byte sequences {@value #INTERNAL_FORM} and
- * {@value #BINARY_FORM}. A type reference (field, call, cast, signature) lands in the constant pool
- * in the internal form; a string constant ({@code Class.forName("…")} included) in the binary form.
- * The output is located through a named main class's {@link CodeSource}: a directory or a jar;
- * anything else fails.</li>
+ * {@value #BINARY_FORM}, each as a whole package name: followed by a byte that cannot continue a
+ * Java identifier, or by the end. A type reference (field, call, cast, signature) lands in the
+ * constant pool in the internal form; a string constant ({@code Class.forName("…")} included) in
+ * the binary form. The output is located through a named main class's {@link CodeSource}: a
+ * directory or a jar; anything else fails.</li>
  * <li><b>Source</b> ({@link #scanSources}): every {@code *.java} under a source root is searched
- * for {@value #BINARY_FORM} as TEXT, comments included — the engine runs no doclint, so an FQN
+ * for {@value #BINARY_FORM} as TEXT, comments included, as a whole package name (not followed by an
+ * identifier character) — so a class ({@code net.cumba.datatable.impl.X}) and the package itself (a
+ * {@code {@link}} or {@code @see} naming it) are both caught. The engine runs no doclint, so an FQN
  * {@code {@link}} in a comment compiles to nothing the bytecode scan could see.</li>
  * </ul>
  *
@@ -43,14 +47,21 @@ public final class ImplReferenceScan
 {
 
     /** The package of the implementation module, as a type reference names it. */
-    public static final String INTERNAL_FORM = "net/cumba/datatable/impl/";
+    public static final String INTERNAL_FORM = "net/cumba/datatable/impl";
 
     /** The package of the implementation module, as a string constant or source text names it. */
-    public static final String BINARY_FORM = "net.cumba.datatable.impl.";
+    public static final String BINARY_FORM = "net.cumba.datatable.impl";
 
     private static final byte[] INTERNAL_BYTES = INTERNAL_FORM.getBytes(StandardCharsets.UTF_8);
 
     private static final byte[] BINARY_BYTES = BINARY_FORM.getBytes(StandardCharsets.UTF_8);
+
+    /**
+     * The binary form as a whole package name in source text: not followed by a character that
+     * continues a Java identifier ({@code net.cumba.datatable.implementation} is another name).
+     */
+    private static final Pattern SOURCE_PATTERN = Pattern
+            .compile(Pattern.quote(BINARY_FORM) + "(?!\\p{javaJavaIdentifierPart})");
 
     private ImplReferenceScan()
     {
@@ -190,7 +201,7 @@ public final class ImplReferenceScan
         {
             String name = root.relativize(p).toString().replace('\\', '/');
             scanned.add(name);
-            if (Files.readString(p, StandardCharsets.UTF_8).contains(BINARY_FORM))
+            if (namesImpl(Files.readString(p, StandardCharsets.UTF_8)))
             {
                 offenders.add(name);
             }
@@ -225,20 +236,28 @@ public final class ImplReferenceScan
     /**
      * The module directory: the {@code projectBasedir} system property every Surefire and Pitest
      * block passes, else — an IDE run — the directory two levels above a {@code target/classes}
-     * main output.
+     * main output. The output must lie inside it: an anchor class of ANOTHER module (a copy-pasted
+     * guard) would otherwise scan that module's classes against this module's sources.
      *
      * @param output
      *            the module's main output
      * @return the module directory
      * @throws IllegalStateException
-     *             if neither applies
+     *             if neither applies, or the output lies outside the {@code projectBasedir} module
      */
     public static Path moduleDir(Path output)
     {
         String basedir = System.getProperty("projectBasedir");
         if (basedir != null)
         {
-            return Path.of(basedir);
+            Path module = Path.of(basedir).toAbsolutePath().normalize();
+            if (!output.toAbsolutePath().normalize().startsWith(module))
+            {
+                throw new IllegalStateException(
+                        "the output " + output + " does not belong to this module " + module
+                                + " (an anchor class of another module?)");
+            }
+            return module;
         }
         Path parent = output.getParent();
         if (Files.isDirectory(output)
@@ -253,28 +272,55 @@ public final class ImplReferenceScan
 
 
     /**
-     * Whether class-file bytes name the implementation package in either form.
+     * Whether class-file bytes name the implementation package in either form, as a whole package
+     * name.
      *
      * @param bytes
      *            a class file
-     * @return true when either byte sequence occurs
+     * @return true when either byte sequence occurs, followed by a byte that cannot continue an
+     *         identifier or by the end
      */
     public static boolean namesImpl(byte[] bytes)
     {
-        return indexOf(bytes, INTERNAL_BYTES) >= 0 || indexOf(bytes, BINARY_BYTES) >= 0;
+        return containsWhole(bytes, INTERNAL_BYTES) || containsWhole(bytes, BINARY_BYTES);
     }
 
 
-    private static int indexOf(byte[] haystack, byte[] needle)
+    /**
+     * Whether source text names the implementation package as a whole package name.
+     *
+     * @param text
+     *            a source file's text
+     * @return true when {@value #BINARY_FORM} occurs, not followed by an identifier character
+     */
+    public static boolean namesImpl(String text)
+    {
+        return SOURCE_PATTERN.matcher(text).find();
+    }
+
+
+    private static boolean containsWhole(byte[] haystack, byte[] needle)
     {
         for (int i = 0; i <= haystack.length - needle.length; i++)
         {
-            if (matchesAt(haystack, needle, i))
+            if (matchesAt(haystack, needle, i) && (i + needle.length == haystack.length
+                    || !continuesIdentifier(haystack[i + needle.length])))
             {
-                return i;
+                return true;
             }
         }
-        return -1;
+        return false;
+    }
+
+
+    /**
+     * Whether a class-file byte may continue a Java identifier: an ASCII letter, digit, {@code _}
+     * or {@code $}, or any byte of a multi-byte (modified UTF-8) character.
+     */
+    private static boolean continuesIdentifier(byte b)
+    {
+        return b < 0 || b == '_' || b == '$' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z')
+                || (b >= 'A' && b <= 'Z');
     }
 
 

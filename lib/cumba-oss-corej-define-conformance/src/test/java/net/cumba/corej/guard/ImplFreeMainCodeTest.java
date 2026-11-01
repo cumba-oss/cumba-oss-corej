@@ -18,9 +18,11 @@ import org.junit.jupiter.api.Test;
  * an FQN {@code {@link}} in a comment.
  *
  * <p>
- * Not vacuous: the scan reads at least one class per compilation unit of {@code src/main/java}, the
- * source scan reads exactly those units, and the anchor class is among the scanned classes. The
- * detector itself is proven in core's {@code ImplReferenceScanSelfTest}.
+ * Not vacuous: the anchor's main output must lie inside this module ({@code projectBasedir}; an
+ * anchor copied from another module fails), the scan reads at least one class per compilation unit
+ * of {@code src/main/java}, the source scan reads exactly those units, and the anchor class is
+ * among the scanned classes. The detector itself is proven in core's
+ * {@code ImplReferenceScanSelfTest}.
  * </p>
  */
 class ImplFreeMainCodeTest

@@ -3,6 +3,7 @@ package net.cumba.corej.guard;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.stream.Stream;
 import net.cumba.corej.guard.fixture.CleanFixture;
 import net.cumba.corej.guard.fixture.ImplFieldTypeFixture;
 import net.cumba.corej.guard.fixture.ImplLinkInCommentFixture;
+import net.cumba.corej.guard.fixture.ImplPackageLinkFixture;
 import net.cumba.corej.guard.fixture.ImplStaticCallFixture;
 import net.cumba.corej.guard.fixture.ImplStringFixture;
 import org.junit.jupiter.api.Test;
@@ -48,7 +50,8 @@ class ImplReferenceScanSelfTest
             assertTrue(r.offenders().contains(flagged.getName()),
                     () -> flagged.getSimpleName() + " names impl and must be flagged");
         }
-        for (Class<?> clean : List.of(CleanFixture.class, ImplLinkInCommentFixture.class))
+        for (Class<?> clean : List.of(CleanFixture.class, ImplLinkInCommentFixture.class,
+                ImplPackageLinkFixture.class))
         {
             assertTrue(r.scanned().contains(clean.getName()), () -> clean + " not read");
             assertFalse(r.offenders().contains(clean.getName()),
@@ -63,10 +66,60 @@ class ImplReferenceScanSelfTest
         Path fixtures = moduleDir().resolve("src/test/java").resolve(FIXTURE_DIR);
         ImplReferenceScan.Result r = ImplReferenceScan.scanSources(fixtures);
         assertEquals(Set.of("CleanFixture.java", "ImplFieldTypeFixture.java",
-                "ImplLinkInCommentFixture.java", "ImplStaticCallFixture.java",
-                "ImplStringFixture.java"), r.scanned());
+                "ImplLinkInCommentFixture.java", "ImplPackageLinkFixture.java",
+                "ImplStaticCallFixture.java", "ImplStringFixture.java"), r.scanned());
         assertEquals(Set.of("ImplFieldTypeFixture.java", "ImplLinkInCommentFixture.java",
-                "ImplStaticCallFixture.java", "ImplStringFixture.java"), r.offenders());
+                "ImplPackageLinkFixture.java", "ImplStaticCallFixture.java",
+                "ImplStringFixture.java"), r.offenders());
+    }
+
+
+    /**
+     * The match is a whole package name in both scans: the package alone and the package before a
+     * class or a non-identifier character are caught; a longer name that merely starts the same is
+     * not.
+     */
+    @Test
+    void bothScansMatchTheWholePackageName()
+    {
+        assertTrue(ImplReferenceScan.namesImpl("{@link net.cumba.datatable.impl}"));
+        assertTrue(ImplReferenceScan.namesImpl("@see net.cumba.datatable.impl"));
+        assertTrue(ImplReferenceScan.namesImpl("net.cumba.datatable.impl"));
+        assertTrue(ImplReferenceScan.namesImpl("x net.cumba.datatable.impl.view.ViewDataTable"));
+        assertFalse(ImplReferenceScan.namesImpl("net.cumba.datatable.implementation"));
+        assertFalse(ImplReferenceScan.namesImpl("net.cumba.datatable.impl_x"));
+        assertTrue(ImplReferenceScan.namesImpl(bytes("net/cumba/datatable/impl/X")));
+        assertTrue(ImplReferenceScan.namesImpl(bytes("\u0001net.cumba.datatable.impl\u0007")));
+        assertTrue(ImplReferenceScan.namesImpl(bytes("net.cumba.datatable.impl")));
+        assertFalse(ImplReferenceScan.namesImpl(bytes("net/cumba/datatable/implX")));
+        assertFalse(ImplReferenceScan.namesImpl(bytes("net.cumba.datatable.impl$1")));
+        assertFalse(ImplReferenceScan.namesImpl(bytes("net.cumba.datatable.impl\u00e9")));
+    }
+
+
+    /**
+     * The anchor's output must lie inside the module {@code projectBasedir} names: a guard whose
+     * anchor is another module's class (copied without its anchor line) would scan that module's
+     * classes against this module's sources.
+     */
+    @Test
+    void aForeignAnchorOutputIsRefused()
+    {
+        Path own = ImplReferenceScan.outputOf(ImplReferenceScan.class);
+        assertEquals(moduleDir(), ImplReferenceScan.moduleDir(own));
+        Path foreign = ImplReferenceScan.outputOf(net.cumba.datatable.IDataTable.class);
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> ImplReferenceScan.moduleDir(foreign));
+        if (System.getProperty("projectBasedir") != null)
+        {
+            assertTrue(ex.getMessage().contains("does not belong to this module"), ex::getMessage);
+        }
+    }
+
+
+    private static byte[] bytes(String aText)
+    {
+        return aText.getBytes(StandardCharsets.UTF_8);
     }
 
 

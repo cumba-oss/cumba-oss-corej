@@ -81,11 +81,12 @@ import org.jspecify.annotations.Nullable;
  * target is indexed once per (dataset member, pointer column, key shape) through the datatable's
  * {@link KeyMatchIndex} (Q9) — memoised for the run in {@link JoinCache.SharedIndexCache}, shared
  * across rules and threads — and probed once per row. The index keys on a 52-bit hash of the
- * components' text-join identities (the index's own {@code CompositeKey} is package-private to the
- * datatable), held as one {@code Double} key identity per distinct key — 24 B, the same as the
- * {@code PresentNumber} it replaces ({@code PLAN-key-match-index-identity-rekey}), where the joined
- * text was about 88 B (T2 fold, review L2-L5b, memory first) — and every candidate row of a hit is
- * verified component by component, so a collision never counts a foreign record.
+ * components' text-join identities (not on the index's own {@code CompositeKey}, which would hold a
+ * component array per distinct key), held as one {@code Double} key identity per distinct key — 24
+ * B, the same as the {@code PresentNumber} it replaces
+ * ({@code PLAN-key-match-index-identity-rekey}), where the joined text was about 88 B (T2 fold,
+ * review L2-L5b, memory first) — and every candidate row of a hit is verified component by
+ * component, so a collision never counts a foreign record.
  * </p>
  */
 public final class ReferencedRecordCount
