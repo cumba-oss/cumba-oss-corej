@@ -253,6 +253,29 @@ public final class LevelInstrument
 
 
     /**
+     * Observes a SINGLE-VALUE fold decision ({@code PLAN-feature-engine-language} EL2, row 16): the
+     * full Check fold decided where the fold without the single-value arm did not — a data-time
+     * decision (a present column holding one value on every row) the static level calculus cannot
+     * see, reported on its own line and never counted as a static-vs-runtime disagreement
+     * ({@link #onFold} observes the fold without the arm).
+     *
+     * @param ctx
+     *            the evaluation context
+     * @param verdict
+     *            the full fold's verdict
+     */
+    public static void onSingleValueFold(EvaluationContext ctx, BroadcastFold.Verdict verdict)
+    {
+        if (!active())
+        {
+            return;
+        }
+        emit("level-single-value rule=" + ruleIdOf(ctx) + " dataset=" + datasetOf(ctx) + " verdict="
+                + verdict);
+    }
+
+
+    /**
      * Observes a present-but-empty column collapse ({@code EmptyColumnCollapse}): a data-time
      * decision the static level calculus cannot see, so it is reported on its own line and never
      * counted as a static-vs-runtime disagreement — {@link #onFold} keeps observing the

@@ -134,23 +134,60 @@ public final class BroadcastFold
     public static Verdict fold(Expr expr, EvaluationContext ctx, boolean allowVariableMetadata,
             boolean absentBlind)
     {
+        return fold(expr, ctx, allowVariableMetadata, absentBlind, null);
+    }
+
+
+    /**
+     * {@link #fold(Expr, EvaluationContext, boolean, boolean)} with the <b>single-value arm</b>
+     * ({@code PLAN-feature-engine-language} EL2, {@code PECF D11} "later step"; owner EL2-Q1 (a) /
+     * EL2-Q2 (a)): with {@code singleValueKeep} non-null a leaf whose every column is present and
+     * {@code SINGLE_VALUE} on the evaluation table ({@code ColumnContent}: every cell equal to row
+     * 0's under value equality — {@code ""} is not a missing, {@code .A} is not {@code ._}),
+     * absent, a dataset fact or a literal — with at least one single-valued column — evaluates
+     * ONCE, on row 0, as the D111 absent arm does. Never decided by it: a 0-row table (C5), a
+     * dotted or a SUPP-qualifier column (R5), a column named in {@code Keep_Row_Findings} (D9,
+     * {@code singleValueKeep}), any call the level walk declines (grouped / whole-column / cursor /
+     * metadata / foreign reads, EL2-pre). Only the runner's Check fold passes it (both data arms
+     * on); the Precondition fold and the blind callers do not (EL2-P5, EL2-P3).
+     *
+     * @param expr
+     *            the boolean expression
+     * @param ctx
+     *            the runtime context
+     * @param allowVariableMetadata
+     *            whether {@link VariableMetadataResult}-valued {@code $}-refs count as constants
+     * @param absentBlind
+     *            whether the absent-column arm is disabled
+     * @param singleValueKeep
+     *            the resolved {@code Keep_Row_Findings} names with the single-value arm on, or
+     *            {@code null} for the arm off
+     * @return the verdict
+     */
+    public static Verdict fold(Expr expr, EvaluationContext ctx, boolean allowVariableMetadata,
+            boolean absentBlind, @Nullable Set<String> singleValueKeep)
+    {
         return switch (expr)
         {
-        case Expr.And a -> foldAnd(a.parts(), ctx, allowVariableMetadata, absentBlind);
-        case Expr.Or o -> foldOr(o.parts(), ctx, allowVariableMetadata, absentBlind);
-        case Expr.Not n -> negate(fold(n.inner(), ctx, allowVariableMetadata, absentBlind));
-        default -> foldLeaf(expr, ctx, allowVariableMetadata, absentBlind);
+        case Expr.And a -> foldAnd(a.parts(), ctx, allowVariableMetadata, absentBlind,
+                singleValueKeep);
+        case Expr.Or o -> foldOr(o.parts(), ctx, allowVariableMetadata, absentBlind,
+                singleValueKeep);
+        case Expr.Not n -> negate(
+                fold(n.inner(), ctx, allowVariableMetadata, absentBlind, singleValueKeep));
+        default -> foldLeaf(expr, ctx, allowVariableMetadata, absentBlind, singleValueKeep);
         };
     }
 
 
     private static Verdict foldAnd(List<Expr> parts, EvaluationContext ctx,
-            boolean allowVariableMetadata, boolean absentBlind)
+            boolean allowVariableMetadata, boolean absentBlind,
+            @Nullable Set<String> singleValueKeep)
     {
         boolean unknown = false;
         for (Expr p : parts)
         {
-            Verdict v = fold(p, ctx, allowVariableMetadata, absentBlind);
+            Verdict v = fold(p, ctx, allowVariableMetadata, absentBlind, singleValueKeep);
             if (v == Verdict.FALSE)
             {
                 return Verdict.FALSE; // all[…, FALSE, …] → FALSE, regardless of undecided parts
@@ -162,12 +199,13 @@ public final class BroadcastFold
 
 
     private static Verdict foldOr(List<Expr> parts, EvaluationContext ctx,
-            boolean allowVariableMetadata, boolean absentBlind)
+            boolean allowVariableMetadata, boolean absentBlind,
+            @Nullable Set<String> singleValueKeep)
     {
         boolean unknown = false;
         for (Expr p : parts)
         {
-            Verdict v = fold(p, ctx, allowVariableMetadata, absentBlind);
+            Verdict v = fold(p, ctx, allowVariableMetadata, absentBlind, singleValueKeep);
             if (v == Verdict.TRUE)
             {
                 return Verdict.TRUE; // any[…, TRUE, …] → TRUE, regardless of undecided parts
@@ -190,7 +228,7 @@ public final class BroadcastFold
 
 
     private static Verdict foldLeaf(Expr leaf, EvaluationContext ctx, boolean allowVariableMetadata,
-            boolean absentBlind)
+            boolean absentBlind, @Nullable Set<String> singleValueKeep)
     {
         if (isDatasetConstantLeaf(leaf, ctx, allowVariableMetadata)
                 && NativeExprEvaluator.isSupported(leaf))
@@ -225,6 +263,16 @@ public final class BroadcastFold
             // this arm — a D38 allowlist short-circuiting only `empty`/`is_missing` — is retired:
             // the level classification decides for every operator, which is D39a's "the mechanism
             // is the level calculus, not a special fold rule".
+            return NativeExprEvaluator.evaluateBroadcast(leaf, ctx) ? Verdict.TRUE : Verdict.FALSE;
+        }
+        if (singleValueKeep != null && !absentBlind
+                && absentColumnLeafLevel(leaf, ctx,
+                        singleValueKeep) == AbsentLeafLevel.DATASET_WITH_SINGLE_VALUE
+                && NativeExprEvaluator.isSupported(leaf))
+        {
+            // EL2 — the single-value arm: every column the leaf reads is a dataset fact, absent or
+            // SINGLE_VALUE on this table, so row 0 answers for every row; the verdict is the row
+            // path's on every row, evaluated once
             return NativeExprEvaluator.evaluateBroadcast(leaf, ctx) ? Verdict.TRUE : Verdict.FALSE;
         }
         return Verdict.UNKNOWN;
@@ -315,7 +363,13 @@ public final class BroadcastFold
          * All operands are dataset-level facts and at least one is an ABSENT column
          * ({@link BindColumnLevel#DATASET_ABSENT}) — the D39 population; the leaf folds.
          */
-        DATASET_WITH_ABSENT
+        DATASET_WITH_ABSENT,
+        /**
+         * All operands are dataset-level facts, absent columns or literals, and at least one is a
+         * PRESENT column that is {@code SINGLE_VALUE} on the evaluation table — read only with the
+         * single-value arm on ({@code PLAN-feature-engine-language} EL2); the leaf folds on row 0.
+         */
+        DATASET_WITH_SINGLE_VALUE
     }
 
     /**
@@ -341,14 +395,28 @@ public final class BroadcastFold
      */
     static AbsentLeafLevel absentColumnLeafLevel(Expr e, EvaluationContext ctx)
     {
+        return absentColumnLeafLevel(e, ctx, null);
+    }
+
+
+    /**
+     * {@link #absentColumnLeafLevel(Expr, EvaluationContext)} with the single-value column level
+     * (EL2): {@code singleValueKeep} non-null classifies a present {@code SINGLE_VALUE} column not
+     * named in it as {@link AbsentLeafLevel#DATASET_WITH_SINGLE_VALUE}; {@code null} keeps every
+     * present column {@code ROW}, so the readers of the absent level (the collapse, the load-time
+     * judge) keep their meaning.
+     */
+    static AbsentLeafLevel absentColumnLeafLevel(Expr e, EvaluationContext ctx,
+            @Nullable Set<String> singleValueKeep)
+    {
         return switch (e)
         {
-        case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST ? listLevel(lit, ctx)
+        case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST ? listLevel(lit, ctx, singleValueKeep)
                 : AbsentLeafLevel.DATASET;
-        case Expr.Ref r -> refLevel(r, ctx);
-        case Expr.Binary b -> joinLevels(absentColumnLeafLevel(b.left(), ctx),
-                absentColumnLeafLevel(b.right(), ctx));
-        case Expr.Call c -> callLevel(c, ctx);
+        case Expr.Ref r -> refLevel(r, ctx, singleValueKeep);
+        case Expr.Binary b -> joinLevels(absentColumnLeafLevel(b.left(), ctx, singleValueKeep),
+                absentColumnLeafLevel(b.right(), ctx, singleValueKeep));
+        case Expr.Call c -> callLevel(c, ctx, singleValueKeep);
         // combinators are fold()'s business at leaf top level; nested in operand position
         // they are not a shape this classification claims to understand.
         default -> AbsentLeafLevel.ROW;
@@ -356,7 +424,8 @@ public final class BroadcastFold
     }
 
 
-    private static AbsentLeafLevel listLevel(Expr.Lit lit, EvaluationContext ctx)
+    private static AbsentLeafLevel listLevel(Expr.Lit lit, EvaluationContext ctx,
+            @Nullable Set<String> singleValueKeep)
     {
         // Parser-produced LIST literals hold Exprs; a synthetic literal may hold anything else —
         // classify only what is provably understood and decline the rest (ROW = "not foldable
@@ -372,13 +441,14 @@ public final class BroadcastFold
             {
                 return AbsentLeafLevel.ROW;
             }
-            level = joinLevels(level, absentColumnLeafLevel(itemExpr, ctx));
+            level = joinLevels(level, absentColumnLeafLevel(itemExpr, ctx, singleValueKeep));
         }
         return level;
     }
 
 
-    private static AbsentLeafLevel refLevel(Expr.Ref r, EvaluationContext ctx)
+    private static AbsentLeafLevel refLevel(Expr.Ref r, EvaluationContext ctx,
+            @Nullable Set<String> singleValueKeep)
     {
         return switch (r.kind())
         {
@@ -386,7 +456,10 @@ public final class BroadcastFold
         // primitive — an absent column of a served join is an absent column of the merged schema.
         case COLUMN, DOTTED_REF -> switch (bindColumnLevel(r.name(), ctx))
         {
-        case ROW -> AbsentLeafLevel.ROW;
+        case ROW -> r.kind() == OperandKind.COLUMN
+                && isSingleValueColumn(r.name(), ctx, singleValueKeep)
+                        ? AbsentLeafLevel.DATASET_WITH_SINGLE_VALUE
+                        : AbsentLeafLevel.ROW;
         case DATASET_CONTEXT_SCALAR -> AbsentLeafLevel.DATASET;
         case DATASET_ABSENT -> AbsentLeafLevel.DATASET_WITH_ABSENT;
         };
@@ -416,7 +489,32 @@ public final class BroadcastFold
     }
 
 
-    private static AbsentLeafLevel callLevel(Expr.Call c, EvaluationContext ctx)
+    /**
+     * EL2: whether the bare name {@code name} is a column PRESENT in the evaluation table (never a
+     * SUPP qualifier, which binds per record through the pivot — R5; never a dotted name, the
+     * caller's) that is {@code SINGLE_VALUE} there, on a table with at least one row (C5), and not
+     * named in {@code Keep_Row_Findings} (D9); {@code false} with the arm off.
+     */
+    private static boolean isSingleValueColumn(String name, EvaluationContext ctx,
+            @Nullable Set<String> singleValueKeep)
+    {
+        if (singleValueKeep == null || ctx.rowCount() <= 0)
+        {
+            return false;
+        }
+        int idx = ctx.getTable().getMetaData().getColumnIndex(name);
+        if (idx < 0 || singleValueKeep.stream().anyMatch(name::equalsIgnoreCase))
+        {
+            return false;
+        }
+        net.cumba.datatable.ColumnContent content = ctx.getTable().getColumnContent(idx);
+        return content != null && content
+                .uniformity() == net.cumba.datatable.ColumnContent.Uniformity.SINGLE_VALUE;
+    }
+
+
+    private static AbsentLeafLevel callLevel(Expr.Call c, EvaluationContext ctx,
+            @Nullable Set<String> singleValueKeep)
     {
         String name = c.name();
         boolean cursorNullary = ("value".equals(name) || "varname".equals(name))
@@ -447,11 +545,11 @@ public final class BroadcastFold
         AbsentLeafLevel level = AbsentLeafLevel.DATASET;
         for (Expr arg : c.args())
         {
-            level = joinLevels(level, absentColumnLeafLevel(arg, ctx));
+            level = joinLevels(level, absentColumnLeafLevel(arg, ctx, singleValueKeep));
         }
         for (Expr kwarg : c.kwargs().values())
         {
-            level = joinLevels(level, absentColumnLeafLevel(kwarg, ctx));
+            level = joinLevels(level, absentColumnLeafLevel(kwarg, ctx, singleValueKeep));
         }
         return level;
     }
@@ -462,6 +560,13 @@ public final class BroadcastFold
         if (a == AbsentLeafLevel.ROW || b == AbsentLeafLevel.ROW)
         {
             return AbsentLeafLevel.ROW;
+        }
+        if (a == AbsentLeafLevel.DATASET_WITH_SINGLE_VALUE
+                || b == AbsentLeafLevel.DATASET_WITH_SINGLE_VALUE)
+        {
+            // EL2: a single-valued column with absent columns or dataset facts beside it — the
+            // leaf is decidable at dataset level only with the single-value arm on
+            return AbsentLeafLevel.DATASET_WITH_SINGLE_VALUE;
         }
         return a == AbsentLeafLevel.DATASET_WITH_ABSENT || b == AbsentLeafLevel.DATASET_WITH_ABSENT
                 ? AbsentLeafLevel.DATASET_WITH_ABSENT

@@ -1999,17 +1999,44 @@ public final class RuleRunner
             Expr foldExpr = Objects.requireNonNull(checkExprOf(rule, ctx));
             String messageFolded = rule.getOutcome() == null ? null
                     : rule.getOutcome().getMessageFolded();
+            // PLAN-feature-engine-language EL2: the full fold has BOTH data arms on — the absent
+            // arm (D111) and the single-value arm (a present SINGLE_VALUE column decides its leaf
+            // once, PECF D11); the Keep_Row_Findings columns never single-value-decide (D9)
+            Set<String> keepRowFindings = net.cumba.corej.core.expr.eval.EmptyColumnCollapse
+                    .resolveKeepRowFindings(rule.getOutcome(), ctx);
             net.cumba.corej.core.expr.eval.BroadcastFold.Verdict full = net.cumba.corej.core.expr.eval.BroadcastFold
-                    .fold(foldExpr, ctx, false, false);
+                    .fold(foldExpr, ctx, false, false, keepRowFindings);
+            // The fold without the single-value arm: what decided a decided Check. The arm only
+            // adds decisions (Kleene is monotone in information), so an absent-only decision is
+            // the full one; only a full decision the absent-only fold leaves UNKNOWN is the arm's.
+            net.cumba.corej.core.expr.eval.BroadcastFold.Verdict absentOnly = full == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.UNKNOWN
+                    ? full
+                    : net.cumba.corej.core.expr.eval.BroadcastFold.fold(foldExpr, ctx, false,
+                            false);
             // Phase 5 (typed-expression plan): compare the static level against the runtime fold
             // verdict. Observation only — the runtime verdict decides, exactly as before; the
-            // disagreement classes are the phase's finding (see LevelInstrument).
-            LevelInstrument.onFold(rule, ctx, foldExpr, "check", full);
+            // disagreement classes are the phase's finding (see LevelInstrument). The instrument
+            // compares the static level with the fold it models (no single-value arm — a data-time
+            // decision); a single-value decision is observed on its own line (EL2, row 16).
+            LevelInstrument.onFold(rule, ctx, foldExpr, "check", absentOnly);
+            if (full != absentOnly)
+            {
+                LevelInstrument.onSingleValueFold(ctx, full);
+            }
             if (full == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.FALSE)
             {
                 return datasetBroadcastResult(ruleId, message, outputVars, ctx, false, false);
             }
-            if (full == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.TRUE)
+            // EL2-Q2 (a) / EL2-P4 / EL2-Q3 (a): a TRUE only the single-value arm decided is
+            // reported by the machinery that already owns it — the row path below, where an
+            // opted-in Check an emptiness trigger decided collapses to ONE dataset finding under
+            // Message_Folded (the present-but-empty collapse, MFCA Q6 — the same one finding, its
+            // own log and instrument line) and every other Check, a single-valued guard alone or
+            // a 1-row table, reports per row under Message. Reporting it here instead would only
+            // duplicate the collapse's decision (taken by precedent: EmptyColumnCollapse stays
+            // unchanged, row 17 cut). The arm's own gain is the FALSE above, for every rule.
+            if (full == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.TRUE
+                    && absentOnly == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.TRUE)
             {
                 boolean datasetConstant = net.cumba.corej.core.expr.eval.BroadcastFold.fold(
                         foldExpr, ctx, false,
@@ -2023,10 +2050,8 @@ public final class RuleRunner
                 // record) — `empty(A) or empty(B)` with B absent and A varying is TRUE on every
                 // record, but A's leaf still varies, so the rule stays per row (one finding per
                 // record, under Message); the collapse below applies the same test.
-                if (messageFolded != null
-                        && net.cumba.corej.core.expr.eval.EmptyColumnCollapse.everyLiveLeafDecided(
-                                foldExpr, ctx, net.cumba.corej.core.expr.eval.EmptyColumnCollapse
-                                        .resolveKeepRowFindings(rule.getOutcome(), ctx)))
+                if (messageFolded != null && net.cumba.corej.core.expr.eval.EmptyColumnCollapse
+                        .everyLiveLeafDecided(foldExpr, ctx, keepRowFindings))
                 {
                     return datasetBroadcastResult(ruleId, messageFolded, outputVars, ctx, true,
                             true);
