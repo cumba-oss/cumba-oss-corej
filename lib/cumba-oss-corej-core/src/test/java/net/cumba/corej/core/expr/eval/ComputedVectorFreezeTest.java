@@ -314,16 +314,12 @@ class ComputedVectorFreezeTest
     void aJoinedDottedColumnKeepsNoMemoAndDyOverItRetainsNoRow()
     {
         int n = ComputedVector.FULL_SCAN_FREEZE_MIN_ROWS + 4_000;
-        String[] subjects =
-        {
-                "S1", "S2", "S3", "S4"
-        };
         Object[] usubjid = new Object[n];
         Object[] dtc = new Object[n];
         Object[] dy = new Object[n];
         for (int r = 0; r < n; r++)
         {
-            usubjid[r] = subjects[r % 4];
+            usubjid[r] = "S" + (1 + r % 4);
             int day = 1 + r % 17;
             dtc[r] = r % 11 == 0 ? "2024-01" : String.format("2024-01-%02d", day);
             dy[r] = r % 13 == 0 ? 99L : (long) day;

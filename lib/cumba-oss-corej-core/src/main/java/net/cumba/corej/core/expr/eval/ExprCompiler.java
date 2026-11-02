@@ -11205,8 +11205,8 @@ public final class ExprCompiler
         // columnReader: exactly lookupValue's answer for every row).
         java.util.function.LongFunction<IDataValue> read = lookup.columnReader(ctx.getTable(), col,
                 numericExpected);
-        return ComputedVector.typedLookup(rowCount, lookup.declaredTypeOf(col),
-                row -> read.apply(row), name, () -> lookup.sourceColumnIsBlank(col));
+        return ComputedVector.typedLookup(rowCount, lookup.declaredTypeOf(col), read::apply, name,
+                () -> lookup.sourceColumnIsBlank(col));
     }
 
 
