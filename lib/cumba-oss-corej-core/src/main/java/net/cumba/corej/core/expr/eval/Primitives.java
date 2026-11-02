@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.ScalarSemantics;
+import net.cumba.datatable.IColumnReader;
+import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
@@ -1089,10 +1091,104 @@ public final class Primitives
     // -------------------------------------------------------------------------
 
 
-    /** Missing (null/invalid/empty) ⇒ violation. */
+    /**
+     * Missing (null/invalid/empty) ⇒ violation.
+     *
+     * <p>
+     * ⭐ {@code PLAN-feature-merged-table-performance} P2: over a {@link ColumnVector} whose column
+     * answers a {@link IColumnReader.Kind#DIRECT} reader of a STRING, DOUBLE or LONG column the
+     * rows are read through that reader ({@link #emptyRows}) — no value box and no carrier per row,
+     * the measured sdtm-big site ({@code empty} held 18.6 % of a run's allocation, all of it the
+     * per-row carrier and the DOUBLE box). The answer is the boxed verdict ({@link #isEmptyValue}
+     * of the column's own {@code getDataValue(row)}) on every row; every other vector and reader
+     * keeps the boxed scan, which reads one box per row (a {@code SLOW} reader boxes on every read,
+     * and a type without a typed read would box per present cell).
+     * </p>
+     */
     public static BitSet empty(Vector v, int rowCount)
     {
+        if (v instanceof ColumnVector column)
+        {
+            IColumnReader reader = column.column().reader();
+            if (reader.kind() == IColumnReader.Kind.DIRECT && hasTypedRead(reader.type()))
+            {
+                return emptyRows(reader, rowCount);
+            }
+        }
         return scan(v, rowCount, (dv, _) -> isEmptyValue(dv));
+    }
+
+
+    /** The types an {@link IColumnReader} reads present cells of without a box. */
+    private static boolean hasTypedRead(DataValueType type)
+    {
+        return type == DataValueType.STRING || type == DataValueType.DOUBLE
+                || type == DataValueType.LONG;
+    }
+
+
+    /**
+     * {@link #empty} over a {@code DIRECT} reader of a STRING, DOUBLE or LONG column — the boxed
+     * verdict {@link #isEmptyValue}{@code (getDataValue(row))} without the box, exact by the
+     * reader's contract ({@code IColumnReader}, MP-T3) and the datatable's value classes alone, so
+     * for any implementation of either twin:
+     * <ul>
+     * <li>{@code isMissing(row)} is the box's {@code isMissingOrInvalid()}, and a box that says so
+     * carries a {@code MissingValue} or a NaN double (the only {@code isMissingOrInvalid()} answers
+     * of the value classes), never a collection: the verdict is {@code true};</li>
+     * <li>a present cell's typed read answers the box's raw value exactly or throws where the box
+     * contradicts the reader's type: a STRING read is the box's text (a {@code String}'s
+     * {@code getValueAsString()} is itself), so the verdict is its emptiness; a DOUBLE / LONG read
+     * proves the raw a {@code Double} / {@code Long}, whose text is never empty
+     * ({@code DataValueSupport.toCleanText}, {@code Long.toString}): the verdict is
+     * {@code false};</li>
+     * <li>a contradicting box — the typed read's {@link IllegalStateException} — is judged from
+     * {@code value(row)}, exactly the box, as the boxed scan judges it
+     * ({@link #presentIsEmpty}).</li>
+     * </ul>
+     * A row the column does not have throws {@link IndexOutOfBoundsException} where the boxed read
+     * did. Proven by {@code ColumnEmptinessEquivalenceTest} over both twins' buffers.
+     */
+    private static BitSet emptyRows(IColumnReader reader, int rowCount)
+    {
+        DataValueType type = reader.type();
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            if (reader.isMissing(r) || presentIsEmpty(reader, type, r))
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+
+    /** {@link #emptyRows}'s verdict for a cell {@code reader} calls present. */
+    private static boolean presentIsEmpty(IColumnReader reader, DataValueType type, int row)
+    {
+        try
+        {
+            if (type == DataValueType.STRING)
+            {
+                return reader.stringValue(row).isEmpty();
+            }
+            if (type == DataValueType.DOUBLE)
+            {
+                reader.doubleValue(row);
+            }
+            else
+            {
+                reader.longValue(row);
+            }
+            // the typed read answered: the raw value is a Double / Long, whose text is not empty
+            return false;
+        }
+        catch (IllegalStateException contradiction)
+        {
+            // the box contradicts the reader's type: judged as the boxed scan judges it
+            return isEmptyValue(reader.value(row));
+        }
     }
 
 
