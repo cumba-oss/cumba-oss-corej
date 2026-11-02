@@ -477,6 +477,8 @@ class QualifiedNameUniformityTest
             var_vlm_origin_types | level | - | static level
             var_vlm_origin_types_without_method | name | N | X:provider — DEFINE level only ; C4:V:count(var_vlm_origin_types_without_method("@S", "DEFINE"))
             var_vlm_origin_types_without_method | level | - | static level
+            var_vlm_origin_types_unexplained | name | N | X:provider — DEFINE level only ; C4:V:count(var_vlm_origin_types_unexplained("@S", "DEFINE"))
+            var_vlm_origin_types_unexplained | level | - | static level
             var_external_dictionary | name | N | X:provider — DEFINE level only ; C4:V:var_external_dictionary("@S", "DEFINE")
             var_external_dictionary | level | - | static level
             var_external_dictionary_version | name | N | X:provider — DEFINE level only ; C4:V:var_external_dictionary_version("@S", "DEFINE")
@@ -909,13 +911,14 @@ class QualifiedNameUniformityTest
                         + " PLAN-corej-landing-engine-gaps G-303; + five for is_increasing_by_date,"
                         + " PLAN-engine-limits-unowned EL5; + two each for put / putn,"
                         + " PLAN-feature-engine-language EL3)");
-        assertEquals(35, MetadataAttribute.values().length,
+        assertEquals(36, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
                         + " PLAN-vlm-origin-value-accessor VO1; + var_vlm_origin_types_without_method,"
                         + " PLAN-vlm-unmethoded-origin-accessor VU1; + ds_subclass,"
                         + " PLAN-corej-engine-followups-0e EF5 (a); + var_codelist_has_blank_value,"
-                        + " PLAN-corej-engine-gaps-send G-205 (GS2 (b)))");
+                        + " PLAN-corej-engine-gaps-send G-205 (GS2 (b)); +"
+                        + " var_vlm_origin_types_unexplained, PLAN-feature-engine-language EL6-VLM)");
         assertEquals(Set.of("date", "date_part", "duration", "num", "time", "time_part"),
                 new TreeSet<>(ExprCompiler.comparisonMarkers()),
                 "comparison markers (+ duration, runbook W1b DO)");
@@ -923,7 +926,7 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(257, nameClass,
+        assertEquals(258, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -939,7 +942,8 @@ class QualifiedNameUniformityTest
                         + " is_unique_relationship's value, phase 3b; + referenced_record_count's"
                         + " filter, PLAN-corej-landing-engine-gaps G-303; + is_increasing_by_date's"
                         + " key / date / group / filter, PLAN-engine-limits-unowned EL5; + put /"
-                        + " putn's x, PLAN-feature-engine-language EL3)");
+                        + " putn's x, PLAN-feature-engine-language EL3; + var_vlm_origin_types_"
+                        + "unexplained's name, EL6-VLM)");
         assertEquals(203, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
@@ -959,11 +963,12 @@ class QualifiedNameUniformityTest
                 unprobed.add(r.id());
             }
         }
-        assertEquals(54, unprobed.size(), "unprobed name-bearing rows (53 + the three"
+        assertEquals(55, unprobed.size(), "unprobed name-bearing rows (53 + the three"
                 + " provider-backed var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
                 + " + var_vlm_origin_types, PLAN-vlm-origin-value-accessor VO1;"
                 + " + var_vlm_origin_types_without_method, PLAN-vlm-unmethoded-origin-accessor"
                 + " VU1; + var_codelist_has_blank_value, PLAN-corej-engine-gaps-send G-205;"
+                + " + var_vlm_origin_types_unexplained, PLAN-feature-engine-language EL6-VLM;"
                 + " - the five list-valued / binding-only rows of the retired names,"
                 + " PLAN-language-retirements): " + unprobed);
         // T2 r2 L5: the non-name class is pinned too — a row that flips to '-' to dodge a probe
@@ -991,9 +996,10 @@ class QualifiedNameUniformityTest
         // +1 for var_codelist_has_blank_value's level (PLAN-corej-engine-gaps-send G-205).
         // +5 for case_sensitive= on contains / starts_with / ends_with / contains_any /
         // contains_all (PLAN-corej-case-insensitive-compare CI-Q6 / CI-Q9).
-        assertEquals(173, rows.stream().filter(r -> !r.name()).count(),
+        assertEquals(174, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 2 put / putn format, PLAN-feature-engine-language EL3;"
+                        + " + 1 var_vlm_origin_types_unexplained level, EL6-VLM;"
                         + " + 3 var_vlm_has_* levels, SR1; + 2 ct_class_terms, CT CC1;"
                         + " + 1 var_vlm_origin_types level, VO1; + 4 ties, DT4 (b);"
                         + " + 1 var_vlm_origin_types_without_method level, VU1;"

@@ -126,6 +126,11 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
         // var_vlm_origin_types_without_method("DEFINE")
         putIfPresent(out, "vlm_origin_types_without_method",
                 genVar.get("vlm_origin_types_without_method"));
+        // PLAN-feature-engine-language EL6-VLM: the origin types of the value-level entries
+        // explained by neither a method nor a comment, backing
+        // var_vlm_origin_types_unexplained("DEFINE")
+        putIfPresent(out, "vlm_origin_types_unexplained",
+                genVar.get("vlm_origin_types_unexplained"));
         putIfPresent(out, "external_dictionary", genVar.get("external_dictionary"));
         putIfPresent(out, "external_dictionary_version", genVar.get("external_dictionary_version"));
         // EC-19 (Value Check against Define XML Variable): the variable-level ItemDef codelist

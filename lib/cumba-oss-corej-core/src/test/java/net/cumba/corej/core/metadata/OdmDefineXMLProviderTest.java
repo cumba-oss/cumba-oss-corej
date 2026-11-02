@@ -366,6 +366,7 @@ class OdmDefineXMLProviderTest
                         Map.entry("vlm_has_method", "false"), Map.entry("vlm_has_comment", "false"),
                         Map.entry("vlm_has_origin", "false"), Map.entry("vlm_origin_types", "[]"),
                         Map.entry("vlm_origin_types_without_method", "[]"),
+                        Map.entry("vlm_origin_types_unexplained", "[]"),
                         Map.entry("external_dictionary", ""),
                         Map.entry("external_dictionary_version", ""))),
                 new OdmDefineXMLProvider(odm).getVariables("DM"));

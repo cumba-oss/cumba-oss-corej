@@ -520,6 +520,60 @@ class VarVlmCoverageAccessorTest
         assertTrue(MetadataAttribute.VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD.isList());
     }
 
+    // ------------------------------------------------------ var_vlm_origin_types_unexplained
+
+
+    private static List<String> unexplained(String variable)
+    {
+        String raw = define.getVariableMetadata("LB", variable).get("vlm_origin_types_unexplained");
+        assertNotNull(raw,
+                variable + ": vlm_origin_types_unexplained is served under the function's suffix");
+        return DefineMetadataListCodec.decode(raw);
+    }
+
+
+    /**
+     * {@code PLAN-feature-engine-language} EL6-VLM: the origin types of the value-level entries
+     * explained by NEITHER a method NOR a comment. A value list mixing method- and
+     * comment-explained entries (CDISC-SEND-0129.1's over-report) answers {@code []} here, where
+     * the every-entry flags both say false and the without-method list still names the
+     * comment-explained entries.
+     */
+    @Test
+    void theUnexplainedTypesAreThoseOfTheEntriesWithNeitherAMethodNorAComment()
+    {
+        // LBSTNRC: Collected+C, Collected+C — every entry explained by a comment
+        assertEquals(List.of(), unexplained("LBSTNRC"));
+        assertEquals(List.of("Collected"), withoutMethod("LBSTNRC"),
+                "control: the without-method list still names them");
+        assertTrue(holds("var_vlm_has_method(\"DEFINE\") == false", "LBSTNRC")
+                && holds("var_vlm_has_comment(\"DEFINE\") == true", "LBSTNRC"));
+        // LBORNRHI: Derived+M+C, Collected+C, Collected+C, no origin (neither) — only the last
+        assertEquals(List.of(""), unexplained("LBORNRHI"));
+        assertEquals(List.of("Collected", ""), withoutMethod("LBORNRHI"));
+        // LBORRESU (M4): Collected+C, Derived (neither) — the Derived only
+        assertEquals(List.of("Derived"), unexplained("LBORRESU"));
+        assertEquals(List.of("Derived"), unexplained("LBSTRESU"), "M1: Derived+M+C, Derived");
+        assertEquals(List.of("Derived", "Assigned"), unexplained("LBSTREFN"), "M2: neither twice");
+        // an unresolved ItemDef without a method has no readable comment: unexplained, ""
+        assertEquals(List.of(""), unexplained("LBSTRESN"));
+        assertEquals(List.of(), unexplained("LBSTRESC"), "FULL: every entry explained");
+        assertEquals(List.of(), unexplained("LBTESTCD"), "no def:ValueListRef");
+        assertNull(define.getVariableMetadata("LB", "NOPE").get("vlm_origin_types_unexplained"));
+        MetadataAttribute accessor = MetadataAttribute
+                .fromFunction("var_vlm_origin_types_unexplained");
+        assertNotNull(accessor, "the accessor is registered");
+        assertTrue(accessor.isList());
+        // through the language, as SEND-0129.1's respelling will read it
+        assertTrue(
+                holds("contains_all([\"Collected\"], var_vlm_origin_types_unexplained(\"DEFINE\"))",
+                        "LBSTNRC"),
+                "[] is contained in every list");
+        assertTrue(holds(
+                "not contains_all([\"Collected\"], var_vlm_origin_types_unexplained(\"DEFINE\"))",
+                "LBORRESU"), "a Derived entry without a method or comment");
+    }
+
     // ---------------------------------------------- CDISC-SEND-0112.1 / -0129.1 through the rule
 
     /** The variables the two rules' Checks are pointed at (two records each). */

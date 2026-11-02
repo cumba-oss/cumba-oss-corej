@@ -146,9 +146,10 @@ class MetadataAccessorDefaultLevelTest
         // (PLAN-vlm-origin-value-accessor VO1) + var_vlm_origin_types_without_method
         // (PLAN-vlm-unmethoded-origin-accessor VU1) + the DEFINE-only ds_subclass
         // (PLAN-corej-engine-followups-0e EF5 (a)) + the DEFINE-only var_codelist_has_blank_value
-        // (PLAN-corej-engine-gaps-send G-205, GS2 (b))
-        assertEquals(25, nonData.size(), nonData.toString());
-        assertEquals(35, MetadataAttribute.values().length);
+        // (PLAN-corej-engine-gaps-send G-205, GS2 (b)) + var_vlm_origin_types_unexplained
+        // (PLAN-feature-engine-language EL6-VLM)
+        assertEquals(26, nonData.size(), nonData.toString());
+        assertEquals(36, MetadataAttribute.values().length);
     }
 
 
@@ -235,9 +236,9 @@ class MetadataAccessorDefaultLevelTest
                 assertTrue(named.get(0).contains(fn + "(\"AETERM\", \""), named.get(0));
             }
         }
-        assertEquals(25, checked, "every non-DATA accessor probed (18 + the three var_vlm_has_*"
+        assertEquals(26, checked, "every non-DATA accessor probed (18 + the three var_vlm_has_*"
                 + " + var_vlm_origin_types + var_vlm_origin_types_without_method + ds_subclass"
-                + " + var_codelist_has_blank_value)");
+                + " + var_codelist_has_blank_value + var_vlm_origin_types_unexplained)");
     }
 
 

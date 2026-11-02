@@ -145,14 +145,18 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
      * ({@code PLAN-vlm-origin-value-accessor} VO1) — and the same types of the entries whose
      * {@code ItemRef} carries no {@code MethodOID}, backing
      * {@code var_vlm_origin_types_without_method} ({@code PLAN-vlm-unmethoded-origin-accessor} VU1
-     * / T3). {@link #NONE} for a variable without a value list, a value list that does not resolve
-     * or holds no entry.
+     * / T3) — and those of the entries explained by neither a method nor a comment, backing
+     * {@code var_vlm_origin_types_unexplained} ({@code PLAN-feature-engine-language} EL6-VLM).
+     * {@link #NONE} for a variable without a value list, a value list that does not resolve or
+     * holds no entry.
      */
     private record VlmCoverage(boolean method, boolean comment, boolean origin,
-            List<String> originTypes, List<String> originTypesWithoutMethod)
+            List<String> originTypes, List<String> originTypesWithoutMethod,
+            List<String> originTypesUnexplained)
     {
 
-        static final VlmCoverage NONE = new VlmCoverage(false, false, false, List.of(), List.of());
+        static final VlmCoverage NONE = new VlmCoverage(false, false, false, List.of(), List.of(),
+                List.of());
     }
 
     /**
@@ -179,6 +183,7 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
         boolean origin = true;
         Set<String> originTypes = new LinkedHashSet<>();
         Set<String> withoutMethod = new LinkedHashSet<>();
+        Set<String> unexplained = new LinkedHashSet<>();
         for (ItemRef r : vl.getItemRefs())
         {
             ItemDef vd = defs.get(r.getItemOID());
@@ -190,10 +195,16 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             if (r.getMethodOID() == null)
             {
                 withoutMethod.add(type);
+                // PLAN-feature-engine-language EL6-VLM: explained by neither a method nor a
+                // comment (an unresolved ItemDef carries no readable comment)
+                if (vd == null || vd.getCommentOID() == null)
+                {
+                    unexplained.add(type);
+                }
             }
         }
         return new VlmCoverage(method, comment, origin, List.copyOf(originTypes),
-                List.copyOf(withoutMethod));
+                List.copyOf(withoutMethod), List.copyOf(unexplained));
     }
 
 
@@ -614,6 +625,10 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             // method, backing var_vlm_origin_types_without_method("DEFINE")
             v.put("vlm_origin_types_without_method",
                     DefineMetadataListCodec.encode(cov.originTypesWithoutMethod()));
+            // PLAN-feature-engine-language EL6-VLM: the types of the entries explained by
+            // neither a method nor a comment, backing var_vlm_origin_types_unexplained("DEFINE")
+            v.put("vlm_origin_types_unexplained",
+                    DefineMetadataListCodec.encode(cov.originTypesUnexplained()));
             v.put("external_dictionary", externalDictionary);
             v.put("external_dictionary_version", externalDictionaryVersion);
             out.add(v);

@@ -208,6 +208,20 @@ public enum MetadataAttribute
      */
     VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD("var_vlm_origin_types_without_method", Scope.VARIABLE, "vlm_origin_types_without_method", Normalization.RAW, DEFINE),
     /**
+     * DEFINE-only: {@link #VAR_VLM_ORIGIN_TYPES} restricted to the value-level entries explained by
+     * NEITHER a method NOR a comment — the distinct origin types, in value-list order, of the
+     * entries whose {@code ItemRef} carries no {@code MethodOID} and whose value-level
+     * {@code ItemDef} carries no {@code def:CommentOID} (an unresolved {@code ItemDef}, which has
+     * no readable comment, counts as unexplained and contributes {@code ""}; one with a
+     * {@code MethodOID} contributes nothing, as for {@link #VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD}).
+     * {@code []} without a (non-empty, resolvable) value list, when every entry is explained, and
+     * for a variable the define does not declare. A value list mixing method- and comment-explained
+     * entries answers {@code []} where {@code var_vlm_has_method} / {@code var_vlm_has_comment}
+     * (every entry) both say false ({@code PLAN-feature-engine-language} EL6-VLM, found on
+     * {@code CDISC-SEND-0129.1}).
+     */
+    VAR_VLM_ORIGIN_TYPES_UNEXPLAINED("var_vlm_origin_types_unexplained", Scope.VARIABLE, "vlm_origin_types_unexplained", Normalization.RAW, DEFINE),
+    /**
      * DEFINE-only external-dictionary name of the variable's bound codelist (Define-XML
      * {@code CodeList/ExternalCodeList/@Dictionary}). Backs
      * {@code define_variable_external_dictionary}; empty when the variable's codelist declares no
@@ -398,7 +412,8 @@ public enum MetadataAttribute
     {
         return this == VAR_CODELIST_CODED_CODES || this == VAR_CODELIST_CODED_VALUES
                 || this == VAR_CODELIST_EXTENDED_VALUES || this == VAR_VLM_ORIGIN_TYPES
-                || this == VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD || this == DS_SUBCLASS;
+                || this == VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD
+                || this == VAR_VLM_ORIGIN_TYPES_UNEXPLAINED || this == DS_SUBCLASS;
     }
 
 
