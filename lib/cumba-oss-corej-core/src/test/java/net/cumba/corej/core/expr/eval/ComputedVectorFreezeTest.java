@@ -269,6 +269,42 @@ class ComputedVectorFreezeTest
         assertEquals(Primitives.stringPredicate(m, ROWS, s -> s.endsWith("3")), fired);
     }
 
+
+    /**
+     * A lifted function scans its first argument for list rows before its kernel reads it again
+     * ({@code ElementwiseLift}'s flattening): {@code CDISC-CG0413}'s {@code prefix(ds_name(), 2)}
+     * kept {@code ds_name()}'s 13.5 M-carrier memo on FT through that pre-scan.
+     */
+    @Test
+    void aLiftedFunctionsListScanFreezesItsArgument()
+    {
+        int[] produced = new int[ROWS];
+        ComputedVector x = counted(ROWS, produced, ComputedVectorFreezeTest::seven);
+        EvalFunction lifted = ElementwiseLift.lift("t", (run, args) -> args.get(0));
+        EvaluationContext ctx = EvaluationContext.builder()
+                .table(net.cumba.datatable.testkit.MockTable.of().name("T").col("A", "a").build())
+                .build();
+        Object out = lifted.apply(new EvalRun(ctx, 0, ROWS), List.of(x));
+        assertSame(x, out, "no list row: the kernel's own answer");
+        assertNotNull(x.scanForm(), "the list scan froze the argument");
+        assertFalse(x.hasRowMemo());
+        assertChannelsEqual(counted(ROWS, new int[ROWS], ComputedVectorFreezeTest::seven), x);
+        assertEachRowProducedOnce(produced);
+    }
+
+
+    /** The list-argument guard scans a computed argument once, in row order: it freezes. */
+    @Test
+    void theListArgumentGuardFreezesTheVectorItScans()
+    {
+        int[] produced = new int[ROWS];
+        ComputedVector v = counted(ROWS, produced, ComputedVectorFreezeTest::seven);
+        assertFalse(ListArgument.holdsList(v, ROWS));
+        assertNotNull(v.scanForm(), "the guard's scan froze the vector");
+        assertChannelsEqual(counted(ROWS, new int[ROWS], ComputedVectorFreezeTest::seven), v);
+        assertEachRowProducedOnce(produced);
+    }
+
     // -----------------------------------------------------------------------
     // the joined dotted column: no memo (CDISC-CG0006's DM.RFSTDTC)
     // -----------------------------------------------------------------------

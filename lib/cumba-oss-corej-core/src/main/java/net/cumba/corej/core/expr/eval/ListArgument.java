@@ -161,6 +161,9 @@ public final class ListArgument
         {
             return constant.value() instanceof Collection<?>;
         }
+        // read in row order before the function reads it again: a lazy computed v freezes as it is
+        // read instead of memoising every row (PLAN-corej-memory-footprint-followups unit 2)
+        ComputedVector.prepareFullScan(v, rows);
         for (int row = 0; row < rows; row++)
         {
             if (v.value(row).resolved() instanceof Collection<?>)

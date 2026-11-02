@@ -394,6 +394,10 @@ final class ElementwiseLift
          */
         static @Nullable Flat of(Vector x, int rows, String name)
         {
+            // every row of x is read once, in row order, before the kernel reads it again: a lazy
+            // computed x freezes as it is read (PLAN-corej-memory-footprint-followups unit 2 —
+            // CDISC-CG0413's prefix(ds_name(), 2) kept ds_name()'s 13.5 M-row memo on FT)
+            ComputedVector.prepareFullScan(x, rows);
             BitSet listRows = new BitSet(rows);
             int[] offsets = null;
             for (int row = 0; row < rows; row++)
