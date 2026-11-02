@@ -536,9 +536,10 @@ class ColumnTypeGateTest
      * numeric column, a marked {@code date(NUMCOL)} too — answers exactly as its {@code ==}
      * disjunction: a present number against an ISO date is the mixed pair that fires for every
      * operator ("a violation regardless of direction"), so it is a member on every present row; a
-     * missing probe is a member of nothing; {@code not in} is the negation (D81b). Neither form is
-     * a {@code COLUMN_TYPE_MISMATCH}: {@code date()} states no static kind, and D55's bind error is
-     * a target, not armed.
+     * missing probe is a member of nothing; {@code not in} fires on the mixed pair as well, as its
+     * {@code !=} does (review B MED-1 — there it is not the negation of {@code in}). Neither form
+     * is a {@code COLUMN_TYPE_MISMATCH}: {@code date()} states no static kind, and D55's bind error
+     * is a target, not armed.
      */
     @Test
     @DisplayName("TN-R1 (D81): a number in [date(…)] answers as its == disjunction")
@@ -555,15 +556,17 @@ class ColumnTypeGateTest
             BitSet eq = eval(disjunction, c);
             assertEquals(eq, eval(probe + " in [" + d1 + ", " + d2 + "]", c), probe);
             assertEquals(eval(probe + " == " + d1, c), eval(probe + " in [" + d1 + "]", c), probe);
-            BitSet notIn = (BitSet) eq.clone();
-            notIn.flip(0, 3);
-            assertEquals(notIn, eval(probe + " not in [" + d1 + ", " + d2 + "]", c), probe);
+            // review B MED-1: every operator fires on the mixed pair, != included, so `not in`
+            // fires where `in` does on a present number — here the conjunction of the two !=
+            assertEquals(eval(probe + " != " + d1 + " and " + probe + " != " + d2, c),
+                    eval(probe + " not in [" + d1 + ", " + d2 + "]", c), probe);
         }
         assertEquals(bits(0, 1, 2), eval("coalesce(NUMCOL, 0) in [" + d1 + "]", c),
                 "every row: the coalesced probe is present everywhere");
         assertEquals(bits(0, 1), eval("NUMCOL in [" + d1 + "]", c),
                 "a missing probe is a member of nothing");
-        assertEquals(bits(2), eval("NUMCOL not in [" + d1 + "]", c));
+        assertEquals(bits(0, 1, 2), eval("NUMCOL not in [" + d1 + "]", c),
+                "the present (mixed) rows fire as their != does, the missing row as a non-member");
     }
 
 

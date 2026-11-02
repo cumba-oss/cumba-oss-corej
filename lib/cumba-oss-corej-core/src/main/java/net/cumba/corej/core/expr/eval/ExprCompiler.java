@@ -2778,7 +2778,7 @@ public final class ExprCompiler
                 members = boundVector(run, name);
                 if (members == null)
                 {
-                    Set<String> set = toSet(run.ctx().resolveVariable(name)).present();
+                    Primitives.MemberSet set = toSet(run.ctx().resolveVariable(name));
                     return time ? Primitives.timeMembership(v, set, run.rowCount(), negate)
                             : Primitives.temporalMembership(v, set, run.rowCount(), negate);
                 }
@@ -2797,17 +2797,18 @@ public final class ExprCompiler
      * comparators the list-literal arm runs), so membership is {@code ==}'s disjunction (D81).
      * Members are compared pairwise — hull equality has no hash — {@code O(k)} per row, each member
      * read once per set ({@link Primitives.TemporalMembers}, R5 A-LOW-2: per {@link ConstVector},
-     * per cached row list), never once per row. A missing member matches nothing, as a missing
-     * operand of the temporal {@code ==} does; a mixed numeric/ISO pair is a member, as its
-     * {@code ==} fires (TN-R1, {@link Primitives.TemporalMembers}). Package-private for the unit
-     * tests.
+     * per cached row list), never once per row. A missing member matches only a missing probe of
+     * the same identity (D34 #5-2: two missings are equal iff they are the same missing; review B
+     * LOW-1); a mixed numeric/ISO pair is a member, as its {@code ==} fires (TN-R1), and
+     * {@code not in} fires on it too, as its {@code !=} does (review B MED-1,
+     * {@link Primitives.TemporalMembers#fires}). Package-private for the unit tests.
      */
     static BitSet temporalBoundMembership(Vector v, Vector bound, int rowCount, boolean negate,
             boolean time)
     {
         if (bound instanceof ConstVector constant)
         {
-            Set<String> set = toSet(constant.memberValue()).present();
+            Primitives.MemberSet set = toSet(constant.memberValue());
             return time ? Primitives.timeMembership(v, set, rowCount, negate)
                     : Primitives.temporalMembership(v, set, rowCount, negate);
         }
@@ -2815,7 +2816,7 @@ public final class ExprCompiler
         BitSet out = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            if (negate != perRow.at(r).contains(v.value(r).cell()))
+            if (perRow.at(r).fires(v.value(r).cell(), negate))
             {
                 out.set(r);
             }
@@ -2850,7 +2851,8 @@ public final class ExprCompiler
             int rows = run.rowCount();
             if (literalSet != null)
             {
-                return anyElementMembership(v, rows, negate, literalSet::contains);
+                return anyElementMembership(v, rows, negate,
+                        cell -> literalSet.contains(cell, !negate));
             }
             Vector members;
             if (membersP != null)
@@ -2864,8 +2866,9 @@ public final class ExprCompiler
                 if (members == null)
                 {
                     Primitives.TemporalMembers set = Primitives.TemporalMembers
-                            .of(toSet(run.ctx().resolveVariable(name)).present(), time);
-                    return anyElementMembership(v, rows, negate, set::contains);
+                            .of(toSet(run.ctx().resolveVariable(name)), time);
+                    return anyElementMembership(v, rows, negate,
+                            cell -> set.contains(cell, !negate));
                 }
             }
             if (members == null)
@@ -2876,12 +2879,12 @@ public final class ExprCompiler
             if (bound instanceof ConstVector constant)
             {
                 Primitives.TemporalMembers set = Primitives.TemporalMembers
-                        .of(toSet(constant.memberValue()).present(), time);
-                return anyElementMembership(v, rows, negate, set::contains);
+                        .of(toSet(constant.memberValue()), time);
+                return anyElementMembership(v, rows, negate, cell -> set.contains(cell, !negate));
             }
             RowMembers perRow = new RowMembers(bound, time);
             return anyElementMembership(v, rows, negate,
-                    (row, cell) -> perRow.at(row).contains(cell));
+                    (row, cell) -> perRow.at(row).contains(cell, !negate));
         };
     }
 
@@ -2916,8 +2919,7 @@ public final class ExprCompiler
             {
                 return cached;
             }
-            Primitives.TemporalMembers set = Primitives.TemporalMembers.of(toSet(cell).present(),
-                    time);
+            Primitives.TemporalMembers set = Primitives.TemporalMembers.of(toSet(cell), time);
             if (cell instanceof Collection<?>)
             {
                 lastList = cell;

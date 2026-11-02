@@ -14,6 +14,7 @@ import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -284,15 +285,44 @@ class TemporalMembershipTest
     /**
      * A numeric non-ISO member against an ISO probe is the malformed mixed pair whose {@code ==}
      * fires ({@link #theMixedShapeVerdictIsTheOperatorsOwn()}), so it is a member of a dynamic set
-     * too and {@code not in} does not fire (TN-R1; before, "not a member" — the old divergence).
+     * too (TN-R1); and its {@code !=} fires as well — every operator fires on the mixed pair — so
+     * {@code not in} fires on it too (review B MED-1, SPEC §5.4 + EC-87 finding 1).
      */
     @Test
     void aNumericNonIsoMemberOfADynamicSetIsAMemberAsItsEqualityFires()
     {
         Map<String, Object> vars = Map.of("$s", List.of("17"));
         assertTrue(evaluate("date(D) == \"17\"").get(0), "the operator fires on the mixed pair");
+        assertTrue(evaluate("date(D) != \"17\"").get(0), "and so does its negation");
         assertTrue(evaluate("date(D) in $s", vars).get(0));
-        assertFalse(evaluate("date(D) not in $s", vars).get(0));
+        assertTrue(evaluate("date(D) not in $s", vars).get(0),
+                "`not in` fires on the mixed pair, as its != does");
+    }
+
+
+    /**
+     * Review B LOW-1 (D81 + D34 #5-2 + MSI Q2): a missing member is a member of the temporal set
+     * for a missing probe of the SAME identity, as {@code ==} of two equal missings answers — the
+     * temporal arm used to fold the set to its present members and answer "a member of nothing".
+     */
+    @Test
+    void aMissingProbeIsAMemberOfASetHoldingTheSameMissing()
+    {
+        IDataTable t = MockTable.of().colSasMissing("X", "2020-01-01", null).build();
+        java.util.function.BiFunction<String, Map<String, Object>, BitSet> eval = (e,
+                v) -> ExprCompiler.compile(CheckExpressionParser.parse(e))
+                        .evaluate(EvalRun.fullRange(EvaluationContext.builder().table(t)
+                                .variables(new java.util.LinkedHashMap<>(v))
+                                .evaluationDomain(Domain.ROW).build()));
+        Map<String, Object> sameMissing = Map.of("$s", List.of(MissingValue.MIS, "2021-01-01"));
+        Map<String, Object> otherMissing = Map.of("$s", List.of(MissingValue.MIS_A, "2021-01-01"));
+        assertTrue(eval.apply("date(X) in $s", sameMissing).get(1), "MIS in {MIS, …}");
+        assertFalse(eval.apply("date(X) not in $s", sameMissing).get(1));
+        assertFalse(eval.apply("date(X) in $s", otherMissing).get(1), "MIS in {.A, …}: no");
+        assertTrue(eval.apply("date(X) not in $s", otherMissing).get(1));
+        assertFalse(eval.apply("date(X) in $s", sameMissing).get(0),
+                "a present date is no member of a missing");
+        assertTrue(eval.apply("time(X) in $s", sameMissing).get(1), "the time arm too");
     }
 
 
@@ -372,8 +402,8 @@ class TemporalMembershipTest
         assertTrue(operator.get(0), "the date OPERATOR reports a malformed mixed pair");
         assertTrue(Primitives.isTemporalMember(dates().value(0).cell(), Set.of("17")),
                 "MEMBERSHIP answers as the operator: the pair is a member (D81)");
-        assertFalse(Primitives.temporalMembership(dates(), Set.of("17"), ROWS, true).get(0),
-                "`not in` is the negation of `in`, so it does not fire on the pair");
+        assertTrue(Primitives.temporalMembership(dates(), Set.of("17"), ROWS, true).get(0),
+                "`not in` fires on the mixed pair too, as every operator does (review B MED-1)");
     }
 
 
@@ -508,6 +538,8 @@ class TemporalMembershipTest
         assertTrue(operator.get(0), "the time OPERATOR reports the malformed mixed pair");
         assertTrue(Primitives.isTimeMember(times().value(0).cell(), Set.of("34200")),
                 "MEMBERSHIP answers as the operator — reverting the mixed arm must red HERE");
+        assertTrue(Primitives.timeMembership(times(), Set.of("34200"), ROWS, true).get(0),
+                "`not in` fires on the mixed pair too (review B MED-1)");
     }
 
 
@@ -572,6 +604,18 @@ class TemporalMembershipTest
                     assertEquals(pairwise,
                             Primitives.TemporalMembers.of(members, time).contains(cell),
                             (time ? "time " : "date ") + "'" + probe + "' in " + members);
+                    // `not in` is the negation of `in` save the mixed pair, which fires it too
+                    // (review B MED-1): the negation of the disjunction with mixedVerdict false
+                    boolean unmixed = false;
+                    for (String m : members)
+                    {
+                        unmixed |= time
+                                ? Primitives.compareTimeCells(cell, m, 0, false, false, false)
+                                : Primitives.compareCells(cell, m, 0, false, false, false);
+                    }
+                    assertEquals(!unmixed,
+                            Primitives.TemporalMembers.of(members, time).fires(cell, true),
+                            (time ? "time " : "date ") + "'" + probe + "' not in " + members);
                 }
             }
         }
@@ -583,6 +627,11 @@ class TemporalMembershipTest
                     : Primitives.compareCells(number, a, 0, false, false, true);
             assertEquals(pairwise, Primitives.TemporalMembers.of(Set.of(a), time).contains(number),
                     "5.0 in {" + a + "}");
+            boolean unmixed = time ? Primitives.compareTimeCells(number, a, 0, false, false, false)
+                    : Primitives.compareCells(number, a, 0, false, false, false);
+            assertEquals(!unmixed,
+                    Primitives.TemporalMembers.of(Set.of(a), time).fires(number, true),
+                    "5.0 not in {" + a + "}");
         }
     }
 }

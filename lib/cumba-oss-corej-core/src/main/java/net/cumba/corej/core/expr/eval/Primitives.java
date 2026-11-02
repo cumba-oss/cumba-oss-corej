@@ -842,9 +842,9 @@ public final class Primitives
         }
         // Mixed numeric/ISO — the data shape is malformed. ⭐ The verdict is the CALLER's, exactly
         // as {@link #compareCells}' has always been: the time OPERATOR passes {@code true} ("a
-        // violation regardless of direction", the date operator's rule), while MEMBERSHIP passes
-        // {@code false} — it answers "is this a member", and a malformed pair is simply not one, so
-        // {@code not in} still fires on it.
+        // violation regardless of direction", the date operator's rule, SPEC §5.4). Membership
+        // reads the pair in TemporalMembers, not here: a member for `in` (the disjunction of ==,
+        // TN-R1), and `not in` fires on it too, as != does (EC-87 finding 1, review B MED-1).
         return aMixedVerdict;
     }
 
@@ -2122,19 +2122,22 @@ public final class Primitives
      * </p>
      *
      * <p>
-     * ⛔ <b>{@code mixedVerdict} is {@code true} here, as the {@code date_*} operators'</b> (TN-R1,
-     * 2026-11-01): a malformed numeric/ISO pair's {@code ==} fires ("a violation regardless of
-     * direction", SPEC §5.4), so under D81 the pair is a member and {@code not in} — the negation
-     * of {@code in} (D81b) — does not fire on it. It was {@code false} until then ("a malformed
-     * pair is simply not a member"), which made {@code X in [date(…)]} and {@code X == date(…)}
-     * answer opposite verdicts on every present numeric row. D55's target (a numeric {@code date()}
+     * ⛔ <b>A malformed numeric/ISO pair is a member</b> (TN-R1, 2026-11-01): its {@code ==} fires
+     * ("a violation regardless of direction", SPEC §5.4), and D81 makes {@code in} the disjunction
+     * of {@code ==}. Until then membership read it as "not a member", which made
+     * {@code X in [date(…)]} and {@code X == date(…)} answer opposite verdicts on every present
+     * numeric row. ⚠ {@code not in} is NOT this method's negation on that pair: every operator
+     * fires on it, {@code !=} included, so {@code not in} fires on it as well
+     * ({@link TemporalMembers#fires}; EC-87 finding 1: the always-report mixed verdict is never
+     * read through a negation; review B MED-1, 2026-11-02). D55's target (a numeric {@code date()}
      * read is a bind error) would retire the shape; it is not armed.
      * </p>
      *
      * <p>
-     * ⚑ A missing cell is a member of no list, the D13 limb {@link #isMember} takes: it falls out
-     * of {@link #compareCells}'s own missing short-circuit, which returns {@code aNegate} — passed
-     * {@code false} here — rather than being written a second time.
+     * ⚑ {@code members} are present values only, so a missing probe is a member of nothing here
+     * (the D13 limb of {@link #isMember} over a set without missings). A classified set's MISSING
+     * members are read by {@link TemporalMembers#of(MemberSet, boolean)}: there a missing probe is
+     * a member of a set holding the same missing (D34 #5-2, MSI Q2; review B LOW-1).
      * </p>
      */
     public static boolean isTemporalMember(IDataValue dv, Set<String> members)
@@ -2174,7 +2177,18 @@ public final class Primitives
     public static BitSet timeMembership(Vector v, Set<String> members, int rowCount, boolean negate)
     {
         TemporalMembers set = TemporalMembers.of(members, true);
-        return scan(v, rowCount, (dv, _) -> negate != set.contains(dv));
+        return scan(v, rowCount, (dv, _) -> set.fires(dv, negate));
+    }
+
+
+    /**
+     * {@link #timeMembership(Vector, Set, int, boolean)} over a classified set: its missing members
+     * are members too, by identity (review B LOW-1).
+     */
+    public static BitSet timeMembership(Vector v, MemberSet members, int rowCount, boolean negate)
+    {
+        TemporalMembers set = TemporalMembers.of(members, true);
+        return scan(v, rowCount, (dv, _) -> set.fires(dv, negate));
     }
 
 
@@ -2186,7 +2200,19 @@ public final class Primitives
             boolean negate)
     {
         TemporalMembers set = TemporalMembers.of(members, false);
-        return scan(v, rowCount, (dv, _) -> negate != set.contains(dv));
+        return scan(v, rowCount, (dv, _) -> set.fires(dv, negate));
+    }
+
+
+    /**
+     * {@link #temporalMembership(Vector, Set, int, boolean)} over a classified set: its missing
+     * members are members too, by identity (review B LOW-1).
+     */
+    public static BitSet temporalMembership(Vector v, MemberSet members, int rowCount,
+            boolean negate)
+    {
+        TemporalMembers set = TemporalMembers.of(members, false);
+        return scan(v, rowCount, (dv, _) -> set.fires(dv, negate));
     }
 
     /**
@@ -2208,7 +2234,10 @@ public final class Primitives
      * TN-R1 — until 2026-11-01 membership passed {@code mixedVerdict = false} and answered "not a
      * member", so {@code X in [date(…)]} fired on no row where {@code X == date(…)} fired on every
      * one). {@code TemporalMembershipTest}'s differential pins it to the pairwise comparators over
-     * a grid of probes and members. Immutable once built.
+     * a grid of probes and members. Immutable once built. (⚠ That is {@code in}: {@code not in}
+     * fires on the mixed pair too, as {@code !=} does — {@link #fires}; review B MED-1.) A missing
+     * probe is a member exactly of the same missing ({@link #of(MemberSet, boolean)}; review B
+     * LOW-1).
      * </p>
      */
     public static final class TemporalMembers
@@ -2222,13 +2251,20 @@ public final class Primitives
 
         private final Object[] hulls;
 
+        /**
+         * The set's missing members by identity (D34 #5-2: a missing probe equals exactly the same
+         * missing) — empty for a set read from present text only.
+         */
+        private final Set<MissingValue> missing;
+
         private TemporalMembers(boolean aTime, @Nullable Double[] aNumbers, boolean[] aShaped,
-                Object[] aHulls)
+                Object[] aHulls, Set<MissingValue> aMissing)
         {
             time = aTime;
             numbers = aNumbers;
             shaped = aShaped;
             hulls = aHulls;
+            missing = aMissing;
         }
 
 
@@ -2244,6 +2280,32 @@ public final class Primitives
          */
         public static TemporalMembers of(Collection<String> members, boolean time)
         {
+            return of(members, Set.of(), time);
+        }
+
+
+        /**
+         * Reads a classified set once: its present members as {@link #of(Collection, boolean)}
+         * does, and its MISSING members by identity — a missing probe is a member of a set that
+         * holds the same missing (review B LOW-1 of the engine-language terminal review: D81 makes
+         * {@code in} the disjunction of {@code ==}, and D34 #5-2 / MSI Q2 make two missings equal
+         * iff they are the same missing; the temporal arm used to drop the missing members).
+         *
+         * @param set
+         *            the classified members
+         * @param time
+         *            whether the probe is a {@code time()} value
+         * @return the read set
+         */
+        public static TemporalMembers of(MemberSet set, boolean time)
+        {
+            return of(set.present(), set.missing(), time);
+        }
+
+
+        private static TemporalMembers of(Collection<String> members, Set<MissingValue> missing,
+                boolean time)
+        {
             int k = members.size();
             @Nullable
             Double[] numbers = new Double[k];
@@ -2258,13 +2320,13 @@ public final class Primitives
                         : new IsoDateComparison.Side(member, true);
                 i++;
             }
-            return new TemporalMembers(time, numbers, shaped, hulls);
+            return new TemporalMembers(time, numbers, shaped, hulls, Set.copyOf(missing));
         }
 
 
         /**
          * Whether {@code dv} equals some member under the temporal {@code ==} (the class javadoc's
-         * decision tree).
+         * decision tree) — the {@code in} reading, where a mixed numeric/ISO pair IS a member.
          *
          * @param dv
          *            the probe cell
@@ -2272,9 +2334,50 @@ public final class Primitives
          */
         public boolean contains(IDataValue dv)
         {
+            return contains(dv, true);
+        }
+
+
+        /**
+         * {@code dv [not] in} the members: {@code in} is the disjunction of {@code ==} (D81) and
+         * {@code not in} its negation — save on the malformed mixed numeric/ISO pair, where EVERY
+         * operator fires, {@code !=} included (SPEC §5.4, "a violation regardless of direction";
+         * EC-87 finding 1: the always-report mixed verdict is never read through a negation): it is
+         * a member for {@code in}, and {@code not in} fires on it too. So {@code not in} is the
+         * negation of {@link #contains(IDataValue, boolean)} with {@code mixedIsMember = false}
+         * (review B MED-1 of the engine-language terminal review, coordinator ruling 2026-11-02). A
+         * hull pair neither side of which positions the other (a partial date) is untouched:
+         * neither {@code ==} nor {@code !=} fires there, and {@code not in} stays the negation.
+         *
+         * @param dv
+         *            the probe cell
+         * @param negate
+         *            {@code not in}
+         * @return whether the row fires
+         */
+        public boolean fires(IDataValue dv, boolean negate)
+        {
+            return negate != contains(dv, !negate);
+        }
+
+
+        /**
+         * {@link #contains(IDataValue)} with the mixed pair's verdict chosen by the caller.
+         *
+         * @param dv
+         *            the probe cell
+         * @param mixedIsMember
+         *            whether a mixed numeric/ISO pair counts as a member ({@code in}: yes;
+         *            {@code not in}'s negated reading: no)
+         * @return {@code true} for a member
+         */
+        public boolean contains(IDataValue dv, boolean mixedIsMember)
+        {
             if (ScalarSemantics.isMissing(dv))
             {
-                return false;
+                // a missing probe equals exactly the same missing member (D34 #5-2), nothing else
+                MissingValue identity = TypedValue.missingIdentityOf(dv);
+                return identity != null && missing.contains(identity);
             }
             Double lhsD = ScalarSemantics.tryNumericLhs(dv);
             Object probe = null;
@@ -2304,10 +2407,11 @@ public final class Primitives
                         return true;
                     }
                 }
-                else
+                else if (mixedIsMember)
                 {
                     // TN-R1 (D81, SPEC §5.4): a mixed numeric/ISO pair — the operator's
-                    // "a violation regardless of direction" — is a member, because its == fires
+                    // "a violation regardless of direction" — is a member, because its == fires;
+                    // for `not in` (mixedIsMember false) it is skipped, so its != fires
                     return true;
                 }
             }
