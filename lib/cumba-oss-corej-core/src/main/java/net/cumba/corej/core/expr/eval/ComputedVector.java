@@ -176,6 +176,27 @@ public final class ComputedVector implements Vector
      */
     private @Nullable TypedValue @Nullable [] rowCache;
 
+    /**
+     * Whether a read memoises its row ({@link #rowCache}): {@code false} only for a
+     * {@link #typedLookup} vector, whose producer is a per-row lookup cheaper to repeat than to
+     * retain ({@code PLAN-corej-memory-footprint-followups} unit 2: the joined {@code DM.RFSTDTC}
+     * of {@code CDISC-CG0006} held a full 13.5 M-row memo on FT).
+     */
+    private final boolean memoised;
+
+    /**
+     * The full-scan freeze in progress ({@link #prepareFullScan}), {@code null} otherwise: the
+     * levels and per-row codes of the rows read so far, in row order. Confined to the evaluation
+     * that armed it, as every lazy vector is (class javadoc).
+     */
+    private @Nullable ScanFreeze scanFreeze;
+
+    /**
+     * The frozen form a completed full scan built ({@link #prepareFullScan}), {@code null}
+     * otherwise: every later read answers from it, and {@link #storeForm} stores it as it is.
+     */
+    private @Nullable ComputedVector scanned;
+
     /** The frozen form's distinct carriers, {@code null} otherwise. */
     private final TypedValue @Nullable [] levels;
 
@@ -220,6 +241,17 @@ public final class ComputedVector implements Vector
             @Nullable CarrierProducer carrierProducer, @Nullable BooleanSupplier blank,
             ColumnTypeGate.@Nullable Kind definiteKind)
     {
+        this(rowCount, declaredType, producer, typedProducer, gatedName, carrierProducer, blank,
+                definiteKind, true);
+    }
+
+
+    private ComputedVector(int rowCount, DataValueType declaredType, Producer producer,
+            @Nullable CellProducer typedProducer, @Nullable String gatedName,
+            @Nullable CarrierProducer carrierProducer, @Nullable BooleanSupplier blank,
+            ColumnTypeGate.@Nullable Kind definiteKind, boolean memoised)
+    {
+        this.memoised = memoised;
         this.declaredType = declaredType;
         this.producer = producer;
         this.typedProducer = typedProducer;
@@ -243,6 +275,7 @@ public final class ComputedVector implements Vector
             TypedValue @Nullable [] aLevels, @Nullable INumericBuffer aCodes,
             @Nullable TypedValue @Nullable [] aRows)
     {
+        this.memoised = true;
         this.declaredType = aDeclaredType;
         // a static method reference captures nothing: a store form pins no vector it came from
         this.producer = ComputedVector::neverProduces;
@@ -341,6 +374,39 @@ public final class ComputedVector implements Vector
             CellProducer typedProducer, @Nullable String gatedName, BooleanSupplier blank)
     {
         return typedInternal(rowCount, declaredType, typedProducer, gatedName, blank);
+    }
+
+
+    /**
+     * {@link #typed(int, DataValueType, CellProducer, String, BooleanSupplier)} for a producer that
+     * is a <b>per-row lookup</b> — a joined column's cell read through its join
+     * ({@code ExprCompiler.dottedVector}): such a vector keeps <b>no row memo</b>, each read asks
+     * the producer again. The cell a lookup answers is the joined table's own, so a repeated read
+     * costs one lookup and retains nothing, where the memo kept one carrier per row for the whole
+     * evaluation ({@code PLAN-corej-memory-footprint-followups} unit 2: the joined
+     * {@code DM.RFSTDTC} that {@code dy(--DTC, DM.RFSTDTC)} reads held 13.5 M carriers on
+     * sdtm-big's FT). Every read answers what the memoised vector's first read of the row answers.
+     *
+     * @param rowCount
+     *            the number of rows the vector spans
+     * @param declaredType
+     *            the joined column's declared type
+     * @param typedProducer
+     *            the per-row lookup; never {@code null}
+     * @param gatedName
+     *            the authored name, or {@code null} to stay outside the gate
+     * @param blank
+     *            whether the authored column is blank in every row
+     * @return the unmemoised typed vector
+     */
+    public static ComputedVector typedLookup(int rowCount, DataValueType declaredType,
+            CellProducer typedProducer, @Nullable String gatedName, BooleanSupplier blank)
+    {
+        return new ComputedVector(rowCount, declaredType, _ ->
+        {
+            throw new IllegalStateException(
+                    "a typed ComputedVector must produce through its typed producer");
+        }, typedProducer, gatedName, null, blank, null, false);
     }
 
 
@@ -537,6 +603,20 @@ public final class ComputedVector implements Vector
             Objects.checkIndex(row, rowCount);
             return Objects.requireNonNull(levels)[(int) frozen.getValueAsLong(row)];
         }
+        ComputedVector frozenScan = scanned;
+        if (frozenScan != null)
+        {
+            return frozenScan.value(row);
+        }
+        ScanFreeze freeze = scanFreeze;
+        if (freeze != null)
+        {
+            return freeze.read(row);
+        }
+        if (!memoised)
+        {
+            return produce(row);
+        }
         @Nullable
         TypedValue[] cache = rowCache;
         if (cache == null)
@@ -554,13 +634,190 @@ public final class ComputedVector implements Vector
     }
 
 
-    /** The row's carrier: the memo's when present, else produced — never memoised here. */
+    /**
+     * The row's carrier: the scan's or the memo's when present, else produced — never memoised
+     * here.
+     */
     private TypedValue peek(int row)
     {
+        ComputedVector frozenScan = scanned;
+        if (frozenScan != null)
+        {
+            return frozenScan.value(row);
+        }
+        ScanFreeze freeze = scanFreeze;
+        if (freeze != null && row < freeze.next)
+        {
+            return freeze.levelOf(row);
+        }
         @Nullable
         TypedValue[] cache = rowCache;
         TypedValue tv = cache != null ? cache[row] : null;
         return tv != null ? tv : produce(row);
+    }
+
+    /**
+     * The fewest rows a full-scan freeze is armed for ({@link #prepareFullScan}): below it the memo
+     * of a whole scan is at most a few MB and the dictionary would only cost its hash per row.
+     */
+    static final int FULL_SCAN_FREEZE_MIN_ROWS = 1 << 16;
+
+    /**
+     * Tells {@code v} that its next reader reads <b>every row once, in row order</b>
+     * ({@code PLAN-corej-memory-footprint-followups} unit 2, trigger (ii)): a lazy, memoising
+     * {@link ComputedVector} of {@code rowCount} rows that no read has touched yet then builds its
+     * frozen form <b>while</b> it is read instead of a per-row memo — each row is produced exactly
+     * once, at the read that asks for it (so the order in which the reader interleaves this vector
+     * with others is unchanged), its carrier keyed into the dictionary of the
+     * {@linkplain #storeForm frozen store form}; the read that completes the scan publishes the
+     * frozen form, and every later read answers from it. A dictionary that would outgrow the cap
+     * (the store form's {@code min(MAX_LEVELS, rows / 2)}), a carrier that is not internable, or a
+     * read out of row order ends the freeze: the rows read so far move into the memo and the vector
+     * continues as a memoised one — no row is ever produced twice. Any other vector, a vector
+     * already read, a stored or unmemoised one, and one of fewer than
+     * {@link #FULL_SCAN_FREEZE_MIN_ROWS} rows is left as it is.
+     *
+     * <p>
+     * Freezing lowers what the scan RETAINS: {@code dy(FTDTC, DM.RFSTDTC)} over sdtm-big's FT held
+     * a 13.5 M-carrier memo (~0.45 GB) for the rest of {@code CDISC-CG0006}'s evaluation; frozen,
+     * its 17 distinct days and one code per row take a few MB.
+     * </p>
+     *
+     * @param v
+     *            the vector its caller is about to scan
+     * @param rowCount
+     *            the number of rows the caller reads, from 0 in order
+     */
+    public static void prepareFullScan(Vector v, int rowCount)
+    {
+        if (v instanceof ComputedVector cv && cv.rowCount == rowCount
+                && rowCount >= FULL_SCAN_FREEZE_MIN_ROWS && cv.memoised && !cv.stored
+                && cv.rowCache == null && cv.scanFreeze == null && cv.scanned == null)
+        {
+            cv.scanFreeze = cv.new ScanFreeze();
+        }
+    }
+
+    /**
+     * The full-scan freeze of one lazy vector ({@link #prepareFullScan}): the frozen store form's
+     * dictionary, built in row order as the rows are read.
+     */
+    private final class ScanFreeze
+    {
+
+        private final int cap = Math.min(MAX_LEVELS, rowCount / 2);
+
+        private final HashMap<InternKey, Integer> dict = new HashMap<>();
+
+        private final List<TypedValue> levelList = new ArrayList<>();
+
+        private final int[] codeOfRow = new int[rowCount];
+
+        /** Rows {@code 0 .. next - 1} are produced and coded. */
+        private int next;
+
+        /** A coded row's carrier: its level. */
+        TypedValue levelOf(int row)
+        {
+            return levelList.get(codeOfRow[row]);
+        }
+
+
+        /** One read of {@code row} while the freeze runs. */
+        TypedValue read(int row)
+        {
+            if (row < next && row >= 0)
+            {
+                return levelOf(row);
+            }
+            if (row != next)
+            {
+                // out of row order: continue as a memoised vector (the rows read so far kept)
+                toMemo(null);
+                return value(row);
+            }
+            TypedValue tv = produce(row);
+            InternKey key = InternKey.of(tv);
+            Integer code = key == null ? null : dict.get(key);
+            if (code == null)
+            {
+                if (key == null || levelList.size() + 1 > cap)
+                {
+                    toMemo(tv);
+                    return tv;
+                }
+                code = levelList.size();
+                levelList.add(canonical(tv));
+                dict.put(key, code);
+            }
+            codeOfRow[row] = code;
+            next++;
+            TypedValue level = levelList.get(code);
+            if (next == rowCount)
+            {
+                publish();
+            }
+            return level;
+        }
+
+
+        /**
+         * Ends the freeze into the memo: every coded row its level, {@code trigger} (the row that
+         * ended it, already produced) at {@link #next}.
+         */
+        private void toMemo(@Nullable TypedValue trigger)
+        {
+            @Nullable
+            TypedValue[] memo = new TypedValue[rowCount];
+            for (int r = 0; r < next; r++)
+            {
+                memo[r] = levelOf(r);
+            }
+            if (trigger != null)
+            {
+                memo[next] = trigger;
+            }
+            rowCache = memo;
+            scanFreeze = null;
+        }
+
+
+        /** The scan is complete: the frozen form replaces the freeze. */
+        private void publish()
+        {
+            TypedValue[] lv = levelList.toArray(TypedValue[]::new);
+            INumericBuffer c = INumericBuffer.forRange(0, Math.max(0, lv.length - 1L));
+            c.setExpectedSize(rowCount);
+            for (int r = 0; r < rowCount; r++)
+            {
+                c.addValue((long) codeOfRow[r]);
+            }
+            scanned = new ComputedVector(rowCount, declaredType, gatedName, definiteKind, isBlank(),
+                    lv, c, null);
+            scanFreeze = null;
+        }
+    }
+
+    /** Test hook: whether this vector holds a per-row memo. */
+    boolean hasRowMemo()
+    {
+        return rowCache != null;
+    }
+
+
+    /** Test hook: the frozen form a completed full scan published, or {@code null}. */
+    @Nullable
+    ComputedVector scanForm()
+    {
+        return scanned;
+    }
+
+
+    /** Test hook: the frozen form's number of levels, {@code -1} for any other form. */
+    int levelCount()
+    {
+        TypedValue[] lv = levels;
+        return lv == null ? -1 : lv.length;
     }
 
 
@@ -783,6 +1040,12 @@ public final class ComputedVector implements Vector
      */
     Stored compacted(long limit)
     {
+        ComputedVector frozenScan = scanned;
+        if (frozenScan != null)
+        {
+            // a completed full scan already built this vector's frozen store form
+            return new Stored(frozenScan, "compacted");
+        }
         int rows = rowCount;
         int cap = Math.min(MAX_LEVELS, rows / 2);
         HashMap<InternKey, Integer> dict = new HashMap<>();

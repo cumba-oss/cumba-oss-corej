@@ -60,6 +60,9 @@ public final class Primitives
      */
     static BitSet scan(Vector v, int rowCount, RowTest test)
     {
+        // every row of v is read once, in row order: a lazy computed v freezes as it is read
+        // instead of memoising every row (PLAN-corej-memory-footprint-followups unit 2)
+        ComputedVector.prepareFullScan(v, rowCount);
         BitSet result = new BitSet(rowCount);
         // ⭐⭐ REMOVED 2026-09-21 by PLAN-unqualified-name-primary-only's closure sweep. Its only
         // producer was ExprCompiler.joinedColumnVector, which resolved an UNQUALIFIED name out of a
@@ -124,6 +127,10 @@ public final class Primitives
     public static BitSet equality(Vector lhs, Vector rhs, int rowCount, boolean negate,
             boolean caseInsensitive, boolean typeInsensitive, boolean forceNumeric)
     {
+        // both sides are read once per row, in row order: a lazy computed side freezes as it is
+        // read instead of memoising every row (PLAN-corej-memory-footprint-followups unit 2)
+        ComputedVector.prepareFullScan(lhs, rowCount);
+        ComputedVector.prepareFullScan(rhs, rowCount);
         return scan(lhs, rowCount, (dv, r) ->
         {
             TypedValue target = rhs.value(r);
@@ -233,6 +240,10 @@ public final class Primitives
     public static BitSet foldEquality(Vector x, Vector other, boolean otherRaw, boolean upper,
             int rowCount, boolean negate)
     {
+        // both sides are read once per row, in row order (unit 2, as equality): CDISC-CG0413's
+        // upper(prefix(ds_name(), 2)) held a 13.5 M-carrier memo of one value on FT
+        ComputedVector.prepareFullScan(x, rowCount);
+        ComputedVector.prepareFullScan(other, rowCount);
         BitSet result = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {

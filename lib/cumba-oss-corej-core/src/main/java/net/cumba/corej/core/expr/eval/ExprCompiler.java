@@ -11198,10 +11198,15 @@ public final class ExprCompiler
             return numericExpected ? ALL_MISSING : ConstVector.of("");
         }
         // B5 S12 (T14): the gate's blankness exemption asks the SOURCE column through the lookup,
-        // never the merged cells (an unmatched row carries the type default, D72a-1)
-        return ComputedVector.typed(rowCount, lookup.declaredTypeOf(col),
-                row -> lookup.lookupValue(ctx.getTable(), row, col, numericExpected), name,
-                () -> lookup.sourceColumnIsBlank(col));
+        // never the merged cells (an unmatched row carries the type default, D72a-1).
+        // A per-row lookup keeps no memo (PLAN-corej-memory-footprint-followups unit 2): a read
+        // costs one lookup of the joined table's own cell, where the memo retained one carrier per
+        // row for the whole evaluation. The reader resolves the column once (JoinLookup
+        // columnReader: exactly lookupValue's answer for every row).
+        java.util.function.LongFunction<IDataValue> read = lookup.columnReader(ctx.getTable(), col,
+                numericExpected);
+        return ComputedVector.typedLookup(rowCount, lookup.declaredTypeOf(col),
+                row -> read.apply(row), name, () -> lookup.sourceColumnIsBlank(col));
     }
 
 
