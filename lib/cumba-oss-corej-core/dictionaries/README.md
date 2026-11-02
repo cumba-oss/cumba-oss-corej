@@ -335,8 +335,12 @@ coreJ ships **no** MedDRA or WHODrug data and never will.
 
 | Dictionary | Licensor | Expected layout |
 |---|---|---|
-| **MedDRA** | MSSO — <https://www.meddra.org> | Directory of `$`-delimited ASCII: `llt.asc pt.asc hlt.asc hlgt.asc soc.asc hlt_pt.asc hlgt_hlt.asc soc_hlgt.asc` (+ `meddra_release.asc`). Field 0 = code, field 1 = term; `llt.asc[2]` = PT code, `pt.asc[3]` = SOC code. |
-| **WHODrug** | UMC — <https://who-umc.org> | B3 fixed-width `DD.txt` / `DDA.txt` / `INA.txt` (+ `version.txt`), or the C3 CSV set. `DD` `[0:6]` = drug record no, `[30:]` = name; `DDA` `[12:19]` = ATC code; `INA` `[0:7]` = ATC code, `[7]` = level, `[8:]` = text. |
+| **MedDRA** | MSSO — <https://www.meddra.org> | Directory of `$`-delimited ASCII (MedAscii): `llt.asc pt.asc hlt.asc hlgt.asc soc.asc mdhier.asc` (+ `meddra_release.asc`). Term files: field 0 = 8-digit code, field 1 = term; `mdhier.asc`: fields 0–3 = PT / HLT / HLGT / SOC codes, field 11 = primary flag (`Y` rows are read); `meddra_release.asc` field 0 = the release. |
+| **WHODrug** | UMC — <https://who-umc.org> | **B3 fixed-width `.txt` only**: `DD.txt` / `INA.txt` (+ `version.txt`); C3 and the `.csv` packages UMC delivers since March 2026 are refused. `DD` `[0:6]` = drug record no, `[6:8]` / `[8:11]` = sequence 1 / 2, `[30:]` = name; `INA` `[0:7]` = ATC code, `[7]` = level, `[8:]` = text. `DDA.txt` is not read. |
+
+Every line is checked: a malformed line aborts the install, naming the file and
+the line (LOINC: the record, which may span lines; Neoplasm: a missing header
+column) — nothing is installed from such a folder.
 
 ⚠ For WHODrug, `ATCCD` must come from **`INA.txt`** (the full ATC index),
 not `DDA.txt` (only the codes that licensee's drugs use), and `DD.txt`
