@@ -301,9 +301,9 @@ public class CheckConditionDeserializer extends StdDeserializer<CheckCondition>
             // laundered through, and the laundering was lossy.
             //
             // ⭐ Measured before removal, over all 58 packages and every distinct check expression
-            // (findings/FINDINGS-p7-lowering-census.md): 2 475 expressions, 2 407 lowered, and of
-            // those 2 355 round-tripped BYTE-IDENTICAL, 52 differed, 0 threw. All 52 are one shape
-            // — the v1 leaf holds ONE name/value pair, so `date(A) op date(B)` came back as
+            // (findings/done/FINDINGS-p7-lowering-census.md): 2 475 expressions, 2 407 lowered, and
+            // of those 2 355 round-tripped BYTE-IDENTICAL, 52 differed, 0 threw. All 52 are one
+            // shape — the v1 leaf holds ONE name/value pair, so `date(A) op date(B)` came back as
             // `date(A) op B` with the right operand's type tag dropped. That drop is
             // verdict-identical BY CONSTRUCTION under D102's six-operator differential
             // (`date(A) op B` = `date(A) op date(B)` = `A op date(B)`), which is what made phase

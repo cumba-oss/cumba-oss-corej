@@ -104,7 +104,7 @@ class StoreSupplementsTest
                         .formatHex(MessageDigest.getInstance("SHA-256").digest(resourceBytes())),
                 register.digest(), "the digest is the resource's bytes'");
 
-        // The P1 extract's shape (plans/findings/sendig-dart-1-2/P1-laneA-extract.md).
+        // The P1 extract's shape (plans/findings/done/sendig-dart-1-2/P1-laneA-extract.md).
         JsonNode product = dart.product();
         assertEquals("1.2", product.path("version").asText());
         assertEquals("/mdr/sdtm/1-6", product.path("_links").path("model").path("href").asText());
