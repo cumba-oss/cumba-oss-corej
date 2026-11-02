@@ -356,4 +356,58 @@ class GroupReadTableTest
         assertFalse(grown.isSupplied(1, 0), "the base's marker");
         assertTrue(grown.isSupplied(1, value));
     }
+
+
+    /**
+     * Review RB7b L5, moved from the deleted {@code GroupingEntryPointsDifferentialTest}
+     * ({@code PLAN-corej-memory-footprint-followups} unit 6) and re-anchored on literals: a key
+     * column that is a merged {@code Match_Datasets} column ({@code J.S} of a left join, read
+     * through {@link GroupReadTable}) beside a column of the evaluated table groups by its JOINED
+     * value; the unmatched row ({@code k3}) reads the absent default {@code ""}, a blank key
+     * component, so {@code DROP_MISSING_KEYS} drops it.
+     */
+    @Test
+    void aMergedKeyColumnGroupsByItsJoinedValue()
+    {
+        IDataTable p = RealTables.of("P").str("K", "k1", "k2", "k3", "k4")
+                .str("G", "g", "g", "h", "g").build();
+        IDataTable j = RealTables.of("J").str("K", "k1", "k2", "k4").str("S", "a", "b", "a")
+                .build();
+        net.cumba.corej.core.model.Rule rule = QualifiedNameFixture
+                .loadClean(QualifiedNameFixture.ruleJson("Record",
+                        QualifiedNameFixture.matchJ("") + ","
+                                + QualifiedNameFixture.check("K == J.K") + ","
+                                + QualifiedNameFixture.outcome("K")),
+                        true);
+        EvaluationContext ctx = ExecCalls
+                .viewContext(rule, p, QualifiedNameFixture.exactInventory(p, j), null).build();
+        IDataTable table = GroupReadTable.of(ctx, List.of("J.S", "G"));
+        org.junit.jupiter.api.Assertions.assertInstanceOf(GroupReadTable.class, table,
+                "J.S is a merged column");
+        // rows: (a, g) (b, g) ("", h) (a, g)
+        assertEquals(List.of(List.of(0, 3), List.of(1), List.of(2)),
+                blocks(table, net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS));
+        assertEquals(List.of(List.of(0, 3), List.of(1), List.of(2)),
+                blocks(table, net.cumba.datatable.values.GroupKeyPolicy.FOLD_BLANK_KEYS));
+        assertEquals(List.of(List.of(0, 3), List.of(1)),
+                blocks(table, net.cumba.datatable.values.GroupKeyPolicy.DROP_MISSING_KEYS));
+    }
+
+
+    private static List<List<Integer>> blocks(IDataTable table,
+            net.cumba.datatable.values.GroupKeyPolicy policy)
+    {
+        List<List<Integer>> out = new java.util.ArrayList<>();
+        for (IndexHelper.GroupBlock block : IndexHelper
+                .groupByPresent(table, List.of("J.S", "G"), "test", policy).blocks())
+        {
+            List<Integer> rows = new java.util.ArrayList<>();
+            for (int r : ExecCalls.rows(block))
+            {
+                rows.add(r);
+            }
+            out.add(rows);
+        }
+        return out;
+    }
 }

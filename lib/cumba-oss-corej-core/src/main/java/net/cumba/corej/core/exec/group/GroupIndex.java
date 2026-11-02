@@ -69,9 +69,9 @@ public final class GroupIndex
 
     /**
      * {@link #build(int, KeyColumn[], IntPredicate)} with the hash mix and the representative-row
-     * verification exposed — package-private, for {@code GroupIndexDifferentialTest}'s sabotage
-     * control (review M3): a mix that forces every row into one hash chain, with the verification
-     * skipped, must merge distinct keys and turn the differential red.
+     * verification exposed — package-private, for {@code GroupIndexTest}'s sabotage control (review
+     * M3): a mix that forces every row into one hash chain, with the verification skipped, must
+     * merge distinct keys and disagree with the verified index.
      */
     static GroupIndex build(int n, KeyColumn[] columns, @Nullable IntPredicate include,
             IntUnaryOperator aMix, boolean aVerify)

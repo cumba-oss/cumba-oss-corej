@@ -17,11 +17,10 @@ import net.cumba.datatable.values.MissingValue;
 import net.cumba.datatable.view.UnionDataTable;
 
 /**
- * The adversarial grouping inputs both differentials read ({@code GroupIndexDifferentialTest} over
- * the index, {@code GroupingEntryPointsDifferentialTest} over the production entry points): ±0.0,
- * Long beyond 2^53, every MissingValue marker, {@code ""}, whitespace, datetimes, in factor and
- * array encodings, on the fast reader ({@code ColumnCachedDataTable}), a split-domain union whose
- * member lacks a column, and a {@code GroupReadTable} value column.
+ * The adversarial grouping inputs {@code GroupIndexTest} and {@code GroupIndexAllocationTest} read:
+ * ±0.0, Long beyond 2^53, every MissingValue marker, {@code ""}, whitespace, datetimes, in factor
+ * and array encodings, on the fast reader ({@code ColumnCachedDataTable}), a split-domain union
+ * whose member lacks a column, and a {@code GroupReadTable} value column.
  */
 public final class GroupingFixtures
 {
