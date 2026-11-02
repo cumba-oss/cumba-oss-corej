@@ -388,6 +388,14 @@ public final class LibraryValidator
     private final Set<String> presenceReportedDatasets;
 
     /**
+     * The run's coverage as the rules execute: {@link #presenceReportedDatasets} plus every dataset
+     * a CONDITIONAL presence rule reports on this run ({@code PLAN-feature-engine-language}
+     * EL7-ADS, {@link AbsentDatasetSkip#conditionalPresenceDataset}) — decided at the start of
+     * {@link #validate()}, once the run's datasets resolve.
+     */
+    private volatile Set<String> runReportedDatasets;
+
+    /**
      * {@code Fix #218} — the datasets belonging to a CDISC standard this run does <b>not</b>
      * validate ({@code plans/done/PLAN-cross-standard-absence-skip.md}). Supplied by the run layer
      * ({@code StudyValidationService}) because it is a property of the <em>invocation</em>, not of
@@ -448,6 +456,7 @@ public final class LibraryValidator
         // load-error rule, so it never covers a dataset either way.
         presenceReportedDatasets = AbsentDatasetSkip
                 .reportedDatasets(ScopeMatcher.rulesInUseCase(rules, useCase));
+        runReportedDatasets = presenceReportedDatasets;
         crossStandardDatasets = aBuilder.crossStandardDatasets;
         mergeStandard = aBuilder.mergeStandard;
         if (!presenceReportedDatasets.isEmpty())
@@ -502,6 +511,9 @@ public final class LibraryValidator
         // Build a DatasetResolver spanning target + reference datasets.
         // This is read-only and safe for concurrent access.
         DatasetResolver resolver = buildResolver();
+
+        // EL7-ADS: a conditional presence rule covers its dataset on this run iff it fires here
+        runReportedDatasets = withConditionalReporters(resolver);
 
         // Shared join index cache — when datasets run in parallel, this lets
         // them reuse joined-side indexes (e.g., DM USUBJID index built once
@@ -1200,6 +1212,75 @@ public final class LibraryValidator
     }
 
 
+    /**
+     * {@code PLAN-feature-engine-language} EL7-ADS: the run's coverage — the bare presence rules'
+     * datasets ({@link #presenceReportedDatasets}) plus each dataset a conditional presence rule
+     * ({@link AbsentDatasetSkip#conditionalPresenceDataset}) of the run's use case reports here:
+     * the rule is executed once (on its scope's first present dataset, or the study anchor when it
+     * is unscoped) and covers its dataset iff it fires — the absence is then reported by it, so its
+     * dependants' skip is justified; otherwise they are not skipped. A scoped rule none of whose
+     * scope datasets is present never runs, so it covers nothing.
+     */
+    private Set<String> withConditionalReporters(DatasetResolver resolver)
+    {
+        Set<String> covered = new java.util.TreeSet<>(presenceReportedDatasets);
+        for (Rule rule : ScopeMatcher.rulesInUseCase(rules, useCase))
+        {
+            String dataset = AbsentDatasetSkip.conditionalPresenceDataset(rule);
+            if (dataset == null || covered.contains(dataset))
+            {
+                continue;
+            }
+            IDataTable table = reporterTable(rule, resolver);
+            if (table == null)
+            {
+                continue;
+            }
+            String name = Objects.requireNonNullElse(table.getMetaData().getName(), STUDY_DATASET);
+            RuleExecutionResult result = executeRule(rule, table, resolver, name, null, null, name,
+                    null);
+            if (result.getStatus() == RuleExecutionStatus.EXECUTED
+                    && !result.getViolations().isEmpty())
+            {
+                covered.add(dataset);
+                LOGGER.log(Level.DEBUG,
+                        "EL7-ADS: {0} reports the absence of {1} on this run — its dependants are"
+                                + " silenced (SKIPPED) rather than flooded",
+                        rule.effectiveId(), dataset);
+            }
+        }
+        return covered.size() == presenceReportedDatasets.size() ? presenceReportedDatasets
+                : Set.copyOf(covered);
+    }
+
+
+    /**
+     * The table a conditional presence rule runs on: its scope's first present dataset, or the
+     * anchor.
+     */
+    private static @Nullable IDataTable reporterTable(Rule rule, DatasetResolver resolver)
+    {
+        net.cumba.corej.core.model.Scope scope = rule.getScope();
+        List<String> include = scope == null || scope.getDomains() == null ? null
+                : scope.getDomains().getInclude();
+        if (include == null || include.isEmpty()
+                || include.stream().anyMatch(d -> "ALL".equalsIgnoreCase(d)))
+        {
+            return net.cumba.datatable.view.OverlayDataTable.empty(STUDY_DATASET,
+                    "Study-level check", 1);
+        }
+        for (String domain : include)
+        {
+            IDataTable table = resolver.resolve(domain);
+            if (table != null)
+            {
+                return table;
+            }
+        }
+        return null;
+    }
+
+
     /** Package-private for {@code LibraryValidatorDatasetOrderTest} (the inventory order, §2.2). */
     DatasetResolver buildResolver()
     {
@@ -1481,8 +1562,7 @@ public final class LibraryValidator
         {
             result = RuleRunner.execute(rule, table, resolver, domainPrefix, provider, joinCache,
                     defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
-                    definePresence, presenceReportedDatasets, crossStandardDatasets,
-                    severityThreshold);
+                    definePresence, runReportedDatasets, crossStandardDatasets, severityThreshold);
         }
         catch (RuntimeException e)
         {
