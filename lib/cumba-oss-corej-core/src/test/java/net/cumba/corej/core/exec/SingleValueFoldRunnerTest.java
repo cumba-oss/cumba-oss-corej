@@ -2,7 +2,6 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
@@ -156,6 +155,84 @@ class SingleValueFoldRunnerTest
 
 
     /**
+     * Engine-language terminal review A L4: the single-value arm decides {@code DOMAIN == "XX"}
+     * FALSE on a single-valued DOMAIN, which short-circuits the conjunction — but the row path
+     * raises the column-type ERROR of the other conjunct ({@code AESEQ == "1"} over a Num AESEQ),
+     * and the arm must not swallow it; a FALSE without a type mismatch stays a FALSE.
+     */
+    @Test
+    void aSingleValueFalseKeepsTheTypeErrorOfAnotherConjunct()
+    {
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "01", "02").lng("AESEQ", 1L, 2L)
+                .str("DOMAIN", "AE", "AE").build();
+        RuleExecutionResult r = run(rule("AESEQ == \"1\" and DOMAIN == \"XX\"", null, List.of()),
+                ae);
+        assertEquals(RuleExecutionStatus.ERROR, r.getStatus(), r.getStatusMessage());
+        assertEquals("0@per-row message", outcome("AESEQ == 1 and DOMAIN == \"XX\"", null, ae),
+                "control: no mismatch, the arm's FALSE stands");
+    }
+
+
+    /**
+     * Engine-language terminal review A MED-1 (+ the L-Q6 question beside it): with the base column
+     * ABSENT, {@code CDISC-CG0262}'s {@code inconsistent_enumerated_columns(TSVAL)} still reads
+     * {@code TSVAL1}, {@code TSVAL2}… on every row, so the absent arm (D111) must not decide it on
+     * row 0 — it handed row 0's FALSE to a dataset whose row 1 has the gap. Both arms leave it
+     * UNKNOWN (the full fold with the single-value arm on, and the absent-only fold
+     * {@code RuleRunner} asks), so the rule takes the record path and reports the gap row; the same
+     * for a registered row reader ({@code colref}) over an absent operand.
+     */
+    @Test
+    void theAbsentArmLeavesACallThatReadsTheRowPerRow()
+    {
+        IDataTable ts = MockTable.of().name("TS").col("USUBJID", "001", "002").col("TSVAL1", "", "")
+                .col("TSVAL2", "", "C").build();
+        String check = "inconsistent_enumerated_columns(TSVAL)";
+        assertEquals(BroadcastFold.Verdict.UNKNOWN, fold(check, ts, null), "the absent arm alone");
+        assertEquals(BroadcastFold.Verdict.UNKNOWN, fold(check, ts, Set.of()),
+                "the full fold, both arms on");
+        assertEquals("1@per-row message", outcome(check, null, ts),
+                "row 1's gap (TSVAL1 empty, TSVAL2 populated) is reported, row 0 is not");
+        assertEquals("1@per-row message", outcome(check, FOLDED, ts),
+                "an opted-in rule does not fold it either");
+        IDataTable vals = MockTable.of().name("AE").col("USUBJID", "01", "02", "03")
+                .col("VAL1", "x", "y", "x").build();
+        String colref = "colref(concat(NOSUCH, \"VAL1\")) == \"x\"";
+        assertEquals(BroadcastFold.Verdict.UNKNOWN, fold(colref, vals, null),
+                "a row reader over an absent operand reads the row");
+        assertEquals("2@per-row message", outcome(colref, null, vals));
+    }
+
+
+    /**
+     * The L-Q6 question beside review A MED-1, pinned: the single-value arm declines a call that is
+     * not operand-pure ({@code is_inconsistent_across_dataset}, compiler-dispatched), yet the full
+     * fold keeps the absent arm's decision of it — {@code BroadcastFold.foldLeaf} decides the
+     * absent arm (D111) with the single-value arm OFF before it consults that arm — so the full
+     * fold is monotone over the absent-only one, and {@code RuleRunner}'s "a full UNKNOWN is
+     * UNKNOWN absent-only" holds: the opted-in rule folds once. (Also {@code is_unique_set} over
+     * absent keys, decided by its own arm before either.)
+     */
+    @Test
+    void theSingleValueArmKeepsTheAbsentArmsDecisionOfACallItDeclines()
+    {
+        for (String decided : List.of("not is_inconsistent_across_dataset(NOSUCH, keys=[NOSUCH2])",
+                "not is_unique_set([NOSUCH2])"))
+        {
+            String check = "empty(NOSUCH) and " + decided;
+            assertEquals(BroadcastFold.Verdict.TRUE, fold(check, ae(), null),
+                    decided + ": the absent arm alone");
+            assertEquals(BroadcastFold.Verdict.TRUE, fold(check, ae(), Set.of()),
+                    decided + ": the full fold, both arms on — monotone");
+            assertEquals("1@" + FOLDED, outcome(check, FOLDED, ae()),
+                    decided + ": the absence folds once");
+            assertEquals("3@per-row message", outcome(check, null, ae()),
+                    decided + ": control, not opted in — one finding per record");
+        }
+    }
+
+
+    /**
      * The sensitivity arm ({@code PECF D11}): shapes that look single-valued but are not, under
      * value equality — each stays UNKNOWN; and each control that IS single-valued decides.
      */
@@ -194,8 +271,9 @@ class SingleValueFoldRunnerTest
         BroadcastFold.Verdict zeros = fold("X == 0",
                 RealTables.of("AE").str("USUBJID", "01", "02").dbl("X", -0.0, 0.0).build(),
                 Set.of());
-        assertTrue(zeros == BroadcastFold.Verdict.UNKNOWN || zeros == BroadcastFold.Verdict.TRUE,
-                "the row path's own answer: " + zeros);
+        // review A L5: the one answer, not either — the stored column is SINGLE_VALUE, so the arm
+        // decides it, TRUE as the row path answers on both rows
+        assertEquals(BroadcastFold.Verdict.TRUE, zeros, "the row path's own answer");
         assertEquals(BroadcastFold.Verdict.TRUE,
                 fold("empty(X)",
                         MockTable.of().name("AE").col("USUBJID", "01", "02").col("X", "", "")

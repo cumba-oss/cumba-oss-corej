@@ -5,6 +5,7 @@ import java.util.Set;
 
 import net.cumba.corej.core.exec.BindingValue;
 import net.cumba.corej.core.exec.EvaluationContext;
+import net.cumba.corej.core.exec.GroupReadTable;
 import net.cumba.corej.core.exec.VariableMetadataResult;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
@@ -287,11 +288,15 @@ public final class BroadcastFold
      * Decided here, once, at dataset level (PACK J J-b, TAKEN by precedent: a declared
      * {@code Message_Folded} that never folds at run time is a silent guard), so {@code FDA-SD1117}
      * / {@code PMDA-SD1117} / {@code PMDA-SD1152} report one folded finding on a dataset without
-     * their key columns instead of one per record. The broadcast evaluation of the other arms
-     * cannot answer it: its one synthetic row is always unique. Declined (UNKNOWN) for any keyword
-     * argument (a discarding {@code keep_missings} takes the blank-keyed rows out of the question),
-     * a member that is present or not a plain / spliced name, and a splice that does not hold
-     * names.
+     * their key columns instead of one per record. (The D111 arm would answer a WRITTEN absent
+     * member alike — its one-row broadcast still groups the whole table through
+     * {@code IndexHelper}, so row 0 answers for every row: measured 2026-11-02,
+     * {@code is_unique_set([NOSUCH])} broadcasts {@code false} on a three-row table, the stale
+     * claim here was "its one synthetic row is always unique"; review A MED-1 — but the level
+     * calculus does not classify a spliced {@code $} name list as absent, so this arm decides both,
+     * once, without evaluating.) Declined (UNKNOWN) for any keyword argument (a discarding
+     * {@code keep_missings} takes the blank-keyed rows out of the question), a member that is
+     * present or not a plain / spliced name, and a splice that does not hold names.
      */
     private static Verdict absentKeyUniqueSet(Expr leaf, EvaluationContext ctx)
     {
@@ -526,6 +531,16 @@ public final class BroadcastFold
             // and a provider read are ROW, found by the CDISC-CG0262 rulespec in the L2
             return AbsentLeafLevel.ROW;
         }
+        if (readsTheRow(c))
+        {
+            // engine-language terminal review A MED-1: a call that reads the row beyond its
+            // operands is ROW under BOTH arms — the absent arm (D111) folding it evaluated row 0
+            // only and handed row 0's answer to every row: CDISC-CG0262's
+            // inconsistent_enumerated_columns(TSVAL) with TSVAL absent read TSVAL1, TSVAL2… of row
+            // 0 (FALSE) for a dataset whose row 1 has the gap; colref / values / row_max inline
+            // disagreed with their bound spelling, which the binding level already declines
+            return AbsentLeafLevel.ROW;
+        }
         boolean cursorNullary = ("value".equals(name) || "varname".equals(name))
                 && c.args().isEmpty() && c.kwargs().isEmpty();
         if (cursorNullary || isExistsCall(c) || isBroadcastColumnPredicate(c)
@@ -561,6 +576,24 @@ public final class BroadcastFold
             level = joinLevels(level, absentColumnLeafLevel(kwarg, ctx, singleValueKeep));
         }
         return level;
+    }
+
+
+    /**
+     * Whether {@code c} reads the evaluated table's row beyond its written operands (review A
+     * MED-1): a registered row reader ({@link FunctionDescriptor#readingRows()} — {@code colref},
+     * {@code values}, {@code row_max}, {@code referenced_record_count}) or the one group operator
+     * that judges each row on its own over a column family beyond its operand
+     * ({@code inconsistent_enumerated_columns}: {@link GroupReadTable#GROUP_OPERATORS} minus the
+     * {@link GroupReadTable#REAL_ROW_OPERATORS} that count records). ⚠ The whole-table group
+     * operators are NOT row readers here: the one-row broadcast still groups the whole table
+     * through {@code IndexHelper}, so its row 0 answers for every row of an absent key.
+     */
+    private static boolean readsTheRow(Expr.Call c)
+    {
+        FunctionDescriptor d = FunctionRegistry.descriptor(c.name());
+        return (d != null && d.perRow()) || (GroupReadTable.GROUP_OPERATORS.contains(c.name())
+                && !GroupReadTable.REAL_ROW_OPERATORS.contains(c.name()));
     }
 
 

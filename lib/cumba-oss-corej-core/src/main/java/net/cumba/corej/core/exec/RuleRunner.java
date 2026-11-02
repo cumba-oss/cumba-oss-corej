@@ -2007,8 +2007,11 @@ public final class RuleRunner
             net.cumba.corej.core.expr.eval.BroadcastFold.Verdict full = net.cumba.corej.core.expr.eval.BroadcastFold
                     .fold(foldExpr, ctx, false, false, keepRowFindings);
             // The fold without the single-value arm: what decided a decided Check. The arm only
-            // adds decisions (Kleene is monotone in information), so an absent-only decision is
-            // the full one; only a full decision the absent-only fold leaves UNKNOWN is the arm's.
+            // adds decisions (Kleene is monotone in information, and BroadcastFold.foldLeaf decides
+            // the absent arm with the arm OFF before it consults the arm, so a call the arm
+            // declines keeps the absent arm's decision — the L-Q6 question), so an absent-only
+            // decision is the full one; only a full decision the absent-only fold leaves UNKNOWN
+            // is the arm's, and a full UNKNOWN is UNKNOWN absent-only too.
             net.cumba.corej.core.expr.eval.BroadcastFold.Verdict absentOnly = full == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.UNKNOWN
                     ? full
                     : net.cumba.corej.core.expr.eval.BroadcastFold.fold(foldExpr, ctx, false,
@@ -2025,6 +2028,17 @@ public final class RuleRunner
             }
             if (full == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.FALSE)
             {
+                if (absentOnly != net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.FALSE
+                        && net.cumba.corej.core.expr.eval.NativeExprEvaluator.isSupported(foldExpr))
+                {
+                    // engine-language terminal review A L4: the single-value arm decided FALSE from
+                    // ONE conjunct, but the row path would still have raised the column-type ERROR
+                    // of another (AESEQ == "1" over a Num AESEQ beside DOMAIN == "XX") — the Check
+                    // runs once over a broadcast row, so the gate keeps that ERROR (a mismatch
+                    // throws to the execute catch); otherwise the FALSE stands
+                    net.cumba.corej.core.expr.eval.NativeExprEvaluator.evaluateBroadcast(foldExpr,
+                            ctx);
+                }
                 return datasetBroadcastResult(ruleId, message, outputVars, ctx, false, false);
             }
             // EL2-Q2 (a) / EL2-P4 / EL2-Q3 (a): a TRUE only the single-value arm decided is
