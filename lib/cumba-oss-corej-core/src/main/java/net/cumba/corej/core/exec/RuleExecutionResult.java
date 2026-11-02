@@ -41,6 +41,14 @@ public class RuleExecutionResult
     String statusMessage;
 
     /**
+     * Why a SKIPPED result's provider read could not answer ({@link ProviderSkipCause}), or
+     * {@code null} for every other result — set by the engine where it decides the skip, never
+     * derived from {@link #statusMessage}'s words (engine-language terminal review B MED-2).
+     */
+    @Nullable
+    ProviderSkipCause providerSkipCause;
+
+    /**
      * True violation count, which may exceed {@link #violations} size when the per-rule findings
      * cap truncated the materialised list (see {@link ViolationSink} / {@link EngineLimits}). The
      * default {@code -1} means "no cap applied — use {@code violations.size()}", so the many

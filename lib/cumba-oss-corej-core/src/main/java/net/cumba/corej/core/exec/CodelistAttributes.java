@@ -78,11 +78,19 @@ public final class CodelistAttributes
         {
             // No row resolves a package — the operation's empty result, and its SKIP.
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
-                    "no rows to resolve a CT package from");
+                    "no rows to resolve a CT package from", ProviderSkipCause.INPUT_UNRESOLVED);
         }
         String attribute = args.get(2).value(0).cell().getValueAsString();
-        List<String> values = resolve(provider, args.get(0), args.get(1), attribute,
-                run.rowCount());
+        List<String> packageIds = packageIds(provider, args.get(0), args.get(1), run.rowCount());
+        if (packageIds.isEmpty())
+        {
+            // review B MED-2: no row names a CT package the data can resolve (a missing TSVCDREF /
+            // TSVCDVER) — the input asked nothing, the store was never consulted
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "no CT package resolved from the data for " + attribute,
+                    ProviderSkipCause.INPUT_UNRESOLVED);
+        }
+        List<String> values = attributes(provider, packageIds, attribute);
         if (values.isEmpty())
         {
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
@@ -112,6 +120,14 @@ public final class CodelistAttributes
     static List<String> resolve(MetadataProvider provider, Vector target, Vector version,
             String attribute, int rowCount)
     {
+        return attributes(provider, packageIds(provider, target, version, rowCount), attribute);
+    }
+
+
+    /** The distinct CT package ids the rows resolve, in row order. */
+    private static List<String> packageIds(MetadataProvider provider, Vector target, Vector version,
+            int rowCount)
+    {
         String standard = provider.getStandard();
         List<String> packageIds = new ArrayList<>();
         for (int r = 0; r < rowCount; r++)
@@ -123,6 +139,14 @@ public final class CodelistAttributes
                 packageIds.add(pkgId);
             }
         }
+        return packageIds;
+    }
+
+
+    /** The attribute values the store holds for {@code packageIds}. */
+    private static List<String> attributes(MetadataProvider provider, List<String> packageIds,
+            String attribute)
+    {
         // Order-preserving union with O(1) membership across the (typically one) resolved packages.
         Set<String> out = new LinkedHashSet<>();
         for (String pkgId : packageIds)

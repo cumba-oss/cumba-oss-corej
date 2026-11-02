@@ -224,6 +224,8 @@ class RuleRunnerValueRowFindingTest
                 null, null, null);
         assertTrue(noLibrary.isSkipped());
         assertEquals("Rule skipped — no Library metadata available", noLibrary.getStatusMessage());
+        // review B MED-2: the value path's library gate names the store's cause as well
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, noLibrary.getProviderSkipCause());
 
         MetadataProvider degraded = org.mockito.Mockito.mock(MetadataProvider.class);
         org.mockito.Mockito.when(degraded.isLibraryUnavailable()).thenReturn(true);
@@ -234,6 +236,7 @@ class RuleRunnerValueRowFindingTest
                 "Rule skipped — the CDISC Library could not be consulted for this run, and "
                         + "LIBRARY-level metadata may not be answered from a non-library source",
                 degradedRun.getStatusMessage());
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, degradedRun.getProviderSkipCause());
     }
 
 

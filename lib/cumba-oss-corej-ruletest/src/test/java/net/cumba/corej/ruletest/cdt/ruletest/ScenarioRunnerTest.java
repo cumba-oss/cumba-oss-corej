@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.exec.ProviderSkipCause;
 import net.cumba.corej.core.metadata.store.MetadataStore;
 import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.Presence;
@@ -412,8 +413,8 @@ class ScenarioRunnerTest
     {
         String why = "SKIPPED: Rule skipped — library returned no data for get_codelist_attributes";
         ScenarioRunner.ScenarioEvaluation skippedByTheStore = new ScenarioRunner.ScenarioEvaluation(
-                ScenarioRunner.ScopeGate.IN,
-                new ScenarioRunner.EvalOutcome(false, false, false, List.of(), 0, false, why),
+                ScenarioRunner.ScopeGate.IN, new ScenarioRunner.EvalOutcome(false, false, false,
+                        List.of(), 0, false, why, ProviderSkipCause.STORE_UNSERVABLE),
                 List.of(), null);
         RuleTestScenario ref = scenario("#test CDISC-XX0001 expect=violation domain=AE\n"
                 + "#library-ref standard=sdtmig version=3-4\n", AE);
@@ -433,25 +434,76 @@ class ScenarioRunnerTest
     }
 
 
-    /** EL-R1: which engine skips the {@code #library-ref} rescue treats as unservable. */
+    /**
+     * Engine-language terminal review B MED-2: a {@code #library-ref} scenario whose rule was
+     * SKIPPED because its OWN INPUT resolved nothing to ask the store —
+     * {@code get_codelist_attributes} over a fixture without {@code TSVCDVER}, so no CT package
+     * resolves and the store is never consulted — is JUDGED, not aborted: the store served the
+     * scenario, not executing is the rule's answer, and an {@code expect=violation} scenario is
+     * RED. The engine words the skip as it words a store that answered nothing ("library returned
+     * no data"), which is why the rescue aborted it ({@code REF_NOT_EXECUTED}); it decides on the
+     * engine's structured cause now.
+     */
+    @Test
+    void aLibraryRefScenarioWhoseInputResolvesNothingIsJudged() throws IOException
+    {
+        Rule rule = RulePackageLoader
+                .loadFromString(
+                        """
+                                {"rules":{"CDISC-XX0002":{"Core":{"Id":"CDISC-XX0002","Status":"Published",
+                                "Version":"1"},"Executability":"Fully Executable",
+                                "Scope":{"Domains":{"Include":["TS"]}},
+                                "Bindings":[{"name":"$codes","expression":"get_codelist_attributes(TSVCDREF, TSVCDVER, ct_attribute=\\"Term CCODE\\")"}],
+                                "Check":{"expression":"not empty($codes) and TSVALCD not in $codes"},
+                                "Outcome":{"Message":"a term code outside its codelist"}}}}
+                                """)
+                .getRules().get("CDISC-XX0002");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        String ts = """
+                dataset TS label="Trial Summary"
+                col STUDYID type=Char
+                col TSPARMCD type=Char
+                col TSVALCD type=Char
+                col TSVCDREF type=Char
+                ---
+                S1 | AGEU | C99999 | CDISC
+                ---
+                """;
+        ScenarioRunResult r = ScenarioRunner.run(rule,
+                scenario("#test CDISC-XX0002 expect=violation domain=TS\n"
+                        + "#library-ref standard=sdtmig version=3-4\n", ts),
+                null, environment(store(false)), null);
+        assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
+        assertEquals("VERDICT", r.code(), r.detail());
+        assertTrue(r.detail().contains("never executed"), r.detail());
+    }
+
+
+    /**
+     * EL-R1 + review B MED-2: which engine skips the {@code #library-ref} rescue treats as
+     * unservable — exactly the engine's {@link ProviderSkipCause#STORE_UNSERVABLE}, whatever the
+     * status text says; the text alone, an input that resolved nothing and an error never are.
+     */
     @Test
     void onlyAStoreThatCannotAnswerIsUnservable()
     {
+        String noData = "SKIPPED: Rule skipped — library returned no data for get_codelist_attributes";
+        assertTrue(SkipReason.classify(noData, false, ProviderSkipCause.STORE_UNSERVABLE)
+                .storeUnservable());
+        assertFalse(SkipReason.classify(noData, false, ProviderSkipCause.INPUT_UNRESOLVED)
+                .storeUnservable(), "the rule's input resolved nothing: judged");
         for (String text : List.of("SKIPPED: Rule skipped — no Library access",
                 "SKIPPED: Rule skipped — the CDISC Library could not be consulted for this run",
-                "SKIPPED: Rule skipped — library returned no data for get_codelist_attributes",
-                "SKIPPED: Rule skipped — no Library metadata (rule requires library_* operands)"))
+                noData,
+                "SKIPPED: Rule skipped — no Library metadata (rule requires library_* operands)",
+                "SKIPPED: Rule skipped — Requirements.Variables not met: AEXXX"))
         {
-            assertTrue(SkipReason.classify(text, false).storeUnservable(), text);
+            assertFalse(SkipReason.classify(text, false).storeUnservable(),
+                    "the words without the engine's cause: " + text);
         }
-        for (String text : List.of("SKIPPED: Rule skipped — Requirements.Variables not met: AEXXX",
-                "SKIPPED: Rule skipped — Define-XML returned no data for define_variable_role",
-                "SKIPPED: Rule skipped — the external dictionary returned no data for meddra",
-                "SKIPPED: Rule skipped — precondition not met", "SKIPPED: anything else"))
-        {
-            assertFalse(SkipReason.classify(text, false).storeUnservable(), text);
-        }
-        assertFalse(SkipReason.classify("ERROR: library returned no data", true).storeUnservable(),
+        assertFalse(
+                SkipReason.classify("ERROR: library returned no data", true,
+                        ProviderSkipCause.STORE_UNSERVABLE).storeUnservable(),
                 "an error is judged, never rescued");
     }
 

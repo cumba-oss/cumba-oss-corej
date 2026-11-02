@@ -45,6 +45,9 @@ public final class UnusableProviderAnswerException extends RuntimeException
     /** The provider it depends on. */
     private final ProviderNeed.Kind kind;
 
+    /** Whether the store could not serve the read, or the rule's input resolved nothing to ask. */
+    private final net.cumba.corej.core.exec.ProviderSkipCause cause;
+
     /**
      * A signal naming the function and its provider.
      *
@@ -58,9 +61,43 @@ public final class UnusableProviderAnswerException extends RuntimeException
     public UnusableProviderAnswerException(String aFunction, ProviderNeed.Kind aKind,
             String aDetail)
     {
+        this(aFunction, aKind, aDetail,
+                net.cumba.corej.core.exec.ProviderSkipCause.STORE_UNSERVABLE);
+    }
+
+
+    /**
+     * {@link #UnusableProviderAnswerException(String, ProviderNeed.Kind, String)} with the cause
+     * named: {@code INPUT_UNRESOLVED} when the rule's own input resolved nothing to ask the store
+     * (review B MED-2).
+     *
+     * @param aFunction
+     *            the function whose answer was unusable
+     * @param aKind
+     *            the provider it depends on
+     * @param aDetail
+     *            what was unusable
+     * @param aCause
+     *            the store, or the rule's input
+     */
+    public UnusableProviderAnswerException(String aFunction, ProviderNeed.Kind aKind,
+            String aDetail, net.cumba.corej.core.exec.ProviderSkipCause aCause)
+    {
         super(aFunction + ": " + aDetail);
         function = aFunction;
         kind = aKind;
+        cause = aCause;
+    }
+
+
+    /**
+     * Whether the store could not serve the read, or the rule's input resolved nothing to ask.
+     *
+     * @return the cause
+     */
+    public net.cumba.corej.core.exec.ProviderSkipCause skipCause()
+    {
+        return cause;
     }
 
 

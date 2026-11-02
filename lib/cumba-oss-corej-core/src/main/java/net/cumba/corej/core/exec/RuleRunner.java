@@ -777,7 +777,7 @@ public final class RuleRunner
                                         + " non-library source"
                                 : "Rule skipped — no Library metadata "
                                         + "(rule requires library_* operands)")
-                        .build();
+                        .providerSkipCause(ProviderSkipCause.STORE_UNSERVABLE).build();
             }
         }
 
@@ -1084,7 +1084,8 @@ public final class RuleRunner
             return RuleExecutionResult.builder().ruleId(ruleId).message(message)
                     .violations(List.of()).totalRows(RealRows.count(evalTable))
                     .status(RuleExecutionStatus.SKIPPED)
-                    .statusMessage("Rule skipped — no Library access").build();
+                    .statusMessage("Rule skipped — no Library access")
+                    .providerSkipCause(ProviderSkipCause.STORE_UNSERVABLE).build();
         }
         // (T2-residual's define-set operation arm — define_variable_names / define_key_variables
         // in a binding — is the DefineNeed gate at the top of execute since EB4: the binding's
@@ -1366,9 +1367,19 @@ public final class RuleRunner
         case DICTIONARY -> "Rule skipped — the external dictionary returned no data for "
                 + unusable.function();
         };
+        // review B MED-2: the Library's own cause rides along; a Library that could not be
+        // consulted is the store's whatever the function said
+        @Nullable
+        ProviderSkipCause cause = null;
+        if (unusable.kind() == net.cumba.corej.core.expr.eval.ProviderNeed.Kind.LIBRARY)
+        {
+            cause = libraryProvider != null && libraryProvider.isLibraryUnavailable()
+                    ? ProviderSkipCause.STORE_UNSERVABLE
+                    : unusable.skipCause();
+        }
         return RuleExecutionResult.builder().ruleId(ruleId).message(message).violations(List.of())
                 .totalRows(RealRows.count(table)).status(RuleExecutionStatus.SKIPPED)
-                .statusMessage(statusMessage).build();
+                .statusMessage(statusMessage).providerSkipCause(cause).build();
     }
 
 
@@ -3044,12 +3055,17 @@ public final class RuleRunner
     }
 
 
+    /**
+     * The SKIPPED result of the metadata paths' library gate: no Library, or one that could not be
+     * consulted — the store's cause (review B MED-2), as on every other library gate.
+     */
     private static RuleExecutionResult metadataSkipped(@Nullable String ruleId,
             @Nullable String message, EvaluationContext ctx, String reason)
     {
         return RuleExecutionResult.builder().ruleId(ruleId).message(message).violations(List.of())
                 .totalRows(RealRows.count(ctx.getTable())).status(RuleExecutionStatus.SKIPPED)
-                .statusMessage("Rule skipped — " + reason).build();
+                .statusMessage("Rule skipped — " + reason)
+                .providerSkipCause(ProviderSkipCause.STORE_UNSERVABLE).build();
     }
 
 

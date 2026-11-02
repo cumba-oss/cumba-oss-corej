@@ -217,12 +217,40 @@ public final class ScenarioRunner
      */
     public record EvalOutcome(boolean violated, boolean executed, boolean errored,
             List<Violation> violations, long totalCount, boolean truncated,
-            @Nullable String notExecutedReason)
+            @Nullable String notExecutedReason,
+            net.cumba.corej.core.exec.@Nullable ProviderSkipCause providerSkipCause)
     {
 
         public EvalOutcome
         {
             violations = List.copyOf(violations);
+        }
+
+
+        /**
+         * An outcome without a provider skip cause.
+         *
+         * @param violated
+         *            whether the rule fired
+         * @param executed
+         *            whether it ran
+         * @param errored
+         *            whether it errored
+         * @param violations
+         *            its violations
+         * @param totalCount
+         *            the violation count
+         * @param truncated
+         *            whether the violations were capped
+         * @param notExecutedReason
+         *            why it did not run, or {@code null}
+         */
+        public EvalOutcome(boolean violated, boolean executed, boolean errored,
+                List<Violation> violations, long totalCount, boolean truncated,
+                @Nullable String notExecutedReason)
+        {
+            this(violated, executed, errored, violations, totalCount, truncated, notExecutedReason,
+                    null);
         }
     }
 
@@ -234,8 +262,11 @@ public final class ScenarioRunner
      *            the kind
      * @param text
      *            the engine's (or the gate's) own words
+     * @param providerSkipCause
+     *            the engine's provider skip cause ({@code RuleExecutionResult}), or {@code null}
      */
-    public record SkipReason(Kind kind, String text)
+    public record SkipReason(Kind kind, String text,
+            net.cumba.corej.core.exec.@Nullable ProviderSkipCause providerSkipCause)
     {
 
         /** The kinds, derived from the engine's status messages and the scope gate. */
@@ -267,12 +298,30 @@ public final class ScenarioRunner
 
         static SkipReason of(Kind aKind, String aText)
         {
-            return new SkipReason(aKind, aText);
+            return new SkipReason(aKind, aText, null);
         }
 
 
-        /** Classify an engine status text ({@code "SKIPPED: Rule skipped — …"}). */
+        /** Classify an engine status text ({@code "SKIPPED: Rule skipped — …"}), no cause. */
         static SkipReason classify(String aText, boolean aErrored)
+        {
+            return classify(aText, aErrored, null);
+        }
+
+
+        /**
+         * Classify an engine status text, carrying the engine's provider skip cause.
+         *
+         * @param aText
+         *            the engine's status text
+         * @param aErrored
+         *            whether the run errored
+         * @param aCause
+         *            {@code RuleExecutionResult.getProviderSkipCause()}, or {@code null}
+         * @return the reason
+         */
+        static SkipReason classify(String aText, boolean aErrored,
+                net.cumba.corej.core.exec.@Nullable ProviderSkipCause aCause)
         {
             String t = aText.toLowerCase(Locale.ROOT);
             Kind kind;
@@ -318,29 +367,29 @@ public final class ScenarioRunner
             {
                 kind = Kind.OTHER;
             }
-            return new SkipReason(kind, aText);
+            return new SkipReason(kind, aText, aCause);
         }
 
 
         /**
          * Whether this skip says the CDISC Library — for a {@code #library-ref} scenario, the
-         * metadata store — could not answer what the rule asked: no Library access, a Library that
-         * could not be consulted, a Library read that returned no data, or no Library metadata at
-         * all. Every other skip (the rule's {@code Requirements}, its precondition, its levels, an
-         * expansion, Define-XML or a dictionary) is the rule's own answer on data the store served,
-         * and is judged ({@code PLAN-engine-limits-unowned} EL-R1).
+         * metadata store — could not serve what the rule asked: the engine's
+         * {@code ProviderSkipCause.STORE_UNSERVABLE} (no Library access, a Library that could not
+         * be consulted, no Library metadata, a store that answered nothing for a resolved
+         * question). Every other skip is the rule's own answer on data the store served, and is
+         * judged ({@code PLAN-engine-limits-unowned} EL-R1) — its {@code Requirements}, its
+         * precondition, its levels, an expansion, Define-XML or a dictionary, and (review B MED-2
+         * of the engine-language terminal review) a Library read whose INPUT resolved nothing to
+         * ask ({@code INPUT_UNRESOLVED}: a {@code TSVCDVER}-less fixture), which the status words
+         * ("library returned no data") used to pass off as the store's. Decided on the engine's
+         * structured cause, never on the status text.
          *
          * @return {@code true} for the unservable case the {@code #library-ref} rescue aborts
          */
         public boolean storeUnservable()
         {
-            if (kind == Kind.LIBRARY_UNAVAILABLE)
-            {
-                return true;
-            }
-            String t = text.toLowerCase(Locale.ROOT);
-            return kind != Kind.ERROR && (t.contains("library returned no data")
-                    || t.contains("no library metadata"));
+            return kind != Kind.ERROR
+                    && providerSkipCause == net.cumba.corej.core.exec.ProviderSkipCause.STORE_UNSERVABLE;
         }
     }
 
@@ -721,7 +770,7 @@ public final class ScenarioRunner
         }
         SkipReason skip = outcome.executed() ? null
                 : SkipReason.classify(String.valueOf(outcome.notExecutedReason()),
-                        outcome.errored());
+                        outcome.errored(), outcome.providerSkipCause());
 
         // #library-ref only: a configured-but-degraded Library leaves every (sub-)rule SKIPPED —
         // abort rather than fail the verdict assertion.
@@ -959,7 +1008,8 @@ public final class ScenarioRunner
             boolean ran = !(r.isSkipped() || r.isError());
             yield new EvalOutcome(!r.isError() && r.hasViolations(), ran, r.isError(), v,
                     r.isError() ? 0 : r.getViolationCount(), !r.isError() && r.isTruncated(),
-                    ran ? null : r.getStatus() + ": " + r.getStatusMessage());
+                    ran ? null : r.getStatus() + ": " + r.getStatusMessage(),
+                    ran ? null : r.getProviderSkipCause());
         }
         // No matching column: the rule does not apply to this fixture, so nothing was exercised.
         // Reported as not-executed so an expect=noViolation scenario cannot pass vacuously when
@@ -978,6 +1028,7 @@ public final class ScenarioRunner
             boolean executed = false;
             boolean errored = false;
             String notExecuted = null;
+            net.cumba.corej.core.exec.ProviderSkipCause notExecutedCause = null;
             List<Violation> all = new ArrayList<>();
             long total = 0;
             boolean truncated = false;
@@ -999,6 +1050,7 @@ public final class ScenarioRunner
                     {
                         // First non-executing expansion explains the set when NONE executes.
                         notExecuted = res.getStatus() + ": " + res.getStatusMessage();
+                        notExecutedCause = res.getProviderSkipCause();
                     }
                 }
                 if (res.isError())
@@ -1020,7 +1072,7 @@ public final class ScenarioRunner
                 truncated |= res.isTruncated();
             }
             yield new EvalOutcome(violated, executed, errored, all, total, truncated,
-                    executed ? null : notExecuted);
+                    executed ? null : notExecuted, executed ? null : notExecutedCause);
         }
         };
     }

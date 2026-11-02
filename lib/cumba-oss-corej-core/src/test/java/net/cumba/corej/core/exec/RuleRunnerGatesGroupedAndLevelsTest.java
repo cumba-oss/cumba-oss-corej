@@ -75,6 +75,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
         assertTrue(noLibrary.isSkipped());
         assertEquals("Rule skipped — no Library metadata (rule requires library_* operands)",
                 noLibrary.getStatusMessage());
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, noLibrary.getProviderSkipCause());
 
         MetadataProvider degraded = org.mockito.Mockito.mock(MetadataProvider.class);
         org.mockito.Mockito.when(degraded.isLibraryUnavailable()).thenReturn(true);
@@ -85,6 +86,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
                 "Rule skipped — the CDISC Library could not be consulted for this run, and "
                         + "library_* operands may not be answered from a non-library source",
                 degradedRun.getStatusMessage());
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, degradedRun.getProviderSkipCause());
 
         Rule literal = load("{\"Core\":{\"Id\":\"R1\"},\"Sensitivity\":\"Record\","
                 + "\"Check\":{\"any\":[{\"expression\": \"AESEV == \\\"library_variable_role\\\"\"}]},"
@@ -118,6 +120,8 @@ class RuleRunnerGatesGroupedAndLevelsTest
                 null);
         assertTrue(missing.isSkipped());
         assertEquals("Rule skipped — no Library metadata available", missing.getStatusMessage());
+        // review B MED-2: the store's cause is set where the skip is decided, on this gate too
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, missing.getProviderSkipCause());
 
         MetadataProvider degraded = org.mockito.Mockito.mock(MetadataProvider.class);
         org.mockito.Mockito.when(degraded.isLibraryUnavailable()).thenReturn(true);
@@ -128,6 +132,7 @@ class RuleRunnerGatesGroupedAndLevelsTest
                 "Rule skipped — the CDISC Library could not be consulted for this run, and "
                         + "LIBRARY-level metadata may not be answered from a non-library source",
                 degradedRun.getStatusMessage());
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, degradedRun.getProviderSkipCause());
     }
 
     // -----------------------------------------------------------------------

@@ -1197,12 +1197,13 @@ public class Rule
      * library/define/dictionary-dependent operation call <em>without</em> the
      * {@code library_available() and available(<op>)} gate used to silently PASS where the legacy
      * contract demands SKIPPED (the ungated call broadcast {@code null}). Since the null-free value
-     * channel the ungated call is not answered at all: it raises
+     * channel the ungated call is not answered at all: a library / define call raises
      * {@code UnusableProviderAnswerException} at evaluation and the rule is SKIPPED with the
-     * provider's reason. The loader still injects the gate shape the retired offline converter
-     * {@code OperationInliner} once baked into the corpus, so the SKIP is a declared precondition
-     * decided before any row is read. The shipped corpus never needs the injection (held to zero by
-     * a committed corpus test).
+     * provider's reason, a dictionary function raises {@code UngatedProviderReachException} and the
+     * rule is ERROR (a tripwire for a gate hole; review B LOW-2). The loader still injects the gate
+     * shape the retired offline converter {@code OperationInliner} once baked into the corpus, so
+     * the SKIP is a declared precondition decided before any row is read. The shipped corpus never
+     * needs the injection (held to zero by a committed corpus test).
      *
      * <p>
      * Populated only at runtime by the loader; never serialised. Also logged at {@code INFO}.
