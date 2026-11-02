@@ -1485,6 +1485,9 @@ public final class LibraryValidator
         net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache = EXPR_CACHE_DISABLED
                 ? null
                 : net.cumba.corej.core.exec.ExpressionResultCache.soft(aBudget);
+        // PLAN-corej-memory-footprint-followups unit 5a: the grouping instrument, on at FINE only
+        net.cumba.corej.core.exec.group.@Nullable GroupingCounters grouping = LOGGER.isLoggable(
+                Level.DEBUG) ? new net.cumba.corej.core.exec.group.GroupingCounters() : null;
 
         List<Rule> generatedRules = pkg.getRules();
 
@@ -1502,18 +1505,22 @@ public final class LibraryValidator
         if (ruleThreads <= 1 || generatedRules.size() < 2)
         {
             // Sequential path — zero fan-out.
-            for (Rule rule : generatedRules)
+            try (var _ = net.cumba.corej.core.exec.group.GroupingCounters.bind(grouping))
             {
-                RuleExecutionResult result = executeRule(rule, table, aResolver, domainPrefix,
-                        joinCache, exprCache, domain, fileName);
-                dsResult.addRuleResult(rule, result);
+                for (Rule rule : generatedRules)
+                {
+                    RuleExecutionResult result = executeRule(rule, table, aResolver, domainPrefix,
+                            joinCache, exprCache, domain, fileName);
+                    dsResult.addRuleResult(rule, result);
+                }
             }
         }
         else
         {
             // Parallel path — one task per rule (the rule is the unit of work).
-            RuleExecutionResult[] slots = executeRulesInParallel(generatedRules, new RuleRunCtx(
-                    table, aResolver, domainPrefix, joinCache, exprCache, domain, fileName));
+            RuleExecutionResult[] slots = executeRulesInParallel(generatedRules,
+                    new RuleRunCtx(table, aResolver, domainPrefix, joinCache, exprCache, domain,
+                            fileName, grouping));
             for (int i = 0; i < generatedRules.size(); i++)
             {
                 dsResult.addRuleResult(generatedRules.get(i), slots[i]);
@@ -1527,6 +1534,10 @@ public final class LibraryValidator
                     domain, exprCache.size(), exprCache.counters());
             // the dataset is done: its entries leave the run's budget
             exprCache.release();
+        }
+        if (grouping != null)
+        {
+            LOGGER.log(Level.DEBUG, "Dataset {0}: grouping {1}.", domain, grouping.summary());
         }
 
         // Fire the runtime listener for every input rule that the generator filtered out by
@@ -1639,7 +1650,8 @@ public final class LibraryValidator
     private record RuleRunCtx(IDataTable table, DatasetResolver resolver, String domainPrefix,
             net.cumba.corej.core.exec.JoinCache joinCache,
             net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache, String domain,
-            @Nullable String fileName)
+            @Nullable String fileName,
+            net.cumba.corej.core.exec.group.@Nullable GroupingCounters grouping)
     {
     }
 
@@ -1696,9 +1708,12 @@ public final class LibraryValidator
     private void runRuleIntoSlot(Rule rule, RuleRunCtx ctx, RuleExecutionResult[] slots,
             Map<Rule, Integer> slotByRule)
     {
-        slots[Objects.requireNonNull(slotByRule.get(rule))] = executeRule(rule, ctx.table(),
-                ctx.resolver(), ctx.domainPrefix(), ctx.joinCache(), ctx.exprCache(), ctx.domain(),
-                ctx.fileName());
+        try (var _ = net.cumba.corej.core.exec.group.GroupingCounters.bind(ctx.grouping()))
+        {
+            slots[Objects.requireNonNull(slotByRule.get(rule))] = executeRule(rule, ctx.table(),
+                    ctx.resolver(), ctx.domainPrefix(), ctx.joinCache(), ctx.exprCache(),
+                    ctx.domain(), ctx.fileName());
+        }
     }
 
 

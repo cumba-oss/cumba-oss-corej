@@ -3,6 +3,7 @@ package net.cumba.corej.core.report;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -96,6 +97,38 @@ class LibraryValidatorLogTest
     private static long count(LoggerCapture log, String fragment)
     {
         return log.messages().stream().filter(m -> m != null && m.contains(fragment)).count();
+    }
+
+
+    /**
+     * {@code PLAN-corej-memory-footprint-followups} unit 5a: at DEBUG ({@code FINE}) each dataset
+     * writes one grouping-instrument line — its index builds, the repeats among them and the key
+     * columns' readers.
+     */
+    @Test
+    void theGroupingInstrumentWritesOneLinePerDatasetAtDebug() throws IOException
+    {
+        List<Rule> rules = load("""
+                {"rules": {"LV-UNIQ": {
+                  "Core": { "Id": "LV-UNIQ" }, "Sensitivity": "Record",
+                  "Scope": { "Domains": { "Include": ["DM"] } },
+                  "Check": { "expression": "not is_unique_set([STUDYID])" },
+                  "Outcome": { "Message": "duplicate", "Output_Variables": ["STUDYID"] }
+                }}}
+                """);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            LibraryValidator.builder().provider(providerWithDm()).rules(rules)
+                    .targetDataset("DM", "dm.xpt", dm()).validate();
+            LogRecord grouping = only(log, "Dataset {0}: grouping");
+            assertEquals(Level.FINE, grouping.getLevel());
+            assertEquals("DM", grouping.getParameters()[0]);
+            String summary = String.valueOf(grouping.getParameters()[1]);
+            assertTrue(summary.startsWith("1 index build(s) over 1 distinct key(s), 0 repeated"),
+                    summary);
+            // DM is a MockTable: its one key column is read the slow way, one cell per row
+            assertTrue(summary.contains("slow 1 (2 slow cells)"), summary);
+        }
     }
 
 

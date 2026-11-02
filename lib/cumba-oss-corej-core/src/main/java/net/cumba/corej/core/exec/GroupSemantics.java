@@ -15,6 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import net.cumba.corej.core.exec.group.GroupIndex;
+import net.cumba.corej.core.exec.group.GroupingCounters;
 import net.cumba.corej.core.exec.group.KeyColumn;
 import net.cumba.corej.core.exec.group.KeyColumns;
 import net.cumba.datatable.DataTableMeta;
@@ -1127,6 +1128,7 @@ public final class GroupSemantics
         // non-participant, a whitespace-only one participates). A name with more than one
         // distinct value tuple — or a tuple with more than one name — is exactly a group of one
         // side whose rows do not all share the other side's group.
+        long start = GroupingCounters.start();
         KeyColumn[] name = KeyColumns.of(table, rowCount, new int[]
         {
                 nameIdx
@@ -1138,6 +1140,10 @@ public final class GroupSemantics
                 && !KeyColumns.anyBlank(values, r, GroupKeyPolicy.FOLD_BLANK_KEYS);
         GroupIndex byName = GroupIndex.build(rowCount, name, participates);
         GroupIndex byValues = GroupIndex.build(rowCount, values, r -> byName.groupOf(r) >= 0);
+        GroupingCounters.built(start, table,
+                java.util.stream.IntStream.concat(java.util.stream.IntStream.of(nameIdx),
+                        java.util.Arrays.stream(valueIdx)).toArray(),
+                null, "is_unique_relationship");
         boolean[] nameNotUnique = mixedPartner(byName, byValues);
         boolean[] valuesNotUnique = mixedPartner(byValues, byName);
         BitSet result = new BitSet(rowCount);

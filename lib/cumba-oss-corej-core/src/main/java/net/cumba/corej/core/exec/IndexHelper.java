@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.IntPredicate;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.group.GroupIndex;
+import net.cumba.corej.core.exec.group.GroupingCounters;
 import net.cumba.corej.core.exec.group.KeyColumn;
 import net.cumba.corej.core.exec.group.KeyColumns;
 import net.cumba.datatable.DataTableMeta;
@@ -25,8 +26,10 @@ import org.jspecify.annotations.Nullable;
  * key of an earlier one — the shape of the defect {@code PLAN-grouping-key-identity} closed,
  * possible only while the datatable index and the key identity could disagree (Long 2 vs Double 2.0
  * formed two blocks with one identity key, and the rule ERRORed). The grouping now IS the identity,
- * so two groups never share a key; {@code GroupIndexDifferentialTest} is the guard that replaces
- * the tripwire (memory {@code silent-disarming-guards}: retired by name, never left disarmed).
+ * so two groups never share a key; {@code GroupIndexTest} is the guard that replaces the tripwire
+ * (memory {@code silent-disarming-guards}: retired by name, never left disarmed) — since the old
+ * builders' deletion ({@code PLAN-corej-memory-footprint-followups} unit 6) by reader independence
+ * and literal partitions.
  * </p>
  */
 final class IndexHelper
@@ -385,10 +388,14 @@ final class IndexHelper
             @Nullable String context)
     {
         int n = Math.toIntExact(table.getRowCount());
+        long start = GroupingCounters.start();
         KeyColumn[] keys = KeyColumns.of(table, n, columns, patterns, context);
         IntPredicate include = policy.keepMissings() ? null
                 : r -> !KeyColumns.anyBlank(keys, r, policy);
-        return GroupIndex.build(n, keys, include);
+        GroupIndex index = GroupIndex.build(n, keys, include);
+        GroupingCounters.built(start, table, columns, patterns,
+                policy.keepMissings() + "/" + policy.blankness());
+        return index;
     }
 
 

@@ -70,6 +70,7 @@ public final class KeyColumns
             IColumnReader reader = base(table, columns[i]).reader(columns[i]);
             Pattern p = patterns == null ? null : patterns[i];
             out.add(p == null ? new ReaderColumn(reader) : folded(reader, n, p));
+            GroupingCounters.column(reader.kind(), p != null, n);
             if (kinds != null)
             {
                 kinds.add(table.getMetaData().getColumn(columns[i]).getName() + "=" + kindOf(reader)
