@@ -148,6 +148,28 @@ class ConditionalPresenceReporterTest
     }
 
 
+    /**
+     * The coverage decision is no execution of the run: a runtime listener sees the reporter run
+     * exactly as often as without EL7-ADS (once, in the study-anchor pass) — the pre-evaluation
+     * goes straight to the runner.
+     */
+    @Test
+    void theCoverageDecisionIsInvisibleToTheRuntimeListener() throws Exception
+    {
+        List<Rule> rules = List.of(conditionalReporter(), dmDependentRule());
+        IDataTable ae = MockTable.of().name("AE").col("STUDYID", "S1", "S1").col("AGE", "31", "32")
+                .build();
+        IDataTable ts = MockTable.of().name("TS").col("STUDYID", "S1").col("TSPARMCD", "STYPE")
+                .col("TSVAL", "INTERVENTIONAL").build();
+        List<String> executed = new ArrayList<>();
+        LibraryValidator.builder().provider(provider()).rules(rules)
+                .targetDataset("AE", "ae.json", ae).targetDataset("TS", "ts.json", ts)
+                .runtimeListener(entry -> executed.add(String.valueOf(entry.coreId()))).build()
+                .validate();
+        assertEquals(1, executed.stream().filter("REP-1"::equals).count(), executed.toString());
+    }
+
+
     @Test
     void whereTheConditionDoesNotHoldTheDependantRunsAndJudgesTheAbsenceItself() throws Exception
     {

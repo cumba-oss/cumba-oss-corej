@@ -1237,8 +1237,23 @@ public final class LibraryValidator
                 continue;
             }
             String name = Objects.requireNonNullElse(table.getMetaData().getName(), STUDY_DATASET);
-            RuleExecutionResult result = executeRule(rule, table, resolver, name, null, null, name,
-                    null);
+            // straight to the runner, not executeRule: this decides coverage, it is no execution
+            // of the run — no runtime listener may see it (the rule runs again in its own pass,
+            // where its finding is reported); a failure only withholds the coverage
+            RuleExecutionResult result;
+            try
+            {
+                result = RuleRunner.execute(rule, table, resolver, name, provider, null,
+                        defineProvider, maxErrorsPerRule, null, dictionaryProvider, vlmResolver,
+                        definePresence, presenceReportedDatasets, crossStandardDatasets,
+                        severityThreshold);
+            }
+            catch (RuntimeException e)
+            {
+                LOGGER.log(Level.DEBUG, "EL7-ADS: {0} could not decide its coverage: {1}",
+                        rule.effectiveId(), e.toString());
+                continue;
+            }
             if (result.getStatus() == RuleExecutionStatus.EXECUTED
                     && !result.getViolations().isEmpty())
             {
