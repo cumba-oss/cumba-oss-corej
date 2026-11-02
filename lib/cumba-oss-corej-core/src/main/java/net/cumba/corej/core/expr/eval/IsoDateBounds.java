@@ -6,6 +6,7 @@ import java.time.YearMonth;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.cumba.corej.core.exec.IsoDateComponents;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.jspecify.annotations.Nullable;
 
@@ -70,9 +71,23 @@ import org.jspecify.annotations.Nullable;
  * <td colspan="2"><i>null — cannot be positioned</i></td>
  * </tr>
  * <tr>
- * <td>{@code 2003-12-15T-:15}, {@code -----T07:15} (an omitted component, IV2)</td>
- * <td colspan="2"><i>null — valid since {@code PLAN-invalid-date-iso-forms}, deliberately not
- * placed (IV3 (a)); routed here by {@link ScalarSemantics#isMaskedDate}</i></td>
+ * <td>{@code 2003-12-15T-:15} (an omitted hour, IV2)</td>
+ * <td>{@code 2003-12-15T00:15:00}</td>
+ * <td>{@code 2003-12-15T23:15:59}</td>
+ * </tr>
+ * <tr>
+ * <td>{@code 2003-12-15T13:-:17} (an omitted minute)</td>
+ * <td>{@code 2003-12-15T13:00:17}</td>
+ * <td>{@code 2003-12-15T13:59:17}</td>
+ * </tr>
+ * <tr>
+ * <td>{@code 2003-12-15T-:15+05:30} (an offset shifts both ends, MB3)</td>
+ * <td>{@code 2003-12-14T18:45:00}</td>
+ * <td>{@code 2003-12-15T17:45:59}</td>
+ * </tr>
+ * <tr>
+ * <td>{@code -----T07:15}, {@code --12-15T07:15} (no year)</td>
+ * <td colspan="2"><i>null — cannot be positioned (D26)</i></td>
  * </tr>
  * <tr>
  * <td>{@code 2003-12-15T10:00/PT2H} (a duration half, IV1)</td>
@@ -83,6 +98,18 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A month-masked value denotes a <b>non-contiguous</b> set ({@code 2012---15} is twelve dates, not
  * a range); the hull is the bounding interval, which is all the selection rule needs.
+ * </p>
+ *
+ * <p>
+ * &#9873; <b>The omitted components ({@code PLAN-iso-masked-date-bounds}).</b> SDTMIG 3.4
+ * &sect;4.4.2 p. 40 calls a value with an omitted component an <i>"uncertainty interval"</i>, and
+ * omission is bounded exactly as right truncation is: every unknown component — a single-hyphen
+ * placeholder or a truncated tail — at its minimum for the lower bound and its maximum for the
+ * upper (MB1, {@link #maskedBound}); no year, no hull (MB2, D26); a UTC offset shifts both ends of
+ * a masked time (MB3, the EB1 rule); the value's precision is its finest present component (MB4,
+ * {@link #maskedPrecision}); a masked time of a complete calendar day is determined, as an hour is
+ * (MB5, PI-Q4 (ii)). Valid since {@code PLAN-invalid-date-iso-forms} (IV2), placed since this plan;
+ * IV3 (a)'s null hull stays only for the duration interval (D7 below).
  * </p>
  *
  * <h2>The ISO interval of uncertainty (Fix #212)</h2>
@@ -162,7 +189,8 @@ public final class IsoDateBounds
      * for <i>winning</i> an extreme. Day precision counts as determined: these are date extremes,
      * and {@code 2012-06-15} is a determinate calendar day — and so, since PACK I E5 (PI-Q4 (ii)),
      * does hour precision ({@code 2012-06-15T10}): one hour lies within one day
-     * ({@link #isDeterminedCore}).
+     * ({@link #isDeterminedCore}) — and, since {@code PLAN-iso-masked-date-bounds} MB5, a masked
+     * time of a complete day ({@code 2012-06-15T-:15}), for the same reason.
      *
      * <p>
      * &#9873; <b>An interval of uncertainty is never determined</b> (D5) — uncertainty is what it
@@ -220,8 +248,11 @@ public final class IsoDateBounds
             return false;
         }
         String core = core(s);
+        // L-E18 review H1: a masked time whose UTC shift leaves the four-digit year has no hull
+        // (maskedHalfBound), so it is not determined either (isDetermined ⇒ canPosition)
         return core != null && isReadableCore(core) && CalendarDates.isValidDate(core)
-                && isDeterminedCore(core);
+                && isDeterminedCore(core) && (!ScalarSemantics.isMaskedDate(core)
+                        || maskedHalfBound(Objects.requireNonNull(s).trim(), core, false) != null);
     }
 
 
@@ -238,9 +269,29 @@ public final class IsoDateBounds
      */
     private static boolean isDeterminedCore(String core)
     {
-        return ScalarSemantics.isCompleteDate(core) || isHourPrecision(core);
+        return ScalarSemantics.isCompleteDate(core) || isHourPrecision(core)
+                || isMaskedTimeOfACompleteDay(core);
     }
 
+
+    /**
+     * {@code PLAN-iso-masked-date-bounds} MB5 — a masked <b>time</b> whose date part is a complete
+     * calendar day ({@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}) lies within that day, the
+     * PI-Q4 (ii) reason an hour is determined. The core must decode <b>as written</b>
+     * ({@link ScalarSemantics#isoComponents}, no re-strip) — the same reading {@link #maskedBound}
+     * bounds by, so a stacked decoration ({@code 2003-12-15T-:15Z} as a core) is never determined
+     * while it has no hull ({@code isDetermined ⇒ canPosition}, Fix #226). A masked date
+     * ({@code 2003---15T07:15}) spans months and is not.
+     */
+    private static boolean isMaskedTimeOfACompleteDay(String core)
+    {
+        return core.length() > DATE_PART && core.charAt(DATE_PART) == 'T'
+                && ScalarSemantics.isMaskedDate(core) && ScalarSemantics.isoComponents(core) != null
+                && CalendarDates.isCompleteDatePart(core);
+    }
+
+    /** The length of {@code yyyy-MM-dd}, and the index of a time designator after it. */
+    private static final int DATE_PART = 10;
 
     /**
      * Exactly {@code yyyy-MM-ddTHH}: a complete calendar date, {@code 'T'}, a two-digit hour
@@ -419,10 +470,12 @@ public final class IsoDateBounds
         }
         if (ScalarSemantics.isMaskedDate(core))
         {
-            // masked: never a complete date (isReadableCore's javadoc: disjoint lengths)
-            String lo = maskedBound(core, false);
-            String hi = maskedBound(core, true);
-            return lo == null || hi == null ? null : new Hull(lo, hi, false);
+            // masked: never a complete date (isReadableCore's javadoc: disjoint lengths); a masked
+            // time of a complete day is determined (MB5) — the one predicate isDetermined asks
+            String trimmed = Objects.requireNonNull(s).trim(); // core != null proves s != null
+            String lo = maskedHalfBound(trimmed, core, false);
+            String hi = maskedHalfBound(trimmed, core, true);
+            return lo == null || hi == null ? null : new Hull(lo, hi, isDeterminedCore(core));
         }
         if (!CalendarDates.isValidDate(core))
         {
@@ -836,14 +889,14 @@ public final class IsoDateBounds
         // month precision (length 9 → tier 7) and would emit the nonsense "2012-06---01T00:00:00".
         // Asking isMaskedDate up front makes the two branches disjoint by construction, so
         // widening the validator cannot reroute anything.
+        String trimmed = Objects.requireNonNull(s).trim(); // core != null proves s != null
         if (ScalarSemantics.isMaskedDate(core))
         {
-            return maskedBound(core, high);
+            return maskedHalfBound(trimmed, core, high);
         }
         // EB1 (R1 HIGH): an hour whose offset refines its tier is bounded in local time, both
         // ends shifted — see subHourOffsetAt. The raw value is asked, not the core: the core has
         // already lost the hour tier.
-        String trimmed = Objects.requireNonNull(s).trim(); // core != null proves s != null
         int subHour = subHourOffsetAt(trimmed);
         return subHour >= 0 ? shiftedHourBound(trimmed, subHour, high) : truncatedBound(core, high);
     }
@@ -896,21 +949,23 @@ public final class IsoDateBounds
      * </p>
      *
      * <p>
-     * &#9873; {@code PLAN-invalid-date-iso-forms} IV3 (a): every <b>omitted-component</b> shape
-     * {@code isMaskedDate} now also accepts ({@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17},
-     * {@code -----T07:15}, {@code 2003---15T07:15}, {@code ----15}, …) falls through to
-     * {@code null} here <em>on purpose</em>. Some of them have a hull in principle (the day of
-     * {@code 2003-12-15T-:15}); placing them is a comparison-semantics design of its own, and the
-     * plan's contract is that validity moved and nothing else did. The dispatch — not a validator's
-     * verdict — is what keeps them out of {@link #truncatedBound}, which would otherwise append a
-     * suffix by length and return the non-date {@code 2003-12-15T-:15:00:00}.
+     * &#9873; <b>The omitted-component shapes</b> {@code isMaskedDate} also accepts since
+     * {@code PLAN-invalid-date-iso-forms} IV2 ({@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17},
+     * {@code 2003---15T07:15}, {@code 2003----T07}, …) are bounded by their decoded components
+     * since {@code PLAN-iso-masked-date-bounds} MB1 ({@link #componentBound}): every unknown
+     * component at its extreme, exactly as {@link #hull} fills a masked month or day. A shape with
+     * no year ({@code -----T07:15}, {@code --12-15T07:15}, {@code ----15}) stays {@code null}
+     * (MB2). The dispatch — not a validator's verdict — is still what keeps them out of
+     * {@link #truncatedBound}, which would append a suffix by length and return the non-date
+     * {@code 2003-12-15T-:15:00:00} (review H1 of {@code PLAN-invalid-date-iso-forms}).
      * </p>
      *
      * <p>
-     * &#9873; {@link #DAY_MASKED} and {@link #MONTH_MASKED} together accept exactly the day- and
-     * month-masked halves of {@code isMaskedDate}; every other masked shape falls through to
-     * {@code null}. That containment is what makes {@link #bound}'s shape-first dispatch
-     * behaviour-preserving, and it is pinned by a test rather than left to inspection.
+     * &#9873; {@link #DAY_MASKED} and {@link #MONTH_MASKED} answer first and are unchanged, so the
+     * SDTM masked dates keep their pre-plan hull by construction; the component arm is reached only
+     * by a shape they reject, all of which answered {@code null} before. It decodes the core <b>as
+     * written</b> ({@link ScalarSemantics#isoComponents} does not re-strip), so a doubly-decorated
+     * masked value ({@code 2003-12-15T-:15ZZ}) keeps its {@code null}.
      * </p>
      */
     static @Nullable String maskedBound(String core, boolean high)
@@ -925,7 +980,147 @@ public final class IsoDateBounds
         {
             return hull(month.group(1), null, month.group(2), high);
         }
-        return null;
+        if (!ScalarSemantics.isMaskedDate(core))
+        {
+            return null; // a right truncation decodes too; it is truncatedBound's (the dispatch
+                         // pin)
+        }
+        IsoDateComponents c = ScalarSemantics.isoComponents(core);
+        return c == null ? null : componentBound(c, high);
+    }
+
+
+    /**
+     * MB1 — the extreme candidate of a decoded masked layout: each unknown component at its minimum
+     * ({@code high == false}) or maximum, the day's maximum the last day of the month it lands in;
+     * {@code null} without a year (MB2) or for a calendar-impossible value. The candidates' order
+     * is lexicographic by component and every unknown component ranges independently, so these two
+     * completions are the earliest and the latest candidate — a masked month with a known day takes
+     * January / December, which hold every day 1..31.
+     */
+    private static @Nullable String componentBound(IsoDateComponents c, boolean high)
+    {
+        int absent = IsoDateComponents.ABSENT;
+        if (c.year() == absent)
+        {
+            return null;
+        }
+        int month = c.month() != absent ? c.month() : high ? 12 : 1;
+        int hour = c.hour() != absent ? c.hour() : high ? 23 : 0;
+        int minute = c.minute() != absent ? c.minute() : high ? 59 : 0;
+        int second = c.second() != absent ? c.second() : high ? 59 : 0;
+        if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59)
+        {
+            return null;
+        }
+        int day = c.day() != absent ? c.day()
+                : high ? YearMonth.of(c.year(), month).lengthOfMonth() : 1;
+        try
+        {
+            LocalDate.of(c.year(), month, day); // leap-aware; rejects 2003-02-30T-:15
+        }
+        catch (DateTimeException _)
+        {
+            return null;
+        }
+        return four(c.year()) + '-' + two(month) + '-' + two(day) + 'T' + two(hour) + ':'
+                + two(minute) + ':' + two(second);
+    }
+
+
+    /**
+     * MB3 — a masked bound in UTC: {@link #maskedBound} of the core, and for a masked <b>time</b>
+     * the raw value's offset applied to it — both ends shifted, the EB1 rule, since a translation
+     * maps the earliest / latest local candidate onto the earliest / latest instant. A date-only
+     * masked value ignores an offset as every date-only value does ({@link #truncatedBound} of a
+     * core {@code normalizeToUtc} left at its date). The offset is the raw value's own: the core
+     * has lost it, because {@code normalizeToUtc} cannot parse a placeholder and strips it.
+     */
+    static @Nullable String maskedHalfBound(String trimmed, String core, boolean high)
+    {
+        String local = maskedBound(core, high);
+        if (local == null || core.indexOf('T') < 0)
+        {
+            return local;
+        }
+        int at = ScalarSemantics.offsetStart(trimmed);
+        if (at < 0)
+        {
+            return local;
+        }
+        String offset = trimmed.substring(at);
+        String shifted = ScalarSemantics.normalizeToUtc(local + offset);
+        // L-E18 review H1: a shift across year 9999 / 0000 renders "+10000-…" / "-0001-…", no
+        // bound a reader can parse. The complete twin of such a value has no hull (core() fails its
+        // readability guard), so neither has this one — and BOTH ends answer null, decided
+        // together, so lower and upper stay null together.
+        String other = ScalarSemantics
+                .normalizeToUtc(Objects.requireNonNull(maskedBound(core, !high)) + offset);
+        return isFourDigitYearBound(shifted) && isFourDigitYearBound(other) ? shifted : null;
+    }
+
+
+    /** A bound {@code yyyy-MM-ddTHH:mm:ss} with a four-digit year, as every reader parses it. */
+    private static boolean isFourDigitYearBound(String bound)
+    {
+        return bound.length() == 19 && bound.charAt(0) >= '0' && bound.charAt(0) <= '9'
+                && bound.charAt(4) == '-';
+    }
+
+
+    /**
+     * MB4 — the precision tier of a masked value: its <b>finest present component</b> ({@code 4}
+     * year … {@code 19} second), an hour with a sub-hour offset at the minute (the EB1 rendering of
+     * {@code normalizeToUtc}); {@code -1} when {@code core} is not a decodable masked layout. The
+     * length bucket {@link ScalarSemantics#detectIsoPrecision} equals the finest present component
+     * only for a right truncation ({@code 2003-12-15T-:15} is 15 characters, the hour bucket, and
+     * carries a minute); on every SDTM masked date the two agree once floored at a day.
+     *
+     * @param trimmed
+     *            the raw value, trimmed (its offset is read, the core has lost it)
+     * @param core
+     *            {@link #core} of it
+     * @return the tier, or {@code -1}
+     */
+    static int maskedPrecision(String trimmed, String core)
+    {
+        if (!ScalarSemantics.isMaskedDate(core))
+        {
+            return -1;
+        }
+        IsoDateComponents c = ScalarSemantics.isoComponents(core);
+        if (c == null)
+        {
+            return -1;
+        }
+        int absent = IsoDateComponents.ABSENT;
+        if (c.second() != absent)
+        {
+            return 19;
+        }
+        if (c.minute() != absent)
+        {
+            return 16;
+        }
+        if (c.hour() != absent)
+        {
+            return hasSubHourOffset(trimmed) ? 16 : HOUR_PRECISION;
+        }
+        return c.day() != absent ? DATE_PART : c.month() != absent ? 7 : 4;
+    }
+
+
+    /** Whether {@code trimmed} ends in an offset whose minutes are not {@code 00}. */
+    private static boolean hasSubHourOffset(String trimmed)
+    {
+        int at = ScalarSemantics.offsetStart(trimmed);
+        if (at < 0 || trimmed.charAt(at) == 'Z')
+        {
+            return false;
+        }
+        int len = trimmed.length() - at; // ±HH:MM 6, ±HHMM 5, ±HH 3
+        return len >= 5 && !(trimmed.charAt(trimmed.length() - 2) == '0'
+                && trimmed.charAt(trimmed.length() - 1) == '0');
     }
 
 
@@ -948,7 +1143,8 @@ public final class IsoDateBounds
             // and a day > 31 is refused below (CJ-2 C80: the former latestMonthHolding clamp
             // changed no answer).
             LocalDate.of(y, m, d); // leap-aware; rejects 2012-02-30, 2012---32, …
-            return "%04d-%02d-%02d%s".formatted(y, m, d, high ? HIGH_TIME : LOW_TIME);
+            // locale-free (L-E18 review L1: String.formatted renders Arabic-Indic digits under ar)
+            return four(y) + '-' + two(m) + '-' + two(d) + (high ? HIGH_TIME : LOW_TIME);
         }
         catch (NumberFormatException | DateTimeException _)
         {
@@ -962,7 +1158,22 @@ public final class IsoDateBounds
     {
         int y = Integer.parseInt(yearMonth.substring(0, 4));
         int m = Integer.parseInt(yearMonth.substring(5, 7));
-        return "%02d".formatted(YearMonth.of(y, m).lengthOfMonth());
+        return two(YearMonth.of(y, m).lengthOfMonth());
+    }
+
+
+    /** {@code n} (0..99) as two ASCII digits, whatever the default locale. */
+    private static String two(int n)
+    {
+        return n < 10 ? "0" + n : Integer.toString(n);
+    }
+
+
+    /** {@code n} (0..9999) as four ASCII digits, whatever the default locale. */
+    private static String four(int n)
+    {
+        String digits = Integer.toString(n);
+        return "0000".substring(digits.length()) + digits;
     }
 
 }

@@ -1138,16 +1138,38 @@ class IsoDateBoundsTest
 
 
         /**
-         * P0 step 4: the determined hulls are laminar — any two nested or disjoint — which is what
-         * makes the precise mode's "earliest atom" one pass ({@code Extremes.DateExtreme}).
+         * P0 step 4: the determined hulls <b>on the calendar grid</b> — a day, an hour (EB1's
+         * shifted local hour included), a minute, a second — are laminar: any two nested or
+         * disjoint.
+         *
+         * <p>
+         * &#9873; {@code PLAN-iso-masked-date-bounds} MB5 adds the first determined hulls that are
+         * off the grid and wider than an hour — a masked time of a complete day
+         * ({@code 2003-12-15T-:15} = {@code [00:15:00, 23:15:59]}) crosses the same value with an
+         * offset and the minute {@code …T23:30} — so they are not part of this population (L-E18
+         * review M3). Laminarity was never what the precise mode's one pass rests on: for a min the
+         * refined candidate {@code Y} has the earliest upper of the determined candidates, so
+         * {@code Y.upper <= W.upper}, and {@code Extremes.DateExtreme.result} answers only when the
+         * hull winner {@code W}'s lower is the extreme lower of every candidate, so
+         * {@code Y.lower >= W.lower} — {@code Y} lies in {@code W} for any family (the max is the
+         * mirror), which is the containment the class comment states.
+         * </p>
          */
         @Test
         void determinedHullsAreLaminar()
         {
             List<IsoDateBounds.Hull> determined = new ArrayList<>();
+            int maskedTimes = 0;
             for (String s : inputs())
             {
                 IsoDateBounds.Hull h = IsoDateBounds.hullOf(s);
+                String core = IsoDateBounds.core(s);
+                if (h != null && h.determined() && core != null
+                        && ScalarSemantics.isMaskedDate(core))
+                {
+                    maskedTimes++; // MB5: off the grid, see the javadoc
+                    continue;
+                }
                 if (h != null && h.determined())
                 {
                     determined.add(h);
@@ -1172,6 +1194,8 @@ class IsoDateBoundsTest
             }
             assertEquals(List.of(), crossing);
             assertTrue(determined.size() > 20, "determined hulls: " + determined.size());
+            // the partition is populated: the corpus's masked times of a complete day (MB5)
+            assertTrue(maskedTimes > 0, "masked determined hulls set aside: " + maskedTimes);
         }
 
 

@@ -644,12 +644,14 @@ class BuiltinFunctionsTest
      * {@code PLAN-invalid-date-iso-forms} IV1–IV3 — the forms SDTMIG 3.4 &sect;4.4.3 (p. 40,
      * omitted components) and &sect;4.4.3.2 (p. 41, interval with a duration half) license are
      * <b>valid</b>, hence <b>partial</b> ({@code isPartialDate = valid ∧ ¬complete}, IV3 (a) names
-     * the flip), and stay <b>unplaceable</b>: the hull builtins answer the computed {@code MIS}
-     * exactly as they did while the values were invalid. The last three rows are the rejected
-     * neighbours that keep {@code not is_valid_date} non-vacuous.
+     * the flip). Since {@code PLAN-iso-masked-date-bounds} (MB1, MB4) an omitted hour or minute
+     * with a known date is placed by its hull, rendered at its finest present component; the
+     * unknown date (MB2) and the duration intervals (MB9) stay unplaceable and the hull builtins
+     * answer the computed {@code MIS} for them. The last three rows are the rejected neighbours
+     * that keep {@code not is_valid_date} non-vacuous.
      */
     @Test
-    void igLicensedFormsAreValidPartialAndUnplaceable()
+    void igLicensedFormsAreValidPartialAndPlacedWhereTheyHaveAYear()
     {
         IDataTable t = MockTable.of()
                 .col("X", "2003-12-15T-:15", "2003-12-15T13:-:17", "-----T07:15",
@@ -661,13 +663,16 @@ class BuiltinFunctionsTest
         assertEquals(bits(0, 1, 2, 3, 4), bool("is_partial_date", 8, col(t, "X")));
         assertEquals(bits(0, 1, 2, 3, 4), bool("is_partial_date", 8, col(t, "X")));
         assertEquals(new BitSet(), bool("is_complete_date", 8, col(t, "X")));
-        for (String fn : List.of("earliest_possible", "latest_possible"))
+        Vector earliest = value("earliest_possible", 8, col(t, "X"));
+        Vector latest = value("latest_possible", 8, col(t, "X"));
+        assertEquals("2003-12-15T00:15", earliest.asString(0), "row 2 of the table: the minute");
+        assertEquals("2003-12-15T23:15", latest.asString(0));
+        assertEquals("2003-12-15T13:00:17", earliest.asString(1), "row 3: the second");
+        assertEquals("2003-12-15T13:59:17", latest.asString(1));
+        for (int row = 2; row < 8; row++)
         {
-            Vector v = value(fn, 8, col(t, "X"));
-            for (int row = 0; row < 8; row++)
-            {
-                assertMissing(v, row, MissingValue.MIS);
-            }
+            assertMissing(earliest, row, MissingValue.MIS);
+            assertMissing(latest, row, MissingValue.MIS);
         }
     }
 

@@ -506,7 +506,7 @@ public final class IsoDateComparison
     {
         String core = IsoDateBounds.core(value);
         return clip(high ? IsoDateBounds.upper(value) : IsoDateBounds.lower(value),
-                precisionOf(core));
+                precisionOf(value, core));
     }
 
     /**
@@ -606,7 +606,7 @@ public final class IsoDateComparison
                 lower = read ? IsoDateBounds.lower(aText) : null;
                 upper = read ? IsoDateBounds.upper(aText) : null;
             }
-            precision = read ? precisionOf(core) : 0;
+            precision = read ? precisionOf(aText, core) : 0;
         }
 
 
@@ -624,7 +624,7 @@ public final class IsoDateComparison
 
         private int precision()
         {
-            return read ? precision : precisionOf(core);
+            return read ? precision : precisionOf(text, core);
         }
     }
 
@@ -638,15 +638,22 @@ public final class IsoDateComparison
      * interval's hull to the <i>hour</i>. The halves say month, and the <b>coarser</b> of the two
      * is the safe reading (CDISC-SEND-0070 requires them equal, and does not always hold).
      * </p>
+     *
+     * <p>
+     * &#9873; <b>A masked value's precision is its finest present component</b>
+     * ({@code PLAN-iso-masked-date-bounds} MB4, {@link IsoDateBounds#maskedPrecision}): the same
+     * length bucket would read {@code 2003-12-15T-:15} (15 characters) as the hour and clip away
+     * the known minute. Every SDTM masked date gets the same tier either way once floored at a day.
+     * </p>
      */
-    private static int precisionOf(@Nullable String core)
+    private static int precisionOf(@Nullable String text, @Nullable String core)
     {
-        if (core == null)
+        if (core == null || text == null)
         {
             return DAY_PRECISION;
         }
         String @Nullable [] halves = IsoDateBounds.intervalHalves(core);
-        int tier = halves == null ? ScalarSemantics.detectIsoPrecision(core)
+        int tier = halves == null ? tierOf(text, core)
                 : Math.min(halfPrecision(halves[0]), halfPrecision(halves[1]));
         return Math.min(MAX_PRECISION, Math.max(DAY_PRECISION, tier));
     }
@@ -659,7 +666,16 @@ public final class IsoDateComparison
     private static int halfPrecision(String half)
     {
         String core = IsoDateBounds.core(half);
-        return core == null ? DAY_PRECISION : ScalarSemantics.detectIsoPrecision(core);
+        return core == null ? DAY_PRECISION : tierOf(half, core);
+    }
+
+
+    /** A scalar's tier: a masked value's finest present component (MB4), else its length bucket. */
+    private static int tierOf(String text, String core)
+    {
+        // a masked core without a time designator floors at a day under either reading (MB4)
+        int masked = core.indexOf('T') > 0 ? IsoDateBounds.maskedPrecision(text.trim(), core) : -1;
+        return masked >= 0 ? masked : ScalarSemantics.detectIsoPrecision(core);
     }
 
 

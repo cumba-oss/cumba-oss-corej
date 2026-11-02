@@ -35,8 +35,12 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  * and every <b>omitted component</b> written as a single hyphen with its delimiters kept
  * ({@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}, {@code -----T07:15}; SDTMIG 3.4 &sect;4.4.3
  * p. 40 — IV2, decoded by {@link ScalarSemantics#isoComponents}). Both are valid and
- * <em>partial</em>; neither has a hull ({@link IsoDateBounds}), so every other operator answers for
- * them exactly as it did while they were invalid (IV3 (a)).
+ * <em>partial</em>. Since {@code PLAN-iso-masked-date-bounds} an omitted-component value with a
+ * known year has the hull of its possible instants ({@link IsoDateBounds}; {@code 2003-12-15T-:15}
+ * lies within {@code 00:15} … {@code 23:15:59}); the unknown date and the duration interval still
+ * have none (IV3 (a)). &#9888; That hull reaches this class: the interval arm's ordering conjunct
+ * ({@link IsoDateBounds#intervalDefinitelyInverted}) now applies to a masked-time half too, so
+ * {@code 2003-12-15T13:-:17/2003-12-15T12:30} is a backwards — invalid — interval (MB10).
  * </p>
  *
  * <p>

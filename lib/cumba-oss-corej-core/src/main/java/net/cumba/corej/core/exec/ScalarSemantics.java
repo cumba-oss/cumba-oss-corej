@@ -1366,9 +1366,9 @@ public final class ScalarSemantics
      * {@code isMaskedDate} and routes everything else to {@code truncatedBound}, which appends a
      * suffix by length. A shape accepted here but rejected by {@code isMaskedDate} would reach that
      * reader as a value it cannot decode — for {@code 2003-12-15T-:15} it would render the non-date
-     * {@code 2003-12-15T-:15:00:00} where the value has no hull (review H1 of
-     * {@code PLAN-invalid-date-iso-forms}). Both predicates therefore read the <em>same</em> walk,
-     * {@link #omittedComponentLayout}; pinned by
+     * {@code 2003-12-15T-:15:00:00} where the value's hull is {@code 00:15} … {@code 23:15:59}
+     * ({@code PLAN-iso-masked-date-bounds}; review H1 of {@code PLAN-invalid-date-iso-forms}). Both
+     * predicates therefore read the <em>same</em> walk, {@link #omittedComponentLayout}; pinned by
      * {@code IsoDateLayoutDifferentialTest.maskedAcceptanceIsExactlyIsMaskedDate}.
      * </p>
      *
@@ -1613,7 +1613,8 @@ public final class ScalarSemantics
      * <td>omitted time component (SDTMIG 3.4 &sect;4.4.3 p. 40 rows 2, 3)</td>
      * <td>{@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}, {@code 2003-12-15T-:-:17}</td>
      * <td>unknown hour / minute, the rest known</td>
-     * <td>none ({@code null}) — IV3 (a), placing it is a later plan's</td>
+     * <td>the span of its candidates — {@code 2003-12-15T00:15:00} … {@code 23:15:59}
+     * ({@code PLAN-iso-masked-date-bounds} MB1)</td>
      * </tr>
      * <tr>
      * <td>unknown date (row 6)</td>
@@ -1626,7 +1627,8 @@ public final class ScalarSemantics
      * <td>{@code 2003---15T07:15}, {@code 2003-12--T07:15}, {@code --12-15T07:15},
      * {@code ----15}</td>
      * <td>a masked date carrying a time; a day of an unknown month and year</td>
-     * <td>none ({@code null}) — IV3 (a)</td>
+     * <td>with a year the span of its candidates ({@code 2003---15T07:15}: Jan 15 07:15 … Dec 15
+     * 07:15:59); without one none ({@code null}, MB2)</td>
      * </tr>
      * </table>
      *

@@ -17,19 +17,18 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * {@code PLAN-invalid-date-iso-forms} IV3 (a) — every other operator's answer on the newly valid
- * forms is what it was while they were invalid: no hull ({@code null} bounds), not positionable,
- * not determined, and a comparison against them saturates (the five predicates false, {@code !=}
- * firing). Achieved by <b>dispatch</b> — {@link ScalarSemantics#isMaskedDate} recognises every
- * omitted-component shape so {@code IsoDateBounds.halfBound} routes it to {@code maskedBound},
- * which answers {@code null} — never by letting a readable value fall through to
- * {@code truncatedBound}, which appends a suffix by length (review H1:
- * {@code 2003-12-15T-:15:00:00}).
+ * {@code PLAN-invalid-date-iso-forms} IV3 (a), as narrowed by {@code PLAN-iso-masked-date-bounds} —
+ * the newly valid forms are routed by <b>dispatch</b>: {@link ScalarSemantics#isMaskedDate}
+ * recognises every omitted-component shape so {@code IsoDateBounds.halfBound} routes it to
+ * {@code maskedBound}, never letting a readable value fall through to {@code truncatedBound}, which
+ * appends a suffix by length (review H1: {@code 2003-12-15T-:15:00:00}).
  *
  * <p>
- * Placing these values on the calendar (the hull of {@code 2003-12-15T-:15} is the day; of
- * {@code 2003-12-15T10:00/PT2H} the two hours) is a comparison-semantics design of its own and a
- * later plan's if wanted. What is pinned here is that nothing moved <em>by accident</em>.
+ * {@code maskedBound} now bounds a masked form <b>with a known year</b> by the hull of its possible
+ * instants ({@code PLAN-iso-masked-date-bounds} MB1; the semantics per operator is
+ * {@code IsoMaskedDateBoundsTest}). What stays pinned here is the IV3 (a) answer for what that plan
+ * leaves unplaceable: a form with no year (MB2, D26) and the duration interval (MB9, D7) — no hull,
+ * not positionable, not determined, every comparison saturated.
  * </p>
  */
 class IsoIgFormsBoundsTest
@@ -46,12 +45,10 @@ class IsoIgFormsBoundsTest
         @ParameterizedTest
         @ValueSource(strings =
         {
-                "2003-12-15T-:15", "2003-12-15T13:-:17", "-----T07:15", "2003-12-15T-:15:17",
-                "2003-12-15T-:-:17", "-----T07", "2003---15T07:15", "2003-12--T07:15",
-                "--12-15T07:15", "----15", "2003-12-15T-:15+05:30", "2003-12-15T-:15Z",
-                "-----T07:15.000"
+                "-----T07:15", "-----T07", "-----T-:15", "--12-15T07:15", "----15",
+                "-----T07:15+05:30", "-----T07:15Z", "-----T07:15.000"
         })
-        void validMaskedUnplaceable(String s)
+        void validMaskedWithoutAYearUnplaceable(String s)
         {
             assertTrue(CalendarDates.isValidDate(s), "valid: " + s);
             assertTrue(CalendarDates.isPartialDate(s), "partial: " + s);
@@ -64,6 +61,28 @@ class IsoIgFormsBoundsTest
             assertFalse(IsoDateBounds.isDetermined(s), "isDetermined(" + s + ")");
             assertNull(IsoDateComparison.bound(s, false), "earliest_possible(" + s + ")");
             assertNull(IsoDateComparison.bound(s, true), "latest_possible(" + s + ")");
+        }
+
+
+        /**
+         * {@code PLAN-iso-masked-date-bounds} MB1 — a masked form with a known year has a hull (its
+         * values: {@code IsoMaskedDateBoundsTest}); validity and partiality are unchanged.
+         */
+        @ParameterizedTest
+        @ValueSource(strings =
+        {
+                "2003-12-15T-:15", "2003-12-15T13:-:17", "2003-12-15T-:15:17", "2003-12-15T-:-:17",
+                "2003---15T07:15", "2003-12--T07:15", "2003----T07", "2003-12-15T-:15+05:30",
+                "2003-12-15T-:15Z"
+        })
+        void validMaskedWithAYearPlaced(String s)
+        {
+            assertTrue(CalendarDates.isValidDate(s), "valid: " + s);
+            assertTrue(CalendarDates.isPartialDate(s), "partial: " + s);
+            assertFalse(CalendarDates.isCompleteDate(s), "never complete: " + s);
+            assertTrue(ScalarSemantics.isMaskedDate(s), "routed by shape: " + s);
+            assertTrue(IsoDateBounds.canPosition(s), "canPosition(" + s + ")");
+            assertTrue(IsoDateBounds.hullOf(s) != null, "hullOf(" + s + ")");
         }
 
 
@@ -119,7 +138,7 @@ class IsoIgFormsBoundsTest
         @Test
         void comparisonsSaturate()
         {
-            for (String s : List.of("2003-12-15T-:15", "-----T07:15", "2003-12-15T10:00/PT2H"))
+            for (String s : List.of("-----T07", "-----T07:15", "2003-12-15T10:00/PT2H"))
             {
                 // the five predicates false, the negated one fires (H1b)
                 assertFalse(IsoDateComparison.fires("2003-12-15", s, 0, false, false), "== " + s);

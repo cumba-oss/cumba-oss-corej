@@ -569,7 +569,11 @@ class IsoDateBoundsDispatchTest
         {
             return null;
         }
-        return ScalarSemantics.isMaskedDate(core) ? IsoDateBounds.maskedBound(core, high)
+        // the masked branch as shipped (PLAN-iso-masked-date-bounds MB3 shifts a masked time by
+        // its offset): this model differs from halfBound in the readability guard only
+        return ScalarSemantics.isMaskedDate(core)
+                ? IsoDateBounds.maskedHalfBound(java.util.Objects.requireNonNull(s).trim(), core,
+                        high)
                 : IsoDateBounds.truncatedBound(core, high);
     }
 
