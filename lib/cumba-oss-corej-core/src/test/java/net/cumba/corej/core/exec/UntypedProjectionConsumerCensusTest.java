@@ -42,11 +42,19 @@ import org.junit.jupiter.api.io.TempDir;
 class UntypedProjectionConsumerCensusTest
 {
 
-    /** {@code .resolved()} — the untyped projection of {@code TypedValue}. */
-    private static final Pattern RESOLVED = Pattern.compile("\\.\\s*resolved\\s*\\(\\s*\\)");
+    /**
+     * {@code .resolved()} — the untyped projection of {@code TypedValue} — or its method reference
+     * {@code ::resolved} (review B LOW-4: a reference reads the projection as surely as a call).
+     */
+    private static final Pattern RESOLVED = Pattern
+            .compile("\\.\\s*resolved\\s*\\(\\s*\\)|::\\s*resolved\\b");
 
-    /** {@code .memberValue()} — {@code ConstVector}'s fold of the same projection. */
-    private static final Pattern MEMBER_VALUE = Pattern.compile("\\.\\s*memberValue\\s*\\(\\s*\\)");
+    /**
+     * {@code .memberValue()} — {@code ConstVector}'s fold of the same projection — or its
+     * reference.
+     */
+    private static final Pattern MEMBER_VALUE = Pattern
+            .compile("\\.\\s*memberValue\\s*\\(\\s*\\)|::\\s*memberValue\\b");
 
     /** The main sources, from the module directory Surefire runs in. */
     private static final Path MAIN = Path.of("src", "main", "java", "net", "cumba", "corej",
@@ -94,6 +102,28 @@ class UntypedProjectionConsumerCensusTest
     private static final Pattern VALUE_READ = Pattern
             .compile("\\b([a-z]\\w*)\\s*\\.\\s*value\\s*\\(\\s*\\)");
 
+    /** A {@code ConstVector} type name, simple or fully qualified. */
+    private static final String CONST_VECTOR = "(?:[a-z]\\w*\\.)*ConstVector";
+
+    /**
+     * The receiver-free forms of {@code ConstVector.value()} (review B LOW-4): a cast read
+     * {@code ((ConstVector) v).value()}, a method reference {@code ConstVector::value}, and a
+     * record deconstruction binding the {@code value} component ({@code instanceof} /
+     * {@code case ConstVector(var x, …)}; an {@code _} first component reads nothing).
+     */
+    private static final List<Pattern> CONST_VALUE_FORMS = List.of(
+            Pattern.compile(
+                    "\\(\\s*" + CONST_VECTOR + "\\s*\\)[^;\\n]*?\\)\\s*\\.\\s*value\\s*\\(\\s*\\)"),
+            Pattern.compile("\\b" + CONST_VECTOR + "\\s*::\\s*value\\b"), Pattern.compile(
+                    "\\b(?:instanceof|case)\\s+" + CONST_VECTOR + "\\s*\\(\\s*(?!_\\s*[,)])"));
+
+    /**
+     * What a {@code var x = …} initialiser that yields a {@code ConstVector} starts with: a cast, a
+     * {@code new}, or a static factory call.
+     */
+    private static final String CONST_VECTOR_INITIALISER = "(?:\\(\\s*" + CONST_VECTOR
+            + "\\s*\\)|new\\s+" + CONST_VECTOR + "\\b|" + CONST_VECTOR + "\\s*\\.)";
+
     private static Map<String, Integer> ceiling(String... entries)
     {
         Map<String, Integer> out = new TreeMap<>();
@@ -133,10 +163,12 @@ class UntypedProjectionConsumerCensusTest
 
     /**
      * The code lines reading {@code x.value()} where the NEAREST preceding declaration of {@code x}
-     * in the file ({@code Type x}, a pattern variable included) declares a {@code ConstVector} — so
-     * an {@code Expr.Lit list} read beside a {@code ConstVector list} elsewhere in one file is not
-     * counted (the scan is textual: a heuristic, held to the roster exactly and to the sensitivity
-     * arm below).
+     * in the file ({@code Type x}, a pattern variable or a qualified type included, or a
+     * {@code var x} initialised by a cast, a {@code new} or a factory of {@code ConstVector})
+     * declares a {@code ConstVector} — so an {@code Expr.Lit list} read beside a
+     * {@code ConstVector list} elsewhere in one file is not counted — plus the receiver-free forms
+     * ({@link #CONST_VALUE_FORMS}: a cast read, a method reference, a deconstruction). The scan is
+     * textual: a heuristic, held to the roster exactly and to the sensitivity arms below.
      */
     static Map<String, Integer> constValueScan(Path root) throws IOException
     {
@@ -151,17 +183,29 @@ class UntypedProjectionConsumerCensusTest
                 while (read.find())
                 {
                     String name = read.group(1);
+                    // a declared type (simple or qualified: the match starts at its simple name)
+                    // or a `var` whose initialiser yields a ConstVector (review B LOW-4)
                     java.util.regex.Matcher decl = Pattern
-                            .compile("\\b([A-Z][\\w.]*(?:<[^>]*>)?)\\s+" + name + "\\b")
+                            .compile("\\b([A-Z][\\w.]*(?:<[^>]*>)?)\\s+" + name + "\\b|\\bvar\\s+"
+                                    + name + "\\s*=\\s*(" + CONST_VECTOR_INITIALISER + ")?")
                             .matcher(code.substring(0, read.start()));
                     String type = null;
                     while (decl.find())
                     {
-                        type = decl.group(1);
+                        type = decl.group(1) != null ? decl.group(1)
+                                : decl.group(2) != null ? "ConstVector" : "var";
                     }
                     if ("ConstVector".equals(type))
                     {
                         lines.add(lineOf(code, read.start()));
+                    }
+                }
+                for (Pattern form : CONST_VALUE_FORMS)
+                {
+                    java.util.regex.Matcher m = form.matcher(code);
+                    while (m.find())
+                    {
+                        lines.add(lineOf(code, m.start()));
                     }
                 }
                 if (!lines.isEmpty())
@@ -204,6 +248,39 @@ class UntypedProjectionConsumerCensusTest
                         "  Object b(Expr.Lit list) { return list.value(); }", "}"),
                 StandardCharsets.UTF_8);
         assertEquals(Map.of("expr/eval/Planted.java", 1), constValueScan(fixture));
+    }
+
+
+    /**
+     * Review B LOW-4's sensitivity arm: the forms the receiver-and-declaration scan was blind to —
+     * a cast read (simple and qualified), a {@code var} initialised by a cast or a factory, a
+     * qualified declaration, a deconstruction binding the {@code value} component and a method
+     * reference — each count once; a deconstruction that discards the component, a {@code var} of
+     * another type and a comment do not. The method references of the two other projections count
+     * too.
+     */
+    @Test
+    void theConstValueScanCountsEveryReadingForm(@TempDir Path fixture) throws IOException
+    {
+        Path pkg = Files.createDirectories(fixture.resolve("expr/eval"));
+        Files.writeString(pkg.resolve("Forms.java"), String.join("\n", "package x;",
+                "class Forms {", "  Object a(Vector v) { return ((ConstVector) v).value(); }",
+                "  Object b(Vector v) { return ((net.cumba.corej.core.expr.eval.ConstVector) v).value(); }",
+                "  Object c(Vector v) { var cv = (ConstVector) v; return cv.value(); }",
+                "  Object d() { var made = ConstVector.of(\"x\"); return made.value(); }",
+                "  Object e(net.cumba.corej.core.expr.eval.ConstVector full) { return full.value(); }",
+                "  Object f(Vector v) { return v instanceof ConstVector(var payload, var t, var tv) ? payload : null; }",
+                "  Object g(Vector v) { return v instanceof ConstVector(_, var t, var tv) ? t : null; }",
+                "  java.util.function.Function<ConstVector, Object> h = ConstVector::value;",
+                "  Object i(Vector v) { var other = v.toString(); return other.value(); }",
+                "  // ((ConstVector) v).value() and ConstVector::value in a comment",
+                "  java.util.function.Function<TypedValue, Object> r = TypedValue::resolved;",
+                "  java.util.function.Function<ConstVector, Object> m = ConstVector::memberValue;",
+                "}"), StandardCharsets.UTF_8);
+        assertEquals(Map.of("expr/eval/Forms.java", 7), constValueScan(fixture),
+                "a, b, c, d, e, f and h read ConstVector.value(); g, i and the comment do not");
+        assertEquals(Map.of("expr/eval/Forms.java", 1), scan(fixture, RESOLVED, new int[1]));
+        assertEquals(Map.of("expr/eval/Forms.java", 1), scan(fixture, MEMBER_VALUE, new int[1]));
     }
 
 

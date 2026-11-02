@@ -143,17 +143,9 @@ class ScalarSemanticsComputedMissingTest
         {
             violations.add("ComputedVector.CarrierProducer.apply return");
         }
-        for (Method factory : ComputedVector.class.getDeclaredMethods())
-        {
-            for (Class<?> parameter : factory.getParameterTypes())
-            {
-                if (parameter == IntFunction.class)
-                {
-                    violations.add("ComputedVector." + factory.getName()
-                            + " takes an IntFunction producer");
-                }
-            }
-        }
+        // review B LOW-4: not only the exact IntFunction — every JDK functional interface whose
+        // method returns a reference (Function, Supplier, BiFunction, …) is as NullAway-blind
+        violations.addAll(jdkReferenceProducers(ComputedVector.class));
         assertTrue(violations.isEmpty(),
                 "NF §1 (enforced): a payload entry point of the value channel declares a NULLABLE"
                         + " value again — a missing value is a cell (computedMissing(),"
@@ -162,15 +154,93 @@ class ScalarSemanticsComputedMissingTest
         Constructor<?> untyped = ComputedVector.class.getConstructor(int.class, DataValueType.class,
                 ComputedVector.Producer.class);
         assertEquals(ComputedVector.Producer.class, untyped.getParameterTypes()[2]);
-        for (Constructor<?> c : ComputedVector.class.getConstructors())
+    }
+
+
+    /**
+     * The methods and constructors of {@code type} (lambda bodies excluded) taking a JDK functional
+     * interface whose method returns a REFERENCE — {@code IntFunction}, {@code Function},
+     * {@code Supplier}, {@code BiFunction}, … — whose lambda returns NullAway does not check; one
+     * whose method returns a primitive ({@code BooleanSupplier}, {@code IntUnaryOperator},
+     * {@code IntPredicate}) carries no value and is no producer.
+     */
+    static List<String> jdkReferenceProducers(Class<?> type)
+    {
+        List<String> out = new ArrayList<>();
+        List<java.lang.reflect.Executable> members = new ArrayList<>(
+                List.of(type.getDeclaredConstructors()));
+        members.addAll(List.of(type.getDeclaredMethods()));
+        for (java.lang.reflect.Executable member : members)
         {
-            for (Class<?> p : c.getParameterTypes())
+            if (member.isSynthetic())
             {
-                assertTrue(p != IntFunction.class,
-                        "a public ComputedVector constructor takes an IntFunction again — its"
-                                + " lambda returns are NullAway-blind: " + c);
+                continue; // a lambda body's captured arguments are no entry point
+            }
+            for (Class<?> p : member.getParameterTypes())
+            {
+                if (returnsAReference(p))
+                {
+                    out.add(type.getSimpleName() + "." + member.getName() + " takes a "
+                            + p.getSimpleName() + " producer");
+                }
             }
         }
+        return out;
+    }
+
+
+    private static boolean returnsAReference(Class<?> p)
+    {
+        if (!p.isInterface() || !"java.util.function".equals(p.getPackageName()))
+        {
+            return false;
+        }
+        for (Method m : p.getMethods())
+        {
+            if (java.lang.reflect.Modifier.isAbstract(m.getModifiers())
+                    && !m.getReturnType().isPrimitive())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A planted control for {@link #jdkReferenceProducers}: two producers, two non-producers. */
+    @SuppressWarnings("unused")
+    static final class PlantedProducers
+    {
+
+        PlantedProducers(IntFunction<Object> producer)
+        {
+        }
+
+
+        static void function(java.util.function.Function<Integer, Object> producer)
+        {
+        }
+
+
+        static void flags(java.util.function.BooleanSupplier blank,
+                java.util.function.IntUnaryOperator rowMap)
+        {
+        }
+    }
+
+    /**
+     * Review B LOW-4's sensitivity arm: the producer check sees a constructor taking an
+     * {@code IntFunction} and a factory taking a {@code Function} — the old check matched the exact
+     * {@code IntFunction} only — and passes the primitive-returning flags.
+     */
+    @Test
+    void theProducerCheckSeesEveryReferenceReturningJdkInterface()
+    {
+        assertEquals(
+                List.of("PlantedProducers.<init> takes a IntFunction producer",
+                        "PlantedProducers.function takes a Function producer"),
+                jdkReferenceProducers(PlantedProducers.class).stream()
+                        .map(v -> v.replace(PlantedProducers.class.getName(), "<init>")).sorted()
+                        .toList());
     }
 
 
