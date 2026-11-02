@@ -1,15 +1,18 @@
 package net.cumba.corej.core.expr.eval;
 
+import java.util.Objects;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Zero-copy {@link Vector} over a resolved {@link IDataTableColumn}. Reads go straight through
- * {@link IDataTableColumn#getDataValue(long)} — the datatable's own per-cell access, so there is no
- * extra boxing beyond what the datatable API already imposes (feasibility review Item 4: the public
- * datatable API exposes no primitive bulk accessor).
+ * {@link IDataTableColumn#getDataValue(long)} — the datatable's own per-cell access: the row loop
+ * of the scalar predicates takes that cell as it is ({@link #cell(int)}, no carrier per row), and
+ * {@code Primitives.empty} reads the column's {@link IDataTableColumn#reader()} instead where it is
+ * a {@code DIRECT} reader of a typed read ({@code PLAN-feature-merged-table-performance} P2).
  *
  * <p>
  * The carrier keeps the cell verbatim and decodes its missing identity ({@link TypedValue#column});
@@ -88,6 +91,22 @@ public record ColumnVector(@Nullable String name, IDataTableColumn column,
     public TypedValue value(int row)
     {
         return TypedValue.column(declaredType, column.getDataValue(row));
+    }
+
+
+    /**
+     * {@inheritDoc} The column's own cell, unchanged — the very object {@link #value(int)}'s
+     * carrier holds and hands back from {@code cell()}, without the carrier: no {@link TypedValue}
+     * and no missing-identity decode per row (MP-T5 (a); 27.5 % of an sdtm-big run's allocation was
+     * that carrier, 84 % of it the scan's wrap and unwrap). Building the carrier had no other
+     * effect: its decode only reads the cell, and none of the datatable's value classes throws
+     * there. A {@code null} cell — a column breaking its contract — throws
+     * {@link NullPointerException} here as the carrier's decode did.
+     */
+    @Override
+    public IDataValue cell(int row)
+    {
+        return Objects.requireNonNull(column.getDataValue(row), "a column's cell is never null");
     }
 
 

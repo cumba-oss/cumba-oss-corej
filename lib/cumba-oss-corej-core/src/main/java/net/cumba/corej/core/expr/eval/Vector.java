@@ -2,6 +2,7 @@ package net.cumba.corej.core.expr.eval;
 
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,6 +36,24 @@ public sealed interface Vector
 
     /** The row's operand as the uniform typed carrier. Never {@code null}. */
     TypedValue value(int row);
+
+
+    /**
+     * The row's cell — exactly {@code value(row).cell()}: the cell's class, type, raw value,
+     * missing-or-invalid verdict and text, and so the missing identity the carrier would decode
+     * from it. The row loop of the scalar predicates ({@code Primitives.scan}) reads it, so a
+     * vector that holds its cells needs no carrier per row to hand one over: {@link ColumnVector}
+     * answers its column's cell unchanged ({@code PLAN-feature-merged-table-
+     * performance} MP-T5 (a), owner 2026-11-02). Every other vector reads its carrier.
+     *
+     * @param row
+     *            the row
+     * @return the row's cell, never {@code null}
+     */
+    default IDataValue cell(int row)
+    {
+        return value(row).cell();
+    }
 
 
     /**

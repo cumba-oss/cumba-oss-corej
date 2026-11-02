@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * (exact value, never a text round-trip — D84) and the resolved payload only for literals/computed
  * values. The temporal families deliberately keep the {@link TypedValue#resolved()} string read
  * (3b: a temporal value's runtime carrier is its ISO-8601 string). Every LHS row loop runs through
- * {@link #scan}, which tests each row's scalar cell. ⚠ Until 2026-09-21 an unqualified foreign
+ * {@link #scan}, which tests each row's scalar cell ({@link Vector#cell(int)}, the carrier's
+ * {@code cell()} without the carrier for a column). ⚠ Until 2026-09-21 an unqualified foreign
  * reference ({@code JoinedCandidatesVector}, REMOVED 2026-09-21) voted with ANY-MATCH over the
  * row's joined candidate values — the legacy {@code forEachJoinedValue} contract (B2,
  * {@code plans/done/PLAN-native-engine-residuals.md}). These primitives evaluate the full range;
@@ -74,9 +75,11 @@ public final class Primitives
         // ⚠ Found by review round 1, not by the compiler: unreachable code behind an `instanceof`
         // pattern is not a warning, and the class stayed alive only because its own mapped() called
         // its constructor.
+        // MP-T5 (a), owner 2026-11-02: the row's cell, exactly value(r).cell() - a column vector
+        // hands its column's cell over without a carrier per row (Vector.cell, VectorCellTest)
         for (int r = 0; r < rowCount; r++)
         {
-            if (test.test(v.value(r).cell(), r))
+            if (test.test(v.cell(r), r))
             {
                 result.set(r);
             }
