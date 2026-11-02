@@ -1610,10 +1610,8 @@ public final class GroupedAggregate
             // (the retired computed-target materialiser's shape — D76: its own type expectations
             // decide the
             // absent-column default).
-            Vector v = Objects.requireNonNull(
-                    ExprCompiler.evaluateValueExpression(target,
-                            targetContext(ctx, table, foreign, List.of(target))),
-                    "a computed grouped target always evaluates to a vector");
+            Vector v = ExprCompiler.evaluateValueExpression(target,
+                    targetContext(ctx, table, foreign, List.of(target)));
             cellAt = row -> v.value(row).cell();
             type = v.declaredType();
             kind = v.definiteKind();

@@ -188,9 +188,11 @@ class MemberSetBuilderIdentityTest
         ExprCompiler.ValuePlan scalar = _ -> ConstVector.of("A");
         assertTrue(ExprCompiler.listAccessorSet(scalar, EvalRun.ofRowCount(1)).present().isEmpty(),
                 "a non-list cell ⇒ the empty set");
-        ExprCompiler.ValuePlan none = _ -> null;
-        assertTrue(ExprCompiler.listAccessorSet(none, EvalRun.ofRowCount(1)).present().isEmpty(),
-                "an absent vector ⇒ the empty set");
+        // a ValuePlan always answers a vector (NV11): the old "no vector" case is a missing cell
+        ExprCompiler.ValuePlan missing = _ -> ConstVector.computedMissing();
+        Primitives.MemberSet none = ExprCompiler.listAccessorSet(missing, EvalRun.ofRowCount(1));
+        assertTrue(none.present().isEmpty() && none.missing().isEmpty(),
+                "a missing (non-list) cell ⇒ the empty set");
     }
 
     // ---- vlmListMembership: the per-row VLM accessor set

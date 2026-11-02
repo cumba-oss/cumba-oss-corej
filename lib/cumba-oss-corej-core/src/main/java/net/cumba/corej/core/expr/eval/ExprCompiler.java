@@ -82,48 +82,38 @@ public final class ExprCompiler
      * {@code PLAN-feature-null-free-value-channel-target}).
      *
      * <p>
-     * ⭐ <b>The one {@code null} left is not a value — it is the absence of an operand</b> (NV6
-     * class (iii), plumbing): {@code eval} answers no vector at all for
+     * ⭐ It never answers "no vector" either ({@code NV11}, owner 2026-11-02: <i>an operand that
+     * does not exist is a LOAD ERROR, never an answer that depends on its position</i>). The three
+     * shapes that used to answer no vector are gone:
      * </p>
      * <ul>
-     * <li>a {@code $}-name that is not a key of the context — the <i>"Variable not in context"</i>
-     * contract (guard-residual D4: an Operation that never ran must not make {@code $X != v} fire
-     * on every row); a {@code $} that IS a key with no value is the computed missing;</li>
-     * <li>a name-position bareword that is no column, no qualifier and not a foldable column
-     * reference (EC-43: an engine-meta word the canonicaliser did not rewrite yields nothing);</li>
-     * <li>a per-call flag over an empty dataset ({@code datasetLevelFlagPlan}: the absent-flag
-     * default the reader applies),</li>
+     * <li>class (i), a {@code $}-name that is not a key of the context: the loader refuses it on
+     * every surface that can name one (Check, Precondition and Bindings through
+     * {@code RulePackageLoader.validateOperationReferences}, a {@code Match_Datasets} Filter
+     * through stage A's armed {@code FILTER_LEFT_REFERENCE}); a context that still lacks the key
+     * ERRORs the rule naming it ({@link #noOperand}). A {@code $} that IS a key with no value is
+     * the computed missing (guard-residual D4);</li>
+     * <li>class (ii), a name-position word that is no column, no qualifier and not a foldable
+     * column reference (EC-43): a built-in no context supplies is refused when the plan is built
+     * ({@link #refuseUnsuppliedBuiltin} — a load error); a context-supplied built-in read where no
+     * context supplies it, and a mixed-case column word that matches nothing (undecidable
+     * statically: {@code getColumnIndex} matches case-insensitively) ERROR the rule;</li>
+     * <li>class (iii), a per-call flag over an empty dataset: {@link #datasetLevelFlagPlan} answers
+     * the reader's absent-flag default as a real value vector.</li>
      * </ul>
      * <p>
-     * and no {@code null} ever enters an operator as a value — but what an operator answers for
-     * such an operand depends on its POSITION and on the operator, not on one rule (null-free
-     * terminal review H1; the question is open with the owner as {@code NV11}, pinned by
-     * {@code AbsentOperandPositionPinsTest}):
-     * </p>
-     * <ul>
-     * <li>the LEFT operand of a comparison or membership is compiled by
-     * {@code operandPlan(…, true)} → {@code nameRefPlan}, which answers no vector, and the operator
-     * answers no row ({@code new BitSet()}) — for {@code ==} and {@code !=} alike, {@code in} and
-     * {@code not in} alike;</li>
-     * <li>the RIGHT operand is compiled by {@code valuePlan} → {@code valueRefPlan}, which answers
-     * the computed missing, and the operator judges it as a value: {@code AESEV != $sev} fires on
-     * every row, {@code AESEV == $sev} on none, {@code AESEV not in $sev} on every row;</li>
-     * <li>{@code not} flips the no-row answer through {@code invert}, so {@code not ($sev == X)}
-     * fires on every row; {@code empty} fires on every row ({@code FIRES_ON_ABSENT_COLUMN}); a
-     * grouped computed target answers its own empty value; a parameter takes its default.</li>
-     * </ul>
-     * <p>
-     * Every other value channel (variable values, function and expression results, parameters, join
-     * lookups, foreign reads, broadcasts — NV1 (a)) carries a cell. The {@code List<Vector>}
-     * argument list a registry function receives holds a {@code null} entry for an ABSENT optional
-     * parameter — documented plumbing (the slot was not written), never a value.
+     * So an operator never meets an absent operand, and an operand answers alike in either position
+     * ({@link #valueRefPlan} is the one reference plan). A real column name absent from the dataset
+     * is no absent operand: it is the absent-column constant of its type (D34 #3/#4). The
+     * {@code List<Vector>} argument list a registry function receives holds a {@code null} entry
+     * for an ABSENT optional parameter — documented plumbing (the slot was not written), never a
+     * value.
      * </p>
      */
     @FunctionalInterface
     interface ValuePlan
     {
 
-        @Nullable
         Vector eval(EvalRun run);
     }
 
@@ -132,14 +122,14 @@ public final class ExprCompiler
      * The evaluated answer of a registered BOOLEAN predicate call ({@code
      * PLAN-elementwise-boolean-predicates} §3.4 / P7, runbook W1a EB2): a {@link BitSet} over the
      * run (the scalar kernel's verdict), a {@link BoolListVector} (an element-wise predicate over a
-     * list), or {@code null} when its value operand did not resolve. Read by the Check's registry
-     * tail (a {@code BitSet} is the condition, a list the P4 rule ERROR), by the quantifiers'
-     * element arm (either shape is folded) and by a predicate binding (decided per evaluation).
+     * list) — never {@code null}: an operand that does not exist is the rule's error (NV11). Read
+     * by the Check's registry tail (a {@code BitSet} is the condition, a list the P4 rule ERROR),
+     * by the quantifiers' element arm (either shape is folded) and by a predicate binding (decided
+     * per evaluation).
      */
     interface AnswerPlan
     {
 
-        @Nullable
         Object eval(EvalRun run);
     }
 
@@ -267,16 +257,6 @@ public final class ExprCompiler
     private static final Set<String> WARNED_TEMPLATE_LABELS = ConcurrentHashMap.newKeySet();
 
     /**
-     * Boolean predicates that fire on a wholly-absent operand column. An absent column carries no
-     * data, so it is empty for every row — {@code empty} therefore flags all rows rather than
-     * taking the no-rows missing-column short-circuit. Follows the empty-operator absent-column
-     * branch. ⚠ {@code is_missing} left this set with register D50 (owner 2026-10-05): it is true
-     * only for a {@code MissingValue}, so an operand with no value at all has no type default to be
-     * missing in and reads as the untyped {@code ""} default (D76a) — not missing.
-     */
-    private static final Set<String> FIRES_ON_ABSENT_COLUMN = Set.of("empty");
-
-    /**
      * EC-43: the all-missing vector an absent column folds to. Broadcast, type
      * {@link DataValueType#MISSING}, one cached cell for every row — so the fold costs nothing per
      * row. Hoisted to a constant because the fold sits inside a per-evaluation closure.
@@ -288,9 +268,9 @@ public final class ExprCompiler
             .ofStrings(Set.of());
 
     /**
-     * EC-43 test hook: when {@code false}, {@link #nameRefPlan} keeps returning {@code null} for an
-     * absent column instead of folding it to {@link #ALL_MISSING}, and {@link #valueRefPlan}'s
-     * absent fold (the D76 type-derived default) is bypassed the same way.
+     * EC-43 test hook: when {@code false}, {@link #valueRefPlan}'s absent fold (the D76
+     * type-derived default) is bypassed, so an absent column is no operand at all — since NV11 the
+     * rule's error ({@link #noOperand}) instead of the type's constant.
      *
      * <p>
      * This exists so the exclusion set stays <b>derivable</b> after the fix ships. The fork derives
@@ -897,10 +877,6 @@ public final class ExprCompiler
         {
             Vector v = nameP.eval(run);
             Vector valueV = valueP.eval(run);
-            if (v == null || valueV == null)
-            {
-                return new BitSet();
-            }
             return Primitives.equality(v, valueV, run.rowCount(), negate, true, false, false);
         };
     }
@@ -1089,10 +1065,6 @@ public final class ExprCompiler
         {
             Vector lv = leftP.eval(run);
             Vector rv = rightP.eval(run);
-            if (lv == null || rv == null)
-            {
-                return null;
-            }
             // Phase 3 (R3/R4): arithmetic is numeric per se — a resolved Char operand (the
             // measured `AVAL / AyLO` family) errors instead of yielding all-missing terms.
             ColumnTypeGate.requireNumericRead(lv, "an arithmetic comparison");
@@ -1185,10 +1157,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector subject = subjectP.eval(run);
-            if (subject == null)
-            {
-                return null;
-            }
             return (Vector) fn.apply(run, List.of(subject));
         };
     }
@@ -1278,12 +1246,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector v = nameP.eval(run);
-            if (v == null)
-            {
-                // EC-43: unreachable for an absent column (folded to all-missing); still reached
-                // by a `$`-name not in context and by an unresolved `--` wildcard.
-                return new BitSet();
-            }
             // Phase 3 (R9): a regex asserts a property of the TEXT form; a numeric column's text
             // form is a formatting decision (1.2e-10 vs 0.00000000012), so a resolved Num subject
             // errors instead of matching by accident. The measured `CNSR !~ /^\d+$/` family works
@@ -1301,6 +1263,11 @@ public final class ExprCompiler
 
     private static ExprProgram.BoolPlan compileMembership(Expr.Binary b)
     {
+        if (b.right() instanceof Expr.Ref member)
+        {
+            // NV11 class (ii): a member source read as a variable is refused as every operand is
+            refuseUnsuppliedBuiltin(member.name());
+        }
         ExprProgram.BoolPlan asWritten = compileMembershipAsWritten(b);
         if (!(b.right() instanceof Expr.Ref ref) || ref.kind() != OperandKind.OPERATION_REF)
         {
@@ -1443,10 +1410,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector v = plan.eval(run);
-            if (v == null)
-            {
-                return null;
-            }
             return new ComputedVector(run.rowCount(), DataValueType.STRING, row ->
             {
                 TypedValue tv = v.value(row);
@@ -1646,7 +1609,7 @@ public final class ExprCompiler
 
 
         @Override
-        public @Nullable Vector eval(EvalRun run)
+        public Vector eval(EvalRun run)
         {
             Held h = held.get();
             if (h != null && h.run() == run)
@@ -1668,7 +1631,7 @@ public final class ExprCompiler
             }
         }
 
-        private record Held(EvalRun run, @Nullable Vector vector)
+        private record Held(EvalRun run, Vector vector)
         {
         }
     }
@@ -1770,10 +1733,6 @@ public final class ExprCompiler
             return run ->
             {
                 Vector v = nameP.eval(run);
-                if (v == null)
-                {
-                    return new BitSet();
-                }
                 Vector rv = rightP.eval(run);
                 return vlmListMembership(v, rv, run.rowCount(), negate, listLhs);
             };
@@ -1784,10 +1743,6 @@ public final class ExprCompiler
             return run ->
             {
                 Vector v = nameP.eval(run);
-                if (v == null)
-                {
-                    return new BitSet();
-                }
                 return Primitives.membership(v, listAccessorSet(rightP, run), run.rowCount(),
                         negate);
             };
@@ -1814,9 +1769,8 @@ public final class ExprCompiler
                 return run ->
                 {
                     Vector v = nameP.eval(run);
-                    return v == null ? new BitSet()
-                            : anyElementMembership(v, run.rowCount(), negate,
-                                    cell -> ScalarSemantics.isNumericMember(cell, numericMembers));
+                    return anyElementMembership(v, run.rowCount(), negate,
+                            cell -> ScalarSemantics.isNumericMember(cell, numericMembers));
                 };
             }
         }
@@ -1828,10 +1782,6 @@ public final class ExprCompiler
                 return run ->
                 {
                     Vector v = nameP.eval(run);
-                    if (v == null)
-                    {
-                        return new BitSet();
-                    }
                     // Phase 3 (R3/R4): a numeric list expects a numeric probe. An untagged Char
                     // probe is the dataset-wide-false-positive family (`not in` firing on every
                     // row); it errors — the authoring is num(X) in [10, 20].
@@ -1924,10 +1874,6 @@ public final class ExprCompiler
             return run ->
             {
                 Vector v = nameP.eval(run);
-                if (v == null)
-                {
-                    return new BitSet();
-                }
                 return Primitives.temporalMembership(v, literalMembers((Expr.Lit) temporalSet),
                         run.rowCount(), negate);
             };
@@ -1938,10 +1884,6 @@ public final class ExprCompiler
             return run ->
             {
                 Vector v = nameP.eval(run);
-                if (v == null)
-                {
-                    return new BitSet();
-                }
                 return Primitives.timeMembership(v, literalMembers((Expr.Lit) timeSet),
                         run.rowCount(), negate);
             };
@@ -1996,15 +1938,10 @@ public final class ExprCompiler
         return run ->
         {
             Vector v = nameP.eval(run);
-            if (v == null)
-            {
-                return new BitSet();
-            }
             if (listCallP != null)
             {
                 Vector members = listCallP.eval(run);
-                return members == null ? new BitSet()
-                        : boundMembership(v, members, run.rowCount(), negate, listLhs);
+                return boundMembership(v, members, run.rowCount(), negate, listLhs);
             }
             if (allStringLiteralList)
             {
@@ -2062,10 +1999,10 @@ public final class ExprCompiler
                 Vector members = rightCallP.eval(run);
                 rhs = members instanceof ConstVector constant ? constant.value() : null;
             }
-            else if (right instanceof Expr.Ref ref
-                    && run.ctx().getVariables().containsKey(ref.name()))
+            else if (right instanceof Expr.Ref ref && (ref.name().startsWith("$")
+                    || run.ctx().getVariables().containsKey(ref.name())))
             {
-                rhs = run.ctx().resolveVariable(ref.name());
+                rhs = definedVariable(run.ctx(), ref.name());
             }
             else
             {
@@ -2074,10 +2011,6 @@ public final class ExprCompiler
             Set<List<Object>> tupleSet = toTupleSet(rhs);
             Vector lhs = lhsPlan.eval(run);
             BitSet result = new BitSet(run.rowCount());
-            if (lhs == null)
-            {
-                return result;
-            }
             for (int r = 0; r < run.rowCount(); r++)
             {
                 List<Object> rowTuple = toTupleKey(lhs.value(r).resolved());
@@ -2332,7 +2265,7 @@ public final class ExprCompiler
     {
         /** a list-valued accessor as the source with a required operand (CT-004, Fix #329) */
         ACCESSOR,
-        /** a {@code $}-binding, handed over by the context (absent ⇒ no row) */
+        /** a {@code $}-binding, handed over by the context (no key ⇒ the rule's error, NV11) */
         BINDING,
         /** a column ({@link #groupOperandName}): its distinct values */
         COLUMN,
@@ -2658,7 +2591,7 @@ public final class ExprCompiler
     static Primitives.MemberSet listAccessorSet(ValuePlan rightP, EvalRun run)
     {
         Vector rv = rightP.eval(run);
-        if (rv != null && run.rowCount() > 0 && rv.value(0).resolved() instanceof List<?> list)
+        if (run.rowCount() > 0 && rv.value(0).resolved() instanceof List<?> list)
         {
             // ⭐ PLAN-member-set-identity-hardening: classified, never rendered — a MissingValue
             // member keeps its identity. No element is null: the accessor's ConstVector passed the
@@ -2749,8 +2682,7 @@ public final class ExprCompiler
      * ({@link #isValueReadMemberSource}; {@code PLAN-engine-gap-temporal-membership} §5, runbook W2
      * TM1): a call / {@code ~} through its value plan, a {@code $} through its compiled binding's
      * Vector or — a context variable that is no compiled binding — its resolved value, exactly the
-     * sources the textual tail reads. A call that answers no vector decides nothing (the tail's
-     * contract).
+     * sources the textual tail reads.
      */
     private static ExprProgram.BoolPlan temporalValueSetMembership(ValuePlan nameP, Expr right,
             boolean negate, boolean time)
@@ -2759,10 +2691,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector v = nameP.eval(run);
-            if (v == null)
-            {
-                return new BitSet();
-            }
             Vector members;
             if (membersP != null)
             {
@@ -2778,7 +2706,7 @@ public final class ExprCompiler
                 members = boundVector(run, name);
                 if (members == null)
                 {
-                    Primitives.MemberSet set = toSet(run.ctx().resolveVariable(name));
+                    Primitives.MemberSet set = toSet(definedVariable(run.ctx(), name));
                     return time ? Primitives.timeMembership(v, set, run.rowCount(), negate)
                             : Primitives.temporalMembership(v, set, run.rowCount(), negate);
                 }
@@ -2844,10 +2772,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector v = nameP.eval(run);
-            if (v == null)
-            {
-                return new BitSet();
-            }
             int rows = run.rowCount();
             if (literalSet != null)
             {
@@ -2866,7 +2790,7 @@ public final class ExprCompiler
                 if (members == null)
                 {
                     Primitives.TemporalMembers set = Primitives.TemporalMembers
-                            .of(toSet(run.ctx().resolveVariable(name)), time);
+                            .of(toSet(definedVariable(run.ctx(), name)), time);
                     return anyElementMembership(v, rows, negate,
                             cell -> set.contains(cell, !negate));
                 }
@@ -3049,10 +2973,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector v = nameP.eval(run);
-            if (v == null)
-            {
-                return new BitSet();
-            }
             EvaluationContext ctx = run.ctx();
             // ⚠ R-P7 review M3 is HISTORY since 2026-09-21: scan is no longer candidate-aware and
             // an unqualified name never reaches a join (formerly foreign LHS → any-match OR).
@@ -3131,13 +3051,12 @@ public final class ExprCompiler
      * below the fast limit. Verdict-identical by construction with the plain comparison of the two
      * folded vectors ({@link #compilePlain}): the same operand reads ({@link #argumentPlan}, the
      * fold's own — never {@code operandPlan(X,
-     * true)} reached differently), the same evaluation order, an operand that resolves to no vector
-     * the same empty answer (so {@code not (…)} flips it as before), no numeric mode and no
-     * column-type gate (a fold is a computed STRING vector, which neither reaches). The other side
-     * is read as written when it is a string literal (stage A holds it in the fold's case) or a
-     * same-fold call the compiler does not recognise ({@code upper($y)}: its folded vector). Any
-     * other shape — the opposite fold, a column, a {@code $} binding (stage A's CI-Q7 load error),
-     * a number — is {@code null}: today's plan.
+     * true)} reached differently), the same evaluation order, no numeric mode and no column-type
+     * gate (a fold is a computed STRING vector, which neither reaches). The other side is read as
+     * written when it is a string literal (stage A holds it in the fold's case) or a same-fold call
+     * the compiler does not recognise ({@code upper($y)}: its folded vector). Any other shape — the
+     * opposite fold, a column, a {@code $} binding (stage A's CI-Q7 load error), a number — is
+     * {@code null}: today's plan.
      */
     private static ExprProgram.@Nullable BoolPlan compileFoldEquality(Expr.Binary b)
     {
@@ -3226,21 +3145,15 @@ public final class ExprCompiler
             return run ->
             {
                 Vector xv = xP.eval(run);
-                return xv == null ? new BitSet()
-                        : Primitives.foldMembership(xv, members, run.rowCount(), negate);
+                return Primitives.foldMembership(xv, members, run.rowCount(), negate);
             };
         }
         ValuePlan membersP = valuePlan(right);
         return run ->
         {
             Vector xv = xP.eval(run);
-            if (xv == null)
-            {
-                return new BitSet();
-            }
             Vector members = membersP.eval(run);
-            return members == null ? new BitSet()
-                    : Primitives.foldMembership(xv, members, upper, run.rowCount(), negate);
+            return Primitives.foldMembership(xv, members, upper, run.rowCount(), negate);
         };
     }
 
@@ -3520,10 +3433,6 @@ public final class ExprCompiler
         {
             Vector lv = leftP.eval(run);
             Vector rv = rightP.eval(run);
-            if (lv == null || rv == null)
-            {
-                return new BitSet();
-            }
             return Primitives.dateComparison(lv, rv, run.rowCount(), direction, orEqual, negate);
         };
     }
@@ -3544,10 +3453,6 @@ public final class ExprCompiler
         {
             Vector lv = leftP.eval(run);
             Vector rv = rightP.eval(run);
-            if (lv == null || rv == null)
-            {
-                return new BitSet();
-            }
             return Primitives.timeComparison(lv, rv, run.rowCount(), direction, orEqual, negate);
         };
     }
@@ -3569,10 +3474,6 @@ public final class ExprCompiler
         {
             Vector lv = leftP.eval(run);
             Vector rv = rightP.eval(run);
-            if (lv == null || rv == null)
-            {
-                return new BitSet();
-            }
             return Primitives.durationComparison(lv, rv, run.rowCount(), direction, orEqual, negate,
                     isDurationCarrier(left, run.ctx()), isDurationCarrier(right, run.ctx()));
         };
@@ -3626,10 +3527,6 @@ public final class ExprCompiler
         {
             Vector lv = leftP.eval(run);
             Vector rv = rightP.eval(run);
-            if (lv == null || rv == null)
-            {
-                return new BitSet();
-            }
             return Primitives.datePartComparison(lv, rv, run.rowCount(), isTimePart, negate);
         };
     }
@@ -3663,10 +3560,6 @@ public final class ExprCompiler
             {
                 Vector lv = leftP.eval(run);
                 Vector rv = rightP.eval(run);
-                if (lv == null || rv == null)
-                {
-                    return new BitSet();
-                }
                 ColumnTypeGate.requireAgreedEquality(lv, rv, lStatic, rStatic);
                 // C86 (CTC R4, PLAN-corej-typed-number-carriers TN-3): a computed operand judged by
                 // its declared definite kind, once per (rule, dataset) — D35. ⚠ Also when num()
@@ -3684,10 +3577,6 @@ public final class ExprCompiler
         {
             Vector lv = leftP.eval(run);
             Vector rv = rightP.eval(run);
-            if (lv == null || rv == null)
-            {
-                return new BitSet();
-            }
             ColumnTypeGate.requireNumericRead(lv, "an order comparison");
             ColumnTypeGate.requireNumericRead(rv, "an order comparison");
             // TN-3: the same check in the order arm (P0-M measured computed text reaching it
@@ -3987,12 +3876,11 @@ public final class ExprCompiler
     /**
      * The registry tail's evaluation of a BOOLEAN predicate with at least one parameter: the value
      * operand at parameter 0 ({@code operandPlan}, the availability gate's unusable-answer wrap),
-     * the other arguments as values, the function applied per run — {@code null} when the value
-     * operand did not resolve, else the kernel's {@link BitSet} or, for an element-wise predicate
-     * over a list, its {@link BoolListVector}. An element-wise predicate over a <b>statically
-     * scalar</b> operand is called through its kernel ({@link ElementwiseLift#kernelOf}), as
-     * {@link #valueCallPlan} does for a lifted value function: the hot scalar path pays nothing for
-     * the lift.
+     * the other arguments as values, the function applied per run — the kernel's {@link BitSet} or,
+     * for an element-wise predicate over a list, its {@link BoolListVector}. An element-wise
+     * predicate over a <b>statically scalar</b> operand is called through its kernel
+     * ({@link ElementwiseLift#kernelOf}), as {@link #valueCallPlan} does for a lifted value
+     * function: the hot scalar path pays nothing for the lift.
      */
     private static AnswerPlan registryAnswerPlan(Expr.Call c, List<@Nullable Expr> bound,
             EvalFunction registered)
@@ -4017,24 +3905,19 @@ public final class ExprCompiler
             // at its position and applies its documented default (the retired arity overload).
             rest.add(arg == null ? tableEncodingOperand(descriptor, bound, i)
                     : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
-                            ? datasetLevelFlagPlan(arg)
+                            ? datasetLevelFlagPlan(arg, perCallFlagDefault(descriptor, i))
                             : isListLiteralAtListParameter(descriptor, i, arg) ? argumentPlan(arg)
                                     : valuePlan(arg));
         }
         return run ->
         {
             Vector v0 = arg0.eval(run);
-            if (v0 == null)
-            {
-                return null;
-            }
             List<Vector> args = new ArrayList<>(rest.size() + 1);
             args.add(v0);
             for (ValuePlan p : rest)
             {
                 // a null ENTRY is plumbing, never a value: an absent optional parameter (p ==
-                // null, the slot was not written) or an operand that does not exist at all (NV6
-                // class (iii), ValuePlan) — the implementation applies its default
+                // null, the slot was not written) — the implementation applies its default
                 args.add(p == null ? null : p.eval(run));
             }
             return fn.apply(run, args, c.kwargs());
@@ -4341,26 +4224,13 @@ public final class ExprCompiler
         }
         // EC-43 (T1 reconciliation): every registered BOOLEAN predicate folds an absent operand to
         // all-missing and computes its own verdict over it — is_integer("") is false, contains("")
-        // is false, matches_regex "^$" is true. `empty` is the ONE exclusion (is_missing left it
-        // with register D50, owner 2026-10-05): it owns
-        // their absent-column contract via FIRES_ON_ABSENT_COLUMN below (class E, the plain-vs-dot-
-        // qualified asymmetry Fix #126 built), and folding them would produce the identical verdict
-        // by a different route — so the special case is kept rather than quietly replaced.
-        boolean firesOnAbsentColumn = FIRES_ON_ABSENT_COLUMN.contains(name);
+        // is false, matches_regex "^$" is true, empty("") is true. (The FIRES_ON_ABSENT_COLUMN arm
+        // that answered `empty` over an operand with NO vector is gone with NV11: such an operand
+        // is the rule's error, never an answer.)
         AnswerPlan answer = registryAnswerPlan(c, bound, fn);
         return run ->
         {
             Object verdict = answer.eval(run);
-            if (verdict == null)
-            {
-                if (firesOnAbsentColumn)
-                {
-                    BitSet all = new BitSet(run.rowCount());
-                    all.set(0, run.rowCount());
-                    return all;
-                }
-                return new BitSet();
-            }
             if (verdict instanceof BitSet bits)
             {
                 return bits;
@@ -4432,10 +4302,6 @@ public final class ExprCompiler
         {
             Vector nameV = nameP.eval(run);
             Vector valueV = valueP.eval(run);
-            if (nameV == null || valueV == null)
-            {
-                return new BitSet();
-            }
             // ⚠ R-P7 review M3 is HISTORY since 2026-09-21: scan is no longer candidate-aware and
             // an unqualified name never reaches a join (formerly foreign LHS → any-match OR).
             return Primitives.scan(nameV, run.rowCount(), (dv, r) ->
@@ -5876,9 +5742,9 @@ public final class ExprCompiler
      *
      * <p>
      * <b>The source</b> is the allowed set, resolved once per run ({@link SourceKind}): a column's
-     * distinct values (absent column ⇒ {@code null}), a {@code $}-operation list (absent ⇒ no row,
-     * the {@code CheckEvaluator.evaluateLeaf} guard; present-but-non-collection ⇒ the EMPTY set,
-     * the distinct-source-value contract), a list-valued accessor's member set (CT-004, Fix #329: a
+     * distinct values (absent column ⇒ {@code null}), a {@code $}-operation list (no key of the
+     * context ⇒ the rule's error naming it, NV11; present-but-non-collection ⇒ the EMPTY set, the
+     * distinct-source-value contract), a list-valued accessor's member set (CT-004, Fix #329: a
      * null / no-list answer is the empty set, so any required token fires — rules guard with
      * {@code var_codelist_extensible("LIBRARY") == false}), or — since
      * {@code PLAN-set-operator-computed-operand} — any other dataset-level expression, read once
@@ -5935,7 +5801,7 @@ public final class ExprCompiler
                 EvaluationContext ctx = run.ctx();
                 if (sourceIsBinding && !ctx.getVariables().containsKey(sourceName))
                 {
-                    return new BitSet();
+                    throw noOperand(sourceName, DOLLAR_NOT_DEFINED); // NV11 class (i)
                 }
                 return GroupSemantics.notContainsAllVerdict(allowedOf.apply(run),
                         caseInsensitive(flagP, run) ? foldedMembers : members, run.rowCount());
@@ -5949,7 +5815,7 @@ public final class ExprCompiler
             if (required instanceof Expr.Ref ref)
             {
                 String requiredName = ref.name();
-                requiredValueOf = ctx -> ctx.resolveVariable(requiredName);
+                requiredValueOf = ctx -> definedVariable(ctx, requiredName);
             }
             else
             {
@@ -5962,14 +5828,14 @@ public final class ExprCompiler
                 EvaluationContext ctx = run.ctx();
                 if (sourceIsBinding && !ctx.getVariables().containsKey(sourceName))
                 {
-                    return new BitSet();
+                    throw noOperand(sourceName, DOLLAR_NOT_DEFINED); // NV11 class (i)
                 }
                 boolean fold = caseInsensitive(flagP, run);
                 Set<Object> allowed = allowedOf.apply(run);
                 if (net.cumba.corej.core.exec.GroupSplice.readsRowCursor(required, ctx))
                 {
                     Vector tokens = tokensPlan.eval(run);
-                    if (tokens == null || allowed == null)
+                    if (allowed == null)
                     {
                         return new BitSet();
                     }
@@ -6000,7 +5866,8 @@ public final class ExprCompiler
             return null;
         }
         Expr flag = bound.args().get(slot);
-        return isConditionExpr(flag) ? datasetLevelFlagPlan(flag) : valuePlan(flag);
+        return isConditionExpr(flag) ? datasetLevelFlagPlan(flag, CaseFold.CASE_SENSITIVE_DEFAULT)
+                : valuePlan(flag);
     }
 
 
@@ -6041,7 +5908,7 @@ public final class ExprCompiler
             yield run -> listAccessorSet(sourceP, run).asComponents();
         }
         case BINDING -> run -> GroupSemantics
-                .distinctOperationValues(run.ctx().resolveVariable(sourceName));
+                .distinctOperationValues(definedVariable(run.ctx(), sourceName));
         case COLUMN -> run -> distinctSourceValues(run.ctx(),
                 resolveDomainPrefix(sourceName, run.ctx()), run.rowCount());
         case COMPUTED ->
@@ -6147,7 +6014,7 @@ public final class ExprCompiler
         {
             if (ref != null)
             {
-                return ref.startsWith("$") ? ctx.resolveVariable(ref) : null;
+                return ref.startsWith("$") ? definedVariable(ctx, ref) : null;
             }
             return value(ctx);
         }
@@ -6699,10 +6566,6 @@ public final class ExprCompiler
             int rc = run.rowCount();
             BitSet result = new BitSet(rc);
             Vector v = names.eval(run);
-            if (v == null)
-            {
-                return result;
-            }
             EvaluationContext ctx = run.ctx();
             Map<String, Boolean> memo = new java.util.HashMap<>();
             for (int r = 0; r < rc; r++)
@@ -7041,10 +6904,6 @@ public final class ExprCompiler
             Vector d = dataset.eval(run);
             Vector v = value.eval(run);
             net.cumba.corej.core.exec.ReferencedRecordCount.KeyVariable kv = keyVariable.eval(run);
-            if (d == null || v == null || kv == null)
-            {
-                return null; // an unresolvable operand propagates, as for every value call
-            }
             return net.cumba.corej.core.exec.ReferencedRecordCount.evaluate(run, d, v, kv, keys,
                     filter);
         };
@@ -7078,10 +6937,6 @@ public final class ExprCompiler
         {
             Vector d = dataset.eval(run);
             net.cumba.corej.core.exec.ReferencedRecordCount.KeyVariable kv = keyVariable.eval(run);
-            if (d == null || kv == null)
-            {
-                return null;
-            }
             return net.cumba.corej.core.exec.ReferencedKeyUniqueness.evaluate(run, d, kv, keys,
                     policy);
         };
@@ -7107,7 +6962,7 @@ public final class ExprCompiler
     private interface KeyVariablePlan
     {
 
-        net.cumba.corej.core.exec.ReferencedRecordCount.@Nullable KeyVariable eval(EvalRun run);
+        net.cumba.corej.core.exec.ReferencedRecordCount.KeyVariable eval(EvalRun run);
     }
 
     /**
@@ -7163,8 +7018,7 @@ public final class ExprCompiler
         return run ->
         {
             Vector names = perRow.eval(run);
-            return names == null ? null
-                    : net.cumba.corej.core.exec.ReferencedRecordCount.KeyVariable.perRow(names);
+            return net.cumba.corej.core.exec.ReferencedRecordCount.KeyVariable.perRow(names);
         };
     }
 
@@ -8125,22 +7979,55 @@ public final class ExprCompiler
      * a flag {@link #compileBinding} refuses is a load error, never a run ERROR) and read once per
      * run as the binding is handed over ({@code GroupSplice.datasetLevelValue}) — a data-dependent
      * flag ({@code record_count() > 1}) differs per dataset, so it is never folded to a constant.
-     * {@code null} — no flag operand, the absent-flag default the reader applies — is answered
-     * whenever the binding's hand-over value is {@code null}: on an empty dataset (review L3: the
+     * Where the binding's hand-over value is {@code null} — on an empty dataset (review L3: the
      * bound form's {@code firstValue} of an empty vector is the same) and for a MISSING value
      * ({@code BindingValue.firstValue} projects a missing carrier to {@code null} through
-     * {@code ConstVector.value} / {@code TypedValue.resolved}, NV10). The second is clean in
-     * practice: a flag is a comparison, whose value is a boolean and never missing (null-free
-     * terminal review L5).
+     * {@code ConstVector.value} / {@code TypedValue.resolved}, NV10; clean in practice: a flag is a
+     * comparison, whose value is a boolean and never missing, null-free terminal review L5) — the
+     * plan answers the READER's absent-flag default as a real value ({@code NV11} class (iii),
+     * owner 2026-11-02): the same verdict the reader gave the absent operand it used to receive,
+     * now a value, never "no vector".
+     *
+     * @param arg
+     *            the flag expression
+     * @param absentDefault
+     *            the reader's default for an absent flag ({@link #perCallFlagDefault})
+     * @return the flag's plan
      */
-    private static ValuePlan datasetLevelFlagPlan(Expr arg)
+    static ValuePlan datasetLevelFlagPlan(Expr arg, boolean absentDefault)
     {
         BindingProgram program = compileBinding(arg);
+        ConstVector absent = ConstVector.of(absentDefault);
         return run ->
         {
             Object value = net.cumba.corej.core.exec.GroupSplice.datasetLevelValue(program,
                     run.ctx());
-            return value == null ? null : ConstVector.of(value);
+            return value == null ? absent : ConstVector.of(value);
+        };
+    }
+
+
+    /**
+     * The absent-flag default of the per-call BOOLEAN parameter at {@code slot} — the default its
+     * reader applies ({@code CaseFold.caseSensitive}: case-sensitive; the {@code qualifiers} flag
+     * of {@code referenced_dataset_variables}: no qualifiers). A new per-call BOOLEAN parameter
+     * must declare its default here ({@code ListOperandLevel.PER_CALL_PARAMETERS}).
+     */
+    static boolean perCallFlagDefault(@Nullable FunctionDescriptor descriptor, int slot)
+    {
+        if (descriptor == null)
+        {
+            throw new IllegalStateException(
+                    "a per-call flag is read only at a registered function");
+        }
+        String parameter = descriptor.parameters().get(slot).name();
+        return switch (parameter)
+        {
+        case CaseFold.CASE_SENSITIVE_PARAMETER -> CaseFold.CASE_SENSITIVE_DEFAULT;
+        case net.cumba.corej.core.exec.ReferencedDatasetVariables.QUALIFIERS_PARAMETER -> net.cumba.corej.core.exec.ReferencedDatasetVariables.QUALIFIERS_DEFAULT;
+        case net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.NEGATIVE_PARAMETER -> net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.NEGATIVE_DEFAULT;
+        default -> throw new IllegalStateException("the per-call flag parameter " + parameter
+                + " of " + descriptor.name() + " declares no absent-flag default");
         };
     }
 
@@ -8253,7 +8140,7 @@ public final class ExprCompiler
                 // no other evaluator to fall back to.
                 if (isDomainPrefixWildcard(r.name()) || isDottedDomainPrefixReference(r.name()))
                 {
-                    yield namePosition ? nameRefPlan(r.name()) : valueRefPlan(r.name());
+                    yield valueRefPlan(r.name());
                 }
                 // `${VAR[:fmt]}` scalar operand-substitution (Fix #37): the concrete column name is
                 // a per-row function of the row's driver cells, so it cannot be resolved once at
@@ -8273,17 +8160,16 @@ public final class ExprCompiler
                 // bound row; the related domains are parts now and the rules name them.)
                 if (isDottedStarStar(r.name()))
                 {
-                    yield namePosition ? nameRefPlan(r.name()) : valueRefPlan(r.name());
+                    yield valueRefPlan(r.name());
                 }
                 throw unsupported("wildcard/prefix operand '" + r.name()
                         + "' is resolved downstream; not native-supported");
             }
             if (r.kind() == OperandKind.OPERATION_REF)
             {
-                yield boolListRefused(namePosition ? nameRefPlan(r.name()) : valueRefPlan(r.name()),
-                        r.name());
+                yield boolListRefused(valueRefPlan(r.name()), r.name());
             }
-            yield namePosition ? nameRefPlan(r.name()) : valueRefPlan(r.name());
+            yield valueRefPlan(r.name());
         }
         case Expr.Binary bin when isValueBinary(bin.op()) ->
                 // Phase 3d (D83): first-class arithmetic in any operand position — comparison
@@ -8295,9 +8181,7 @@ public final class ExprCompiler
             String conversion = conversionOf(c);
             if (conversion != null)
             {
-                // R10: a conversion is a VALUE, not an erasable marker. A null inner plan (a
-                // $-name not in context, an unresolved -- wildcard) stays null, preserving the
-                // empty-BitSet contracts.
+                // R10: a conversion is a VALUE, not an erasable marker.
                 ValuePlan inner = operandPlan(c.args().get(0), namePosition);
                 if ("num".equals(conversion))
                 {
@@ -8315,10 +8199,6 @@ public final class ExprCompiler
                     yield run ->
                     {
                         Vector v = inner.eval(run);
-                        if (v == null)
-                        {
-                            return null;
-                        }
                         return lifted == null ? Primitives.numConversion(v, run.rowCount())
                                 : (Vector) lifted.apply(run, List.of(v));
                     };
@@ -8360,7 +8240,7 @@ public final class ExprCompiler
                 yield run ->
                 {
                     Vector v = inner.eval(run);
-                    return v == null ? null : isoConversion(v, context);
+                    return isoConversion(v, context);
                 };
             }
             if (tagOf(c) != null)
@@ -8383,9 +8263,8 @@ public final class ExprCompiler
                 yield run ->
                 {
                     Vector v = inner.eval(run);
-                    return v == null ? null
-                            : net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.durationHullBound(
-                                    run.rowCount(), v, high, isDurationCarrier(marked, run.ctx()));
+                    return net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.durationHullBound(
+                            run.rowCount(), v, high, isDurationCarrier(marked, run.ctx()));
                 };
             }
             if (net.cumba.corej.core.exec.JoinedRowFold.JOINED.equals(c.name()))
@@ -8423,8 +8302,7 @@ public final class ExprCompiler
                 yield cachedValue(c, run ->
                 {
                     Vector v = entryP.eval(run);
-                    return v == null ? null
-                            : net.cumba.corej.core.exec.FindVars.evaluate(run, v, literal);
+                    return net.cumba.corej.core.exec.FindVars.evaluate(run, v, literal);
                 });
             }
             if (net.cumba.corej.core.exec.ReadValue.NAME.equals(c.name()))
@@ -8586,10 +8464,6 @@ public final class ExprCompiler
         return run ->
         {
             Vector first = names.eval(run);
-            if (first == null)
-            {
-                return null; // an unresolvable first hop propagates, as for every value call
-            }
             boolean numericDefault = run.ctx().getNumericExpectedDynamicSites().contains(c);
             return DynamicColumnRead.vector(run, first, numericDefault, literal);
         };
@@ -8611,7 +8485,7 @@ public final class ExprCompiler
      * join read are the operand's own, not a copy; a {@code $} reference or a computed expression
      * of names ({@link net.cumba.corej.core.exec.GroupSplice#spliced}) is spliced at evaluation
      * through the ONE {@code GroupSplice}, each spliced name then read exactly as the authored name
-     * is ({@link #nameRefPlan}) — {@code values($keys)} reads as {@code values([$keys])} (C5). The
+     * is ({@link #valueRefPlan}) — {@code values($keys)} reads as {@code values([$keys])} (C5). The
      * LEVEL of a spliced member is judged at load (stage A's G3 arm, the loader's seam pass through
      * {@code GroupSplice.spliceSlot}), so a per-row member never reads row 0 here. Anything else —
      * a string literal (a quoted name is a string, never a column), a nested list, a bare column
@@ -8621,9 +8495,9 @@ public final class ExprCompiler
      * </p>
      *
      * <p>
-     * An element plan that resolves to nothing ({@code null} — a name that is neither a column nor
-     * a foldable absent one) propagates, as for every value call; a spliced list that holds no
-     * names is {@code GroupSplice}'s rule ERROR (D2).
+     * An element that does not exist (a name that is neither a column nor a foldable absent one) is
+     * the rule's error naming it ({@code NV11}); a spliced list that holds no names is
+     * {@code GroupSplice}'s rule ERROR (D2).
      * </p>
      */
     private static ValuePlan valuesPlan(Expr.Call c)
@@ -8693,10 +8567,6 @@ public final class ExprCompiler
                 if (plan != null)
                 {
                     Vector v = plan.eval(run);
-                    if (v == null)
-                    {
-                        return null; // an unresolvable member propagates, as for every value call
-                    }
                     elements.add(v);
                     continue;
                 }
@@ -8706,11 +8576,7 @@ public final class ExprCompiler
                                 + " is a column of the dataset under evaluation, written bare");
                 for (String name : names)
                 {
-                    Vector v = nameRefPlan(name).eval(run);
-                    if (v == null)
-                    {
-                        return null;
-                    }
+                    Vector v = valueRefPlan(name).eval(run);
                     elements.add(v);
                 }
             }
@@ -8874,9 +8740,8 @@ public final class ExprCompiler
      * a primary column hands back its cell for a numeric declared type, consulting
      * {@link ScalarSemantics#resolvedString} first so the blank contract is taken from there rather
      * than re-derived; and an unqualified name absent from the primary folds to its D76 default
-     * under {@code nameRefPlan}/{@code valueRefPlan}'s eligibility verbatim, or, when a join
-     * carries the name, resolves in value position through {@code firstJoinedCell} (removed
-     * 2026-09-21).
+     * under {@code valueRefPlan}'s eligibility verbatim, or, when a join carries the name, resolves
+     * in value position through {@code firstJoinedCell} (removed 2026-09-21).
      * </p>
      *
      * <p>
@@ -8956,7 +8821,7 @@ public final class ExprCompiler
         // numeric ⇒ MissingValue.MIS (D34 #4). An absent column has no declared type of its own,
         // so D76 reads the expectation off the RULE (ctx.getNumericExpectedColumns()).
         //
-        // ⛔ The eligibility below is nameRefPlan's and valueRefPlan's VERBATIM, and that is the
+        // ⛔ The eligibility below is valueRefPlan's VERBATIM, and that is the
         // point: the `${…}` form of an operand must not hold a different idea of "an absent
         // column" from the authored form. Same predicate
         // (BroadcastFold.isFoldableColumnReference), same schema probe
@@ -8981,8 +8846,8 @@ public final class ExprCompiler
         // ⭐⭐ UVC unqualified + the UNIFORMITY ruling (owner, 2026-09-21): a variable reference is
         // handled the same way everywhere, independent of location or surrounding framing. ⇒ BOTH
         // the `(!namePosition || foldAbsentColumn)` gate and the `!anyJoinedDatasetHasColumn` probe
-        // are gone, so this predicate is now literally identical to nameRefPlan's and
-        // valueRefPlan's -- which is what the paragraph above always said it had to be.
+        // are gone, so this predicate is now literally identical to valueRefPlan's (the one
+        // reference plan since NV11) -- which is what the paragraph above always said it had to be.
         if (absentFoldEnabled && BroadcastFold.isFoldableColumnReference(name))
         {
             ctx.noteAbsentColumnFold(name);
@@ -9027,11 +8892,10 @@ public final class ExprCompiler
      * behave like a first-class variable, so if the variable is absent and the expression expects a
      * numeric variable, then use {@code MissingValue.MIS} as default value."</i> That is
      * {@code D72} — <i>"a merged column behaves in EVERY respect like a primary column"</i> —
-     * applied to the dotted form, so this is byte-for-byte the rule
-     * {@link #valueRefPlan}/{@link #nameRefPlan} already apply to a BARE absent column, with the
-     * dotted name as the key: numeric-expected ⇒ {@link MissingValue#MIS} (D34 #4), otherwise ⇒
-     * {@code ""}, a present empty string (D34 #3, "otherwise char" absorbing character-expected,
-     * ISO-text and no-expectation alike, D76a).
+     * applied to the dotted form, so this is byte-for-byte the rule {@link #valueRefPlan} already
+     * applies to a BARE absent column, with the dotted name as the key: numeric-expected ⇒
+     * {@link MissingValue#MIS} (D34 #4), otherwise ⇒ {@code ""}, a present empty string (D34 #3,
+     * "otherwise char" absorbing character-expected, ISO-text and no-expectation alike, D76a).
      * </p>
      *
      * <p>
@@ -9154,134 +9018,105 @@ public final class ExprCompiler
                         + " (RuleSpecialiser) must resolve every domain-prefix wildcard (D77b)");
     }
 
+    /**
+     * ⭐ {@code NV11} (owner, 2026-11-02): <i>an operand that does not exist is a LOAD ERROR, never
+     * an answer that depends on its position.</i> The built-in words an evaluation context SUPPLIES
+     * as a variable — the current-variable anchor {@code variable_name} (the per-variable and
+     * cursor contexts of {@code RuleRunner}) and the R11 carry-over operands (its
+     * {@code CARRY_OVER_OPERANDS}, published per variable of a metadata check). Every other
+     * registered built-in has no evaluation reader at all — a retired metadata alias or bare
+     * operand (refused on the authored tree by the loader's seam pass), the non-executable
+     * {@code dataset_metadata} — so a plan reading one is refused when it is BUILT
+     * ({@link #refuseUnsuppliedBuiltin}), which through the loader is the rule's load error. The
+     * parser admits a lowercase or underscore-containing word only as a registered built-in
+     * ({@code OperandClassifier}: column names are upper case), so this set decides class (ii)
+     * statically wherever it can be decided.
+     */
+    public static final Set<String> CONTEXT_SUPPLIED_BUILTINS = Set.of("variable_name",
+            "library_variable_label_values", "library_variable_data_type_values");
+
+    /** The {@link #noOperand} reason of a {@code $}-name that is no key of the context. */
+    private static final String DOLLAR_NOT_DEFINED = "no binding of the rule defines it in this evaluation";
 
     /**
-     * Name-position reference: column fast path, dotted-join, or context variable. A
-     * {@code --}-prefix raw name is resolved against the context's domain prefix first. When ⛔
-     * 2026-09-21: there is no {@code foldAbsentColumn} parameter any more and joins are NOT
-     * consulted. A name that resolves to no column in the primary table yields an all-missing
-     * {@link ConstVector} instead of {@code null} — <b>an absent column is a column whose values
-     * are all missing</b>. The enclosing predicate then computes its OWN polarity over it:
-     * {@code X != "A"} and {@code X !~ /re/} fire (a blank is neither), while {@code X == "A"} does
-     * not, and a column-vs-column negative with BOTH sides absent does not (both fold to {@code ""}
-     * and compare equal — the legacy both-missing contract that {@link #compileNot}'s
-     * case-insensitive-equality interception exists to protect).
-     *
-     * <p>
-     * <b>Two of this method's three {@code null} exits are deliberately NOT folded</b>, because
-     * they do not mean "absent column":
-     * </p>
-     * <ul>
-     * <li>a {@code $}-name that is not a key of the context — the <em>"Variable not in
-     * context"</em> contract (guard-residual D4), mirrored at {@link #compileNotContainsAll} and
-     * friends. Folding it would make {@code $X != v} fire on every row when an Operation never
-     * ran.</li>
-     * <li>a {@code --} wildcard whose domain prefix could not be resolved (EC-36) — the name was
-     * never resolved at all, so it is not a column that is absent.</li>
-     * </ul>
-     *
-     * <p>
-     * This is the Java mirror of the fork's {@code _absent_target_as_missing} (EC-38 / Fix #128),
-     * including its central choice: materialise the column and let the operator decide, so no
-     * per-operator polarity table has to be maintained.
-     * </p>
+     * {@code NV11} class (ii), decided statically: a registered built-in no evaluation context
+     * supplies ({@link #CONTEXT_SUPPLIED_BUILTINS}) can never resolve, so its plan is refused when
+     * built — the compile of a Check, a Precondition or a binding is the loader's, so the refusal
+     * is the rule's load error.
      */
-    private static ValuePlan nameRefPlan(String rawName)
+    private static void refuseUnsuppliedBuiltin(String rawName)
     {
-        return run ->
+        if (net.cumba.corej.core.expr.BuiltinRegistry.isBuiltin(rawName)
+                && !CONTEXT_SUPPLIED_BUILTINS.contains(rawName))
         {
-            EvaluationContext ctx = run.ctx();
-            int rc = run.rowCount();
-            String name = resolveDomainPrefix(rawName, ctx);
-            if (name.indexOf('.') > 0)
-            {
-                return dottedVector(ctx, rc, name);
-            }
-            // Wave 0 (PLAN-binding-expressions I4): a COMPILED binding is read as the Vector its
-            // plan evaluates to in THIS run — never through the raw hand-over form, which is for
-            // the readers outside the compiler.
-            Vector bound = boundVector(run, name);
-            if (bound != null)
-            {
-                return bound;
-            }
-            Object var = ctx.resolveVariable(name);
-            if (var != null)
-            {
-                return ConstVector.of(var, () -> "variable " + name);
-            }
-            if (name.startsWith("$"))
-            {
-                // Present-but-null vs absent (guard-residual D4): a $-entry that EXISTS in the
-                // context with a null value (e.g. a per-variable VariableMetadataResult projection
-                // with no entry for the current column) is a MISSING VALUE — the legacy
-                // evaluateLeafAgainstMetadata treated it as metaMissing (so `empty` fired) and the
-                // retired CheckEvaluator's containsKey guard let such leaves evaluate. Only a name
-                // truly ABSENT from the context is unresolved (null ⇒ empty BitSet), mirroring
-                // CheckEvaluator's "Variable not in context" contract.
-                return ctx.getVariables().containsKey(name) ? ConstVector.computedMissing() : null;
-            }
-            DataTableMeta meta = ctx.getTable().getMetaData();
-            int idx = meta.getColumnIndex(name);
-            if (idx >= 0)
-            {
-                return new ColumnVector(name, ctx.getTable().getColumn(idx),
-                        meta.getColumn(idx).getType());
-            }
-            // Runbook W2a (PLAN-operation-replacements §2.3, C1 ruled (a)): a bare name the
-            // primary does not carry may be a SUPP<domain> qualifier of the record — readable
-            // per record through the pivot, never a variable of the dataset (the table's column
-            // set is untouched, so the variable-metadata surface does not see it).
-            IDataTableColumn qualifier = ctx.suppQualifier(name);
-            if (qualifier != null)
-            {
-                return new ColumnVector(name, qualifier, DataValueType.STRING);
-            }
-            // ⛔⛔ REMOVED 2026-09-21, and this is the paragraph that described it. A join fallback
-            // stood here: an unqualified name absent from the primary table was resolved out of a
-            // Match_Datasets join -- the FIRST NON-NULL value across all lookupAll matches,
-            // scanning
-            // every join, so a 1-to-many join whose first matched cell was null still found a later
-            // non-null one. `UVC unqualified` plus the owner's uniformity ruling abolished that: an
-            // unqualified name means the PRIMARY dataset, always. A genuinely-missing name still
-            // stays
-            // null => empty BitSet (Appendix-C missing contract).
-            // (The former unresolved-`--` null exit is gone: since D77 resolveDomainPrefix throws
-            // on an unresolved wildcard, so a raw `--` name can no longer reach this point.)
-            // EC-43: fold only what could actually BE a dataset column. The engine's other
-            // absent-column decision point, BroadcastFold.isFoldableColumnReference, already
-            // rejects engine-meta barewords (`variable_label`, `library_variable_core`, … — they
-            // start lowercase) and every non-column shape; using the same predicate here keeps the
-            // two layers from holding different ideas of what "an absent column" is. Without it a
-            // metadata operand the loader's canonicalization pass did not rewrite would be
-            // materialised as an absent COLUMN, and `len(variable_label) > 40` would fire on every
-            // row of every dataset instead of yielding nothing.
-            // D76 / D96a (D131a — the NAME half of H1): the default is TYPE-DERIVED, exactly as in
-            // valueRefPlan. An absent char column is a char column whose every row is "" (D34 #3),
-            // present-but-unpositionable; only a column the RULE numeric-expects is all-MIS
-            // (D34 #4) and therefore takes phase 6c's D34 #5 order arm. Folding both to ALL_MISSING
-            // here made the two operand positions of one comparison disagree — `date(ABSENT) <
-            // MHSTDTC` fired on every row while the mirrored `date(MHSTDTC) > ABSENT` correctly
-            // reported nothing, and the present-but-blank twin reported nothing on both sides.
-            //
-            // ⭐⭐ UVC unqualified (owner): an unqualified name means a variable of the PRIMARY
-            // dataset, ALWAYS -- never a Match_Datasets join. And the UNIFORMITY ruling
-            // (2026-09-21): "The variable reference should be handled the same way
-            // everywhere. It should not depend on the location or surrounding framing (e.g.
-            // function name or parameter position or anything else)."
-            // ⇒ `foldAbsentColumn` NO LONGER GATES THIS FOLD. It used to, and that made the same
-            // bare name mean different things in `empty(X)` (compiled with foldAbsentColumn=false,
-            // so control fell to `return null` and the FIRES_ON_ABSENT_COLUMN arm) than in
-            // `X == "Y"` -- the surrounding function deciding the name's meaning, which is what the
-            // ruling forbids. Owner, 2026-09-21, on widening this: "include it, agree."
-            if (absentFoldEnabled && BroadcastFold.isFoldableColumnReference(name))
-            {
-                ctx.noteAbsentColumnFold(name);
-                return ctx.getNumericExpectedColumns().contains(name) ? ALL_MISSING
-                        : ConstVector.of("");
-            }
-            return null;
-        };
+            throw noOperand(rawName,
+                    "it is a built-in word no evaluation context supplies — no column, qualifier or"
+                            + " variable can answer it");
+        }
+    }
+
+
+    /**
+     * The {@link #noOperand} reason of a word that resolved to nothing in this evaluation: a
+     * built-in only a per-variable context supplies, read where none does, or a column word that is
+     * not a foldable column reference (a mixed-case word — {@code getColumnIndex} matches
+     * case-insensitively, so it may be a column of another dataset; undecidable statically).
+     */
+    private static String unresolvedWordReason(String name)
+    {
+        return CONTEXT_SUPPLIED_BUILTINS.contains(name)
+                ? "only a per-variable evaluation supplies it, and this one does not"
+                : "no column, SUPP qualifier or variable of this evaluation matches it, and it is"
+                        + " not an upper-case column name that could be absent";
+    }
+
+
+    /**
+     * {@code NV11} item 4: the rule's ERROR for an operand that does not exist in this evaluation,
+     * naming it — never silent and never dependent on its position. A
+     * {@link RuleDefinitionException} at compile time is the loader's load error; at run time
+     * {@code LibraryValidator} reports the (rule, dataset) {@code ERROR} with its message, as for
+     * every other definitional error found while evaluating ({@link #boolListRefused}).
+     */
+    static RuleDefinitionException noOperand(String name, String reason)
+    {
+        return new RuleDefinitionException("the operand " + name + " does not exist: " + reason
+                + " (an operand that does not exist is the rule's error, never an answer —"
+                + " NV11)");
+    }
+
+
+    /**
+     * The hand-over of {@code name} read straight off the context — the membership sources, a
+     * {@code required=} operand, a distinct source, a set operand. ⭐ {@code NV11} class (i): a
+     * {@code $}-name that is no key of the context is the rule's error naming it (a key with no
+     * value hands over {@code null}, the missing value its reader folds); it read as an empty set
+     * before, so {@code X not in $absent} fired on every row while {@code X in $absent} fired on
+     * none.
+     */
+    static @Nullable Object definedVariable(EvaluationContext ctx, String name)
+    {
+        if (name.startsWith("$") && !ctx.getVariables().containsKey(name))
+        {
+            throw noOperand(name, DOLLAR_NOT_DEFINED);
+        }
+        return ctx.resolveVariable(name);
+    }
+
+
+    /**
+     * A memo slot read back as the vector a value plan stored. The memos store nothing for a
+     * {@code null} result, and a value plan never answers one ({@code NV11}), so the slot always
+     * holds the vector.
+     */
+    private static Vector memoVector(@Nullable Object stored)
+    {
+        if (stored instanceof Vector vector)
+        {
+            return vector;
+        }
+        throw new IllegalStateException(
+                "a value plan never answers no vector (NV11), the memo held " + stored);
     }
 
 
@@ -9311,11 +9146,19 @@ public final class ExprCompiler
 
 
     /**
-     * Value-position reference, following the column/var/literal-fallback order; never returns
-     * {@code null} (an unresolved operand is the computed missing — NF §1).
+     * The reference plan of a bare or dotted name, in EITHER operand position ({@code NV11}, owner
+     * 2026-11-02: the name-position twin that answered no vector is gone — an operand answers alike
+     * wherever it stands): a dotted cross-dataset read, a compiled binding, a context variable, a
+     * column of the primary (case-insensitive), a SUPP qualifier of the record, or the
+     * absent-column constant of a foldable column name (EC-43 / D76: {@code ""}, or {@code MIS}
+     * where the rule expects a number). Never {@code null}: a {@code $} that is a key with no value
+     * is the computed missing (guard-residual D4); an operand that does not exist — a {@code $}
+     * that is no key, a built-in no context supplies (refused when the plan is built), a word
+     * nothing matches — is the rule's error naming it ({@link #noOperand}).
      */
     private static ValuePlan valueRefPlan(String rawName)
     {
+        refuseUnsuppliedBuiltin(rawName);
         return run ->
         {
             EvaluationContext ctx = run.ctx();
@@ -9340,7 +9183,14 @@ public final class ExprCompiler
             }
             if (name.startsWith("$"))
             {
-                return ConstVector.computedMissing();
+                // NV11 (owner 2026-11-02): a key with no value is the computed missing (guard-
+                // residual D4), a name that is no key is no operand: the rule's ERROR, in either
+                // position (the retired name-position plan answered no vector here)
+                if (ctx.getVariables().containsKey(name))
+                {
+                    return ConstVector.computedMissing();
+                }
+                throw noOperand(name, DOLLAR_NOT_DEFINED);
             }
             DataTableMeta meta = ctx.getTable().getMetaData();
             int idx = meta.getColumnIndex(name);
@@ -9367,7 +9217,7 @@ public final class ExprCompiler
             // then sorted the "absent" side below every value — `date(X) > ABSENT` fired on
             // every row while the same comparison over a present-but-blank column correctly
             // reported nothing (the EC43-absent-equals-blank contract, D96a/D96c). Same
-            // eligibility as nameRefPlan's fold (isFoldableColumnReference), same test hook
+            // eligibility as the name-position fold had (isFoldableColumnReference), same test hook
             // (absentFoldEnabled), and the same schema probe the level calculus uses
             // ⛔ `BroadcastFold.anyJoinedDatasetHasColumn` is DELETED (2026-09-21): a name a join
             // carries no longer keeps a per-row joined resolution, because the join is not what a
@@ -9386,16 +9236,11 @@ public final class ExprCompiler
                 return ctx.getNumericExpectedColumns().contains(name) ? ALL_MISSING
                         : ConstVector.of("");
             }
-            // An unresolvable value-position identifier yields the computed missing (NF §1 — it
-            // yielded a null row, folded to the same MIS), never the bareword itself: bareword =
-            // column reference, quoted = literal.
-            // ⚠ This used to be `row -> firstJoined(ctx, row, name)`. `firstJoined` answered null
-            // when no join carried the name, so `row -> null` is that method's no-join behaviour
-            // EXACTLY -- the channel (a present ComputedVector of nulls, not an unresolved null
-            // Vector) is preserved deliberately, because a non-foldable bareword is not a variable
-            // reference and its handling is outside this ruling's scope.
-            return new ComputedVector(rc, DataValueType.STRING,
-                    _ -> ScalarSemantics.computedMissing());
+            // NV11 (owner 2026-11-02): a word that is no column, no qualifier, no variable and no
+            // foldable column reference does not exist — the rule's ERROR, naming it, exactly as
+            // in name position (it answered the computed missing here and no vector there, so
+            // the operator's answer depended on the operand's position).
+            throw noOperand(name, unresolvedWordReason(name));
         };
     }
 
@@ -9404,14 +9249,14 @@ public final class ExprCompiler
      * ⭐ Phase 6b (D3/D14 — the R11 bridge): compiles and evaluates a VALUE expression over the full
      * row range of {@code ctx}'s table — the entry the grouped functions' expression targets use to
      * materialise an operation's computed target ({@code max(num(WEIGHT), …)}) into a synthetic
-     * column. Returns {@code null} when a referenced column is unresolvable (the operation then
-     * answers its own empty value, exactly as over an absent target column).
+     * column. Never {@code null} ({@code NV11}): an absent column READ by the target is its type's
+     * constant, and an operand that does not exist is the rule's error.
      *
      * @throws ExpressionException
      *             for an expression shape the native value surface does not support — a load-time
      *             error on the operation's own channel, never an evaluation-time one (D35)
      */
-    public static @Nullable Vector evaluateValueExpression(Expr e, EvaluationContext ctx)
+    public static Vector evaluateValueExpression(Expr e, EvaluationContext ctx)
     {
         return operandPlan(e, true).eval(EvalRun.fullRange(ctx));
     }
@@ -9510,8 +9355,7 @@ public final class ExprCompiler
                     + " but no dedicated operand plan compiled this form");
         }
         // A null slot (optional parameter left absent) compiles to a null plan and reaches the
-        // implementation as a null argument vector — distinct from a plan that EVALUATES to null
-        // (a missing column), which still propagates to an empty enclosing result below.
+        // implementation as a null argument vector (plumbing, never a value).
         List<@Nullable ValuePlan> argPlans = new ArrayList<>(bound.size());
         boolean contextOperand = false;
         for (int i = 0; i < bound.size(); i++)
@@ -9521,7 +9365,7 @@ public final class ExprCompiler
             // from the evaluated table (tableEncodingOperand) — a context read, never folded
             ValuePlan resolved = arg == null ? tableEncodingOperand(descriptor, bound, i)
                     : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
-                            ? datasetLevelFlagPlan(arg)
+                            ? datasetLevelFlagPlan(arg, perCallFlagDefault(descriptor, i))
                             : argumentPlan(arg);
             contextOperand |= arg == null && resolved != null;
             argPlans.add(resolved);
@@ -9565,10 +9409,6 @@ public final class ExprCompiler
                     continue;
                 }
                 Vector v = p.eval(run);
-                if (v == null)
-                {
-                    return null; // missing column propagates -> empty enclosing result
-                }
                 args.add(v);
             }
             // ⭐⭐ REMOVED 2026-09-21 by PLAN-unqualified-name-primary-only's closure sweep. Its only
@@ -9621,10 +9461,10 @@ public final class ExprCompiler
             {
                 return inner.eval(whole);
             }
-            return (Vector) ctx.getAggregateMemo()
+            return memoVector(ctx.getAggregateMemo()
                     .computeIfAbsent(DatasetExpressionCache.keyOf(ctx.getTable(),
                             canon + "@" + whole.to(), ctx.getDomainPrefix()),
-                            () -> inner.eval(whole));
+                            () -> inner.eval(whole)));
         };
     }
 
@@ -9704,15 +9544,14 @@ public final class ExprCompiler
                         DatasetExpressionCache.keyOf(ctx.getTable(),
                                 canon + "@" + run.from() + ":" + run.to(), ctx.getDomainPrefix()),
                         () -> materialised(inner.eval(run), run));
-                return (Vector) hoisted;
+                return memoVector(hoisted);
             }
             ExpressionResultCache cache = ctx.getExprCache();
             if (cache == null || !fullRange(run) || !DatasetExpressionCache.cacheableAt(e, ctx))
             {
                 return inner.eval(run);
             }
-            // Lazy: a null result (missing column) is not stored and falls through uncached by
-            // contract. The stored instance is the vector's STORE FORM
+            // Lazy. The stored instance is the vector's STORE FORM
             // (PLAN-corej-memory-footprint §2.4): a ComputedVector frozen into its distinct
             // carriers + bit-packed codes (or, high-cardinality, fully materialised), a lifted
             // ListVector rebuilt over its elements' store forms without a row memo — immutable
@@ -9721,7 +9560,7 @@ public final class ExprCompiler
             // publication point (review finding 2).
             Object stored = cache.computeIfAbsent(DatasetExpressionCache.keyAt(merged, ctx, canon),
                     () -> storedForm(inner.eval(run), cache));
-            return (Vector) stored;
+            return memoVector(stored);
         };
     }
 
@@ -9744,15 +9583,10 @@ public final class ExprCompiler
 
     /**
      * The form the cross-rule cache stores a computed value in ({@link ComputedVector#storeForm}),
-     * counted by form for the per-dataset FINE log; {@code null} (a missing column) passes through
-     * and is not stored.
+     * counted by form for the per-dataset FINE log.
      */
-    private static @Nullable Vector storedForm(@Nullable Vector v, ExpressionResultCache cache)
+    private static Vector storedForm(Vector v, ExpressionResultCache cache)
     {
-        if (v == null)
-        {
-            return null;
-        }
         ComputedVector.Stored stored = ComputedVector.storeForm(v, cache.storeLimit());
         cache.noteBuiltForm(stored.form());
         return stored.vector();
@@ -9762,9 +9596,9 @@ public final class ExprCompiler
     /**
      * Forces a {@link ComputedVector}'s per-row memos before it is published into a shared store
      * (the binding-hoist memo) — the same discipline as the cross-rule store in
-     * {@link #cachedValue}. {@code null} passes through: a missing-column result is never stored.
+     * {@link #cachedValue}.
      */
-    private static @Nullable Vector materialised(@Nullable Vector v, EvalRun run)
+    private static Vector materialised(Vector v, EvalRun run)
     {
         if (v instanceof ComputedVector)
         {
@@ -10162,10 +9996,6 @@ public final class ExprCompiler
             int rowCount = run.rowCount();
             Vector names = namePlan == null ? null : namePlan.eval(run);
             Vector datasets = datasetPlan == null ? null : datasetPlan.eval(run);
-            if ((namePlan != null && names == null) || (datasetPlan != null && datasets == null))
-            {
-                return null;
-            }
             String fixedName = literalName;
             if (fromVariableName)
             {
@@ -11353,7 +11183,7 @@ public final class ExprCompiler
         }
         if (right instanceof Expr.Ref ref)
         {
-            Object var = run.ctx().resolveVariable(ref.name());
+            Object var = definedVariable(run.ctx(), ref.name());
             // Follow the $-reference contract so the
             // membership set matches the legacy operator exactly: a Collection contributes its
             // elements, a non-grouped scalar a singleton, and a null / absent operation result the

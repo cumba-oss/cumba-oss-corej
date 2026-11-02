@@ -52,6 +52,12 @@ public final class CaseFold
     /** The registered name of the case-insensitivity parameter (CI-Q5 (a)). */
     public static final String CASE_SENSITIVE_PARAMETER = "case_sensitive";
 
+    /**
+     * The absent-flag default of {@code case_sensitive=} (D-TA-3 / Fix #266): case-SENSITIVE unless
+     * the rule authors {@code false}.
+     */
+    public static final boolean CASE_SENSITIVE_DEFAULT = true;
+
     /** The distance between an ASCII lower-case letter and its upper-case one. */
     private static final int CASE_OFFSET = 'a' - 'A';
 
@@ -267,9 +273,13 @@ public final class CaseFold
     public static boolean caseSensitive(@Nullable Vector flag, int rowCount)
     {
         Object value = net.cumba.corej.core.exec.Minus.rawOperand(flag, rowCount);
-        if (value == null || value instanceof Boolean)
+        if (value == null)
         {
-            return !Boolean.FALSE.equals(value);
+            return CASE_SENSITIVE_DEFAULT;
+        }
+        if (value instanceof Boolean flagValue)
+        {
+            return flagValue;
         }
         throw new net.cumba.corej.core.expr.RuleDefinitionException(
                 "argument '" + CASE_SENSITIVE_PARAMETER

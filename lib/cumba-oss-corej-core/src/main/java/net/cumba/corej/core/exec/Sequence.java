@@ -385,10 +385,6 @@ public final class Sequence
         }
         Vector v = ExprCompiler.evaluateValueExpression(target,
                 GroupedAggregate.targetContext(ctx, table, foreign, List.of(target)));
-        if (v == null)
-        {
-            return ignored -> ScalarSemantics.computedMissing();
-        }
         return row -> v.value(row).cell();
     }
 }

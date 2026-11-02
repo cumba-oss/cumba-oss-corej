@@ -2,8 +2,10 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -181,16 +183,29 @@ class ExprCompilerMembershipPlansTest
 
 
     @Test
-    void tupleMembershipAbsentReferenceSetIsEmpty()
+    void tupleMembershipAbsentReferenceSetIsAnErrorAndAValuelessOneIsEmpty()
     {
         IDataTable t = MockTable.of().name("SV").col("VISIT", "W1").col("VISITNUM", "1").build();
+        // No $missing in the context: NV11 (owner, 2026-11-02) — an operand that does not exist
+        // is the rule's error in either polarity, never an answer.
         EvaluationContext c = ctxOf(t);
-        // No $missing in the context: the reference tuple set is EMPTY, so `not in` fires every
+        for (String e : List.of("tuple(VISIT, VISITNUM) not in $missing",
+                "tuple(VISIT, VISITNUM) in $missing"))
+        {
+            RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                    () -> eval(e, c), "NV11: " + e);
+            assertTrue(String.valueOf(ex.getMessage()).contains("$missing"), ex::getMessage);
+        }
+        // $missing a key with no value: the reference tuple set is EMPTY, so `not in` fires every
         // row and `in` none — the single-column membership contract, not an error.
-        assertEquals(bits(0), eval("tuple(VISIT, VISITNUM) not in $missing", c),
-                "an absent reference set contains nothing, so not-in fires");
-        assertEquals(bits(), eval("tuple(VISIT, VISITNUM) in $missing", c),
-                "an absent reference set contains nothing, so in never fires");
+        Map<String, Object> valueless = new HashMap<>();
+        valueless.put("$missing", null);
+        EvaluationContext withKey = EvaluationContext.builder().table(t).variables(valueless)
+                .build();
+        assertEquals(bits(0), eval("tuple(VISIT, VISITNUM) not in $missing", withKey),
+                "a valueless reference set contains nothing, so not-in fires");
+        assertEquals(bits(), eval("tuple(VISIT, VISITNUM) in $missing", withKey),
+                "a valueless reference set contains nothing, so in never fires");
     }
 
 }

@@ -2779,6 +2779,14 @@ public final class RuleRunner
                             colMeta.getName());
                     if (carryOver && libProvider != null && domainName != null)
                     {
+                        // NV11 (owner 2026-11-02): with the run's library in hand the carry-over
+                        // operands EXIST for every variable — the empty list when it has no
+                        // candidate (the library defines it, or no companion publishes it), a
+                        // real value the rule judges as such, never an absent operand
+                        for (String operand : CARRY_OVER_OPERANDS)
+                        {
+                            perColVars.put(operand, List.of());
+                        }
                         putCarryOverIfUndefined(perColVars, libProvider, ctx.getDefineProvider(),
                                 ctx.getTable(), ctx.getDatasetResolver(), domainName,
                                 colMeta.getName());
@@ -3119,9 +3127,10 @@ public final class RuleRunner
      * </p>
      *
      * <p>
-     * ⚑ An empty result publishes NOTHING, so the rule sees no operand and takes its not-applicable
-     * row. That is the common case by a wide margin: only 10 of 332 {@code adamig-1-3} variables
-     * have any SDTM counterpart at all.
+     * ⚑ An empty result publishes NOTHING here; the per-column evaluation seeds both operands with
+     * the empty list first ({@code NV11}: the operand exists, it holds no candidate), so the rule
+     * judges the empty list and takes its not-applicable row. That is the common case by a wide
+     * margin: only 10 of 332 {@code adamig-1-3} variables have any SDTM counterpart at all.
      * </p>
      *
      * @param varMeta
@@ -3180,7 +3189,7 @@ public final class RuleRunner
      * through {@code EvaluationContext.resolveVariable} — which is why they have to be in the
      * per-column variable map before the verdict is taken.
      */
-    private static final Set<String> CARRY_OVER_OPERANDS = Set.of("library_variable_label_values",
+    static final Set<String> CARRY_OVER_OPERANDS = Set.of("library_variable_label_values",
             "library_variable_data_type_values");
 
     /**

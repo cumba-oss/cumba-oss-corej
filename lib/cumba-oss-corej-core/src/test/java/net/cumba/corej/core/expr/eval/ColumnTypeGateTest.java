@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.cumba.corej.core.RulePackageLoader;
@@ -17,6 +18,7 @@ import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleExecutionStatus;
 import net.cumba.corej.core.exec.RuleRunnerCalls;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
@@ -317,7 +319,7 @@ class ColumnTypeGateTest
         assertDoesNotThrow(() -> eval("colref(\"ALLBLANK\") == 10", c),
                 "ECT-Q5: the blank column read through colref");
         EvaluationContext withText = EvaluationContext.builder()
-                .table(computedTable("NUMCOL", "CHARCOL")).variables(Map.of("s", "abc")).build();
+                .table(computedTable("NUMCOL", "CHARCOL")).variables(Map.of("$s", "abc")).build();
         assertDoesNotThrow(() -> eval("$s == 10", withText),
                 "an unclassified constant (a text $ value) states no kind");
         EvaluationContext cursor = EvaluationContext.builder()
@@ -751,12 +753,20 @@ class ColumnTypeGateTest
 
 
     @Test
-    @DisplayName("num() on a $-name not in context keeps the empty-BitSet contract")
-    void numOverUnresolvedDollarNameStaysNull()
+    @DisplayName("num() on a $-name not in context is the rule's error (NV11); on a valueless key it decides nothing")
+    void numOverUnresolvedDollarNameIsTheRulesError()
     {
         EvaluationContext c = ctxOf(table());
-        assertEquals(new BitSet(), eval("num($notthere) == 10", c),
-                "a $-name absent from the context resolves nothing — num() must not change that");
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> eval("num($notthere) == 10", c),
+                "NV11: a $-name absent from the context does not exist — num() must not change that");
+        assertTrue(String.valueOf(ex.getMessage()).contains("$notthere"), ex::getMessage);
+        Map<String, Object> valueless = new HashMap<>();
+        valueless.put("$k", null);
+        EvaluationContext withKey = EvaluationContext.builder().table(table()).variables(valueless)
+                .build();
+        assertEquals(new BitSet(), eval("num($k) == 10", withKey),
+                "a $ key with no value is the computed missing — num() of it equals nothing");
     }
 
     // ---- ECT-Q5 ⓐ / B5 S12: an all-empty column has no type and is not gated ----

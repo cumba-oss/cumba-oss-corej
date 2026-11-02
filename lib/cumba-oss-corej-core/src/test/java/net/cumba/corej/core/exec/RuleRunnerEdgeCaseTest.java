@@ -139,13 +139,18 @@ class RuleRunnerEdgeCaseTest
     // ---- Variable Metadata Check rule type ----
 
 
+    /**
+     * {@code NV11} (owner, 2026-11-02): {@code $variable_name} is supplied only by a per-variable
+     * context; a Dataset-sensitivity rule binds no such variable, so the operand does not exist and
+     * the rule is in error — never an answer that depends on the operand's position. (Through the
+     * loader this is a load error; a hand-built rule reaches the run and is refused there, naming
+     * the operand.)
+     */
     @Test
-    void testExecute_variableMetadataCheck()
+    void testExecute_variableMetadataCheck_unboundVariableNameIsTheRulesError()
     {
         IDataTable table = MockTable.of().col("STUDYID", "S001").col("CUSTOM", "X").build();
 
-        // A variable metadata check that checks if variable_name == "STUDYID"
-        // This should evaluate per-column, not per-row
         net.cumba.corej.core.model.CheckConditionExpression leaf = expr(
                 "$variable_name == \"STUDYID\"");
 
@@ -158,10 +163,10 @@ class RuleRunnerEdgeCaseTest
 
         installExpr(rule);
 
-        RuleExecutionResult result = RuleRunnerCalls.execute(rule, table);
-
-        // variable_name check evaluates per column → STUDYID matches
-        assertEquals("CORE-VARMETA", result.getRuleId());
+        net.cumba.corej.core.expr.RuleDefinitionException ex = assertThrows(
+                net.cumba.corej.core.expr.RuleDefinitionException.class,
+                () -> RuleRunnerCalls.execute(rule, table));
+        assertTrue(String.valueOf(ex.getMessage()).contains("$variable_name"), ex::getMessage);
     }
 
     // ---- Error handling ----

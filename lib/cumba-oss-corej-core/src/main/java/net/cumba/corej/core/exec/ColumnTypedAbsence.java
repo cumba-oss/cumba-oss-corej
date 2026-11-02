@@ -76,7 +76,7 @@ public final class ColumnTypedAbsence
      * and, only for an absent cursor column, one set lookup per evaluation; never per row.
      *
      * @param evaluated
-     *            what the registry function answered ({@code null} propagates)
+     *            what the registry function answered
      * @param run
      *            the evaluation run
      * @param site
@@ -86,8 +86,7 @@ public final class ColumnTypedAbsence
     // Identity is the point: one shared instance marks "the cursor names an absent column", and an
     // equal value computed any other way (the null cursor's all-MIS) must not be mistaken for it.
     @SuppressWarnings("ReferenceEquality")
-    public static @Nullable Vector cursorValueAtSite(@Nullable Vector evaluated, EvalRun run,
-            Expr.Call site)
+    public static Vector cursorValueAtSite(Vector evaluated, EvalRun run, Expr.Call site)
     {
         return evaluated == ABSENT_CURSOR_COLUMN ? answer(run, site) : evaluated;
     }

@@ -2,6 +2,7 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
 import java.util.List;
@@ -212,7 +213,7 @@ class ExprCompilerGroupAggregateVerdictTest
 
 
     @Test
-    void notContainsAllOverDollarOperandsAndTheAbsentGuard()
+    void notContainsAllOverDollarOperandsAndAnAbsentSourceErrors()
     {
         IDataTable t = MockTable.of().name("DS").col("X", "r0", "r1").build();
         EvaluationContext c = EvaluationContext.builder().table(t).variables(Map.of("$src",
@@ -221,10 +222,12 @@ class ExprCompilerGroupAggregateVerdictTest
                 "a $-source lacking a required token flags every row");
         assertEquals(bits(), eval("not contains_all($src, $reqOk)", c),
                 "a $-source containing every required token fires nothing");
-        // A $-source ABSENT from the context short-circuits to no rows (the evaluateLeaf guard),
-        // NOT to the empty-set flag-all contract.
-        assertEquals(bits(), eval("not contains_all($absent, $req)", c),
-                "an absent $-source must short-circuit to an empty verdict");
+        // A $-source ABSENT from the context is the rule's error naming it (NV11, owner
+        // 2026-11-02) — neither the retired evaluateLeaf guard's empty verdict nor the empty-set
+        // flag-all contract.
+        assertTrue(assertThrows(net.cumba.corej.core.expr.RuleDefinitionException.class,
+                () -> eval("not contains_all($absent, $req)", c)).getMessage().contains("$absent"),
+                "an absent $-source is no operand");
     }
 
 

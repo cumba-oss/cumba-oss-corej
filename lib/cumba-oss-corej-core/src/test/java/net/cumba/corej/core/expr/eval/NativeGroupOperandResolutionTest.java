@@ -1,12 +1,15 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.cumba.corej.core.exec.EvaluationContext;
+import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
@@ -136,8 +139,7 @@ class NativeGroupOperandResolutionTest
                         net.cumba.corej.core.exec.ExprPrefixResolver.resolve(raw, "LB", "LB"),
                         ctx(lb, "LB")),
                 "LB: 1 maps back to x and y (reverse direction)");
-        org.junit.jupiter.api.Assertions.assertThrows(
-                net.cumba.corej.core.expr.ExpressionException.class,
+        assertThrows(net.cumba.corej.core.expr.ExpressionException.class,
                 () -> NativeExprEvaluator.evaluate(raw, ctx(ae, "AE")),
                 "the raw template must not evaluate (D77b)");
     }
@@ -162,11 +164,9 @@ class NativeGroupOperandResolutionTest
                 NativeExprEvaluator
                         .evaluate(px("not contains_all($dataset_variables, $required_missing)"), c),
                 "a required value missing → all rows flagged");
-        // ABSENT $-source name → the CheckEvaluator.evaluateLeaf guard short-circuits to NO
-        // violation before the operator runs (NOT the empty-set→flag-all operator contract).
-        assertTrue(NativeExprEvaluator
-                .evaluate(px("not contains_all($no_such_var, $required_all_present)"), c).isEmpty(),
-                "absent $-source name → leaf guard → no violation");
+        // ABSENT $-source name → NV11: the rule's error (the CheckEvaluator.evaluateLeaf guard
+        // that answered NO violation before the operator ran is gone)
+        assertNoOperand("not contains_all($no_such_var, $required_all_present)", c);
         // PRESENT but non-collection $-source → EMPTY distinct set (legacy
         // collectDistinctSourceValues contract) → any non-empty requirement flags all rows.
         EvaluationContext scalarCtx = EvaluationContext.builder().table(t).variables(Map
@@ -176,10 +176,25 @@ class NativeGroupOperandResolutionTest
                 NativeExprEvaluator.evaluate(
                         px("not contains_all($scalar_source, $required_all_present)"), scalarCtx),
                 "non-collection $-source → empty set → flagged");
-        // absent $-required → empty requirement → trivially contained → no violation
+        // absent $-required → NV11: the rule's error (it used to read as an empty requirement)
+        assertNoOperand("not contains_all($dataset_variables, $no_such_var)", c);
+        // a $-required that IS a key but holds no value → empty requirement → trivially
+        // contained → no violation
+        Map<String, Object> valueless = new HashMap<>();
+        valueless.put("$dataset_variables", List.of("STUDYID", "USUBJID"));
+        valueless.put("$no_value", null);
         assertTrue(NativeExprEvaluator
-                .evaluate(px("not contains_all($dataset_variables, $no_such_var)"), c).isEmpty(),
-                "absent $-required → no violation");
+                .evaluate(px("not contains_all($dataset_variables, $no_value)"),
+                        EvaluationContext.builder().table(t).variables(valueless).build())
+                .isEmpty(), "valueless $-required → no violation");
+    }
+
+
+    private static void assertNoOperand(String expression, EvaluationContext c)
+    {
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> NativeExprEvaluator.evaluate(px(expression), c), "NV11: " + expression);
+        assertTrue(String.valueOf(ex.getMessage()).contains("$no_such_var"), ex::getMessage);
     }
 
 }

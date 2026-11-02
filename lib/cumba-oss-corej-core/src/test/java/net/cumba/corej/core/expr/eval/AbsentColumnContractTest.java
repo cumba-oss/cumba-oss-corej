@@ -234,13 +234,19 @@ class AbsentColumnContractTest
     }
 
 
+    /**
+     * {@code NV11} (owner 2026-11-02): with the fold ON an absent column is a present one holding
+     * its type's default, so {@code empty} judges {@code ""} and fires; with the fold OFF the
+     * column is no operand at all, which is the rule's ERROR — never the retired
+     * {@code FIRES_ON_ABSENT_COLUMN} answer that fired {@code empty} over no vector.
+     */
     @Test
-    @DisplayName("empty/is_missing keep their FIRES_ON_ABSENT_COLUMN contract unchanged")
-    void presencePredicatesAreUnaffectedByTheFold()
+    @DisplayName("empty() fires over the folded absent column; unfolded it is no operand: ERROR")
+    void presencePredicatesJudgeTheFoldedDefault()
     {
-        String fires = outcome("empty(TSVAL)", absent());
+        assertEquals("value:{0, 1}", outcome("empty(TSVAL)", absent()));
         ExprCompiler.absentFoldEnabled = false;
-        assertEquals(fires, outcome("empty(TSVAL)", absent()),
-                "empty() is excluded from the fold, so flipping the fold must not move it");
+        assertEquals("raised:RuleDefinitionException", outcome("empty(TSVAL)", absent()),
+                "an absent column the fold does not materialise does not exist (NV11)");
     }
 }

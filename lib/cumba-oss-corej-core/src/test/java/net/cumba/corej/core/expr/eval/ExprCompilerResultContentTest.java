@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RealTables;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.metadata.DefineMetadataListCodec;
 import net.cumba.corej.core.model.CompiledBinding;
@@ -45,17 +47,20 @@ class ExprCompilerResultContentTest
 
     /**
      * Three AE rows. {@code Xab} (mixed case, so never a foldable column name) and {@code $absent}
-     * (absent from the context) are the two operands the name position resolves to NO vector.
+     * (absent from the context) are the two operands that do not exist — the rule's error
+     * ({@code NV11}); {@code $none} is a context key with no value, the computed missing.
      */
     private static EvaluationContext ctx()
     {
+        Map<String, Object> variables = new HashMap<>(
+                Map.of("$set", List.of("x"), "$s", List.of("2020-01-01"), "$d", "AE"));
+        variables.put("$none", null);
         return EvaluationContext.builder()
                 .table(RealTables.of("AE").str("USUBJID", "S1", "S1", "S2").str("X", "abc", "", "a")
                         .str("Y", "b", "b", "c").str("D", "2020-01-01", "2020-01-02", "")
                         .str("W", "W1", "", "W1")
                         .dbl("N", 1.0, 2.0, MissingValue.MIS_UNKNOWN.asDouble()).build())
-                .variables(Map.of("$set", List.of("x"), "$s", List.of("2020-01-01"), "$d", "AE"))
-                .build();
+                .variables(variables).build();
     }
 
 
@@ -76,20 +81,21 @@ class ExprCompilerResultContentTest
     }
 
 
-    private static @Nullable Vector value(String text, EvaluationContext ctx)
+    private static Vector value(String text, EvaluationContext ctx)
     {
         return ExprCompiler.evaluateValueExpression(CheckExpressionParser.parse(text), ctx);
     }
 
     // ------------------------------------------------------------------
-    // An operand the name position cannot resolve decides NO row
+    // An operand that does not exist is the rule's error (NV11), in every arm
     // ------------------------------------------------------------------
 
 
     /**
-     * Every plan's {@code v == null} early-out: the probe (or a member source) answers no vector,
-     * so the plan answers the EMPTY verdict — a present, empty {@link BitSet}, never {@code null},
-     * whatever the arm. One expression per arm, named by the plan it reaches.
+     * ⭐ {@code NV11} (owner, 2026-11-02): an operand that does not exist is a load error, never an
+     * answer. Every plan used to carry a {@code v == null} early-out that answered the EMPTY
+     * verdict for such an operand; no plan sees "no vector" any more — the operand's read ERRORS
+     * the rule, naming it, whatever the arm. One expression per arm, named by the plan it reaches.
      */
     static Stream<String> unresolvedOperands()
     {
@@ -121,30 +127,57 @@ class ExprCompilerResultContentTest
                 "contains(Xab, \"a\")",
                 // compileStringPart
                 "does_not_equal_string_part(Xab, Y, regex=\"(.)\")",
-                // compileNotContainsAll over an absent binding, both required shapes
-                "not contains_all($absent, [\"A\"])", "not contains_all($absent, [\"A\"])",
-                // compileComputedExists over a computed name that answers no vector
+                // compileComputedExists over a computed name that does not exist
                 "var_exists(Xab ~ /a/b/)");
     }
 
 
     @ParameterizedTest
     @MethodSource("unresolvedOperands")
-    void anUnresolvedOperandDecidesNoRow(String text)
+    void anOperandThatDoesNotExistIsTheRulesError(String text)
     {
-        assertEquals(new BitSet(), eval(text, ctx()), text);
+        String operand = text.contains("$absent") ? "$absent" : "Xab";
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> eval(text, ctx()), () -> "NV11: " + text);
+        assertTrue(String.valueOf(ex.getMessage()).contains(operand),
+                () -> text + " must name " + operand + ": " + ex.getMessage());
     }
 
 
     /**
-     * {@code compileStringPart}: a row whose value operand is missing makes no decision — the
-     * string-part comparison never fires on it, though the name operand is present.
+     * {@code compileNotContainsAll} over an absent {@code $}-source, both required shapes (a
+     * literal list, a binding): the source arm errors the rule naming the source ({@code NV11}), as
+     * every other arm above does — it answered no row before ({@code SourceKind.BINDING}).
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings =
+    {
+            "not contains_all($absent, [\"A\"])", "not contains_all($absent, $set)"
+    })
+    void aNotContainsAllOverAnAbsentSourceIsTheRulesError(String text)
+    {
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> eval(text, ctx()), text);
+        assertTrue(String.valueOf(ex.getMessage()).contains("$absent"), ex.getMessage());
+    }
+
+
+    /**
+     * {@code compileStringPart}: a row whose value operand is missing (a {@code $} key with no
+     * value) makes no decision — the string-part comparison never fires on it, though the name
+     * operand is present. A value operand that does not exist is the rule's error ({@code NV11}).
      */
     @Test
     void aMissingStringPartValueDecidesNothing()
     {
         assertEquals(new BitSet(),
-                eval("does_not_equal_string_part(X, $absent, regex=\"(.)\")", ctx()));
+                eval("does_not_equal_string_part(X, $none, regex=\"(.)\")", ctx()));
+        assertTrue(
+                String.valueOf(assertThrows(RuleDefinitionException.class,
+                        () -> eval("does_not_equal_string_part(X, $absent, regex=\"(.)\")", ctx()))
+                                .getMessage())
+                        .contains("$absent"),
+                "NV11: an absent value operand errors");
         assertEquals(rows(0, 1, 2), eval("does_not_equal_string_part(X, Y, regex=\"(.)\")", ctx()),
                 "the same call with a present value fires");
     }
@@ -400,16 +433,31 @@ class ExprCompilerResultContentTest
 
 
     /**
-     * {@code valueRefPlan}: an unresolved value-position {@code $}-name broadcasts a MISSING value
-     * and a non-foldable bare word a vector of missings — a present operand, so {@code !=} fires on
-     * every present left value.
+     * {@code valueRefPlan}: a value-position {@code $} key with no value broadcasts a MISSING value
+     * — a present operand, so {@code !=} fires on every present left value. A {@code $}-name that
+     * is no key and a non-foldable bare word do not exist: the rule's error ({@code NV11}), never a
+     * vector of missings.
      */
     @Test
-    void anUnresolvedValueOperandIsAMissingValueNotNoVector()
+    void aValuelessValueOperandIsAMissingValueAndAnAbsentOneIsTheRulesError()
     {
-        assertEquals(rows(0, 1, 2), eval("X != $absent", ctx()));
-        assertEquals(new BitSet(), eval("X == $absent", ctx()));
-        assertEquals(rows(0, 1, 2), eval("X != Xab", ctx()));
+        assertEquals(rows(0, 1, 2), eval("X != $none", ctx()));
+        assertEquals(new BitSet(), eval("X == $none", ctx()));
+        for (String[] e : List.of(new String[]
+        {
+                "X != $absent", "$absent"
+        }, new String[]
+        {
+                "X == $absent", "$absent"
+        }, new String[]
+        {
+                "X != Xab", "Xab"
+        }))
+        {
+            RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                    () -> eval(e[0], ctx()), "NV11: " + e[0]);
+            assertTrue(String.valueOf(ex.getMessage()).contains(e[1]), ex::getMessage);
+        }
     }
 
 

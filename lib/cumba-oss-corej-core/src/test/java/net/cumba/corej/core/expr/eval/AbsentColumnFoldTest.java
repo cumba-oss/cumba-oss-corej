@@ -2,12 +2,14 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
 import java.util.Map;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.expr.CheckExpressionParser;
+import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.DisplayName;
@@ -474,17 +476,19 @@ class AbsentColumnFoldTest
 
 
     @Test
-    @DisplayName("a $-name absent from the context is NOT an absent column (guard-residual D4)")
-    void absentOperationReferenceIsNotFolded()
+    @DisplayName("a $-name absent from the context is NOT an absent column: it is the rule's error (NV11)")
+    void absentOperationReferenceIsNotFoldedButTheRulesError()
     {
         IDataTable table = MockTable.of().name("TS").col("TSPARMCD", "PLANSUB", "PLANSUB").build();
         EvaluationContext ctx = EvaluationContext.builder().table(table).variables(Map.of())
                 .build();
-        BitSet verdict = NativeExprEvaluator
-                .evaluate(CheckExpressionParser.parse("$never_ran != \"X\""), ctx);
-        assertEquals(new BitSet(), verdict,
-                "an Operation that never ran is \"variable not in context\", not an absent column; "
-                        + "folding it would fire every row of every dataset");
+        // an Operation that never ran is "variable not in context", not an absent column: folding
+        // it would fire every row of every dataset, and NV11 (owner, 2026-11-02) makes an operand
+        // that does not exist the rule's error, never an answer
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> NativeExprEvaluator
+                        .evaluate(CheckExpressionParser.parse("$never_ran != \"X\""), ctx));
+        assertTrue(String.valueOf(ex.getMessage()).contains("$never_ran"), ex::getMessage);
     }
 
 
@@ -498,28 +502,31 @@ class AbsentColumnFoldTest
         IDataTable table = MockTable.of().name("TS").col("TSPARMCD", "PLANSUB", "PLANSUB").build();
         EvaluationContext ctx = EvaluationContext.builder().table(table).build();
         var expr = CheckExpressionParser.parse("--TERM != \"X\"");
-        net.cumba.corej.core.expr.ExpressionException ex = org.junit.jupiter.api.Assertions
-                .assertThrows(net.cumba.corej.core.expr.ExpressionException.class,
-                        () -> NativeExprEvaluator.evaluate(expr, ctx));
+        net.cumba.corej.core.expr.ExpressionException ex = assertThrows(
+                net.cumba.corej.core.expr.ExpressionException.class,
+                () -> NativeExprEvaluator.evaluate(expr, ctx));
         assertTrue(ex.getMessage().contains("--TERM"), ex.getMessage());
     }
 
 
-    @DisplayName("an engine-meta bareword is not a column, so it is NOT folded")
+    @DisplayName("an engine-meta bareword is not a column, so it is NOT folded: the plan refuses it (NV11)")
     @ParameterizedTest(name = "{0}")
     @CsvSource(quoteCharacter = '\'', value =
     {
             // kept engine-meta barewords: the retired aliases (variable_label, dataset_name, ...)
             // cannot load since runbook W4 MA6 (W4 fold, R5 P3-residue)
-            "'define_vlm_data_type != \"X\"'", "'library_variable_code_pair_matches != \"X\"'",
-            "'define_vlm_mandatory != \"X\"'", "'define_vlm_length != \"X\"'",
-            "'len(define_vlm_data_type) > 40'",
+            "'define_vlm_data_type != \"X\"', define_vlm_data_type",
+            "'library_variable_code_pair_matches != \"X\"', library_variable_code_pair_matches",
+            "'define_vlm_mandatory != \"X\"', define_vlm_mandatory",
+            "'define_vlm_length != \"X\"', define_vlm_length",
+            "'len(define_vlm_data_type) > 40', define_vlm_data_type",
     })
-    void engineMetaBarewordIsNotFolded(String expression)
+    void engineMetaBarewordIsNotFoldedButALoadError(String expression, String word)
     {
         // The engine's OTHER absent-column decision point, BroadcastFold.isFoldableColumnReference,
-        // has always rejected engine-meta operands (they start lowercase). nameRefPlan's fold now
-        // uses the same predicate, so the two layers agree on what "an absent column" is.
+        // has always rejected engine-meta operands (they start lowercase). The reference plan's
+        // fold (valueRefPlan) uses the same predicate, so the two layers agree on what "an absent
+        // column" is.
         //
         // Without it, a metadata operand that the loader's canonicalization pass did not rewrite
         // into its var_*/ds_* accessor form — that pass runs for the metadata-check rule types only
@@ -528,8 +535,15 @@ class AbsentColumnFoldTest
         // four more rules-src rules, 18 instances across the generated packages — re-measured
         // 2026-09-19; the "+26 more" that stood here was against the CORE-bearing corpus and is
         // not re-derivable) would fire on every row of every dataset.
-        assertEquals(new BitSet(), eval(expression, absent()),
-                () -> "engine meta is not a data column: " + expression);
+        //
+        // ⭐ NV11 (owner, 2026-11-02): a built-in word no evaluation context supplies is an operand
+        // that does not exist, so building the plan refuses it — a load error naming the word,
+        // never an answer (the old "decides no row" was such an answer).
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> ExprCompiler.compile(CheckExpressionParser.parse(expression)),
+                () -> "engine meta is not a data column, and no context supplies it: "
+                        + expression);
+        assertTrue(String.valueOf(ex.getMessage()).contains(word), ex::getMessage);
     }
 
     // -----------------------------------------------------------------------

@@ -167,4 +167,22 @@ class RuleRunnerCarryOverWiringTest
                 r.getViolations().get(0).getValues().get("library_variable_role"));
         verify(library, never()).getPublishedVariablesByName(anyString());
     }
+
+
+    /**
+     * {@code NV11} (owner 2026-11-02): the carry-over operands and the current-variable anchor are
+     * the built-ins an evaluation context SUPPLIES, so the compiler refuses every OTHER built-in
+     * when the plan is built and never these; the evaluation copy holds them as the empty list when
+     * a variable has no candidate (asserted end to end by {@code STUDYID} above, which the library
+     * defines: it fires nothing and does not ERROR).
+     */
+    @Test
+    void theCarryOverOperandsAreContextSuppliedBuiltins()
+    {
+        Set<String> supplied = new java.util.HashSet<>(RuleRunner.CARRY_OVER_OPERANDS);
+        supplied.add(OutputEntryKind.VARIABLE_NAME);
+        assertEquals(supplied,
+                net.cumba.corej.core.expr.eval.ExprCompiler.CONTEXT_SUPPLIED_BUILTINS);
+        assertTrue(net.cumba.corej.core.expr.BuiltinRegistry.names().containsAll(supplied));
+    }
 }

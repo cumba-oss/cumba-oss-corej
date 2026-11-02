@@ -16,7 +16,6 @@ import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The registry function {@code row_max(name_pattern=)} — the per-record horizontal maximum over the
@@ -117,7 +116,7 @@ public final class RowMax
      * with no matching column, one set lookup per evaluation; never per row.
      *
      * @param evaluated
-     *            what the registry function answered ({@code null} propagates)
+     *            what the registry function answered
      * @param run
      *            the evaluation run
      * @param site
@@ -127,7 +126,7 @@ public final class RowMax
     // Identity is the point: one shared instance marks "no matching column", and an equal value
     // computed any other way must not be mistaken for it.
     @SuppressWarnings("ReferenceEquality")
-    public static @Nullable Vector atSite(@Nullable Vector evaluated, EvalRun run,
+    public static Vector atSite(Vector evaluated, EvalRun run,
             net.cumba.corej.core.expr.ast.Expr.Call site)
     {
         return evaluated == NO_MATCHING_COLUMN ? ColumnTypedAbsence.answer(run, site) : evaluated;

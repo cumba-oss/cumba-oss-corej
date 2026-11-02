@@ -914,8 +914,8 @@ public final class BuiltinFunctions implements FunctionProvider
         // BF-Q1 (a)). Its negation is the retired invalid_duration(x, negative=B) at both values
         // (F13; invalid_duration defaulted to negative=true): a missing or "" cell is no valid
         // duration either way (durationMatch("") is null).
-        predicate(fns, "is_valid_duration", List.of(p("x"), opt("negative", Primitive.BOOLEAN)),
-                (run, args) ->
+        predicate(fns, "is_valid_duration",
+                List.of(p("x"), opt(NEGATIVE_PARAMETER, Primitive.BOOLEAN)), (run, args) ->
                 {
                     boolean allowNegative = negativeFlag(args.get(1), run.rowCount());
                     return Primitives.stringPredicate(args.get(0), run.rowCount(),
@@ -1780,6 +1780,11 @@ public final class BuiltinFunctions implements FunctionProvider
         fns.add(new FunctionDescriptor(name, params, FunctionKind.BOOLEAN, fn));
     }
 
+    /** The per-call flag {@code negative=} of {@code is_valid_duration}. */
+    public static final String NEGATIVE_PARAMETER = "negative";
+
+    /** The absent-flag default of {@code negative=}: the unsigned ISO 8601 grammar only. */
+    public static final boolean NEGATIVE_DEFAULT = false;
 
     /**
      * {@code is_valid_duration}'s {@code negative=} flag, read once per call (review RB6 L5) the
@@ -1798,9 +1803,13 @@ public final class BuiltinFunctions implements FunctionProvider
     static boolean negativeFlag(@Nullable Vector flag, int rowCount)
     {
         Object value = net.cumba.corej.core.exec.Minus.rawOperand(flag, rowCount);
-        if (value == null || value instanceof Boolean)
+        if (value == null)
         {
-            return Boolean.TRUE.equals(value);
+            return NEGATIVE_DEFAULT;
+        }
+        if (value instanceof Boolean flagValue)
+        {
+            return flagValue;
         }
         throw new net.cumba.corej.core.expr.RuleDefinitionException(
                 "argument 'negative' takes a boolean (true or false), not the value " + value);

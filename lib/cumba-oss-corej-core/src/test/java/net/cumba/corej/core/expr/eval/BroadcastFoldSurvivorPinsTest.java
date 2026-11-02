@@ -513,8 +513,10 @@ class BroadcastFoldSurvivorPinsTest
     @Test
     void aDollarReferenceIsADatasetFactOnlyAsARuntimeScalar()
     {
+        // a per-variable binding over the cursor word a per-variable context supplies
+        // (variable_label, which no context supplies, is a load error since NV11)
         BindingValue perVariable = new BindingValue(new CompiledBinding("$v",
-                CheckExpressionParser.parse("variable_label"), List.of(), Domain.VARIABLE));
+                CheckExpressionParser.parse("variable_name"), List.of(), Domain.VARIABLE));
         EvaluationContext c = ctx(
                 Map.of("$s", "x", "$n", 3L, "$b", true, "$g", perRowBinding(), "$v", perVariable));
         for (String scalar : List.of("$s", "$n", "$b"))

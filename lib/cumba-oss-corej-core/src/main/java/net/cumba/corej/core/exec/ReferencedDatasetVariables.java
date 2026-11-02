@@ -65,6 +65,9 @@ public final class ReferencedDatasetVariables
      */
     public static final String QUALIFIERS_PARAMETER = "qualifiers";
 
+    /** The absent-flag default of {@code qualifiers=}: the dataset's own columns only. */
+    public static final boolean QUALIFIERS_DEFAULT = false;
+
     /** The empty answer — one instance, so a run of such rows folds to one set. */
     private static final List<Object> EMPTY = List.of();
 
@@ -90,7 +93,8 @@ public final class ReferencedDatasetVariables
         Vector domain = args.get(0);
         // an absent optional reaches the implementation as a null argument vector
         Vector flag = args.size() > 1 ? args.get(1) : null;
-        boolean qualifiers = flag != null && Boolean.TRUE.equals(flag.value(0).resolved());
+        boolean qualifiers = flag == null ? QUALIFIERS_DEFAULT
+                : Boolean.TRUE.equals(flag.value(0).resolved());
         int rowCount = run.rowCount();
         Map<String, List<Object>> byDomain = new HashMap<>();
         for (int row = 0; row < rowCount; row++)

@@ -361,28 +361,23 @@ public final class Distinct
         }
         IntFunction<Object> memberAt = targetMembers(ctx, table,
                 java.util.Objects.requireNonNull(spec.target()), foreign);
-        if (memberAt == null)
-        {
-            return ConstVector.of(EMPTY, () -> NAME); // an unservable target expression
-        }
         return ConstVector.of(valueSet(memberAt, IndexHelper.Rows.all(rowCount), keep), () -> NAME);
     }
 
 
     /**
      * The member the target contributes at each absolute row of the target table — never
-     * {@code null} — or {@code null} for a target the compiler cannot serve: a direct column read
-     * for a bare column (every corpus site), a compiled VALUE expression over the table's own
-     * context otherwise (D14 / D119c). An absent column is the constant of its NVE default (VS-Q2
-     * (b): {@code ""}, or the {@code MissingMember} of {@code MIS} where the rule expects the
-     * column numeric — the tuple set's absent component); an expression the compiler cannot serve
-     * ({@link ExprCompiler#evaluateValueExpression} answers no vector: a referenced column is
-     * unresolvable) has no member function, so its set is empty. An absent column READ BY an
-     * expression is the value plan's own NVE fold ({@code ""} / {@code MIS}), so
-     * {@code distinct(upper(ABSENT))} answers {@code [""]} as {@code distinct(ABSENT)} does.
+     * {@code null}: a direct column read for a bare column (every corpus site), a compiled VALUE
+     * expression over the table's own context otherwise (D14 / D119c). An absent column is the
+     * constant of its NVE default (VS-Q2 (b): {@code ""}, or the {@code MissingMember} of
+     * {@code MIS} where the rule expects the column numeric — the tuple set's absent component); an
+     * operand that does not exist inside the expression is the rule's error ({@code NV11}), never
+     * an empty set. An absent column READ BY an expression is the value plan's own NVE fold
+     * ({@code ""} / {@code MIS}), so {@code distinct(upper(ABSENT))} answers {@code [""]} as
+     * {@code distinct(ABSENT)} does.
      */
-    private static @Nullable IntFunction<Object> targetMembers(EvaluationContext ctx,
-            IDataTable table, Expr target, boolean foreign)
+    private static IntFunction<Object> targetMembers(EvaluationContext ctx, IDataTable table,
+            Expr target, boolean foreign)
     {
         DataTableMeta meta = table.getMetaData();
         if (target instanceof Expr.Ref ref
@@ -404,10 +399,6 @@ public final class Distinct
         }
         Vector v = ExprCompiler.evaluateValueExpression(target,
                 GroupedAggregate.targetContext(ctx, table, foreign, List.of(target)));
-        if (v == null)
-        {
-            return null;
-        }
         return row -> member(v.value(row).cell());
     }
 
@@ -524,10 +515,6 @@ public final class Distinct
         }
         IntFunction<Object> memberAt = targetMembers(ctx, table,
                 java.util.Objects.requireNonNull(spec.target()), foreign);
-        if (memberAt == null)
-        {
-            return GroupedAggregate.KeyedLists.NONE; // an unservable target expression
-        }
         BitSet keep = GroupedAggregate.filterMask(ctx, table, spec.filter(), foreign);
         // EC-44: absent group columns are ignored; all absent ⇒ the dataset is one group. Under
         // domain= the key is the members both sides carry (GroupedAggregate.SidedKey: REG-Q3 /

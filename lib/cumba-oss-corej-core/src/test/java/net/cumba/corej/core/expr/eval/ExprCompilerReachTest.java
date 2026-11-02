@@ -61,7 +61,7 @@ class ExprCompilerReachTest
     }
 
 
-    private static @Nullable Vector value(String text, EvaluationContext ctx)
+    private static Vector value(String text, EvaluationContext ctx)
     {
         return ExprCompiler.evaluateValueExpression(parse(text), ctx);
     }
@@ -119,19 +119,32 @@ class ExprCompilerReachTest
 
     /**
      * {@code isCaseInsensitiveEqualityCall}: {@code not equalsIgnoreCase(X, Y)} is the negated
-     * case-insensitive equality, never a flip of the positive: an operand that resolves to no
-     * vector decides NO row in either polarity (a flip would fire on every row).
+     * case-insensitive equality, compiled by its own arm. Every operand is a real value
+     * ({@code NV11}), so the negation answers every row the positive does not: a {@code $} key with
+     * no value is the computed missing, equal to no present value, and the negated form fires on
+     * every row. A {@code $} that is no key does not exist and is the rule's error in either
+     * polarity.
      */
     @Test
-    void theNegatedCaseInsensitiveEqualityIsNotAFlip()
+    void theNegatedCaseInsensitiveEqualityAnswersEveryRowThePositiveDoesNot()
     {
         IDataTable t = RealTables.of("AE").str("X", "A", "", "b", "A", "")
                 .str("Y", "a", "", "c", "", "q").build();
         assertEquals(rows(0, 1), eval("equalsIgnoreCase(X, Y)", ctx(t, Map.of())),
                 "A/a equal; two blanks equal");
         assertEquals(rows(2, 3, 4), eval("not equalsIgnoreCase(X, Y)", ctx(t, Map.of())));
-        assertEquals(new BitSet(), eval("equalsIgnoreCase($absent, \"x\")", ctx(t, Map.of())));
-        assertEquals(new BitSet(), eval("not equalsIgnoreCase($absent, \"x\")", ctx(t, Map.of())));
+        Map<String, Object> valueless = new HashMap<>();
+        valueless.put("$k", null);
+        assertEquals(new BitSet(), eval("equalsIgnoreCase($k, \"x\")", ctx(t, valueless)));
+        assertEquals(rows(0, 1, 2, 3, 4),
+                eval("not equalsIgnoreCase($k, \"x\")", ctx(t, valueless)));
+        for (String e : List.of("equalsIgnoreCase($absent, \"x\")",
+                "not equalsIgnoreCase($absent, \"x\")"))
+        {
+            RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                    () -> eval(e, ctx(t, Map.of())), "NV11: " + e);
+            assertTrue(String.valueOf(ex.getMessage()).contains("$absent"), ex::getMessage);
+        }
     }
 
 
@@ -458,16 +471,22 @@ class ExprCompilerReachTest
 
 
     /**
-     * {@code materialised}: the binding-hoist memo publishes what the value plan answers — no
-     * vector for an unresolved operand, a broadcast vector as it is.
+     * {@code materialised}: the binding-hoist memo publishes what the value plan answers — the
+     * computed value over an absent column's type default, a broadcast vector as it is. An operand
+     * that does not exist ({@code NV11}) publishes nothing: the read is the rule's error.
      */
     @Test
-    void theBindingHoistPublishesNoVectorAndBroadcastVectorsAlike()
+    void theBindingHoistPublishesComputedAndBroadcastVectorsAlike()
     {
         ExpressionResultCache hoist = new ExpressionResultCache();
         EvaluationContext c = EvaluationContext.builder().table(ae()).bindingHoist(hoist).build();
-        assertNull(value("upper(Xab)", c), "an unresolved operand answers no vector");
-        assertEquals(new BitSet(), eval("upper(Xab) == \"A\"", c));
+        RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                () -> value("upper(Xab)", c), "NV11: an unresolved operand is the rule's error");
+        assertTrue(String.valueOf(ex.getMessage()).contains("Xab"), ex::getMessage);
+        Vector absent = value("upper(NOSUCHCOL)", c);
+        assertNotNull(absent, "an absent column folds to its type default, a real value");
+        assertEquals("", absent.value(2).resolved());
+        assertEquals(new BitSet(), eval("upper(NOSUCHCOL) == \"A\"", c));
         Vector folded = value("upper(lower(\"Ab\"))", c);
         assertNotNull(folded);
         assertEquals("AB", folded.value(2).resolved());
@@ -669,9 +688,10 @@ class ExprCompilerReachTest
 
 
     /**
-     * {@code computedMetadataPlan}: a computed name or dataset that answers no vector answers no
-     * vector; a present one is read; the cursor beside a computed dataset is read per run, and its
-     * absence is a present missing.
+     * {@code computedMetadataPlan}: a computed name or dataset that does not exist is the rule's
+     * error ({@code NV11}); one that is the computed missing answers a present missing; a present
+     * one is read; the cursor beside a computed dataset is read per run, and its absence is a
+     * present missing.
      */
     @Test
     void aComputedAccessorReadsItsNameAndDatasetPerRow()
@@ -681,9 +701,23 @@ class ExprCompilerReachTest
         EvaluationContext c = EvaluationContext.builder().table(ae()).domainName("AE")
                 .datasetResolver(resolver)
                 .variables(Map.of("$n", "X", "$d", "DM", "variable_name", "AGE")).build();
-        assertNull(value("var_label($absent, \"DATA\")", c), "an unresolved name: no vector");
-        assertNull(value("var_label(\"AGE\", \"DATA\", dataset=$absent)", c),
-                "an unresolved dataset: no vector");
+        for (String e : List.of("var_label($absent, \"DATA\")",
+                "var_label(\"AGE\", \"DATA\", dataset=$absent)"))
+        {
+            RuleDefinitionException ex = assertThrows(RuleDefinitionException.class,
+                    () -> value(e, c), "NV11: " + e);
+            assertTrue(String.valueOf(ex.getMessage()).contains("$absent"), ex::getMessage);
+        }
+        Map<String, Object> valueless = new HashMap<>();
+        valueless.put("$none", null);
+        EvaluationContext withValueless = EvaluationContext.builder().table(ae()).domainName("AE")
+                .datasetResolver(resolver).variables(valueless).build();
+        Vector noName = value("var_label($none, \"DATA\")", withValueless);
+        assertNotNull(noName);
+        assertTrue(noName.value(0).isMissing(), "a valueless name: a present missing");
+        Vector noDataset = value("var_label(\"AGE\", \"DATA\", dataset=$none)", withValueless);
+        assertNotNull(noDataset);
+        assertTrue(noDataset.value(0).isMissing(), "a valueless dataset: a present missing");
         Vector byName = value("var_label($n, \"DATA\")", c);
         assertNotNull(byName);
         assertEquals("X", byName.value(0).resolved());
