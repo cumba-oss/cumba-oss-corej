@@ -114,4 +114,23 @@ class BindingInlinerTest
         assertEquals(printed("is_unique(AETERM, by=AESEV)"),
                 inlined("is_unique(AETERM, by=AESEV)"));
     }
+
+
+    /**
+     * Engine-language terminal review A L3: the sort-key-list inliner declines a list literal whose
+     * members are not expressions (a synthetic literal holding raw strings) — it cast each member
+     * blind and threw a {@code ClassCastException}; a list of expressions it still reads.
+     */
+    @Test
+    void theSortKeyListInlinerDeclinesAListOfRawValues()
+    {
+        Map<String, Expr> bound = Map.of("$order", CheckExpressionParser.parse("[asc(USUBJID)]"));
+        org.junit.jupiter.api.Assertions.assertNull(BindingInliner.sortKeyListInline(
+                new Expr.Lit(Expr.LitKind.LIST, java.util.List.of("USUBJID")), bound));
+        assertEquals(printed("[asc(USUBJID), asc(ORD)]"),
+                ExpressionPrinter
+                        .print(java.util.Objects.requireNonNull(BindingInliner.sortKeyListInline(
+                                CheckExpressionParser.parse("[$order, asc(ORD)]"), bound))),
+                "control: a member binding is flattened");
+    }
 }

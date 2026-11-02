@@ -270,10 +270,22 @@ public final class BindingInliner
         for (int i = 0; i < call.args().size(); i++)
         {
             Expr arg = call.args().get(i);
-            Expr name = NameSlots.isNameSlot(call, i) ? boundName(arg, bound)
+            // EL4 (engine-language terminal review A L3): a POSITIONAL by takes its sort-key-list
+            // binding as the keyword does — is_last_in_group($order, group=[…]) used to keep the
+            // reference and load with the error "read outside by=", naming the slot it stood in
+            String parameter = StrictColumnSlots.parameterName(call, i);
+            Expr sortKeys = parameter != null && isSortKeySlot(call, parameter)
+                    ? sortKeyListInline(arg, bound)
+                    : null;
+            Expr value = sortKeys != null ? sortKeys : arg;
+            Expr name = NameSlots.isNameSlot(call, i) ? boundName(value, bound)
                     : StrictColumnSlots.isStrictColumnSlot(call, i)
-                            ? boundColumn(arg, bound, isListSlot(call, i))
+                            ? boundColumn(value, bound, isListSlot(call, i))
                             : null;
+            if (name == null)
+            {
+                name = sortKeys;
+            }
             if (name != null)
             {
                 List<Expr> changed = args == null ? new ArrayList<>(call.args()) : args;
@@ -334,9 +346,10 @@ public final class BindingInliner
      * list, {@code by=[$order, asc(C)]} the list's members flattened before {@code asc(C)} — or
      * {@code null} when nothing moves. It moves static text, never a value, so the readers see
      * written keys and every shipped rule about keys applies unchanged; a binding that is no
-     * sort-key list falls through to the strict-column arm.
+     * sort-key list falls through to the strict-column arm. Package-private for
+     * {@code BindingInlinerTest} (review A L3: a list member that is no expression is declined).
      */
-    private static @Nullable Expr sortKeyListInline(Expr arg, Map<String, Expr> bound)
+    static @Nullable Expr sortKeyListInline(Expr arg, Map<String, Expr> bound)
     {
         if (isBindingReference(arg))
         {
@@ -353,7 +366,11 @@ public final class BindingInliner
         boolean changed = false;
         for (Object item : items)
         {
-            Expr member = (Expr) item;
+            if (!(item instanceof Expr member))
+            {
+                // review A L3: a synthetic list may hold anything — decline, never cast blind
+                return null;
+            }
             Expr held = isBindingReference(member) ? boundExpression(member, bound) : member;
             if (held != member && net.cumba.corej.core.exec.SortKeys.isSortKeyList(held))
             {

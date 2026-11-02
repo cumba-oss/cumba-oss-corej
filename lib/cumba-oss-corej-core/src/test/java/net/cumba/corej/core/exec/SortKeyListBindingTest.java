@@ -118,4 +118,29 @@ class SortKeyListBindingTest
         assertNull(load("not is_sorted_by(ORD, by=$order, within=USUBJID)", "[USUBJID, ORD]",
                 "\"USUBJID\"").getLoadError(), "by=$keys (a name list) loads as shipped");
     }
+
+
+    /**
+     * Engine-language terminal review A L3: a POSITIONAL {@code by} slot takes the sort-key-list
+     * binding exactly as the keyword does, so it meets the reader's own refusal — every reader with
+     * a {@code by=} takes its keys by keyword, and
+     * {@code is_last_in_group($order, group=[USUBJID])} now loads with the error the written keys
+     * get, naming the keyword. Before, it kept the reference and loaded with "legal only in a by=
+     * slot", naming the slot it stood in.
+     */
+    @Test
+    void aPositionalBySlotMeetsTheReadersOwnRefusal()
+    {
+        String keys = "[asc(VISITNMC)]";
+        String refusal = "is_last_in_group takes its sort key by keyword \u2014 write by=" + keys;
+        String written = String
+                .valueOf(load("is_last_in_group(" + keys + ", group=[USUBJID])", "1", "\"USUBJID\"")
+                        .getLoadError());
+        assertTrue(written.contains(refusal), "premise: the written keys are refused " + written);
+        String bound = String
+                .valueOf(load("is_last_in_group($order, group=[USUBJID])", keys, "\"USUBJID\"")
+                        .getLoadError());
+        assertTrue(bound.contains(refusal), "positional $order: " + bound);
+        assertFalse(bound.contains("legal only in a by= slot"), bound);
+    }
 }
