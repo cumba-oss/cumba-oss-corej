@@ -108,6 +108,11 @@ class DatasetNameResolutionRosterTest
                     "C18 ${*} Output_Variables expansion"),
             Map.entry("exec/RuleRunner#resolveOutputVarName:DatasetIdentity.resolveDatasetHalf",
                     "C18 Output_Variables SUPP--.QNAM"),
+            Map.entry("report/LibraryValidator#reporterTable:resolver.resolve",
+                    "§9 EL7-ADS: the table a conditional presence rule runs on to decide the run's"
+                            + " coverage — an exact miss (a split scope domain) only withholds the"
+                            + " coverage, so the dependants run and judge the absence themselves;"
+                            + " never a skip"),
             Map.entry("exec/AbsentDatasetSkip#decide:resolver.resolve",
                     "C18 AbsentDatasetSkip: the exact probe before the widened one"),
             Map.entry("exec/AbsentDatasetSkip#decide:SplitDomainResolution.isPresentAsDomain",
