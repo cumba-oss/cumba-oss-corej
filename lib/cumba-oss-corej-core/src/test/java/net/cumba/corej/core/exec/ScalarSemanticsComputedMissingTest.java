@@ -213,17 +213,20 @@ class ScalarSemanticsComputedMissingTest
 
         PlantedProducers(IntFunction<Object> producer)
         {
+            // a planted signature: only its parameter type is read
         }
 
 
-        static void function(java.util.function.Function<Integer, Object> producer)
+        void function(java.util.function.Function<Integer, Object> producer)
         {
+            // a planted signature: only its parameter type is read
         }
 
 
-        static void flags(java.util.function.BooleanSupplier blank,
+        void flags(java.util.function.BooleanSupplier blank,
                 java.util.function.IntUnaryOperator rowMap)
         {
+            // a planted signature: only its parameter types are read
         }
     }
 
