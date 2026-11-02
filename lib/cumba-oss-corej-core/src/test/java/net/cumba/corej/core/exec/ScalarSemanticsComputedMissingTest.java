@@ -979,7 +979,11 @@ class ScalarSemanticsComputedMissingTest
     // 40 -> 41 (PLAN-feature-engine-language EL1): GroupedPredicates.numericOrdering (+1), the
     // num(COL) key's ranked cell — READ: a missing cell itself, the computed MIS for a cell that
     // does not convert, else a DOUBLE cell; never null.
-    private static final int EXPECTED_VALUE_PRODUCERS = 41;
+    // 41 -> 43 (PLAN-feature-merged-table-performance P2, MP-T5 (a)): Vector.cell (+1) — READ:
+    // value(row).cell(), TypedValue.cell's non-null cell — and ColumnVector.cell (+1) — READ: the
+    // column's own cell through requireNonNull (a null cell throws as the carrier's decode did);
+    // both the cell the scan read before, never null, never a default (VectorCellTest).
+    private static final int EXPECTED_VALUE_PRODUCERS = 43;
 
     private static Method declared(Class<?> owner, String name)
     {
