@@ -326,6 +326,29 @@ class FoldCapabilityTest
     }
 
 
+    /**
+     * LE13 review A MED-1 in the census: a call that reads the row beyond its operands is per row
+     * whatever they hold, as the run-time fold reads it since the fold — CDISC-CG0262's
+     * {@code inconsistent_enumerated_columns(TSVAL)} with TSVAL absent was enumerated over both
+     * truth values once the fold stopped evaluating it, and the corpus' Message_Folded lint
+     * demanded a key for a rule the absent fold can never decide (fold gate, corpus 8aa18434e); a
+     * registered row reader over an absent operand likewise.
+     */
+    @Test
+    void aCallThatReadsTheRowIsUndecidedInTheCensus() throws IOException
+    {
+        FoldCapability.AbsentFoldCensus enumerated = census(
+                record("inconsistent_enumerated_columns(AEBDSYCD)", "", ""));
+        assertFalse(enumerated.capable(), "never absent-TRUE: the fold reads it per row");
+        assertFalse(enumerated.collapsibleByAbsence(), "and no empty-family leaf to collapse");
+        assertFalse(enumerated.demandsKey());
+        assertFalse(census(record("colref(concat(AEBDSYCD, \\\"X\\\")) == \\\"x\\\"", "", ""))
+                .capable(), "a registered row reader over an absent operand");
+        assertTrue(census(record("empty(--BDSYCD)", "", "")).capable(),
+                "control: an operand-only leaf over an absent column still decides");
+    }
+
+
     @Test
     void datasetConstantLeavesAreEnumerated() throws IOException
     {

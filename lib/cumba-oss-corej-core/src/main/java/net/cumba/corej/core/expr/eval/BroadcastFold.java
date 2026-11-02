@@ -588,8 +588,9 @@ public final class BroadcastFold
      * {@link GroupReadTable#REAL_ROW_OPERATORS} that count records). ⚠ The whole-table group
      * operators are NOT row readers here: the one-row broadcast still groups the whole table
      * through {@code IndexHelper}, so its row 0 answers for every row of an absent key.
+     * Package-private for {@code FoldCapability}'s census, which classifies such a call per row.
      */
-    private static boolean readsTheRow(Expr.Call c)
+    static boolean readsTheRow(Expr.Call c)
     {
         FunctionDescriptor d = FunctionRegistry.descriptor(c.name());
         return (d != null && d.perRow()) || (GroupReadTable.GROUP_OPERATORS.contains(c.name())

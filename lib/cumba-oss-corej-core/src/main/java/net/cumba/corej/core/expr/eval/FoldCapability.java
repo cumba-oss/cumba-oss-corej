@@ -857,7 +857,8 @@ public final class FoldCapability
         /**
          * Whether the leaf reads something that is per row (or per variable) on this context: a
          * bare column the table carries (or a name the level calculus leaves at row level), a
-         * wildcard capture, the cursor, the joined rows, or a column-status / whole-column verdict
+         * wildcard capture, the cursor, the joined rows, a call that reads the row beyond its
+         * operands ({@code BroadcastFold.readsTheRow}), or a column-status / whole-column verdict
          * over a present column. A presence predicate's argument is a name, not a read.
          */
         private boolean readsPresentOrCursor(Expr e)
@@ -884,8 +885,13 @@ public final class FoldCapability
                 String name = c.name();
                 boolean cursorNullary = ("value".equals(name) || "varname".equals(name))
                         && c.args().isEmpty() && c.kwargs().isEmpty();
-                if (cursorNullary || net.cumba.corej.core.exec.JoinedRowFold.isQuantifier(name))
+                if (cursorNullary || net.cumba.corej.core.exec.JoinedRowFold.isQuantifier(name)
+                        || BroadcastFold.readsTheRow(c))
                 {
+                    // (a call that reads the row beyond its operands is per row whatever they
+                    // hold — the run-time fold's own predicate since LE13 review A MED-1, so the
+                    // census never enumerates CDISC-CG0262's inconsistent_enumerated_columns(TSVAL)
+                    // as absent-TRUE-capable)
                     yield true;
                 }
                 if (BroadcastFold.isExistsCall(c))
