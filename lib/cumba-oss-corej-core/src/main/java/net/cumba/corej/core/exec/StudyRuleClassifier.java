@@ -245,7 +245,13 @@ public final class StudyRuleClassifier
     }
 
 
-    private static boolean readsPrimaryDataset(Expr expr, Rule rule)
+    /**
+     * Whether {@code expr} reads the dataset under evaluation (the walk
+     * {@link #readsPrimaryDataset(Rule)} runs over the Check) — package-private for
+     * {@code AbsentDatasetSkip}'s conditional-reporter test, which asks the same question of one
+     * conjunct (engine-language terminal review A L1).
+     */
+    static boolean readsPrimaryDataset(Expr expr, Rule rule)
     {
         return switch (expr)
         {

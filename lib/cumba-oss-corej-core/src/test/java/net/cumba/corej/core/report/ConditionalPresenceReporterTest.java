@@ -194,6 +194,17 @@ class ConditionalPresenceReporterTest
                 """, "R-2");
         assertNull(AbsentDatasetSkip.conditionalPresenceDataset(rowLevel),
                 "a row-level condition is no report of DM's absence");
+        // review A L1: a domain-less record_count counts the dataset under evaluation — the old
+        // walk
+        // exempted every record_count as "another table"
+        Rule domainLess = one("""
+                {"rules": {"R-4": { "Core": { "Id": "R-4", "Status": "Published" },
+                  "Check": { "expression": "not ds_exists(\\"DM\\") and record_count() > 1" },
+                  "Outcome": { "Message": "m" } }}}
+                """, "R-4");
+        assertNull(domainLess.getLoadError(), domainLess.getLoadError());
+        assertNull(AbsentDatasetSkip.conditionalPresenceDataset(domainLess),
+                "a domain-less record_count reads the evaluated dataset");
         Rule bare = one("""
                 {"rules": {"R-3": { "Core": { "Id": "R-3", "Status": "Published" },
                   "Check": { "expression": "not ds_exists(\\"DM\\")" },
@@ -202,5 +213,129 @@ class ConditionalPresenceReporterTest
         assertNull(AbsentDatasetSkip.conditionalPresenceDataset(bare),
                 "the bare shape is the unconditional reporter (barePresenceDataset)");
         assertEquals("DM", AbsentDatasetSkip.barePresenceDataset(bare));
+    }
+
+
+    /**
+     * Engine-language terminal review A MED-2 — {@code CDISC-CG0407}'s shape, live in every SDTMIG
+     * package: a conditional reporter scoped to {@code TA} reports EX's absence. When TA is only a
+     * REFERENCE dataset (a {@code --dataset AE} run) the main pass, over the targets, never runs
+     * it, so it reports nothing and EX's dependants must run — the coverage run used to resolve TA
+     * over the reference datasets too, fire, and SKIP them citing a finding that never existed.
+     * With TA a target (the control) it fires there and the dependant is skipped.
+     */
+    @Test
+    void aScopedReporterTheMainPassNeverRunsCoversNothing() throws Exception
+    {
+        Rule reporter = one(
+                """
+                        {"rules": {"REP-2": {
+                          "Core": { "Id": "REP-2", "Status": "Published" },
+                          "Sensitivity": "Dataset",
+                          "Scope": { "Domains": { "Include": ["TA"] } },
+                          "Description": "EX must be present in an interventional study with TA",
+                          "Bindings": [ { "name": "$interventional",
+                            "expression": "record_count(domain=\\"TS\\", filter=(TSPARMCD == \\"STYPE\\" and TSVAL == \\"INTERVENTIONAL\\"))" } ],
+                          "Check": { "expression": "ds_exists(\\"TA\\") and not ds_exists(\\"EX\\") and $interventional >= 1" },
+                          "Outcome": { "Message": "EX is not present in an interventional study." }
+                        }}}
+                        """,
+                "REP-2");
+        Rule dependant = one("""
+                {"rules": {"DEP-2": {
+                  "Core": { "Id": "DEP-2", "Status": "Published" },
+                  "Sensitivity": "Record",
+                  "Scope": { "Domains": { "Include": ["AE"] } },
+                  "Description": "AGE must match EX.AGE",
+                  "Check": { "expression": "not empty(AGE) and AGE != EX.AGE" },
+                  "Outcome": { "Message": "AGE does not match EX.AGE",
+                               "Output_Variables": ["AGE"] }
+                }}}
+                """, "DEP-2");
+        assertNull(reporter.getLoadError(), reporter.getLoadError());
+        assertEquals("EX", AbsentDatasetSkip.conditionalPresenceDataset(reporter),
+                String.valueOf(reporter.getCheckExpr()));
+        List<Rule> rules = List.of(reporter, dependant);
+        IDataTable ae = MockTable.of().name("AE").col("STUDYID", "S1", "S1").col("AGE", "31", "32")
+                .build();
+        IDataTable ts = MockTable.of().name("TS").col("STUDYID", "S1").col("TSPARMCD", "STYPE")
+                .col("TSVAL", "INTERVENTIONAL").build();
+        IDataTable ta = MockTable.of().name("TA").col("STUDYID", "S1").col("ARMCD", "A").build();
+
+        ValidationReport reference = LibraryValidator.builder().provider(provider()).rules(rules)
+                .targetDataset("AE", "ae.json", ae).targetDataset("TS", "ts.json", ts)
+                .referenceDataset("TA", ta).build().validate();
+        assertEquals(List.of(), ids(reference, "REP-2"), "the main pass never runs REP-2");
+        assertEquals(List.of("DEP-2#2"), ids(reference, "DEP-2"),
+                "so nothing reported EX's absence and the dependant judges it itself");
+        assertTrue(skipped(reference, rules, "DEP-2").isEmpty(), "never a skip without a finding");
+
+        ValidationReport target = LibraryValidator.builder().provider(provider()).rules(rules)
+                .targetDataset("AE", "ae.json", ae).targetDataset("TS", "ts.json", ts)
+                .targetDataset("TA", "ta.json", ta).build().validate();
+        assertEquals(List.of("REP-2#1"), ids(target, "REP-2"), "control: REP-2 runs on TA");
+        assertEquals(List.of(), ids(target, "DEP-2"));
+        assertEquals(1, skipped(target, rules, "DEP-2").size(), "and the dependant is skipped");
+    }
+
+
+    /**
+     * Engine-language terminal review A L6: the coverage run follows the main pass's OWN reading of
+     * the scope. A Study rule scoped {@code [" all "]} is anchor eligible (the classifier trims and
+     * ignores case) and the anchor pass reports DM's absence — the old ALL test, exact beside that,
+     * resolved a dataset named {@code " all "} and covered nothing, so the dependant flooded beside
+     * the reporter's finding; a glob {@code ["T?"]} is the matcher's, and the main pass runs the
+     * rule on TS — the old literal resolve found no table {@code "T?"}. A Dataset rule under
+     * {@code ALL} runs on every target dataset, and covers DM there.
+     */
+    @Test
+    void theCoverageRunReadsTheScopeAsTheMainPassDoes() throws Exception
+    {
+        for (String[] shape : List.of(new String[]
+        {
+                "Study", "\" all \"", "REP-1#1"
+        }, new String[]
+        {
+                "Dataset", "\"T?\"", "REP-1#1"
+        }, new String[]
+        {
+                "Dataset", "\"ALL\"", "REP-1#1, REP-1#1"
+        }))
+        {
+            Rule reporter = one(
+                    """
+                            {"rules": {"REP-1": {
+                              "Core": { "Id": "REP-1", "Status": "Published" },
+                              "Sensitivity": "%s",
+                              "Scope": { "Domains": { "Include": [%s] } },
+                              "Description": "DM must be present in an interventional study",
+                              "Bindings": [ { "name": "$interventional",
+                                "expression": "record_count(domain=\\"TS\\", filter=(TSPARMCD == \\"STYPE\\" and TSVAL == \\"INTERVENTIONAL\\"))" } ],
+                              "Check": { "expression": "not ds_exists(\\"DM\\") and $interventional >= 1" },
+                              "Outcome": { "Message": "DM is not present in an interventional study." }
+                            }}}
+                            """
+                            .formatted(shape[0], shape[1]),
+                    "REP-1");
+            String what = shape[0] + " " + shape[1];
+            assertNull(reporter.getLoadError(), what + ": " + reporter.getLoadError());
+            List<Rule> rules = List.of(reporter, dmDependentRule());
+            ValidationReport report = validate(rules, "INTERVENTIONAL");
+            assertEquals(shape[2], String.join(", ", ids(report, "REP-1")),
+                    what + ": the main pass reports DM's absence");
+            assertEquals(List.of(), ids(report, "DEP-1"),
+                    what + ": so the dependant does not flood");
+            assertEquals(1, skipped(report, rules, "DEP-1").size(), what + ": it is skipped");
+        }
+    }
+
+
+    private static List<String> ids(ValidationReport report, String id)
+    {
+        List<String> out = new ArrayList<>();
+        report.getMembers()
+                .forEach(m -> m.getFindings().stream().filter(f -> id.equals(f.getRuleId()))
+                        .forEach(f -> out.add(f.getRuleId() + "#" + f.getRowCount())));
+        return out;
     }
 }

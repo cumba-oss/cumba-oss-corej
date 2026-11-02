@@ -273,10 +273,13 @@ public final class AbsentDatasetSkip
     /**
      * {@code PLAN-feature-engine-language} EL7-ADS (owner G7.1: <i>"agreed, add it"</i>) — the
      * dataset a CONDITIONAL presence rule reports absent, or {@code null}: a rule whose Check is a
-     * conjunction of exactly one {@code not ds_exists("D")} and one or more conjuncts that read no
-     * column of the evaluation table (dataset presence tests, a {@code $} binding of a
-     * dataset-level read such as {@code record_count(domain="TS", filter=…)}, literals) —
-     * {@code CDISC-CG0407}'s
+     * conjunction of exactly one {@code not ds_exists("D")} and one or more conjuncts that do not
+     * read the dataset under evaluation — decided by the walk the study-anchor classification runs
+     * ({@code StudyRuleClassifier.readsPrimaryDataset}: dataset presence tests, a {@code $} binding
+     * of a domain-pinned read such as {@code record_count(domain="TS", filter=…)}, literals; a
+     * DOMAIN-LESS {@code record_count} / {@code distinct} / {@code max} / {@code read_value} reads
+     * the evaluated dataset and disqualifies, which the former own walk exempted as a read of
+     * "another table" — engine-language terminal review A L1) — {@code CDISC-CG0407}'s
      * {@code ds_exists("TA") and not ds_exists("EX") and $STYPE_INTERVENTIONAL >= 1}. Unlike a bare
      * presence rule it does not report D's absence unconditionally, so it covers D only for a run
      * on which its condition holds — the run layer asks it ({@code LibraryValidator}: the rule
@@ -309,55 +312,12 @@ public final class AbsentDatasetSkip
                 }
                 dataset = reported;
             }
-            else if (readsEvaluationTable(part, rule, new java.util.HashSet<>()))
+            else if (StudyRuleClassifier.readsPrimaryDataset(part, rule))
             {
                 return null; // a row-level condition: its finding is no report of D's absence
             }
         }
         return dataset;
-    }
-
-
-    /**
-     * Whether {@code e} reads a column of the evaluation table — a column, dotted or wildcard
-     * reference, directly or through a {@code $} binding — outside a call that reads another table
-     * ({@code EmptyColumnCollapse.readsAnotherTable}: its arguments are THAT table's columns).
-     */
-    private static boolean readsEvaluationTable(Expr e, Rule rule, Set<String> seen)
-    {
-        return switch (e)
-        {
-        case Expr.Ref r -> r.kind() == OperandKind.OPERATION_REF
-                ? readsThroughBinding(r, rule, seen)
-                : r.kind() == OperandKind.COLUMN || r.kind() == OperandKind.DOTTED_REF
-                        || r.kind() == OperandKind.WILDCARD_COLUMN;
-        case Expr.Lit lit -> lit.value() instanceof List<?> items && items.stream()
-                .anyMatch(i -> i instanceof Expr x && readsEvaluationTable(x, rule, seen));
-        case Expr.Call c -> !net.cumba.corej.core.expr.eval.EmptyColumnCollapse.readsAnotherTable(c)
-                && (c.args().stream().anyMatch(a -> readsEvaluationTable(a, rule, seen))
-                        || c.kwargs().values().stream()
-                                .anyMatch(v -> readsEvaluationTable(v, rule, seen)));
-        case Expr.Binary b -> readsEvaluationTable(b.left(), rule, seen)
-                || readsEvaluationTable(b.right(), rule, seen);
-        case Expr.And a -> a.parts().stream().anyMatch(x -> readsEvaluationTable(x, rule, seen));
-        case Expr.Or o -> o.parts().stream().anyMatch(x -> readsEvaluationTable(x, rule, seen));
-        case Expr.Not n -> readsEvaluationTable(n.inner(), rule, seen);
-        };
-    }
-
-
-    /**
-     * A {@code $} reference reads what its binding reads; an unknown or cyclic one counts as a
-     * read.
-     */
-    private static boolean readsThroughBinding(Expr.Ref ref, Rule rule, Set<String> seen)
-    {
-        if (!seen.add(ref.name()))
-        {
-            return true;
-        }
-        net.cumba.corej.core.model.CompiledBinding bound = rule.compiledBinding(ref.name());
-        return bound == null || readsEvaluationTable(bound.expression(), rule, seen);
     }
 
 

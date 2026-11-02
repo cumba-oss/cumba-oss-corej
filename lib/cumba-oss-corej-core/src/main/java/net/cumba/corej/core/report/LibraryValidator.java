@@ -388,14 +388,6 @@ public final class LibraryValidator
     private final Set<String> presenceReportedDatasets;
 
     /**
-     * The run's coverage as the rules execute: {@link #presenceReportedDatasets} plus every dataset
-     * a CONDITIONAL presence rule reports on this run ({@code PLAN-feature-engine-language}
-     * EL7-ADS, {@link AbsentDatasetSkip#conditionalPresenceDataset}) — decided at the start of
-     * {@link #validate()}, once the run's datasets resolve.
-     */
-    private volatile Set<String> runReportedDatasets;
-
-    /**
      * {@code Fix #218} — the datasets belonging to a CDISC standard this run does <b>not</b>
      * validate ({@code plans/done/PLAN-cross-standard-absence-skip.md}). Supplied by the run layer
      * ({@code StudyValidationService}) because it is a property of the <em>invocation</em>, not of
@@ -456,7 +448,6 @@ public final class LibraryValidator
         // load-error rule, so it never covers a dataset either way.
         presenceReportedDatasets = AbsentDatasetSkip
                 .reportedDatasets(ScopeMatcher.rulesInUseCase(rules, useCase));
-        runReportedDatasets = presenceReportedDatasets;
         crossStandardDatasets = aBuilder.crossStandardDatasets;
         mergeStandard = aBuilder.mergeStandard;
         if (!presenceReportedDatasets.isEmpty())
@@ -512,8 +503,10 @@ public final class LibraryValidator
         // This is read-only and safe for concurrent access.
         DatasetResolver resolver = buildResolver();
 
-        // EL7-ADS: a conditional presence rule covers its dataset on this run iff it fires here
-        runReportedDatasets = withConditionalReporters(resolver);
+        // EL7-ADS: a conditional presence rule covers its dataset on this run iff it fires here —
+        // the run's coverage as the rules execute, handed down to every execution (review A L2: it
+        // was instance state, written per validate(), so two runs of one validator shared it)
+        Set<String> reported = withConditionalReporters(resolver);
 
         // Shared join index cache — when datasets run in parallel, this lets
         // them reuse joined-side indexes (e.g., DM USUBJID index built once
@@ -536,7 +529,7 @@ public final class LibraryValidator
         // evaluation) stay on the per-dataset path and are collapsed below, so this is a fast
         // path and never a correctness gate.
         List<Rule> anchorRules = anchorEligibleRules();
-        List<StudyRuleResult> anchorResults = runStudyAnchorPass(anchorRules, resolver);
+        List<StudyRuleResult> anchorResults = runStudyAnchorPass(anchorRules, resolver, reported);
         List<Rule> perDatasetRules = rulesExcluding(anchorRules);
 
         List<Dataset> orderedTargets = new ArrayList<>(targetDatasets);
@@ -553,7 +546,7 @@ public final class LibraryValidator
             for (Dataset ds : orderedTargets)
             {
                 DatasetResult result = validateDataset(ds, resolver, sharedIndex, perDatasetRules,
-                        budget);
+                        budget, reported);
                 datasetResults.add(result);
                 fireDatasetCompleted(completed.incrementAndGet(), total, ds.domain(),
                         findingsOf(result));
@@ -570,7 +563,7 @@ public final class LibraryValidator
                         .map(ds -> submit(executor, () ->
                         {
                             DatasetResult r = validateDataset(ds, resolver, sharedIndex,
-                                    perDatasetRules, budget);
+                                    perDatasetRules, budget, reported);
                             // Fire on the worker thread, in completion order, before the result
                             // is joined and merged below.
                             fireDatasetCompleted(completed.incrementAndGet(), total, ds.domain(),
@@ -814,7 +807,7 @@ public final class LibraryValidator
      * @return one result per rule, ready to be reported under the {@code STUDY} pseudo-domain
      */
     private List<StudyRuleResult> runStudyAnchorPass(List<Rule> anchorRules,
-            DatasetResolver resolver)
+            DatasetResolver resolver, Set<String> reported)
     {
         if (anchorRules.isEmpty())
         {
@@ -828,7 +821,7 @@ public final class LibraryValidator
             // domainPrefix is null: `--` substitution is a per-dataset notion and an anchor-
             // eligible rule carries no wildcard column by construction.
             RuleExecutionResult result = executeRule(rule, anchor, resolver, null, null, null,
-                    STUDY_DATASET, null);
+                    STUDY_DATASET, null, reported);
             executed.add(new StudyRuleResult(rule, result));
         }
         // Supplying two rule packages that both carry a Core.Id (e.g. two SDTMIG versions of one
@@ -1216,10 +1209,11 @@ public final class LibraryValidator
      * {@code PLAN-feature-engine-language} EL7-ADS: the run's coverage — the bare presence rules'
      * datasets ({@link #presenceReportedDatasets}) plus each dataset a conditional presence rule
      * ({@link AbsentDatasetSkip#conditionalPresenceDataset}) of the run's use case reports here:
-     * the rule is executed once (on its scope's first present dataset, or the study anchor when it
-     * is unscoped) and covers its dataset iff it fires — the absence is then reported by it, so its
-     * dependants' skip is justified; otherwise they are not skipped. A scoped rule none of whose
-     * scope datasets is present never runs, so it covers nothing.
+     * the rule is executed once, where the run's own passes execute it ({@link #reporterRun}: the
+     * first matching TARGET dataset of its scope, or the study anchor when the anchor pass runs
+     * it), and covers its dataset iff it fires — the absence is then reported by it, so its
+     * dependants' skip is justified; otherwise they are not skipped. A rule the run's passes never
+     * execute (no target dataset of its scope, review A MED-2) covers nothing.
      */
     private Set<String> withConditionalReporters(DatasetResolver resolver)
     {
@@ -1231,22 +1225,21 @@ public final class LibraryValidator
             {
                 continue;
             }
-            IDataTable table = reporterTable(rule, resolver);
-            if (table == null)
+            ReporterRun run = reporterRun(rule, resolver);
+            if (run == null)
             {
                 continue;
             }
-            String name = Objects.requireNonNullElse(table.getMetaData().getName(), STUDY_DATASET);
             // straight to the runner, not executeRule: this decides coverage, it is no execution
             // of the run — no runtime listener may see it (the rule runs again in its own pass,
             // where its finding is reported); a failure only withholds the coverage
             RuleExecutionResult result;
             try
             {
-                result = RuleRunner.execute(rule, table, resolver, name, provider, null,
-                        defineProvider, maxErrorsPerRule, null, dictionaryProvider, vlmResolver,
-                        definePresence, presenceReportedDatasets, crossStandardDatasets,
-                        severityThreshold);
+                result = RuleRunner.execute(run.rule(), run.table(), resolver, run.domainPrefix(),
+                        provider, null, defineProvider, maxErrorsPerRule, null, dictionaryProvider,
+                        vlmResolver, definePresence, presenceReportedDatasets,
+                        crossStandardDatasets, severityThreshold);
             }
             catch (RuntimeException e)
             {
@@ -1268,28 +1261,80 @@ public final class LibraryValidator
                 : Set.copyOf(covered);
     }
 
+    /** Where a conditional presence rule's coverage run executes ({@link #reporterRun}). */
+    private record ReporterRun(Rule rule, IDataTable table, @Nullable String domainPrefix)
+    {
+    }
 
     /**
-     * The table a conditional presence rule runs on: its scope's first present dataset, or the
-     * anchor.
+     * Where the run's OWN passes execute a conditional presence rule, or {@code null} when they do
+     * not execute it at all (engine-language terminal review A MED-2): the coverage decision must
+     * judge the rule where it reports, or the dependants of its dataset are SKIPPED citing a
+     * finding that never exists — {@code CDISC-CG0407} ({@code Include: [TA]}, every SDTMIG
+     * package) on a {@code --dataset AE} run with TA as a reference dataset fired in the coverage
+     * run, while the main pass, over the TARGET datasets only, never ran it.
+     * <ul>
+     * <li>A rule the anchor pass runs ({@link #anchorEligibleRules}: anchor eligible, the pass on)
+     * runs on the study anchor, with that pass's {@code null} domain prefix (L6: it used to pass
+     * {@code "STUDY"}).</li>
+     * <li>Every other rule runs on the first TARGET dataset, in the main pass's order, that the
+     * main pass runs it on: the dataset's member name passes the main pass's own domain matcher
+     * ({@link ScopeMatcher#describeDomainMismatch}: {@code ALL} and {@code NONE} exactly as there,
+     * globs, {@code /regex/}, {@code --} tokens), and the main pass's generator
+     * ({@link DatasetRuleResolver}: domain, class, use case, the rule's other scope facets) hands
+     * that pass the rule — which then runs as the rule the generator made (its expansion), under
+     * the domain prefix that pass uses (L6: the ALL test used to be its own, case-blind and
+     * untrimmed beside the matcher's exact sentinel). A split member whose name alone misses the
+     * scope ({@code LBHE} under {@code Include: [LB]}) is not tried: the coverage is withheld and
+     * the dependants judge the absence themselves, never skipped without a finding.</li>
+     * </ul>
      */
-    private static @Nullable IDataTable reporterTable(Rule rule, DatasetResolver resolver)
+    private @Nullable ReporterRun reporterRun(Rule rule, DatasetResolver resolver)
     {
-        net.cumba.corej.core.model.Scope scope = rule.getScope();
-        List<String> include = scope == null || scope.getDomains() == null ? null
-                : scope.getDomains().getInclude();
-        if (include == null || include.isEmpty()
-                || include.stream().anyMatch("ALL"::equalsIgnoreCase))
+        if (studyAnchorPassEnabled() && StudyRuleClassifier.isAnchorEligible(rule))
         {
-            return net.cumba.datatable.view.OverlayDataTable.empty(STUDY_DATASET,
-                    "Study-level check", 1);
+            return new ReporterRun(rule, net.cumba.datatable.view.OverlayDataTable
+                    .empty(STUDY_DATASET, "Study-level check", 1), null);
         }
-        for (String domain : include)
+        for (Dataset target : targetDatasets)
         {
-            IDataTable table = resolver.resolve(domain);
-            if (table != null)
+            if (ScopeMatcher.describeDomainMismatch(rule, target.domain(), null) != null)
             {
-                return table;
+                continue;
+            }
+            IDataTable table = resolver.resolve(target.domain());
+            if (table == null)
+            {
+                continue;
+            }
+            String cdiscDomain = net.cumba.corej.core.metadata.CdiscDomainResolver
+                    .cdiscDomainOf(table, resolver);
+            DatasetRuleResolver generator = new DatasetRuleResolver(provider);
+            generator.setStaticRules(List.of(rule));
+            generator.setDatasetResolver(resolver);
+            generator.setDomainName(cdiscDomain);
+            generator.setUseCase(useCase);
+            String className = classNameFor(table.getMetaData().getName(), cdiscDomain, table,
+                    resolver);
+            if (className != null)
+            {
+                generator.setClassName(className);
+            }
+            List<Rule> generated;
+            try
+            {
+                generated = generator.generate(table).getRules();
+            }
+            catch (RuntimeException e)
+            {
+                // the main pass records a generation failure as a load error and runs nothing
+                LOGGER.log(Level.DEBUG, "EL7-ADS: {0} could not be generated for {1}: {2}",
+                        rule.effectiveId(), target.domain(), e.toString());
+                continue;
+            }
+            if (!generated.isEmpty())
+            {
+                return new ReporterRun(generated.get(0), table, cdiscDomain);
             }
         }
         return null;
@@ -1363,7 +1408,7 @@ public final class LibraryValidator
     private DatasetResult validateDataset(Dataset aDataset, DatasetResolver aResolver,
             net.cumba.corej.core.exec.JoinCache.SharedIndexCache aSharedIndex,
             List<Rule> aDatasetRules,
-            net.cumba.corej.core.exec.ExpressionResultCache.Budget aBudget)
+            net.cumba.corej.core.exec.ExpressionResultCache.Budget aBudget, Set<String> aReported)
     {
         long startDs = System.currentTimeMillis();
         String domain = aDataset.domain;
@@ -1510,7 +1555,7 @@ public final class LibraryValidator
                 for (Rule rule : generatedRules)
                 {
                     RuleExecutionResult result = executeRule(rule, table, aResolver, domainPrefix,
-                            joinCache, exprCache, domain, fileName);
+                            joinCache, exprCache, domain, fileName, aReported);
                     dsResult.addRuleResult(rule, result);
                 }
             }
@@ -1520,7 +1565,7 @@ public final class LibraryValidator
             // Parallel path — one task per rule (the rule is the unit of work).
             RuleExecutionResult[] slots = executeRulesInParallel(generatedRules,
                     new RuleRunCtx(table, aResolver, domainPrefix, joinCache, exprCache, domain,
-                            fileName, grouping));
+                            fileName, grouping, aReported));
             for (int i = 0; i < generatedRules.size(); i++)
             {
                 dsResult.addRuleResult(generatedRules.get(i), slots[i]);
@@ -1578,7 +1623,7 @@ public final class LibraryValidator
     private RuleExecutionResult executeRule(Rule rule, IDataTable table, DatasetResolver resolver,
             @Nullable String domainPrefix, net.cumba.corej.core.exec.@Nullable JoinCache joinCache,
             net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache, String domain,
-            @Nullable String fileName)
+            @Nullable String fileName, Set<String> reported)
     {
         LOGGER.log(Level.DEBUG, "Will execute rule {0} on {1}", rule.effectiveId(),
                 table.getMetaData().getName());
@@ -1588,7 +1633,7 @@ public final class LibraryValidator
         {
             result = RuleRunner.execute(rule, table, resolver, domainPrefix, provider, joinCache,
                     defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
-                    definePresence, runReportedDatasets, crossStandardDatasets, severityThreshold);
+                    definePresence, reported, crossStandardDatasets, severityThreshold);
         }
         catch (RuntimeException e)
         {
@@ -1651,7 +1696,8 @@ public final class LibraryValidator
             net.cumba.corej.core.exec.JoinCache joinCache,
             net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache, String domain,
             @Nullable String fileName,
-            net.cumba.corej.core.exec.group.@Nullable GroupingCounters grouping)
+            net.cumba.corej.core.exec.group.@Nullable GroupingCounters grouping,
+            Set<String> reported)
     {
     }
 
@@ -1712,7 +1758,7 @@ public final class LibraryValidator
         {
             slots[Objects.requireNonNull(slotByRule.get(rule))] = executeRule(rule, ctx.table(),
                     ctx.resolver(), ctx.domainPrefix(), ctx.joinCache(), ctx.exprCache(),
-                    ctx.domain(), ctx.fileName());
+                    ctx.domain(), ctx.fileName(), ctx.reported());
         }
     }
 
