@@ -517,6 +517,15 @@ public final class BroadcastFold
             @Nullable Set<String> singleValueKeep)
     {
         String name = c.name();
+        if (singleValueKeep != null && !isOperandPure(c))
+        {
+            // EL2: under the single-value arm only a call whose answer is a function of its
+            // operands joins their levels — a compiler-dispatched call (fn == null: grouped,
+            // enumerated-column, sequence readers — inconsistent_enumerated_columns(TSVAL) reads
+            // TSVAL1… per row whatever TSVAL holds), an aggregate, a row or per-variable reader
+            // and a provider read are ROW, found by the CDISC-CG0262 rulespec in the L2
+            return AbsentLeafLevel.ROW;
+        }
         boolean cursorNullary = ("value".equals(name) || "varname".equals(name))
                 && c.args().isEmpty() && c.kwargs().isEmpty();
         if (cursorNullary || isExistsCall(c) || isBroadcastColumnPredicate(c)
@@ -552,6 +561,19 @@ public final class BroadcastFold
             level = joinLevels(level, absentColumnLeafLevel(kwarg, ctx, singleValueKeep));
         }
         return level;
+    }
+
+
+    /**
+     * EL2: whether {@code c}'s answer is a function of its operands alone — a registered function
+     * with its own implementation that is no aggregate, reads no row or variable cursor and needs
+     * no provider. Anything else (a compiler-dispatched call, an unregistered name) is not.
+     */
+    private static boolean isOperandPure(Expr.Call c)
+    {
+        FunctionDescriptor d = FunctionRegistry.descriptor(c.name());
+        return d != null && d.fn() != null && !d.aggregate() && !d.perRow() && !d.perVariableMap()
+                && d.provider() == null;
     }
 
 

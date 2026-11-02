@@ -144,6 +144,14 @@ class SingleValueFoldRunnerTest
         assertEquals(BroadcastFold.Verdict.UNKNOWN,
                 fold("max(B, group=[USUBJID]) == \"X\"", ae(), Set.of()),
                 "a grouped call over a single-valued column stays per row");
+        // a compiler-dispatched call reads more than its operand — inconsistent_enumerated_columns
+        // reads TSVAL1, TSVAL2… per row whatever TSVAL holds (the CDISC-CG0262 rulespec, found by
+        // the L2: the arm decided it on row 0 and lost row 1's gap)
+        IDataTable ts = MockTable.of().name("TS").col("USUBJID", "001", "002")
+                .col("TSVAL", "A", "A").col("TSVAL1", "B", "").col("TSVAL2", "C", "C").build();
+        assertEquals(BroadcastFold.Verdict.UNKNOWN,
+                fold("inconsistent_enumerated_columns(TSVAL)", ts, Set.of()),
+                "a call that is no function of its operands stays per row");
     }
 
 
