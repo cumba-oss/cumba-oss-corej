@@ -370,8 +370,7 @@ public final class Primitives
     private static boolean isNumericTypedCell(IDataValue dv)
     {
         var t = dv.getType();
-        return t == net.cumba.datatable.values.DataValueType.LONG
-                || t == net.cumba.datatable.values.DataValueType.DOUBLE;
+        return t == DataValueType.LONG || t == DataValueType.DOUBLE;
     }
 
 
@@ -1297,27 +1296,27 @@ public final class Primitives
 
     /**
      * The {@code num(X)} conversion (R2/R10, PLAN-column-type-conformance §10): reads {@code v} as
-     * a number, per cell, publishing {@link net.cumba.datatable.values.DataValueType#DOUBLE} — the
-     * type the column-type gate interrogates, which is how an explicit {@code num()} satisfies the
-     * numeric direction. Per-cell semantics are exactly
-     * {@link ScalarSemantics#comparisonLhsAsDouble} for a present cell (a missing one is handed
-     * through first): a cell whose content does not parse (or a present {@code ""}) yields the
-     * computed <b>missing</b>, {@code MIS} — never an error (§4b F1: a mixed-content column such as
-     * {@code --STRESC} legitimately holds free text on some rows, and {@code num()} must tolerate
-     * exactly those rows) and never {@code null}. So does <b>text</b> whose parse is not finite —
-     * {@code "1e400"} (overflows to {@code +Infinity}), {@code "Infinity"}, {@code "NaN"}: not a
-     * number the engine can hold, and the same text {@link #isNumericCell is_numeric} answers
-     * {@code false} for ({@code SVY OQ3}, owner 2026-10-16: <i>"agree to a: MIS"</i>; until then
-     * {@code num("1e400")} was {@code +Infinity}). A <b>numeric</b> cell is handed through as its
-     * value, a {@code ±Infinity} payload included (a Parquet / RDS / Delta cell: the ruling exempts
-     * a numeric cell). A <b>missing</b> cell yields that missing — its own cell, identity kept
-     * (D85c, {@code PLAN-missing-identity-nonstring-functions}): {@code num(.A)} is {@code .A}, so
+     * a number, per cell, publishing {@link DataValueType#DOUBLE} — the type the column-type gate
+     * interrogates, which is how an explicit {@code num()} satisfies the numeric direction.
+     * Per-cell semantics are exactly {@link ScalarSemantics#comparisonLhsAsDouble} for a present
+     * cell (a missing one is handed through first): a cell whose content does not parse (or a
+     * present {@code ""}) yields the computed <b>missing</b>, {@code MIS} — never an error (§4b F1:
+     * a mixed-content column such as {@code --STRESC} legitimately holds free text on some rows,
+     * and {@code num()} must tolerate exactly those rows) and never {@code null}. So does
+     * <b>text</b> whose parse is not finite — {@code "1e400"} (overflows to {@code +Infinity}),
+     * {@code "Infinity"}, {@code "NaN"}: not a number the engine can hold, and the same text
+     * {@link #isNumericCell is_numeric} answers {@code false} for ({@code SVY OQ3}, owner
+     * 2026-10-16: <i>"agree to a: MIS"</i>; until then {@code num("1e400")} was {@code +Infinity}).
+     * A <b>numeric</b> cell is handed through as its value, a {@code ±Infinity} payload included (a
+     * Parquet / RDS / Delta cell: the ruling exempts a numeric cell). A <b>missing</b> cell yields
+     * that missing — its own cell, identity kept (D85c,
+     * {@code PLAN-missing-identity-nonstring-functions}): {@code num(.A)} is {@code .A}, so
      * {@code abs(num(X))} keeps {@code X}'s {@code .A} too.
      */
     public static Vector numConversion(Vector v, int rowCount)
     {
-        return ComputedVector.ofKind(rowCount, net.cumba.datatable.values.DataValueType.DOUBLE,
-                ColumnTypeGate.Kind.NUMERIC, null, row ->
+        return ComputedVector.ofKind(rowCount, DataValueType.DOUBLE, ColumnTypeGate.Kind.NUMERIC,
+                null, row ->
                 {
                     TypedValue tv = v.value(row);
                     if (tv.missing() != null)
@@ -1804,8 +1803,7 @@ public final class Primitives
             List<String> out = new java.util.ArrayList<>(col.size());
             for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(col))
             {
-                TypedValue element = ElementwiseLift.element(item,
-                        net.cumba.datatable.values.DataValueType.STRING);
+                TypedValue element = ElementwiseLift.element(item, DataValueType.STRING);
                 if (element.missing() == null)
                 {
                     out.add(canonicalNeedle(java.util.Objects.requireNonNull(element.resolved())));
@@ -2807,14 +2805,14 @@ public final class Primitives
 
 
     /**
-     * Whether the cell's own type is {@link net.cumba.datatable.values.DataValueType#STRING} —
-     * text, whatever its {@code getValueAsDouble()} happens to answer (a {@code DataValueString} is
-     * a hard {@code NaN}; a {@code DataValues.of} element cell parses). The predicates
+     * Whether the cell's own type is {@link DataValueType#STRING} — text, whatever its
+     * {@code getValueAsDouble()} happens to answer (a {@code DataValueString} is a hard
+     * {@code NaN}; a {@code DataValues.of} element cell parses). The predicates
      * {@link #isNumericCell} / {@link #isIntegerCell} route by this, never by the double.
      */
     private static boolean isStringTyped(IDataValue dv)
     {
-        return dv.getType() == net.cumba.datatable.values.DataValueType.STRING;
+        return dv.getType() == DataValueType.STRING;
     }
 
 
