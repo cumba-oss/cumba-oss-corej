@@ -1264,7 +1264,7 @@ public final class LibraryValidator
         List<String> include = scope == null || scope.getDomains() == null ? null
                 : scope.getDomains().getInclude();
         if (include == null || include.isEmpty()
-                || include.stream().anyMatch(d -> "ALL".equalsIgnoreCase(d)))
+                || include.stream().anyMatch("ALL"::equalsIgnoreCase))
         {
             return net.cumba.datatable.view.OverlayDataTable.empty(STUDY_DATASET,
                     "Study-level check", 1);
