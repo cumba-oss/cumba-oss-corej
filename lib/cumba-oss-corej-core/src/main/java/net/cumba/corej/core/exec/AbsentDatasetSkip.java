@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import net.cumba.corej.core.expr.OperandKind;
@@ -286,7 +287,8 @@ public final class AbsentDatasetSkip
      * executed once, D covered iff it fires); a run on which the condition does not hold leaves D's
      * dependants un-skipped (they run and judge the absence themselves) — never a skip without a
      * finding. A scoped conditional rule is admitted (its scope is honoured where it runs); a level
-     * map is not (as for the bare shape).
+     * map is admitted when every level is such an absence of one dataset (a LADDER,
+     * {@link #ladderPresenceDataset}, owner 2026-11-02).
      *
      * @param rule
      *            the candidate rule
@@ -294,9 +296,58 @@ public final class AbsentDatasetSkip
      */
     public static @Nullable String conditionalPresenceDataset(@Nullable Rule rule)
     {
-        if (rule == null || rule.getLoadError() != null
-                || (rule.getCheckLevels() != null && !rule.getCheckLevels().isEmpty())
-                || !(rule.getCheckExpr() instanceof Expr.And and) || and.parts().size() < 2)
+        if (rule == null || rule.getLoadError() != null)
+        {
+            return null;
+        }
+        if (rule.getCheckLevels() != null && !rule.getCheckLevels().isEmpty())
+        {
+            return ladderPresenceDataset(rule);
+        }
+        return conjunctionPresenceDataset(rule.getCheckExpr(), rule);
+    }
+
+
+    /**
+     * Owner ruling 2026-11-02 ({@code FDA-SD1109} / {@code PMDA-SD1109}, {@code FDA-SD0058}'s
+     * level-map shape): the dataset a LADDER reports absent — a level map in which EVERY level is a
+     * conditional presence conjunction ({@link #conjunctionPresenceDataset}) or a bare
+     * {@code not ds_exists("D")} on the SAME dataset D — or {@code null}. Its coverage follows the
+     * conditional rule: executed once, the ladder covers D iff it fires, i.e. on a study where any
+     * level's condition holds (and that level is inside the run's severity threshold). A ladder
+     * mixing datasets, or with a level that asserts no absence, is no reporter. ⚑ It is never the
+     * bare, unconditional reporter ({@link #barePresenceDataset(Rule)} keeps refusing every level
+     * map), even when every level is bare: only its run can say whether a rung inside the threshold
+     * fired.
+     */
+    private static @Nullable String ladderPresenceDataset(Rule rule)
+    {
+        Map<net.cumba.datatable.report.Severity, Expr> levels = rule.getCheckLevelExprs();
+        Collection<Expr> expressions = levels != null ? levels.values()
+                : java.util.Collections.singletonList(rule.getCheckExpr());
+        String dataset = null;
+        for (Expr level : expressions)
+        {
+            String reported = level instanceof Expr.And ? conjunctionPresenceDataset(level, rule)
+                    : level == null ? null : barePresenceDataset(level);
+            if (reported == null || (dataset != null && !dataset.equals(reported)))
+            {
+                return null;
+            }
+            dataset = reported;
+        }
+        return dataset;
+    }
+
+
+    /**
+     * The dataset one conjunction reports absent (EL7-ADS): exactly one {@code not ds_exists("D")}
+     * and one or more conjuncts that do not read the dataset under evaluation; {@code null}
+     * otherwise.
+     */
+    private static @Nullable String conjunctionPresenceDataset(@Nullable Expr check, Rule rule)
+    {
+        if (!(check instanceof Expr.And and) || and.parts().size() < 2)
         {
             return null;
         }
