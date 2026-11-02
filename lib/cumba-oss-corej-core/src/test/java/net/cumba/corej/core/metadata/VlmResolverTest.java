@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -29,9 +30,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for {@link VlmResolver}: single- and compound-WhereClause matching (AND semantics),
- * comparator coverage, first-ItemRef-by-OrderNumber selection, no-match/null propagation, and
- * structural-integrity warnings. The Define-XML model is built programmatically so the test is
- * independent of any fixture file.
+ * several WhereClauseRefs on one ItemRef as OR-ed slices, comparator coverage,
+ * first-ItemRef-by-OrderNumber selection, no-match/null propagation, and structural-integrity
+ * warnings. The Define-XML model is built programmatically so the test is independent of any
+ * fixture file.
  */
 class VlmResolverTest
 {
@@ -373,6 +375,126 @@ class VlmResolverTest
         assertNotNull(r);
         VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", actual)));
         assertEquals(expectMatch, m != null, comparator + "(" + actual + " vs " + bounds + ")");
+    }
+
+    // ------------------------------------------------------------------
+    // Several WhereClauseRefs on one ItemRef are OR-ed slices (Define-XML 2.1 section 5.3.9.2.1:
+    // "interpreted as a logical OR"; 2.0 section 5.3.8.2: the value list "applies for multiple
+    // Slices"; review LO-FU2 L7, aligned with cumba-datatable-cdisc's DefineValueLevel)
+    // ------------------------------------------------------------------
+
+
+    /** T EQ {@code value}: one where clause on the condition variable T. */
+    private static WhereClauseDef whereT(String oid, String value)
+    {
+        return WhereClauseDef.builder().oid(oid).rangeChecks(List.of(RangeCheck.builder()
+                .comparator("EQ").itemOID("IT.T").checkValues(List.of(cv(value))).build())).build();
+    }
+
+
+    /** A value-level ItemRef to {@code itemOid} at {@code order} with the named where clauses. */
+    private static ItemRef slicesRef(String itemOid, int order, String... whereClauseOids)
+    {
+        return ItemRef.builder().itemOID(itemOid).orderNumber(order)
+                .whereClauseRefs(Arrays.stream(whereClauseOids)
+                        .map(oid -> WhereClauseRef.builder().whereClauseOID(oid).build()).toList())
+                .build();
+    }
+
+
+    /**
+     * Domain D, variable P with a ValueListDef of {@code refs}; condition variable T; value-level
+     * ItemDefs IT.A (integer) and IT.B (float).
+     */
+    private static VlmResolver sliceResolver(List<ItemRef> refs, List<WhereClauseDef> clauses)
+    {
+        ItemDef t = ItemDef.builder().oid("IT.T").name("T").dataType("text").build();
+        ItemDef parent = ItemDef.builder().oid("IT.P").name("P").dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL.P").build()).build();
+        ItemDef a = ItemDef.builder().oid("IT.A").name("A").dataType("integer").build();
+        ItemDef b = ItemDef.builder().oid("IT.B").name("B").dataType("float").build();
+        ItemGroupDef ig = ItemGroupDef.builder().oid("IG.D").name("D").domain("D")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.P").build(),
+                        ItemRef.builder().itemOID("IT.T").build()))
+                .build();
+        VlmResolver r = VlmResolver.from(MetaDataVersion.builder().itemGroupDefs(List.of(ig))
+                .itemDefs(List.of(parent, t, a, b))
+                .valueListDefs(List.of(ValueListDef.builder().oid("VL.P").itemRefs(refs).build()))
+                .whereClauseDefs(clauses).build());
+        assertNotNull(r);
+        return r;
+    }
+
+
+    private static String dataTypeAt(VlmResolver r, String t)
+    {
+        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", t)));
+        return m == null ? "no match" : String.valueOf(m.dataType());
+    }
+
+
+    @Test
+    void severalWhereClausesOnOneItemRefAreAlternativeSlices()
+    {
+        VlmResolver r = sliceResolver(List.of(slicesRef("IT.A", 1, "WC.X", "WC.Y")),
+                List.of(whereT("WC.X", "X"), whereT("WC.Y", "Y")));
+        assertEquals("integer", dataTypeAt(r, "X"), "the first slice holds");
+        assertEquals("integer", dataTypeAt(r, "Y"), "the second slice holds");
+        assertEquals("no match", dataTypeAt(r, "Z"), "no slice holds");
+        assertTrue(r.structuralWarnings().isEmpty(), r.structuralWarnings().toString());
+    }
+
+
+    @Test
+    void anOverlapAcrossItemRefsKeepsTheFirstByOrderNumber()
+    {
+        // IT.A (order 2) is sliced X OR Y, IT.B (order 1) is sliced Y: on Y both ItemRefs hold and
+        // the first by OrderNumber wins; on X only IT.A's first slice holds.
+        VlmResolver r = sliceResolver(
+                List.of(slicesRef("IT.A", 2, "WC.X", "WC.Y"), slicesRef("IT.B", 1, "WC.Y")),
+                List.of(whereT("WC.X", "X"), whereT("WC.Y", "Y")));
+        assertEquals("float", dataTypeAt(r, "Y"), "OrderNumber 1 (IT.B) wins the overlap");
+        assertEquals("integer", dataTypeAt(r, "X"), "IT.A's other slice still selects it");
+    }
+
+
+    @Test
+    void aDanglingWhereClauseIsSkippedAndAloneNeverMatches()
+    {
+        VlmResolver r = sliceResolver(List.of(slicesRef("IT.B", 1, "WC.DANGLING"),
+                slicesRef("IT.A", 2, "WC.DANGLING", "WC.X")), List.of(whereT("WC.X", "X")));
+        assertEquals("integer", dataTypeAt(r, "X"),
+                "the dangling ref is skipped, the defined slice beside it holds");
+        assertEquals("no match", dataTypeAt(r, "Y"));
+        assertTrue(r.structuralWarnings().stream().anyMatch(w -> w.contains("WC.DANGLING")),
+                r.structuralWarnings().toString());
+    }
+
+
+    @Test
+    void aWhereClauseWithoutRangeCheckSelectsNothing()
+    {
+        // Define-XML 2.1 section 5.3.10.1: each def:WhereClauseDef must have at least one
+        // RangeCheck. A clause with none (an empty list built here, an absent one as parsed) is
+        // no slice: it neither holds for every row nor blocks a defined slice beside it.
+        WhereClauseDef empty = WhereClauseDef.builder().oid("WC.EMPTY").rangeChecks(List.of())
+                .build();
+        WhereClauseDef absent = WhereClauseDef.builder().oid("WC.ABSENT").build();
+        VlmResolver r = sliceResolver(
+                List.of(slicesRef("IT.A", 1, "WC.EMPTY"), slicesRef("IT.A", 2, "WC.ABSENT"),
+                        slicesRef("IT.B", 3, "WC.EMPTY", "WC.ABSENT", "WC.X")),
+                List.of(empty, absent, whereT("WC.X", "X")));
+        assertEquals("float", dataTypeAt(r, "X"),
+                "the empty clauses select nothing; IT.B's defined slice holds");
+        assertEquals("no match", dataTypeAt(r, "Y"),
+                "an ItemRef whose clauses are all empty never matches");
+        for (String oid : List.of("WC.EMPTY", "WC.ABSENT"))
+        {
+            assertTrue(
+                    r.structuralWarnings().stream()
+                            .anyMatch(w -> w.contains(oid) && w.contains("no RangeCheck")),
+                    oid + ": " + r.structuralWarnings());
+        }
     }
 
 

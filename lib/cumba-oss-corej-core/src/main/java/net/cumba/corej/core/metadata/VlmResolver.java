@@ -42,17 +42,25 @@ import org.jspecify.annotations.Nullable;
  * to the same behaviour, previously reading {@code RangeCheck[0]} only).</li>
  * <li>Comparators: {@code EQ, NE, IN, NOTIN} (string membership) and {@code LT, LE, GT, GE}
  * (numeric-aware, falling back to lexical compare for non-numeric operands).</li>
+ * <li>Several {@link WhereClauseRef}s on one {@link ItemRef} are alternative <b>slices</b>, a
+ * logical <b>OR</b> (Define-XML 2.1 section 5.3.9.2.1: they "are interpreted as a logical OR";
+ * section 4.5.1; 2.0 section 5.3.8.2: the value list "applies for multiple Slices"): the ItemRef
+ * matches a record when any of its where clauses holds. A {@code WhereClauseRef} the define does
+ * not resolve, and a {@link WhereClauseDef} without a {@link RangeCheck} (2.1 section 5.3.10.1
+ * requires one), are no slice and are skipped; an ItemRef left with no slice never matches. This is
+ * the reading of {@code cumba-datatable-cdisc}'s {@code DefineValueLevel}.</li>
  * <li>When more than one {@link ItemRef} matches a record, the <b>first by {@code OrderNumber}</b>
- * is chosen (well-formed defines have mutually-exclusive where-clauses).</li>
+ * is chosen (well-formed defines have mutually-exclusive where-clauses), whichever of its slices
+ * holds.</li>
  * <li>A {@code null} record cell never satisfies a range check.</li>
  * </ul>
  *
  * <p>
  * The resolver is immutable and thread-safe after construction. Structural inconsistencies in the
- * define (dangling {@code WhereClauseRef} / {@code RangeCheck.ItemOID}, or an ItemRef with no
- * where-clause) are collected once at {@link #from(MetaDataVersion)} time and exposed via
- * {@link #structuralWarnings()} for the define-load diagnostic channel; they never abort
- * evaluation.
+ * define (dangling {@code WhereClauseRef} / {@code RangeCheck.ItemOID}, a where clause without a
+ * range check, or an ItemRef with no where-clause) are collected once at
+ * {@link #from(MetaDataVersion)} time and exposed via {@link #structuralWarnings()} for the
+ * define-load diagnostic channel; they never abort evaluation.
  * </p>
  */
 public final class VlmResolver
@@ -200,28 +208,47 @@ public final class VlmResolver
     }
 
 
+    /**
+     * Whether a record falls in one of the ItemRef's slices: its where clauses are OR-ed, each one
+     * the AND of its range checks. A where clause the define lacks, or one without a range check,
+     * is no slice and is skipped; an ItemRef left with none never matches.
+     */
     private boolean matches(ItemRef ref, Function<String, @Nullable String> cell)
     {
-        if (ref.getWhereClauseRefs() == null || ref.getWhereClauseRefs().isEmpty())
+        if (ref.getWhereClauseRefs() == null)
         {
             return false;
         }
         for (WhereClauseRef wcr : ref.getWhereClauseRefs())
         {
             WhereClauseDef wc = whereClausesByOid.get(wcr.getWhereClauseOID());
-            if (wc == null || wc.getRangeChecks() == null)
+            if (wc != null && isSlice(wc) && holds(wc, cell))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /** Whether a where clause states a condition: Define-XML requires at least one RangeCheck. */
+    private static boolean isSlice(WhereClauseDef wc)
+    {
+        return wc.getRangeChecks() != null && !wc.getRangeChecks().isEmpty();
+    }
+
+
+    /** Whether every range check of {@code wc} holds for the record. */
+    private boolean holds(WhereClauseDef wc, Function<String, @Nullable String> cell)
+    {
+        for (RangeCheck rc : wc.getRangeChecks())
+        {
+            ItemDef condVar = itemDefsByOid.get(rc.getItemOID());
+            String col = condVar == null ? null : condVar.getName();
+            String actual = col == null ? null : cell.apply(col);
+            if (!compare(rc.getComparator(), actual, values(rc.getCheckValues())))
             {
                 return false;
-            }
-            for (RangeCheck rc : wc.getRangeChecks())
-            {
-                ItemDef condVar = itemDefsByOid.get(rc.getItemOID());
-                String col = condVar == null ? null : condVar.getName();
-                String actual = col == null ? null : cell.apply(col);
-                if (!compare(rc.getComparator(), actual, values(rc.getCheckValues())))
-                {
-                    return false;
-                }
             }
         }
         return true;
@@ -542,15 +569,18 @@ public final class VlmResolver
                                 + " in ValueListDef " + vl.getOid());
                         continue;
                     }
-                    if (wc.getRangeChecks() != null)
+                    if (!isSlice(wc))
                     {
-                        for (RangeCheck rc : wc.getRangeChecks())
+                        warnings.add("WhereClauseDef " + wc.getOid()
+                                + " has no RangeCheck; it selects no record");
+                        continue;
+                    }
+                    for (RangeCheck rc : wc.getRangeChecks())
+                    {
+                        if (!itemDefs.containsKey(rc.getItemOID()))
                         {
-                            if (!itemDefs.containsKey(rc.getItemOID()))
-                            {
-                                warnings.add("dangling RangeCheck ItemOID " + rc.getItemOID()
-                                        + " in WhereClauseDef " + wc.getOid());
-                            }
+                            warnings.add("dangling RangeCheck ItemOID " + rc.getItemOID()
+                                    + " in WhereClauseDef " + wc.getOid());
                         }
                     }
                 }
