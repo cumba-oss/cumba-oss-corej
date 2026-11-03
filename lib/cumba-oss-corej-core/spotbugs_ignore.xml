@@ -520,17 +520,4 @@
         <Bug pattern="EI_EXPOSE_REP" />
     </Match>
 
-    <!-- WildcardExpander$WildcardPattern (public since PLAN-library-template-label-resolution,
-         for LibraryTemplates): the compact constructor stores List.copyOf of the marker list, so
-         the record accessor returns an immutable list and the constructor keeps no caller-owned
-         reference — same shape as VlmMatch above. -->
-    <Match>
-        <Class name="net.cumba.corej.core.gen.WildcardExpander$WildcardPattern" />
-        <Bug pattern="EI_EXPOSE_REP" />
-    </Match>
-    <Match>
-        <Class name="net.cumba.corej.core.gen.WildcardExpander$WildcardPattern" />
-        <Bug pattern="EI_EXPOSE_REP2" />
-    </Match>
-
 </FindBugsFilter>
