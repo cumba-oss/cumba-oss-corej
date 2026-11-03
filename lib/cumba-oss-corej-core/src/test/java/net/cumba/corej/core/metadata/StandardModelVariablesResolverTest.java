@@ -811,7 +811,7 @@ class StandardModelVariablesResolverTest
     @Test
     void lbheStyleSplit_resolvesViaDomainColumn_returnsLbVariables()
     {
-        // Member name LBHE (a multi-letter LB-split SplitDatasetUtil doesn't recognise),
+        // Member name LBHE (a multi-letter LB-split SplitDatasets doesn't recognise),
         // but DOMAIN column on row 0 = LB. Pre-Fix-#59, the resolver looked up class "LBHE"
         // and returned empty (the runtime then SKIPped the rule). Post-Fix-#59, the lookup
         // routes through the LB Findings class and returns the LB allowed variables.

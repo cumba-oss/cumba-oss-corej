@@ -9,8 +9,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.CustomLog;
-import net.cumba.corej.core.metadata.store.StoredDataStructure;
-import net.cumba.corej.core.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
+import net.cumba.cdisc.metadata.store.StoredDataStructure;
+import net.cumba.cdisc.metadata.store.StoredProduct;
 
 /**
  * Phase 7 of {@code plans/done/PLAN-metadata-product-selection.md} — <b>the single construction

@@ -119,6 +119,22 @@
             <artifactId>cumba-oss-cdisc-library</artifactId>
         </dependency>
 
+        <!-- PLAN-metadata-store-split D2: the store, its seeders and the pickle reader live in
+             cumba-oss-cdisc-metadata-store (cumba-oss-datatable) now (net.cumba.cdisc.metadata.store);
+             the engine keeps only its adapters (StoreCtProvider, StoreLibraryProvider,
+             StoreMetadataProviderFactory). -->
+        <dependency>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-cdisc-metadata-store</artifactId>
+        </dependency>
+
+        <!-- PLAN-metadata-store-split MS-Q4: the CDISC study readers (domain of a head, split
+             names, Trial Summary CT) shared below the engine. -->
+        <dependency>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-datatable-study</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>net.cumba</groupId>
             <artifactId>cumba-oss-web-api</artifactId>
@@ -193,19 +209,13 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Reads the Python engine's pickle metadata cache (offline library metadata). -->
+        <!-- The store fixtures (MetadataStoreFixtures, CorruptStores, RealCorpusLocator,
+             SeedFixtures) the adapters' tests build their stores with. -->
         <dependency>
-            <groupId>net.razorvine</groupId>
-            <artifactId>pickle</artifactId>
-        </dependency>
-
-        <!-- TarArchiveInputStream: streams the pickle cache out of a repository source archive
-             (HttpArchivePickleSource). Declared explicitly - it used to also arrive transitively
-             via poi-ooxml, which left this module in Fix #224 together with the XLSX report
-             writer, so this declaration is now the only thing keeping the seeder compiling. -->
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-compress</artifactId>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-cdisc-metadata-store</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
         </dependency>
 
         <dependency>

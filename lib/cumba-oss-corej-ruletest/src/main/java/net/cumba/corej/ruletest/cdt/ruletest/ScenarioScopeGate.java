@@ -3,6 +3,7 @@ package net.cumba.corej.ruletest.cdt.ruletest;
 import java.util.ArrayList;
 import java.util.List;
 import net.cumba.corej.core.exec.DatasetIdentity;
+import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.metadata.AdamDataStructureDetector;
 import net.cumba.corej.core.metadata.AdamSubclassDetector;
@@ -114,7 +115,7 @@ public final class ScenarioScopeGate
         // Computed BEFORE the class gate since Fix #206: an ADaM Classes scope is judged from this
         // same structure set (see describeAdamClassMismatch).
         List<String> columns = scopeColumnNames(aPrimary);
-        boolean defineFirst = AdamDataStructureDetector.defineFirstPreference();
+        boolean defineFirst = DefineFirstPreference.get();
         String name = datasetName;
         // Phase 3a.3: the declared tier is `structure=` OR an ADaM-structure `class=`. Production
         // has one def:Class element feeding both the class gate and the structure gate; the

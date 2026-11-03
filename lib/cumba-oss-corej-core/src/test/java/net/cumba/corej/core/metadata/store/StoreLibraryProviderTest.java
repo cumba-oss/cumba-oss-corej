@@ -7,6 +7,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import net.cumba.cdisc.metadata.store.MetadataStore;
+import net.cumba.cdisc.metadata.store.MetadataStoreWriter;
+import net.cumba.cdisc.metadata.store.StoredClass;
+import net.cumba.cdisc.metadata.store.StoredDataset;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredVariable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

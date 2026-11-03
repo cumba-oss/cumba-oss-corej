@@ -4,6 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import net.cumba.cdisc.metadata.store.MetadataStoreFixtures;
+import net.cumba.cdisc.metadata.store.StoredClass;
+import net.cumba.cdisc.metadata.store.StoredDataStructure;
+import net.cumba.cdisc.metadata.store.StoredDataset;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.datatable.metadata.IColumnMetadata;
 import net.cumba.datatable.metadata.IDataTableMetadata;

@@ -1,17 +1,22 @@
 package net.cumba.corej.core.metadata.store;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.CustomLog;
+import net.cumba.cdisc.metadata.store.BaseIgView;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
+import net.cumba.cdisc.metadata.store.MetadataStore;
+import net.cumba.cdisc.metadata.store.MetadataStoreLocation;
+import net.cumba.cdisc.metadata.store.Presence;
+import net.cumba.cdisc.metadata.store.StoredCtPackage;
+import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.corej.core.metadata.DeclaredAdamProducts;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
-import net.cumba.corej.core.metadata.MetadataProductKeys;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -55,10 +60,10 @@ public final class StoreMetadataProviderFactory
 {
 
     /** Environment variable naming the store file; see {@link #resolveConfiguredFile(String)}. */
-    public static final String STORE_ENV = "CDISC_METADATA_STORE";
+    public static final String STORE_ENV = MetadataStoreLocation.STORE_ENV;
 
     /** System property naming the store file. */
-    public static final String STORE_PROPERTY = "cdisc.metadata.store";
+    public static final String STORE_PROPERTY = MetadataStoreLocation.STORE_PROPERTY;
 
     private final MetadataStore store;
 
@@ -161,18 +166,9 @@ public final class StoreMetadataProviderFactory
      */
     public static @Nullable Path resolveConfiguredFile(@Nullable String aExplicit)
     {
-        String configured = (aExplicit != null && !aExplicit.isBlank()) ? aExplicit
-                : System.getenv(STORE_ENV);
-        if (configured == null || configured.isBlank())
-        {
-            configured = System.getProperty(STORE_PROPERTY);
-        }
-        if (configured == null || configured.isBlank())
-        {
-            return null;
-        }
-        Path file = Path.of(configured);
-        return Files.isRegularFile(file) ? file : null;
+        // One statement of the engine run's rule: it lives with the store
+        // (PLAN-metadata-store-split MS-Q9 (8)); this adapter keeps its entry point.
+        return MetadataStoreLocation.resolveConfiguredFile(aExplicit);
     }
 
 

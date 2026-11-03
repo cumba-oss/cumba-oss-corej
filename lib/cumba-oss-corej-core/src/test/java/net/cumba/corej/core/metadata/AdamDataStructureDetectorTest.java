@@ -343,49 +343,6 @@ class AdamDataStructureDetectorTest
     }
 
 
-    /**
-     * Fix #154: the {@code corej.defineFirst} default flipped to {@code true}, and the property is
-     * an <b>opt-out</b> — only an explicit {@code false} turns it off, unlike
-     * {@link Boolean#getBoolean} which the three call sites used before.
-     */
-    @Test
-    void defineFirstPreference_defaultsToTrueAndIsOptOut()
-    {
-        String saved = System.getProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY);
-        try
-        {
-            System.clearProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY);
-            assertTrue(AdamDataStructureDetector.defineFirstPreference(),
-                    "Fix #154: absent property must mean define-first");
-
-            System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, "false");
-            assertFalse(AdamDataStructureDetector.defineFirstPreference());
-            System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, "  FaLsE  ");
-            assertFalse(AdamDataStructureDetector.defineFirstPreference(),
-                    "case- and whitespace-insensitive opt-out");
-
-            System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, "true");
-            assertTrue(AdamDataStructureDetector.defineFirstPreference());
-            // The asymmetry with Boolean.getBoolean, stated: garbage is NOT an opt-out.
-            System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, "yes");
-            assertTrue(AdamDataStructureDetector.defineFirstPreference());
-            System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, "");
-            assertTrue(AdamDataStructureDetector.defineFirstPreference());
-        }
-        finally
-        {
-            if (saved == null)
-            {
-                System.clearProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY);
-            }
-            else
-            {
-                System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, saved);
-            }
-        }
-    }
-
-
     @Test
     void hasNoStructureIndicators_mirrorsDetection()
     {

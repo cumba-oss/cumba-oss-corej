@@ -12,18 +12,19 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
+import net.cumba.cdisc.metadata.store.CtSelection;
+import net.cumba.cdisc.metadata.store.MetadataStoreWriter;
+import net.cumba.cdisc.metadata.store.StoredClass;
+import net.cumba.cdisc.metadata.store.StoredCodelist;
+import net.cumba.cdisc.metadata.store.StoredCtPackage;
+import net.cumba.cdisc.metadata.store.StoredDataStructure;
+import net.cumba.cdisc.metadata.store.StoredDataset;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredTerm;
+import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.exec.MetadataProvider;
-import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
-import net.cumba.corej.core.metadata.store.StoredClass;
-import net.cumba.corej.core.metadata.store.StoredCodelist;
-import net.cumba.corej.core.metadata.store.StoredCtPackage;
-import net.cumba.corej.core.metadata.store.StoredDataStructure;
-import net.cumba.corej.core.metadata.store.StoredDataset;
-import net.cumba.corej.core.metadata.store.StoredProduct;
-import net.cumba.corej.core.metadata.store.StoredTerm;
-import net.cumba.corej.core.metadata.store.StoredVariable;
-import net.cumba.corej.core.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.run.StudyValidationService.StandardKind;
 import net.cumba.datatable.manager.IDataTableManager;
 import net.cumba.datatable.testkit.LoggerCapture;
@@ -170,8 +171,7 @@ class StudyValidationServiceStoreProviderTest
         assertTrue(abort.getMessage().contains(old.toString()), abort.getMessage());
         assertTrue(abort.getMessage().contains("format 2"), abort.getMessage());
         assertTrue(abort.getMessage().contains("re-seed"), abort.getMessage());
-        assertTrue(abort
-                .getCause() instanceof net.cumba.corej.core.metadata.store.StoreFormatException,
+        assertTrue(abort.getCause() instanceof net.cumba.cdisc.metadata.store.StoreFormatException,
                 "the typed cause travels, so every surface can append its own remedy");
     }
 
@@ -186,7 +186,7 @@ class StudyValidationServiceStoreProviderTest
     {
         Path intact = temp.resolve("intact.zip");
         writeStore(intact);
-        Path damaged = net.cumba.corej.core.metadata.store.CorruptStores.withMismatchingProductKey(
+        Path damaged = net.cumba.cdisc.metadata.store.CorruptStores.withMismatchingProductKey(
                 intact, temp.resolve("damaged.zip"), "standards/sdtmig/3-4");
         System.setProperty(StoreMetadataProviderFactory.STORE_PROPERTY, damaged.toString());
 

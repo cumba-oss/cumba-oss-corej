@@ -1293,6 +1293,12 @@
                  provider, validator, converters and installer live in the shared module. -->
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-dictionary</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-cdisc-define</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
+            <!-- PLAN-metadata-store-split: the CDISC metadata store, its seeders and the pickle
+                 reader left the engine for cumba-oss-datatable; the test-jar carries the store
+                 fixtures. MS-Q4: the shared CDISC study readers below the engine. -->
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-cdisc-metadata-store</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-cdisc-metadata-store</artifactId><version>${dependency.cumba-oss-datatable.version}</version><type>test-jar</type></dependency>
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-study</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-define</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-cdt</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <!-- Test scope only (cumba-oss-corej-core): a MedDRA code column loaded by the real XPT, Dataset-JSON

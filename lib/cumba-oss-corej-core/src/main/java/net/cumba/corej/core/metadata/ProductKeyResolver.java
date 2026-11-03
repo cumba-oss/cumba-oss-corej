@@ -5,6 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import net.cumba.cdisc.metadata.store.MetadataProductCatalogue;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 
 /**
  * Resolves a user-supplied metadata-product token ({@code --metadata-products} / {@code -mp}) onto
@@ -86,7 +88,7 @@ public final class ProductKeyResolver
      *            the user token (full key, {@code standards/}-prefixed key, or unique suffix;
      *            dotted versions like {@code adamig-1.3} are dash-normalised)
      * @param standardKeys
-     *            the {@link net.cumba.corej.core.metadata.pickle.PickleCache#standardKeys()} set;
+     *            the {@link net.cumba.cdisc.metadata.store.pickle.PickleCache#standardKeys()} set;
      *            empty when no cache is configured
      * @return the resolution outcome (never {@code null})
      */
@@ -212,7 +214,7 @@ public final class ProductKeyResolver
         {
             return List.of();
         }
-        return resolveAll(tokens, MetadataProductCatalogue.configuredFrom(aExplicitStore));
+        return resolveAll(tokens, ConfiguredProductCatalogue.configuredFrom(aExplicitStore));
     }
 
 

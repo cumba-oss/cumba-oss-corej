@@ -793,7 +793,7 @@ class MetadataLibraryProviderProductsTest
         lenient().when(meta.getColumnIndex("DOMAIN")).thenReturn(-1);
         lenient().when(table.getMetaData()).thenReturn(meta);
         lenient().when(table.getRowCount()).thenReturn(0L);
-        // CdiscDomainResolver will fall through to SplitDatasetUtil.unsplitName(memberName).
+        // CdiscDomainResolver will fall through to SplitDatasets.unsplitName(memberName).
         // For "SUPPAE" that yields "SUPPAE"; the SUPP/SQ pivot inside buildResolvedSdtm rewrites
         // it to SUPPQUAL.
         return table;

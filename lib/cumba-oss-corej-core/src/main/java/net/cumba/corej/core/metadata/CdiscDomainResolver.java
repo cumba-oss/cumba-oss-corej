@@ -1,10 +1,9 @@
 package net.cumba.corej.core.metadata;
 
 import net.cumba.corej.core.exec.DatasetResolver;
-import net.cumba.corej.core.exec.SplitDatasetUtil;
-import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.study.DomainOfHead;
+import net.cumba.datatable.study.SplitDatasets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,11 +29,10 @@ import org.jspecify.annotations.Nullable;
  * {@link #cdiscDomainOf(IDataTable)} resolves the first concept by reading the {@code DOMAIN}
  * column on row 0 when present. When the column is absent (e.g. a domain that doesn't carry
  * {@code DOMAIN}, or a zero-row dataset), it falls back to
- * {@link SplitDatasetUtil#unsplitName(String)} on the member name — which handles digit-suffix
- * splits ({@code LB1} → {@code LB}) and SUPP/AP letter-suffix splits ({@code SUPPLBHM} →
- * {@code SUPPLBH}). For LBHE-style splits that {@code SplitDatasetUtil} doesn't recognise the
- * member name is returned unchanged; in that case the {@code DOMAIN} column is the only reliable
- * source.
+ * {@link SplitDatasets#unsplitName(String)} on the member name — which handles digit-suffix splits
+ * ({@code LB1} → {@code LB}) and SUPP/AP letter-suffix splits ({@code SUPPLBHM} → {@code SUPPLBH}).
+ * For LBHE-style splits that {@code SplitDatasets} doesn't recognise the member name is returned
+ * unchanged; in that case the {@code DOMAIN} column is the only reliable source.
  * </p>
  *
  * <p>
@@ -65,8 +63,8 @@ public final class CdiscDomainResolver
      * <ol>
      * <li>Value of the {@code DOMAIN} column on row 0 (when the column exists and the row count is
      * &gt; 0 and the value is non-missing/non-empty).</li>
-     * <li>{@link SplitDatasetUtil#unsplitName(String)} of the member name — handles digit- and
-     * SUPP/AP letter-suffix splits.</li>
+     * <li>{@link SplitDatasets#unsplitName(String)} of the member name — handles digit- and SUPP/AP
+     * letter-suffix splits.</li>
      * <li>Raw member name as a final fallback.</li>
      * </ol>
      *
@@ -90,9 +88,9 @@ public final class CdiscDomainResolver
      * resolver's Define declares the member
      * ({@link DatasetResolver.WithInventory#declaredDomainOf}), the declared {@code Domain} — a
      * zero-row {@code FACE} with {@code Domain="FA"} is part of {@code FA};</li>
-     * <li>else the name, as before ({@link SplitDatasetUtil#unsplitName}) — no Define, no
-     * declaration: the member stays what its name says, never a guessed prefix (the "else (a)" half
-     * of the ruling; {@code SplitDomainResolution}'s class contract).</li>
+     * <li>else the name, as before ({@link SplitDatasets#unsplitName}) — no Define, no declaration:
+     * the member stays what its name says, never a guessed prefix (the "else (a)" half of the
+     * ruling; {@code SplitDomainResolution}'s class contract).</li>
      * </ol>
      *
      * <p>
@@ -112,52 +110,13 @@ public final class CdiscDomainResolver
     public static String cdiscDomainOf(@Nullable IDataTable aTable,
             @Nullable DatasetResolver aResolver)
     {
-        if (aTable == null)
+        // The body is the shared study reader (PLAN-metadata-store-split D6): the run's inventory
+        // enters it reduced to its declaration lookup, so nothing engine-internal is exported.
+        if (aResolver instanceof DatasetResolver.WithInventory inventory)
         {
-            return "";
+            return DomainOfHead.of(aTable, inventory::declaredDomainOf);
         }
-        DataTableMeta meta = aTable.getMetaData();
-        int domainCol = meta.getColumnIndex("DOMAIN");
-        if (domainCol >= 0 && aTable.getRowCount() > 0)
-        {
-            IDataValue dv = aTable.getColumn(domainCol).getDataValue(0);
-            if (!dv.isMissingOrInvalid())
-            {
-                String val = dv.getValueAsString();
-                if (val != null && !val.isEmpty())
-                {
-                    return val;
-                }
-            }
-        }
-        String name = meta.getName();
-        if (name == null || name.isEmpty())
-        {
-            return "";
-        }
-        if (aResolver instanceof DatasetResolver.WithInventory inventory
-                && !isSupplementalOrRelationship(aTable, name))
-        {
-            String declared = inventory.declaredDomainOf(name);
-            if (declared != null && !declared.isBlank())
-            {
-                return declared;
-            }
-        }
-        return SplitDatasetUtil.unsplitName(name);
-    }
-
-
-    /**
-     * A supplemental qualifiers or relationship dataset: it carries {@code RDOMAIN}, or is named
-     * {@code SUPP…} / {@code SQ…} (the name pre-filter {@code SplitDomainResolution}'s family arm
-     * uses). Its Define {@code Domain} names the parent, so it is no member of that domain.
-     */
-    private static boolean isSupplementalOrRelationship(IDataTable aTable, String aName)
-    {
-        String upper = aName.toUpperCase(java.util.Locale.ROOT);
-        return aTable.getMetaData().getColumnIndex("RDOMAIN") >= 0 || upper.startsWith("SUPP")
-                || upper.startsWith("SQ");
+        return DomainOfHead.of(aTable, null);
     }
 
 }

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Set;
 import net.cumba.corej.core.exec.AdamSourceDomain;
+import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -182,27 +183,27 @@ class AdamSubclassDetectorTest
     {
         List<String> ambiguous = List.of("PARAMCD", "AVAL", "CNSR", "NFRLT", "AFRLT", "ARRLT");
         List<String> declaredNca = List.of(AdamSubclassDetector.NON_COMPARTMENTAL_ANALYSIS);
-        String saved = System.getProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY);
+        String saved = System.getProperty(DefineFirstPreference.PROPERTY);
         try
         {
-            System.clearProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY);
-            assertTrue(AdamDataStructureDetector.defineFirstPreference(),
+            System.clearProperty(DefineFirstPreference.PROPERTY);
+            assertTrue(DefineFirstPreference.get(),
                     "Fix #154: define-first is the DEFAULT — the whole reachability argument"
                             + " rests on it");
             assertEquals(declaredNca,
                     AdamSubclassDetector.resolve("ADNCA", BDS_SET, ambiguous, declaredNca,
-                            AdamDataStructureDetector.defineFirstPreference()),
+                            DefineFirstPreference.get()),
                     "tier 1 wins outright: the column ambiguity never gets to decide");
         }
         finally
         {
             if (saved == null)
             {
-                System.clearProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY);
+                System.clearProperty(DefineFirstPreference.PROPERTY);
             }
             else
             {
-                System.setProperty(AdamDataStructureDetector.DEFINE_FIRST_PROPERTY, saved);
+                System.setProperty(DefineFirstPreference.PROPERTY, saved);
             }
         }
         // …and under the documented opt-out the columns decide, so branch 1 claims it after all.

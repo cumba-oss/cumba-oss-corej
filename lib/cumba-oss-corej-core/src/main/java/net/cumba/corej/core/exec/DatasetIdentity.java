@@ -6,6 +6,7 @@ import java.util.Set;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.merge.SuppMergeSpec;
+import net.cumba.datatable.study.SplitDatasets;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
@@ -34,9 +35,9 @@ import org.jspecify.annotations.Nullable;
  * {@code SUPPAE2}) and {@code SQAP<xx>} for an associated-persons domain ({@code SQAPMH} for
  * {@code SQAPMH1}, SDTMIG-AP; SDTMIG v3.4 sec. 8.4.2). The family key ({@link #suppFamilyKey}, D1)
  * is decided by the member's row-0 {@code RDOMAIN} alone — never by the name heuristic
- * ({@code SplitDatasetUtil.unsplitName("SUPPLBCH")} is {@code SUPPLBC}) and never by the member's
- * own prefix (a non-IG {@code SUPPAPMH} with {@code RDOMAIN = APMH} is a member of {@code SQAPMH},
- * D9). A rule names the family ({@code record_count(domain="SUPPAE")}, {@code ds_exists("SUPPLB")},
+ * ({@code SplitDatasets.unsplitName("SUPPLBCH")} is {@code SUPPLBC}) and never by the member's own
+ * prefix (a non-IG {@code SUPPAPMH} with {@code RDOMAIN = APMH} is a member of {@code SQAPMH}, D9).
+ * A rule names the family ({@code record_count(domain="SUPPAE")}, {@code ds_exists("SUPPLB")},
  * {@code Requirements.Datasets: [SUPPPC]}) and {@code SplitDomainResolution} answers it with every
  * member; {@code SUPP--} / {@code SQAP--} in a dataset-name position is the family of the primary's
  * <em>domain code</em> ({@link #resolveDatasetWildcard}, {@link #resolveDatasetHalf} — D6, D10).
@@ -210,7 +211,7 @@ public final class DatasetIdentity
      * {@code --} in patterns like {@code "SUPP--"} refers to the parent-domain prefix, not the full
      * primary name. Substituting with the full name would produce {@code "SUPPSUPPAE"} and the
      * downstream resolver would fail. Derive the parent prefix via
-     * {@link SplitDatasetUtil#unsplitName(String)} applied to the {@code tableName.substring(4)}.
+     * {@link SplitDatasets#unsplitName(String)} applied to the {@code tableName.substring(4)}.
      * Non-SUPP/SQAP primaries retain the original substitution behaviour.
      * </p>
      */
@@ -231,7 +232,7 @@ public final class DatasetIdentity
         String upper = tableName.toUpperCase(Locale.ROOT);
         if ((upper.startsWith("SUPP") || upper.startsWith("SQAP")) && tableName.length() > 4)
         {
-            substitutionPrefix = SplitDatasetUtil.unsplitName(upper.substring(4));
+            substitutionPrefix = SplitDatasets.unsplitName(upper.substring(4));
         }
         return domain.replace("--", substitutionPrefix);
     }
@@ -245,7 +246,7 @@ public final class DatasetIdentity
      * Python's {@code wildcard_replacement}; that claim belongs to the sibling. Prefers the
      * first-row {@code DOMAIN} column value (authoritative for split datasets where the table name
      * carries a suffix); falls back to the unsplit table name via
-     * {@link SplitDatasetUtil#unsplitName(String)} (e.g. {@code "LB1"} → {@code "LB"}).
+     * {@link SplitDatasets#unsplitName(String)} (e.g. {@code "LB1"} → {@code "LB"}).
      * <p>
      * Used by {@code --} template re-resolution (Fix #1 {@code variable_count}), library-metadata
      * operations (Fixes #2/#3), and once the retired RELREC per-row {@code **} resolution (Fix #5)
@@ -276,7 +277,7 @@ public final class DatasetIdentity
         {
             return "";
         }
-        return SplitDatasetUtil.unsplitName(name);
+        return SplitDatasets.unsplitName(name);
     }
 
 
@@ -408,7 +409,7 @@ public final class DatasetIdentity
     /**
      * Returns the canonical unsplit (base) name of a dataset, mirroring Python's
      * {@code SDTMDatasetMetadata.unsplit_name} — the <em>data-driven</em> split-detection key used
-     * by scope matching and split-family dedup. Unlike {@link SplitDatasetUtil#unsplitName(String)}
+     * by scope matching and split-family dedup. Unlike {@link SplitDatasets#unsplitName(String)}
      * (which guesses the base from the name alone), this reads the dataset's {@code DOMAIN} column
      * (row 0): a dataset named {@code FAAE} carrying {@code DOMAIN=FA} resolves to {@code FA}, so
      * it is correctly recognised as a split of FA. Resolution order, faithful to Python:
@@ -421,10 +422,9 @@ public final class DatasetIdentity
      * {@code "SUPPNone"} quirk for a SUPP dataset with no resolvable parent);</li>
      * <li>otherwise the raw name (Python {@code return self.name}).</li>
      * </ol>
-     * The final fallback is the raw name, <em>not</em>
-     * {@link SplitDatasetUtil#unsplitName(String)}, so a rows-less / metadata-only dataset is
-     * treated as not-split — matching Python, whose {@code unsplit_name} reduces to the name when
-     * there is no {@code first_record}.
+     * The final fallback is the raw name, <em>not</em> {@link SplitDatasets#unsplitName(String)},
+     * so a rows-less / metadata-only dataset is treated as not-split — matching Python, whose
+     * {@code unsplit_name} reduces to the name when there is no {@code first_record}.
      *
      * @param table
      *            the dataset (must be non-null)

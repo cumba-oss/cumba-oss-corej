@@ -172,7 +172,7 @@ class ScopeMatcherSuppApFamilyTest
     void supp_dashdash_does_not_match_a_longer_name_by_prefix_alone()
     {
         Rule r = withScope(null, List.of("SUPP--"));
-        // Name-only path: SplitDatasetUtil.unsplitName("SUPPMYAEXTRA") is not a recognised split,
+        // Name-only path: SplitDatasets.unsplitName("SUPPMYAEXTRA") is not a recognised split,
         // so neither the name nor the base is 6 characters.
         assertTrue(ScopeMatcherCalls.matchesDomain(r, "SUPPMYAEXTRA"),
                 "SUPP-- is prefix + exactly 2; it is not a startsWith test");
@@ -238,7 +238,7 @@ class ScopeMatcherSuppApFamilyTest
     @Test
     void include_ap_dashdash_covers_digit_split_via_name_heuristic()
     {
-        // APMH1 -> SplitDatasetUtil.unsplitName -> APMH, matched by strict AP--. The
+        // APMH1 -> SplitDatasets.unsplitName -> APMH, matched by strict AP--. The
         // table-less caller still works for digit splits.
         Rule r = withScope(List.of("AP--"), null);
         assertTrue(ScopeMatcherCalls.matchesDomain(r, "APMH"));

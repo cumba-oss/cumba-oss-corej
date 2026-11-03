@@ -16,6 +16,7 @@ import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.merge.ChildMergeSpec;
 import net.cumba.datatable.merge.JoinToken;
 import net.cumba.datatable.merge.JoinType;
+import net.cumba.datatable.study.SplitDatasets;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
@@ -195,7 +196,7 @@ public final class ChildEntries
         {
             return null;
         }
-        return SplitDatasetUtil.unsplitName(name.substring(4));
+        return SplitDatasets.unsplitName(name.substring(4));
     }
 
 

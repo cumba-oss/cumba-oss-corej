@@ -272,48 +272,8 @@ public final class AdamDataStructureDetector
      */
     static final String DEVICE_IDENTIFIER = "SPDEVID";
 
-    /**
-     * The system property carrying the {@code defineFirst} preference — see
-     * {@link #defineFirstPreference()}.
-     */
-    public static final String DEFINE_FIRST_PROPERTY = "corej.defineFirst";
-
     private AdamDataStructureDetector()
     {
-    }
-
-
-    /**
-     * The process-wide {@code corej.defineFirst} preference — <b>{@code true} by default since Fix
-     * #154</b>, which is the single definition every caller of the four-argument
-     * {@link #detect(String, Collection, String, boolean) detect} /
-     * {@link AdamSubclassDetector#resolve resolve} overloads reads ({@code RuleRunner},
-     * {@code DatasetRuleResolver}, the {@code .cdt} suites pre-gate).
-     *
-     * <p>
-     * <b>Why declared-before-inferred.</b> Not merely "a declaration is authority":
-     * <em>reclassifying by columns hides a defect</em>. If a sponsor declares {@code BASIC DATA
-     * STRUCTURE} and the data carries a popPK signature, a columns-first engine silently applies
-     * the popPK rules and thereby masks the fact that the declaration and the data disagree — which
-     * is itself a conformance finding. A conformance engine validates data against what the sponsor
-     * declared and <em>reports</em> the mismatch; it does not quietly re-declare on the sponsor's
-     * behalf. Fix #119 shipped the preference defaulting to {@code false}; Fix #154 (decision
-     * D21-remainder, 2026-08-05) flipped it.
-     * </p>
-     *
-     * <p>
-     * Note the deliberate asymmetry with {@link Boolean#getBoolean}: the property is
-     * <b>opt-out</b>, so anything other than an explicit (case-insensitive, trimmed) {@code false}
-     * — including an absent, blank or unparseable value — means define-first.
-     * {@code -Dcorej.defineFirst=false} restores the pre-Fix-#154 columns-first behaviour.
-     * </p>
-     *
-     * @return {@code true} unless the property is explicitly set to {@code false}
-     */
-    public static boolean defineFirstPreference()
-    {
-        String value = System.getProperty(DEFINE_FIRST_PROPERTY);
-        return value == null || !"false".equalsIgnoreCase(value.trim());
     }
 
 
@@ -618,8 +578,9 @@ public final class AdamDataStructureDetector
      * method.
      *
      * <p>
-     * <b>Fix #154</b>: callers pass {@link #defineFirstPreference()}, which is now {@code true} by
-     * default — so the first branch is the normal one and the second is the {@code
+     * <b>Fix #154</b>: callers pass {@link net.cumba.corej.core.exec.DefineFirstPreference#get()},
+     * which is now {@code true} by default — so the first branch is the normal one and the second
+     * is the {@code
      * -Dcorej.defineFirst=false} opt-out. The tier order the preference realises is <b>Define-XML →
      * metadata library → local-only</b>; the local-only tier is this method's heuristic, whose own
      * order is {@code ADSL}-by-name (already first, below), then the column signals. There is
@@ -666,7 +627,7 @@ public final class AdamDataStructureDetector
      * @param declaredClass
      *            the declared Define-XML / library class value, or {@code null}
      * @param defineFirst
-     *            the {@link #defineFirstPreference()} value
+     *            the {@link net.cumba.corej.core.exec.DefineFirstPreference#get()} value
      * @return the dataset's structure set, most-specific first, never empty
      */
     public static List<String> detectAll(@Nullable String datasetName,

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Optional;
+import net.cumba.cdisc.metadata.store.MetadataStoreFixtures;
 import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import org.junit.jupiter.api.Test;

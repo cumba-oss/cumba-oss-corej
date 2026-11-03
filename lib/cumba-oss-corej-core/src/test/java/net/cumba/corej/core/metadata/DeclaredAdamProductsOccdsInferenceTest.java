@@ -8,11 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
+import net.cumba.cdisc.metadata.store.StoredDataStructure;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
-import net.cumba.corej.core.metadata.store.StoredDataStructure;
-import net.cumba.corej.core.metadata.store.StoredProduct;
-import net.cumba.corej.core.metadata.store.StoredVariable;
-import net.cumba.corej.core.metadata.store.StoredVariableSet;
 import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 

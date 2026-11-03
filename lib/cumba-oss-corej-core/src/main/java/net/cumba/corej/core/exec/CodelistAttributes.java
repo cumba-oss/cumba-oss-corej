@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import net.cumba.cdisc.metadata.store.CtStandardRef;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
@@ -174,8 +175,9 @@ public final class CodelistAttributes
      * ⭐ The ONE predicate both readers of {@code TSVCDREF} use
      * (PLAN-ct-packages-default-and-ts-source CQ3 (a), owner 2026-10-05): {@link #ctPackageId} for
      * {@code get_codelist_attributes} ({@code CDISC-CG0288}) and the run's CT selection from the
-     * Trial Summary ({@code run.TrialSummaryCt}), so the run's CT choice and {@code CG0288}'s
-     * per-row package can never disagree about the same row.
+     * Trial Summary ({@code net.cumba.datatable.study.TrialSummaryCt}), so the run's CT choice and
+     * {@code CG0288}'s per-row package can never disagree about the same row. The body lives in the
+     * metadata store module ({@link CtStandardRef#isCdiscCt}); this method delegates to it.
      * </p>
      *
      * @param aTargetVal
@@ -184,8 +186,7 @@ public final class CodelistAttributes
      */
     public static boolean isCdiscCt(String aTargetVal)
     {
-        String targetText = aTargetVal.strip();
-        return "CDISC".equals(targetText) || "CDISC CT".equals(targetText);
+        return CtStandardRef.isCdiscCt(aTargetVal);
     }
 
 

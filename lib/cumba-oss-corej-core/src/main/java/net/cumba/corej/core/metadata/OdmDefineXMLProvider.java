@@ -22,7 +22,7 @@ import net.cumba.cdisc.define.Origin;
 import net.cumba.cdisc.define.Standard;
 import net.cumba.cdisc.define.Study;
 import net.cumba.cdisc.define.ValueListDef;
-import net.cumba.corej.core.gen.CtStandardRef;
+import net.cumba.cdisc.metadata.store.CtStandardRef;
 import net.cumba.corej.core.gen.DefineXMLProvider;
 import net.cumba.datatable.dictionary.house.DictionaryTypes;
 import org.jspecify.annotations.Nullable;

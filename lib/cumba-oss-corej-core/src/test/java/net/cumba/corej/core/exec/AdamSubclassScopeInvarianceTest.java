@@ -108,10 +108,8 @@ class AdamSubclassScopeInvarianceTest
         var meta = adae().getMetaData();
         List<String> structures = AdamStructureContext.detectAll(meta, null, null);
 
-        assertEquals(
-                AdamSubclassDetector.resolve(meta.getName(), structures,
-                        AdamStructureContext.columnNamesOf(meta), List.of(),
-                        AdamDataStructureDetector.defineFirstPreference()),
+        assertEquals(AdamSubclassDetector.resolve(meta.getName(), structures,
+                AdamStructureContext.columnNamesOf(meta), List.of(), DefineFirstPreference.get()),
                 AdamStructureContext.detectSubclasses(meta, null, null, structures));
     }
 

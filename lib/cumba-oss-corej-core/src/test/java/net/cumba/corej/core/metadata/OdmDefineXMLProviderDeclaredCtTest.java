@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import net.cumba.cdisc.define.DefineXmlParser;
-import net.cumba.corej.core.gen.CtStandardRef;
+import net.cumba.cdisc.metadata.store.CtStandardRef;
 import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
 

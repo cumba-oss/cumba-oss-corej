@@ -10,14 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import net.cumba.cdisc.metadata.store.MetadataStoreWriter;
+import net.cumba.cdisc.metadata.store.Presence;
+import net.cumba.cdisc.metadata.store.StoredDataStructure;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.exec.MetadataProvider;
-import net.cumba.corej.core.metadata.store.MetadataStoreWriter;
-import net.cumba.corej.core.metadata.store.Presence;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
-import net.cumba.corej.core.metadata.store.StoredDataStructure;
-import net.cumba.corej.core.metadata.store.StoredProduct;
-import net.cumba.corej.core.metadata.store.StoredVariable;
-import net.cumba.corej.core.metadata.store.StoredVariableSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -249,13 +249,13 @@ class ScenarioLibraryResolverTest
     // ---- CJ-2 ruletest: the CT precedence handed to the store, and the open-failure log --------
 
 
-    private static net.cumba.corej.core.metadata.store.StoredCtPackage ct(String aId, String aTerm)
+    private static net.cumba.cdisc.metadata.store.StoredCtPackage ct(String aId, String aTerm)
     {
-        return new net.cumba.corej.core.metadata.store.StoredCtPackage(aId,
-                List.of(new net.cumba.corej.core.metadata.store.StoredCodelist("NY", "C66742",
+        return new net.cumba.cdisc.metadata.store.StoredCtPackage(aId,
+                List.of(new net.cumba.cdisc.metadata.store.StoredCodelist("NY", "C66742",
                         "No Yes Response", null, null, null, Boolean.FALSE,
-                        List.of(new net.cumba.corej.core.metadata.store.StoredTerm(aTerm, null,
-                                aTerm, null, null)))));
+                        List.of(new net.cumba.cdisc.metadata.store.StoredTerm(aTerm, null, aTerm,
+                                null, null)))));
     }
 
 
@@ -265,9 +265,9 @@ class ScenarioLibraryResolverTest
                 .simpleDatatype("Char").build();
         return StoredProduct.builder().key("standards/" + aStandard + "/" + aVersion)
                 .version(aVersion)
-                .classes(List.of(new net.cumba.corej.core.metadata.store.StoredClass(
-                        "SpecialPurpose", null, "1", List.of(),
-                        List.of(new net.cumba.corej.core.metadata.store.StoredDataset("DM",
+                .classes(List.of(new net.cumba.cdisc.metadata.store.StoredClass("SpecialPurpose",
+                        null, "1", List.of(),
+                        List.of(new net.cumba.cdisc.metadata.store.StoredDataset("DM",
                                 "Demographics", "1", null, List.of(usubjid), null, null)),
                         null, List.of(), List.of(), List.of())))
                 .build();

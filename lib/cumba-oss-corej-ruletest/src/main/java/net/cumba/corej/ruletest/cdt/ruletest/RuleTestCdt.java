@@ -757,7 +757,7 @@ public final class RuleTestCdt
             }
             key = "adam/" + key;
         }
-        if (!net.cumba.corej.core.metadata.MetadataProductKeys.isAdamFamily("standards/" + key))
+        if (!net.cumba.cdisc.metadata.store.MetadataProductKeys.isAdamFamily("standards/" + key))
         {
             throw error(aSource, aLineIdx, "#library-ref: product=" + aValue
                     + " is not an ADaM-family metadata product (adam/<id> or tig/<v>/adam) — an"
@@ -765,7 +765,7 @@ public final class RuleTestCdt
         }
         // a plain ADaM product id names a product (adamig-…, adam-adae-…); adamct-… is a CT
         // package, which would otherwise pass as adam/adamct-… and skip the scenario silently
-        if (key.startsWith("adam/") && !net.cumba.corej.core.metadata.MetadataProductKeys
+        if (key.startsWith("adam/") && !net.cumba.cdisc.metadata.store.MetadataProductKeys
                 .isAdamProductId(key.substring("adam/".length())))
         {
             throw error(aSource, aLineIdx, "#library-ref: product=" + aValue
@@ -785,7 +785,7 @@ public final class RuleTestCdt
     private static void checkProducts(String aStandard, String aVersion, List<String> aProducts,
             List<Integer> aLines, String aSource)
     {
-        String primary = net.cumba.corej.core.metadata.MetadataProductKeys
+        String primary = net.cumba.cdisc.metadata.store.MetadataProductKeys
                 .standardsKey(aStandard, aVersion).toLowerCase(Locale.ROOT);
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < aProducts.size(); i++)

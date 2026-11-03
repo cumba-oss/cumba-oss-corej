@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-
 import net.cumba.corej.core.expr.eval.ColumnTypeGate;
 import net.cumba.corej.core.gen.WildcardExpander;
 import net.cumba.corej.core.model.ClassScope;
@@ -17,6 +16,7 @@ import net.cumba.corej.core.model.Scope;
 import net.cumba.corej.core.model.VariableRequirement;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.SplitDatasets;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 
@@ -63,7 +63,7 @@ public final class ScopeMatcher
      * It is <b>data-driven</b>: it takes the dataset's canonical unsplit (base) name — computed
      * from the {@code DOMAIN}/{@code RDOMAIN} columns via
      * {@link DatasetIdentity#unsplitNameFromData} — rather than guessing it from the name (a
-     * table-less overload that derived the base through {@link SplitDatasetUtil#unsplitName} was
+     * table-less overload that derived the base through {@link SplitDatasets#unsplitName} was
      * retired 2026-09-25, U1 / A5: the name heuristic strips a single trailing letter, so
      * {@code SUPPLBHM} became {@code SUPPLBH} there and {@code SUPPLB} here, and a strict
      * {@code SUPP--} scope silently missed the dataset on the name path). This is what mirrors

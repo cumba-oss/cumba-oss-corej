@@ -7,10 +7,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-
 import lombok.CustomLog;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.corej.core.exec.MetadataProvider;
-import net.cumba.corej.core.metadata.MetadataProductKeys;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
 import net.cumba.corej.core.run.CompanionSdtmDefaults;
 import org.jspecify.annotations.Nullable;
@@ -81,7 +80,7 @@ public final class ScenarioLibraryResolver
         {
             factory = StoreMetadataProviderFactory.open(file);
         }
-        catch (net.cumba.corej.core.metadata.store.StoreFormatException e)
+        catch (net.cumba.cdisc.metadata.store.StoreFormatException e)
         {
             throw new java.io.UncheckedIOException("Configured metadata store " + file
                     + " cannot serve #library-ref scenarios: " + e.getMessage()

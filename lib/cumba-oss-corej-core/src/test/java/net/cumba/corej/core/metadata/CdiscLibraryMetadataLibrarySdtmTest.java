@@ -577,14 +577,14 @@ class CdiscLibraryMetadataLibrarySdtmTest
     /** CJ-2 W7 (lane F): {@code CT_VERSION} of a store-shaped library over empty packages. */
     private static Object ctVersionOf(String... aPackageIds)
     {
-        List<net.cumba.corej.core.metadata.store.StoredCtPackage> packages = new ArrayList<>();
+        List<net.cumba.cdisc.metadata.store.StoredCtPackage> packages = new ArrayList<>();
         for (String id : aPackageIds)
         {
-            packages.add(new net.cumba.corej.core.metadata.store.StoredCtPackage(id, List.of()));
+            packages.add(new net.cumba.cdisc.metadata.store.StoredCtPackage(id, List.of()));
         }
         return CdiscLibraryMetadataLibrary
                 .fromStoredSdtm("sdtmig", "3-4",
-                        net.cumba.corej.core.metadata.store.StoredProduct.builder()
+                        net.cumba.cdisc.metadata.store.StoredProduct.builder()
                                 .key("standards/sdtmig/3-4").build(),
                         packages, List.of())
                 .getMetaValue(MetadataKeys.CT_VERSION).orElse(null);

@@ -12,14 +12,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.cumba.corej.core.metadata.store.StoredCodelist;
-import net.cumba.corej.core.metadata.store.StoredCtPackage;
-import net.cumba.corej.core.metadata.store.StoredDataStructure;
-import net.cumba.corej.core.metadata.store.StoredDataset;
-import net.cumba.corej.core.metadata.store.StoredProduct;
-import net.cumba.corej.core.metadata.store.StoredTerm;
-import net.cumba.corej.core.metadata.store.StoredVariable;
-import net.cumba.corej.core.metadata.store.StoredVariableSet;
+import net.cumba.cdisc.metadata.store.StoredCodelist;
+import net.cumba.cdisc.metadata.store.StoredCtPackage;
+import net.cumba.cdisc.metadata.store.StoredDataStructure;
+import net.cumba.cdisc.metadata.store.StoredDataset;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredTerm;
+import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.datatable.metadata.ICodeList;
 import net.cumba.datatable.metadata.ICodelistEntry;
 import net.cumba.datatable.metadata.IColumnMetadata;
@@ -142,7 +142,7 @@ public final class CdiscLibraryMetadataLibrary implements IMetadataLibrary
 
         // 2. Iterate classes → datasets, building tables.
         List<IDataTableMetadata> tables = new ArrayList<>();
-        for (net.cumba.corej.core.metadata.store.StoredClass klass : aProduct.classes())
+        for (net.cumba.cdisc.metadata.store.StoredClass klass : aProduct.classes())
         {
             String className = klass.name();
             List<StoredVariable> classVariables = sortByOrdinal(klass.classVariables());

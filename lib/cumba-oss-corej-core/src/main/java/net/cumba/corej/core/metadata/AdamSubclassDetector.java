@@ -595,10 +595,10 @@ public final class AdamSubclassDetector
      * <li><b>Declared</b> (Define-XML {@code def:SubClass}, else the metadata library — the caller
      * decides which provider supplies {@code declaredSubClasses}): wins outright when
      * {@code defineFirst}, which is the default since Fix #154
-     * ({@link AdamDataStructureDetector#defineFirstPreference()}). Unrecognised names are ignored —
-     * callers may WARN. ⚠ Since ruling 5's phase a declaration is also <b>validated against
-     * {@code detectedStructures}</b> and dropped with a WARN when it names a subclass that cannot
-     * apply to this structure; see {@link #SUBCLASS_STRUCTURE_PRECONDITION}.</li>
+     * ({@link net.cumba.corej.core.exec.DefineFirstPreference#get()}). Unrecognised names are
+     * ignored — callers may WARN. ⚠ Since ruling 5's phase a declaration is also <b>validated
+     * against {@code detectedStructures}</b> and dropped with a WARN when it names a subclass that
+     * cannot apply to this structure; see {@link #SUBCLASS_STRUCTURE_PRECONDITION}.</li>
      * <li><b>Column signals</b> ({@link #detect(List, Collection)}).</li>
      * <li><b>Declared, as a fallback</b> — reached only under {@code -Dcorej.defineFirst=false},
      * where the columns were consulted first and found nothing.</li>

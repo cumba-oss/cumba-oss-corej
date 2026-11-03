@@ -22,6 +22,8 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import lombok.CustomLog;
+import net.cumba.cdisc.metadata.store.CtSelection;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.VersionInfo;
 import net.cumba.corej.core.exec.MetadataProvider;
@@ -29,7 +31,6 @@ import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.metadata.AdamSubclassDetector;
 import net.cumba.corej.core.metadata.CompanionDomainsProvider;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
-import net.cumba.corej.core.metadata.MetadataProductKeys;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.corej.core.report.LibraryValidator;
@@ -41,6 +42,7 @@ import net.cumba.datatable.manager.IDataTableRef;
 import net.cumba.datatable.manager.ILibraryMemberRef;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.report.ValidationReport;
+import net.cumba.datatable.study.TrialSummaryCt;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -394,7 +396,7 @@ public final class StudyValidationService
         // §4.1 — the CT packages the Define-XML declares (empty for 2.0, no define, or a define
         // declaring none). Read once here; consulted by the CT selection and the §4.2 mismatch
         // note below.
-        List<net.cumba.corej.core.gen.CtStandardRef> declaredCt = directDefine != null
+        List<net.cumba.cdisc.metadata.store.CtStandardRef> declaredCt = directDefine != null
                 ? directDefine.declaredCtPackages()
                 : List.of();
 
@@ -450,7 +452,7 @@ public final class StudyValidationService
         // caller's note. With source TS the mismatch is computed over the declared ids of the
         // roots this run consumes only (fold F1): a define naming only unconsumed roots is ignored
         // silently (§4.5.1), never flagged against the TS-derived set.
-        List<net.cumba.corej.core.gen.CtStandardRef> mismatchBasis = ctSelection
+        List<net.cumba.cdisc.metadata.store.CtStandardRef> mismatchBasis = ctSelection
                 .source() == CtSelection.Source.TS
                         ? consumedRootDeclarations(declaredCt, ctRoots.consumed())
                         : declaredCt;
@@ -1752,7 +1754,7 @@ public final class StudyValidationService
         {
             factory = net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.open(file);
         }
-        catch (net.cumba.corej.core.metadata.store.StoreFormatException e)
+        catch (net.cumba.cdisc.metadata.store.StoreFormatException e)
         {
             // T1-10 (a), PLAN-define-ct-evaluation: an OLD-FORMAT store is the one open failure
             // that is NOT R2. A format bump hits every user on the same upgrade; degrading would
@@ -1863,7 +1865,7 @@ public final class StudyValidationService
                     .forSdtm(c.loaderStandard(), c.loaderVersion(), List.<String> of())
                     .orElse(null);
         }
-        catch (net.cumba.corej.core.metadata.store.StoreFormatException e)
+        catch (net.cumba.cdisc.metadata.store.StoreFormatException e)
         {
             // T1-10 (a): same disposition as tryStoreProvider — abort, never degrade.
             throw new StudyValidationException(e.describe(), e);
@@ -1893,7 +1895,7 @@ public final class StudyValidationService
      * §4.4 (owner ruling D3, define-ct P5) — <b>abort when something named is missing or unusable;
      * skip when nothing is named at all.</b> Called only once the store is actually serving the
      * run: every CT package id the run named for a consumed root must be
-     * {@link net.cumba.corej.core.metadata.store.Presence#PRESENT}, else the run aborts naming the
+     * {@link net.cumba.cdisc.metadata.store.Presence#PRESENT}, else the run aborts naming the
      * package — the factory's quiet empty-package substitution must never stand in for a package
      * someone asked for.
      *
@@ -2049,11 +2051,12 @@ public final class StudyValidationService
 
 
     /** The declared packages of the roots the run consumes (the store provider's prefix test). */
-    static List<net.cumba.corej.core.gen.CtStandardRef> consumedRootDeclarations(
-            List<net.cumba.corej.core.gen.CtStandardRef> aDeclared, List<String> aConsumedRoots)
+    static List<net.cumba.cdisc.metadata.store.CtStandardRef> consumedRootDeclarations(
+            List<net.cumba.cdisc.metadata.store.CtStandardRef> aDeclared,
+            List<String> aConsumedRoots)
     {
-        List<net.cumba.corej.core.gen.CtStandardRef> out = new ArrayList<>();
-        for (net.cumba.corej.core.gen.CtStandardRef ref : aDeclared)
+        List<net.cumba.cdisc.metadata.store.CtStandardRef> out = new ArrayList<>();
+        for (net.cumba.cdisc.metadata.store.CtStandardRef ref : aDeclared)
         {
             if (CtSelection.namesAConsumedRoot(List.of(ref.packageId()), aConsumedRoots))
             {
@@ -2116,14 +2119,14 @@ public final class StudyValidationService
      * @return the note text, or {@code null} when declaration and selection agree
      */
     static @Nullable String ctDeclarationMismatch(
-            List<net.cumba.corej.core.gen.CtStandardRef> aDeclared, List<String> aUsed)
+            List<net.cumba.cdisc.metadata.store.CtStandardRef> aDeclared, List<String> aUsed)
     {
         if (aDeclared.isEmpty())
         {
             return null;
         }
         Set<String> declaredIds = new LinkedHashSet<>();
-        for (net.cumba.corej.core.gen.CtStandardRef ref : aDeclared)
+        for (net.cumba.cdisc.metadata.store.CtStandardRef ref : aDeclared)
         {
             declaredIds.add(ref.packageId());
         }
@@ -2461,8 +2464,7 @@ public final class StudyValidationService
     private static List<String> unresolvedSupplementTokens(List<String> aIds,
             @Nullable String aStore)
     {
-        Set<String> shipped = net.cumba.corej.core.metadata.store.seed.StoreSupplements
-                .shippedKeys();
+        Set<String> shipped = net.cumba.cdisc.metadata.store.seed.StoreSupplements.shippedKeys();
         List<String> out = new ArrayList<>();
         for (String id : aIds)
         {

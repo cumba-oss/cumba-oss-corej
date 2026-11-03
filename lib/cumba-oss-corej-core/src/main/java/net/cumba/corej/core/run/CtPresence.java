@@ -4,7 +4,8 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
-import net.cumba.corej.core.metadata.store.Presence;
+import net.cumba.cdisc.metadata.store.CtSelection;
+import net.cumba.cdisc.metadata.store.Presence;
 import org.jspecify.annotations.Nullable;
 
 /**

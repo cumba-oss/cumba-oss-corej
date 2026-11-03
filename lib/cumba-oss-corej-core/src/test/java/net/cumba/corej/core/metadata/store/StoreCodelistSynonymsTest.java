@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Arrays;
 import java.util.List;
+import net.cumba.cdisc.metadata.store.MetadataStoreFixtures;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.expr.eval.ConstVector;

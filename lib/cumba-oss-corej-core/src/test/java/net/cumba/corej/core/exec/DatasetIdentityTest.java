@@ -88,7 +88,7 @@ class DatasetIdentityTest
     @Test
     void domainPrefix_fallback_unsplitTableName()
     {
-        // No DOMAIN column → falls back to SplitDatasetUtil.unsplitName("LB1") → "LB".
+        // No DOMAIN column → falls back to SplitDatasets.unsplitName("LB1") → "LB".
         IDataTable t = MockTable.of().col("USUBJID", "S").name("LB1").build();
         assertEquals("LB", DatasetIdentity.domainPrefix(t));
     }

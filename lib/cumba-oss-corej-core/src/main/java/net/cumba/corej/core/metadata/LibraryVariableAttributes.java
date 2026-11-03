@@ -45,7 +45,7 @@ import java.util.TreeSet;
  * <p>
  * ⚠ {@code examples} is <b>not</b> in that group, though the audit and the plan both listed it
  * there: measured over the whole real cache it is a scalar string in all 260 occurrences — see
- * {@link net.cumba.corej.core.metadata.store.StoredVariable}.
+ * {@link net.cumba.cdisc.metadata.store.StoredVariable}.
  * </p>
  *
  * <h2>⚠⚠ Membership here is necessary, not sufficient</h2>

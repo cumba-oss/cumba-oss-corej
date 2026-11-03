@@ -61,13 +61,12 @@ public class DatasetRuleResolver
      * Fix #119: whether declared Define-XML values (def:Class / def:SubClass) are PREFERRED over
      * the column heuristics for the Scope.Data_Structures / Scope.Subclasses determination
      * ({@code true}), or used only as a fallback ({@code false}). Initialised from
-     * {@link net.cumba.corej.core.metadata.AdamDataStructureDetector#defineFirstPreference()} —
-     * <b>{@code true} by default since Fix #154</b> (the CLI's {@code --define-first} forces it,
-     * {@code -Dcorej.defineFirst=false} opts out). Fixed for the instance's lifetime: the
-     * per-instance setter had no caller and was retired (2026-09-25, U2 / A33).
+     * {@link DefineFirstPreference#get()} — <b>{@code true} by default since Fix #154</b> (the
+     * CLI's {@code --define-first} forces it, {@code -Dcorej.defineFirst=false} opts out). Fixed
+     * for the instance's lifetime: the per-instance setter had no caller and was retired
+     * (2026-09-25, U2 / A33).
      */
-    private final boolean defineFirst = net.cumba.corej.core.metadata.AdamDataStructureDetector
-            .defineFirstPreference();
+    private final boolean defineFirst = DefineFirstPreference.get();
 
     /** Static rules to expand/pass through. */
     private List<Rule> staticRulesForExpansion = List.of();

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.AdamDataStructureDetector;
 import net.cumba.datatable.DataTableMeta;
@@ -282,7 +283,7 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
         {
             columns.add(meta.getColumn(i).getName());
         }
-        boolean defineFirst = AdamDataStructureDetector.defineFirstPreference();
+        boolean defineFirst = DefineFirstPreference.get();
         return AdamDataStructureDetector.detectAll(meta.getName(), columns, null, defineFirst)
                 .equals(AdamDataStructureDetector.detectAll(meta.getName(), columns, aDerived,
                         defineFirst));

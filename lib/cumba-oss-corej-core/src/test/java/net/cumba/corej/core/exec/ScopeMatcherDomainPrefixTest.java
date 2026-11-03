@@ -133,7 +133,7 @@ class ScopeMatcherDomainPrefixTest
     @Test
     void nameHeuristicOverloadStillFoldsDigitSplits()
     {
-        // The table-less 2-arg overload derives the base from SplitDatasetUtil.unsplitName.
+        // The table-less 2-arg overload derives the base from SplitDatasets.unsplitName.
         Rule rule = ruleWithDomainInclude("ADAE");
         assertTrue(ScopeMatcherCalls.matchesDomain(rule, "ADAE01"));
         // The data-driven overload used in production sees no DOMAIN column for ADaM, so the

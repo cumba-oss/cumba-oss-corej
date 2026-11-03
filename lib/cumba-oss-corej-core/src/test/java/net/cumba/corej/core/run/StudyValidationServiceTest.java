@@ -1638,7 +1638,7 @@ class StudyValidationServiceTest
         // refuting catalogue is a hermetic fixture now (pre-P4 this self-skipped without a real
         // pickle cache). The store holds dart-1-1 — a catalogue exists, and dart-1-2 is not in it.
         Path store = tempDir.resolve("refuting-store.zip");
-        new net.cumba.corej.core.metadata.store.MetadataStoreWriter()
+        new net.cumba.cdisc.metadata.store.MetadataStoreWriter()
                 .productCatalogue(List.of("standards/sendig/dart-1-1"))
                 .publishedCtPackages(List.of()).write(store);
         System.setProperty(

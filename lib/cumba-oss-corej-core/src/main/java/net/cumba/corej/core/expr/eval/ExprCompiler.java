@@ -10556,8 +10556,8 @@ public final class ExprCompiler
      *
      * <p>
      * ⚑ {@code cdiscDomainOf} reads the row-0 {@code DOMAIN} cell first, then
-     * {@code SplitDatasetUtil.unsplitName}, then the raw name — so {@code APMH1} resolves whether
-     * its {@code DOMAIN} cell says {@code MH} or the name has to be unsplit, and no AP strip is
+     * {@code SplitDatasets.unsplitName}, then the raw name — so {@code APMH1} resolves whether its
+     * {@code DOMAIN} cell says {@code MH} or the name has to be unsplit, and no AP strip is
      * involved. {@code APMH1} is the case a naive fix silently misses.
      * </p>
      *
@@ -10888,7 +10888,7 @@ public final class ExprCompiler
      * for the real dataset label.
      *
      * <p>
-     * ⚑ {@code SUPPAE} is <em>not</em> a "letter split": {@code SplitDatasetUtil.isSuppLetterSplit}
+     * ⚑ {@code SUPPAE} is <em>not</em> a "letter split": {@code SplitDatasets.isSuppLetterSplit}
      * requires length 7–11, so {@code unsplitName("SUPPAE")} (6 chars) returns {@code SUPPAE}
      * unchanged while {@code SUPPLBHM} (8) becomes {@code SUPPLBH}. Neither is in the Library, so
      * this tier keys off the {@code SUPP}/{@code SQ} <b>prefix</b> and both reach it.

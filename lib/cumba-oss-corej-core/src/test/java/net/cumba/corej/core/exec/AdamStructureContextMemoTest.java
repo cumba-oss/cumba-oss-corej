@@ -178,7 +178,7 @@ class AdamStructureContextMemoTest
     @Test
     void aFlippedDefineFirstPreferenceIsANewQuestion()
     {
-        String property = net.cumba.corej.core.metadata.AdamDataStructureDetector.DEFINE_FIRST_PROPERTY;
+        String property = DefineFirstPreference.PROPERTY;
         String saved = System.getProperty(property);
         try
         {

@@ -4,6 +4,7 @@ import java.util.List;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.SplitDatasets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * ⚠ {@link #matchesDomain} / the 2-argument {@link #describeDomainMismatch} are the
  * <b>table-less</b> reading: the split base is derived from the name by
- * {@link SplitDatasetUtil#unsplitName}, which is what those overloads did. It does not always agree
+ * {@link SplitDatasets#unsplitName}, which is what those overloads did. It does not always agree
  * with the data-driven base production computes (see the production javadoc); a test that needs the
  * data-driven verdict passes the unsplit name itself.
  * </p>
@@ -50,11 +51,11 @@ public final class ScopeMatcherCalls
     }
 
 
-    /** Table-less: the split base is the name-derived {@link SplitDatasetUtil#unsplitName}. */
+    /** Table-less: the split base is the name-derived {@link SplitDatasets#unsplitName}. */
     public static @Nullable String describeDomainMismatch(Rule rule, String domainName)
     {
         return describeDomainMismatch(rule, domainName,
-                domainName == null ? null : SplitDatasetUtil.unsplitName(domainName));
+                domainName == null ? null : SplitDatasets.unsplitName(domainName));
     }
 
 

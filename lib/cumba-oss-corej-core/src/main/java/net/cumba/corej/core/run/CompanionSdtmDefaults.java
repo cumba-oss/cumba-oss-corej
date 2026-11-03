@@ -1,9 +1,9 @@
 package net.cumba.corej.core.run;
 
 import java.util.List;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.CompanionDomainsProvider;
-import net.cumba.corej.core.metadata.MetadataProductKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

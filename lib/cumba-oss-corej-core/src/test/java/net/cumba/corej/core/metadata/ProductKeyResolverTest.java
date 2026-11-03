@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.cumba.cdisc.metadata.store.MetadataProductCatalogue;
 import net.cumba.corej.core.metadata.ProductKeyResolver.Result;
 import org.junit.jupiter.api.Test;
 
@@ -182,7 +183,7 @@ class ProductKeyResolverTest
         throws java.io.IOException
     {
         java.nio.file.Path ambient = aTmp.resolve("ambient.zip");
-        new net.cumba.corej.core.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
+        new net.cumba.cdisc.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
                 .productCatalogue(List.of("standards/sdtmig/3-4", "standards/adam/adamig-1-3"))
                 .write(ambient);
         String property = net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_PROPERTY;
@@ -219,11 +220,11 @@ class ProductKeyResolverTest
         throws java.io.IOException
     {
         java.nio.file.Path ambient = aTmp.resolve("ambient-old.zip");
-        new net.cumba.corej.core.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
+        new net.cumba.cdisc.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
                 .productCatalogue(List.of("standards/adam/adamig-1-3")).write(ambient);
-        net.cumba.corej.core.metadata.store.CorruptStores.relabelFormatVersion(ambient, 1);
+        net.cumba.cdisc.metadata.store.CorruptStores.relabelFormatVersion(ambient, 1);
         java.nio.file.Path explicit = aTmp.resolve("explicit.zip");
-        new net.cumba.corej.core.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
+        new net.cumba.cdisc.metadata.store.MetadataStoreWriter().publishedCtPackages(List.of())
                 .productCatalogue(List.of("standards/sdtmig/3-4")).write(explicit);
         String saved = System.getProperty(
                 net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_PROPERTY);

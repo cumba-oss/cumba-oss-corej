@@ -51,7 +51,7 @@ public final class AdamStructureContext
     public static List<String> detectAll(DataTableMeta aMeta,
             @Nullable MetadataProvider aDefineProvider, @Nullable MetadataProvider aLibraryProvider)
     {
-        boolean defineFirst = AdamDataStructureDetector.defineFirstPreference();
+        boolean defineFirst = DefineFirstPreference.get();
         return AdamDataStructureDetector.detectAll(aMeta.getName(), columnNamesOf(aMeta),
                 declaredClassOf(aMeta.getName(), aDefineProvider, aLibraryProvider), defineFirst);
     }
@@ -94,7 +94,7 @@ public final class AdamStructureContext
             @Nullable MetadataProvider aDefineProvider, @Nullable MetadataProvider aLibraryProvider,
             List<String> aDetectedStructures)
     {
-        boolean defineFirst = AdamDataStructureDetector.defineFirstPreference();
+        boolean defineFirst = DefineFirstPreference.get();
         return AdamSubclassDetector.resolve(aMeta.getName(), aDetectedStructures,
                 columnNamesOf(aMeta),
                 declaredSubClassesOf(aMeta.getName(), aDefineProvider, aLibraryProvider),
@@ -131,8 +131,8 @@ public final class AdamStructureContext
      * Correct because the derivation is a pure function of what the memo compares: the metadata
      * instance ({@link DataTableMeta} is immutable — final name and column array), the two provider
      * instances (a run's providers do not change their declarations), and
-     * {@link AdamDataStructureDetector#defineFirstPreference()}, re-read on every call. The memo
-     * holds them by {@link WeakReference}, so it keeps no closed table or finished run alive.
+     * {@link DefineFirstPreference#get()}, re-read on every call. The memo holds them by
+     * {@link WeakReference}, so it keeps no closed table or finished run alive.
      * </p>
      *
      * @param aMeta
@@ -146,7 +146,7 @@ public final class AdamStructureContext
     public static Detected detectMemoised(DataTableMeta aMeta,
             @Nullable MetadataProvider aDefineProvider, @Nullable MetadataProvider aLibraryProvider)
     {
-        boolean defineFirst = AdamDataStructureDetector.defineFirstPreference();
+        boolean defineFirst = DefineFirstPreference.get();
         Memo memo = LAST.get();
         if (memo != null && memo.answers(aMeta, aDefineProvider, aLibraryProvider, defineFirst))
         {

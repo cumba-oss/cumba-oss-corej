@@ -12,7 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
-import net.cumba.corej.core.gen.CtStandardRef;
+import net.cumba.cdisc.metadata.store.CtSelection;
+import net.cumba.cdisc.metadata.store.CtStandardRef;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.manager.IDataTableLibraryRef;
 import net.cumba.datatable.manager.IDataTableManager;
@@ -239,27 +240,27 @@ class DefineCtSelectionServiceTest
     private void configureStore(String... ctPackageIds) throws IOException
     {
         Path file = tempDir.resolve("store.zip");
-        net.cumba.corej.core.metadata.store.StoredVariable studyid = net.cumba.corej.core.metadata.store.StoredVariable
+        net.cumba.cdisc.metadata.store.StoredVariable studyid = net.cumba.cdisc.metadata.store.StoredVariable
                 .builder().name("USUBJID").ordinal("1").core("Req").simpleDatatype("Char").build();
-        net.cumba.corej.core.metadata.store.StoredProduct ig = net.cumba.corej.core.metadata.store.StoredProduct
+        net.cumba.cdisc.metadata.store.StoredProduct ig = net.cumba.cdisc.metadata.store.StoredProduct
                 .builder().key("standards/sdtmig/3-4").version("3-4")
-                .classes(List.of(new net.cumba.corej.core.metadata.store.StoredClass(
-                        "SpecialPurpose", null, "1", List.of(),
-                        List.of(new net.cumba.corej.core.metadata.store.StoredDataset("DM",
+                .classes(List.of(new net.cumba.cdisc.metadata.store.StoredClass("SpecialPurpose",
+                        null, "1", List.of(),
+                        List.of(new net.cumba.cdisc.metadata.store.StoredDataset("DM",
                                 "Demographics", "1", null, List.of(studyid), null, null)),
                         null, List.of(), List.of(), List.of())))
                 .build();
-        net.cumba.corej.core.metadata.store.MetadataStoreWriter writer = new net.cumba.corej.core.metadata.store.MetadataStoreWriter()
+        net.cumba.cdisc.metadata.store.MetadataStoreWriter writer = new net.cumba.cdisc.metadata.store.MetadataStoreWriter()
                 .addProduct(ig);
         for (String id : ctPackageIds)
         {
-            writer.addCtPackage(new net.cumba.corej.core.metadata.store.StoredCtPackage(id,
-                    List.of(new net.cumba.corej.core.metadata.store.StoredCodelist("NY", "C66742",
+            writer.addCtPackage(new net.cumba.cdisc.metadata.store.StoredCtPackage(id,
+                    List.of(new net.cumba.cdisc.metadata.store.StoredCodelist("NY", "C66742",
                             "No Yes Response", null, null, null, Boolean.FALSE,
-                            List.of(new net.cumba.corej.core.metadata.store.StoredTerm("N",
-                                    "C49487", "No", null, null),
-                                    new net.cumba.corej.core.metadata.store.StoredTerm("Y",
-                                            "C49488", "Yes", null, null))))));
+                            List.of(new net.cumba.cdisc.metadata.store.StoredTerm("N", "C49487",
+                                    "No", null, null),
+                                    new net.cumba.cdisc.metadata.store.StoredTerm("Y", "C49488",
+                                            "Yes", null, null))))));
         }
         writer.publishedCtPackages(List.of(ctPackageIds))
                 .productCatalogue(List.of("standards/sdtmig/3-4")).write(file);

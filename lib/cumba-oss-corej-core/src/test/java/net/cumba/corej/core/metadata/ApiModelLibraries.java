@@ -8,9 +8,10 @@ import java.util.function.Function;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
 import net.cumba.cdisc.library.api.model.ct.CtPackage;
 import net.cumba.cdisc.library.api.model.sdtm.SdtmProduct;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
+import net.cumba.cdisc.metadata.store.StoredCtPackage;
+import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
-import net.cumba.corej.core.metadata.store.StoredCtPackage;
-import net.cumba.corej.core.metadata.store.StoredProduct;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import org.jspecify.annotations.Nullable;
 

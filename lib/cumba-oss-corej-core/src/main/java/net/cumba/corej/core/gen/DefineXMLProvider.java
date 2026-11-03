@@ -3,6 +3,7 @@ package net.cumba.corej.core.gen;
 import java.util.List;
 import java.util.Map;
 import net.cumba.cdisc.define.MetaDataVersion;
+import net.cumba.cdisc.metadata.store.CtStandardRef;
 import org.jspecify.annotations.Nullable;
 
 /**
