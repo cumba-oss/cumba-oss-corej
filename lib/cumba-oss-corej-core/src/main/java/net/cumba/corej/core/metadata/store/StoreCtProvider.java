@@ -1,33 +1,25 @@
 package net.cumba.corej.core.metadata.store;
 
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.cumba.cdisc.metadata.store.MetadataStore;
 import net.cumba.cdisc.metadata.store.Presence;
-import net.cumba.cdisc.metadata.store.StoredCodelist;
-import net.cumba.cdisc.metadata.store.StoredCtPackage;
-import net.cumba.cdisc.metadata.store.StoredTerm;
+import net.cumba.cdisc.metadata.store.standards.CtBinding;
+import net.cumba.cdisc.metadata.store.standards.StoreCatalogue;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.corej.define.conformance.ct.CtCodelist;
 import net.cumba.corej.define.conformance.ct.CtProvider;
 
 /**
  * A {@link CtProvider} over the unified metadata store's CT packages, merged in precedence order
- * (PLAN-define-ct-evaluation §4.1): the FIRST package in {@code aPackageIds} that holds a c-code
- * (or a name) wins — D1's "merge, never first-wins" at package level, first-wins per codelist. The
- * order itself is the caller's (D-2 lives in {@code DefineStoreBinding}), so this class stays a
- * pure projection with one test surface for the order.
- *
- * <p>
- * D-6: a codelist whose {@code conceptId} or {@code extensible} is unpublished is left out entirely
- * — "unknown to CT", which every CT kind treats as out of reach — and a term whose
- * {@code submissionValue} or {@code conceptId} is unpublished is dropped. Measured 0 / 38 575
- * codelists in the real corpus, so this only keeps a future unpublished field from mis-firing.
- * D-15: names are indexed exactly as CT spells them (no case folding — the rule says "defined in
- * CT", and CT spells a name one way); a codelist without a name stays reachable by c-code.
- * </p>
+ * (PLAN-define-ct-evaluation §4.1): the store's {@link CtBinding} — the FIRST package that holds a
+ * c-code (or a name) wins, D-6 and D-15 applied there (PLAN-metadata-store-split P4) — adapted to
+ * the conformance module's CT types. Each bound codelist becomes one {@link CtCodelist}, shared by
+ * its c-code and name entries, and the QRS class of each c-code winner is read once from its
+ * preferred term ({@link CodelistClass#of}).
  *
  * <p>
  * Perf: only the SELECTED packages are materialised, once per define run — one {@code sdtmct}
@@ -51,13 +43,27 @@ public final class StoreCtProvider implements CtProvider
 
     private final List<String> packageIds;
 
-    private StoreCtProvider(Map<String, CtCodelist> aByCCode, Map<String, CtCodelist> aByName,
-            Map<String, Optional<CodelistClass>> aClassByCCode, List<String> aPackageIds)
+    private StoreCtProvider(CtBinding aBinding)
     {
-        byCCode = aByCCode;
-        byName = aByName;
-        classByCCode = aClassByCCode;
-        packageIds = aPackageIds;
+        IdentityHashMap<CtBinding.Codelist, CtCodelist> converted = new IdentityHashMap<>();
+        Map<String, CtCodelist> cCodes = new HashMap<>();
+        Map<String, Optional<CodelistClass>> classes = new HashMap<>();
+        for (CtBinding.Codelist codelist : aBinding.codelists())
+        {
+            cCodes.put(codelist.conceptId(),
+                    converted.computeIfAbsent(codelist, StoreCtProvider::toCtCodelist));
+            classes.put(codelist.conceptId(), CodelistClass.of(codelist.preferredTerm()));
+        }
+        Map<String, CtCodelist> names = new HashMap<>();
+        for (String name : aBinding.names())
+        {
+            CtBinding.Codelist codelist = aBinding.byName(name).orElseThrow();
+            names.put(name, converted.computeIfAbsent(codelist, StoreCtProvider::toCtCodelist));
+        }
+        byCCode = Map.copyOf(cCodes);
+        byName = Map.copyOf(names);
+        classByCCode = Map.copyOf(classes);
+        packageIds = aBinding.packageIds();
     }
 
 
@@ -76,56 +82,13 @@ public final class StoreCtProvider implements CtProvider
      */
     public static StoreCtProvider of(MetadataStore aStore, List<String> aPackageIds)
     {
-        Map<String, CtCodelist> byCCode = new HashMap<>();
-        Map<String, CtCodelist> byName = new HashMap<>();
-        Map<String, Optional<CodelistClass>> classByCCode = new HashMap<>();
-        for (String id : aPackageIds)
-        {
-            StoredCtPackage pkg = aStore.ctPackage(id).orElseThrow(() -> new IllegalStateException(
-                    "CT package " + id + " vanished after its presence check"));
-            for (StoredCodelist cl : pkg.codelists())
-            {
-                if (cl.conceptId() == null || cl.extensible() == null)
-                {
-                    continue; // D-6: unpublished identity or extensibility => unknown to CT
-                }
-                if (byCCode.containsKey(cl.conceptId())
-                        && (cl.name() == null || byName.containsKey(cl.name())))
-                {
-                    continue; // first wins on both indexes: no term map is built for a loser
-                }
-                CtCodelist codelist = toCtCodelist(cl);
-                // The guard above lets a c-code LOSER through whenever its name is still free, and
-                // putIfAbsent then keeps the earlier winner — so the class is recorded only for
-                // the codelist that wins its c-code, classed or not (SR3 / T8, review LOW 8).
-                if (!byCCode.containsKey(cl.conceptId()))
-                {
-                    classByCCode.put(cl.conceptId(), CodelistClass.of(cl.preferredTerm()));
-                }
-                byCCode.putIfAbsent(cl.conceptId(), codelist);
-                if (cl.name() != null)
-                {
-                    byName.putIfAbsent(cl.name(), codelist);
-                }
-            }
-        }
-        return new StoreCtProvider(Map.copyOf(byCCode), Map.copyOf(byName),
-                Map.copyOf(classByCCode), List.copyOf(aPackageIds));
+        return new StoreCtProvider(new StoreCatalogue(aStore).ctBinding(aPackageIds));
     }
 
 
-    private static CtCodelist toCtCodelist(StoredCodelist aCodelist)
+    private static CtCodelist toCtCodelist(CtBinding.Codelist aCodelist)
     {
-        Map<String, String> terms = new HashMap<>();
-        for (StoredTerm term : aCodelist.terms())
-        {
-            if (term.submissionValue() != null && term.conceptId() != null)
-            {
-                terms.putIfAbsent(term.submissionValue(), term.conceptId());
-            }
-        }
-        return new CtCodelist(java.util.Objects.requireNonNull(aCodelist.conceptId()),
-                Boolean.TRUE.equals(aCodelist.extensible()), terms);
+        return new CtCodelist(aCodelist.conceptId(), aCodelist.extensible(), aCodelist.terms());
     }
 
 
