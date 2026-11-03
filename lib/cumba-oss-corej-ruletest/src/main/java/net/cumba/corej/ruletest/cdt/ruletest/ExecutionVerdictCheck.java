@@ -131,7 +131,7 @@ public final class ExecutionVerdictCheck
                         + " — either the scenario now exercises the rule (change the expect) or"
                         + " the gate it was testing no longer fires");
             }
-            yield pass();
+            yield skipReason(aScenario, aOutcome.statusMessage());
         }
         case EXECUTION_ERROR ->
         {
@@ -165,6 +165,31 @@ public final class ExecutionVerdictCheck
             yield pass();
         }
         };
+    }
+
+
+    /**
+     * {@code #expect-skip-reason} (review REV-A M2): a skip contract may pin WHICH gate fired — the
+     * substring must occur in the engine's own reason (or the scope gate's mismatch). Without the
+     * directive any skip passes.
+     *
+     * @param aScenario
+     *            the scenario, {@code expect=skipped}
+     * @param aReason
+     *            the reason the rule did not run, or {@code null} when none was reported
+     * @return a passing result, or a failing one naming both texts
+     */
+    public static Result skipReason(RuleTestScenario aScenario, @Nullable String aReason)
+    {
+        String want = aScenario.getExpectSkipReason();
+        if (want == null || (aReason != null && aReason.contains(want)))
+        {
+            return pass();
+        }
+        return fail(aScenario.getCoreId() + " was skipped as declared, but #expect-skip-reason \""
+                + want + "\" does not occur in the reason: "
+                + (aReason == null ? "<none>" : "\"" + aReason + "\"")
+                + " — the rule is skipped by a different gate than the scenario pins.");
     }
 
 

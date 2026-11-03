@@ -32,6 +32,13 @@ public sealed interface CodetableAnswer
     CodetableAnswer NO_LOOKUP = new Unservable("this metadata provider serves no codetables");
 
     /**
+     * The answer of a store-backed provider class that was built without a store (review REV-A H1:
+     * like {@link #NO_LOOKUP}, the provider is not wired, so the SKIP is the store's).
+     */
+    CodetableAnswer NO_STORE = new Unservable(
+            "no metadata store is bound to this run, so no codetable can be served");
+
+    /**
      * The terms the codetable pairs with each key tuple, for the requested role, in the edition in
      * force. A tuple the map does not hold answers the empty list (no pairing, only other-role or
      * extensible pairings, ENG-D16).
@@ -85,6 +92,23 @@ public sealed interface CodetableAnswer
             {
                 throw new IllegalArgumentException("a codetable SKIP names its reason");
             }
+        }
+
+
+        /**
+         * Whether this answer says the provider is not wired for codetables at all
+         * ({@link CodetableAnswer#NO_LOOKUP}, {@link CodetableAnswer#NO_STORE}) rather than that
+         * the bound store and CT cannot serve this question (ENG-D23 arms 1–6). Review REV-A H1:
+         * only the former is the store's ({@code ProviderSkipCause.STORE_UNSERVABLE}); an arm 1–6
+         * answer follows from the part and the CT the run was given — in a {@code #library-ref}
+         * scenario its own {@code #codetable} lines and {@code ct=}, fixture input — so it is
+         * {@code INPUT_UNRESOLVED} and the scenario is judged.
+         *
+         * @return {@code true} for a provider that serves no codetables
+         */
+        public boolean providerNotWired()
+        {
+            return NO_LOOKUP.equals(this) || NO_STORE.equals(this);
         }
     }
 }

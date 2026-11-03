@@ -105,8 +105,11 @@ import org.jspecify.annotations.Nullable;
  * <tr>
  * <td>{@code #library-ref} rescue in {@code judge}</td>
  * <td>{@code #library-ref}, {@code expect≠skipped}, the rule was SKIPPED because the store could
- * not answer what it asked ({@link SkipReason#storeUnservable()}: a degraded Library); a rule
- * SKIPPED by its own gates ({@code PLAN-engine-limits-unowned} EL-R1) and an ERRORED run
+ * not answer what it asked ({@link SkipReason#storeUnservable()}: a degraded Library, a provider
+ * that serves no codetables); a rule SKIPPED by its own gates ({@code PLAN-engine-limits-unowned}
+ * EL-R1), a {@code codetable_terms} SKIP of arms 1–6 (review REV-A H1: the part and the CT are the
+ * scenario's own {@code #codetable} lines and {@code ct=}, so a forgotten line, an edition after
+ * the bound CT or a codelist the CT lacks fails the verdict) and an ERRORED run
  * ({@code PLAN-scenario-scope-gate-execution-error} C6) are judged by
  * {@code ExecutionVerdictCheck}</td>
  * <td>{@link Outcome#ABORTED} {@code REF_NOT_EXECUTED}</td>
@@ -381,8 +384,10 @@ public final class ScenarioRunner
          * precondition, its levels, an expansion, Define-XML or a dictionary, and (review B MED-2
          * of the engine-language terminal review) a Library read whose INPUT resolved nothing to
          * ask ({@code INPUT_UNRESOLVED}: a {@code TSVCDVER}-less fixture), which the status words
-         * ("library returned no data") used to pass off as the store's. Decided on the engine's
-         * structured cause, never on the status text.
+         * ("library returned no data") used to pass off as the store's, and (review REV-A H1) a
+         * {@code codetable_terms} SKIP of arms 1–6, which follows from the scenario's own
+         * {@code #codetable} lines and {@code ct=}. Decided on the engine's structured cause, never
+         * on the status text.
          *
          * @return {@code true} for the unservable case the {@code #library-ref} rescue aborts
          */
@@ -761,7 +766,17 @@ public final class ScenarioRunner
         if (outcome == null)
         {
             // out of scope with expect=skipped, the only expectation the gate accepts (C1):
-            // passes without running
+            // passes without running — unless #expect-skip-reason pins another gate (REV-A M2)
+            ExecutionVerdictCheck.Result reason = ExecutionVerdictCheck.skipReason(aScenario,
+                    aEvaluation.scopeGate().mismatch());
+            if (!reason.pass())
+            {
+                return new ScenarioRunResult(Outcome.FAIL, "VERDICT", reason.detail(),
+                        aEvaluation.scopeGate(), null, List.of(),
+                        SkipReason.of(SkipReason.Kind.SCOPE,
+                                String.valueOf(aEvaluation.scopeGate().mismatch())),
+                        reason, null);
+            }
             return new ScenarioRunResult(Outcome.PASS, "OK",
                     "out of scope: " + aEvaluation.scopeGate().mismatch(), aEvaluation.scopeGate(),
                     null, List.of(), SkipReason.of(SkipReason.Kind.SCOPE,

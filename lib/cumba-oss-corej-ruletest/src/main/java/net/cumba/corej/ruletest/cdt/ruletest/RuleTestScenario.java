@@ -204,6 +204,19 @@ public class RuleTestScenario
     String expectErrorMessage;
 
     /**
+     * Expected substring of the engine's own reason for not running the rule, from
+     * {@code #expect-skip-reason} (review REV-A M2), or {@code null} when the scenario asserts only
+     * <em>that</em> the rule was skipped. Meaningful only with {@link Verdict#SKIPPED} and not with
+     * {@code #expect-abort} (an aborted run reaches no rule); the parser rejects it otherwise.
+     * Matched with a case-sensitive {@link String#contains} against the status the scenario runner
+     * reports ({@code "SKIPPED: Rule skipped — …"}), or the scope gate's mismatch when the rule was
+     * out of scope — so a skip contract pins WHICH gate fired (e.g. the codetable arm), not only
+     * that one did.
+     */
+    @Nullable
+    String expectSkipReason;
+
+    /**
      * The datasets the scenario declares <b>absent and reported</b>, from a
      * {@code #reported-absent DS [DS ...]} directive — upper-cased, in file order; empty when the
      * directive is absent. The rule-level runner passes them to the engine as the run's

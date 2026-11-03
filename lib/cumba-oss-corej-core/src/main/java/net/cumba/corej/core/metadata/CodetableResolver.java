@@ -111,12 +111,20 @@ final class CodetableResolver
         {
             return new CodetableAnswer.Unservable(NO_EDITION + aCodetable);
         }
-        String ctDate = headCtPackageId == null ? null : ctDate(headCtPackageId);
-        if (ctDate == null)
+        if (headCtPackageId == null)
         {
             return new CodetableAnswer.Unservable(
-                    "no SDTM CT package is bound, so no edition of" + " codetable " + aCodetable
+                    "no SDTM CT package is bound, so no edition of codetable " + aCodetable
                             + " is in force (seeded: " + spelled(editions) + ")");
+        }
+        String ctDate = ctDate(headCtPackageId);
+        if (ctDate == null)
+        {
+            // review REV-A L2: a bound head whose id carries no trailing date is named, not
+            // reported as no CT at all
+            return new CodetableAnswer.Unservable("the bound CT package " + headCtPackageId
+                    + " carries no yyyy-MM-dd date, so no edition of codetable " + aCodetable
+                    + " is in force (seeded: " + spelled(editions) + ")");
         }
         CodetableEdition inForce = null;
         for (CodetableEdition edition : editions)

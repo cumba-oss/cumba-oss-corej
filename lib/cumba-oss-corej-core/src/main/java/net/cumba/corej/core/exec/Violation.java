@@ -292,9 +292,9 @@ public class Violation
 
         /**
          * One (column, row) — the unit of the per-variable paths. For a metadata finding with no
-         * row cursor, {@code row} is the site's row-key convention (0 for DATASET sensitivity, the
-         * column/ItemDef index otherwise); within one rule every level uses the same convention, so
-         * the stamps compare like with like.
+         * row cursor, {@code row} is {@link Violation#NO_ROW} (D-ROW0, review REV-A M3) and the
+         * column name alone identifies the unit; within one rule every level uses the same
+         * convention, so the stamps compare like with like.
          *
          * @param column
          *            the column (or Define ItemDef) name

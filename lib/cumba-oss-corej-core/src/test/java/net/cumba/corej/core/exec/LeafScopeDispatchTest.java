@@ -117,14 +117,15 @@ class LeafScopeDispatchTest
         assertEquals(Domain.VARIABLE, record.getEvaluationDomain());
         RuleExecutionResult perVariable = RuleRunnerCalls.execute(record, ex(), with(ex()));
         assertEquals(2, perVariable.getViolationCount(), "one finding per labelled variable");
-        assertEquals(List.of(0L, 1L),
+        // D-ROW0, review REV-A M3: a per-variable finding names no row (was the column index)
+        assertEquals(List.of(Violation.NO_ROW, Violation.NO_ROW),
                 perVariable.getViolations().stream().map(Violation::getRow).toList(),
-                "violationRow is the column index on the per-variable path");
+                "a per-variable finding carries Violation.NO_ROW");
 
         Rule dataset = load("V-DS", check, "\"Sensitivity\":\"Dataset\",");
         RuleExecutionResult collapsed = RuleRunnerCalls.execute(dataset, ex(), with(ex()));
         assertEquals(1, collapsed.getViolationCount(), "Dataset collapses to the first variable");
-        assertEquals(0L, collapsed.getViolations().getFirst().getRow());
+        assertEquals(Violation.NO_ROW, collapsed.getViolations().getFirst().getRow());
     }
 
 

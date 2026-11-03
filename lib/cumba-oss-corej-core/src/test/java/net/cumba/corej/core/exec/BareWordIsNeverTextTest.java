@@ -150,7 +150,8 @@ class BareWordIsNeverTextTest
 
     /** The quoted spellings of the same positions load and answer as the text they write. */
     private static final List<Row> QUOTED = List.of(
-            quoted("T3", "varname() == \"AETERM\"", List.of(), "[2]"),
+            // a per-variable finding names no row: getRowNumber() 0 (D-ROW0, review REV-A M3)
+            quoted("T3", "varname() == \"AETERM\"", List.of(), "[0]"),
             quoted("T4", "AETERM in [\"A\", \"B\"]", List.of(), "[1, 2]"),
             quoted("T4 numeric", "AESEQ in [1, 2]", List.of(), "[1, 2]"),
             quoted("T5", "not contains_all($a, [\"A\", \"D\"])", A, "[1]"),
@@ -384,7 +385,8 @@ class BareWordIsNeverTextTest
                         .map(v -> v.getValues().get("$v")).toList());
         Rule text = NoCheckIsALoadErrorTest.load("$v == \"AETERM\"", List.of("USUBJID"),
                 List.of("$v", "varname()"));
-        assertEquals(List.of(2L), rows(RuleRunnerCalls.execute(text, t)));
+        // the one variable AETERM: a per-variable finding, no row (D-ROW0, review REV-A M3)
+        assertEquals(List.of(0L), rows(RuleRunnerCalls.execute(text, t)));
     }
 
 

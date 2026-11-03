@@ -296,6 +296,163 @@ class ScenarioCodetablesTest
     }
 
     // -----------------------------------------------------------------------
+    // review REV-A H1: a codetable SKIP in a #library-ref scenario is judged, not aborted
+    // -----------------------------------------------------------------------
+
+
+    @Test
+    void aViolationScenarioThatForgotItsLineFailsInsteadOfAborting() throws IOException
+    {
+        // the fixture store has no part (arm 1): the scenario's own input is wrong, so the verdict
+        // fails naming the arm — before REV-A H1 it aborted REF_NOT_EXECUTED (JUnit-skipped)
+        ScenarioRunResult r = run(
+                rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
+                "#test CODETABLE-1 expect=violation domain=DD\n" + REF,
+                StoredCodetables.notSeeded());
+        assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
+        assertEquals("VERDICT", r.code(), r.detail());
+        assertTrue(r.detail().contains(CodetableAnswer.NOT_SEEDED), r.detail());
+    }
+
+
+    @Test
+    void aViolationScenarioWhoseEditionPostdatesTheBoundCtFailsArm4() throws IOException
+    {
+        ScenarioRunResult r = run(
+                rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
+                "#test CODETABLE-1 expect=violation domain=DD\n" + REF
+                        + "#codetable DD edition=2026-09-25 domain=DD key=DDTESTCD"
+                        + " value=AUTOPIND codelist=C66742 terms=N,U,Y\n",
+                StoredCodetables.notSeeded());
+        assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
+        assertEquals("VERDICT", r.code(), r.detail());
+        assertTrue(r.detail().contains("is dated on or before the bound CT " + CT), r.detail());
+    }
+
+
+    @Test
+    void aNoViolationScenarioPairingACodelistTheCtLacksFailsArm6() throws IOException
+    {
+        ScenarioRunResult r = run(
+                rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
+                "#test CODETABLE-1 expect=noViolation domain=DD\n" + REF
+                        + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
+                        + " value=AUTOPIND codelist=C99999 terms=N,U,Y\n",
+                StoredCodetables.notSeeded());
+        assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
+        assertEquals("VERDICT", r.code(), r.detail());
+        assertTrue(r.detail().contains("codelist C99999 paired by codetable DD@2023-06-30 is not in"
+                + " the bound CT " + CT), r.detail());
+    }
+
+
+    @Test
+    void aLineNamingAnUnknownCodetableIsRefused()
+    {
+        assertRefused(
+                "#test CODETABLE-1 expect=violation domain=DD\n" + REF
+                        + "#codetable XX edition=2023-06-30 domain=DD key=DDTESTCD value=AUTOPIND"
+                        + " codelist=C66742 terms=N",
+                "s.cdt:4: #codetable: XX is not a known codetable id"
+                        + " (expected one of [CV, DD,");
+    }
+
+    // -----------------------------------------------------------------------
+    // review REV-A M2: #expect-skip-reason pins the arm of a skip contract
+    // -----------------------------------------------------------------------
+
+
+    @Test
+    void aSkipReasonPinsTheArm() throws IOException
+    {
+        Rule rule = rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC");
+        String arm4 = "#codetable DD edition=2026-09-25 domain=DD key=DDTESTCD value=AUTOPIND"
+                + " codelist=C66742 terms=N,U,Y\n";
+        ScenarioRunResult pinned = run(rule, DD,
+                "#test CODETABLE-1 expect=skipped domain=DD\n" + REF
+                        + "#expect-skip-reason \"is dated on or before the bound CT\"\n" + arm4,
+                StoredCodetables.notSeeded());
+        assertEquals(Outcome.PASS, pinned.outcome(), pinned.code() + " " + pinned.detail());
+        // the same scenario pinned to arm 1 fails: arm 4 fired, not NOT_SEEDED
+        ScenarioRunResult other = run(rule, DD,
+                "#test CODETABLE-1 expect=skipped domain=DD\n" + REF
+                        + "#expect-skip-reason \"no codetables are seeded\"\n" + arm4,
+                StoredCodetables.notSeeded());
+        assertEquals(Outcome.FAIL, other.outcome(), other.code() + " " + other.detail());
+        assertEquals("VERDICT", other.code());
+        assertTrue(other.detail().contains("#expect-skip-reason \"no codetables are seeded\" does"
+                + " not occur in the reason: \"SKIPPED: Rule skipped — codetable_terms: no edition"),
+                other.detail());
+    }
+
+
+    @Test
+    void aSkipReasonAlsoJudgesAScopeGateSkip() throws IOException
+    {
+        // the rule's scope is DD / RS: an AE primary never runs; the pin names another gate
+        String ae = "dataset AE\ncol STUDYID type=Char\ncol USUBJID type=Char\n---\nS1 | 01\n---\n";
+        Rule rule = rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC");
+        ScenarioRunResult scope = run(rule, ae, "#test CODETABLE-1 expect=skipped domain=AE\n" + REF
+                + "#expect-skip-reason \"Scope.Domains\"\n", StoredCodetables.notSeeded());
+        assertEquals(Outcome.PASS, scope.outcome(), scope.code() + " " + scope.detail());
+        ScenarioRunResult wrong = run(rule, ae, "#test CODETABLE-1 expect=skipped domain=AE\n" + REF
+                + "#expect-skip-reason codetable\n", StoredCodetables.notSeeded());
+        assertEquals(Outcome.FAIL, wrong.outcome(), wrong.code() + " " + wrong.detail());
+        assertEquals("VERDICT", wrong.code());
+    }
+
+    // -----------------------------------------------------------------------
+    // review REV-A L1: a term holding a comma
+    // -----------------------------------------------------------------------
+
+
+    @Test
+    void aTermHoldingACommaIsQuotedOnItsOwnAndRoundTrips()
+    {
+        RuleTestScenario s = parse(DD, "#test CODETABLE-1 expect=violation domain=DD\n" + REF
+                + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                + " codelist=C71150 terms=\"\\\"Q AXIS, LEFT AXIS DEVIATION\\\",NORMAL\"\n");
+        ScenarioCodetables.Line line = s.getCodetables().get(0);
+        assertEquals(List.of("Q AXIS, LEFT AXIS DEVIATION", "NORMAL"), line.terms());
+        String spelled = ScenarioCodetables.spell(line);
+        assertEquals(
+                "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                        + " codelist=C71150 terms=\"\\\"Q AXIS, LEFT AXIS DEVIATION\\\",NORMAL\"",
+                spelled);
+        assertEquals(List.of(line),
+                parse(DD, "#test CODETABLE-1 expect=violation domain=DD\n" + REF + spelled + "\n")
+                        .getCodetables());
+        // a quote and a backslash inside a term round-trip too
+        ScenarioCodetables.Line odd = new ScenarioCodetables.Line("EG", "2023-06-30", "EG",
+                List.of("EGTESTCD"), List.of("A,B"), "C71150",
+                List.of("SAY \"HI\", THERE", "BACK\\SLASH", "PLAIN"), CodetableRole.RESULT);
+        assertEquals(List.of(odd), parse(DD, "#test CODETABLE-1 expect=violation domain=DD\n" + REF
+                + ScenarioCodetables.spell(odd) + "\n").getCodetables());
+    }
+
+
+    @Test
+    void aCommaTermWithoutItsOwnQuotesIsRefusedNotSplit()
+    {
+        // the whole-list quoting of the held scenarios still splits on every comma …
+        assertEquals(List.of("BREECH EXTRACTION", "CESAREAN SECTION"),
+                parse(DD, "#test CODETABLE-1 expect=violation domain=DD\n" + REF
+                        + "#codetable RP edition=2026-03-27 domain=RP key=RPTESTCD value=DLVRMODE"
+                        + " codelist=C181165 terms=\"BREECH EXTRACTION,CESAREAN SECTION\"\n")
+                                .getCodetables().get(0).terms());
+        // … but the shape of a comma-holding term (a space beside the comma) is refused
+        String head = "#test CODETABLE-1 expect=violation domain=DD\n" + REF;
+        assertRefused(
+                head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                        + " codelist=C71150 terms=\"Q AXIS, LEFT AXIS DEVIATION\"",
+                "' LEFT AXIS DEVIATION' in 'Q AXIS, LEFT AXIS DEVIATION' has a space beside a comma");
+        assertRefused(head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                + " codelist=C71150 terms=\"\\\"Q AXIS\"", "an unterminated quoted item");
+        assertRefused(head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                + " codelist=C71150 terms=\"\\\"Q\\\"X,Y\"", "text after the quoted item");
+    }
+
+    // -----------------------------------------------------------------------
     // helpers
     // -----------------------------------------------------------------------
 

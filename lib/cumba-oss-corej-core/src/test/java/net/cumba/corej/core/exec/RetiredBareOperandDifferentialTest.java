@@ -155,7 +155,8 @@ class RetiredBareOperandDifferentialTest
             pin("var_length() > 3 and varname() == \"AETERM\"",
                     "var_length(varname()) > 3 and varname() == \"AETERM\"",
                     "variable_size > 3 and varname() == \"AETERM\"", Fixture.AE,
-                    "EXECUTED 1{variable_length=10, variable_name=AETERM}"),
+                    // a per-variable finding names no row (D-ROW0, review REV-A M3): number 0
+                    "EXECUTED 0{variable_length=10, variable_name=AETERM}"),
             pin("var_length() > max_value_length() and not empty(value())",
                     "var_length(varname()) > max_value_length() and not empty(value())",
                     "variable_size > max_value_length() and not empty(value())", Fixture.AE,
@@ -163,7 +164,7 @@ class RetiredBareOperandDifferentialTest
             pin("max_value_length() > 4 and varname() == \"AETERM\"",
                     "max_value_length(varname()) > 4 and varname() == \"AETERM\"",
                     "variable_max_size > 4 and varname() == \"AETERM\"", Fixture.AE,
-                    "EXECUTED 1{variable_max_size=8, variable_name=AETERM}"),
+                    "EXECUTED 0{variable_max_size=8, variable_name=AETERM}"),
             pin("record_count() > 2", null, "record_count > 2", Fixture.AE,
                     "EXECUTED 0{record_count=3}"),
             pin("not empty(value()) and vlm_value_length() > vlm_length()",

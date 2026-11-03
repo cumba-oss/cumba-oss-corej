@@ -12,6 +12,7 @@ import net.cumba.cdisc.metadata.store.CodetableRole;
 import net.cumba.cdisc.metadata.store.CodetableSheet;
 import net.cumba.cdisc.metadata.store.StoredCodetables;
 import net.cumba.cdisc.metadata.store.seed.codetable.CodetableFolderReader;
+import net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds;
 
 /**
  * The {@code #codetable} directive ({@code PLAN-corej-engine-sdtm-increment-gaps} G-350, ENG-D26):
@@ -29,10 +30,11 @@ import net.cumba.cdisc.metadata.store.seed.codetable.CodetableFolderReader;
  *
  * <p>
  * {@code terms=*} pairs the whole codelist; {@code role} defaults to {@code result}. A value
- * holding a space or a comma-free phrase is quoted as every other directive value
- * ({@code value="LONGEST DIAMETER"}); list items are split on {@code ,}. Lines of one (id, edition)
- * form one edition, lines of one (domain, key variables) one sheet. Requires {@code #library-ref}
- * (a hermetic {@code #library} serves no codetables).
+ * holding a space is quoted as every other directive value ({@code value="LONGEST DIAMETER"}); list
+ * items are split on {@code ,}, and an item holding a comma is quoted on its own inside the quoted
+ * list ({@code terms="\"Q AXIS, LEFT AXIS DEVIATION\",OTHER"}, review REV-A L1). Lines of one (id,
+ * edition) form one edition, lines of one (domain, key variables) one sheet. Requires
+ * {@code #library-ref} (a hermetic {@code #library} serves no codetables).
  * </p>
  */
 public final class ScenarioCodetables
@@ -103,6 +105,13 @@ public final class ScenarioCodetables
                     + " codelist=C66742 terms=N,U,Y'");
         }
         String id = aTokens.get(1).toUpperCase(Locale.ROOT);
+        if (!CodetableIds.KNOWN.contains(id))
+        {
+            // review REV-A H1: codetable_terms refuses an unknown id at load, so a line naming
+            // one could never be read — refused here instead of pairing nothing silently
+            throw new IllegalArgumentException("#codetable: " + id
+                    + " is not a known codetable id (expected one of " + CodetableIds.KNOWN + ")");
+        }
         Map<String, String> kv = new LinkedHashMap<>();
         for (String token : aTokens.subList(2, aTokens.size()))
         {
@@ -225,10 +234,10 @@ public final class ScenarioCodetables
         sb.append(" edition=").append(aLine.edition());
         sb.append(" domain=").append(aLine.domain());
         sb.append(" key=").append(String.join(",", aLine.keys()));
-        sb.append(" value=").append(quoted(String.join(",", aLine.values())));
+        sb.append(" value=").append(quoted(itemList(aLine.values())));
         sb.append(" codelist=").append(aLine.codelist());
         sb.append(" terms=")
-                .append(aLine.terms().isEmpty() ? "*" : quoted(String.join(",", aLine.terms())));
+                .append(aLine.terms().isEmpty() ? "*" : quoted(itemList(aLine.terms())));
         if (aLine.role() != CodetableRole.RESULT)
         {
             sb.append(" role=").append(aLine.role().name().toLowerCase(Locale.ROOT));
@@ -258,18 +267,98 @@ public final class ScenarioCodetables
     }
 
 
+    /**
+     * The items of a list value, after the directive tokenizer removed the outer quotes: split on
+     * {@code ,}, quote-aware (review REV-A L1) — an item that starts with {@code "} runs to its
+     * closing quote (a quote or a backslash escaped by a backslash inside), so a term holding a
+     * comma is one item: {@code terms="\"Q AXIS, LEFT AXIS DEVIATION\",OTHER"} in the file. An
+     * unquoted item keeps no space beside a comma: that is the shape of a comma-holding term
+     * written without its own quotes ({@code terms="Q AXIS, LEFT AXIS DEVIATION"}), which would
+     * otherwise split silently.
+     */
     private static List<String> items(String aList)
     {
         List<String> out = new ArrayList<>();
-        for (String item : aList.split(",", -1))
+        int i = 0;
+        int n = aList.length();
+        while (true)
         {
-            String t = item.strip();
-            if (t.isEmpty())
+            String item;
+            if (i < n && aList.charAt(i) == '"')
+            {
+                StringBuilder sb = new StringBuilder();
+                int j = i + 1;
+                while (j < n && aList.charAt(j) != '"')
+                {
+                    char c = aList.charAt(j);
+                    if (c == '\\' && j + 1 < n)
+                    {
+                        c = aList.charAt(++j);
+                    }
+                    sb.append(c);
+                    j++;
+                }
+                if (j >= n)
+                {
+                    throw new IllegalArgumentException(
+                            "#codetable: an unterminated quoted item in '" + aList + "'");
+                }
+                j++;
+                if (j < n && aList.charAt(j) != ',')
+                {
+                    throw new IllegalArgumentException("#codetable: text after the quoted item \""
+                            + sb + "\" in '" + aList + "'");
+                }
+                item = sb.toString();
+                i = j;
+            }
+            else
+            {
+                int comma = aList.indexOf(',', i);
+                int end = comma < 0 ? n : comma;
+                item = aList.substring(i, end);
+                if (!item.equals(item.strip()))
+                {
+                    throw new IllegalArgumentException("#codetable: '" + item + "' in '" + aList
+                            + "' has a space beside a comma; a term holding a comma is quoted on"
+                            + " its own inside the quoted list, e.g."
+                            + " terms=\"\\\"Q AXIS, LEFT AXIS DEVIATION\\\",OTHER\"");
+                }
+                if (item.indexOf('"') >= 0)
+                {
+                    throw new IllegalArgumentException("#codetable: a quote inside the item '"
+                            + item + "' in '" + aList + "'; quote the whole item");
+                }
+                i = end;
+            }
+            if (item.isEmpty())
             {
                 throw new IllegalArgumentException("#codetable: an empty item in '" + aList + "'");
             }
-            out.add(t);
+            out.add(item);
+            if (i >= n)
+            {
+                return out;
+            }
+            i++; // the comma
         }
-        return out;
+    }
+
+
+    /**
+     * The writer's spelling of a list: items joined by {@code ,}, an item holding a comma, a quote,
+     * a backslash or a leading / trailing space quoted on its own (the inverse of {@link #items}).
+     */
+    private static String itemList(List<String> aItems)
+    {
+        List<String> spelled = new ArrayList<>(aItems.size());
+        for (String item : aItems)
+        {
+            boolean own = item.indexOf(',') >= 0 || item.indexOf('"') >= 0
+                    || item.indexOf('\\') >= 0 || !item.equals(item.strip());
+            spelled.add(
+                    own ? "\"" + item.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" : item);
+        }
+        return String.join(",", spelled);
     }
 }

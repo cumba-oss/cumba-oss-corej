@@ -61,6 +61,26 @@ class ReportAssemblerCodetablesTest
     }
 
 
+    @Test
+    void aMultiLevelMessageGivesOnlyItsCodetableClausesState()
+    {
+        // review REV-A L4: an EXECUTED multi-level rule names each skipped level; the header takes
+        // the arm's state and the codetable id, never the clauses that follow it
+        String levels = "Rule executed; check level WARNING skipped — codetable_terms: "
+                + CodetableAnswer.NO_EDITION + "DD; check level NOTICE skipped — the external"
+                + " dictionary returned no data for x";
+        assertEquals(CodetableAnswer.NO_EDITION + "DD", header(levels).get("Codetables"));
+        // an arm's words without the function's lead are another function's text
+        assertFalse(header("Rule skipped — library returned no data for f ("
+                + CodetableAnswer.NOT_SEEDED + ")").containsKey("Codetables"));
+        String two = "Rule executed; check level WARNING skipped — codetable_terms: "
+                + CodetableAnswer.OUTDATED + "; check level NOTICE skipped — codetable_terms: "
+                + CodetableAnswer.NOT_SEEDED;
+        assertEquals(CodetableAnswer.OUTDATED + "; " + CodetableAnswer.NOT_SEEDED,
+                header(two).get("Codetables"));
+    }
+
+
     private static Map<String, Object> header(String... aReasons)
     {
         List<SkippedRuleEntry> skipped = new ArrayList<>();

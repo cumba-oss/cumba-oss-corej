@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.exec.CodetableAnswer;
+import net.cumba.corej.core.exec.CodetableTerms;
 import net.cumba.corej.core.exec.FindVars;
 import net.cumba.corej.core.exec.RelrecEntries;
 import net.cumba.corej.core.model.Authority;
@@ -906,6 +907,16 @@ public final class ReportAssembler
      * (ENG-D23 arms 1, 2 and 3) among the skipped rules, joined in first-seen order — or
      * {@code null} when no rule took one of those arms, so a run that needs no codetable gains no
      * header key.
+     *
+     * <p>
+     * Review REV-A L4: read off the reason text, anchored — a clause counts only where it follows
+     * the function's own lead ({@code codetable_terms: }, as {@code RuleRunner} writes a codetable
+     * SKIP, whole-rule or per level) and begins with an arm's constant, and arm 3's codetable id is
+     * read as one token, so a multi-level message's later clauses never leak into the header. A
+     * structural marker was not taken: the only channel from a run to this header is
+     * {@code SkippedRuleEntry}'s reason string (cumba-datatable, shared with the OSS twin and the
+     * report formats), so a marker would be a cross-repo change of that report entry.
+     * </p>
      */
     private @Nullable String codetableState()
     {
@@ -917,24 +928,44 @@ public final class ReportAssembler
         for (SkippedRuleEntry e : report.getSkippedRules())
         {
             String reason = e.getReason();
-            if (reason == null)
+            if (reason != null)
             {
-                continue;
-            }
-            for (String arm : List.of(CodetableAnswer.NOT_SEEDED, CodetableAnswer.OUTDATED))
-            {
-                if (reason.contains(arm))
-                {
-                    states.add(arm);
-                }
-            }
-            int at = reason.indexOf(CodetableAnswer.NO_EDITION);
-            if (at >= 0)
-            {
-                states.add(reason.substring(at).strip());
+                collectCodetableStates(reason, states);
             }
         }
         return states.isEmpty() ? null : String.join("; ", states);
+    }
+
+
+    /** The arm 1–3 states of one skip reason, each after a {@code codetable_terms: } lead. */
+    private static void collectCodetableStates(String aReason, Set<String> aStates)
+    {
+        String lead = CodetableTerms.NAME + ": ";
+        for (int at = aReason.indexOf(lead); at >= 0; at = aReason.indexOf(lead, at + 1))
+        {
+            int from = at + lead.length();
+            if (aReason.startsWith(CodetableAnswer.NOT_SEEDED, from))
+            {
+                aStates.add(CodetableAnswer.NOT_SEEDED);
+            }
+            else if (aReason.startsWith(CodetableAnswer.OUTDATED, from))
+            {
+                aStates.add(CodetableAnswer.OUTDATED);
+            }
+            else if (aReason.startsWith(CodetableAnswer.NO_EDITION, from))
+            {
+                int idFrom = from + CodetableAnswer.NO_EDITION.length();
+                int idTo = idFrom;
+                while (idTo < aReason.length() && Character.isLetterOrDigit(aReason.charAt(idTo)))
+                {
+                    idTo++;
+                }
+                if (idTo > idFrom)
+                {
+                    aStates.add(CodetableAnswer.NO_EDITION + aReason.substring(idFrom, idTo));
+                }
+            }
+        }
     }
 
 

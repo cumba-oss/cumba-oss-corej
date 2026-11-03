@@ -87,8 +87,8 @@ class RuleRunnerDefineItemFindingTest
         assertEquals(2, r.getViolations().size(), "AAA and CCC mismatch; BBB matches");
 
         Violation aaa = r.getViolations().get(0);
-        assertEquals(1L, aaa.getRow(),
-                "AAA is ItemDef index 1 — the name-less ItemDef consumed index 0");
+        // D-ROW0, review REV-A M3: an ItemDef finding names no data row (was the ItemDef index)
+        assertEquals(Violation.NO_ROW, aaa.getRow(), "AAA is about an ItemDef, not a row");
         Map<String, String> expectedAaa = new LinkedHashMap<>();
         expectedAaa.put("variable_name", "AAA");
         expectedAaa.put("define_variable_role", "Qualifier");
@@ -102,19 +102,19 @@ class RuleRunnerDefineItemFindingTest
         assertEquals(expectedAaa, aaa.getValues());
 
         Violation ccc = r.getViolations().get(1);
-        assertEquals(3L, ccc.getRow(), "CCC is ItemDef index 3");
+        assertEquals(Violation.NO_ROW, ccc.getRow(), "CCC is about an ItemDef, not a row");
         assertEquals("CCC", ccc.getValues().get("variable_name"));
         assertEquals("Qualifier", ccc.getValues().get("define_variable_role"));
     }
 
 
     /**
-     * DATASET sensitivity collapses to the FIRST failing ItemDef in define order, reported at row 0
-     * — never at the ItemDef's own index, which is out of the data-row range and would resolve to a
-     * spurious row key.
+     * DATASET sensitivity collapses to the FIRST failing ItemDef in define order, reported with no
+     * row ({@link Violation#NO_ROW}, D-ROW0 / review REV-A M3; it was row 0) — never at the
+     * ItemDef's own index, which would name a real record.
      */
     @Test
-    void datasetSensitivityReportsFirstFailingItemDefAtRowZero() throws Exception
+    void datasetSensitivityReportsFirstFailingItemDefWithNoRow() throws Exception
     {
         Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Variable_Universe\":\"Define\","
                 + "\"Sensitivity\":\"Dataset\"," + "\"Check\":" + CHECK + ","
@@ -124,7 +124,7 @@ class RuleRunnerDefineItemFindingTest
                 null, define());
 
         assertEquals(1, r.getViolations().size(), "DATASET sensitivity emits exactly one");
-        assertEquals(0L, r.getViolations().get(0).getRow());
+        assertEquals(Violation.NO_ROW, r.getViolations().get(0).getRow());
         assertEquals("AAA", r.getViolations().get(0).getValues().get("variable_name"));
     }
 

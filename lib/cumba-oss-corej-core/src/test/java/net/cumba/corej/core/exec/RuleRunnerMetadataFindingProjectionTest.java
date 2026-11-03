@@ -84,7 +84,8 @@ class RuleRunnerMetadataFindingProjectionTest
 
         assertEquals(1, r.getViolations().size(), "only AGE mismatches");
         Violation v = r.getViolations().get(0);
-        assertEquals(1L, v.getRow(), "RECORD sensitivity keeps the column index (AGE = 1)");
+        // D-ROW0, review REV-A M3: a variable finding names no row (was the column index, AGE = 1)
+        assertEquals(Violation.NO_ROW, v.getRow(), "a variable finding is not about a row");
 
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("variable_name", "AGE");
@@ -190,13 +191,13 @@ class RuleRunnerMetadataFindingProjectionTest
 
 
     /**
-     * Sensitivity decides the violation row and the collapse: DATASET reports exactly ONE finding
-     * (the first failing variable in column order) at row 0; RECORD reports one finding per failing
-     * variable at its column index. Confusing the two either floods the report or hides all but one
-     * defect.
+     * Sensitivity decides the collapse: DATASET reports exactly ONE finding (the first failing
+     * variable in column order); RECORD reports one finding per failing variable. Neither names a
+     * row ({@link Violation#NO_ROW}, D-ROW0 / review REV-A M3). Confusing the two either floods the
+     * report or hides all but one defect.
      */
     @Test
-    void datasetSensitivityCollapsesToFirstFailingVariableAtRowZero() throws Exception
+    void datasetSensitivityCollapsesToFirstFailingVariableWithNoRow() throws Exception
     {
         String outcome = "\"Outcome\":{\"Message\":\"m\","
                 + "\"Output_Variables\":[\"variable_name\"]}";
@@ -216,15 +217,15 @@ class RuleRunnerMetadataFindingProjectionTest
         RuleExecutionResult ds = RuleRunnerCalls.execute(dataset, dm, _ -> null, "DM", library,
                 null, define);
         assertEquals(1, ds.getViolations().size(), "DATASET sensitivity emits exactly one");
-        assertEquals(0L, ds.getViolations().get(0).getRow());
+        assertEquals(Violation.NO_ROW, ds.getViolations().get(0).getRow());
         assertEquals("STUDYID", ds.getViolations().get(0).getValues().get("variable_name"),
                 "the FIRST failing variable in column order");
 
         RuleExecutionResult rec = RuleRunnerCalls.execute(record, dm, _ -> null, "DM", library,
                 null, define);
         assertEquals(2, rec.getViolations().size(), "RECORD sensitivity emits one per variable");
-        assertEquals(0L, rec.getViolations().get(0).getRow());
-        assertEquals(1L, rec.getViolations().get(1).getRow());
+        assertEquals(Violation.NO_ROW, rec.getViolations().get(0).getRow());
+        assertEquals(Violation.NO_ROW, rec.getViolations().get(1).getRow());
         assertEquals("AGE", rec.getViolations().get(1).getValues().get("variable_name"));
     }
 }

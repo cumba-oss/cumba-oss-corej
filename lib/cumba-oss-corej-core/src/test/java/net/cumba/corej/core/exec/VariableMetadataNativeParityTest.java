@@ -6,10 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
@@ -297,21 +296,22 @@ class VariableMetadataNativeParityTest
                 .colMeta("NEWVAR", "Analysis Flag", 0, null).build();
         DatasetResolver resolver = n -> "AE".equals(n) ? ae : null;
 
-        Map<Integer, String> nativeF = new TreeMap<>();
+        // a per-variable finding names no row (D-ROW0, review REV-A M3): every finding is listed,
+        // never keyed by its row number (all 0 now, which would collapse them)
+        List<String> nativeF = new ArrayList<>();
         for (Violation v : RuleRunnerCalls.execute(rule, adae, resolver, "AE", null, null, null)
                 .getViolations())
         {
-            nativeF.put((int) v.getRowNumber(), v.getValues().get("variable_name"));
+            nativeF.add(v.getValues().get("variable_name"));
         }
-        Map<Integer, String> legacyF = new TreeMap<>();
+        List<String> legacyF = new ArrayList<>();
         for (Violation v : RuleRunnerCalls.execute(rule, adae, resolver, "AE", null, null, null)
                 .getViolations())
         {
-            legacyF.put((int) v.getRowNumber(), v.getValues().get("variable_name"));
+            legacyF.add(v.getValues().get("variable_name"));
         }
         assertEquals(legacyF, nativeF, "per-variable $-projection must match the legacy cascade");
-        assertEquals(List.of("AESEV"), nativeF.values().stream().toList(),
-                "only the label-mismatched variable fires");
+        assertEquals(List.of("AESEV"), nativeF, "only the label-mismatched variable fires");
 
         // And the rule must actually run on the NATIVE backend now (the P4 gate).
         RuleExecutionResult ran = RuleRunnerCalls.execute(rule, adae, resolver, "AE", null, null,

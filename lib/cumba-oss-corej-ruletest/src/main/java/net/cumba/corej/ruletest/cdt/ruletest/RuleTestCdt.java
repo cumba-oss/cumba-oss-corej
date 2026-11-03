@@ -187,6 +187,8 @@ public final class RuleTestCdt
         int expectAbortLine = -1;
         String expectErrorMessage = null;
         int expectErrorMessageLine = -1;
+        String expectSkipReason = null;
+        int expectSkipReasonLine = -1;
         String expectCtMismatch = null;
         int expectCtMismatchLine = -1;
         String runProduct = null;
@@ -318,6 +320,16 @@ public final class RuleTestCdt
                         aSource, d.lineIdx);
                 expectErrorMessageLine = d.lineIdx;
             }
+            case "expect-skip-reason" ->
+            {
+                if (expectSkipReason != null)
+                {
+                    throw error(aSource, d.lineIdx, "duplicate #expect-skip-reason directive");
+                }
+                expectSkipReason = parseSingleValuePayload(tokens, "#expect-skip-reason", aSource,
+                        d.lineIdx);
+                expectSkipReasonLine = d.lineIdx;
+            }
             case "expect-ct-mismatch" ->
             {
                 if (expectCtMismatch != null)
@@ -352,7 +364,8 @@ public final class RuleTestCdt
                             + " (expected #test, #note, #library, #library-include, #library-ref, "
                             + "#define, #define-include, #define-xml, #dictionaries, #runLevel, "
                             + "#ct-packages, #ct-available, #expect-abort, #expect-ct-mismatch, "
-                            + "#run-product, #reported-absent, or #codetable)");
+                            + "#expect-execution-error, #expect-skip-reason, #run-product, "
+                            + "#reported-absent, or #codetable)");
             }
         }
         if (!sawTest)
@@ -517,6 +530,13 @@ public final class RuleTestCdt
                     "#expect-execution-error requires expect=executionError");
         }
 
+        // review REV-A M2: the skip-reason substring qualifies a skip contract only
+        if (expectSkipReason != null && testExpect != Verdict.SKIPPED)
+        {
+            throw error(aSource, expectSkipReasonLine,
+                    "#expect-skip-reason requires expect=skipped");
+        }
+
         // Run-level CT directives: an aborted run reaches no rule and writes no report, so the
         // verdict must honestly read "skipped" and no mismatch expectation can accompany it.
         if (!codetableLines.isEmpty() && libraryRef == null)
@@ -542,6 +562,12 @@ public final class RuleTestCdt
             throw error(aSource, expectAbortLine,
                     "#expect-abort requires expect=skipped (the run aborts before the rule runs)");
         }
+        if (expectAbort != null && expectSkipReason != null)
+        {
+            throw error(aSource, expectSkipReasonLine,
+                    "#expect-skip-reason cannot be combined with #expect-abort (an aborted run "
+                            + "reaches no rule, so no rule's skip reason)");
+        }
         if (expectAbort != null && expectCtMismatch != null)
         {
             throw error(aSource, expectCtMismatchLine,
@@ -556,7 +582,8 @@ public final class RuleTestCdt
                 .expectedViolations(expectedViolations).ctPackages(ctPackages)
                 .ctAvailable(ctAvailable).expectAbort(expectAbort)
                 .expectCtMismatch(expectCtMismatch).expectErrorMessage(expectErrorMessage)
-                .runProduct(runProduct).codetables(codetableLines)
+                .expectSkipReason(expectSkipReason).runProduct(runProduct)
+                .codetables(codetableLines)
                 .reportedAbsent(reportedAbsent == null ? List.of() : reportedAbsent).build();
     }
 
@@ -1078,6 +1105,13 @@ public final class RuleTestCdt
         {
             aOut.write("#expect-execution-error ");
             aOut.write(quoteIfNeeded(expectErrorMessage));
+            aOut.write('\n');
+        }
+        String expectSkipReason = aScenario.getExpectSkipReason();
+        if (expectSkipReason != null)
+        {
+            aOut.write("#expect-skip-reason ");
+            aOut.write(quoteIfNeeded(expectSkipReason));
             aOut.write('\n');
         }
         String expectCtMismatch = aScenario.getExpectCtMismatch();

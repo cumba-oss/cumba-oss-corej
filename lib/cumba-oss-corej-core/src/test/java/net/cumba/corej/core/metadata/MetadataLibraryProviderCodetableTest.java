@@ -99,6 +99,11 @@ class MetadataLibraryProviderCodetableTest
                 .getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.RESULT);
         assertUnservable("no SDTM CT package is bound", noCt);
         assertUnservable("DD@2023-06-30", noCt);
+        // review REV-A L2: a bound head whose id carries no date is named, not "no CT bound"
+        CodetableAnswer undated = providerWithHead(CodetableFixtures.seeded(), CT, "sdtmct-head")
+                .getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.RESULT);
+        assertUnservable("the bound CT package sdtmct-head carries no yyyy-MM-dd date, so no"
+                + " edition of codetable DD is in force (seeded: DD@2023-06-30", undated);
         // ONCOLOGY's only edition is 2026-09-25, after the bound 2026-03-27 CT
         CodetableAnswer newer = provider(CodetableFixtures.seeded(), CT).getCodetableTerms(
                 "ONCOLOGY", "RS", List.of("RSCAT", "RSTESTCD"), CodetableRole.RESULT);

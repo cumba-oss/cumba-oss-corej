@@ -9,6 +9,7 @@ import net.cumba.cdisc.metadata.store.CodetableRole;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
+import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
@@ -31,7 +32,11 @@ import net.cumba.datatable.values.IDataValue;
  * <li>A row with a missing key value answers the empty list; a key column absent from the dataset
  * is a constant MissingValue (never-null doctrine), so every row answers empty.</li>
  * <li>{@link CodetableAnswer.Unservable} — and no provider at all (arm 0) — SKIPs the rule with the
- * arm's reason, decided before any row is read, so an empty dataset SKIPs too.</li>
+ * arm's reason, decided before any row is read, so an empty dataset SKIPs too. The SKIP's cause
+ * (review REV-A H1) is {@code STORE_UNSERVABLE} only when no codetable provider is wired (arm 0,
+ * {@link CodetableAnswer.Unservable#providerNotWired()}); arms 1–6 and a dataset naming no domain
+ * are {@code INPUT_UNRESOLVED}, so a {@code #library-ref} scenario that forgot its
+ * {@code #codetable} line fails instead of aborting.</li>
  * </ul>
  *
  * <p>
@@ -106,15 +111,20 @@ public final class CodetableTerms
                 .toUpperCase(Locale.ROOT);
         if (domain.isEmpty())
         {
-            throw ListFunctionSupport.unusable(NAME, ProviderNeed.Kind.LIBRARY,
-                    "the dataset under evaluation names no domain");
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "the dataset under evaluation names no domain",
+                    ProviderSkipCause.INPUT_UNRESOLVED);
         }
         CodetableAnswer answer = provider.getCodetableTerms(aCodetable, domain, aKeys, aRole);
         CodetableAnswer.Pairings pairings = switch (answer)
         {
         case CodetableAnswer.Pairings p -> p;
-        case CodetableAnswer.Unservable u -> throw ListFunctionSupport.unusable(NAME,
-                ProviderNeed.Kind.LIBRARY, u.reason());
+        // review REV-A H1: only a provider that serves no codetables is the store's; arms 1–6
+        // follow from the part and the CT the run was given (a scenario's own lines)
+        case CodetableAnswer.Unservable u -> throw new UnusableProviderAnswerException(NAME,
+                ProviderNeed.Kind.LIBRARY, u.reason(),
+                u.providerNotWired() ? ProviderSkipCause.STORE_UNSERVABLE
+                        : ProviderSkipCause.INPUT_UNRESOLVED);
         };
         IDataTable table = run.ctx().getTable();
         DataTableMeta meta = table.getMetaData();

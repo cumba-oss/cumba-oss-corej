@@ -14,6 +14,7 @@ import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.ruletest.cdt.ruletest.ExecutionVerdictCheck.Outcome;
 import net.cumba.corej.ruletest.cdt.ruletest.ExecutionVerdictCheck.Result;
 import net.cumba.corej.ruletest.cdt.ruletest.RuleTestScenario.Verdict;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,7 +66,7 @@ class ExecutionVerdictCheckTest
     }
 
 
-    private static Outcome skipped(String aReason)
+    private static Outcome skipped(@Nullable String aReason)
     {
         return new Outcome(false, false, false, 0, aReason);
     }
@@ -309,6 +310,59 @@ class ExecutionVerdictCheckTest
         Result r = ExecutionVerdictCheck.verify(scenario("skipped", "#note x"), errored(MISMATCH));
         assertFalse(r.pass(), "a rule broken into unconditional ERROR must not satisfy a skip");
         assertTrue(r.detail().contains("expect=executionError"), r.detail());
+    }
+
+
+    @Test
+    void skipped_aSkipReasonPinsTheGate()
+    {
+        // review REV-A M2: #expect-skip-reason — the substring must occur in the engine's reason
+        RuleTestScenario pinned = scenario("skipped", "#expect-skip-reason \"variable absent\"");
+        assertEquals("variable absent", pinned.getExpectSkipReason());
+        assertTrue(
+                ExecutionVerdictCheck.verify(pinned, skipped("SKIPPED: variable absent")).pass());
+        Result other = ExecutionVerdictCheck.verify(pinned,
+                skipped("SKIPPED: precondition not met"));
+        assertFalse(other.pass());
+        assertEquals("CDISC-CG0040 was skipped as declared, but #expect-skip-reason \"variable"
+                + " absent\" does not occur in the reason: \"SKIPPED: precondition not met\" — the"
+                + " rule is skipped by a different gate than the scenario pins.", other.detail());
+        Result none = ExecutionVerdictCheck.verify(pinned, skipped(null));
+        assertFalse(none.pass());
+        assertTrue(none.detail().contains("in the reason: <none>"), none.detail());
+        // an executed or errored rule still fails first on its execution state
+        assertTrue(ExecutionVerdictCheck.verify(pinned, executed(0)).detail()
+                .contains("but the rule executed"));
+    }
+
+
+    @Test
+    void parse_expectSkipReason_onlyWithSkippedAndNeverWithAbort()
+    {
+        RuleTestCdtException verdict = assertThrows(RuleTestCdtException.class,
+                () -> scenario("noViolation", "#expect-skip-reason x"));
+        assertTrue(verdict.getMessage().endsWith("#expect-skip-reason requires expect=skipped"),
+                verdict.getMessage());
+        RuleTestCdtException twice = assertThrows(RuleTestCdtException.class,
+                () -> scenario("skipped", "#expect-skip-reason a\n#expect-skip-reason b"));
+        assertTrue(twice.getMessage().endsWith("duplicate #expect-skip-reason directive"),
+                twice.getMessage());
+        RuleTestCdtException abort = assertThrows(RuleTestCdtException.class,
+                () -> scenario("skipped", "#expect-abort boom\n#expect-skip-reason x"));
+        assertTrue(abort.getMessage().contains("cannot be combined with #expect-abort"),
+                abort.getMessage());
+    }
+
+
+    @Test
+    void write_roundTripsTheSkipReason()
+    {
+        RuleTestScenario s = scenario("skipped", "#expect-skip-reason \"no edition of codetable\"");
+        String written = RuleTestCdt.toString(s);
+        assertTrue(written.contains("\n#expect-skip-reason \"no edition of codetable\"\n"),
+                written);
+        assertEquals("no edition of codetable",
+                RuleTestCdt.parse(written, "round-trip.cdt", null).getExpectSkipReason());
     }
 
 

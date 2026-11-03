@@ -189,6 +189,45 @@ class CodetableTermsTest
 
 
     @Test
+    void theSkipCauseIsTheStoresOnlyWhenNoCodetableProviderIsWired() throws Exception
+    {
+        // review REV-A H1: arms 1–6 follow from the part and the CT the run was given (a
+        // scenario's own #codetable lines) — INPUT_UNRESOLVED, judged; only a provider that serves
+        // no codetables is the store's — STORE_UNSERVABLE, the #library-ref rescue's
+        Rule rule = load(BINDING, CHECK);
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND").str("DDSTRESC", "MAYBE")
+                .build();
+        assertEquals(ProviderSkipCause.INPUT_UNRESOLVED,
+                RuleRunnerCalls
+                        .execute(rule, dd, _ -> null, "DD", provider(StoredCodetables.notSeeded()))
+                        .getProviderSkipCause());
+        assertEquals(ProviderSkipCause.INPUT_UNRESOLVED,
+                RuleRunnerCalls
+                        .execute(rule, dd, _ -> null, "DD", provider(CodetableFixtures.seeded(0)))
+                        .getProviderSkipCause());
+        // arm 6: a paired codelist the bound CT lacks
+        StoredCtPackage withoutNy = new StoredCtPackage(CT.id(), List.of());
+        RuleExecutionResult arm6 = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD",
+                provider(withoutNy));
+        assertTrue(arm6.isSkipped(), arm6.getStatusMessage());
+        assertEquals(ProviderSkipCause.INPUT_UNRESOLVED, arm6.getProviderSkipCause());
+        // arm 0 and a provider built without a store: the store's
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE,
+                RuleRunnerCalls.execute(rule, dd, _ -> null, "DD").getProviderSkipCause());
+        StoredProduct ig = StoredProduct.builder().key("standards/sdtmig/3-4").name("SDTMIG")
+                .version("3-4").build();
+        MetadataProvider bare = MetadataLibraryProvider.forStoredSdtm(CdiscLibraryMetadataLibrary
+                .fromStoredSdtm("sdtmig", "3-4", ig, List.of(CT), List.of()), ig, null, "sdtmig",
+                "3-4", CT.id(), CT, null);
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE,
+                RuleRunnerCalls.execute(rule, dd, _ -> null, "DD", bare).getProviderSkipCause());
+        assertTrue(((CodetableAnswer.Unservable) CodetableAnswer.NO_LOOKUP).providerNotWired());
+        assertTrue(((CodetableAnswer.Unservable) CodetableAnswer.NO_STORE).providerNotWired());
+        assertFalse(new CodetableAnswer.Unservable(CodetableAnswer.NOT_SEEDED).providerNotWired());
+    }
+
+
+    @Test
     void aKeyListBindsTheTwoKeySheet() throws Exception
     {
         Rule rule = load("codetable_terms(codetable=\"ONCOLOGY\", key=[RSCAT, RSTESTCD])",

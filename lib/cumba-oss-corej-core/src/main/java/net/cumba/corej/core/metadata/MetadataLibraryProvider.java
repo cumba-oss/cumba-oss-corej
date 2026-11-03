@@ -349,8 +349,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
     {
         if (codetableResolver == null)
         {
-            return new net.cumba.corej.core.exec.CodetableAnswer.Unservable(
-                    "no metadata store is bound to this run, so no codetable can be served");
+            return net.cumba.corej.core.exec.CodetableAnswer.NO_STORE;
         }
         return codetableResolver.answer(aCodetable, aDomain, aKeyVariables, aRole);
     }

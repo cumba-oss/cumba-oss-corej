@@ -2750,13 +2750,11 @@ public final class RuleRunner
                     && ctx.getDefineProvider() != null && domainName != null)
             {
                 MetadataProvider universe = ctx.getDefineProvider();
-                int defineIndex = 0;
                 for (Map<String, String> defVar : universe.getDomainVariables(domainName))
                 {
                     String varName = defVar.get("name");
                     if (varName == null)
                     {
-                        defineIndex++;
                         continue;
                     }
                     bindings.visited();
@@ -2766,15 +2764,14 @@ public final class RuleRunner
                             .evaluateBroadcast(checkExpr, colCtx))
                     {
                         bindings.note(BindingOutcome.fired(varName, 1));
-                        violations.add(buildDefineVariableViolation(defineIndex, varName,
-                                outputVars, libProvider, defProvider, domainName, perColVars,
-                                datasetSensitivity, ctx, excludedOutputVars));
+                        violations.add(buildDefineVariableViolation(varName, outputVars,
+                                libProvider, defProvider, domainName, perColVars, ctx,
+                                excludedOutputVars));
                         if (datasetSensitivity)
                         {
                             break;
                         }
                     }
-                    defineIndex++;
                 }
             }
             else
@@ -2816,9 +2813,9 @@ public final class RuleRunner
                                 isMetadataCheck, libProvider, defProvider, domainName,
                                 ctx.getTable(), ctx.getDatasetResolver());
                         reportJudgedStemTemplate(varMeta, judgedStem);
-                        violations.add(buildVariableViolation(c, colMeta, varMeta, outputVars,
+                        violations.add(buildVariableViolation(colMeta, varMeta, outputVars,
                                 isMetadataCheck, libProvider, defProvider, domainName, perColVars,
-                                datasetSensitivity, ctx, excludedOutputVars, judgedStem));
+                                ctx, excludedOutputVars, judgedStem));
                         if (datasetSensitivity)
                         {
                             break;
@@ -3441,20 +3438,19 @@ public final class RuleRunner
      * one ({@link #reportJudgedStemTemplate}, R2-3), exactly as an Output_Variables request reads
      * it.
      */
-    private static Violation buildVariableViolation(int colIndex, DataTableColumnMeta colMeta,
+    private static Violation buildVariableViolation(DataTableColumnMeta colMeta,
             Map<String, Object> varMeta, List<String> outputVars, boolean isMetadataCheck,
             @Nullable MetadataProvider libProvider, @Nullable MetadataProvider defProvider,
             @Nullable String domainName, Map<String, Object> contextVariables,
-            boolean datasetSensitivity, EvaluationContext ctx, Set<String> excludedOutputVars,
-            @Nullable String judgedStem)
+            EvaluationContext ctx, Set<String> excludedOutputVars, @Nullable String judgedStem)
     {
-        // A variable-metadata violation is not tied to a data row. For DATASET-sensitivity rules
-        // the engine's dataset-level convention is row 0 (mirrored by Python's
-        // _row_key_from_engine_error, which reports the first row's key); for RECORD-sensitivity
-        // rules we keep the column index — it is out of the data-row range, so the canonical
-        // row_key resolves to null on both engines. Using colIndex for the dataset case would read
-        // an out-of-range row and emit a spurious null row_key (FDA-SD0058).
-        long violationRow = datasetSensitivity ? 0L : colIndex;
+        // A variable-metadata violation is about a column, not a data row
+        // (PLAN-corej-engine-sdtm-increment-gaps D-ROW0, review REV-A M3): it carries
+        // Violation.NO_ROW whatever the rule's sensitivity. It used to carry row 0 (DATASET) or the
+        // column index (RECORD) — the report printed "row 1" / "row <col+1>", and a column index
+        // is NOT out of the data-row range on any dataset with more rows than columns. The column
+        // name keeps the finding unit distinct (column names are unique in a table).
+        long violationRow = Violation.NO_ROW;
         Map<String, String> values = new LinkedHashMap<>();
         values.put(VARIABLE_NAME, colMeta.getName());
         if (colMeta.getLabel() != null)
@@ -3963,16 +3959,14 @@ public final class RuleRunner
      * {@code library_variable_*} fields), plus the {@code $}-operation results from the rule
      * context — mirroring Python's merged define-with-library frame.
      */
-    private static Violation buildDefineVariableViolation(int defineIndex, String varName,
-            List<String> outputVars, @Nullable MetadataProvider libProvider,
-            @Nullable MetadataProvider defProvider, @Nullable String domainName,
-            Map<String, Object> contextVariables, boolean datasetSensitivity, EvaluationContext ctx,
-            Set<String> excludedOutputVars)
+    private static Violation buildDefineVariableViolation(String varName, List<String> outputVars,
+            @Nullable MetadataProvider libProvider, @Nullable MetadataProvider defProvider,
+            @Nullable String domainName, Map<String, Object> contextVariables,
+            EvaluationContext ctx, Set<String> excludedOutputVars)
     {
-        // Same row-key convention as buildVariableViolation: DATASET sensitivity reports row 0; a
-        // RECORD-sensitivity finding keeps the define index (out of the data-row range, so the
-        // canonical row_key resolves to null on both engines).
-        long violationRow = datasetSensitivity ? 0L : defineIndex;
+        // Same as buildVariableViolation (D-ROW0, review REV-A M3): a finding about a Define
+        // ItemDef names no data row — Violation.NO_ROW, never row 0 or the ItemDef index.
+        long violationRow = Violation.NO_ROW;
         Map<String, String> values = new LinkedHashMap<>();
         values.put(VARIABLE_NAME, varName);
         if (defProvider != null && domainName != null)
