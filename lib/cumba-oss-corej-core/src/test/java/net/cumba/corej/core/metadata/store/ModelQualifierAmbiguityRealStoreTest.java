@@ -105,25 +105,25 @@ class ModelQualifierAmbiguityRealStoreTest
     @Test
     void theAmbiguityRosterIsPinnedAndEveryOtherFragmentAgreesWithStoreLabels()
     {
-        MetadataStore s = java.util.Objects.requireNonNull(store);
-        StoreLabels labels = new StoreCatalogue(s).labels(_ ->
+        StoreLabels labels = new StoreCatalogue(held()).labels(_ ->
         {
         });
         TreeSet<String> fragments = new TreeSet<>();
-        for (String key : s.productCatalogue())
+        for (String key : held().productCatalogue())
         {
             if (key.matches("standards/sdtmig/[0-9-]+"))
             {
-                s.product(key).map(StoredProduct::modelHref)
-                        .flatMap(MetadataProductKeys::modelKeyOf).flatMap(s::product)
+                held().product(key).map(StoredProduct::modelHref)
+                        .flatMap(MetadataProductKeys::modelKeyOf).flatMap(k -> held().product(k))
                         .ifPresent(m -> fragments.addAll(qualifierFragments(m)));
             }
         }
-        assertFalse(fragments.isEmpty(), "the store holds no SDTM model: " + s.productCatalogue());
+        assertFalse(fragments.isEmpty(),
+                "the store holds no SDTM model: " + held().productCatalogue());
         Map<String, List<String>> ambiguous = new TreeMap<>();
         List<String> disagreements = new ArrayList<>();
         int served = 0;
-        for (String key : s.productCatalogue())
+        for (String key : held().productCatalogue())
         {
             if (!key.matches("standards/sdtmig/[0-9-]+"))
             {
@@ -164,6 +164,15 @@ class ModelQualifierAmbiguityRealStoreTest
         assertTrue(served > 0, "no fragment was served: the agreement is vacuous");
         assertEquals(List.of(), disagreements, "the engine walk drifted from StoreLabels");
         assertEquals(AMBIGUOUS, ambiguous, "the two-class ambiguity roster per SDTMIG version");
+    }
+
+
+    /**
+     * The seeded store; a field read, so no local resource is left unclosed (PMD CloseResource).
+     */
+    private static MetadataStore held()
+    {
+        return java.util.Objects.requireNonNull(store);
     }
 
 
