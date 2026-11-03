@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
-import net.cumba.corej.core.metadata.LibraryVariableAttributes;
+import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
 import org.junit.jupiter.api.DisplayName;

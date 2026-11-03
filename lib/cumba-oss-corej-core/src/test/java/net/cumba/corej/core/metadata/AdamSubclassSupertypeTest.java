@@ -12,6 +12,8 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.corej.core.exec.ScopeMatcherCalls;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Scope;

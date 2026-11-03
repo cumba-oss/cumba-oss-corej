@@ -1065,14 +1065,15 @@ class DatasetRuleResolverTest
             List<List<Object>> subs = logged(log, Level.WARNING, subClass);
             assertEquals(1, subs.size(), log.messages()::toString);
             assertEquals(List.of("ADXX", "BOGUS SUB"), subs.getFirst().subList(0, 2));
-            assertEquals(net.cumba.corej.core.metadata.AdamSubclassDetector.SUBCLASS_TOKENS,
+            assertEquals(
+                    net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS,
                     subs.getFirst().get(2), "the warning lists the known tokens");
             assertEquals(List.of(List.of("ADXX", "BOGUS CLASS")),
                     logged(log, Level.WARNING, datasetClass), log.messages()::toString);
         }
-        DatasetRuleResolver known = new DatasetRuleResolver(
-                new StubMetadataProvider().declares("ADXX", "EVENTS",
-                        net.cumba.corej.core.metadata.AdamSubclassDetector.TIME_TO_EVENT));
+        DatasetRuleResolver known = new DatasetRuleResolver(new StubMetadataProvider().declares(
+                "ADXX", "EVENTS",
+                net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.TIME_TO_EVENT));
         known.setStaticRules(List.of());
         try (LoggerCapture log = LoggerCapture.attach(DatasetRuleResolver.class.getName()))
         {

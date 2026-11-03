@@ -21,6 +21,7 @@ import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
+import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.testkit.MockTable;

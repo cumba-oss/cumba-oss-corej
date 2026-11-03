@@ -1541,10 +1541,11 @@ public final class ScopeMatcher
     /**
      * <b>Fix #179 — the set-valued {@code Scope.Data_Structures} matcher, and the one production
      * callers use.</b> A dataset carries a <em>set</em> of structures, most-specific first
-     * ({@link net.cumba.corej.core.metadata.AdamDataStructureDetector#detectAll}): a medical-device
-     * BDS dataset is {@code [MEDICAL DEVICE BASIC DATA STRUCTURE, BASIC DATA STRUCTURE]}. An empty
-     * set means "undetermined" and is rejected by an Include list. Semantics mirror the Python
-     * engine's {@code rule_applies_to_data_structure} with two documented house deviations:
+     * ({@link net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector#detectAll}): a
+     * medical-device BDS dataset is
+     * {@code [MEDICAL DEVICE BASIC DATA STRUCTURE, BASIC DATA STRUCTURE]}. An empty set means
+     * "undetermined" and is rejected by an Include list. Semantics mirror the Python engine's
+     * {@code rule_applies_to_data_structure} with two documented house deviations:
      * <ul>
      * <li>an <b>Exclude-only</b> scope excludes exactly the listed structures (upstream's missing
      * {@code if included:} guard makes an Exclude-only scope match nothing — an evident defect we
@@ -1581,8 +1582,8 @@ public final class ScopeMatcher
      * <p>
      * ⚑ {@link #firstNormalizedEntry} stays an <b>exact</b> (normalised) token match — the is-a
      * relation is data held by
-     * {@link net.cumba.corej.core.metadata.AdamDataStructureDetector#structureSet}, never
-     * subsumption logic in this matcher. That is what keeps the 78 shipped
+     * {@link net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector#structureSet},
+     * never subsumption logic in this matcher. That is what keeps the 78 shipped
      * {@code BASIC DATA STRUCTURE} / {@code OCCURRENCE DATA STRUCTURE} entries covering
      * medical-device datasets <em>by construction</em>.
      * </p>
@@ -1670,9 +1671,9 @@ public final class ScopeMatcher
 
     /**
      * The {@code Scope.Subclasses} matcher. {@code detectedSubclasses} are the dataset's subclass
-     * tokens from {@link net.cumba.corej.core.metadata.AdamSubclassDetector#resolve} (Define-XML
-     * allows multiple {@code <def:SubClass>} declarations), empty when the dataset has no
-     * detectable subclass — the normal case for a plain BDS/OCCDS/ADSL dataset. {@code Include}
+     * tokens from {@link net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector#resolve}
+     * (Define-XML allows multiple {@code <def:SubClass>} declarations), empty when the dataset has
+     * no detectable subclass — the normal case for a plain BDS/OCCDS/ADSL dataset. {@code Include}
      * (without {@code ALL}) requires a positively detected subclass in the list — with none
      * detected the dataset is skipped with a reason naming the Include list; it is satisfied when
      * <b>any</b> detected token is in the list. {@code Exclude} rejects only on a positive match,

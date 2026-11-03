@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import net.cumba.corej.core.metadata.AdamDataStructureDetector;
-import net.cumba.corej.core.metadata.AdamSubclassDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.corej.core.model.DataStructureScope;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Scope;

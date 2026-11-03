@@ -9373,19 +9373,19 @@ public final class RulePackageLoader
         if (scope.getDataStructures() != null)
         {
             checkTokenList(scope.getDataStructures().getInclude(),
-                    net.cumba.corej.core.metadata.AdamDataStructureDetector.STRUCTURE_TOKENS,
+                    net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.STRUCTURE_TOKENS,
                     "Data_Structures", "Include", rule, errors);
             checkTokenList(scope.getDataStructures().getExclude(),
-                    net.cumba.corej.core.metadata.AdamDataStructureDetector.STRUCTURE_TOKENS,
+                    net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.STRUCTURE_TOKENS,
                     "Data_Structures", "Exclude", rule, errors);
         }
         if (scope.getSubclasses() != null)
         {
             checkTokenList(scope.getSubclasses().getInclude(),
-                    net.cumba.corej.core.metadata.AdamSubclassDetector.SUBCLASS_TOKENS,
+                    net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS,
                     "Subclasses", "Include", rule, errors);
             checkTokenList(scope.getSubclasses().getExclude(),
-                    net.cumba.corej.core.metadata.AdamSubclassDetector.SUBCLASS_TOKENS,
+                    net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS,
                     "Subclasses", "Exclude", rule, errors);
         }
     }

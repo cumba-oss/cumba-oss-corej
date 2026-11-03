@@ -609,8 +609,8 @@ class ScenarioLibraryResolverTest
             MetadataProvider aProvider)
     {
         return aProvider.getRequiredVariablesForStructure(
-                net.cumba.corej.core.metadata.AdamDataStructureDetector.OCCDS,
-                List.of(net.cumba.corej.core.metadata.AdamSubclassDetector.ADVERSE_EVENT));
+                net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.OCCDS,
+                List.of(net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.ADVERSE_EVENT));
     }
 
 

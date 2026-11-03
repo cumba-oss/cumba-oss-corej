@@ -11957,12 +11957,12 @@ public final class ExprCompiler
                                     net.cumba.corej.core.exec.LibraryLists.CT_ROLES)),
                     Map.entry(net.cumba.corej.core.exec.LibraryLists.GET_DATASET_FILTERED_VARIABLES,
                             map1(net.cumba.corej.core.exec.LibraryLists.KEY_NAME_PARAMETER,
-                                    net.cumba.corej.core.metadata.LibraryVariableAttributes.KEYS)),
+                                    net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes.KEYS)),
                     Map.entry(net.cumba.corej.core.exec.LibraryLists.GET_MODEL_FILTERED_VARIABLES,
                             map2(net.cumba.corej.core.exec.LibraryLists.KEY_NAME_PARAMETER,
-                                    net.cumba.corej.core.metadata.LibraryVariableAttributes.KEYS,
+                                    net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes.KEYS,
                                     net.cumba.corej.core.exec.LibraryLists.MODEL_CLASS_PARAMETER,
-                                    net.cumba.corej.core.metadata.SdtmObservationClasses.MODEL_CLASS_NAMES)),
+                                    net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses.MODEL_CLASS_NAMES)),
                     // Wave 4b (PLAN-scalar-metadata-functions D-W4b-6): cross_dataset_variable_
                     // metadata's key has a closed vocabulary (the retired operation answered null
                     // for any other key, silently); its source dataset and column_series_
@@ -12248,7 +12248,7 @@ public final class ExprCompiler
     {
         if (net.cumba.corej.core.exec.LibraryLists.MODEL_CLASS_PARAMETER.equals(parameter))
         {
-            String norm = net.cumba.corej.core.metadata.SdtmObservationClasses
+            String norm = net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses
                     .normalise(value.trim());
             return norm == null ? value : norm;
         }

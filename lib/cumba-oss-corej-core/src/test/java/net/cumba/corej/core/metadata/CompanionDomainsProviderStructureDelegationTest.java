@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;

@@ -21,6 +21,8 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.datatable.DataTableMeta;

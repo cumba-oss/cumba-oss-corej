@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * ADaM data-structure scope filter for rules ({@code Scope.Data_Structures}). When present,
  * restricts the rule to datasets whose detected data structure (see
- * {@link net.cumba.corej.core.metadata.AdamDataStructureDetector}) is in {@code Include} (when
- * given) and not in {@code Exclude}. The token vocabulary is the ADaM structure set:
+ * {@link net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector}) is in {@code Include}
+ * (when given) and not in {@code Exclude}. The token vocabulary is the ADaM structure set:
  * {@code SUBJECT LEVEL ANALYSIS DATASET}, {@code BASIC DATA STRUCTURE},
  * {@code OCCURRENCE DATA STRUCTURE}, {@code ADAM OTHER}, plus the {@code ALL} sentinel in
  * {@code Include}.

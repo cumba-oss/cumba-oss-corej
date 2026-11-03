@@ -247,9 +247,9 @@ public class DatasetRuleResolver
         // Fix #179: the structure is a SET (most-specific first) — a medical-device BDS dataset is
         // [MEDICAL DEVICE BASIC DATA STRUCTURE, BASIC DATA STRUCTURE], so a rule scoped to the base
         // still covers it while a rule scoped to the variant does not cover a plain BDS dataset.
-        List<String> detectedStructures = net.cumba.corej.core.metadata.AdamDataStructureDetector
+        List<String> detectedStructures = net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector
                 .detectAll(scopeDatasetName, scopeColumnNames, declaredClass, defineFirst);
-        List<String> detectedSubclasses = net.cumba.corej.core.metadata.AdamSubclassDetector
+        List<String> detectedSubclasses = net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector
                 .resolve(scopeDatasetName, detectedStructures, scopeColumnNames, declaredSubClasses,
                         defineFirst);
         // Unrecognised declared tokens are ignored by the resolvers — surface them (once per
@@ -260,20 +260,20 @@ public class DatasetRuleResolver
         for (String declared : declaredSubClasses)
         {
             if (declared != null
-                    && !net.cumba.corej.core.metadata.AdamSubclassDetector.SUBCLASS_TOKENS
+                    && !net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS
                             .contains(declared.trim().toUpperCase(Locale.ROOT)))
             {
                 LOGGER.log(System.Logger.Level.WARNING,
                         "Dataset {0}: unrecognised Define-XML SubClass declaration \"{1}\""
                                 + " ignored (known: {2})",
                         scopeDatasetName, declared,
-                        net.cumba.corej.core.metadata.AdamSubclassDetector.SUBCLASS_TOKENS);
+                        net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS);
             }
         }
         if (declaredClass != null
-                && net.cumba.corej.core.metadata.AdamDataStructureDetector
+                && net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector
                         .structureTokenFromDeclaredClass(declaredClass) == null
-                && !net.cumba.corej.core.metadata.AdamDataStructureDetector.SDTM_CLASS_TOKENS
+                && !net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.SDTM_CLASS_TOKENS
                         .contains(declaredClass.trim().toUpperCase(Locale.ROOT)))
         {
             LOGGER.log(System.Logger.Level.WARNING,

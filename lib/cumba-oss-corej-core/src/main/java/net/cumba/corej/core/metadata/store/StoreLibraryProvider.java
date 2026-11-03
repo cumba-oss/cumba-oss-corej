@@ -14,7 +14,7 @@ import net.cumba.cdisc.metadata.store.StoredClass;
 import net.cumba.cdisc.metadata.store.StoredDataset;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
-import net.cumba.corej.core.metadata.UsageRestrictions;
+import net.cumba.cdisc.metadata.store.standards.UsageRestrictions;
 import net.cumba.corej.define.conformance.library.LibraryProvider;
 import org.jspecify.annotations.Nullable;
 

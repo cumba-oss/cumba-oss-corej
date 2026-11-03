@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.model.ClassScope;

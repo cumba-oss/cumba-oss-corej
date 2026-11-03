@@ -4,8 +4,8 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.cumba.corej.core.metadata.AdamDataStructureDetector;
-import net.cumba.corej.core.metadata.AdamSubclassDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.datatable.DataTableMeta;
 import org.jspecify.annotations.Nullable;
 

@@ -2,11 +2,11 @@ package net.cumba.corej.ruletest.cdt.ruletest;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.corej.core.exec.DatasetIdentity;
 import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.corej.core.exec.ScopeMatcher;
-import net.cumba.corej.core.metadata.AdamDataStructureDetector;
-import net.cumba.corej.core.metadata.AdamSubclassDetector;
 import net.cumba.corej.core.model.ClassScope;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.DataTableMeta;

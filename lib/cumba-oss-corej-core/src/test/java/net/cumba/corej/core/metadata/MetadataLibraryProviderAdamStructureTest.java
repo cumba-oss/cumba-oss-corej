@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.datatable.impl.metadata.DataTableLibraryMetadataAdapter;
 import net.cumba.web.api.dev.MapResource;
 import org.junit.jupiter.api.Test;

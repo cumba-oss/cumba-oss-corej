@@ -298,8 +298,8 @@ class StoreMetadataProviderFactoryTest
         StoredProduct adsl = StoredProduct.builder().key("standards/adam/adamig-9-9").name("adamig")
                 .version("9-9")
                 .dataStructures(List.of(new StoredDataStructure("ADSL", "ADSL", "1",
-                        net.cumba.corej.core.metadata.AdamDataStructureDetector.ADSL, null,
-                        List.of(new StoredVariableSet("Variables", "Variables", "1",
+                        net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.ADSL,
+                        null, List.of(new StoredVariableSet("Variables", "Variables", "1",
                                 List.of(usubjid), null)),
                         null)))
                 .build();

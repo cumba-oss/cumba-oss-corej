@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * ADaM subclass scope filter for rules ({@code Scope.Subclasses}). When present, restricts the rule
  * by the dataset's detected data-structure subclass (see
- * {@link net.cumba.corej.core.metadata.AdamSubclassDetector}). The token vocabulary is the
- * Define-XML 2.1 {@code ItemGroupSubClass} enumeration — {@code ADVERSE EVENT},
+ * {@link net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector}). The token vocabulary is
+ * the Define-XML 2.1 {@code ItemGroupSubClass} enumeration — {@code ADVERSE EVENT},
  * {@code MEDICAL DEVICE TIME-TO-EVENT}, {@code NON-COMPARTMENTAL ANALYSIS},
  * {@code POPULATION PHARMACOKINETIC ANALYSIS}, {@code TIME-TO-EVENT} — plus the {@code ALL}
  * sentinel in {@code Include}.

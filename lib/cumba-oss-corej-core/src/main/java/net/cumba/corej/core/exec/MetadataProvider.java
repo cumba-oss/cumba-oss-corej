@@ -190,12 +190,13 @@ public interface MetadataProvider
      *
      * @param structureToken
      *            a structure token as produced by
-     *            {@link net.cumba.corej.core.metadata.AdamDataStructureDetector#detectAll} (e.g.
-     *            {@code BASIC DATA STRUCTURE})
+     *            {@link net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector#detectAll}
+     *            (e.g. {@code BASIC DATA STRUCTURE})
      * @param subclassTokens
      *            the dataset's resolved subclass tokens, most-specific first
-     *            ({@link net.cumba.corej.core.metadata.AdamSubclassDetector#resolve}); empty when
-     *            the dataset has no detectable subclass, which means <b>base structures only</b>
+     *            ({@link net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector#resolve});
+     *            empty when the dataset has no detectable subclass, which means <b>base structures
+     *            only</b>
      * @return the published Required names, or {@code null} when the structure is not in the
      *         product
      */
@@ -855,10 +856,10 @@ public interface MetadataProvider
      *
      * <p>
      * ⭐ <b>The row keys are
-     * {@link net.cumba.corej.core.metadata.LibraryVariableAttributes#KEYS}</b> — {@code name},
-     * {@code role}, {@code core}, {@code simpleDatatype}, {@code label}, {@code ordinal},
-     * {@code description}, {@code roleDescription}, {@code definition}, {@code notes},
-     * {@code examples}, {@code usageRestrictions}, {@code variableCcode},
+     * {@link net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes#KEYS}</b> —
+     * {@code name}, {@code role}, {@code core}, {@code simpleDatatype}, {@code label},
+     * {@code ordinal}, {@code description}, {@code roleDescription}, {@code definition},
+     * {@code notes}, {@code examples}, {@code usageRestrictions}, {@code variableCcode},
      * {@code describedValueDomain} — and an entry carries only the ones its source product
      * populated, so the key set varies per dataset and per level. ⚠ This javadoc enumerated six
      * until 2026-09-08; a {@code key_name} filter naming any of the other eight matched nothing,
@@ -909,7 +910,7 @@ public interface MetadataProvider
      *            cross-domain resolver; implementations that don't need it may ignore it.
      * @param aModelClass
      *            the class name, already validated at rule load against
-     *            {@link net.cumba.corej.core.metadata.SdtmObservationClasses#MODEL_CLASS_NAMES}.
+     *            {@link net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses#MODEL_CLASS_NAMES}.
      * @return ordered attribute maps (substituted name under {@code name}), or {@code null} when
      *         the class cannot be served.
      */
@@ -951,10 +952,10 @@ public interface MetadataProvider
      * {@link #getStandardModelVariablesDetailed}, serves the linked model's own dataset table for
      * it). Each entry carries the variable's full attribute map (Python {@code variables_metadata}
      * shape) — the same key vocabulary as {@link #getStandardModelVariablesDetailed}, namely
-     * {@link net.cumba.corej.core.metadata.LibraryVariableAttributes#KEYS}. ⚠ It is the <b>same</b>
-     * vocabulary and not an IG-only subset: this walk's identifier / class / timing buckets come
-     * from the <em>Model</em> product, so a model-only field such as {@code notes} reaches this
-     * output too (and a custom domain skips the IG merge entirely).
+     * {@link net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes#KEYS}. ⚠ It is the
+     * <b>same</b> vocabulary and not an IG-only subset: this walk's identifier / class / timing
+     * buckets come from the <em>Model</em> product, so a model-only field such as {@code notes}
+     * reaches this output too (and a custom domain skips the IG merge entirely).
      *
      * <p>
      * Contrast with {@link #getStandardModelVariablesDetailed}, which is the algorithm-A pure-Model

@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.corej.core.gen.WildcardExpander;
 import net.cumba.corej.core.gen.WildcardExpander.WildcardPattern;
 import org.jspecify.annotations.Nullable;
@@ -728,7 +729,7 @@ public final class LibraryTemplates
         // codelist is a published obligation too — *SDTF / *DTF bind DATEFL, *TMF TIMEFL — so a
         // stem hit serves its codelist family (never its type or core). A stem without a codelist
         // (*DT) carries no such key, so nothing changes for it.
-        for (String key : MetadataLibraryProvider.CODELIST_ATTRIBUTES)
+        for (String key : LibraryVariableAttributes.CODELIST_ATTRIBUTES)
         {
             String v = best.attributes().get(key);
             if (v != null)

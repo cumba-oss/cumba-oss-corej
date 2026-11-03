@@ -21,10 +21,12 @@ import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.cdisc.metadata.store.standards.AdamStructures;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.cdisc.metadata.store.standards.GoverningTier;
+import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.cdisc.metadata.store.standards.SdtmDomainCanonicalisation;
 import net.cumba.cdisc.metadata.store.standards.SourcedStructure;
 import net.cumba.cdisc.metadata.store.standards.StandardVariable;
@@ -124,20 +126,6 @@ public final class MetadataLibraryProvider implements MetadataProvider
      */
     private static final List<String> IG_ABSENT_SERVED_KEYS = List.of(ATTR_NAME,
             ATTR_SIMPLE_DATATYPE, ATTR_ROLE);
-
-    /**
-     * <b>Fix #373</b> — the codelist family, i.e. exactly the attributes {@code columnToMap}
-     * derives from a column's <em>bound codelist</em> and that leg 2's class walk cannot know.
-     * These are the keys {@link #withCanonicalCodelist} back-fills from the canonical name.
-     *
-     * <p>
-     * ⚠ Keep in sync with {@code columnToMap}. Adding a codelist-derived attribute there without
-     * adding it here silently reintroduces the gap for {@code SUPP--}/{@code SQ--}/{@code AP--} —
-     * the exact defect this list exists to close.
-     * </p>
-     */
-    static final List<String> CODELIST_ATTRIBUTES = List.of("codelist", "ccode",
-            "codelist_coded_values", "codelist_coded_codes", "codelist_extensible");
 
     private final IMetadataLibrary library;
 
@@ -1397,7 +1385,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
         }
         Map<String, String> canonicalMap = columnToMap(col.get());
         Map<String, String> out = new LinkedHashMap<>(aBase);
-        for (String key : CODELIST_ATTRIBUTES)
+        for (String key : LibraryVariableAttributes.CODELIST_ATTRIBUTES)
         {
             String value = canonicalMap.get(key);
             if (value != null)

@@ -296,7 +296,8 @@ class StoreErrataRealCorpusTest
                     {
                         continue;
                     }
-                    if (net.cumba.corej.core.metadata.UsageRestrictions.parse(text).isUnparseable())
+                    if (net.cumba.cdisc.metadata.store.standards.UsageRestrictions.parse(text)
+                            .isUnparseable())
                     {
                         unparseable.add(text);
                     }
