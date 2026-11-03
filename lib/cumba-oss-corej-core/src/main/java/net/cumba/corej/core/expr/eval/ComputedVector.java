@@ -1045,8 +1045,11 @@ public final class ComputedVector implements Vector
     /**
      * This vector in its frozen store form, or — when a row is not internable ({@link InternKey})
      * or the dictionary would not pay off — in its materialised one (§2.4 items 2, 3, 7, 8, 9).
-     * Every row is produced once (the memo's carrier when the row was already read); the rows
-     * produced before a fallback is decided are taken from the levels, so none is produced twice.
+     * Within this call every row is produced once (the memo's carrier when the row was already
+     * read); the rows produced before a fallback is decided are taken from the levels, so none is
+     * produced twice. Across calls that does not hold while a freeze is armed but incomplete: the
+     * rows this call produces without coding them are produced again by a later {@link #value} read
+     * ({@link #prepareFullScan}, "What it does not keep").
      */
     Stored compacted(long limit)
     {
