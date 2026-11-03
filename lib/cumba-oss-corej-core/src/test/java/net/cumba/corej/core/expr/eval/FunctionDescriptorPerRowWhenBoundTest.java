@@ -79,6 +79,15 @@ class FunctionDescriptorPerRowWhenBoundTest
                 FunctionKind.VALUE, FN).aggregating();
         assertThrows(IllegalArgumentException.class, () -> collecting.perRowWhenBound("xs"),
                 "a collector");
+        // the canonical constructor holds the same line
+        assertThrows(
+                IllegalArgumentException.class, () -> new FunctionDescriptor("f", AGG.parameters(),
+                        FunctionKind.VALUE, FN, null, true, false, false, false, "nope"),
+                "an undeclared row parameter");
+        assertThrows(
+                IllegalArgumentException.class, () -> new FunctionDescriptor("f", AGG.parameters(),
+                        FunctionKind.VALUE, FN, null, true, false, false, false, "a"),
+                "a required row parameter");
     }
 
 

@@ -355,12 +355,7 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
             throw new IllegalArgumentException(
                     "function " + name + ": only an aggregate can turn per-row when bound");
         }
-        Parameter p = parameter(aParameter);
-        if (p == null || p.required() || p.collector())
-        {
-            throw new IllegalArgumentException("function " + name + ": '" + aParameter
-                    + "' must be an optional, non-collector parameter");
-        }
+        // the record's validation refuses an undeclared, required or collector parameter
         return new FunctionDescriptor(name, parameters, kind, fn, provider, aggregate, perRow,
                 perVariableMap, elementwise, aParameter);
     }
@@ -391,14 +386,13 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
         {
             return true;
         }
-        for (int i = 0; i < parameters.size(); i++)
+        // the record's validation holds the row parameter to a declared one, so the walk ends
+        int index = 0;
+        while (!parameters.get(index).name().equals(aParameter))
         {
-            if (parameters.get(i).name().equals(aParameter))
-            {
-                return i < aCall.args().size();
-            }
+            index++;
         }
-        return false;
+        return index < aCall.args().size();
     }
 
 
@@ -414,6 +408,12 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
             throw new IllegalArgumentException("kind must be non-null");
         }
         parameters = List.copyOf(parameters);
+        if (rowParameter != null && parameters.stream()
+                .noneMatch(p -> p.name().equals(rowParameter) && !p.required() && !p.collector()))
+        {
+            throw new IllegalArgumentException("function " + name + ": row parameter '"
+                    + rowParameter + "' must be a declared optional, non-collector parameter");
+        }
         for (int i = 0; i < parameters.size(); i++)
         {
             if (parameters.get(i).collector() && i != parameters.size() - 1)
