@@ -19,7 +19,7 @@ contains_all(source:unknown, required:unknown, case_sensitive:boolean?) kind=boo
 contains_any(x:string, list:list<string>, case_sensitive:boolean?) kind=boolean
 count(x:unknown) kind=value
 cross_dataset_variable_metadata(name:string, domain:string@name) kind=value aggregate perVariable
-ct_class_terms(ct_class:string, ct_role:string) kind=value aggregate provider=library
+ct_class_terms(ct_class:string, ct_role:string, instrument:column-reference?) kind=value aggregate(perRow with instrument=) provider=library
 dataset_class_from_library() kind=value aggregate provider=library
 dataset_names() kind=value aggregate
 date(x:unknown) kind=value elementwise
@@ -102,6 +102,7 @@ max_date(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<co
 max_value_length(name:unknown@name?, unit:string?, encoding:string?) kind=value
 min_date(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<column-reference>, keep_missings:boolean?, missing_values:string?, ties:string?) kind=value
 minus(value:list<unknown>, subtract:list<unknown>) kind=value aggregate
+model_qualifier_label(fragment:string) kind=value provider=library
 month(x:unknown) kind=value elementwise
 natural_key_variables() kind=value aggregate provider=library
 none(list:list<boolean>) kind=boolean

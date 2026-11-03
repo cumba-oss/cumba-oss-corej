@@ -48,6 +48,9 @@ public final class RuleTestCdt
     /** The {@code #library} kind that declares one term's CDISC synonyms. */
     private static final String CODELIST_TERM_SYNONYMS = "codelist-term-synonyms";
 
+    /** G-400: {@code #library model-qualifier-label FRAGMENT "LABEL"}. */
+    private static final String MODEL_QUALIFIER_LABEL = "model-qualifier-label";
+
     /** The {@code #define} directive's label, as {@link #buildLibrary} hands it to the parser. */
     private static final String DEFINE_LABEL = "#define";
 
@@ -1222,6 +1225,14 @@ public final class RuleTestCdt
         writeVarListMap(aOut, "domain-variables", aLib.getDomainVariablesMap());
         writeVarListMap(aOut, "model-variables", aLib.getModelVariablesMap());
         writeVarListMap(aOut, "model-class-variables", aLib.getModelClassVariablesMap());
+        for (var e : new java.util.TreeMap<>(aLib.getModelQualifierLabelsMap()).entrySet())
+        {
+            aOut.write("#library " + MODEL_QUALIFIER_LABEL + " ");
+            aOut.write(quoteIfNeeded(e.getKey()));
+            aOut.write(' ');
+            aOut.write(quoteIfNeeded(e.getValue()));
+            aOut.write('\n');
+        }
         for (var de : new java.util.TreeMap<>(aLib.getVariableMetadataMap()).entrySet())
         {
             for (var ve : new java.util.TreeMap<>(de.getValue()).entrySet())
@@ -1661,6 +1672,7 @@ public final class RuleTestCdt
      * #library domain-variables      DOMAIN NAME:ROLE NAME:ROLE ...
      * #library model-variables       DOMAIN NAME:ROLE NAME:ROLE ...
      * #library model-class-variables CLASS NAME:ROLE NAME:ROLE ...
+     * #library model-qualifier-label FRAGMENT "LABEL"
      * #library codelist-codes        DOMAIN VARIABLE TERM=Cxxxxxx TERM=Cxxxxxx ...
      * }</pre>
      */
@@ -1762,6 +1774,18 @@ public final class RuleTestCdt
         // `--` left unsubstituted for the executor's fallback path to resolve.
         case "model-class-variables" -> applyVarList(aBuilder::modelClassVariables, rest, aSource,
                 aLineIdx, kind);
+        // G-400 (PLAN-corej-engine-sdtm-increment-gaps): the label of the model's Events /
+        // Interventions qualifier --FRAGMENT, behind model_qualifier_label(). Declaring none
+        // serves no model (the rule SKIPs); an undeclared fragment is then not a qualifier.
+        case MODEL_QUALIFIER_LABEL ->
+        {
+            if (rest.size() != 2 || rest.get(0).isEmpty() || rest.get(1).isBlank())
+            {
+                throw error(aSource, aLineIdx,
+                        aLabel + " " + MODEL_QUALIFIER_LABEL + ": expected FRAGMENT \"LABEL\"");
+            }
+            aBuilder.modelQualifierLabel(rest.get(0), rest.get(1));
+        }
         case "codelist-extensible" ->
         {
             if (rest.size() != 2)

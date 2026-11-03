@@ -16,9 +16,11 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.CustomLog;
+import net.cumba.cdisc.metadata.store.StoredClass;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.standards.Answer;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
@@ -26,12 +28,16 @@ import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
 import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.cdisc.metadata.store.standards.Provenance.Source;
 import net.cumba.cdisc.metadata.store.standards.SdtmDomainCanonicalisation;
+import net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses;
 import net.cumba.cdisc.metadata.store.standards.SourcedStructure;
 import net.cumba.cdisc.metadata.store.standards.StandardVariable;
 import net.cumba.cdisc.metadata.store.standards.StandardsView;
 import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
+import net.cumba.cdisc.metadata.store.standards.UsageRestrictions;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -163,6 +169,12 @@ public final class MetadataLibraryProvider implements MetadataProvider
      * no rule or row rescans the CT ({@code PLAN-ct-class-exemption-data-rules} §4.2).
      */
     private final Map<CodelistClass, List<ICodeList>> codelistsByClassCache = new ConcurrentHashMap<>();
+
+    /** Memoised {@link #getCodelistsOfInstrument} answers per (class, role, category value). */
+    private final Map<List<String>, List<ICodeList>> codelistsByInstrumentCache = new ConcurrentHashMap<>();
+
+    /** Memoised {@link #getModelQualifierLabel} answers per fragment. */
+    private final Map<String, QualifierLabel> qualifierLabelCache = new ConcurrentHashMap<>();
 
     /**
      * The study-only provider: every query is answered from {@code aLibrary} alone, with no CDISC
@@ -1411,6 +1423,135 @@ public final class MetadataLibraryProvider implements MetadataProvider
                 key -> library.getCodelists().stream().filter(cl -> CodelistClass
                         .of(metaString(cl, MetadataKeys.CODELIST_PREFERRED_TERM).orElse(null))
                         .filter(key::equals).isPresent()).toList());
+    }
+
+
+    /**
+     * One instrument's lists of a QRS class and role (ENG-D2, measured on
+     * {@code sdtmct-2026-03-27}: 250 / 251 Questionnaire, 27 / 27 Functional Test and 80 / 80
+     * Clinical Classification Test Code lists): the term whose submission value equals
+     * {@code aCategoryValue} exactly in the bound CT's category codelist of the class, its CDISC
+     * synonyms each suffixed {@code TC} / {@code TN}, matched exactly against the submission values
+     * of {@link #getCodelistsOfClass}'s lists of that class and role, in synonym order. ⚠ A
+     * measured CT convention, not a documented contract: {@code InstrumentCodelistRealStoreTest}
+     * pins it as a roster, with the one miss ({@code FACT-ICM V4}, ENG-D3) a named gap. Empty — an
+     * answer — for any other role, a value that is no category term, or no synonym match.
+     */
+    @Override
+    public List<ICodeList> getCodelistsOfInstrument(String aQrsClass, String aRole,
+            String aCategoryValue)
+    {
+        String category = LibraryLists.INSTRUMENT_CATEGORY_CODELISTS.get(aQrsClass);
+        String suffix = LibraryLists.INSTRUMENT_ROLE_SUFFIXES.get(aRole);
+        if (category == null || suffix == null || aCategoryValue == null
+                || aCategoryValue.isEmpty())
+        {
+            return List.of();
+        }
+        return codelistsByInstrumentCache.computeIfAbsent(List.of(aQrsClass, aRole, aCategoryValue),
+                key ->
+                {
+                    Set<String> wanted = new LinkedHashSet<>();
+                    for (ICodeList cl : library.getCodelists())
+                    {
+                        if (!metaString(cl, MetadataKeys.CODELIST_SUBMISSION_VALUE)
+                                .filter(category::equals).isPresent())
+                        {
+                            continue;
+                        }
+                        for (ICodelistEntry e : cl.getEntries())
+                        {
+                            if (aCategoryValue.equals(e.getCodeValue()))
+                            {
+                                termSynonyms(e).forEach(syn -> wanted.add(syn + suffix));
+                            }
+                        }
+                    }
+                    if (wanted.isEmpty())
+                    {
+                        return List.of();
+                    }
+                    List<ICodeList> ofClass = getCodelistsOfClass(aQrsClass, aRole);
+                    List<ICodeList> out = new ArrayList<>();
+                    for (String submissionValue : wanted)
+                    {
+                        for (ICodeList cl : ofClass)
+                        {
+                            if (metaString(cl, MetadataKeys.CODELIST_SUBMISSION_VALUE)
+                                    .filter(submissionValue::equals).isPresent())
+                            {
+                                out.add(cl);
+                            }
+                        }
+                    }
+                    return List.copyOf(out);
+                });
+    }
+
+
+    /** A term's present CDISC synonyms ({@link MetadataKeys#TERM_SYNONYMS}), in stored order. */
+    private static List<String> termSynonyms(ICodelistEntry aEntry)
+    {
+        Object value = aEntry.getMetaValue(MetadataKeys.TERM_SYNONYMS).orElse(null);
+        if (!(value instanceof List<?> list))
+        {
+            return List.of();
+        }
+        return list.stream().filter(String.class::isInstance).map(String.class::cast)
+                .filter(synonym -> !synonym.isBlank()).toList();
+    }
+
+
+    /**
+     * The engine's own model walk (ENG-D8, confirmation look N1): the bound view's SDTM model
+     * product, its Events and Interventions class variables named {@code --<fragment>} with a
+     * label, kept only where the FA domain may borrow the root
+     * ({@link UsageRestrictions#allowsDomain} for {@code FA}, class {@code FINDINGS ABOUT}, as
+     * {@code StoreLabels.qualifierVariableLabel} judges it). One distinct label answers it; none,
+     * or two different ones (the two-class disagreement of {@code DECOD} / {@code LOC} /
+     * {@code MODIFY}, ENG-D7), is not a qualifier; no view or no model product bound is
+     * {@link QualifierLabel#UNSERVABLE}. ⚠ Deliberately not {@code StoreLabels}: it answers empty
+     * both for "no model" and "not a qualifier", and only the first class's label.
+     */
+    @Override
+    public QualifierLabel getModelQualifierLabel(String aFragment)
+    {
+        StoredProduct model = view == null ? null : view.sdtmModelProduct();
+        if (model == null)
+        {
+            return QualifierLabel.UNSERVABLE;
+        }
+        if (aFragment == null || aFragment.isBlank())
+        {
+            return QualifierLabel.NOT_A_QUALIFIER;
+        }
+        return qualifierLabelCache.computeIfAbsent(aFragment, fragment ->
+        {
+            String wanted = "--" + fragment;
+            Set<String> labels = new LinkedHashSet<>();
+            for (StoredClass clazz : model.classes())
+            {
+                String name = clazz.name();
+                if (name == null || !(name.equalsIgnoreCase(SdtmObservationClasses.EVENTS)
+                        || name.equalsIgnoreCase(SdtmObservationClasses.INTERVENTIONS)))
+                {
+                    continue;
+                }
+                for (StoredVariable variable : clazz.classVariables())
+                {
+                    String label = variable.label();
+                    if (wanted.equals(variable.name()) && label != null && !label.isBlank()
+                            && (variable.usageRestrictions() == null || UsageRestrictions
+                                    .parse(variable.usageRestrictions())
+                                    .allowsDomain("FA", SdtmObservationClasses.FINDINGS_ABOUT)))
+                    {
+                        labels.add(label);
+                    }
+                }
+            }
+            return labels.size() == 1 ? new QualifierLabel.Label(labels.iterator().next())
+                    : QualifierLabel.NOT_A_QUALIFIER;
+        });
     }
 
 

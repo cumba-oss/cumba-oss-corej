@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.core.gen.DefineXMLProvider;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -381,6 +382,31 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     public List<ICodeList> getCodelistsOfClass(String aQrsClass, String aRole)
     {
         return fallback != null ? fallback.getCodelistsOfClass(aQrsClass, aRole) : List.of();
+    }
+
+
+    /**
+     * Forwards to the Library fallback, empty without one (G-351; a capability, never inherited).
+     */
+    @Override
+    public List<ICodeList> getCodelistsOfInstrument(String aQrsClass, String aRole,
+            String aCategoryValue)
+    {
+        return fallback != null
+                ? fallback.getCodelistsOfInstrument(aQrsClass, aRole, aCategoryValue)
+                : List.of();
+    }
+
+
+    /**
+     * Forwards to the Library fallback; without one the label cannot be served (G-400): a
+     * Define-XML carries no model qualifier labels.
+     */
+    @Override
+    public QualifierLabel getModelQualifierLabel(String aFragment)
+    {
+        return fallback != null ? fallback.getModelQualifierLabel(aFragment)
+                : QualifierLabel.UNSERVABLE;
     }
 
 

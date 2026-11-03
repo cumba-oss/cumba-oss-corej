@@ -1890,17 +1890,35 @@ public final class BuiltinFunctions implements FunctionProvider
                                 Primitive.STRING)),
                 net.cumba.corej.core.exec.LibraryLists::codelistTerms, library);
         // PLAN-ct-class-exemption-data-rules CC1: both parameters required, each a closed
-        // vocabulary held to a literal (ExprCompiler.STATIC_STRING_VOCABULARIES)
-        listFn(fns, net.cumba.corej.core.exec.LibraryLists.CT_CLASS_TERMS, List.of(
-                p(net.cumba.corej.core.exec.LibraryLists.CT_CLASS_PARAMETER, Primitive.STRING),
-                p(net.cumba.corej.core.exec.LibraryLists.CT_ROLE_PARAMETER, Primitive.STRING)),
-                net.cumba.corej.core.exec.LibraryLists::ctClassTerms, library);
+        // vocabulary held to a literal (ExprCompiler.STATIC_STRING_VOCABULARIES).
+        // PLAN-corej-engine-sdtm-increment-gaps G-351 (ENG-D11): the optional instrument= is the
+        // record's --CAT column; the one descriptor is an aggregate only while it is unbound — a
+        // bound column keeps its ROW demand, so each row answers its own instrument's terms.
+        fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.LibraryLists.CT_CLASS_TERMS, List
+                .of(p(net.cumba.corej.core.exec.LibraryLists.CT_CLASS_PARAMETER, Primitive.STRING),
+                        p(net.cumba.corej.core.exec.LibraryLists.CT_ROLE_PARAMETER,
+                                Primitive.STRING),
+                        opt(net.cumba.corej.core.exec.LibraryLists.INSTRUMENT_PARAMETER,
+                                Primitive.COLUMN_REFERENCE)),
+                FunctionKind.VALUE, net.cumba.corej.core.exec.LibraryLists::ctClassTerms)
+                        .aggregating()
+                        .perRowWhenBound(
+                                net.cumba.corej.core.exec.LibraryLists.INSTRUMENT_PARAMETER)
+                        .withProvider(library));
         // get_parent_model_column_order(RDOMAIN) — the one PER-ROW list: the parent column is an
         // explicit COLUMN reference (D-W4-2), whose ROW demand is what makes the binding per-row;
         // not an aggregate.
         fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ParentModelColumnOrder.NAME,
                 List.of(p("name", Primitive.COLUMN_REFERENCE)), FunctionKind.VALUE,
                 net.cumba.corej.core.exec.ParentModelColumnOrder::evaluate).withProvider(library));
+        // model_qualifier_label(FATESTCD) — PLAN-corej-engine-sdtm-increment-gaps G-400: a per-row
+        // STRING value (the fragment is an ordinary value operand, so its ROW demand makes the
+        // call per-row); a MissingValue for a non-qualifier, SKIPPED when no model is served.
+        fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ModelQualifierLabel.NAME,
+                List.of(p(net.cumba.corej.core.exec.ModelQualifierLabel.FRAGMENT_PARAMETER,
+                        Primitive.STRING)),
+                FunctionKind.VALUE, net.cumba.corej.core.exec.ModelQualifierLabel::evaluate)
+                        .withProvider(library));
         // the DEFINE walks
         listFn(fns, net.cumba.corej.core.exec.DefineLists.DEFINE_VARIABLE_NAMES, List.of(),
                 net.cumba.corej.core.exec.DefineLists::defineVariableNames, define);

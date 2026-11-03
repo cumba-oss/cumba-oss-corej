@@ -6,6 +6,7 @@ import java.util.Set;
 
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
 import org.jspecify.annotations.Nullable;
@@ -259,6 +260,23 @@ public final class CompanionDomainsProvider implements MetadataProvider
     public List<ICodeList> getCodelistsOfClass(String aQrsClass, String aRole)
     {
         return base.getCodelistsOfClass(aQrsClass, aRole);
+    }
+
+
+    /** Forwards to the base (G-351; {@code PLAN-corej-engine-sdtm-increment-gaps}). */
+    @Override
+    public List<ICodeList> getCodelistsOfInstrument(String aQrsClass, String aRole,
+            String aCategoryValue)
+    {
+        return base.getCodelistsOfInstrument(aQrsClass, aRole, aCategoryValue);
+    }
+
+
+    /** Forwards to the base (G-400; {@code PLAN-corej-engine-sdtm-increment-gaps}). */
+    @Override
+    public QualifierLabel getModelQualifierLabel(String aFragment)
+    {
+        return base.getModelQualifierLabel(aFragment);
     }
 
 

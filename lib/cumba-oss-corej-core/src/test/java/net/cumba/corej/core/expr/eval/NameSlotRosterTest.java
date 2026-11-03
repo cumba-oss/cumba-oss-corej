@@ -208,6 +208,8 @@ class NameSlotRosterTest
         BASE.put("get_model_filtered_variables",
                 "get_model_filtered_variables(key_name=\"core\", key_value=\"Req\")");
         BASE.put("get_parent_model_column_order", "get_parent_model_column_order(RDOMAIN)");
+        // PLAN-corej-engine-sdtm-increment-gaps G-400: a LIBRARY function over a value operand
+        BASE.put("model_qualifier_label", "model_qualifier_label(X)");
         BASE.put("has_multiple_values_for", "has_multiple_values_for(X, Y)");
         BASE.put("has_next_corresponding_record",
                 "has_next_corresponding_record(X, Y, within=USUBJID, by=AESEQ)");
@@ -1181,6 +1183,16 @@ class NameSlotRosterTest
         Metadata(String aName)
         {
             name = aName;
+        }
+
+
+        /**
+         * G-400: every fragment is a qualifier, its label naming the fragment (world-independent).
+         */
+        @Override
+        public net.cumba.corej.core.exec.QualifierLabel getModelQualifierLabel(String aFragment)
+        {
+            return new net.cumba.corej.core.exec.QualifierLabel.Label("label of " + aFragment);
         }
 
 

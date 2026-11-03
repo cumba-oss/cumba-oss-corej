@@ -606,8 +606,8 @@ public final class BroadcastFold
     private static boolean isOperandPure(Expr.Call c)
     {
         FunctionDescriptor d = FunctionRegistry.descriptor(c.name());
-        return d != null && d.fn() != null && !d.aggregate() && !d.perRow() && !d.perVariableMap()
-                && d.provider() == null;
+        return d != null && d.fn() != null && !d.aggregateAt(c) && !d.perRow()
+                && !d.perVariableMap() && d.provider() == null;
     }
 
 
@@ -1046,7 +1046,7 @@ public final class BroadcastFold
         {
             return !c.kwargs().containsKey("group") && c.kwargs().containsKey("domain");
         }
-        return descriptor.aggregate()
+        return descriptor.aggregateAt(c)
                 && c.args().stream().allMatch(BroadcastFold::isDatasetFactOperand)
                 && c.kwargs().values().stream().allMatch(BroadcastFold::isDatasetFactOperand);
     }

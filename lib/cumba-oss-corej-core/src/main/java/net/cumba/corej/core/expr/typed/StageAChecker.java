@@ -2523,7 +2523,7 @@ public final class StageAChecker
         {
             level = Level.DATASET;
         }
-        else if (descriptor.aggregate())
+        else if (descriptor.aggregateAt(c))
         {
             level = new Level(Granularity.Simple.DATASET, joinChildren(children).cursor());
         }

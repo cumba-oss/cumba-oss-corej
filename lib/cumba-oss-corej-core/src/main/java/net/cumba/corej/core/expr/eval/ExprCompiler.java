@@ -9424,7 +9424,7 @@ public final class ExprCompiler
             // its constructor.
             return (Vector) fn.apply(run, args, c.kwargs());
         };
-        return cachedValue(c, descriptor.aggregate() ? aggregatePlan(c, inner) : inner);
+        return cachedValue(c, descriptor.aggregateAt(c) ? aggregatePlan(c, inner) : inner);
     }
 
 
@@ -11669,7 +11669,37 @@ public final class ExprCompiler
         rejectNonLiteralStaticStrings(descriptor, bound, stageAJudged);
         rejectInvalidFormats(descriptor, bound);
         rejectNonLiteralListArguments(descriptor, bound);
+        rejectInstrumentWithOtherRole(descriptor, bound);
         rejectScalarFunctionArguments(descriptor, bound);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-351 (ENG-D2, review M6):
+     * {@code ct_class_terms(…, instrument=)} serves only the Test Code and Test Name roles — the
+     * {@code <synonym>TC} / {@code <synonym>TN} convention measured on the CT. A response-suffix
+     * rule misses 4 / 19 Questionnaire and 14 / 67 Clinical Classification response lists, so any
+     * other role with {@code instrument=} is a load error, never a silently empty answer. The role
+     * is a static literal by then ({@link #rejectNonLiteralListArguments}).
+     */
+    private static void rejectInstrumentWithOtherRole(FunctionDescriptor descriptor,
+            List<@Nullable Expr> bound)
+    {
+        if (!net.cumba.corej.core.exec.LibraryLists.CT_CLASS_TERMS.equals(descriptor.name())
+                || bound.size() < 3 || bound.get(2) == null
+                || !(bound.get(1) instanceof Expr.Lit role))
+        {
+            return;
+        }
+        String value = String.valueOf(role.value());
+        if (!net.cumba.corej.core.exec.LibraryLists.INSTRUMENT_ROLES.contains(value))
+        {
+            throw unsupported(
+                    "argument '" + net.cumba.corej.core.exec.LibraryLists.INSTRUMENT_PARAMETER
+                            + "' of '" + descriptor.name()
+                            + "' serves only ct_role \"Test Code\" or \"Test Name\", not \"" + value
+                            + "\"");
+        }
     }
 
 

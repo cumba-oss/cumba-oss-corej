@@ -248,6 +248,11 @@ public final class RuleLanguage
         if (aDescriptor.aggregate())
         {
             sb.append(" aggregate");
+            if (aDescriptor.rowParameter() != null)
+            {
+                // ENG-D11: one descriptor, an aggregate unless this parameter is bound
+                sb.append("(perRow with ").append(aDescriptor.rowParameter()).append("=)");
+            }
         }
         if (aDescriptor.perRow())
         {

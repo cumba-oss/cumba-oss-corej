@@ -346,7 +346,7 @@ public final class DomainScan
             // to every row of CDISC-/PMDA-AD0084).
             return operands.join(Domain.ROW);
         }
-        if (descriptor != null && descriptor.aggregate())
+        if (descriptor != null && descriptor.aggregateAt(c))
         {
             // SPEC §1.4 raising (PLAN-binding-expressions §4.1): an aggregate folds the row axis
             // of its operands into one broadcast value — the ROW demand is absorbed, a VAR cursor

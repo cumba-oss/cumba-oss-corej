@@ -11,7 +11,9 @@ import java.util.Map;
 import java.util.Set;
 import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.MetadataProvider;
+import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.datatable.IDataTable;
@@ -143,6 +145,15 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     private final Map<String, Map<String, String>> codelistMeta;
 
     /**
+     * The model qualifier labels a scenario declares ({@code #library model-qualifier-label
+     * FRAGMENT "LABEL"}, {@code PLAN-corej-engine-sdtm-increment-gaps} G-400): the input of
+     * {@link MetadataProvider#getModelQualifierLabel}. None declared ⇒ the model is not served
+     * ({@code Unservable}, the rule SKIPs); some declared ⇒ an undeclared fragment is not a
+     * qualifier. Fragments are kept verbatim (case-sensitive, as the model's names are).
+     */
+    private final Map<String, String> modelQualifierLabels;
+
+    /**
      * Per-CT-package attribute values ({@code #library codelist-attributes PKG "ATTRIBUTE" V ...}):
      * package id &rarr; attribute name &rarr; values, served by
      * {@link #getCodelistAttribute(String, String)} — what the {@code get_codelist_attributes}
@@ -201,6 +212,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
             synonyms.put(codelist, Collections.unmodifiableMap(copy));
         });
         this.codelistTermSynonyms = Collections.unmodifiableMap(synonyms);
+        this.modelQualifierLabels = Map.copyOf(b.modelQualifierLabels);
         this.codelistMeta = deepCopyLeaf(b.codelistMeta);
         Map<String, Map<String, List<String>>> attributes = new LinkedHashMap<>();
         b.codelistAttributes.forEach((pkg, byAttribute) ->
@@ -631,6 +643,58 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         return List.copyOf(out);
     }
 
+
+    /**
+     * G-351 ({@code PLAN-corej-engine-sdtm-increment-gaps}, ENG-D2): the production convention over
+     * the scenario's declarations — the {@code --CAT} value's term in the class's category codelist
+     * ({@code QSCAT} / {@code FTCAT} / {@code CCCAT}, from {@code codelist-terms}), its synonyms
+     * ({@code codelist-term-synonyms}) suffixed {@code TC} / {@code TN}, matched against
+     * {@link #getCodelistsOfClass}'s lists by name. Empty for any other role or no match.
+     */
+    @Override
+    public List<ICodeList> getCodelistsOfInstrument(String aQrsClass, String aRole,
+            String aCategoryValue)
+    {
+        String category = LibraryLists.INSTRUMENT_CATEGORY_CODELISTS.get(aQrsClass);
+        String suffix = LibraryLists.INSTRUMENT_ROLE_SUFFIXES.get(aRole);
+        if (category == null || suffix == null || aCategoryValue.isEmpty())
+        {
+            return List.of();
+        }
+        List<String> synonyms = codelistTermSynonyms.getOrDefault(category, Map.of())
+                .getOrDefault(aCategoryValue, List.of());
+        List<ICodeList> ofClass = getCodelistsOfClass(aQrsClass, aRole);
+        List<ICodeList> out = new ArrayList<>();
+        for (String synonym : synonyms)
+        {
+            for (ICodeList cl : ofClass)
+            {
+                if ((synonym + suffix).equalsIgnoreCase(cl.getName()))
+                {
+                    out.add(cl);
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+
+    /**
+     * G-400: the declared label; an undeclared fragment is not a qualifier — unless the scenario
+     * declares no label at all, which serves no model ({@code Unservable}, the rule SKIPs).
+     */
+    @Override
+    public QualifierLabel getModelQualifierLabel(String aFragment)
+    {
+        if (modelQualifierLabels.isEmpty())
+        {
+            return QualifierLabel.UNSERVABLE;
+        }
+        String label = modelQualifierLabels.get(aFragment);
+        return label == null || label.isBlank() ? QualifierLabel.NOT_A_QUALIFIER
+                : new QualifierLabel.Label(label);
+    }
+
     /** The {@link ICodeList} materialisation behind {@link #getCodelist}. */
     private record MapBackedCodelist(String name, @Nullable Boolean extensible,
             List<ICodelistEntry> entries, Map<String, Object> meta) implements ICodeList
@@ -803,6 +867,13 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     }
 
 
+    /** The {@code model-qualifier-label} declarations: fragment → label. */
+    public Map<String, String> getModelQualifierLabelsMap()
+    {
+        return modelQualifierLabels;
+    }
+
+
     /** The {@code model-class-variables} declarations: observation class → model variable maps. */
     public Map<String, List<Map<String, String>>> getModelClassVariablesMap()
     {
@@ -896,9 +967,9 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
                 && modelClassVariables.isEmpty() && datasetMetadata.isEmpty()
                 && codelistExtensible.isEmpty() && codelistTermMappings.isEmpty()
                 && codelistTermCcodes.isEmpty() && codelistTermSynonyms.isEmpty()
-                && codelistMeta.isEmpty() && codelistAttributes.isEmpty()
-                && publishedCtPackages.isEmpty() && standardDatasetNames == null
-                && standardVariableNames == null;
+                && modelQualifierLabels.isEmpty() && codelistMeta.isEmpty()
+                && codelistAttributes.isEmpty() && publishedCtPackages.isEmpty()
+                && standardDatasetNames == null && standardVariableNames == null;
     }
 
     // ---- Helpers --------------------------------------------------------------
@@ -1003,6 +1074,8 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         private final Map<String, Map<String, String>> codelistTermCcodes = new HashMap<>();
 
         private final Map<String, Map<String, List<String>>> codelistTermSynonyms = new HashMap<>();
+
+        private final Map<String, String> modelQualifierLabels = new HashMap<>();
 
         private final Map<String, Map<String, String>> codelistMeta = new HashMap<>();
 
@@ -1163,6 +1236,17 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         {
             codelistTermSynonyms.computeIfAbsent(up(aCodelistName), _ -> new LinkedHashMap<>())
                     .put(aTerm, new ArrayList<>(aSynonyms));
+            return this;
+        }
+
+
+        /**
+         * Declares the model's label of the Events / Interventions qualifier {@code --<fragment>}
+         * (G-400, {@code #library model-qualifier-label}); declaring a fragment twice replaces it.
+         */
+        public Builder modelQualifierLabel(String aFragment, String aLabel)
+        {
+            modelQualifierLabels.put(aFragment, aLabel);
             return this;
         }
 

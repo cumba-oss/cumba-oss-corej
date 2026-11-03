@@ -58,13 +58,15 @@ class BuiltinFunctionsRegistrationTest
             // wave 4 (PLAN-list-functions): the 21 dataset-level list functions
             "codelist_terms/2-3/VALUE",
             // PLAN-ct-class-exemption-data-rules CC1: the class-exemption lookup
-            "ct_class_terms/2/VALUE", "dataset_names/0/VALUE", "define_dataset_names/0/VALUE",
+            "ct_class_terms/2-3/VALUE", "dataset_names/0/VALUE", "define_dataset_names/0/VALUE",
             "define_key_variables/0/VALUE", "define_variable_names/0/VALUE",
             "duplicate_label_variables/0/VALUE", "expected_variables/0/VALUE",
             "get_column_order_from_dataset/0/VALUE", "get_column_order_from_library/0/VALUE",
             "get_dataset_filtered_variables/0-2/VALUE", "get_model_column_order/0/VALUE",
             "get_permitted_column_order/0/VALUE", "get_model_filtered_variables/0-3/VALUE",
-            "get_parent_model_column_order/1/VALUE", "minus/2/VALUE", "union/2+/VALUE",
+            "get_parent_model_column_order/1/VALUE",
+            // PLAN-corej-engine-sdtm-increment-gaps G-400: the per-row model qualifier label
+            "model_qualifier_label/1/VALUE", "minus/2/VALUE", "union/2+/VALUE",
             "natural_key_variables/0/VALUE", "required_variables/0/VALUE",
             "split_sibling_length_mismatch/0/VALUE", "standard_domains/0/VALUE",
             "study_domains/0/VALUE", "valid_codelist_dates/0-1/VALUE", "variable_names/0/VALUE",

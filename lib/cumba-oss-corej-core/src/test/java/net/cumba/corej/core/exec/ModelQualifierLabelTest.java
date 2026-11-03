@@ -1,0 +1,237 @@
+package net.cumba.corej.core.exec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import net.cumba.cdisc.metadata.store.StoredClass;
+import net.cumba.cdisc.metadata.store.StoredCtPackage;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.eval.ColumnVector;
+import net.cumba.corej.core.expr.eval.EvalRun;
+import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
+import net.cumba.corej.core.expr.eval.Vector;
+import net.cumba.corej.core.metadata.MetadataLibraryProvider;
+import net.cumba.corej.core.model.Rule;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
+import net.cumba.datatable.values.IDataValue;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@code model_qualifier_label(<fragment>)} — {@code PLAN-corej-engine-sdtm-increment-gaps} G-400
+ * (ENG-D7, ENG-D8). The provider is the production one over a synthetic SDTM model product: the
+ * engine's own walk of the Events and Interventions class roots, filtered as the FA domain may
+ * borrow them.
+ *
+ * <p>
+ * Truth table, every arm a value or a SKIP, never {@code null}: a qualifier ⇒ its label; a fragment
+ * of two disagreeing roots, a domain-restricted root, a Findings root, an unknown fragment or a
+ * blank one ⇒ the computed missing; a missing argument ⇒ that missing; no model product, no lookup,
+ * no provider ⇒ SKIPPED.
+ * </p>
+ */
+class ModelQualifierLabelTest
+{
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static final StoredProduct MODEL = StoredProduct.builder().key("sdtm/2-0").name("SDTM")
+            .version("2-0")
+            .classes(List.of(
+                    modelClass("Interventions", var("--DOSE", "Dose", null),
+                            var("--DECOD", "Standardized Medication Name", null),
+                            var("--LOC", "Location", null),
+                            var("--METHOD", "Method of Administration", "EX domain only")),
+                    modelClass("Events", var("--SEV", "Severity/Intensity", null),
+                            var("--DECOD", "Dictionary-Derived Term", null),
+                            var("--LOC", "Location", null), var("--BLANK", " ", null)),
+                    modelClass("Findings",
+                            var("--ORRES", "Result or Finding in Original Units", null))))
+            .build();
+
+    // -----------------------------------------------------------------------
+    // the provider walk (ENG-D7 / ENG-D8)
+    // -----------------------------------------------------------------------
+
+    @Test
+    void aQualifierOfEitherClassAnswersItsLabel()
+    {
+        MetadataProvider p = provider(MODEL);
+        assertEquals(new QualifierLabel.Label("Severity/Intensity"),
+                p.getModelQualifierLabel("SEV"));
+        assertEquals(new QualifierLabel.Label("Dose"), p.getModelQualifierLabel("DOSE"));
+        assertEquals(new QualifierLabel.Label("Location"), p.getModelQualifierLabel("LOC"),
+                "two roots with the SAME label answer it");
+    }
+
+
+    @Test
+    void twoDisagreeingRootsAreNotAQualifier()
+    {
+        // review M1: the store's first-match would answer the Interventions label
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, provider(MODEL).getModelQualifierLabel("DECOD"));
+    }
+
+
+    @Test
+    void everyOtherFragmentIsNotAQualifier()
+    {
+        MetadataProvider p = provider(MODEL);
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("METHOD"),
+                "an EX-only root is no qualifier FA can borrow");
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("ORRES"),
+                "a Findings root is not walked");
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("XYZ"));
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("BLANK"),
+                "a blank label is no label");
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel(""));
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("sev"),
+                "compared exactly");
+    }
+
+
+    @Test
+    void noModelProductOrNoLookupCannotServe()
+    {
+        assertSame(QualifierLabel.UNSERVABLE, provider(null).getModelQualifierLabel("SEV"));
+        assertSame(QualifierLabel.UNSERVABLE,
+                new StubMetadataProvider().getModelQualifierLabel("SEV"), "the default");
+    }
+
+
+    @Test
+    void aBlankLabelIsRefusedAtConstruction()
+    {
+        assertThrows(IllegalArgumentException.class, () -> new QualifierLabel.Label(" "));
+        assertThrows(NullPointerException.class, () -> new QualifierLabel.Label(nullString()));
+    }
+
+    // -----------------------------------------------------------------------
+    // the function
+    // -----------------------------------------------------------------------
+
+
+    @Test
+    void eachRowAnswersItsOwnFragmentAndAMissingValueOtherwiseNeverNull()
+    {
+        IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV", "DECOD", "XYZ", "", "DOSE")
+                .build();
+        Vector v = ModelQualifierLabel.evaluate(run(fa, provider(MODEL)),
+                List.of(column(fa, "FATESTCD")));
+        assertEquals("Severity/Intensity", v.value(0).cell().getValueAsString());
+        for (int row : new int[]
+        {
+                1, 2, 3
+        })
+        {
+            IDataValue cell = v.value(row).cell();
+            assertTrue(cell.isMissingOrInvalid(), "row " + row + " is a MissingValue");
+        }
+        assertEquals("Dose", v.value(4).cell().getValueAsString());
+    }
+
+
+    @Test
+    void anUnservableModelSkipsAndSoDoesNoProvider()
+    {
+        IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV").build();
+        assertThrows(UnusableProviderAnswerException.class, () -> ModelQualifierLabel
+                .evaluate(run(fa, provider(null)), List.of(column(fa, "FATESTCD"))));
+        assertThrows(UnusableProviderAnswerException.class,
+                () -> ModelQualifierLabel.evaluate(run(fa, null), List.of(column(fa, "FATESTCD"))));
+    }
+
+
+    @Test
+    void theAuthoringFormOfFaR013FindsOnlyAWrongLabel() throws Exception
+    {
+        Rule rule = load("not empty(model_qualifier_label(FATESTCD))"
+                + " and FATEST != model_qualifier_label(FATESTCD)");
+        assertNull(rule.getLoadError());
+        IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV", "SEV", "DECOD", "XYZ")
+                .str("FATEST", "Severity/Intensity", "Severity", "Anything", "Whatever").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, fa, _ -> null, "FA", provider(MODEL));
+        assertFalse(r.isSkipped());
+        List<Long> rows = new ArrayList<>();
+        r.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        assertEquals(List.of(2L), rows, "only the SEV record with the wrong label");
+        // no model bound: SKIPPED, never an empty pass
+        assertTrue(RuleRunnerCalls.execute(rule, fa, _ -> null, "FA", provider(null)).isSkipped());
+    }
+
+    // -----------------------------------------------------------------------
+    // helpers
+    // -----------------------------------------------------------------------
+
+
+    @SuppressWarnings("NullAway")
+    private static String nullString()
+    {
+        return null;
+    }
+
+
+    private static EvalRun run(IDataTable aTable, @Nullable MetadataProvider aProvider)
+    {
+        return EvalRun.fullRange(
+                EvaluationContext.builder().table(aTable).libraryProvider(aProvider).build());
+    }
+
+
+    private static Vector column(IDataTable aTable, String aName)
+    {
+        int idx = aTable.getMetaData().getColumnIndex(aName);
+        return new ColumnVector(aName, aTable.getColumn(idx),
+                aTable.getMetaData().getColumn(idx).getType());
+    }
+
+
+    private static Rule load(String aCheck) throws Exception
+    {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("Core", Map.of("Id", "FA-QUALIFIER"));
+        rule.put("Check", Map.of("expression", aCheck));
+        rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("FATESTCD")));
+        String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
+        return Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules().get("x"));
+    }
+
+
+    private static MetadataProvider provider(@Nullable StoredProduct aModel)
+    {
+        StoredProduct ig = StoredProduct.builder().key("standards/sdtmig/3-4").name("SDTMIG")
+                .version("3-4").build();
+        StoredCtPackage ct = new StoredCtPackage("sdtmct-2026-03-27", List.of());
+        CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary.fromStoredSdtm("sdtmig",
+                "3-4", ig, List.of(ct), List.of());
+        return MetadataLibraryProvider.forStoredSdtm(library, ig, aModel, "sdtmig", "3-4", ct.id(),
+                ct, null);
+    }
+
+
+    private static StoredClass modelClass(String aName, StoredVariable... aVariables)
+    {
+        return new StoredClass(aName, aName, null, List.of(aVariables), List.of(), null, List.of(),
+                List.of(), List.of());
+    }
+
+
+    private static StoredVariable var(String aName, String aLabel, @Nullable String aRestriction)
+    {
+        return StoredVariable.builder().name(aName).label(aLabel).usageRestrictions(aRestriction)
+                .build();
+    }
+}

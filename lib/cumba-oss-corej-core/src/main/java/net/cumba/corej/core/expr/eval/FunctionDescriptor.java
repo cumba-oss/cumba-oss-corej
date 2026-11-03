@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import java.util.List;
+import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.typed.ExprType;
 import org.jspecify.annotations.Nullable;
 
@@ -42,11 +43,46 @@ import org.jspecify.annotations.Nullable;
  * @param elementwise
  *            whether the call <b>lifts element-wise</b> over a list at its parameter 0 — see
  *            {@link #liftingElementwise()}; {@link #fn()} is then the lifted function
+ * @param rowParameter
+ *            the optional parameter whose <b>binding</b> makes an aggregate call per-row, or
+ *            {@code null} — see {@link #perRowWhenBound(String)} and
+ *            {@link #aggregateAt(Expr.Call)}
  */
 public record FunctionDescriptor(String name, List<Parameter> parameters, FunctionKind kind,
         @Nullable EvalFunction fn, @Nullable ProviderNeed provider, boolean aggregate,
-        boolean perRow, boolean perVariableMap, boolean elementwise)
+        boolean perRow, boolean perVariableMap, boolean elementwise, @Nullable String rowParameter)
 {
+
+    /**
+     * The nine-component shape: no parameter turns the aggregate per-row.
+     *
+     * @param name
+     *            the function name
+     * @param parameters
+     *            the ordered parameter list
+     * @param kind
+     *            the result shape
+     * @param fn
+     *            the implementation
+     * @param provider
+     *            the provider capability, or {@code null}
+     * @param aggregate
+     *            whether the call is an aggregate
+     * @param perRow
+     *            whether the call reads the row
+     * @param perVariableMap
+     *            whether the call answers a per-variable map
+     * @param elementwise
+     *            whether the call lifts element-wise
+     */
+    public FunctionDescriptor(String name, List<Parameter> parameters, FunctionKind kind,
+            @Nullable EvalFunction fn, @Nullable ProviderNeed provider, boolean aggregate,
+            boolean perRow, boolean perVariableMap, boolean elementwise)
+    {
+        this(name, parameters, kind, fn, provider, aggregate, perRow, perVariableMap, elementwise,
+                null);
+    }
+
 
     /**
      * The eight-component shape: not element-wise unless the flag says so.
@@ -157,7 +193,7 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
     public FunctionDescriptor withProvider(ProviderNeed aProvider)
     {
         return new FunctionDescriptor(name, parameters, kind, fn, aProvider, aggregate, perRow,
-                perVariableMap, elementwise);
+                perVariableMap, elementwise, rowParameter);
     }
 
 
@@ -184,7 +220,7 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
                     "function " + name + " cannot be both element-wise and an aggregate");
         }
         return new FunctionDescriptor(name, parameters, kind, fn, provider, true, perRow,
-                perVariableMap, elementwise);
+                perVariableMap, elementwise, rowParameter);
     }
 
 
@@ -214,7 +250,7 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
                     "function " + name + " cannot be both element-wise and a row reader");
         }
         return new FunctionDescriptor(name, parameters, kind, fn, provider, aggregate, true,
-                perVariableMap, elementwise);
+                perVariableMap, elementwise, rowParameter);
     }
 
 
@@ -243,7 +279,7 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
                     "function " + name + " cannot be both element-wise and a per-variable map");
         }
         return new FunctionDescriptor(name, parameters, kind, fn, provider, true, perRow, true,
-                elementwise);
+                elementwise, rowParameter);
     }
 
 
@@ -295,7 +331,74 @@ public record FunctionDescriptor(String name, List<Parameter> parameters, Functi
         }
         return new FunctionDescriptor(name, parameters, kind,
                 ElementwiseLift.lift(name, fn, kind == FunctionKind.BOOLEAN), provider, aggregate,
-                perRow, perVariableMap, true);
+                perRow, perVariableMap, true, rowParameter);
+    }
+
+
+    /**
+     * This aggregate turns <b>per-row</b> when {@code aParameter} is bound
+     * ({@code PLAN-corej-engine-sdtm-increment-gaps} ENG-D11, review H1): one descriptor, read per
+     * call. {@code ct_class_terms(ct_class=, ct_role=)} folds the table into one broadcast list;
+     * with {@code instrument=<column>} bound the same call answers one list per row, and its column
+     * operand's ROW demand must survive. Every reader that used to ask {@link #aggregate()} of a
+     * call asks {@link #aggregateAt(Expr.Call)} instead — a missed one would hand row 0's answer to
+     * every row (the XCUT H1 shape).
+     *
+     * @param aParameter
+     *            the optional parameter whose binding makes the call per-row
+     * @return the copy
+     */
+    public FunctionDescriptor perRowWhenBound(String aParameter)
+    {
+        if (!aggregate)
+        {
+            throw new IllegalArgumentException(
+                    "function " + name + ": only an aggregate can turn per-row when bound");
+        }
+        Parameter p = parameter(aParameter);
+        if (p == null || p.required() || p.collector())
+        {
+            throw new IllegalArgumentException("function " + name + ": '" + aParameter
+                    + "' must be an optional, non-collector parameter");
+        }
+        return new FunctionDescriptor(name, parameters, kind, fn, provider, aggregate, perRow,
+                perVariableMap, elementwise, aParameter);
+    }
+
+
+    /**
+     * Whether <b>this call</b> is an aggregate: {@link #aggregate()}, unless the
+     * {@link #rowParameter()} is bound in {@code aCall} — by name or by position (ENG-D11).
+     *
+     * @param aCall
+     *            the call of this descriptor
+     * @return whether the call folds the row axis
+     */
+    public boolean aggregateAt(Expr.Call aCall)
+    {
+        return aggregate && !binds(aCall, rowParameter);
+    }
+
+
+    /** Whether {@code aCall} binds the parameter {@code aParameter} (by name or by position). */
+    private boolean binds(Expr.Call aCall, @Nullable String aParameter)
+    {
+        if (aParameter == null)
+        {
+            return false;
+        }
+        if (aCall.kwargs().containsKey(aParameter))
+        {
+            return true;
+        }
+        for (int i = 0; i < parameters.size(); i++)
+        {
+            if (parameters.get(i).name().equals(aParameter))
+            {
+                return i < aCall.args().size();
+            }
+        }
+        return false;
     }
 
 

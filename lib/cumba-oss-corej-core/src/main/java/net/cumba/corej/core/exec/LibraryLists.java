@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -13,6 +14,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses;
+import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
 import net.cumba.corej.core.expr.eval.Vector;
@@ -22,6 +24,8 @@ import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
 import net.cumba.datatable.metadata.ICodelistEntry;
+import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -126,6 +130,29 @@ public final class LibraryLists
      */
     public static final Set<String> CT_ROLES = Set.of("Test Code", "Test Name", "Original Response",
             "Character Response", "Category");
+
+    /**
+     * The optional {@code instrument} parameter of {@link #CT_CLASS_TERMS}
+     * ({@code PLAN-corej-engine-sdtm-increment-gaps} G-351): a column reference to the record's
+     * {@code --CAT}. Bound, it makes the call <b>per-row</b> (ENG-D11:
+     * {@code FunctionDescriptor.perRowWhenBound}).
+     */
+    public static final String INSTRUMENT_PARAMETER = "instrument";
+
+    /**
+     * The roles {@code instrument=} admits (ENG-D2, review M6): only the Test Code and Test Name
+     * lists follow the measured {@code <synonym>TC} / {@code <synonym>TN} convention; any other
+     * role with {@code instrument=} is a load error.
+     */
+    public static final Set<String> INSTRUMENT_ROLES = Set.of("Test Code", "Test Name");
+
+    /** Per QRS class, the submission value of its category codelist (ENG-D2). */
+    public static final Map<String, String> INSTRUMENT_CATEGORY_CODELISTS = Map.of("Questionnaire",
+            "QSCAT", "Functional Test", "FTCAT", "Clinical Classification", "CCCAT");
+
+    /** Per {@link #INSTRUMENT_ROLES} role, the codelist submission-value suffix (ENG-D2). */
+    public static final Map<String, String> INSTRUMENT_ROLE_SUFFIXES = Map.of("Test Code", "TC",
+            "Test Name", "TN");
 
     /** The {@code level} vocabulary of {@link #CODELIST_TERMS}. */
     public static final Set<String> LEVELS = Set.of("term", "codelist");
@@ -861,26 +888,90 @@ public final class LibraryLists
      * provider SKIPs, as for every Library function.
      * </p>
      *
+     * <p>
+     * ⭐ <b>{@code instrument=}</b> ({@code PLAN-corej-engine-sdtm-increment-gaps} G-351, ENG-D2):
+     * bound to the record's {@code --CAT} column, with {@code ct_role} Test Code or Test Name (a
+     * load error otherwise), the call answers <b>per row</b> the terms of that record's instrument
+     * only — the descriptor is an aggregate only while {@code instrument} is unbound (ENG-D11) —
+     * and an instrument without a list is the empty list, never a SKIP.
+     * </p>
+     *
      * @param run
      *            the evaluation run
      * @param args
      *            the bound {@code ct_class} and {@code ct_role} (static strings of their closed
-     *            vocabularies, checked at load)
-     * @return the broadcast list, possibly empty
+     *            vocabularies, checked at load) and the optional {@code instrument} column
+     * @return the broadcast list, possibly empty; with {@code instrument} bound, one list per row
      */
     public static Vector ctClassTerms(EvalRun run, List<Vector> args)
     {
         MetadataProvider provider = ListFunctionSupport.library(run, CT_CLASS_TERMS);
         String ctClass = ListFunctionSupport.staticString(args.get(0), run.rowCount());
         String ctRole = ListFunctionSupport.staticString(args.get(1), run.rowCount());
+        Vector instrument = args.size() > 2 ? args.get(2) : null;
         if (ctClass == null || ctRole == null)
         {
             return ListFunctionSupport.broadcast(CT_CLASS_TERMS, List.of());
         }
-        List<String> values = provider.getCodelistsOfClass(ctClass, ctRole).stream()
-                .flatMap(cl -> cl.getEntries().stream()).map(ICodelistEntry::getCodeValue)
-                .filter(Objects::nonNull).distinct().toList();
-        return ListFunctionSupport.broadcast(CT_CLASS_TERMS, values);
+        if (instrument != null)
+        {
+            return instrumentTerms(run, provider, ctClass, ctRole, instrument);
+        }
+        return ListFunctionSupport.broadcast(CT_CLASS_TERMS,
+                submissionValues(provider.getCodelistsOfClass(ctClass, ctRole)));
+    }
+
+
+    /**
+     * The per-row arm of {@link #ctClassTerms}: {@code instrument=} is bound, so each row answers
+     * the terms of <b>its own</b> instrument's lists
+     * ({@link MetadataProvider#getCodelistsOfInstrument}, ENG-D2), one list instance per distinct
+     * {@code --CAT} value, shared by every row naming it (the {@link ParentModelColumnOrder}
+     * shape). A missing or blank {@code --CAT}, a sponsor instrument and an instrument the
+     * convention misses all answer the empty list, a value, never a SKIP (ENG-D4). The answers are
+     * computed before the vector is returned, so the producer only reads an immutable map.
+     */
+    private static Vector instrumentTerms(EvalRun run, MetadataProvider provider, String ctClass,
+            String ctRole, Vector instrument)
+    {
+        int rowCount = run.rowCount();
+        Map<String, List<Object>> byInstrument = new HashMap<>();
+        for (int r = 0; r < rowCount; r++)
+        {
+            String category = presentText(instrument, r);
+            if (!category.isEmpty() && !byInstrument.containsKey(category))
+            {
+                List<Object> terms = List.copyOf(submissionValues(
+                        provider.getCodelistsOfInstrument(ctClass, ctRole, category)));
+                ListValueGuard.requireNoNullElement(terms,
+                        () -> CT_CLASS_TERMS + "(instrument=" + category + ")");
+                byInstrument.put(category, terms);
+            }
+        }
+        Map<String, List<Object>> answers = Map.copyOf(byInstrument);
+        return new ComputedVector(rowCount, DataValueType.STRING,
+                row -> answers.getOrDefault(presentText(instrument, row), List.of()));
+    }
+
+
+    /** The term submission values of {@code lists}, order-preserving and deduplicated. */
+    private static List<String> submissionValues(List<ICodeList> lists)
+    {
+        return lists.stream().flatMap(cl -> cl.getEntries().stream())
+                .map(ICodelistEntry::getCodeValue).filter(Objects::nonNull).distinct().toList();
+    }
+
+
+    /** A row's present text, {@code ""} for a missing or invalid cell. */
+    private static String presentText(Vector v, int row)
+    {
+        IDataValue cell = v.value(row).cell();
+        if (cell.isMissingOrInvalid())
+        {
+            return "";
+        }
+        String value = cell.getValueAsString();
+        return value == null ? "" : value;
     }
 
 

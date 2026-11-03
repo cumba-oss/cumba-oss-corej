@@ -530,6 +530,69 @@ public interface MetadataProvider
 
 
     /**
+     * The codelists of the run's bound CT that hold <b>one instrument's</b> codes of a QRS class
+     * and role — e.g. {@code ("Questionnaire", "Test Code", "PHQ-9")} answers the PHQ-9 Test Code
+     * list only. Backs {@code ct_class_terms(ct_class=, ct_role=, instrument=)}
+     * ({@code PLAN-corej-engine-sdtm-increment-gaps} G-351, ENG-D2): the {@code --CAT} value is
+     * looked up in the class's category codelist ({@code QSCAT} / {@code FTCAT} / {@code CCCAT}),
+     * and the term's CDISC synonyms name the instrument's lists ({@code <synonym>TC} for Test Code,
+     * {@code <synonym>TN} for Test Name) among {@link #getCodelistsOfClass} of that class and role.
+     *
+     * <p>
+     * ⚠ A <b>capability</b>, as {@link #getCodelistsOfClass}: empty when no CT is bound, when the
+     * category value is no term of the category codelist (a sponsor instrument), when no synonym
+     * names a list of the class and role (the CT irregularity {@code FACT-ICM V4}, ENG-D3), or when
+     * this provider has no lookup. Empty is an answer, never a SKIP: the rule then finds nothing
+     * for that record (the conservative direction). Only the Test Code and Test Name roles are
+     * served (ENG-D2; any other role is a load error at the expression surface). A decorator must
+     * forward it.
+     * </p>
+     *
+     * @param aQrsClass
+     *            the QRS class ({@code Clinical Classification}, {@code Questionnaire},
+     *            {@code Functional Test})
+     * @param aRole
+     *            the role ({@code Test Code} or {@code Test Name})
+     * @param aCategoryValue
+     *            the record's {@code --CAT} value, compared exactly
+     * @return the instrument's codelists, possibly empty, never {@code null}
+     */
+    default List<ICodeList> getCodelistsOfInstrument(String aQrsClass, String aRole,
+            String aCategoryValue)
+    {
+        return List.of();
+    }
+
+
+    /**
+     * The label of the SDTM model's Events or Interventions qualifier {@code --<fragment>} for the
+     * run's bound IG — what an FA record whose {@code FATESTCD} borrows that qualifier must carry
+     * as {@code FATEST} (SDTMIG FA; backs {@code model_qualifier_label(<fragment>)},
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-400, ENG-D7 / ENG-D8). Only a root the FA
+     * domain may use answers ({@code UsageRestrictions.allowsDomain("FA", FINDINGS ABOUT)}); a
+     * fragment whose Events and Interventions roots carry <b>different</b> labels ({@code DECOD},
+     * {@code LOC}, {@code MODIFY}) is {@link QualifierLabel.NotAQualifier}: the record's claim
+     * cannot be decided against one label.
+     *
+     * <p>
+     * ⚠ Three states, never {@code null}: a label; not a qualifier (incl. the two-class
+     * disagreement), which the function answers as a MissingValue; and
+     * {@link QualifierLabel.Unservable} — no model product bound, or this provider has no lookup —
+     * which SKIPs the rule. The default is {@code Unservable}, so a provider without the lookup
+     * SKIPs loudly instead of reading as "no finding". A decorator must forward it.
+     * </p>
+     *
+     * @param aFragment
+     *            the qualifier fragment without its {@code --} prefix (e.g. {@code SEV})
+     * @return the three-state answer, never {@code null}
+     */
+    default QualifierLabel getModelQualifierLabel(String aFragment)
+    {
+        return QualifierLabel.UNSERVABLE;
+    }
+
+
+    /**
      * Returns variable metadata (type, role, label, etc.) for a specific variable in a domain.
      *
      * @param domain

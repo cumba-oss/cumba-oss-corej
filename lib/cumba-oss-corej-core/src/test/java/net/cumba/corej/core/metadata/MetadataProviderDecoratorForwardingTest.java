@@ -143,6 +143,12 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals("FB:C66769", p.getCodelist("C66769").map(ICodeList::getName).orElseThrow());
         assertEquals(List.of("FB:QRS/Instrument"), p.getCodelistsOfClass("QRS", "Instrument")
                 .stream().map(ICodeList::getName).toList());
+        // PLAN-corej-engine-sdtm-increment-gaps G-351 / G-400
+        assertEquals(List.of("FB:QRS/Test Code/PHQ-9"),
+                p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9").stream()
+                        .map(ICodeList::getName).toList());
+        assertEquals(new net.cumba.corej.core.exec.QualifierLabel.Label("FB:SEV"),
+                p.getModelQualifierLabel("SEV"));
     }
 
 
@@ -193,6 +199,9 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(List.of(), p.getModelVariables("AE"));
         assertEquals(List.of(), p.getModelVariablesForClass("EVENTS"));
         assertEquals(List.of(), p.getCodelistsOfClass("QRS", "Instrument"));
+        assertEquals(List.of(), p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9"));
+        assertEquals(net.cumba.corej.core.exec.QualifierLabel.UNSERVABLE,
+                p.getModelQualifierLabel("SEV"), "a Define-XML carries no model labels");
         assertEquals(Map.of(), p.getCodelistCodeMap("AE", "AESEV"));
         assertEquals(Optional.empty(), p.getCodelist("C66769"));
         assertEquals(Optional.empty(), p.isCodelistExtensible("C66769"));
@@ -266,6 +275,11 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(Map.of("BASE", "AE.AESEV"), p.getCodelistCodeMap("AE", "AESEV"));
         assertEquals(List.of("BASE:QRS/Instrument"), p.getCodelistsOfClass("QRS", "Instrument")
                 .stream().map(ICodeList::getName).toList());
+        assertEquals(List.of("BASE:QRS/Test Code/PHQ-9"),
+                p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9").stream()
+                        .map(ICodeList::getName).toList());
+        assertEquals(new net.cumba.corej.core.exec.QualifierLabel.Label("BASE:SEV"),
+                p.getModelQualifierLabel("SEV"));
         assertEquals("BASE:define-version", p.getDefineVersion());
         assertEquals(List.of("BASE:keys/AE"), p.getKeyVariables("AE"));
         assertEquals(List.of(Map.of("name", "BASE:model-variables/AE")), p.getModelVariables("AE"));
@@ -356,6 +370,21 @@ class MetadataProviderDecoratorForwardingTest
         public List<ICodeList> getCodelistsOfClass(String aQrsClass, String aRole)
         {
             return List.of(codelist(aQrsClass + "/" + aRole));
+        }
+
+
+        @Override
+        public List<ICodeList> getCodelistsOfInstrument(String aQrsClass, String aRole,
+                String aCategoryValue)
+        {
+            return List.of(codelist(aQrsClass + "/" + aRole + "/" + aCategoryValue));
+        }
+
+
+        @Override
+        public net.cumba.corej.core.exec.QualifierLabel getModelQualifierLabel(String aFragment)
+        {
+            return new net.cumba.corej.core.exec.QualifierLabel.Label(tag + ":" + aFragment);
         }
 
 
