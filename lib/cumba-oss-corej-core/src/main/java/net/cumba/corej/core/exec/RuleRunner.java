@@ -2287,9 +2287,15 @@ public final class RuleRunner
                 // The stamp is the DATASET unit, not the anchor row: this branch is a collapsed
                 // {} verdict, and another level of the same rule may reach the same verdict via
                 // datasetBroadcastResult or anchor at a different first firing row.
-                violations.add(new Violation(ctx.getTable().getRealRowIndex(r), projected.values(),
-                        null, null, Map.of(), null, stamp(ctx, () -> Violation.Unit.DATASET), null,
-                        projected.namedColumns()));
+                // D-ROW0 (FOLD-CORE second fold): a {} Check reads no row — every row fires alike
+                // (the CDISC-CG0016 $-only shape whose library-bound bindings the fold pre-pass
+                // could not decide) — so the anchor names no record: Violation.NO_ROW. A {ROW}
+                // Check's first firing row is an offending record and stays named (M2, rulings
+                // 2/9); the projection reads row r's frame either way.
+                long anchor = domain != null && domain.isBroadcast() ? Violation.NO_ROW
+                        : ctx.getTable().getRealRowIndex(r);
+                violations.add(new Violation(anchor, projected.values(), null, null, Map.of(), null,
+                        stamp(ctx, () -> Violation.Unit.DATASET), null, projected.namedColumns()));
             }
         }
 

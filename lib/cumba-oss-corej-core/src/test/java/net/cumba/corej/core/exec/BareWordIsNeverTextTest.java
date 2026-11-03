@@ -154,8 +154,9 @@ class BareWordIsNeverTextTest
             quoted("T3", "varname() == \"AETERM\"", List.of(), "[0]"),
             quoted("T4", "AETERM in [\"A\", \"B\"]", List.of(), "[1, 2]"),
             quoted("T4 numeric", "AESEQ in [1, 2]", List.of(), "[1, 2]"),
-            quoted("T5", "not contains_all($a, [\"A\", \"D\"])", A, "[1]"),
-            quoted("T6", "shares_elements_with($a, [\"A\", \"Z\"])", A, "[1]"));
+            // a {} verdict (only $ bindings) names no row: getRowNumber() 0 (D-ROW0, FOLD-CORE)
+            quoted("T5", "not contains_all($a, [\"A\", \"D\"])", A, "[0]"),
+            quoted("T6", "shares_elements_with($a, [\"A\", \"Z\"])", A, "[0]"));
 
     private static Row row(String site, String expression, List<String> bindings, String bare,
             String... suggestions)

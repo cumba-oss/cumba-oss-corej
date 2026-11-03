@@ -229,9 +229,10 @@ class RuleRunnerReachTest
         assertEquals(List.of(0L, 2L), RuleRunnerCalls.execute(rule, ae).getViolations().stream()
                 .map(Violation::getRow).toList());
         rule.setEvaluationDomain(net.cumba.corej.core.expr.eval.Domain.DATASET);
+        // one finding, and a {} verdict names no row (D-ROW0, FOLD-CORE second fold)
         assertEquals(
-                List.of(0L), RuleRunnerCalls.execute(rule, ae).getViolations().stream()
-                        .map(Violation::getRow).toList(),
+                List.of(Violation.NO_ROW), RuleRunnerCalls.execute(rule, ae).getViolations()
+                        .stream().map(Violation::getRow).toList(),
                 "the second answer follows the stored domain");
     }
 

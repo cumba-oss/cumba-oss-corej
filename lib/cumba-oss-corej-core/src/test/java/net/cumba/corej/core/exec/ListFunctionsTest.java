@@ -1266,6 +1266,37 @@ class ListFunctionsTest
 
 
     @Test
+    void theCg0016ShapeIsADatasetVerdictThatNamesNoRow() throws Exception
+    {
+        // FOLD-CORE second fold (D-ROW0): CDISC-CG0016's chain — $-only Check over library and
+        // dataset lists, no Sensitivity — is a verdict about the dataset; it names no record
+        Rule rule = rule("not contains_all($dataset_variables_upper, $expected_variables_upper)",
+                List.of("!$dataset_variables_upper", "!$expected_variables_upper",
+                        "!$expected_variables_absent_upper"),
+                "$expected_variables", "expected_variables()", "$expected_variables_upper",
+                "upper($expected_variables)", "$dataset_variables",
+                "get_column_order_from_dataset()", "$dataset_variables_upper",
+                "upper($dataset_variables)", "$expected_variables_absent_upper",
+                "minus($expected_variables, subtract=$dataset_variables_upper)");
+        Library lib = new Library();
+        lib.expectedVariables = List.of("STUDYID", "AESER");
+        IDataTable ae = MockTable.of().col("STUDYID", "S", "S", "S").col("USUBJID", "1", "2", "3")
+                .name("AE").build();
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, ae, NO_INVENTORY, null, lib);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        assertEquals(List.of(Violation.NO_ROW),
+                result.getViolations().stream().map(Violation::getRow).toList(),
+                rule.getEvaluationDomain() + " sensitivity=" + rule.getSensitivity() + " units="
+                        + result.getViolations().stream().map(Violation::getUnit).toList());
+        // the Record twin collapses the same {} verdict the same way
+        rule.setSensitivity(net.cumba.corej.core.model.Sensitivity.RECORD);
+        RuleExecutionResult record = RuleRunnerCalls.execute(rule, ae, NO_INVENTORY, null, lib);
+        assertEquals(List.of(Violation.NO_ROW),
+                record.getViolations().stream().map(Violation::getRow).toList());
+    }
+
+
+    @Test
     void theCg0314ShapeFiresOnASplitParentAndSkipsWhenTheLibraryAnswersNothing() throws Exception
     {
         Rule rule = rule("QNAM in $model_variables", List.of("QNAM", "$model_variables"),

@@ -58,7 +58,8 @@ class JoinedByteLengthEncodingTest
     @Test
     void aJoinedColumnsByteCountUsesTheJoinedTablesEncoding()
     {
-        assertEquals(List.of(1L), fired("max_value_length(J.S, unit=\"bytes\") == 2"),
+        // a max_value_length() Check is a {} verdict: no row, getRowNumber() 0 (D-ROW0, FOLD-CORE)
+        assertEquals(List.of(0L), fired("max_value_length(J.S, unit=\"bytes\") == 2"),
                 "J declares UTF-8: é is 2 bytes there (the primary's windows-1252 would say 1)");
         assertEquals(List.of(1L), fired("len(J.S, unit=\"bytes\") == 2"));
         assertEquals(List.of(1L), fired("len(J.S, unit=\"bytes\") == 2"));
@@ -102,12 +103,12 @@ class JoinedByteLengthEncodingTest
     void theControls()
     {
         // a written encoding= always wins
-        assertEquals(List.of(1L),
+        assertEquals(List.of(0L),
                 fired("max_value_length(J.S, unit=\"bytes\", encoding=\"windows-1252\") == 1"));
         assertEquals(List.of(1L),
                 fired("len(J.S, unit=\"bytes\", encoding=\"windows-1252\") == 1"));
         // a primary column keeps the primary's Encoding
-        assertEquals(List.of(1L), fired("max_value_length(S, unit=\"bytes\") == 1"));
+        assertEquals(List.of(0L), fired("max_value_length(S, unit=\"bytes\") == 1"));
         assertEquals(List.of(1L), fired("len(S, unit=\"bytes\") == 1"));
         // a compound argument keeps the evaluated table's Encoding (the bytes are no longer a
         // column's cells)

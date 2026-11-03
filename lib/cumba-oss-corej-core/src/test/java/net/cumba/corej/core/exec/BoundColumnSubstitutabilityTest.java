@@ -193,7 +193,7 @@ class BoundColumnSubstitutabilityTest
                 "AEDECOD");
         // target
         alike("has_same_values($x)", "has_same_values(AETERM)", Set.of(), "$x", "AETERM");
-        alike("not has_same_values($x)", "not has_same_values(AETERM)", Set.of(1L), "$x", "AETERM"); // a
+        alike("not has_same_values($x)", "not has_same_values(AETERM)", Set.of(0L), "$x", "AETERM"); // a
                                                                                                      // whole-column
                                                                                                      // verdict,
                                                                                                      // reported
@@ -228,8 +228,9 @@ class BoundColumnSubstitutabilityTest
     {
         alike("not contains_all($x, $y)", "not contains_all(AETERM, $y)", Set.of(), "$x", "AETERM",
                 "$y", "[\"A\"]");
-        alike("not contains_all($x, $y)", "not contains_all(AETERM, $y)", Set.of(1L), "$x",
-                "AETERM", "$y", "[\"Q\"]"); // a whole-column verdict, reported once
+        // a whole-column verdict, reported once, names no row: getRowNumber() 0 (D-ROW0)
+        alike("not contains_all($x, $y)", "not contains_all(AETERM, $y)", Set.of(0L), "$x",
+                "AETERM", "$y", "[\"Q\"]");
         assertEquals(2, comparisons, "every row of the matrix was compared, bound and inline");
     }
 
