@@ -359,8 +359,7 @@ public final class RuleClassifier
             // bound (ct_class_terms(…, instrument=QSCAT), FunctionDescriptor.aggregateAt) — reads
             // its column operand per record, so its usage is RECORD, never the DATASET scope a
             // dataset-level list denotes
-            net.cumba.corej.core.expr.eval.FunctionDescriptor d = net.cumba.corej.core.expr.eval.FunctionRegistry
-                    .descriptor(call.name());
+            FunctionDescriptor d = FunctionRegistry.descriptor(call.name());
             if (ParentModelColumnOrder.NAME.equals(call.name())
                     || (d != null && d.aggregate() && !d.aggregateAt(call)))
             {
