@@ -109,6 +109,11 @@ class ScenarioDeclaredScopeProviderTest
         {
             return Optional.of(tag);
         }
+        if (type == net.cumba.corej.core.exec.QualifierLabel.class)
+        {
+            // G-400 (PLAN-corej-engine-sdtm-increment-gaps): a distinct, tagged answer
+            return new net.cumba.corej.core.exec.QualifierLabel.Label(tag);
+        }
         throw new AssertionError("no answer for return type " + type + " of " + aMethod);
     }
 
