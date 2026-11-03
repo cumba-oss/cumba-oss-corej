@@ -1140,10 +1140,15 @@ public final class GroupSemantics
                 && !KeyColumns.anyBlank(values, r, GroupKeyPolicy.FOLD_BLANK_KEYS);
         GroupIndex byName = GroupIndex.build(rowCount, name, participates);
         GroupIndex byValues = GroupIndex.build(rowCount, values, r -> byName.groupOf(r) >= 0);
-        int[] keyColumns = new int[valueIdx.length + 1];
-        keyColumns[0] = nameIdx;
-        System.arraycopy(valueIdx, 0, keyColumns, 1, valueIdx.length);
-        GroupingCounters.built(start, table, keyColumns, null, "is_unique_relationship");
+        if (start != 0)
+        {
+            // only when the instrument is on: the combined key column array exists for the
+            // instrument alone (no allocation while it is off)
+            int[] keyColumns = new int[valueIdx.length + 1];
+            keyColumns[0] = nameIdx;
+            System.arraycopy(valueIdx, 0, keyColumns, 1, valueIdx.length);
+            GroupingCounters.built(start, table, keyColumns, null, "is_unique_relationship");
+        }
         boolean[] nameNotUnique = mixedPartner(byName, byValues);
         boolean[] valuesNotUnique = mixedPartner(byValues, byName);
         BitSet result = new BitSet(rowCount);

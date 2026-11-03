@@ -666,16 +666,26 @@ public final class ComputedVector implements Vector
      * Tells {@code v} that its next reader reads <b>every row once, in row order</b>
      * ({@code PLAN-corej-memory-footprint-followups} unit 2, trigger (ii)): a lazy, memoising
      * {@link ComputedVector} of {@code rowCount} rows that no read has touched yet then builds its
-     * frozen form <b>while</b> it is read instead of a per-row memo — each row is produced exactly
-     * once, at the read that asks for it (so the order in which the reader interleaves this vector
-     * with others is unchanged), its carrier keyed into the dictionary of the
-     * {@linkplain #storeForm frozen store form}; the read that completes the scan publishes the
-     * frozen form, and every later read answers from it. A dictionary that would outgrow the cap
-     * (the store form's {@code min(MAX_LEVELS, rows / 2)}), a carrier that is not internable, or a
-     * read out of row order ends the freeze: the rows read so far move into the memo and the vector
-     * continues as a memoised one — no row is ever produced twice. Any other vector, a vector
+     * frozen form <b>while</b> it is read instead of a per-row memo — each row is produced at the
+     * first {@link #value} read that asks for it (so the order in which the reader interleaves this
+     * vector with others is unchanged), its carrier keyed into the dictionary of the
+     * {@linkplain #storeForm frozen store form}; a repeated read of a coded row answers its level.
+     * The freeze is not bound to one reader or one scan: it stays armed across readers until the
+     * read of the last row publishes the frozen form (every later read answers from it) or it ends.
+     * A dictionary that would outgrow the cap (the store form's {@code min(MAX_LEVELS, rows / 2)}),
+     * a carrier that is not internable, or a read of any row but the next uncoded one (out of row
+     * order) ends it: the rows coded so far move into the memo and the vector continues as a
+     * memoised one, so no row is produced twice through {@link #value}. Any other vector, a vector
      * already read, a stored or unmemoised one, and one of fewer than
      * {@link #FULL_SCAN_FREEZE_MIN_ROWS} rows is left as it is.
+     *
+     * <p>
+     * &#9888; What it does not keep: the once-per-row holds for {@link #value} reads only. A
+     * {@link #storeForm} of the vector while its freeze is armed but incomplete takes the coded
+     * rows from the freeze and produces the others without coding them, so a later {@link #value}
+     * read produces such a row a second time; and a reader that stops before the last row leaves
+     * the freeze (its dictionary and its per-row code array) held by the vector.
+     * </p>
      *
      * <p>
      * Freezing lowers what the scan RETAINS: {@code dy(FTDTC, DM.RFSTDTC)} over sdtm-big's FT held

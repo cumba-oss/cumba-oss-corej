@@ -393,8 +393,13 @@ final class IndexHelper
         IntPredicate include = policy.keepMissings() ? null
                 : r -> !KeyColumns.anyBlank(keys, r, policy);
         GroupIndex index = GroupIndex.build(n, keys, include);
-        GroupingCounters.built(start, table, columns, patterns,
-                policy.keepMissings() + "/" + policy.blankness());
+        if (start != 0)
+        {
+            // only when the instrument is on: the policy label is a string concatenation, and this
+            // is the engine's hot path (no allocation while the instrument is off)
+            GroupingCounters.built(start, table, columns, patterns,
+                    policy.keepMissings() + "/" + policy.blankness());
+        }
         return index;
     }
 
