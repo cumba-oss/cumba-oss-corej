@@ -1443,8 +1443,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
     {
         String category = LibraryLists.INSTRUMENT_CATEGORY_CODELISTS.get(aQrsClass);
         String suffix = LibraryLists.INSTRUMENT_ROLE_SUFFIXES.get(aRole);
-        if (category == null || suffix == null || aCategoryValue == null
-                || aCategoryValue.isEmpty())
+        if (category == null || suffix == null || aCategoryValue.isEmpty())
         {
             return List.of();
         }
@@ -1521,7 +1520,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
         {
             return QualifierLabel.UNSERVABLE;
         }
-        if (aFragment == null || aFragment.isBlank())
+        if (aFragment.isBlank())
         {
             return QualifierLabel.NOT_A_QUALIFIER;
         }

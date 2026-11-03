@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
@@ -68,8 +69,12 @@ public final class ModelQualifierLabel
         for (int r = 0; r < rowCount; r++)
         {
             IDataValue cell = fragment.value(r).cell();
-            String text = cell.isMissingOrInvalid() ? null : cell.getValueAsString();
-            if (text == null || text.isEmpty() || labels.containsKey(text))
+            if (cell.isMissingOrInvalid())
+            {
+                continue;
+            }
+            String text = Objects.requireNonNullElse(cell.getValueAsString(), "");
+            if (text.isEmpty() || labels.containsKey(text))
             {
                 continue;
             }
@@ -91,9 +96,9 @@ public final class ModelQualifierLabel
             {
                 return cell;
             }
-            String text = cell.getValueAsString();
-            String label = text == null ? null : answers.get(text);
-            return label == null || label.isEmpty() ? ScalarSemantics.computedMissing() : label;
+            String label = answers
+                    .getOrDefault(Objects.requireNonNullElse(cell.getValueAsString(), ""), "");
+            return label.isEmpty() ? ScalarSemantics.computedMissing() : label;
         });
     }
 }

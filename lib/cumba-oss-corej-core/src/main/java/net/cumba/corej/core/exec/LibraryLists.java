@@ -966,12 +966,8 @@ public final class LibraryLists
     private static String presentText(Vector v, int row)
     {
         IDataValue cell = v.value(row).cell();
-        if (cell.isMissingOrInvalid())
-        {
-            return "";
-        }
-        String value = cell.getValueAsString();
-        return value == null ? "" : value;
+        return cell.isMissingOrInvalid() ? ""
+                : Objects.requireNonNullElse(cell.getValueAsString(), "");
     }
 
 

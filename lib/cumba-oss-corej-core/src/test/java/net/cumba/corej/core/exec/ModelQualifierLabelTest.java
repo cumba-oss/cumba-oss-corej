@@ -19,6 +19,7 @@ import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.eval.ColumnVector;
+import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
@@ -59,7 +60,9 @@ class ModelQualifierLabelTest
                             var("--DECOD", "Dictionary-Derived Term", null),
                             var("--LOC", "Location", null), var("--BLANK", " ", null)),
                     modelClass("Findings",
-                            var("--ORRES", "Result or Finding in Original Units", null))))
+                            var("--ORRES", "Result or Finding in Original Units", null)),
+                    // a class without a name is never walked: its --SEV would make SEV ambiguous
+                    modelClass(null, var("--SEV", "Not The Model's Severity", null))))
             .build();
 
     // -----------------------------------------------------------------------
@@ -145,6 +148,22 @@ class ModelQualifierLabelTest
 
 
     @Test
+    void aMissingArgumentAnswersThatMissingAndAsksNothing()
+    {
+        IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV", "SEV").build();
+        // no model bound: a lookup would SKIP, so no SKIP proves nothing was asked
+        Vector arg = ConstVector.computedMissing();
+        Vector v = ModelQualifierLabel.evaluate(run(fa, provider(null)), List.of(arg));
+        for (int row = 0; row < 2; row++)
+        {
+            IDataValue cell = v.value(row).cell();
+            assertTrue(cell.isMissingOrInvalid(), "row " + row);
+            assertSame(arg.value(row).cell(), cell, "the argument's own missing cell, D36");
+        }
+    }
+
+
+    @Test
     void anUnservableModelSkipsAndSoDoesNoProvider()
     {
         IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV").build();
@@ -222,7 +241,7 @@ class ModelQualifierLabelTest
     }
 
 
-    private static StoredClass modelClass(String aName, StoredVariable... aVariables)
+    private static StoredClass modelClass(@Nullable String aName, StoredVariable... aVariables)
     {
         return new StoredClass(aName, aName, null, List.of(aVariables), List.of(), null, List.of(),
                 List.of(), List.of());
