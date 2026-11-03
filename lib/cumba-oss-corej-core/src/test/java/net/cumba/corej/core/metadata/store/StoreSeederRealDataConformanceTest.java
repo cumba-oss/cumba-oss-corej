@@ -28,10 +28,8 @@ import net.cumba.cdisc.metadata.store.pickle.PickleCacheSeeder;
 import net.cumba.cdisc.metadata.store.pickle.SeedOptions;
 import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
 import net.cumba.cdisc.metadata.store.seed.SeedFixtures;
-import net.cumba.cdisc.metadata.store.seed.StoreErrata;
 import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
 import net.cumba.cdisc.metadata.store.seed.StoreSeedReport;
-import net.cumba.cdisc.metadata.store.seed.WebApiStoreSeeder;
 import net.cumba.web.api.cache.GzipFileApiCache;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -41,7 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The plan §5.1 byte-identity conformance over the REAL corpora: the full 463 MB pickle cache (206
  * CT packages, 34 IGs, 14 models) seeded by {@link PickleStoreSeeder}, against
- * {@link WebApiStoreSeeder} reading a web-api cache generated from those same pickles by the
+ * {@code WebApiStoreSeeder} reading a web-api cache generated from those same pickles by the
  * production {@code PickleCacheSeeder} — plus the one document that has no pickle source,
  * {@code /mdr/products}, copied from the recorded real cache (measured 2026-09-08: its 34
  * Implementation-Guide entries match the pickle's standards keys one for one).
@@ -156,9 +154,9 @@ class StoreSeederRealDataConformanceTest
         // The web cache is GENERATED from the pickles, so it carries the pickle's encoding
         // artefacts: the pickle-scoped errata entries (review F2) apply to it as to the pickles,
         // which is what keeps this a comparison of the two projections.
-        StoreSeedReport webReport = new WebApiStoreSeeder(SeedFixtures.offlineAccess(webCache),
-                StoreErrata.SOURCE_PICKLE).seed(
-                        StoreSeedOptions.of(fromWebApi).withProvenanceOverride(FIXED_PROVENANCE));
+        StoreSeedReport webReport = SeedFixtures
+                .pickleScopedWebApiSeeder(SeedFixtures.offlineAccess(webCache))
+                .seed(StoreSeedOptions.of(fromWebApi).withProvenanceOverride(FIXED_PROVENANCE));
 
         assertEquals(-1, Files.mismatch(fromPickles, fromWebApi),
                 "the two seeders diverged on the real corpus; pickle report: "
@@ -615,7 +613,7 @@ class StoreSeederRealDataConformanceTest
         static ErrataAllowances fromRegister()
         {
             ErrataAllowances a = new ErrataAllowances();
-            for (StoreErrata.Entry e : StoreErrata.load().entries())
+            for (SeedFixtures.ErrataRow e : SeedFixtures.errataRegister())
             {
                 switch (e.kind())
                 {

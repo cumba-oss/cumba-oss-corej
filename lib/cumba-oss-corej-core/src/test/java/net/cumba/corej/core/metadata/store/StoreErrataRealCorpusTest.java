@@ -25,7 +25,7 @@ import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.cdisc.metadata.store.pickle.LocalPickleSource;
 import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
-import net.cumba.cdisc.metadata.store.seed.StoreErrata;
+import net.cumba.cdisc.metadata.store.seed.SeedFixtures;
 import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
 import net.cumba.cdisc.metadata.store.seed.StoreSeedReport;
 import org.jspecify.annotations.Nullable;
@@ -118,9 +118,9 @@ class StoreErrataRealCorpusTest
                 "every entry applies to a pickle seed (none is scoped to the Web API only)");
         assertEquals(List.of(), r.details(), "a conforming seed has no detail lines");
         assertFalse(r.summary().contains("stale errata"), r.summary());
-        List<StoreErrata.Entry> entries = StoreErrata.load().entries();
+        List<SeedFixtures.ErrataRow> entries = SeedFixtures.errataRegister();
         assertEquals(entries.size(), r.errataApplied().size());
-        assertEquals(entries.stream().map(StoreErrata.Entry::id).toList(), r.errataApplied(),
+        assertEquals(entries.stream().map(SeedFixtures.ErrataRow::id).toList(), r.errataApplied(),
                 "applied in register order, every one");
         Set<String> issues = new TreeSet<>();
         entries.forEach(e -> issues.add(e.issue().substring(0, e.issue().indexOf('.'))));
