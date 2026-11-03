@@ -1299,6 +1299,7 @@
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-cdisc-metadata-store</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-cdisc-metadata-store</artifactId><version>${dependency.cumba-oss-datatable.version}</version><type>test-jar</type></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-study</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
+            <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-study</artifactId><version>${dependency.cumba-oss-datatable.version}</version><type>test-jar</type></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-define</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <dependency><groupId>net.cumba</groupId><artifactId>cumba-oss-datatable-provider-cdt</artifactId><version>${dependency.cumba-oss-datatable.version}</version></dependency>
             <!-- Test scope only (cumba-oss-corej-core): a MedDRA code column loaded by the real XPT, Dataset-JSON

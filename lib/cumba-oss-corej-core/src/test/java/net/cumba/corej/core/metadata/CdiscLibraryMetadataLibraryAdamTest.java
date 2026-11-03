@@ -3,7 +3,6 @@ package net.cumba.corej.core.metadata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -12,9 +11,8 @@ import java.util.List;
 import java.util.Map;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
 import net.cumba.cdisc.library.api.model.ct.CtPackage;
-import net.cumba.datatable.metadata.ICodeList;
-import net.cumba.datatable.metadata.IColumnMetadata;
-import net.cumba.datatable.metadata.IDataTableMetadata;
+import net.cumba.cdisc.metadata.store.CtPackageRef;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import net.cumba.web.api.dev.MapResource;
 import org.junit.jupiter.api.Test;
 
@@ -168,175 +166,6 @@ class CdiscLibraryMetadataLibraryAdamTest
     // ------------------------------------------------------------------
 
 
-    /**
-     * Fix A regression guard for the two-package ADaM path: {@code CtVersion} takes the ADaM
-     * package id, and {@code PublishedCtPackages} lists the ADaM id followed by the SDTM fallback
-     * id — ids throughout, never the API display labels the packages carry in {@code name()}.
-     */
-    @Test
-    void ctVersionAndPublishedPackagesUseRequestedIdsAcrossBothPackages()
-    {
-        CtPackageRef adamCt = adamCtFixture();
-        CtPackageRef sdtmCt = sdtmCtFixture();
-        // Guard the premise: both fixtures carry labels in name(), as the API does.
-        assertEquals("ADaM CT 2024-03-29", adamCt.pkg().name().orElse(null));
-        assertEquals("SDTM CT 2024-03-29", sdtmCt.pkg().name().orElse(null));
-
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCt, sdtmCt);
-
-        assertEquals(List.of("adamct-2024-03-29", "sdtmct-2024-03-29"),
-                lib.getMetaValue(MetadataKeys.CT_VERSION).orElse(null));
-        assertEquals(List.of("adamct-2024-03-29", "sdtmct-2024-03-29"),
-                lib.getMetaValue(MetadataKeys.PUBLISHED_CT_PACKAGES).orElse(null));
-    }
-
-
-    /** With no SDTM fallback, only the ADaM id is published. */
-    @Test
-    void publishedCtPackagesOmitsAbsentSdtmFallback()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        assertEquals(List.of("adamct-2024-03-29"),
-                lib.getMetaValue(MetadataKeys.PUBLISHED_CT_PACKAGES).orElse(null));
-    }
-
-
-    @Test
-    void adamLibraryNameAndVersion()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        assertEquals("adamig", lib.getName());
-        assertEquals("1-3", lib.getVersion());
-        assertEquals("adamig", lib.getMetaValue(MetadataKeys.STANDARD_NAME).orElse(null));
-        assertEquals("1-3", lib.getMetaValue(MetadataKeys.STANDARD_VERSION).orElse(null));
-        assertEquals(List.of("adamct-2024-03-29"),
-                lib.getMetaValue(MetadataKeys.CT_VERSION).orElse(null));
-    }
-
-
-    @Test
-    void dataStructuresBecomeTablesWithClassName()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        IDataTableMetadata adsl = lib.getDataTable("ADSL").orElseThrow();
-        assertEquals("ADSL", adsl.getName());
-        assertEquals("Subject Level Analysis Dataset", adsl.getLabel());
-        assertEquals("SUBJECT LEVEL ANALYSIS DATASET", adsl.getClassName());
-    }
-
-
-    @Test
-    void variableSetsAreFlattenedAndOrdered()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        IDataTableMetadata adsl = lib.getDataTable("ADSL").orElseThrow();
-        List<IColumnMetadata> cols = adsl.getColumns();
-        assertEquals(6, cols.size());
-        assertEquals("STUDYID", cols.get(0).getName());
-        assertEquals("USUBJID", cols.get(1).getName());
-        assertEquals("SUBJID", cols.get(2).getName());
-        assertEquals("AGE", cols.get(3).getName());
-        assertEquals("SEX", cols.get(4).getName());
-        assertEquals("RACE", cols.get(5).getName());
-    }
-
-
-    @Test
-    void sdtmCtFallbackExposesSdtmCodelists()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), sdtmCtFixture());
-
-        // Both ADaM codelist (YN) and SDTM codelist (SEX) should be visible
-        assertTrue(lib.getCodelist("YN").isPresent());
-        assertTrue(lib.getCodelist("SEX").isPresent());
-
-        // The SEX codelist came from SDTM CT
-        ICodeList sex = lib.getCodelist("SEX").orElseThrow();
-        assertEquals("C66731", sex.getMetaValue(MetadataKeys.CODELIST_CONCEPT_ID).orElse(null));
-        assertEquals(3, sex.getEntries().size());
-    }
-
-
-    @Test
-    void withoutSdtmCtFallbackSdtmCodelistsAreUnavailable()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        assertTrue(lib.getCodelist("YN").isPresent());
-        assertFalse(lib.getCodelist("SEX").isPresent());
-    }
-
-
-    @Test
-    void adamCtHasPrecedenceOverSdtmCtOnCollision()
-    {
-        // Put SEX into ADaM CT as well (with different contents) and ensure ADaM wins
-        List<Map<String, Object>> adamSexTerms = List.of(mkTerm("M", "ADAM-MALE"),
-                mkTerm("F", "ADAM-FEMALE"));
-        Map<String, Object> adamSex = mkCodelist("C88888", "SEX", false, adamSexTerms);
-        CtPackageRef adamCt = mkCtPackage("adamct-2024-03-29", "ADaM CT 2024-03-29",
-                List.of(adamSex));
-
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCt, sdtmCtFixture());
-
-        ICodeList sex = lib.getCodelist("SEX").orElseThrow();
-        // ADaM's version should have won (2 entries, not 3)
-        assertEquals(2, sex.getEntries().size());
-        assertEquals("ADAM-MALE", sex.getEntries().get(0).getDecodeValue());
-    }
-
-
-    @Test
-    void sexColumnHasCodelistResolvedFromSdtmCt()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), sdtmCtFixture());
-
-        IDataTableMetadata adsl = lib.getDataTable("ADSL").orElseThrow();
-        IColumnMetadata sex = adsl.getColumn("SEX").orElseThrow();
-        // Concept id C66731 resolved to SEX (via sdtm ct fallback)
-        assertEquals("SEX", sex.getCodelist());
-    }
-
-
-    @Test
-    void isCustomDomainIsFalseForAdamDataStructures()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        IDataTableMetadata adsl = lib.getDataTable("ADSL").orElseThrow();
-        assertEquals(false, adsl.getMetaValue(MetadataKeys.IS_CUSTOM_DOMAIN).orElse(null));
-    }
-
-
-    @Test
-    void nullArgumentsAreRejected()
-    {
-        assertThrows(NullPointerException.class, () -> ApiModelLibraries.fromAdam(null, "1-3",
-                adamFixture(), adamCtFixture(), null));
-        assertThrows(NullPointerException.class, () -> ApiModelLibraries.fromAdam("adamig", null,
-                adamFixture(), adamCtFixture(), null));
-        assertThrows(NullPointerException.class,
-                () -> ApiModelLibraries.fromAdam("adamig", "1-3", null, adamCtFixture(), null));
-        assertThrows(NullPointerException.class, () -> ApiModelLibraries.fromAdam("adamig", "1-3",
-                adamFixture(), (CtPackageRef) null, null));
-        // sdtmCt is optional, so null is OK — already exercised by the main tests.
-    }
-
-
     @Test
     void integratesWithMetadataLibraryProvider()
     {
@@ -368,32 +197,4 @@ class CdiscLibraryMetadataLibraryAdamTest
         assertFalse(provider.isDomainCustom("ADSL"));
     }
 
-
-    /**
-     * CJ-2 W5 (SIDEFX / RETVAL): the {@code MODEL_VARIABLES} maps of an ADaM data structure carry
-     * name, label, simpleDatatype and core of every flattened variable (no role: the ADaM sources
-     * publish none) with a re-numbered {@code ordinal}, in ordinal order across the variable sets.
-     */
-    @Test
-    void modelVariablesCarryEveryAttributeInOrdinalOrder()
-    {
-        CdiscLibraryMetadataLibrary lib = ApiModelLibraries.fromAdam("adamig", "1-3", adamFixture(),
-                adamCtFixture(), null);
-
-        assertEquals(
-                List.of(Map.of("name", "STUDYID", "label", "Study Identifier", "simpleDatatype",
-                        "Char", "core", "Req", "ordinal", "0"),
-                        Map.of("name", "USUBJID", "label", "Unique Subject Identifier",
-                                "simpleDatatype", "Char", "core", "Req", "ordinal", "1"),
-                        Map.of("name", "SUBJID", "label", "Subject Identifier for the Study",
-                                "simpleDatatype", "Char", "core", "Req", "ordinal", "2"),
-                        Map.of("name", "AGE", "label", "Age", "simpleDatatype", "Num", "core",
-                                "Perm", "ordinal", "3"),
-                        Map.of("name", "SEX", "label", "Sex", "simpleDatatype", "Char", "core",
-                                "Req", "ordinal", "4"),
-                        Map.of("name", "RACE", "label", "Race", "simpleDatatype", "Char", "core",
-                                "Perm", "ordinal", "5")),
-                lib.getDataTable("ADSL").orElseThrow().getMetaValue(MetadataKeys.MODEL_VARIABLES)
-                        .orElseThrow());
-    }
 }

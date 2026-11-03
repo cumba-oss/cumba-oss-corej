@@ -11,10 +11,10 @@ import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
-import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.datatable.metadata.ICodeList;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 

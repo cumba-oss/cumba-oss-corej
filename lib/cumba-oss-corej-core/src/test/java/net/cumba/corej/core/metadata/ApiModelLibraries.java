@@ -1,6 +1,5 @@
 package net.cumba.corej.core.metadata;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -8,11 +7,13 @@ import java.util.function.Function;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
 import net.cumba.cdisc.library.api.model.ct.CtPackage;
 import net.cumba.cdisc.library.api.model.sdtm.SdtmProduct;
+import net.cumba.cdisc.metadata.store.ApiModelProjection;
+import net.cumba.cdisc.metadata.store.CtPackageRef;
 import net.cumba.cdisc.metadata.store.MetadataProductKeys;
-import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.datatable.metadata.IMetadataLibrary;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,9 +24,11 @@ import org.jspecify.annotations.Nullable;
  * ({@code MapResource.of(map, SdtmProduct.class)}), and rewriting several thousand lines of
  * fixtures onto {@code Stored*} records would re-type the pins without re-proving them. So the
  * deleted glue lives on here, verbatim: each method projects the api-model fixture one-way through
- * {@link ApiModelProjection} (itself a test fixture now) and calls the surviving stored-typed
- * factory — the same seam the production overloads used, so the tests keep exercising exactly the
- * code the engine runs.
+ * {@link ApiModelProjection} (itself a test fixture now, in the store's test-jar) and calls the
+ * surviving stored-typed factory — the same seam the production overloads used, so the tests keep
+ * exercising exactly the code the engine runs. The library factories ({@code fromSdtm} /
+ * {@code fromAdam}) forward to {@code cumba-datatable-study}'s glue of the same name, which moved
+ * with {@link CdiscLibraryMetadataLibrary} (PLAN-metadata-store-split MS-Q9 (7)): one copy.
  *
  * <p>
  * ⚠ Do not use from production code, and do not add behaviour: anything beyond
@@ -47,13 +50,8 @@ public final class ApiModelLibraries
     public static CdiscLibraryMetadataLibrary fromSdtm(String aStandardName,
             String aStandardVersion, SdtmProduct aProduct, CtPackageRef aCtPackage)
     {
-        Objects.requireNonNull(aCtPackage, "ctPackage");
-        List<String> single = new ArrayList<>();
-        if (aCtPackage.id() != null)
-        {
-            single.add(aCtPackage.id());
-        }
-        return fromSdtm(aStandardName, aStandardVersion, aProduct, List.of(aCtPackage), single);
+        return net.cumba.datatable.study.ApiModelLibraries.fromSdtm(aStandardName, aStandardVersion,
+                aProduct, aCtPackage);
     }
 
 
@@ -62,9 +60,8 @@ public final class ApiModelLibraries
             String aStandardVersion, SdtmProduct aProduct, CtPackageRef aCtPackage,
             List<String> aPublishedCtPackages)
     {
-        Objects.requireNonNull(aCtPackage, "ctPackage");
-        return fromSdtm(aStandardName, aStandardVersion, aProduct, List.of(aCtPackage),
-                aPublishedCtPackages);
+        return net.cumba.datatable.study.ApiModelLibraries.fromSdtm(aStandardName, aStandardVersion,
+                aProduct, aCtPackage, aPublishedCtPackages);
     }
 
 
@@ -73,11 +70,8 @@ public final class ApiModelLibraries
             String aStandardVersion, SdtmProduct aProduct, List<CtPackageRef> aCtPackages,
             List<String> aPublishedCtPackages)
     {
-        Objects.requireNonNull(aProduct, "product");
-        Objects.requireNonNull(aCtPackages, "ctPackages");
-        return CdiscLibraryMetadataLibrary.fromStoredSdtm(aStandardName, aStandardVersion,
-                ApiModelProjection.product(aProduct), projectRefs(aCtPackages),
-                aPublishedCtPackages);
+        return net.cumba.datatable.study.ApiModelLibraries.fromSdtm(aStandardName, aStandardVersion,
+                aProduct, aCtPackages, aPublishedCtPackages);
     }
 
 
@@ -86,9 +80,8 @@ public final class ApiModelLibraries
             String aStandardVersion, AdamProduct aProduct, CtPackageRef aAdamCtPackage,
             @Nullable CtPackageRef aSdtmCtPackage)
     {
-        Objects.requireNonNull(aAdamCtPackage, "adamCtPackage");
-        return fromAdam(aStandardName, aStandardVersion, aProduct, List.of(aAdamCtPackage),
-                aSdtmCtPackage == null ? List.of() : List.of(aSdtmCtPackage));
+        return net.cumba.datatable.study.ApiModelLibraries.fromAdam(aStandardName, aStandardVersion,
+                aProduct, aAdamCtPackage, aSdtmCtPackage);
     }
 
 
@@ -101,27 +94,8 @@ public final class ApiModelLibraries
             String aStandardVersion, AdamProduct aProduct, List<CtPackageRef> aAdamCtPackages,
             List<CtPackageRef> aSdtmCtPackages)
     {
-        Objects.requireNonNull(aProduct, "product");
-        Objects.requireNonNull(aAdamCtPackages, "adamCtPackages");
-        Objects.requireNonNull(aSdtmCtPackages, "sdtmCtPackages");
-        List<String> requestedIds = new ArrayList<>();
-        for (CtPackageRef ref : aAdamCtPackages)
-        {
-            if (ref.id() != null)
-            {
-                requestedIds.add(ref.id());
-            }
-        }
-        for (CtPackageRef ref : aSdtmCtPackages)
-        {
-            if (ref.id() != null)
-            {
-                requestedIds.add(ref.id());
-            }
-        }
-        return CdiscLibraryMetadataLibrary.fromStoredAdam(aStandardName, aStandardVersion,
-                ApiModelProjection.product(aProduct), projectRefs(aAdamCtPackages),
-                projectRefs(aSdtmCtPackages), requestedIds);
+        return net.cumba.datatable.study.ApiModelLibraries.fromAdam(aStandardName, aStandardVersion,
+                aProduct, aAdamCtPackages, aSdtmCtPackages);
     }
 
 
@@ -193,17 +167,5 @@ public final class ApiModelLibraries
     private static @Nullable StoredProduct projectSdtm(@Nullable SdtmProduct aProduct)
     {
         return aProduct == null ? null : ApiModelProjection.product(aProduct);
-    }
-
-
-    /** The deleted {@code projectRefs} helper, verbatim. */
-    private static List<StoredCtPackage> projectRefs(List<CtPackageRef> aRefs)
-    {
-        List<StoredCtPackage> out = new ArrayList<>(aRefs.size());
-        for (CtPackageRef ref : aRefs)
-        {
-            out.add(ApiModelProjection.ctPackage(ref.id(), ref.pkg()));
-        }
-        return out;
     }
 }

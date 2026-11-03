@@ -217,6 +217,14 @@
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
+        <!-- ApiModelLibraries forwards its library factories to the study module's test glue,
+             which moved with CdiscLibraryMetadataLibrary. -->
+        <dependency>
+            <groupId>net.cumba</groupId>
+            <artifactId>cumba-oss-datatable-study</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
 
         <dependency>
             <groupId>com.fasterxml.jackson.dataformat</groupId>

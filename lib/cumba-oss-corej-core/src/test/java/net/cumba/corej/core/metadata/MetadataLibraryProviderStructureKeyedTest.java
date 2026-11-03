@@ -14,10 +14,12 @@ import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
+import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 

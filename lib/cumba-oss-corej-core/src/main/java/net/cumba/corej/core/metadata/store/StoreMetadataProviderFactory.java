@@ -15,8 +15,8 @@ import net.cumba.cdisc.metadata.store.standards.StandardsRequest;
 import net.cumba.cdisc.metadata.store.standards.StoreCatalogue;
 import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.corej.core.exec.MetadataProvider;
-import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import org.jspecify.annotations.Nullable;
 
 /**

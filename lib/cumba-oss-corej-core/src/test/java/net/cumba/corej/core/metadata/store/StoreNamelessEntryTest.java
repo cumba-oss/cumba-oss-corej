@@ -11,9 +11,9 @@ import net.cumba.cdisc.metadata.store.StoredDataset;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
-import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.datatable.metadata.IColumnMetadata;
 import net.cumba.datatable.metadata.IDataTableMetadata;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import org.junit.jupiter.api.Test;
 
 /**

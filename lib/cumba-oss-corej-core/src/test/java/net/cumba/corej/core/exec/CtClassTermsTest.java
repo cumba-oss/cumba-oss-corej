@@ -27,11 +27,11 @@ import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.NativeExprEvaluator;
 import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
-import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
