@@ -1431,7 +1431,7 @@ public final class Primitives
      * {@code matches_label_template(label, template)} —
      * {@code PLAN-library-template-label-resolution} D6 (b): per row, whether the label conforms to
      * the resolved library label template
-     * ({@link net.cumba.corej.core.metadata.LibraryTemplates#matches}). A genuine
+     * ({@link net.cumba.corej.core.metadata.LabelTemplateMatch#matches}). A genuine
      * {@code MissingValue} in <b>either</b> operand answers {@code false} — the substring limb's
      * contract (D13 / R2-20), so a column without a template is judged by the rule's own
      * {@code not empty(label_template(…))} guard, never by this function. A blank cell is a present
@@ -1441,7 +1441,7 @@ public final class Primitives
     {
         // T2 review M2: the template is the same on every row of a column, so its regex is
         // compiled once per scan, not once per row.
-        net.cumba.corej.core.metadata.LibraryTemplates.TemplateMatcher matcher = new net.cumba.corej.core.metadata.LibraryTemplates.TemplateMatcher();
+        net.cumba.corej.core.metadata.LabelTemplateMatch.TemplateMatcher matcher = new net.cumba.corej.core.metadata.LabelTemplateMatch.TemplateMatcher();
         return scan(labels, rowCount, (dv, r) ->
         {
             TypedValue template = templates.value(r);

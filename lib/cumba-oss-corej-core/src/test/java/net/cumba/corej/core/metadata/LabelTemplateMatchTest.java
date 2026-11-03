@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
 import net.cumba.corej.core.expr.BuiltinRegistry;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.expr.MetadataOperandMapping;
@@ -29,13 +30,13 @@ class LabelTemplateMatchTest
     @Test
     void fixedTextMatchesExactlyLetterCaseIncluded()
     {
-        assertTrue(LibraryTemplates.matches("Study Identifier", "Study Identifier"));
-        assertFalse(LibraryTemplates.matches("Study identifier", "Study Identifier"));
-        assertFalse(LibraryTemplates.matches("Study Identifier ", "Study Identifier"),
+        assertTrue(LabelTemplateMatch.matches("Study Identifier", "Study Identifier"));
+        assertFalse(LabelTemplateMatch.matches("Study identifier", "Study Identifier"));
+        assertFalse(LabelTemplateMatch.matches("Study Identifier ", "Study Identifier"),
                 "no trimming: the exact-label rules compare exactly");
-        assertFalse(LibraryTemplates.matches("Planned Treatment for Period 1",
+        assertFalse(LabelTemplateMatch.matches("Planned Treatment for Period 1",
                 "Planned Treatment for Period 01"));
-        assertTrue(LibraryTemplates.matches("", ""));
+        assertTrue(LabelTemplateMatch.matches("", ""));
     }
 
 
@@ -47,10 +48,10 @@ class LabelTemplateMatchTest
     @Test
     void theOuterWhitespaceOfATemplateWithAnEllipsisIsFixedText()
     {
-        assertTrue(LibraryTemplates.matches(" Analysis Category 1", " Analysis Category ..."));
-        assertFalse(LibraryTemplates.matches("Analysis Category 1", " Analysis Category ..."));
-        assertTrue(LibraryTemplates.matches("Primary Flag ", "... Flag "));
-        assertFalse(LibraryTemplates.matches("Primary Flag", "... Flag "));
+        assertTrue(LabelTemplateMatch.matches(" Analysis Category 1", " Analysis Category ..."));
+        assertFalse(LabelTemplateMatch.matches("Analysis Category 1", " Analysis Category ..."));
+        assertTrue(LabelTemplateMatch.matches("Primary Flag ", "... Flag "));
+        assertFalse(LabelTemplateMatch.matches("Primary Flag", "... Flag "));
     }
 
 
@@ -58,20 +59,21 @@ class LabelTemplateMatchTest
     void anEllipsisIsAnyTextIncludingNoneWithOptionalWhitespace()
     {
         // D8 as D11: the descriptive tail of a y / zz name
-        assertTrue(LibraryTemplates.matches("Analysis Category 1", "Analysis Category 1 ..."));
-        assertTrue(LibraryTemplates.matches("Analysis Category 1 (Low/Normal/High)",
+        assertTrue(LabelTemplateMatch.matches("Analysis Category 1", "Analysis Category 1 ..."));
+        assertTrue(LabelTemplateMatch.matches("Analysis Category 1 (Low/Normal/High)",
                 "Analysis Category 1 ..."));
-        assertFalse(LibraryTemplates.matches("Category 1 Analysis", "Analysis Category 1 ..."));
+        assertFalse(LabelTemplateMatch.matches("Category 1 Analysis", "Analysis Category 1 ..."));
         // D11: the IG's own ellipsis, ADaMIG 1.0 stems and OCCDS AOCCzzFL
-        assertTrue(LibraryTemplates.matches("Start Date of First Dose", "Start Date of ..."));
-        assertTrue(LibraryTemplates.matches("Start Date of", "Start Date of ..."));
-        assertFalse(LibraryTemplates.matches("First Dose Start Date", "Start Date of ..."));
-        assertTrue(
-                LibraryTemplates.matches("1st Occurrence of Any AE Flag", "1st Occurrence of ..."));
+        assertTrue(LabelTemplateMatch.matches("Start Date of First Dose", "Start Date of ..."));
+        assertTrue(LabelTemplateMatch.matches("Start Date of", "Start Date of ..."));
+        assertFalse(LabelTemplateMatch.matches("First Dose Start Date", "Start Date of ..."));
+        assertTrue(LabelTemplateMatch.matches("1st Occurrence of Any AE Flag",
+                "1st Occurrence of ..."));
         // fixed text after the ellipsis binds too
-        assertTrue(
-                LibraryTemplates.matches("Pooled Site Group 1 Code", "Pooled Site Group ... Code"));
-        assertFalse(LibraryTemplates.matches("Pooled Site Group 1", "Pooled Site Group ... Code"));
+        assertTrue(LabelTemplateMatch.matches("Pooled Site Group 1 Code",
+                "Pooled Site Group ... Code"));
+        assertFalse(
+                LabelTemplateMatch.matches("Pooled Site Group 1", "Pooled Site Group ... Code"));
     }
 
 
@@ -84,51 +86,53 @@ class LabelTemplateMatchTest
     @Test
     void anEllipsisBesideALetterOrDigitNeedsABoundary()
     {
-        assertFalse(LibraryTemplates.matches("Analysis Value Category 12",
+        assertFalse(LabelTemplateMatch.matches("Analysis Value Category 12",
                 "Analysis Value Category 1 ..."), "a glued digit is another index");
-        assertFalse(LibraryTemplates.matches("Analysis Flag 012", "Analysis Flag 01 ..."));
-        assertFalse(LibraryTemplates.matches("Analysis Flag 01a", "Analysis Flag 01 ..."),
+        assertFalse(LabelTemplateMatch.matches("Analysis Flag 012", "Analysis Flag 01 ..."));
+        assertFalse(LabelTemplateMatch.matches("Analysis Flag 01a", "Analysis Flag 01 ..."),
                 "a glued letter too");
-        assertFalse(LibraryTemplates.matches("Start Date ofFirst Dose", "Start Date of ..."));
+        assertFalse(LabelTemplateMatch.matches("Start Date ofFirst Dose", "Start Date of ..."));
         // the boundary is any non-alphanumeric character, not only a space
-        assertTrue(LibraryTemplates.matches("Analysis Value Category 1",
+        assertTrue(LabelTemplateMatch.matches("Analysis Value Category 1",
                 "Analysis Value Category 1 ..."));
-        assertTrue(LibraryTemplates.matches("Analysis Value Category 1 (Low/High)",
+        assertTrue(LabelTemplateMatch.matches("Analysis Value Category 1 (Low/High)",
                 "Analysis Value Category 1 ..."));
-        assertTrue(LibraryTemplates.matches("Analysis Flag 01, Primary", "Analysis Flag 01 ..."));
-        assertTrue(LibraryTemplates.matches("Analysis Flag 01-Primary", "Analysis Flag 01 ..."));
+        assertTrue(LabelTemplateMatch.matches("Analysis Flag 01, Primary", "Analysis Flag 01 ..."));
+        assertTrue(LabelTemplateMatch.matches("Analysis Flag 01-Primary", "Analysis Flag 01 ..."));
         // an inner ellipsis between two alphanumerics: separated on both sides, never glued
+        assertFalse(LabelTemplateMatch.matches("Pooled Site Group1 Code",
+                "Pooled Site Group ... Code"));
+        assertFalse(LabelTemplateMatch.matches("Pooled Site Group 1Code",
+                "Pooled Site Group ... Code"));
         assertFalse(
-                LibraryTemplates.matches("Pooled Site Group1 Code", "Pooled Site Group ... Code"));
-        assertFalse(
-                LibraryTemplates.matches("Pooled Site Group 1Code", "Pooled Site Group ... Code"));
-        assertFalse(
-                LibraryTemplates.matches("Pooled Site GroupCode", "Pooled Site Group ... Code"));
-        assertTrue(LibraryTemplates.matches("Pooled Site Group Code", "Pooled Site Group ... Code"),
+                LabelTemplateMatch.matches("Pooled Site GroupCode", "Pooled Site Group ... Code"));
+        assertTrue(
+                LabelTemplateMatch.matches("Pooled Site Group Code", "Pooled Site Group ... Code"),
                 "the empty free text, its two separators collapsed into one");
         // a leading ellipsis before an alphanumeric
-        assertFalse(LibraryTemplates.matches("XFlag", "... Flag"));
-        assertTrue(LibraryTemplates.matches("Any Flag", "... Flag"));
-        assertTrue(LibraryTemplates.matches("Flag", "... Flag"));
+        assertFalse(LabelTemplateMatch.matches("XFlag", "... Flag"));
+        assertTrue(LabelTemplateMatch.matches("Any Flag", "... Flag"));
+        assertTrue(LabelTemplateMatch.matches("Flag", "... Flag"));
         // fixed text that ends in a non-alphanumeric needs no extra boundary
-        assertTrue(LibraryTemplates.matches("Duration (N)x", "Duration (N) ..."));
+        assertTrue(LabelTemplateMatch.matches("Duration (N)x", "Duration (N) ..."));
     }
 
 
     @Test
     void aBracePhraseMustOccurSomewhereAndTheLabelIsOtherwiseFree()
     {
-        assertTrue(LibraryTemplates.matches("Analysis Start Date", "{Start Date}"));
-        assertTrue(LibraryTemplates.matches("Start Date of Rescue Med", "{Start Date}"),
+        assertTrue(LabelTemplateMatch.matches("Analysis Start Date", "{Start Date}"));
+        assertTrue(LabelTemplateMatch.matches("Start Date of Rescue Med", "{Start Date}"),
                 "ADaMIG 1.3's own example");
-        assertTrue(LibraryTemplates.matches("Rescue Med Start Date", "{Start Date}"));
-        assertFalse(LibraryTemplates.matches("Start of Rescue Med Date", "{Start Date}"),
+        assertTrue(LabelTemplateMatch.matches("Rescue Med Start Date", "{Start Date}"));
+        assertFalse(LabelTemplateMatch.matches("Start of Rescue Med Date", "{Start Date}"),
                 "the phrase, contiguous");
-        assertFalse(LibraryTemplates.matches("start date", "{Start Date}"), "letter case");
-        assertTrue(LibraryTemplates.matches("B then A", "{A} and {B}"), "every phrase, any order");
-        assertFalse(LibraryTemplates.matches("only A", "{A} and {B}"));
+        assertFalse(LabelTemplateMatch.matches("start date", "{Start Date}"), "letter case");
+        assertTrue(LabelTemplateMatch.matches("B then A", "{A} and {B}"),
+                "every phrase, any order");
+        assertFalse(LabelTemplateMatch.matches("only A", "{A} and {B}"));
         assertEquals(List.of("Start Date Imputation Flag"),
-                LibraryTemplates.bracePhrases("{Start Date Imputation Flag} ..."));
+                LabelTemplateMatch.bracePhrases("{Start Date Imputation Flag} ..."));
     }
 
 
@@ -136,15 +140,15 @@ class LabelTemplateMatchTest
     void imputIsImputationOnBothSidesAndNothingElseIsAbbreviated()
     {
         // D7: the IG itself publishes "Imput." (24 labels, metadata issue #97)
-        assertTrue(LibraryTemplates.matches("Date of First Exposure Imputation Flag",
+        assertTrue(LabelTemplateMatch.matches("Date of First Exposure Imputation Flag",
                 "Date of First Exposure Imput. Flag"));
-        assertTrue(LibraryTemplates.matches("Date of First Exposure Imput. Flag",
+        assertTrue(LabelTemplateMatch.matches("Date of First Exposure Imput. Flag",
                 "Date of First Exposure Imputation Flag"));
-        assertTrue(LibraryTemplates.matches("Analysis Start Date Imput. Flag",
+        assertTrue(LabelTemplateMatch.matches("Analysis Start Date Imput. Flag",
                 "{Start Date Imputation Flag}"));
-        assertFalse(LibraryTemplates.matches("Date of First Exposure Imp. Flag",
+        assertFalse(LabelTemplateMatch.matches("Date of First Exposure Imp. Flag",
                 "Date of First Exposure Imput. Flag"), "no other abbreviation");
-        assertEquals("Imputation Flag", LibraryTemplates.normaliseImputation("Imput. Flag"));
+        assertEquals("Imputation Flag", LabelTemplateMatch.normaliseImputation("Imput. Flag"));
     }
 
 

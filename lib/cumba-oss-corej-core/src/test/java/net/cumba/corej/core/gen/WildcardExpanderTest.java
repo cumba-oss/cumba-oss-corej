@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.Set;
-import net.cumba.corej.core.gen.WildcardExpander.WildcardPattern;
+import net.cumba.cdisc.metadata.store.standards.WildcardPattern;
 import net.cumba.corej.core.model.CheckConditionAll;
 import net.cumba.corej.core.model.CheckConditionAny;
 import net.cumba.corej.core.model.Outcome;

@@ -2,7 +2,6 @@ package net.cumba.corej.core.metadata;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,13 +18,10 @@ import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
-import net.cumba.cdisc.metadata.store.StoredVariable;
-import net.cumba.cdisc.metadata.store.StoredVariableSet;
-import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.cdisc.metadata.store.standards.AdamStructures;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
-import net.cumba.cdisc.metadata.store.standards.GoverningTier;
+import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
 import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.cdisc.metadata.store.standards.SdtmDomainCanonicalisation;
 import net.cumba.cdisc.metadata.store.standards.SourcedStructure;
@@ -467,15 +463,6 @@ public final class MetadataLibraryProvider implements MetadataProvider
             StoredDataStructure aStructure)
     {
         return AdamStructures.structureTokenOf(aCacheKey, aStructure);
-    }
-
-
-    /**
-     * A published ADaM class's canonical token — {@link AdamStructures#canonicalStructureToken}.
-     */
-    static @Nullable String canonicalStructureToken(@Nullable String aPublishedClass)
-    {
-        return AdamStructures.canonicalStructureToken(aPublishedClass);
     }
 
 
@@ -1104,7 +1091,9 @@ public final class MetadataLibraryProvider implements MetadataProvider
     {
         if (hasAdamProduct())
         {
-            List<SourcedStructure> governing = governingStructures(aStructures, aSubclasses);
+            List<SourcedStructure> governing = store().governingStructures(
+                    aStructures == null ? List.of() : aStructures,
+                    aSubclasses == null ? List.of() : aSubclasses);
             if (!governing.isEmpty())
             {
                 Set<String> names = new LinkedHashSet<>();
@@ -1119,34 +1108,6 @@ public final class MetadataLibraryProvider implements MetadataProvider
             }
         }
         return getColumnOrder(aDomain);
-    }
-
-
-    /**
-     * The governing chain's structures for the first of {@code aStructures} that has one, most
-     * specific tier first; empty when none does.
-     */
-    private List<SourcedStructure> governingStructures(@Nullable List<String> aStructures,
-            @Nullable List<String> aSubclasses)
-    {
-        List<String> subclasses = aSubclasses == null ? List.of() : aSubclasses;
-        for (String token : aStructures == null ? List.<String> of() : aStructures)
-        {
-            if (token == null || token.isBlank())
-            {
-                continue;
-            }
-            List<SourcedStructure> out = new ArrayList<>();
-            for (GoverningTier tier : store().governingTiers(token, subclasses))
-            {
-                out.addAll(tier.structures());
-            }
-            if (!out.isEmpty())
-            {
-                return List.copyOf(out);
-            }
-        }
-        return List.of();
     }
 
 
@@ -1170,74 +1131,15 @@ public final class MetadataLibraryProvider implements MetadataProvider
     private LibraryTemplates.Candidates buildCandidates(List<String> aStructures,
             List<String> aSubclasses)
     {
-        // T2 review H1: the chain stays TIERED (subclass, then base) so ambiguity is judged within
-        // one tier and the most specific tier governs — see LibraryTemplates.Candidates#ofTiers.
-        List<List<LibraryTemplates.Entry>> own = governingEntryTiers(aStructures, aSubclasses);
-        List<List<LibraryTemplates.Entry>> adsl = new ArrayList<>();
-        if (!aStructures.contains(AdamDataStructureDetector.ADSL))
-        {
-            for (GoverningTier tier : store().governingTiers(AdamDataStructureDetector.ADSL,
-                    List.of()))
-            {
-                adsl.add(entriesOfTier(tier));
-            }
-        }
-        // The stems are a naming convention of the IG, published under BDS alone; a column of any
-        // structure — a sponsor RANDSDT in ADSL — is governed by them, so they are pooled across
-        // every structure of every declared product, declaration order first.
-        List<LibraryTemplates.Entry> stems = new ArrayList<>();
-        for (DeclaredAdamProduct declared : store().adamProducts())
-        {
-            for (StoredDataStructure ds : declared.product().dataStructures())
-            {
-                stems.addAll(LibraryTemplates
-                        .stemsOf(entriesOf(new SourcedStructure(declared.cacheKey(), ds))));
-            }
-        }
-        return LibraryTemplates.Candidates.ofTiers(own, adsl, LibraryTemplates.stemsOf(stems));
+        return store().templateCandidates(aStructures, aSubclasses, this::entriesOf);
     }
 
 
     /**
-     * {@link #governingStructures}, tier by tier: the entries of each tier of the first structure
-     * token with a governing chain, most specific tier first; empty when no token has one.
+     * The entries of one sourced structure, memoised per structure: the first declared product's
+     * from the library view (its columns carry the codelist family), every other from the store
+     * ({@link LibraryTemplates#storedEntries}).
      */
-    private List<List<LibraryTemplates.Entry>> governingEntryTiers(List<String> aStructures,
-            List<String> aSubclasses)
-    {
-        for (String token : aStructures)
-        {
-            if (token == null || token.isBlank())
-            {
-                continue;
-            }
-            List<List<LibraryTemplates.Entry>> out = new ArrayList<>();
-            boolean anyStructure = false;
-            for (GoverningTier tier : store().governingTiers(token, aSubclasses))
-            {
-                anyStructure |= !tier.structures().isEmpty();
-                out.add(entriesOfTier(tier));
-            }
-            if (anyStructure)
-            {
-                return List.copyOf(out);
-            }
-        }
-        return List.of();
-    }
-
-
-    private List<LibraryTemplates.Entry> entriesOfTier(GoverningTier aTier)
-    {
-        List<LibraryTemplates.Entry> out = new ArrayList<>();
-        for (SourcedStructure sourced : aTier.structures())
-        {
-            out.addAll(entriesOf(sourced));
-        }
-        return out;
-    }
-
-
     private List<LibraryTemplates.Entry> entriesOf(SourcedStructure aSourced)
     {
         return entriesCache.computeIfAbsent(aSourced.describe(), _ -> buildEntries(aSourced));
@@ -1260,18 +1162,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
                 // the core-variable walk reads the published source token (CM.CMTRT) from it, and
                 // it must find the same attribute whether the structure is served from the view
                 // (the first declared product) or from the store (an inferred or later product).
-                Map<String, String> descriptions = new HashMap<>();
-                for (StoredVariableSet set : ds.variableSets())
-                {
-                    for (StoredVariable v : set.variables())
-                    {
-                        if (v.name() != null && v.description() != null)
-                        {
-                            descriptions.putIfAbsent(v.name().toUpperCase(Locale.ROOT),
-                                    v.description());
-                        }
-                    }
-                }
+                Map<String, String> descriptions = LibraryTemplates.storedDescriptions(ds);
                 for (IColumnMetadata col : table.get().getColumns())
                 {
                     String name = col.getName();
@@ -1286,23 +1177,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
                 return List.copyOf(out);
             }
         }
-        List<StoredVariable> all = new ArrayList<>();
-        for (StoredVariableSet set : ds.variableSets())
-        {
-            all.addAll(set.variables());
-        }
-        for (StoredVariable v : StandardVariable.byOrdinal(all))
-        {
-            String name = v.name();
-            if (name == null || name.isEmpty())
-            {
-                continue;
-            }
-            Map<String, String> attrs = StandardVariable.scalarAttributes(v);
-            attrs.remove(ATTR_ROLE); // ADaM publishes no role — as buildResolvedAdam
-            out.add(new LibraryTemplates.Entry(name, attrs));
-        }
-        return List.copyOf(out);
+        return LibraryTemplates.storedEntries(ds);
     }
 
 

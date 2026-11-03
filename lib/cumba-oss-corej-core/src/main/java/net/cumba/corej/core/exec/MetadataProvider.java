@@ -557,9 +557,9 @@ public interface MetadataProvider
      * governing structure, an index template there ({@code TRT01P} → {@code TRTxxP}, label
      * substituted), the ADSL structure's literal / template (D9 — an ADSL variable copied into a
      * BDS or OCCDS dataset), then the longest published {@code *}-stem; see
-     * {@code net.cumba.corej.core.metadata.LibraryTemplates} for what each answer carries. The
-     * default delegates to the domain-keyed read, which is the whole answer for a domain-keyed
-     * (SDTM) provider; a decorator over a structure-keyed provider must forward it.
+     * {@code net.cumba.cdisc.metadata.store.standards.LibraryTemplates} for what each answer
+     * carries. The default delegates to the domain-keyed read, which is the whole answer for a
+     * domain-keyed (SDTM) provider; a decorator over a structure-keyed provider must forward it.
      * </p>
      *
      * @param aTable
