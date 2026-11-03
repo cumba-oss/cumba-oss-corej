@@ -304,18 +304,30 @@ class RuleInsightEdgesTest
     }
 
 
-    /** A model href outside {@code /mdr/} is the store key itself; a blank one names no model. */
+    /**
+     * The model is read through the store's one IG → model link
+     * ({@code MetadataProductKeys.modelKeyOf}, the rule run's): a version spelled with its standard
+     * or dotted reads the same model; a link that is no {@code /mdr/<std>/<ver>} path (a bare store
+     * key) and a blank or absent one name no model (PLAN-metadata-store-split P4b — the editor's
+     * own reading of a bare key as the store key itself is gone with its copy of the lookup).
+     */
     @Test
-    void theModelHrefIsReadAsWritten()
+    void theModelHrefIsReadAsTheStoreReadsIt()
     {
         Rule rule = rule(ALL_DOMAINS);
-        assertEquals(
-                List.of("XXVAR", "PARAMCD", "AETERM", "--TERM", "--OCCUR", "--SEQ", "ZZVAR",
-                        "ZZCLS", "RFSTDTC", "SPVAR"),
-                universe(rule, ig("standards/x/1", "models/sdtm/2-0"), model("models/sdtm/2-0"))
+        List<String> withModel = List.of("XXVAR", "PARAMCD", "AETERM", "--TERM", "--OCCUR", "--SEQ",
+                "ZZVAR", "ZZCLS", "RFSTDTC", "SPVAR");
+        assertEquals(withModel,
+                universe(rule, ig("standards/x/1", "/mdr/sdtm/sdtm-2-0"), model("models/sdtm/2-0"))
+                        .variableNames());
+        assertEquals(withModel,
+                universe(rule, ig("standards/x/1", "/mdr/sdtm/2.0"), model("models/sdtm/2-0"))
                         .variableNames());
         List<String> noModel = List.of("XXVAR", "PARAMCD", "AETERM", "--TERM", "ZZVAR", "ZZCLS",
                 "RFSTDTC");
+        assertEquals(noModel,
+                universe(rule, ig("standards/x/1", "models/sdtm/2-0"), model("models/sdtm/2-0"))
+                        .variableNames());
         assertEquals(noModel, universe(rule, ig("standards/x/1", "  "), model("models/sdtm/2-0"))
                 .variableNames());
         assertEquals(noModel, universe(rule, ig("standards/x/1", null), model("models/sdtm/2-0"))

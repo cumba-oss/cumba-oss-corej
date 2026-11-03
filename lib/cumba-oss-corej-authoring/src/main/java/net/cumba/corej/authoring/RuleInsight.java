@@ -13,13 +13,10 @@ import java.util.Set;
 import net.cumba.cdisc.metadata.store.BaseIgView;
 import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.cdisc.metadata.store.MetadataStore;
-import net.cumba.cdisc.metadata.store.StoredClass;
-import net.cumba.cdisc.metadata.store.StoredDataStructure;
-import net.cumba.cdisc.metadata.store.StoredDataset;
 import net.cumba.cdisc.metadata.store.StoredProduct;
-import net.cumba.cdisc.metadata.store.StoredVariable;
-import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.CatalogueDataset;
+import net.cumba.cdisc.metadata.store.standards.StoreCatalogue;
 import net.cumba.corej.core.exec.RuleClassifier;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.expr.OperandKind;
@@ -30,7 +27,6 @@ import net.cumba.corej.core.expr.eval.FunctionRegistry;
 import net.cumba.corej.core.expr.eval.Parameter;
 import net.cumba.corej.core.expr.typed.ExprType;
 import net.cumba.corej.core.gen.WildcardExpander;
-import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.corej.core.model.Authority;
 import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.MatchDataset;
@@ -447,133 +443,31 @@ public final class RuleInsight
         List<ScopeEntry> entries = new ArrayList<>();
         SequencedSet<String> variables = new LinkedHashSet<>();
         List<String> missing = new ArrayList<>();
+        StoreCatalogue catalogue = new StoreCatalogue(aStore);
         for (String key : aProductKeys)
         {
             // the base-IG view: an AR / DART product plus the base SENDIG datasets it does not
-            // print, as the data and define sides read it (BaseIgView; the model read in modelOf
-            // stays raw — models are never composed)
+            // print, as the data and define sides read it (BaseIgView; the model, read through the
+            // store's one IG -> model link, stays raw — models are never composed)
             Optional<StoredProduct> product = BaseIgView.productOf(aStore, key);
             if (product.isEmpty())
             {
                 missing.add(key);
                 continue;
             }
-            judgeProduct(aRule, product.get(), modelOf(aStore, product.get()), entries, variables);
-        }
-        return new ScopeUniverse(entries, new ArrayList<>(variables), missing);
-    }
-
-
-    /**
-     * The model an IG is built on ({@code modelHref} {@code /mdr/sdtm/2-0} is store key
-     * {@code models/sdtm/2-0}): the class-level variables with their {@code --} forms live there,
-     * not in the IG.
-     */
-    private static @Nullable StoredProduct modelOf(MetadataStore aStore, StoredProduct aProduct)
-    {
-        String href = aProduct.modelHref();
-        if (href == null || href.isBlank())
-        {
-            return null;
-        }
-        // /mdr/sdtm/2-0 -> models/sdtm/2-0 (the store's product key of a model)
-        String key = href.startsWith("/mdr/") ? "models/" + href.substring("/mdr/".length()) : href;
-        return aStore.product(key).orElse(null);
-    }
-
-    /** The SDTM general-observation classes, which share the General Observations variables. */
-    private static final Set<String> GENERAL_OBSERVATION_CLASSES = Set.of("INTERVENTIONS", "EVENTS",
-            "FINDINGS", "FINDINGS ABOUT");
-
-    private static void judgeProduct(Rule aRule, StoredProduct aProduct,
-            @Nullable StoredProduct aModel, List<ScopeEntry> aEntries,
-            SequencedSet<String> aVariables)
-    {
-        // An IG files its datasets under its classes (the product-level list is empty for
-        // SDTMIG / SENDIG); a product that lists datasets at the top carries no class. Both are
-        // walked, first occurrence of a name wins.
-        Map<String, StoredDataset> datasets = new java.util.LinkedHashMap<>();
-        Map<String, StoredClass> owners = new java.util.HashMap<>();
-        for (StoredDataset ds : aProduct.datasets())
-        {
-            if (ds.name() != null && !ds.name().isBlank())
+            for (CatalogueDataset dataset : catalogue.datasets(product.get()))
             {
-                datasets.putIfAbsent(ds.name(), ds);
-            }
-        }
-        for (StoredClass c : aProduct.classes())
-        {
-            for (StoredDataset ds : c.datasets())
-            {
-                if (ds.name() != null && !ds.name().isBlank())
-                {
-                    datasets.putIfAbsent(ds.name(), ds);
-                    owners.putIfAbsent(ds.name(), c);
-                }
-            }
-        }
-        for (Map.Entry<String, StoredDataset> entry : datasets.entrySet())
-        {
-            String name = entry.getKey();
-            StoredDataset ds = entry.getValue();
-            StoredClass owner = owners.get(name);
-            StoredDataStructure structure = structureOf(aProduct, ds.datasetStructure());
-            String className = owner != null ? owner.name()
-                    : structure != null ? structure.className() : null;
-            String structureName = ds.datasetStructure() != null ? ds.datasetStructure()
-                    : structure != null ? structure.name() : null;
-            String mismatch = judge(aRule, name, className, structureName,
-                    structure == null || structure.subClass() == null ? List.of()
-                            : List.of(structure.subClass()));
-            aEntries.add(new ScopeEntry(aProduct.key(), name, className, structureName,
-                    mismatch == null, mismatch));
-            if (mismatch == null)
-            {
-                collectVariables(ds, owner, structure, aVariables);
-                if (owner != null && aModel != null && owner.name() != null)
-                {
-                    collectModelVariables(aModel, owner.name(), aVariables);
-                }
-            }
-        }
-        // An ADaM IG names no datasets, only data structures (ADSL, BDS, OCCDS, ...): each
-        // structure is the unit a rule's Scope can admit, judged on the ADaM axes.
-        if (datasets.isEmpty())
-        {
-            for (StoredDataStructure s : aProduct.dataStructures())
-            {
-                if (s.name() == null || s.name().isBlank())
-                {
-                    continue;
-                }
-                // The structure token the scope axes judge (BASIC DATA STRUCTURE, ...): ADaMIG 1.3
-                // spells it in className, the older products spell a short label there (BDS,
-                // OCCDS, ADAE) and adam-tte-1-0 publishes none at all — read through the engine's
-                // own mapping (aliases + per-product overrides), the one MetadataLibraryProvider
-                // resolves a declared product with (review 8a-A F7: this used to be a parallel
-                // table here); the name stays the label an author knows the structure by.
-                String token = MetadataLibraryProvider.structureTokenOf(aProduct.key(), s);
-                if (token == null)
-                {
-                    token = s.className();
-                }
-                String sub = MetadataLibraryProvider.subClassOf(aProduct.key(), s);
-                String mismatch = judge(aRule, s.name(), token, token,
-                        sub == null ? List.of() : List.of(sub));
-                aEntries.add(new ScopeEntry(aProduct.key(), s.name(), token, token,
-                        mismatch == null, mismatch));
+                String mismatch = judge(aRule, dataset.name(), dataset.className(),
+                        dataset.structureName(), dataset.subclasses());
+                entries.add(new ScopeEntry(dataset.productKey(), dataset.name(),
+                        dataset.className(), dataset.structureName(), mismatch == null, mismatch));
                 if (mismatch == null)
                 {
-                    for (StoredVariableSet set : s.variableSets())
-                    {
-                        for (StoredVariable v : set.variables())
-                        {
-                            addName(v, aVariables);
-                        }
-                    }
+                    variables.addAll(dataset.variableNames());
                 }
             }
         }
+        return new ScopeUniverse(entries, new ArrayList<>(variables), missing);
     }
 
 
@@ -616,84 +510,6 @@ public final class RuleInsight
             return mismatch;
         }
         return ScopeMatcher.describeSubclassMismatch(aRule, aSubclasses);
-    }
-
-
-    private static @Nullable StoredDataStructure structureOf(StoredProduct aProduct,
-            @Nullable String aStructureName)
-    {
-        if (aStructureName == null)
-        {
-            return null;
-        }
-        for (StoredDataStructure s : aProduct.dataStructures())
-        {
-            if (aStructureName.equalsIgnoreCase(s.name()))
-            {
-                return s;
-            }
-        }
-        return null;
-    }
-
-
-    /**
-     * The model's class-level variables for a class ({@code --TERM}, {@code --STDTC}, …) and, for a
-     * general-observation class, the shared General Observations variables (identifiers and
-     * timing).
-     */
-    private static void collectModelVariables(StoredProduct aModel, String aClassName,
-            SequencedSet<String> aOut)
-    {
-        String wanted = aClassName.toUpperCase(Locale.ROOT);
-        boolean general = GENERAL_OBSERVATION_CLASSES.contains(wanted);
-        for (StoredClass c : aModel.classes())
-        {
-            String name = c.name() == null ? "" : c.name().toUpperCase(Locale.ROOT);
-            if (name.equals(wanted) || (general && "GENERAL OBSERVATIONS".equals(name)))
-            {
-                for (StoredVariable v : c.classVariables())
-                {
-                    addName(v, aOut);
-                }
-            }
-        }
-    }
-
-
-    private static void collectVariables(StoredDataset aDataset, @Nullable StoredClass aClass,
-            @Nullable StoredDataStructure aStructure, SequencedSet<String> aOut)
-    {
-        for (StoredVariable v : aDataset.variables())
-        {
-            addName(v, aOut);
-        }
-        if (aClass != null)
-        {
-            for (StoredVariable v : aClass.classVariables())
-            {
-                addName(v, aOut);
-            }
-        }
-        if (aStructure != null)
-        {
-            for (StoredVariableSet set : aStructure.variableSets())
-            {
-                for (StoredVariable v : set.variables())
-                {
-                    addName(v, aOut);
-                }
-            }
-        }
-    }
-
-
-    private static void addName(StoredVariable aVariable, SequencedSet<String> aOut)
-    {
-        if (aVariable.name() != null && !aVariable.name().isBlank())
-        {
-            aOut.add(aVariable.name());
-        }
     }
 
     // ---- related rules --------------------------------------------------------------------
