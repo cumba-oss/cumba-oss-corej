@@ -10,8 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import net.cumba.cdisc.metadata.store.MetadataStore;
 import net.cumba.cdisc.metadata.store.RealCorpusLocator;
+import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.pickle.LocalPickleSource;
 import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
 import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
@@ -49,6 +52,8 @@ class AdamTemplateRealStoreTest
 
     private static @Nullable StoreMetadataProviderFactory realStore;
 
+    private static @Nullable Path realStorePath;
+
     private static synchronized @Nullable StoreMetadataProviderFactory realStoreFactory()
         throws IOException
     {
@@ -78,6 +83,7 @@ class AdamTemplateRealStoreTest
             }
             Files.delete(source);
             realStore = StoreMetadataProviderFactory.open(store);
+            realStorePath = store;
         }
         return realStore;
     }
@@ -423,6 +429,38 @@ class AdamTemplateRealStoreTest
             assertEquals("*SDTF", r.get("name"), version);
             assertEquals("{Start Date Imputation Flag}", r.get(LT), version);
             assertTrue(!r.containsKey("label"), "a stem phrase is never a label: " + version);
+        }
+    }
+
+
+    /**
+     * The real premise the ADaM branch of {@code CatalogueDataset.of} rests on (the store module's
+     * {@code CatalogueDatasetTest} pins only its fixture's ADaM shape): in the real corpus, every
+     * ADaM product and the TIG ADaM leg files no dataset at the top and none under a class, so the
+     * catalogue serves each as a bare data structure.
+     */
+    @Test
+    void everyRealAdamProductFilesNoTopLevelAndNoClassOwnedDatasets() throws IOException
+    {
+        assumeTrue(realStoreFactory() != null, RealCorpusLocator.ABSENT_MESSAGE);
+        try (MetadataStore store = MetadataStore.open(Objects.requireNonNull(realStorePath)))
+        {
+            List<String> adam = store.productCatalogue().stream()
+                    .filter(k -> k.startsWith("standards/adam/")
+                            || (k.startsWith("standards/tig/") && k.endsWith("/adam")))
+                    .toList();
+            assertTrue(
+                    adam.contains("standards/adam/adamig-1-3")
+                            && adam.contains("standards/tig/1-0/adam"),
+                    () -> "both legs selected: " + adam);
+            for (String key : adam)
+            {
+                StoredProduct product = store.product(key).orElseThrow();
+                assertEquals(List.of(), product.datasets(), key + ": no top-level datasets");
+                assertEquals(List.of(),
+                        product.classes().stream().filter(c -> !c.datasets().isEmpty()).toList(),
+                        key + ": no class files a dataset");
+            }
         }
     }
 }

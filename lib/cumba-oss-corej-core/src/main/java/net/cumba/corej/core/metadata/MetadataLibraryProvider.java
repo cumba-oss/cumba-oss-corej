@@ -203,7 +203,11 @@ public final class MetadataLibraryProvider implements MetadataProvider
      * {@code get_codelist_attributes} operation can extract raw codelist/term attributes from the
      * typed CT model. Class-hierarchy queries (standard model variables, dataset class) consult the
      * products directly; per-table queries still flow through {@code aLibrary} so Define-XML
-     * enrichment is preserved. Used by {@code StoreMetadataProviderFactory.forSdtm}.
+     * enrichment is preserved. ⚑ Test-only since PLAN-metadata-store-split P4: production builds
+     * its providers through {@link #overStore} ({@code StoreMetadataProviderFactory.forSdtm} /
+     * {@code forAdam}). Kept for tests over a study or test library, whose class-ladder tier 1 is
+     * {@link Source#DECLARED} ({@link #tier1Source}); {@link #overStore} would tag it
+     * {@link Source#STORE}.
      *
      * <p>
      * ⚠ A named factory, not a constructor: with both product families typed {@link StoredProduct},

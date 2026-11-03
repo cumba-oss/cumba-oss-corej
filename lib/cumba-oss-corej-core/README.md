@@ -70,10 +70,13 @@ output.
 - The seeder and its unit tests moved with the metadata store to
   `cumba-oss-cdisc-metadata-store` (repository `cumba-oss-datatable`,
   `PLAN-metadata-store-split`); its README names the store-module tests that
-  read the real pickle corpus. Three tests here seed a store from the REAL
+  read the real pickle corpus. Four tests here seed a store from the REAL
   CDISC pickle corpus: `StoreSeederRealDataConformanceTest` (the two seeders
   byte-identical over the real corpus), `StoreErrataRealCorpusTest` (every
-  errata register entry applies) and `AdamTemplateRealStoreTest`. Point
+  errata register entry applies), `StoreMetadataProviderFactoryAdamTest`
+  (every real ADaM / TIG ADaM product resolves offline) and
+  `AdamTemplateRealStoreTest` (label templates, and every ADaM product files
+  no top-level or class-owned dataset). Point
   `CDISC_PICKLE_CACHE_DIR` (or `-Dcdisc.pickle.cache.dir`) at one; the corpus
   is not part of this repository and has no location it can be assumed to
   occupy. Without it they skip (`assumeTrue`). Every check reads the unified
