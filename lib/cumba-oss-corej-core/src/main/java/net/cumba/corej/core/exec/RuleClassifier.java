@@ -354,6 +354,18 @@ public final class RuleClassifier
         // the operand walk read it exactly as before the port (row K holds by construction).
         if (ListFunctionSupport.FUNCTION_NAMES.contains(call.name()))
         {
+            // PLAN-corej-engine-sdtm-increment-gaps unit-1 review (i) L1: a list that answers PER
+            // ROW — get_parent_model_column_order(RDOMAIN), or an aggregate whose row parameter is
+            // bound (ct_class_terms(…, instrument=QSCAT), FunctionDescriptor.aggregateAt) — reads
+            // its column operand per record, so its usage is RECORD, never the DATASET scope a
+            // dataset-level list denotes
+            net.cumba.corej.core.expr.eval.FunctionDescriptor d = net.cumba.corej.core.expr.eval.FunctionRegistry
+                    .descriptor(call.name());
+            if (ParentModelColumnOrder.NAME.equals(call.name())
+                    || (d != null && d.aggregate() && !d.aggregateAt(call)))
+            {
+                return PER_ROW_LIST;
+            }
             return new CallUsage(call.name(), List.of());
         }
         // PLAN-dynamic-column-functions §2.4 / §2.8: find_vars over a string LITERAL entry reads
@@ -469,7 +481,8 @@ public final class RuleClassifier
 
     private static OperationScope operationScope(CallUsage usage)
     {
-        if (usage.operator() == null || PER_ROW_NAME.equals(usage) || PER_ROW_TOKENS.equals(usage))
+        if (usage.operator() == null || PER_ROW_NAME.equals(usage) || PER_ROW_TOKENS.equals(usage)
+                || PER_ROW_LIST.equals(usage))
         {
             return OperationScope.RECORD;
         }
@@ -787,6 +800,12 @@ public final class RuleClassifier
      * {@code colref} over a column or a literal keep today's classification.
      */
     private static final CallUsage PER_ROW_NAME = new CallUsage("colref", List.of());
+
+    /**
+     * The usage of a list function that answers per row (review (i) L1 of
+     * {@code PLAN-corej-engine-sdtm-increment-gaps}): its operand is read per record.
+     */
+    private static final CallUsage PER_ROW_LIST = new CallUsage("per-row list", List.of());
 
     /**
      * {@code PLAN-set-operator-computed-operand} SO-X1: the usage of a contains-family leaf whose

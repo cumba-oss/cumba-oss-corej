@@ -58,15 +58,22 @@ class ModelQualifierAmbiguityRealStoreTest
 {
 
     /**
-     * The measured ambiguity roster per SDTMIG version held by the fixture store (2026-11-03). ⚠
-     * SDTMIG 3.3's model adds {@code PRESP} to the three the plan named (review M1 measured the
-     * newest model only): its Events and Interventions roots carry different labels there too, so
-     * the engine answers it as not-a-qualifier as well.
+     * The measured ambiguity roster per SDTM-family IG the fixture STORE holds (2026-11-03, read
+     * from the seeded store, not the pickle). ⚠ SDTMIG 3.3's model adds {@code PRESP} to the three
+     * the plan named, and so does SDTMIG-MD 1.1's: their Events and Interventions labels differ
+     * only in capitalisation ({@code Pre-specified} / {@code Pre-Specified}); the comparison stays
+     * exact, so it is not-a-qualifier too (coordinator ruling by precedent, plan ENG-D7 addendum:
+     * choosing one spelling could create false findings).
      */
-    private static final Map<String, List<String>> AMBIGUOUS = Map.of("3-1-2",
-            List.of("DECOD", "LOC", "MODIFY"), "3-1-3", List.of("DECOD", "LOC", "MODIFY"), "3-2",
-            List.of("DECOD", "LOC", "MODIFY"), "3-3", List.of("DECOD", "LOC", "MODIFY", "PRESP"),
-            "3-4", List.of("DECOD", "LOC", "MODIFY"));
+    private static final Map<String, List<String>> AMBIGUOUS = Map.ofEntries(
+            Map.entry("3-1-2", List.of("DECOD", "LOC", "MODIFY")),
+            Map.entry("3-1-3", List.of("DECOD", "LOC", "MODIFY")),
+            Map.entry("3-2", List.of("DECOD", "LOC", "MODIFY")),
+            Map.entry("3-3", List.of("DECOD", "LOC", "MODIFY", "PRESP")),
+            Map.entry("3-4", List.of("DECOD", "LOC", "MODIFY")),
+            Map.entry("ap-1-0", List.of("DECOD", "LOC", "MODIFY")),
+            Map.entry("md-1-0", List.of("DECOD", "LOC", "MODIFY")),
+            Map.entry("md-1-1", List.of("DECOD", "LOC", "MODIFY", "PRESP")));
 
     @TempDir
     private static Path sharedTemp;
@@ -111,7 +118,7 @@ class ModelQualifierAmbiguityRealStoreTest
         TreeSet<String> fragments = new TreeSet<>();
         for (String key : held().productCatalogue())
         {
-            if (key.matches("standards/sdtmig/[0-9-]+"))
+            if (key.startsWith("standards/sdtmig/"))
             {
                 held().product(key).map(StoredProduct::modelHref)
                         .flatMap(MetadataProductKeys::modelKeyOf).flatMap(k -> held().product(k))
@@ -125,7 +132,7 @@ class ModelQualifierAmbiguityRealStoreTest
         int served = 0;
         for (String key : held().productCatalogue())
         {
-            if (!key.matches("standards/sdtmig/[0-9-]+"))
+            if (!key.startsWith("standards/sdtmig/"))
             {
                 continue;
             }

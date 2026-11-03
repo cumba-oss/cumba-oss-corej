@@ -148,18 +148,31 @@ class ModelQualifierLabelTest
 
 
     @Test
-    void aMissingArgumentAnswersThatMissingAndAsksNothing()
+    void aMissingArgumentAnswersThatMissing()
     {
         IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV", "SEV").build();
-        // no model bound: a lookup would SKIP, so no SKIP proves nothing was asked
         Vector arg = ConstVector.computedMissing();
-        Vector v = ModelQualifierLabel.evaluate(run(fa, provider(null)), List.of(arg));
+        Vector v = ModelQualifierLabel.evaluate(run(fa, provider(MODEL)), List.of(arg));
         for (int row = 0; row < 2; row++)
         {
             IDataValue cell = v.value(row).cell();
             assertTrue(cell.isMissingOrInvalid(), "row " + row);
             assertSame(arg.value(row).cell(), cell, "the argument's own missing cell, D36");
         }
+    }
+
+
+    /** Review (ii) L1: the SKIP does not wait for a row to ask. */
+    @Test
+    void anUnservableModelSkipsEvenWithoutARowToAsk()
+    {
+        IDataTable empty = RealTables.of("FA").str("FATESTCD").build();
+        assertThrows(UnusableProviderAnswerException.class, () -> ModelQualifierLabel
+                .evaluate(run(empty, provider(null)), List.of(column(empty, "FATESTCD"))));
+        IDataTable missingOnly = RealTables.of("FA").str("FATESTCD", "SEV").build();
+        assertThrows(UnusableProviderAnswerException.class,
+                () -> ModelQualifierLabel.evaluate(run(missingOnly, provider(null)),
+                        List.of(ConstVector.computedMissing())));
     }
 
 

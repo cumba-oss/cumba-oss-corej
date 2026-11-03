@@ -74,8 +74,10 @@ class ListFunctionsTest
             assertTrue(ElementTable.resultType(name) instanceof ExprType.ListOf,
                     name + " is list-typed (D-W4-11)");
             boolean perRow = ParentModelColumnOrder.NAME.equals(name);
-            assertEquals(!perRow, d.aggregate(), name + ": one list for the dataset (D-W4-10)"
-                    + " — only the parent walk is per row");
+            assertEquals(!perRow, d.aggregate(), name + ": registered as one list for the dataset"
+                    + " (D-W4-10) — only the parent walk is registered per row; ct_class_terms turns"
+                    + " per row per call when instrument= is bound (FunctionDescriptor.aggregateAt,"
+                    + " PLAN-corej-engine-sdtm-increment-gaps ENG-D11)");
         }
         for (String name : List.of(LibraryLists.REQUIRED_VARIABLES, LibraryLists.EXPECTED_VARIABLES,
                 LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, LibraryLists.GET_MODEL_COLUMN_ORDER,

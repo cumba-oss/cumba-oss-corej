@@ -542,10 +542,12 @@ public interface MetadataProvider
      * ⚠ A <b>capability</b>, as {@link #getCodelistsOfClass}: empty when no CT is bound, when the
      * category value is no term of the category codelist (a sponsor instrument), when no synonym
      * names a list of the class and role (the CT irregularity {@code FACT-ICM V4}, ENG-D3), or when
-     * this provider has no lookup. Empty is an answer, never a SKIP: the rule then finds nothing
-     * for that record (the conservative direction). Only the Test Code and Test Name roles are
-     * served (ENG-D2; any other role is a load error at the expression surface). A decorator must
-     * forward it.
+     * this provider has no lookup. Empty is an answer, never a SKIP. ⚠ An answer, not a pass: an
+     * unguarded {@code X not in ct_class_terms(…, instrument=…)} FIRES on an empty list, so a rule
+     * guards with the list-emptiness form ({@code not empty($b) and X not in $b}); only a guarded
+     * rule finds nothing for such a record (review (i) M1). Only the Test Code and Test Name roles
+     * are served (ENG-D2; any other role is a load error at the expression surface). A decorator
+     * must forward it.
      * </p>
      *
      * @param aQrsClass

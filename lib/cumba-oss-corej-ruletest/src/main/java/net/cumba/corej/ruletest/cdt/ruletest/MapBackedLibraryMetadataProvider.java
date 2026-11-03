@@ -657,7 +657,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     {
         String category = LibraryLists.INSTRUMENT_CATEGORY_CODELISTS.get(aQrsClass);
         String suffix = LibraryLists.INSTRUMENT_ROLE_SUFFIXES.get(aRole);
-        if (category == null || suffix == null || aCategoryValue.isEmpty())
+        // review (i) L3: as strict as production — the value must be a term of the declared
+        // category codelist, and the list names match exactly
+        if (category == null || suffix == null || aCategoryValue.isEmpty()
+                || !codelistTerms.getOrDefault(category, List.of()).contains(aCategoryValue))
         {
             return List.of();
         }
@@ -669,7 +672,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         {
             for (ICodeList cl : ofClass)
             {
-                if ((synonym + suffix).equalsIgnoreCase(cl.getName()))
+                if ((synonym + suffix).equals(cl.getName()))
                 {
                     out.add(cl);
                 }

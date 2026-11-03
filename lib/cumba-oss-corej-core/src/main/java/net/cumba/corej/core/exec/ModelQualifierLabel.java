@@ -29,7 +29,8 @@ import net.cumba.datatable.values.IDataValue;
  * {@code MIS}: no finding, the claim cannot be decided against one label;</li>
  * <li>no provider, a Library that could not be consulted, or no model product bound
  * ({@link QualifierLabel.Unservable}) SKIPs the rule ({@link ListFunctionSupport#unusable}), so an
- * unservable answer never reads as "no finding".</li>
+ * unservable answer never reads as "no finding" — decided up front, before any row is read, so an
+ * empty FA dataset SKIPs too (review (ii) L1).</li>
  * </ul>
  *
  * <p>
@@ -63,6 +64,12 @@ public final class ModelQualifierLabel
     public static Vector evaluate(EvalRun run, List<Vector> args)
     {
         MetadataProvider provider = ListFunctionSupport.library(run, NAME);
+        // review (ii) L1: whether the model is served at all is decided before any row is read,
+        // so an FA dataset without a single test code SKIPs as loudly as a populated one
+        if (provider.getModelQualifierLabel("") instanceof QualifierLabel.Unservable)
+        {
+            throw unservable();
+        }
         Vector fragment = args.get(0);
         int rowCount = run.rowCount();
         Map<String, String> labels = new HashMap<>();
@@ -83,9 +90,7 @@ public final class ModelQualifierLabel
             {
             case QualifierLabel.Label label -> labels.put(text, label.text());
             case QualifierLabel.NotAQualifier _ -> labels.put(text, "");
-            case QualifierLabel.Unservable _ -> throw ListFunctionSupport.unusable(NAME,
-                    ProviderNeed.Kind.LIBRARY,
-                    "no SDTM model qualifier label can be served for the bound standard");
+            case QualifierLabel.Unservable _ -> throw unservable();
             }
         }
         Map<String, String> answers = Map.copyOf(labels);
@@ -100,5 +105,12 @@ public final class ModelQualifierLabel
                     .getOrDefault(Objects.requireNonNullElse(cell.getValueAsString(), ""), "");
             return label.isEmpty() ? ScalarSemantics.computedMissing() : label;
         });
+    }
+
+
+    private static net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unservable()
+    {
+        return ListFunctionSupport.unusable(NAME, ProviderNeed.Kind.LIBRARY,
+                "no SDTM model qualifier label can be served for the bound standard");
     }
 }

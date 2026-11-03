@@ -56,6 +56,32 @@ class RuleClassifierTest
     }
 
 
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} unit-1 review (i) L1: a list that answers per
+     * row is a RECORD read even when its column operand is the Check's only per-row read; the
+     * dataset-level form of the same function stays DATASET.
+     */
+    @Test
+    void aPerRowListBindingIsRecordWhileItsDatasetFormIsDataset()
+    {
+        String bound = "ct_class_terms(ct_class=\\\"Questionnaire\\\", ct_role=\\\"Test Code\\\","
+                + " instrument=QSCAT)";
+        String unbound = "ct_class_terms(ct_class=\\\"Questionnaire\\\", ct_role=\\\"Test Code\\\")";
+        assertEquals(Sensitivity.RECORD, sensitivity(binding(bound)), "instrument= bound");
+        assertEquals(Sensitivity.DATASET, sensitivity(binding(unbound)), "the aggregate form");
+        assertEquals(Sensitivity.RECORD,
+                sensitivity(binding("get_parent_model_column_order(RDOMAIN)")),
+                "the parent model order of each row");
+    }
+
+
+    private static String binding(String aExpression)
+    {
+        return "{\"Bindings\":[{\"name\":\"$b\",\"expression\":\"" + aExpression + "\"}],"
+                + "\"Check\":{\"expression\":\"not empty($b)\"}}";
+    }
+
+
     /** A Check with a single condition, in the operator's expression spelling. */
     private static String leaf(String name, String operator)
     {

@@ -128,6 +128,32 @@ class CtClassTermsInstrumentTest
     }
 
 
+    /**
+     * Review (i) L2: the compiler's own switch ({@code ExprCompiler}: {@code aggregateAt} decides
+     * whether {@code aggregatePlan} wraps the call). Over a whole-table run both forms answer the
+     * same rows, so the observable is the per-execution aggregate memo, which only
+     * {@code aggregatePlan} fills: the bound form must leave it empty, the unbound control fills
+     * it.
+     */
+    @Test
+    void theBoundFormNeverEntersTheAggregatePlan() throws Exception
+    {
+        EvaluationContext bound = EvaluationContext.builder().table(twoInstruments())
+                .libraryProvider(provider()).build();
+        NativeExprEvaluator.evaluate(CheckExpressionParser.parse(
+                "QSTESTCD in ct_class_terms(ct_class=\"Questionnaire\", ct_role=\"Test Code\","
+                        + " instrument=QSCAT)"),
+                bound);
+        assertEquals(0, bound.getAggregateMemo().size(), "per row: no whole-table memo");
+        EvaluationContext unbound = EvaluationContext.builder().table(twoInstruments())
+                .libraryProvider(provider()).build();
+        NativeExprEvaluator.evaluate(CheckExpressionParser.parse(
+                "QSTESTCD in ct_class_terms(ct_class=\"Questionnaire\", ct_role=\"Test Code\")"),
+                unbound);
+        assertEquals(1, unbound.getAggregateMemo().size(), "control: the aggregate is memoised");
+    }
+
+
     @Test
     void theDescriptorIsAnAggregateOnlyWhileInstrumentIsUnbound() throws Exception
     {

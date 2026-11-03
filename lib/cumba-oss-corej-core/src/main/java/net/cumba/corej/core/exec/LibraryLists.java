@@ -893,7 +893,8 @@ public final class LibraryLists
      * bound to the record's {@code --CAT} column, with {@code ct_role} Test Code or Test Name (a
      * load error otherwise), the call answers <b>per row</b> the terms of that record's instrument
      * only — the descriptor is an aggregate only while {@code instrument} is unbound (ENG-D11) —
-     * and an instrument without a list is the empty list, never a SKIP.
+     * and an instrument without a list is the empty list, never a SKIP (guard a {@code not in} with
+     * {@code not empty(…)}: an unguarded one fires on the empty list).
      * </p>
      *
      * @param run
@@ -928,8 +929,10 @@ public final class LibraryLists
      * ({@link MetadataProvider#getCodelistsOfInstrument}, ENG-D2), one list instance per distinct
      * {@code --CAT} value, shared by every row naming it (the {@link ParentModelColumnOrder}
      * shape). A missing or blank {@code --CAT}, a sponsor instrument and an instrument the
-     * convention misses all answer the empty list, a value, never a SKIP (ENG-D4). The answers are
-     * computed before the vector is returned, so the producer only reads an immutable map.
+     * convention misses all answer the empty list, a value, never a SKIP (ENG-D4) — and an
+     * unguarded {@code not in} over it fires, so the authored form guards with
+     * {@code not empty($b)} (review (i) M1). The answers are computed before the vector is
+     * returned, so the producer only reads an immutable map.
      */
     private static Vector instrumentTerms(EvalRun run, MetadataProvider provider, String ctClass,
             String ctRole, Vector instrument)
