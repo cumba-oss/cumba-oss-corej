@@ -64,7 +64,7 @@ The engine compiles against the `cumba-oss-datatable` contract module only;
 cumba-oss-commons     help · web-api · cdisc-library · bootstrap
 cumba-oss-formats     sas-utils · cdisc-dsj                (independent leaf)
       ▲
-cumba-oss-datatable   datatable · impl · cdisc-define · providers · manager-local · testkit · dictionary
+cumba-oss-datatable   datatable · impl · cdisc-define · cdisc-metadata-store · study · providers · manager-local · testkit · dictionary
       ▲
 cumba-oss-corej       corej-core · report-json · report-xlsx · ruletest · authoring · define-conformance
       ▲

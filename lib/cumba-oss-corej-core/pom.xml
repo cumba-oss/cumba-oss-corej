@@ -48,8 +48,8 @@
             written in the same commit to kill its share directly. A small binary primitive had
             NO unit test and was being verified, incidentally, by the most expensive test in the
             repository. Both classes (and VarintTest) have since moved with the metadata store to
-            cumba-cdisc-metadata-store (PLAN-metadata-store-split); what the test covers in this
-            module is the engine's store adapters.
+            cumba-oss-cdisc-metadata-store (cumba-oss-datatable, PLAN-metadata-store-split); what
+            the test covers in this module is the engine's store adapters.
 
             StoreMetadataProviderFactoryAdamTest is excluded for the same reason as the seeder
             conformance test: its environment-gated probes seed a store from the REAL pickle
