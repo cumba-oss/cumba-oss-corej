@@ -19,7 +19,6 @@ import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
-import net.cumba.cdisc.metadata.store.standards.AdamStructures;
 import net.cumba.cdisc.metadata.store.standards.Answer;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
@@ -454,27 +453,6 @@ public final class MetadataLibraryProvider implements MetadataProvider
             return null;
         }
         return store().expectedForStructure(aStructureToken, aSubclassTokens);
-    }
-
-
-    /**
-     * A structure's canonical {@code subClass} — the store's {@link AdamStructures#subClassOf},
-     * kept here for the callers that read a stored structure exactly as this provider does.
-     */
-    public static @Nullable String subClassOf(String aCacheKey, StoredDataStructure aStructure)
-    {
-        return AdamStructures.subClassOf(aCacheKey, aStructure);
-    }
-
-
-    /**
-     * The structure token of a stored structure — the store's
-     * {@link AdamStructures#structureTokenOf}.
-     */
-    public static @Nullable String structureTokenOf(String aCacheKey,
-            StoredDataStructure aStructure)
-    {
-        return AdamStructures.structureTokenOf(aCacheKey, aStructure);
     }
 
 

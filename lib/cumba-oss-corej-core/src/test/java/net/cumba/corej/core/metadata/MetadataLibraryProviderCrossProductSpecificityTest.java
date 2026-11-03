@@ -521,10 +521,13 @@ class MetadataLibraryProviderCrossProductSpecificityTest
     // Phase 8 pooled candidate structures inside adamNamesWhereCore only. Its neighbours
     // findAdamDataStructureByClassName / adamDataStructureFor had also been widened from one
     // product to N (Phase 2) and were left as plain first-match-wins walks over the raw published
-    // `class` string — no specificity, no alias table, no product-keyed overrides. They feed
-    // buildResolvedAdam -> getStandardModelVariables* -> GET_MODEL_COLUMN_ORDER, and
-    // adamClassForDomain -> getDatasetClass. Every assertion below is made in BOTH declaration
-    // orders wherever order can matter, exactly as the Phase 8 block above.
+    // `class` string — no specificity, no alias table, no product-keyed overrides. At the time
+    // (history) they fed buildResolvedAdam -> getStandardModelVariables* ->
+    // GET_MODEL_COLUMN_ORDER, and adamClassForDomain -> getDatasetClass. Today getDatasetClass
+    // reaches the product tier through DatasetClassLadder.classOf ->
+    // StoreStandardsView.productClass, whose ADaM branch maps the found structure through
+    // AdamStructures.structureTokenOf. Every assertion below is made in BOTH declaration orders
+    // wherever order can matter, exactly as the Phase 8 block above.
     // ------------------------------------------------------------------
 
 

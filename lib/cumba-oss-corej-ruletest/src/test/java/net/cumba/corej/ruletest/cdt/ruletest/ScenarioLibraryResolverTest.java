@@ -562,9 +562,10 @@ class ScenarioLibraryResolverTest
 
     /**
      * ADaMIG 1.3 (ADSL only, no occurrence structure), adam-adae-1-0's single {@code ADAE}
-     * structure (class {@code ADAE}, no subclass — {@code ADAM_CLASS_ALIASES} /
-     * {@code SUBCLASS_OVERRIDES} make it the ADVERSE EVENT occurrence structure) publishing
-     * {@code AETERM} Req, and SDTMIG 3.4. The store holds no OCCDS product.
+     * structure (class {@code ADAE}, no subclass — the metadata store's {@code AdamStructures}
+     * tables {@code ADAM_CLASS_ALIASES} / {@code SUBCLASS_OVERRIDES} make it the ADVERSE EVENT
+     * occurrence structure) publishing {@code AETERM} Req, and SDTMIG 3.4. The store holds no OCCDS
+     * product.
      */
     private static StoreMetadataProviderFactory adamWithAdaeStore(Path aTemp) throws IOException
     {
