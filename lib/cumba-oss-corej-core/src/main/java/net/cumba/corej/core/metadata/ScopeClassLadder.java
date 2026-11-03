@@ -1,8 +1,10 @@
 package net.cumba.corej.core.metadata;
 
 import java.lang.System.Logger.Level;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.standards.AssociatedPersons;
@@ -12,9 +14,7 @@ import net.cumba.corej.core.exec.DatasetIdentity;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.SplitDomainResolution;
-import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
-import net.cumba.datatable.study.HeadFactsOf;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,14 +93,18 @@ public final class ScopeClassLadder
         // apSuffixOf gates on a non-empty row-0 DOMAIN *value*. Unifying them would change which
         // class an AP dataset inherits — a Scope.Classes-wide blast radius unrelated to EC-36.
         // If either is edited, re-check the other.
-        DataTableMeta meta = aTable.getMetaData();
-        HeadFacts named = new HeadFacts(aCdiscDomain, aMemberName,
-                HeadFactsOf.of(aTable, aCdiscDomain).columns(), meta.isColumnNameCaseSensitive());
-        IdentityHashMap<HeadFacts, IDataTable> tables = new IdentityHashMap<>();
-        tables.put(named, aTable);
+        //
+        // Each head's column set is read from its table ONCE and serves both the head's predicate
+        // facts and the ladder's sniffer (review R2 LOW-2): at most two heads, the dataset's and
+        // its AP parent's.
+        Set<String> columns = DatasetIdentity.datasetColumnNames(aTable);
+        HeadFacts named = new HeadFacts(aCdiscDomain, aMemberName, new ArrayList<>(columns),
+                aTable.getMetaData().isColumnNameCaseSensitive());
+        IdentityHashMap<HeadFacts, Set<String>> columnsOf = new IdentityHashMap<>(2);
+        columnsOf.put(named, columns);
         Function<HeadFacts, @Nullable String> ladder = h -> aProvider.getDatasetClass(
                 h.memberName(), Objects.requireNonNull(h.cdiscDomain()),
-                DatasetIdentity.datasetColumnNames(Objects.requireNonNull(tables.get(h))));
+                Objects.requireNonNull(columnsOf.get(h)));
         return AssociatedPersons.inheritClass(named, ladder, parentDomain ->
         {
             // runbook W2 AP (W2-D4): the parent resolves as every dataset name does — ignoring
@@ -116,9 +120,11 @@ public final class ScopeClassLadder
                         aMemberName, parentDomain);
                 return null;
             }
-            HeadFacts parentHead = HeadFactsOf.of(parent,
-                    CdiscDomainResolver.cdiscDomainOf(parent));
-            tables.put(parentHead, parent);
+            Set<String> parentColumns = DatasetIdentity.datasetColumnNames(parent);
+            HeadFacts parentHead = new HeadFacts(CdiscDomainResolver.cdiscDomainOf(parent),
+                    parent.getMetaData().getName(), new ArrayList<>(parentColumns),
+                    parent.getMetaData().isColumnNameCaseSensitive());
+            columnsOf.put(parentHead, parentColumns);
             return parentHead;
         }).value().orElse(null);
     }

@@ -14,15 +14,18 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.standards.AdamStructures;
+import net.cumba.cdisc.metadata.store.standards.Answer;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
 import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
+import net.cumba.cdisc.metadata.store.standards.Provenance.Source;
 import net.cumba.cdisc.metadata.store.standards.SdtmDomainCanonicalisation;
 import net.cumba.cdisc.metadata.store.standards.SourcedStructure;
 import net.cumba.cdisc.metadata.store.standards.StandardVariable;
@@ -140,6 +143,13 @@ public final class MetadataLibraryProvider implements MetadataProvider
     private final @Nullable StoreStandardsView view;
 
     /**
+     * The source of the class ladder's tier 1, the class {@link #library} declares:
+     * {@link Source#STORE} when the library is the store's IG view ({@link #overStore}),
+     * {@link Source#DECLARED} for a Define-XML, study or test library (every other factory).
+     */
+    private final Source tier1Source;
+
+    /**
      * Memoised {@link LibraryTemplates.Candidates} per {@code structures|subclasses} token set —
      * derived data only, so the instance stays effectively immutable and safe for concurrent use.
      */
@@ -252,19 +262,21 @@ public final class MetadataLibraryProvider implements MetadataProvider
                                 ? null
                                 : new StoreStandardsView(aStandardName, aStandardVersion,
                                         aSdtmProduct, aSdtmModelProduct, aAdamProducts,
-                                        aCtPackageId, aCtPackage, aCtPackageLoader));
+                                        aCtPackageId, aCtPackage, aCtPackageLoader),
+                Source.DECLARED);
     }
 
 
     private MetadataLibraryProvider(IMetadataLibrary aLibrary, @Nullable String aStandardName,
             @Nullable String aStandardVersion, boolean aLibraryFailed,
-            @Nullable StoreStandardsView aView)
+            @Nullable StoreStandardsView aView, Source aTier1Source)
     {
         library = Objects.requireNonNull(aLibrary, "library");
         standardName = aStandardName;
         standardVersion = aStandardVersion;
         libraryFailed = aLibraryFailed;
         view = aView;
+        tier1Source = aTier1Source;
     }
 
 
@@ -282,7 +294,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
             StoreStandardsView aView)
     {
         return new MetadataLibraryProvider(aLibrary, aView.standard(), aView.version(), false,
-                aView);
+                aView, Source.STORE);
     }
 
 
@@ -929,19 +941,32 @@ public final class MetadataLibraryProvider implements MetadataProvider
     public @Nullable String getDatasetClass(@Nullable String aMemberName, String aCdiscDomain,
             @Nullable Set<String> aActualColumns)
     {
+        return datasetClassAnswer(aMemberName, aCdiscDomain, aActualColumns).value().orElse(null);
+    }
+
+
+    /**
+     * {@link #getDatasetClass(String, String, Set)} with the ladder's provenance: tier 1 answers
+     * with this provider's {@link #tier1Source} — {@link Source#STORE} over the store's IG view
+     * ({@link #overStore}), {@link Source#DECLARED} otherwise. Nothing reads the provenance yet
+     * (the {@link MetadataProvider} answer is the class alone); package-visible so the tagging is
+     * pinned.
+     */
+    Answer<Optional<String>> datasetClassAnswer(@Nullable String aMemberName, String aCdiscDomain,
+            @Nullable Set<String> aActualColumns)
+    {
         // Tier 1 — Define-XML / study class wins. Always keyed by member name. A null member name
         // means the dataset has no usable name; tier 1 cannot resolve, so treat as "no table".
         Optional<IDataTableMetadata> table = aMemberName == null ? Optional.empty()
                 : library.getDataTable(aMemberName);
         // Prefer the actual dataset's columns when supplied; otherwise the metadata-library table's
-        // columns. This is the column set consulted by both the tier-3 sniffer and the FU-4 gate.
-        Set<String> actualColumns = aActualColumns != null && !aActualColumns.isEmpty()
-                ? aActualColumns
-                : columnNames(table);
-        return DatasetClassLadder
-                .classOf(tier1StudyClass(table), DatasetClassLadder.familyOf(getStandard()),
-                        aCdiscDomain, actualColumns, libraryFailed ? null : view)
-                .value().orElse(null);
+        // columns. This is the column set consulted by both the tier-3 sniffer and the FU-4 gate,
+        // so the ladder asks for it (and the family, tier 2.5's key) only once tiers 1 and 2 miss.
+        Set<String> given = aActualColumns == null ? Set.of() : aActualColumns;
+        Supplier<Set<String>> actualColumns = () -> given.isEmpty() ? columnNames(table) : given;
+        return DatasetClassLadder.classOf(tier1StudyClass(table), tier1Source,
+                () -> DatasetClassLadder.familyOf(getStandard()), aCdiscDomain, actualColumns,
+                libraryFailed ? null : view);
     }
 
 
