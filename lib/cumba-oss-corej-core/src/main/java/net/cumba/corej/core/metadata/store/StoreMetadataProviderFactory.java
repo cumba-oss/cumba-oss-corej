@@ -2,20 +2,20 @@ package net.cumba.corej.core.metadata.store;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.BaseIgView;
-import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.cdisc.metadata.store.MetadataStore;
 import net.cumba.cdisc.metadata.store.MetadataStoreLocation;
 import net.cumba.cdisc.metadata.store.Presence;
-import net.cumba.cdisc.metadata.store.StoredCtPackage;
-import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProducts;
+import net.cumba.cdisc.metadata.store.standards.StandardsMetadata;
+import net.cumba.cdisc.metadata.store.standards.StandardsRequest;
+import net.cumba.cdisc.metadata.store.standards.StoreCatalogue;
+import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.CdiscLibraryMetadataLibrary;
-import net.cumba.corej.core.metadata.DeclaredAdamProducts;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import org.jspecify.annotations.Nullable;
 
@@ -55,7 +55,6 @@ import org.jspecify.annotations.Nullable;
  * factory — callers that name nothing (no CT at all) legitimately rely on the empty substitution.
  * </p>
  */
-@CustomLog
 public final class StoreMetadataProviderFactory
 {
 
@@ -67,6 +66,8 @@ public final class StoreMetadataProviderFactory
 
     private final MetadataStore store;
 
+    private final StoreCatalogue catalogue;
+
     /**
      * Creates a factory over an open store. The store belongs to the caller and is not closed here.
      *
@@ -76,6 +77,7 @@ public final class StoreMetadataProviderFactory
     public StoreMetadataProviderFactory(MetadataStore aStore)
     {
         store = aStore;
+        catalogue = new StoreCatalogue(aStore);
     }
 
 
@@ -106,7 +108,7 @@ public final class StoreMetadataProviderFactory
      */
     public Presence presence(String aCtPackageId)
     {
-        return store.presence(aCtPackageId);
+        return catalogue.presence(aCtPackageId);
     }
 
 
@@ -124,7 +126,7 @@ public final class StoreMetadataProviderFactory
      */
     public boolean servesProduct(String aStandardsKey)
     {
-        return store.product(aStandardsKey).isPresent();
+        return catalogue.servesProduct(aStandardsKey);
     }
 
 
@@ -137,7 +139,7 @@ public final class StoreMetadataProviderFactory
      */
     public List<String> publishedCtPackages()
     {
-        return store.publishedCtPackages();
+        return catalogue.publishedCtPackages();
     }
 
 
@@ -188,32 +190,16 @@ public final class StoreMetadataProviderFactory
     public Optional<MetadataProvider> forSdtm(String aStandard, String aVersion,
             List<String> aCtPackageIds)
     {
-        String igKey = MetadataProductKeys.standardsKey(aStandard, aVersion);
-        return store.product(igKey).map(stored ->
-        {
-            StoredProduct ig = withBaseIgView(stored);
-            StoredProduct model = modelFor(ig);
-            List<StoredCtPackage> packages = new ArrayList<>();
-            for (String id : aCtPackageIds)
-            {
-                // A requested-but-absent package is substituted empty — the pickle path's
-                // disposition, kept identical on purpose (see the class javadoc).
-                packages.add(ctPackageOrEmpty(id));
-            }
-            if (packages.isEmpty())
-            {
-                // No CT selected: keep the pre-merge shape — a single anonymous empty package, so
-                // codelist reads degrade to empty exactly as before.
-                packages.add(new StoredCtPackage(null, List.of()));
-            }
-            CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary
-                    .fromStoredSdtm(aStandard, aVersion, ig, packages, store.publishedCtPackages());
-            // The provider's configured package (the getCodelistAttribute multi-version anchor)
-            // is the precedence head; further packages remain reachable via the loader.
-            StoredCtPackage head = packages.get(0);
-            return MetadataLibraryProvider.forStoredSdtm(library, ig, model, aStandard, aVersion,
-                    head.id(), head, this::loadCtPackage);
-        });
+        return StandardsMetadata
+                .bind(store, StandardsRequest.sdtm(aStandard, aVersion, aCtPackageIds)).map(bound ->
+                {
+                    StoreStandardsView view = bound.view();
+                    CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary
+                            .fromStoredSdtm(aStandard, aVersion,
+                                    Objects.requireNonNull(view.sdtmProduct()), bound.ctPackages(),
+                                    bound.publishedCtPackages());
+                    return MetadataLibraryProvider.overStore(library, view);
+                });
     }
 
 
@@ -235,7 +221,7 @@ public final class StoreMetadataProviderFactory
      *            SDTM CT fallback package ids in precedence order; may be empty
      * @return the provider, or empty when a needed product is not in the store (the caller then
      *         degrades the run: library-dependent rules SKIP)
-     * @throws net.cumba.corej.core.metadata.UnmappedMetadataProductException
+     * @throws net.cumba.cdisc.metadata.store.standards.UnmappedMetadataProductException
      *             when a declared product's structures map to no token at all (plan §6b — a bad
      *             declaration must reach the user, never be degraded around)
      */
@@ -243,133 +229,17 @@ public final class StoreMetadataProviderFactory
             List<String> aDeclaredProducts, List<String> aAdamCtPackageIds,
             List<String> aSdtmCtPackageIds)
     {
-        List<MetadataLibraryProvider.DeclaredAdamProduct> declared;
-        try
-        {
-            declared = DeclaredAdamProducts.assemble(aStandard, aVersion, aDeclaredProducts,
-                    key -> store.product(key).orElseThrow(
-                            () -> new IOException("metadata store has no product for key " + key)));
-        }
-        catch (IOException e)
-        {
-            LOGGER.log(System.Logger.Level.INFO,
-                    "Metadata store cannot serve the declared ADaM products ({0}); the run "
-                            + "degrades and the library-dependent rules will SKIP.",
-                    e.getMessage());
-            return Optional.empty();
-        }
-        List<StoredCtPackage> adamPackages = new ArrayList<>();
-        for (String id : aAdamCtPackageIds)
-        {
-            adamPackages.add(ctPackageOrEmpty(id));
-        }
-        if (adamPackages.isEmpty())
-        {
-            // No ADaM CT selected: keep the pre-merge shape — a single anonymous empty package.
-            adamPackages.add(new StoredCtPackage(null, List.of()));
-        }
-        // The SDTM fallback keeps its legacy disposition: a package the store lacks is dropped
-        // (it was optional), never substituted by an empty one.
-        List<StoredCtPackage> sdtmPackages = new ArrayList<>();
-        for (String id : aSdtmCtPackageIds)
-        {
-            loadCtPackage(id).ifPresent(sdtmPackages::add);
-        }
-        // §7-0 — the library layer follows the first declared product of the run's own family.
-        CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary.fromStoredAdam(aStandard,
-                aVersion, declared.get(0).product(), adamPackages, sdtmPackages,
-                store.publishedCtPackages());
-        return Optional.of(new MetadataLibraryProvider(library, declared, aStandard, aVersion));
-    }
-
-
-    /**
-     * The total, malformed-safe CT loader handed to the provider: {@link Presence#PRESENT} loads,
-     * everything else — including a malformed id from a data row — answers empty so the rule SKIPs
-     * instead of the run aborting ({@link MetadataStore#ctPackage} throws on a malformed id by
-     * contract; data-derived ids must not reach it unchecked).
-     */
-    private Optional<StoredCtPackage> loadCtPackage(String aId)
-    {
-        return store.presence(aId) == Presence.PRESENT ? store.ctPackage(aId) : Optional.empty();
-    }
-
-
-    private StoredCtPackage ctPackageOrEmpty(String aId)
-    {
-        return loadCtPackage(aId).orElseGet(() ->
-        {
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "Metadata store does not hold requested CT package {0}; substituting an "
-                            + "empty package (legacy disposition, see the define plan §4.4 for "
-                            + "the eventual abort).",
-                    aId);
-            return new StoredCtPackage(aId, List.of());
-        });
-    }
-
-
-    /**
-     * {@code PLAN-send-base-ig-view} ({@code LVC-F1} (b)) — a SENDIG-AR / SENDIG-DART product gets
-     * the base SENDIG's datasets it does not print ({@link BaseIgView}); every other product is
-     * returned as stored. A base the store lacks is a WARNING and today's answer (the carried
-     * domains stay on the model tier), never a failed run. This is the data side of the one
-     * composition seam ({@code PLAN-bugfix-engine-define} SV): the Define-XML side
-     * ({@code StoreLibraryProvider}) and the rule editor ({@code RuleInsight}) read
-     * {@link BaseIgView#productOf}, which composes the same way; this method calls
-     * {@link BaseIgView#compose} itself because it logs the {@link BaseIgView.Composition}'s added
-     * datasets.
-     */
-    private StoredProduct withBaseIgView(StoredProduct aIg)
-    {
-        String baseKey = BaseIgView.baseKeyFor(aIg.key());
-        if (baseKey == null)
-        {
-            return aIg;
-        }
-        Optional<StoredProduct> base = store.product(baseKey);
-        if (base.isEmpty())
-        {
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "Metadata store does not hold {1}, the base IG of {0}; the SENDIG domains {0} "
-                            + "does not print are judged against the SDTM model only.",
-                    aIg.key(), baseKey);
-            return aIg;
-        }
-        BaseIgView.Composition view = BaseIgView.compose(aIg, base.get());
-        LOGGER.log(System.Logger.Level.DEBUG,
-                "Base-IG view: {0} reads {1} dataset(s) from {2}: {3}", aIg.key(),
-                view.addedDatasets().size(), baseKey, view.addedDatasets());
-        return view.product();
-    }
-
-
-    /**
-     * The IG's underlying model product, resolved from its {@code modelHref}
-     * ({@code /mdr/<std>/<ver>} → store key {@code models/<std>/<ver>} — the same derivation as the
-     * deleted {@code PickleProductSource.modelKeyFromIg} used). {@code null} when the IG names no
-     * model or the store lacks it (the provider then falls through to the canonical SUPPQUAL list,
-     * tier C).
-     */
-    private @Nullable StoredProduct modelFor(StoredProduct aIgProduct)
-    {
-        String href = aIgProduct.modelHref();
-        if (href == null)
-        {
-            return null;
-        }
-        String[] parts = href.split("/", -1);
-        // /mdr/<standard>/<version> → parts = ["", "mdr", standard, version]
-        if (parts.length < 4)
-        {
-            return null;
-        }
-        String standard = parts[2];
-        String version = parts[3];
-        if (version.startsWith(standard + "-"))
-        {
-            version = version.substring(standard.length() + 1);
-        }
-        return store.product("models/" + standard + "/" + version.replace('.', '-')).orElse(null);
+        return StandardsMetadata.bind(store, StandardsRequest.adam(aStandard, aVersion,
+                aDeclaredProducts, aAdamCtPackageIds, aSdtmCtPackageIds)).map(bound ->
+                {
+                    StoreStandardsView view = bound.view();
+                    // §7-0 — the library layer follows the first declared product of the run's own
+                    // family.
+                    CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary
+                            .fromStoredAdam(aStandard, aVersion,
+                                    view.adamProducts().get(0).product(), bound.ctPackages(),
+                                    bound.sdtmCtPackages(), bound.publishedCtPackages());
+                    return MetadataLibraryProvider.overStore(library, view);
+                });
     }
 }

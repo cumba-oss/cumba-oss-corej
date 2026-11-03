@@ -14,6 +14,7 @@ import net.cumba.cdisc.metadata.store.StoredClass;
 import net.cumba.cdisc.metadata.store.StoredDataset;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.standards.StandardsMetadata;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class StoreMetadataProviderFactoryBaseIgViewTest
     void anArRunAnswersACarriedDomainFromTheBaseSendig() throws IOException
     {
         MetadataProvider ar;
-        try (LoggerCapture log = LoggerCapture.attach(StoreMetadataProviderFactory.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(StandardsMetadata.class.getName()))
         {
             ar = provider(true, "ar-1-0");
             // the composed view is traced at DEBUG with what it added (Pack CJ-2 W4)
@@ -86,7 +87,7 @@ class StoreMetadataProviderFactoryBaseIgViewTest
     void aStoreWithoutTheBaseGivesTodaysAnswer() throws IOException
     {
         MetadataProvider ar;
-        try (LoggerCapture log = LoggerCapture.attach(StoreMetadataProviderFactory.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(StandardsMetadata.class.getName()))
         {
             ar = provider(false, "ar-1-0");
             // the missing base is a WARNING naming the IG and its base (Pack CJ-2 W4)

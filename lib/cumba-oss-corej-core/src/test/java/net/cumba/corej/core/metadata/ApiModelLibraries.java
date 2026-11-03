@@ -11,7 +11,7 @@ import net.cumba.cdisc.library.api.model.sdtm.SdtmProduct;
 import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredProduct;
-import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
+import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import org.jspecify.annotations.Nullable;
 
@@ -175,8 +175,8 @@ public final class ApiModelLibraries
                 ? "<undeclared adam product>"
                 : MetadataProductKeys.standardsKey(aStandardName, aStandardVersion);
         return new MetadataLibraryProvider(aLibrary,
-                aProduct == null ? List.<MetadataLibraryProvider.DeclaredAdamProduct> of()
-                        : List.of(new MetadataLibraryProvider.DeclaredAdamProduct(cacheKey,
+                aProduct == null ? List.<DeclaredAdamProduct> of()
+                        : List.of(new DeclaredAdamProduct(cacheKey,
                                 ApiModelProjection.product(aProduct))),
                 aStandardName, aStandardVersion);
     }

@@ -2422,8 +2422,8 @@ public final class StudyValidationService
         {
             // Review round 2 (M-MP): resolved against the store the RUN reads — the run's own
             // store parameter outranks the ambient configuration here as everywhere else.
-            out.addAll(net.cumba.corej.core.metadata.ProductKeyResolver.resolveAllConfigured(ids,
-                    params.metadataStore()));
+            out.addAll(net.cumba.corej.core.metadata.ConfiguredProductCatalogue
+                    .resolveAllConfigured(ids, params.metadataStore()));
         }
         catch (IllegalArgumentException e)
         {
@@ -2476,8 +2476,8 @@ public final class StudyValidationService
             }
             try
             {
-                net.cumba.corej.core.metadata.ProductKeyResolver.resolveAllConfigured(List.of(id),
-                        aStore);
+                net.cumba.corej.core.metadata.ConfiguredProductCatalogue
+                        .resolveAllConfigured(List.of(id), aStore);
             }
             catch (IllegalArgumentException _)
             {

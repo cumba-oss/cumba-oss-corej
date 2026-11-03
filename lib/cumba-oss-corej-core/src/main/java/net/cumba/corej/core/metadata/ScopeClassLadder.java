@@ -1,14 +1,19 @@
 package net.cumba.corej.core.metadata;
 
 import java.lang.System.Logger.Level;
-import java.util.Locale;
-import java.util.Set;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import java.util.function.Function;
 import lombok.CustomLog;
+import net.cumba.cdisc.metadata.store.standards.AssociatedPersons;
+import net.cumba.cdisc.metadata.store.standards.HeadFacts;
 import net.cumba.corej.core.exec.DatasetIdentity;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.SplitDomainResolution;
+import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.HeadFactsOf;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -73,28 +78,13 @@ public final class ScopeClassLadder
     public static @Nullable String classOf(MetadataProvider aProvider, @Nullable String aMemberName,
             String aCdiscDomain, IDataTable aTable, DatasetResolver aResolver)
     {
-        return classOf(aProvider, aMemberName, aCdiscDomain, aTable, aResolver, false);
-    }
-
-
-    private static @Nullable String classOf(MetadataProvider aProvider,
-            @Nullable String aMemberName, String aCdiscDomain, IDataTable aTable,
-            DatasetResolver aResolver, boolean aApRecursed)
-    {
-        Set<String> columns = DatasetIdentity.datasetColumnNames(aTable);
-        String className = aProvider.getDatasetClass(aMemberName, aCdiscDomain, columns);
-        if (className != null)
-        {
-            return className;
-        }
-        // AP-- inherit (Python _get_associated_persons_inherit_class): an Associated Persons domain
-        // carries an APID column; its class is inherited from the parent domain named by the AP
-        // suffix (e.g. APLB -> LB). Applied only after the custom-domain sniff failed, matching
-        // Python's order. Single-level recursion: a nested AP parent returns null via the guard.
-        // The DOMAIN column must be present: Python derives ap_suffix from dataset_metadata.domain
-        // (the DOMAIN value), which is None when the column is absent — so no inherit then. Gating
-        // on the column also guarantees aCdiscDomain here is the DOMAIN value, not a member-name
-        // fallback, so substring(2) is the true AP suffix.
+        // The provider's own ladder first; then the AP-- inherit (Python
+        // _get_associated_persons_inherit_class), the store API's AssociatedPersons step: an
+        // Associated Persons domain carries an APID column and inherits its class from the parent
+        // domain named by its AP suffix (APLB -> LB), only after the custom-domain sniff failed,
+        // single-level. The DOMAIN column must be present (Python derives ap_suffix from the DOMAIN
+        // value), which also makes aCdiscDomain here the DOMAIN value, so substring(2) is the true
+        // suffix. APID / DOMAIN are matched as the table matches its column names (CIT §1).
         //
         // Sibling predicate: DatasetIdentity.apSuffixOf (EC-36) computes the same Python
         // ap_suffix for `--` variable-name resolution. The two are deliberately NOT shared: this
@@ -102,28 +92,34 @@ public final class ScopeClassLadder
         // apSuffixOf gates on a non-empty row-0 DOMAIN *value*. Unifying them would change which
         // class an AP dataset inherits — a Scope.Classes-wide blast radius unrelated to EC-36.
         // If either is edited, re-check the other.
-        // APID / DOMAIN are looked up as column names, so ignoring letter case (CIT §1).
-        if (!aApRecursed && aTable.getMetaData().getColumnIndex("APID") >= 0
-                && aTable.getMetaData().getColumnIndex("DOMAIN") >= 0 && aCdiscDomain.length() >= 4
-                && aCdiscDomain.toUpperCase(Locale.ROOT).startsWith("AP"))
+        DataTableMeta meta = aTable.getMetaData();
+        HeadFacts named = new HeadFacts(aCdiscDomain, aMemberName,
+                HeadFactsOf.of(aTable, aCdiscDomain).columns(), meta.isColumnNameCaseSensitive());
+        IdentityHashMap<HeadFacts, IDataTable> tables = new IdentityHashMap<>();
+        tables.put(named, aTable);
+        Function<HeadFacts, @Nullable String> ladder = h -> aProvider.getDatasetClass(
+                h.memberName(), Objects.requireNonNull(h.cdiscDomain()),
+                DatasetIdentity.datasetColumnNames(Objects.requireNonNull(tables.get(h))));
+        return AssociatedPersons.inheritClass(named, ladder, parentDomain ->
         {
-            String parentDomain = aCdiscDomain.substring(2);
             // runbook W2 AP (W2-D4): the parent resolves as every dataset name does — ignoring
             // case, and a split parent (LB1 + LB2) as its union — and an un-unionable split
             // answers null (class undetermined), never a throw that would abort the dataset
             IDataTable parent = SplitDomainResolution.resolveTableOrNull(aResolver, parentDomain,
                     null);
-            if (parent != null)
+            if (parent == null)
             {
-                String parentCdisc = CdiscDomainResolver.cdiscDomainOf(parent);
-                String parentMember = parent.getMetaData().getName();
-                return classOf(aProvider, parentMember, parentCdisc, parent, aResolver, true);
+                LOGGER.log(Level.DEBUG,
+                        "AP dataset {0}: parent domain {1} not in study (or a split that cannot be"
+                                + " unioned); class left undetermined",
+                        aMemberName, parentDomain);
+                return null;
             }
-            LOGGER.log(Level.DEBUG,
-                    "AP dataset {0}: parent domain {1} not in study (or a split that cannot be"
-                            + " unioned); class left undetermined",
-                    aMemberName, parentDomain);
-        }
-        return className;
+            HeadFacts parentHead = HeadFactsOf.of(parent,
+                    CdiscDomainResolver.cdiscDomainOf(parent));
+            tables.put(parentHead, parent);
+            return parentHead;
+        }).value().orElse(null);
     }
+
 }

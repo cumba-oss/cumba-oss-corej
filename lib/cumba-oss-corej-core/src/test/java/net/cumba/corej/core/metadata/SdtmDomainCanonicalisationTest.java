@@ -2,7 +2,7 @@ package net.cumba.corej.core.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import net.cumba.corej.core.metadata.MetadataLibraryProvider.SdtmDomainCanonicalisation;
+import net.cumba.cdisc.metadata.store.standards.SdtmDomainCanonicalisation;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 

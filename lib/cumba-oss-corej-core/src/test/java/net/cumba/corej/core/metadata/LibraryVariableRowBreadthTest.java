@@ -20,6 +20,7 @@ import net.cumba.cdisc.metadata.store.StoredDataset;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
+import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.testkit.MockTable;
@@ -285,8 +286,8 @@ class LibraryVariableRowBreadthTest
         // ADaM is the other route, and symmetrically carries no `role` at all.
         IMetadataLibrary study = lib("study").table(table("ADSL").build()).build();
         MetadataLibraryProvider adam = new MetadataLibraryProvider(study,
-                List.of(new MetadataLibraryProvider.DeclaredAdamProduct(
-                        MetadataProductKeys.standardsKey("adamig", "1-3"), adamProduct())),
+                List.of(new DeclaredAdamProduct(MetadataProductKeys.standardsKey("adamig", "1-3"),
+                        adamProduct())),
                 "adamig", "1-3");
         List<Map<String, String>> adamRows = adam.getStandardModelVariablesDetailed(mock("ADSL"),
                 null);

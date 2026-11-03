@@ -18,8 +18,9 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
+import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
+import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.corej.core.exec.MetadataProvider;
-import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Test;
@@ -254,7 +255,7 @@ class MetadataLibraryProviderMultiProductTest
         MetadataLibraryProvider p = provider(
                 ApiModelLibraries.declared("standards/adam/adam-occds-1-1", twoStructures));
 
-        Logger logger = Logger.getLogger(MetadataLibraryProvider.class.getName());
+        Logger logger = Logger.getLogger(StoreStandardsView.class.getName());
         CapturingHandler handler = new CapturingHandler();
         handler.setLevel(Level.ALL);
         Level previous = logger.getLevel();

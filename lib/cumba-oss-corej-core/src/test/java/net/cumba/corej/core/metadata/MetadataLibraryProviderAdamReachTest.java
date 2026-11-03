@@ -14,6 +14,8 @@ import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
+import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProducts;
+import net.cumba.cdisc.metadata.store.standards.UnmappedMetadataProductException;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.DataValueType;

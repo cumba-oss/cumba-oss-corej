@@ -13,6 +13,7 @@ import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
+import net.cumba.cdisc.metadata.store.standards.StandardsMetadata;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.datatable.testkit.LoggerCapture;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class StoreMetadataProviderFactoryLogTest
     void aDeclaredProductTheStoreLacksDegradesTheRunWithAnInfoNamingIt() throws IOException
     {
         StoreMetadataProviderFactory factory = factory();
-        try (LoggerCapture log = LoggerCapture.attach(StoreMetadataProviderFactory.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(StandardsMetadata.class.getName()))
         {
             assertEquals(Optional.empty(), factory.forAdam("adamig", "7-7",
                     List.of("standards/adam/adamig-7-7"), List.of(), List.of()));
@@ -71,7 +72,7 @@ class StoreMetadataProviderFactoryLogTest
     void aRequestedCtPackageTheStoreLacksIsAWarningNamingIt() throws IOException
     {
         StoreMetadataProviderFactory factory = factory();
-        try (LoggerCapture log = LoggerCapture.attach(StoreMetadataProviderFactory.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(StandardsMetadata.class.getName()))
         {
             Optional<MetadataProvider> provider = factory.forAdam("adamig", "1-0", List.of(IG10),
                     List.of("adamct-2000-01-01"), List.of());

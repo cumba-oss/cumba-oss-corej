@@ -19,7 +19,8 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
-import net.cumba.corej.core.metadata.MetadataLibraryProvider.DeclaredAdamProduct;
+import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
+import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.values.DataValueType;
@@ -488,7 +489,7 @@ class MetadataLibraryProviderSubclassGovernanceTest
     /** The parameters of the one captured record whose message contains {@code aFragment}. */
     private static List<Object> parametersOf(Runnable aBody, String aFragment)
     {
-        try (LoggerCapture log = LoggerCapture.attach(MetadataLibraryProvider.class.getName()))
+        try (LoggerCapture log = LoggerCapture.attach(StoreStandardsView.class.getName()))
         {
             aBody.run();
             int at = log.indexOfMessageContaining(aFragment);
@@ -566,7 +567,7 @@ class MetadataLibraryProviderSubclassGovernanceTest
     /** Runs {@code aBody} with the provider's JUL output captured, and returns the INFO lines. */
     private static List<String> captureInfo(Runnable aBody)
     {
-        Logger logger = Logger.getLogger(MetadataLibraryProvider.class.getName());
+        Logger logger = Logger.getLogger(StoreStandardsView.class.getName());
         CapturingHandler handler = new CapturingHandler();
         handler.setLevel(Level.ALL);
         Level previous = logger.getLevel();
