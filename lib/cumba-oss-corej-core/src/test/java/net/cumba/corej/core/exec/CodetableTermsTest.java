@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
  * {@code codetable_terms(codetable=, key=, role=)} — {@code PLAN-corej-engine-sdtm-increment-gaps}
  * G-350 (U2-21, U2-22, U2-31): the per-record function and its language surface, over the
  * production provider bound to the store module's fixture part ({@link CodetableFixtures#seeded()}:
- * DD with AUTOPIND → NY {N, Y}, AGEDTH → AGEU {YEARS} as a UNIT, LOCDTH → the whole SETTING
+ * DD with XXTEST2 → NY {N, Y}, XXTEST1 → AGEU {YEARS} as a UNIT, XXTEST3 → the whole SETTING
  * codelist; ONCOLOGY 2026-09-25 RS) and a real bound CT.
  *
  * <p>
@@ -72,8 +72,9 @@ class CodetableTermsTest
     void eachRowAnswersItsOwnKeyTuple()
     {
         // red first (per-row registration): two rows with different key values get different
-        // answers — a broadcast of row 0's answer would give AUTOPIND's list to AGEDTH too
-        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND", "AGEDTH", "LOCDTH").build();
+        // answers — a broadcast of row 0's answer would give XXTEST2's list to XXTEST1 too
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "XXTEST2", "XXTEST1", "XXTEST3")
+                .build();
         assertEquals(List.of(List.of("N", "Y"), List.of(), List.of()),
                 rows(dd, List.of("DDTESTCD"), CodetableRole.RESULT));
         // role=unit answers the unit pairing and leaves the result one out
@@ -85,7 +86,7 @@ class CodetableTermsTest
     @Test
     void aMissingKeyValueAnswersEmpty()
     {
-        IDataTable dd = RealTables.of("DD").str("DDTESTCD", nullString(), "AUTOPIND", "").build();
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", nullString(), "XXTEST2", "").build();
         assertEquals(List.of(List.of(), List.of("N", "Y"), List.of()),
                 rows(dd, List.of("DDTESTCD"), CodetableRole.RESULT));
     }
@@ -95,7 +96,7 @@ class CodetableTermsTest
     void anAbsentKeyColumnIsAConstantMissingSoEveryRowAnswersEmpty()
     {
         // a two-key sheet so the absent column is a member of a sheet's key set (arm 5 passes)
-        IDataTable rs = RealTables.of("RS").str("RSTESTCD", "OVRLRESP", "OVRLRESP").build();
+        IDataTable rs = RealTables.of("RS").str("RSTESTCD", "XXTEST4", "XXTEST4").build();
         MetadataProvider p = provider(new StoredCtPackage("sdtmct-2026-09-26", CT.codelists()));
         EvalRun run = run(rs, p);
         Vector v = CodetableTerms.evaluate(run, "ONCOLOGY", List.of("RSCAT", "RSTESTCD"),
@@ -107,7 +108,7 @@ class CodetableTermsTest
     @Test
     void noProviderSkipsAsEveryLibraryFunction()
     {
-        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND").build();
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "XXTEST2").build();
         assertThrows(UnusableProviderAnswerException.class, () -> CodetableTerms
                 .evaluate(run(dd, null), "DD", List.of("DDTESTCD"), CodetableRole.RESULT));
     }
@@ -134,13 +135,14 @@ class CodetableTermsTest
         Rule rule = load(BINDING, CHECK);
         assertNull(rule.getLoadError());
         IDataTable dd = RealTables.of("DD")
-                .str("DDTESTCD", "AUTOPIND", "AUTOPIND", "AGEDTH", "LOCDTH", "XYZ", "AUTOPIND")
+                .str("DDTESTCD", "XXTEST2", "XXTEST2", "XXTEST1", "XXTEST3", "XYZ", "XXTEST2")
                 .str("DDSTRESC", "Y", "MAYBE", "65", "HOSPITAL", "ANY", nullString()).build();
         RuleExecutionResult r = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD", provider());
         assertFalse(r.isSkipped(), r.getStatusMessage());
         List<Long> rows = new ArrayList<>();
         r.getViolations().forEach(v -> rows.add(v.getRowNumber()));
-        // only AUTOPIND/MAYBE: AGEDTH is unit-only, LOCDTH extensible, XYZ unpaired, a blank result
+        // only XXTEST2/MAYBE: XXTEST1 is unit-only, XXTEST3 extensible, XYZ unpaired, a blank
+        // result
         assertEquals(List.of(2L), rows);
     }
 
@@ -151,7 +153,7 @@ class CodetableTermsTest
         Rule rule = load(null, "count(" + BINDING + ") > 0 and not empty(DDSTRESC) and DDSTRESC"
                 + " not in " + BINDING);
         assertNull(rule.getLoadError());
-        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AGEDTH", "AUTOPIND", "AUTOPIND")
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "XXTEST1", "XXTEST2", "XXTEST2")
                 .str("DDSTRESC", "65", "MAYBE", "N").build();
         RuleExecutionResult r = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD", provider());
         assertFalse(r.isSkipped(), r.getStatusMessage());
@@ -166,7 +168,7 @@ class CodetableTermsTest
     void anUnservableCodetableSkipsTheRuleWithItsArmsReason() throws Exception
     {
         Rule rule = load(BINDING, CHECK);
-        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND").str("DDSTRESC", "MAYBE")
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "XXTEST2").str("DDSTRESC", "MAYBE")
                 .build();
         RuleExecutionResult notSeeded = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD",
                 provider(StoredCodetables.notSeeded()));
@@ -195,7 +197,7 @@ class CodetableTermsTest
         // scenario's own #codetable lines) — INPUT_UNRESOLVED, judged; only a provider that serves
         // no codetables is the store's — STORE_UNSERVABLE, the #library-ref rescue's
         Rule rule = load(BINDING, CHECK);
-        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND").str("DDSTRESC", "MAYBE")
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "XXTEST2").str("DDSTRESC", "MAYBE")
                 .build();
         assertEquals(ProviderSkipCause.INPUT_UNRESOLVED,
                 RuleRunnerCalls
@@ -234,8 +236,8 @@ class CodetableTermsTest
                 "count($t) > 0 and not empty(RSORRES) and RSORRES not in $t");
         assertNull(rule.getLoadError());
         IDataTable rs = RealTables.of("RS").str("RSCAT", "CRIT 1.0", "CRIT 1.0", "OTHER")
-                .str("RSTESTCD", "OVRLRESP", "OVRLRESP", "OVRLRESP")
-                .str("RSORRES", "CR", "XX", "XX").build();
+                .str("RSTESTCD", "XXTEST4", "XXTEST4", "XXTEST4").str("RSORRES", "CR", "XX", "XX")
+                .build();
         // ONCOLOGY 2026-09-25 is in force only from a CT of that date; ONCRSR is extensible in
         // the bound CT, so the pairing is not judged (contract (c)) and nothing fires
         StoredCtPackage ct = new StoredCtPackage("sdtmct-2026-09-26", CT.codelists());

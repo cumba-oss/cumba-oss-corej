@@ -101,7 +101,7 @@ public final class ScenarioCodetables
         if (aTokens.size() < 2 || aTokens.get(1).contains("="))
         {
             throw new IllegalArgumentException("#codetable expects the codetable id first, e.g."
-                    + " '#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD value=AUTOPIND"
+                    + " '#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD value=XXTEST2"
                     + " codelist=C66742 terms=N,U,Y'");
         }
         String id = aTokens.get(1).toUpperCase(Locale.ROOT);

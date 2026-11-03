@@ -163,15 +163,15 @@ class MetadataLibraryProviderCodetableTest
     {
         CodetableAnswer.Pairings result = pairings(provider(CodetableFixtures.seeded(), CT)
                 .getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.RESULT));
-        // AUTOPIND -> NY {N, Y} as the codetable LISTS them (NY's U and NA are not paired)
-        assertEquals(List.of("N", "Y"), result.termsOf(List.of("AUTOPIND")));
-        // AGEDTH is paired with a UNIT codelist only: no result terms (DDSTRESC 65 never fires)
-        assertEquals(List.of(), result.termsOf(List.of("AGEDTH")));
-        // LOCDTH -> the whole SETTING codelist, extensible in the bound CT: dropped (contract (c))
-        assertEquals(List.of(), result.termsOf(List.of("LOCDTH")));
+        // XXTEST2 -> NY {N, Y} as the codetable LISTS them (NY's U and NA are not paired)
+        assertEquals(List.of("N", "Y"), result.termsOf(List.of("XXTEST2")));
+        // XXTEST1 is paired with a UNIT codelist only: no result terms (DDSTRESC 65 never fires)
+        assertEquals(List.of(), result.termsOf(List.of("XXTEST1")));
+        // XXTEST3 -> the whole SETTING codelist, extensible in the bound CT: dropped (contract (c))
+        assertEquals(List.of(), result.termsOf(List.of("XXTEST3")));
         // a test code the codetable does not pair (contract (a))
         assertEquals(List.of(), result.termsOf(List.of("NOTPAIRED")));
-        assertEquals(Map.of(List.of("AUTOPIND"), List.of("N", "Y")), result.termsByKeyTuple());
+        assertEquals(Map.of(List.of("XXTEST2"), List.of("N", "Y")), result.termsByKeyTuple());
     }
 
 
@@ -180,9 +180,9 @@ class MetadataLibraryProviderCodetableTest
     {
         CodetableAnswer.Pairings unit = pairings(provider(CodetableFixtures.seeded(), CT)
                 .getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.UNIT));
-        assertEquals(List.of("YEARS"), unit.termsOf(List.of("AGEDTH")));
+        assertEquals(List.of("YEARS"), unit.termsOf(List.of("XXTEST1")));
         // a result-only tuple answers nothing under role=unit
-        assertEquals(List.of(), unit.termsOf(List.of("AUTOPIND")));
+        assertEquals(List.of(), unit.termsOf(List.of("XXTEST2")));
     }
 
 
@@ -190,20 +190,20 @@ class MetadataLibraryProviderCodetableTest
     void anUnclassifiedPairingEmptiesItsTupleUnderEveryRole()
     {
         StoredCodetables part = part("DD", "2023-06-30",
-                sheet("DD", List.of("DDTESTCD"), listed("AUTOPIND", NY, "N", CodetableRole.RESULT),
-                        listed("AUTOPIND", NY, "Y", CodetableRole.RESULT),
-                        listed("AUTOPIND", AGEU, "YEARS", CodetableRole.UNCLASSIFIED),
-                        listed("AGEDTH", AGEU, "YEARS", CodetableRole.UNIT),
-                        listed("AGEDTH", AGEU, "DAYS", CodetableRole.UNCLASSIFIED),
+                sheet("DD", List.of("DDTESTCD"), listed("XXTEST2", NY, "N", CodetableRole.RESULT),
+                        listed("XXTEST2", NY, "Y", CodetableRole.RESULT),
+                        listed("XXTEST2", AGEU, "YEARS", CodetableRole.UNCLASSIFIED),
+                        listed("XXTEST1", AGEU, "YEARS", CodetableRole.UNIT),
+                        listed("XXTEST1", AGEU, "DAYS", CodetableRole.UNCLASSIFIED),
                         listed("OTHER", NY, "N", CodetableRole.RESULT)));
         MetadataLibraryProvider p = provider(part, CT);
         CodetableAnswer.Pairings result = pairings(
                 p.getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.RESULT));
-        assertEquals(List.of(), result.termsOf(List.of("AUTOPIND")));
+        assertEquals(List.of(), result.termsOf(List.of("XXTEST2")));
         assertEquals(List.of("N"), result.termsOf(List.of("OTHER")), "control");
         CodetableAnswer.Pairings unit = pairings(
                 p.getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.UNIT));
-        assertEquals(List.of(), unit.termsOf(List.of("AGEDTH")));
+        assertEquals(List.of(), unit.termsOf(List.of("XXTEST1")));
     }
 
 
@@ -211,14 +211,14 @@ class MetadataLibraryProviderCodetableTest
     void reviewL1_oneExtensibleAndOneNonExtensibleResultPairingEmptyTheTuple()
     {
         StoredCodetables part = part("DD", "2023-06-30",
-                sheet("DD", List.of("DDTESTCD"), listed("LOCDTH", NY, "Y", CodetableRole.RESULT),
-                        whole("LOCDTH", SETTING, CodetableRole.RESULT),
-                        listed("AUTOPIND", NY, "N", CodetableRole.RESULT)));
+                sheet("DD", List.of("DDTESTCD"), listed("XXTEST3", NY, "Y", CodetableRole.RESULT),
+                        whole("XXTEST3", SETTING, CodetableRole.RESULT),
+                        listed("XXTEST2", NY, "N", CodetableRole.RESULT)));
         CodetableAnswer.Pairings result = pairings(provider(part, CT).getCodetableTerms("DD", "DD",
                 List.of("DDTESTCD"), CodetableRole.RESULT));
         // a value may belong to the dropped SETTING codelist: the whole tuple answers empty
-        assertEquals(List.of(), result.termsOf(List.of("LOCDTH")));
-        assertEquals(List.of("N"), result.termsOf(List.of("AUTOPIND")), "control");
+        assertEquals(List.of(), result.termsOf(List.of("XXTEST3")));
+        assertEquals(List.of("N"), result.termsOf(List.of("XXTEST2")), "control");
     }
 
 
@@ -241,23 +241,23 @@ class MetadataLibraryProviderCodetableTest
     {
         StoredCodetables part = part("ONCOLOGY", "2025-09-26",
                 sheet("RS", List.of("RSCAT", "RSTESTCD"),
-                        pairing(List.of("RECIST 1.1", "OVRLRESP"), NY, "Y", CodetableRole.RESULT),
-                        pairing(List.of("IRECIST", "OVRLRESP"), NY, "N", CodetableRole.RESULT)),
+                        pairing(List.of("XXCAT 1.1", "XXTEST4"), NY, "Y", CodetableRole.RESULT),
+                        pairing(List.of("XXCAT2", "XXTEST4"), NY, "N", CodetableRole.RESULT)),
                 sheet("RS", List.of("RSTESTCD"),
-                        pairing(List.of("OVRLRESP"), NY, "U", CodetableRole.RESULT)));
+                        pairing(List.of("XXTEST4"), NY, "U", CodetableRole.RESULT)));
         MetadataLibraryProvider p = provider(part, CT);
         CodetableAnswer.Pairings byTwo = pairings(p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSCAT", "RSTESTCD"), CodetableRole.RESULT));
-        assertEquals(List.of("Y"), byTwo.termsOf(List.of("RECIST 1.1", "OVRLRESP")));
-        assertEquals(List.of("N"), byTwo.termsOf(List.of("IRECIST", "OVRLRESP")));
+        assertEquals(List.of("Y"), byTwo.termsOf(List.of("XXCAT 1.1", "XXTEST4")));
+        assertEquals(List.of("N"), byTwo.termsOf(List.of("XXCAT2", "XXTEST4")));
         // the rule's key= order, not the sheet's: the same sheet, tuples reversed
         CodetableAnswer.Pairings reversed = pairings(p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSTESTCD", "RSCAT"), CodetableRole.RESULT));
-        assertEquals(List.of("Y"), reversed.termsOf(List.of("OVRLRESP", "RECIST 1.1")));
+        assertEquals(List.of("Y"), reversed.termsOf(List.of("XXTEST4", "XXCAT 1.1")));
         // RSTESTCD alone reads the general sheet
         CodetableAnswer.Pairings byOne = pairings(
                 p.getCodetableTerms("ONCOLOGY", "RS", List.of("RSTESTCD"), CodetableRole.RESULT));
-        assertEquals(Map.of(List.of("OVRLRESP"), List.of("U")), byOne.termsByKeyTuple());
+        assertEquals(Map.of(List.of("XXTEST4"), List.of("U")), byOne.termsByKeyTuple());
     }
 
 
@@ -268,22 +268,22 @@ class MetadataLibraryProviderCodetableTest
                 CodetableFolderReader.REVISION, List.of(
                         edition("DD", "2023-06-30",
                                 sheet("DD", List.of("DDTESTCD"),
-                                        listed("AUTOPIND", NY, "N", CodetableRole.RESULT))),
+                                        listed("XXTEST2", NY, "N", CodetableRole.RESULT))),
                         edition("DD", "2025-12-19",
                                 sheet("DD", List.of("DDTESTCD"),
-                                        listed("AUTOPIND", NY, "Y", CodetableRole.RESULT)))),
+                                        listed("XXTEST2", NY, "Y", CodetableRole.RESULT)))),
                 List.of());
         // bound 2026-03-27: the newest edition on or before it (2025-12-19)
         assertEquals(List.of("Y"), pairings(provider(part, CT).getCodetableTerms("DD", "DD",
-                List.of("DDTESTCD"), CodetableRole.RESULT)).termsOf(List.of("AUTOPIND")));
+                List.of("DDTESTCD"), CodetableRole.RESULT)).termsOf(List.of("XXTEST2")));
         // bound 2024-09-27: the 2023 edition is in force, the 2025 one is not yet
         StoredCtPackage ct2024 = new StoredCtPackage("sdtmct-2024-09-27", CT.codelists());
         assertEquals(List.of("N"), pairings(provider(part, ct2024).getCodetableTerms("DD", "DD",
-                List.of("DDTESTCD"), CodetableRole.RESULT)).termsOf(List.of("AUTOPIND")));
+                List.of("DDTESTCD"), CodetableRole.RESULT)).termsOf(List.of("XXTEST2")));
         // bound on the edition's own date: in force (on or before)
         StoredCtPackage ctSameDay = new StoredCtPackage("sdtmct-2023-06-30", CT.codelists());
         assertEquals(List.of("N"), pairings(provider(part, ctSameDay).getCodetableTerms("DD", "DD",
-                List.of("DDTESTCD"), CodetableRole.RESULT)).termsOf(List.of("AUTOPIND")));
+                List.of("DDTESTCD"), CodetableRole.RESULT)).termsOf(List.of("XXTEST2")));
     }
 
 
@@ -306,7 +306,7 @@ class MetadataLibraryProviderCodetableTest
     {
         CodetableAnswer.Pairings result = pairings(provider(CodetableFixtures.seeded(), CT)
                 .getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.RESULT));
-        List<String> terms = result.termsOf(List.of("AUTOPIND"));
+        List<String> terms = result.termsOf(List.of("XXTEST2"));
         assertThrows(UnsupportedOperationException.class, () -> terms.add("X"));
     }
 

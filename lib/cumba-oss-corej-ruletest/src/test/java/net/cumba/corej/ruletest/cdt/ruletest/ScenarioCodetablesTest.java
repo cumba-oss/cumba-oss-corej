@@ -63,9 +63,9 @@ class ScenarioCodetablesTest
             col DDTESTCD type=Char
             col DDSTRESC type=Char
             ---
-            S1 | 01 | AUTOPIND | MAYBE
-            S1 | 02 | AUTOPIND | Y
-            S1 | 03 | AGEDTH | 65
+            S1 | 01 | XXTEST2 | MAYBE
+            S1 | 02 | XXTEST2 | Y
+            S1 | 03 | XXTEST1 | 65
             ---
             """;
 
@@ -77,9 +77,9 @@ class ScenarioCodetablesTest
             col RSTESTCD type=Char
             col RSORRES type=Char
             ---
-            S1 | 01 | "RECIST 1.1" | OVRLRESP | N
-            S1 | 02 | "RECIST 1.1" | OVRLRESP | Y
-            S1 | 03 | IRECIST | OVRLRESP | N
+            S1 | 01 | "XXCAT 1.1" | XXTEST4 | N
+            S1 | 02 | "XXCAT 1.1" | XXTEST4 | Y
+            S1 | 03 | XXCAT2 | XXTEST4 | N
             ---
             """;
 
@@ -97,16 +97,15 @@ class ScenarioCodetablesTest
     {
         RuleTestScenario s = parse(DD,
                 "#test CODETABLE-1 expect=violation domain=DD\n" + REF
-                        + "#codetable dd edition=2023-06-30 domain=dd key=ddtestcd value=AUTOPIND"
+                        + "#codetable dd edition=2023-06-30 domain=dd key=ddtestcd value=XXTEST2"
                         + " codelist=C66742 terms=N,U,Y\n"
                         + "#codetable ONCOLOGY edition=2025-09-26 domain=RS key=RSCAT,RSTESTCD"
-                        + " value=\"RECIST 1.1\",OVRLRESP codelist=C96785 terms=* role=unit\n");
+                        + " value=\"XXCAT 1.1\",XXTEST4 codelist=C96785 terms=* role=unit\n");
         assertEquals(List.of(
                 new ScenarioCodetables.Line("DD", "2023-06-30", "DD", List.of("DDTESTCD"),
-                        List.of("AUTOPIND"), "C66742", List.of("N", "U", "Y"),
-                        CodetableRole.RESULT),
+                        List.of("XXTEST2"), "C66742", List.of("N", "U", "Y"), CodetableRole.RESULT),
                 new ScenarioCodetables.Line("ONCOLOGY", "2025-09-26", "RS",
-                        List.of("RSCAT", "RSTESTCD"), List.of("RECIST 1.1", "OVRLRESP"), "C96785",
+                        List.of("RSCAT", "RSTESTCD"), List.of("XXCAT 1.1", "XXTEST4"), "C96785",
                         List.of(), CodetableRole.UNIT)),
                 s.getCodetables());
         StoredCodetables.Seeded part = ScenarioCodetables.toPart(s.getCodetables());
@@ -123,16 +122,16 @@ class ScenarioCodetablesTest
     void theWriterRoundTripsTheLines()
     {
         String file = "#!RuleTest\n#test CODETABLE-1 expect=violation domain=DD\n" + REF
-                + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD value=AUTOPIND"
+                + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD value=XXTEST2"
                 + " codelist=C66742 terms=N,U,Y\n"
                 + "#codetable ONCOLOGY edition=2025-09-26 domain=RS key=RSCAT,RSTESTCD"
-                + " value=\"RECIST 1.1,OVRLRESP\" codelist=C96785 terms=* role=unit\n" + DD;
+                + " value=\"XXCAT 1.1,XXTEST4\" codelist=C96785 terms=* role=unit\n" + DD;
         RuleTestScenario s = RuleTestCdt.parse(file, "s.cdt", null);
         String written = RuleTestCdt.toString(s);
         assertTrue(written.contains("\n#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                + " value=AUTOPIND codelist=C66742 terms=N,U,Y\n"), written);
+                + " value=XXTEST2 codelist=C66742 terms=N,U,Y\n"), written);
         assertTrue(written.contains("\n#codetable ONCOLOGY edition=2025-09-26 domain=RS"
-                + " key=RSCAT,RSTESTCD value=\"RECIST 1.1,OVRLRESP\" codelist=C96785 terms=*"
+                + " key=RSCAT,RSTESTCD value=\"XXCAT 1.1,XXTEST4\" codelist=C96785 terms=*"
                 + " role=unit\n"), written);
         assertEquals(s.getCodetables(), RuleTestCdt.parse(written, "s.cdt", null).getCodetables());
     }
@@ -147,28 +146,28 @@ class ScenarioCodetablesTest
                         + " codetables)",
                 refusal("#test CODETABLE-1 expect=violation domain=DD\n"
                         + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=N"));
+                        + " value=XXTEST2 codelist=C66742 terms=N"));
         assertRefused(head + "#codetable edition=2023-06-30", "the codetable id first");
         assertRefused(
                 head + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=N colour=red",
+                        + " value=XXTEST2 codelist=C66742 terms=N colour=red",
                 "unknown key 'colour'");
         assertRefused(head + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                + " value=AUTOPIND terms=N", "missing required codelist=");
+                + " value=XXTEST2 terms=N", "missing required codelist=");
         assertRefused(head + "#codetable DD edition=30.06.2023 domain=DD key=DDTESTCD"
-                + " value=AUTOPIND codelist=C66742 terms=N", "not a yyyy-MM-dd date");
+                + " value=XXTEST2 codelist=C66742 terms=N", "not a yyyy-MM-dd date");
         assertRefused(head + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                + " value=AUTOPIND codelist=NY terms=N", "codelist=NY is not a C-code");
+                + " value=XXTEST2 codelist=NY terms=N", "codelist=NY is not a C-code");
         assertRefused(
                 head + "#codetable DD edition=2023-06-30 domain=DD key=DDCAT,DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=N",
+                        + " value=XXTEST2 codelist=C66742 terms=N",
                 "2 key variable(s) but 1 value(s)");
         assertRefused(head + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                + " value=AUTOPIND codelist=C66742 terms=N role=decode", "role=decode");
+                + " value=XXTEST2 codelist=C66742 terms=N role=decode", "role=decode");
         assertRefused(head + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                + " value=AUTOPIND codelist=C66742 terms=N,,Y", "an empty item");
+                + " value=XXTEST2 codelist=C66742 terms=N,,Y", "an empty item");
         assertRefused(head + "#codetable DD edition=2023-06-30 edition=2023-06-30 domain=DD"
-                + " key=DDTESTCD value=AUTOPIND codelist=C66742 terms=N", "duplicate key");
+                + " key=DDTESTCD value=XXTEST2 codelist=C66742 terms=N", "duplicate key");
     }
 
 
@@ -187,12 +186,12 @@ class ScenarioCodetablesTest
     @Test
     void theDeclaredPairingIsJudgedThroughTheStoreProvider() throws IOException
     {
-        // AUTOPIND -> NY {N, U, Y}: MAYBE fires, Y does not; AGEDTH is unpaired here
+        // XXTEST2 -> NY {N, U, Y}: MAYBE fires, Y does not; XXTEST1 is unpaired here
         ScenarioRunResult r = run(
                 rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
                 "#test CODETABLE-1 expect=violation domain=DD\n" + REF
                         + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=N,U,Y\n",
+                        + " value=XXTEST2 codelist=C66742 terms=N,U,Y\n",
                 StoredCodetables.notSeeded());
         assertEquals(Outcome.PASS, r.outcome(), r.code() + " " + r.detail());
         assertNotNull(r.evaluation());
@@ -203,9 +202,9 @@ class ScenarioCodetablesTest
     @Test
     void theLinesReplaceTheStoresPart() throws IOException
     {
-        // the store's own part pairs AUTOPIND with Y only; the scenario's line with MAYBE too —
+        // the store's own part pairs XXTEST2 with Y only; the scenario's line with MAYBE too —
         // the scenario's part wins, so nothing fires
-        StoredCodetables storePart = part(new CodetablePairing(List.of("AUTOPIND"), "C66742", "NY",
+        StoredCodetables storePart = part(new CodetablePairing(List.of("XXTEST2"), "C66742", "NY",
                 "C49488", "Y", CodetableRole.RESULT));
         Rule rule = rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC");
         ScenarioRunResult viaStore = run(rule, DD,
@@ -215,7 +214,7 @@ class ScenarioCodetablesTest
         ScenarioRunResult replaced = run(rule, DD,
                 "#test CODETABLE-1 expect=noViolation domain=DD\n" + REF
                         + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=MAYBE,Y\n",
+                        + " value=XXTEST2 codelist=C66742 terms=MAYBE,Y\n",
                 storePart);
         assertEquals(Outcome.PASS, replaced.outcome(), replaced.code() + " " + replaced.detail());
     }
@@ -240,7 +239,7 @@ class ScenarioCodetablesTest
                 rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
                 "#test CODETABLE-1 expect=skipped domain=DD\n" + REF
                         + "#codetable DD edition=2026-09-25 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=N,U,Y\n",
+                        + " value=XXTEST2 codelist=C66742 terms=N,U,Y\n",
                 StoredCodetables.notSeeded());
         assertEquals(Outcome.PASS, r.outcome(), r.code() + " " + r.detail());
         assertNotNull(r.skip());
@@ -251,14 +250,14 @@ class ScenarioCodetablesTest
     @Test
     void aQuotedKeyValueListReadsTheTwoKeySheet() throws IOException
     {
-        // RECIST 1.1 / OVRLRESP -> {Y}: its N fires; IRECIST / OVRLRESP is unpaired
+        // XXCAT 1.1 / XXTEST4 -> {Y}: its N fires; XXCAT2 / XXTEST4 is unpaired
         ScenarioRunResult r = run(
                 rule("codetable_terms(codetable=\\\"ONCOLOGY\\\", key=[RSCAT, RSTESTCD])",
                         "RSORRES"),
                 RS,
                 "#test CODETABLE-1 expect=violation domain=RS\n" + REF
                         + "#codetable ONCOLOGY edition=2025-09-26 domain=RS key=RSCAT,RSTESTCD"
-                        + " value=\"RECIST 1.1\",OVRLRESP codelist=C66742 terms=Y\n",
+                        + " value=\"XXCAT 1.1\",XXTEST4 codelist=C66742 terms=Y\n",
                 StoredCodetables.notSeeded());
         assertEquals(Outcome.PASS, r.outcome(), r.code() + " " + r.detail());
         assertNotNull(r.evaluation());
@@ -274,12 +273,12 @@ class ScenarioCodetablesTest
                 rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
                 "#test CODETABLE-1 expect=violation domain=DD\n" + REF
                         + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=*\n",
+                        + " value=XXTEST2 codelist=C66742 terms=*\n",
                 StoredCodetables.notSeeded());
         assertEquals(Outcome.PASS, whole.outcome(), whole.code() + " " + whole.detail());
         assertEquals(1, java.util.Objects.requireNonNull(whole.evaluation()).totalCount());
-        // a unit line is not a result: role=result answers nothing for AGEDTH (65 never fires) …
-        String unitLine = "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD value=AGEDTH"
+        // a unit line is not a result: role=result answers nothing for XXTEST1 (65 never fires) …
+        String unitLine = "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD value=XXTEST1"
                 + " codelist=C66781 terms=YEARS role=unit\n";
         ScenarioRunResult asResult = run(
                 rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
@@ -322,7 +321,7 @@ class ScenarioCodetablesTest
                 rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
                 "#test CODETABLE-1 expect=violation domain=DD\n" + REF
                         + "#codetable DD edition=2026-09-25 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C66742 terms=N,U,Y\n",
+                        + " value=XXTEST2 codelist=C66742 terms=N,U,Y\n",
                 StoredCodetables.notSeeded());
         assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
         assertEquals("VERDICT", r.code(), r.detail());
@@ -337,7 +336,7 @@ class ScenarioCodetablesTest
                 rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC"), DD,
                 "#test CODETABLE-1 expect=noViolation domain=DD\n" + REF
                         + "#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
-                        + " value=AUTOPIND codelist=C99999 terms=N,U,Y\n",
+                        + " value=XXTEST2 codelist=C99999 terms=N,U,Y\n",
                 StoredCodetables.notSeeded());
         assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
         assertEquals("VERDICT", r.code(), r.detail());
@@ -351,7 +350,7 @@ class ScenarioCodetablesTest
     {
         assertRefused(
                 "#test CODETABLE-1 expect=violation domain=DD\n" + REF
-                        + "#codetable XX edition=2023-06-30 domain=DD key=DDTESTCD value=AUTOPIND"
+                        + "#codetable XX edition=2023-06-30 domain=DD key=DDTESTCD value=XXTEST2"
                         + " codelist=C66742 terms=N",
                 "s.cdt:4: #codetable: XX is not a known codetable id"
                         + " (expected one of [CV, DD,");
@@ -366,7 +365,7 @@ class ScenarioCodetablesTest
     void aSkipReasonPinsTheArm() throws IOException
     {
         Rule rule = rule("codetable_terms(codetable=\\\"DD\\\", key=DDTESTCD)", "DDSTRESC");
-        String arm4 = "#codetable DD edition=2026-09-25 domain=DD key=DDTESTCD value=AUTOPIND"
+        String arm4 = "#codetable DD edition=2026-09-25 domain=DD key=DDTESTCD value=XXTEST2"
                 + " codelist=C66742 terms=N,U,Y\n";
         ScenarioRunResult pinned = run(rule, DD,
                 "#test CODETABLE-1 expect=skipped domain=DD\n" + REF
@@ -410,13 +409,13 @@ class ScenarioCodetablesTest
     void aTermHoldingACommaIsQuotedOnItsOwnAndRoundTrips()
     {
         RuleTestScenario s = parse(DD, "#test CODETABLE-1 expect=violation domain=DD\n" + REF
-                + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=XXTST12"
                 + " codelist=C71150 terms=\"\\\"Q AXIS, LEFT AXIS DEVIATION\\\",NORMAL\"\n");
         ScenarioCodetables.Line line = s.getCodetables().get(0);
         assertEquals(List.of("Q AXIS, LEFT AXIS DEVIATION", "NORMAL"), line.terms());
         String spelled = ScenarioCodetables.spell(line);
         assertEquals(
-                "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=XXTST12"
                         + " codelist=C71150 terms=\"\\\"Q AXIS, LEFT AXIS DEVIATION\\\",NORMAL\"",
                 spelled);
         assertEquals(List.of(line),
@@ -437,18 +436,18 @@ class ScenarioCodetablesTest
         // the whole-list quoting of the held scenarios still splits on every comma …
         assertEquals(List.of("BREECH EXTRACTION", "CESAREAN SECTION"),
                 parse(DD, "#test CODETABLE-1 expect=violation domain=DD\n" + REF
-                        + "#codetable RP edition=2026-03-27 domain=RP key=RPTESTCD value=DLVRMODE"
+                        + "#codetable RP edition=2026-03-27 domain=RP key=RPTESTCD value=XXTEST6"
                         + " codelist=C181165 terms=\"BREECH EXTRACTION,CESAREAN SECTION\"\n")
                                 .getCodetables().get(0).terms());
         // … but the shape of a comma-holding term (a space beside the comma) is refused
         String head = "#test CODETABLE-1 expect=violation domain=DD\n" + REF;
         assertRefused(
-                head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+                head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=XXTST12"
                         + " codelist=C71150 terms=\"Q AXIS, LEFT AXIS DEVIATION\"",
                 "' LEFT AXIS DEVIATION' in 'Q AXIS, LEFT AXIS DEVIATION' has a space beside a comma");
-        assertRefused(head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+        assertRefused(head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=XXTST12"
                 + " codelist=C71150 terms=\"\\\"Q AXIS\"", "an unterminated quoted item");
-        assertRefused(head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=INTP"
+        assertRefused(head + "#codetable EG edition=2023-06-30 domain=EG key=EGTESTCD value=XXTST12"
                 + " codelist=C71150 terms=\"\\\"Q\\\"X,Y\"", "text after the quoted item");
     }
 
