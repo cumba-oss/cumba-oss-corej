@@ -1,4 +1,4 @@
-package net.cumba.corej.core.metadata.store.seed;
+package net.cumba.corej.core.metadata.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -213,8 +213,7 @@ class StoreSeederRealDataConformanceTest
             assertTrue(store.product("models/sdtm/1-6").isPresent(),
                     "F11: the supplement's model is in the real seed");
             assertTrue(store.productCatalogue().contains("standards/sendig/dart-1-2"));
-            net.cumba.corej.core.metadata.store.StoreLibraryProvider library = net.cumba.corej.core.metadata.store.StoreLibraryProvider
-                    .over(store);
+            StoreLibraryProvider library = StoreLibraryProvider.over(store);
             assertEquals(java.util.Optional.of("Exp"),
                     library.variableCoreDesignation("SENDIG-DART", "1.2", "FX", "FXRESCAT"));
             assertEquals(java.util.Optional.empty(),
@@ -231,8 +230,7 @@ class StoreSeederRealDataConformanceTest
             // row of an IG-LISTED variable carries the key (Q1 (c)); the rows that do are the
             // model-derived variables the IG dataset does not list, carrying the SDTM 1.6 MODEL's
             // description (the same algorithm-B shape as under every SENDIG) - never IG Notes.
-            net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory providers = new net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory(
-                    store);
+            StoreMetadataProviderFactory providers = new StoreMetadataProviderFactory(store);
             List<java.util.Map<String, String>> dartRows = providers
                     .forSdtm("sendig", "dart-1-2", List.of()).orElseThrow()
                     .getStandardVariablesDetailed(lbTable(), null);

@@ -1,4 +1,4 @@
-package net.cumba.corej.core.metadata.store.seed;
+package net.cumba.corej.core.metadata.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -318,7 +318,7 @@ class StoreErrataRealCorpusTest
     @Test
     void theModelWalkHonoursTheRestrictionsOnTheRealStore()
     {
-        net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory factory = new net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory(
+        StoreMetadataProviderFactory factory = new StoreMetadataProviderFactory(
                 java.util.Objects.requireNonNull(store));
         net.cumba.corej.core.exec.MetadataProvider ig34 = factory
                 .forSdtm("sdtmig", "3-4", List.of()).orElseThrow();
