@@ -4678,6 +4678,30 @@ public final class ExprCompiler
 
 
     /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-401 (ENG-D27): the members of
+     * {@code has_next_corresponding_record}'s {@code within=} — one column reference, or a list of
+     * one or more (a composite partition key), each member a written column or a {@code $} /
+     * computed member spliced at evaluation ({@link #spliceMembers}). Absent or an empty list
+     * declines at load. Its three siblings keep {@link #singleColumnMembers}.
+     */
+    private static List<net.cumba.corej.core.exec.GroupSplice.Member> compositeWithinMembers(
+            Expr.Call c)
+    {
+        Expr e = c.kwargs().get("within");
+        if (e == null)
+        {
+            throw unsupported(c.name() + " requires within=, one column or a list of columns");
+        }
+        List<net.cumba.corej.core.exec.GroupSplice.Member> members = withinColumns(e);
+        if (members.isEmpty())
+        {
+            throw unsupported(c.name() + " requires at least one within column");
+        }
+        return members;
+    }
+
+
+    /**
      * O17 (W1b SK, W4 OR2): the one ascending sort key of {@code is_last_in_group},
      * {@code has_next_corresponding_record} and {@code empty_within_except_last_row} — {@code by=},
      * read by the one sort-key reader ({@code SortKeys.single}).
@@ -4830,9 +4854,10 @@ public final class ExprCompiler
 
     /**
      * Native plan for
-     * {@code has_next_corresponding_record(NAME, VALUE, within=COL, by=ORDER[, relation=])} —
-     * emitted only under {@code not} (the {@code does_not_have_next_corresponding_record} surface,
-     * Q1). Partitions by {@code within}, orders each group by {@code ORDER} ({@code CellOrder}, as
+     * {@code has_next_corresponding_record(NAME, VALUE, within=COL | [COL, …], by=ORDER[, relation=])}
+     * — emitted only under {@code not} (the {@code does_not_have_next_corresponding_record}
+     * surface, Q1). Partitions by {@code within} (one column or, since G-401, a composite key of
+     * several), orders each group by {@code ORDER} ({@code CellOrder}, as
      * {@code empty_within_except_last_row} — {@code PLAN-by-key-numeric-order}), and fires every
      * row (except the last) whose {@code NAME} does not <em>correspond</em> to the next ordered
      * row's {@code VALUE}, via the shared {@link GroupSemantics}. Correspondence is {@code KeyPart}
@@ -4865,8 +4890,8 @@ public final class ExprCompiler
                 nameMarked ? ((Expr.Call) nameArg).args().get(0) : nameArg);
         String rawValue = groupOperandName(
                 valueMarked ? ((Expr.Call) valueArg).args().get(0) : valueArg);
-        List<net.cumba.corej.core.exec.GroupSplice.Member> within = singleColumnMembers(c.name(),
-                "within", c.kwargs().get("within"), "requires a single within column");
+        // G-401 (ENG-D27): within= is one column or a list — ONE composite partition key
+        List<net.cumba.corej.core.exec.GroupSplice.Member> within = compositeWithinMembers(c);
         net.cumba.corej.core.exec.SortKeys.Key orderKey = orderingMember(c);
         net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderKey.member();
         boolean numericOrder = orderKey.numeric();
@@ -4881,17 +4906,23 @@ public final class ExprCompiler
         {
             String name = resolveDomainPrefix(rawName, run.ctx());
             String value = resolveDomainPrefix(rawValue, run.ctx());
-            String withinCol = resolveDomainPrefix(
-                    spliceSingle(c.name(), "within", within, run.ctx()), run.ctx());
+            List<String> withinCols = resolveDomainPrefixes(
+                    spliceMembers(c.name(), "within", within, run.ctx()), run.ctx());
             String order = resolveDomainPrefix(
                     spliceSingle(c.name(), "by", List.of(orderMember), run.ctx()), run.ctx());
-            IDataTable table = GroupReadTable.of(run.ctx(), name, value, withinCol, order);
+            List<@Nullable String> read = new ArrayList<>(withinCols.size() + 3);
+            read.add(name);
+            read.add(value);
+            read.addAll(withinCols);
+            read.add(order);
+            IDataTable table = GroupReadTable.of(run.ctx(), read);
             DataTableMeta meta = table.getMetaData();
             int nameIdx = meta.getColumnIndex(name);
             int valueIdx = meta.getColumnIndex(value);
             int orderIdx = meta.getColumnIndex(order);
             // EC-44 (Fix #134): subject / value / ordering columns still bail when absent; an
-            // absent `within` is dropped by partition() and the whole dataset becomes one group.
+            // absent `within` member is dropped by GroupSemantics.group (G-401: generalised to
+            // the composite key), and with every member absent the dataset is one group.
             if (nameIdx < 0 || valueIdx < 0 || orderIdx < 0)
             {
                 return new BitSet();
@@ -4901,7 +4932,10 @@ public final class ExprCompiler
             IDataTableColumn orderCol = table.getColumn(orderIdx);
             GroupSemantics.NeighbourRelation corresponds = relation.forColumns(table, nameIdx,
                     valueIdx, name, value);
-            List<int[]> groups = GroupSemantics.group(table, List.of(withinCol), policy);
+            // the function's GroupKeyPolicy applies to the composite: under DROP_MISSING_KEYS
+            // any missing member leaves the row in no group; keep_missings=true keeps each
+            // member's marker, distinct markers being distinct key values (D11, GMK §4.4)
+            List<int[]> groups = GroupSemantics.group(table, withinCols, policy);
             BitSet result = new BitSet(run.rowCount());
             for (int[] rows : groups)
             {
@@ -4910,6 +4944,73 @@ public final class ExprCompiler
             }
             return result;
         };
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-350 —
+     * {@code codetable_terms(codetable=<id>, key=<col> | [<col>, …], role="result" | "unit")}:
+     * {@code codetable} a static literal of {@code CodetableIds.KNOWN} (ENG-D19), {@code key} one
+     * column or a list read by the STRICT reader (a quoted name is a load error, R1; a {@code $} /
+     * computed member is spliced at evaluation), {@code role} a static literal of
+     * {@link net.cumba.corej.core.exec.CodetableTerms#ROLES} (ENG-D18). The plan asks the provider
+     * once per run and answers one list per row ({@link net.cumba.corej.core.exec.CodetableTerms}).
+     */
+    private static ValuePlan compileCodetableTerms(Expr.Call c)
+    {
+        List<@Nullable Expr> bound = bindStrict(c);
+        String codetable = staticVocabularyWord(c.name(),
+                net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER, bound.get(0),
+                Set.copyOf(net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN), null);
+        Expr keyArg = Objects.requireNonNull(bound.get(1), "key= is required");
+        List<net.cumba.corej.core.exec.GroupSplice.Member> keys = strictColumnMembers(keyArg,
+                c.name(), net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER);
+        if (keys.isEmpty())
+        {
+            throw unsupported(c.name() + " requires key=, one column or a list of columns");
+        }
+        net.cumba.cdisc.metadata.store.CodetableRole role = net.cumba.corej.core.exec.CodetableTerms
+                .roleOf(staticVocabularyWord(c.name(),
+                        net.cumba.corej.core.exec.CodetableTerms.ROLE_PARAMETER, bound.get(2),
+                        net.cumba.corej.core.exec.CodetableTerms.ROLES,
+                        net.cumba.corej.core.exec.CodetableTerms.ROLE_RESULT));
+        return run ->
+        {
+            List<String> names = resolveDomainPrefixes(spliceMembers(c.name(),
+                    net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER, keys, run.ctx()),
+                    run.ctx());
+            return net.cumba.corej.core.exec.CodetableTerms.evaluate(run, codetable, names, role);
+        };
+    }
+
+
+    /**
+     * A static string parameter of a compiler-dispatched call: a string literal spelling a word of
+     * {@code aVocabulary}, or {@code aDefault} when the optional parameter is absent.
+     */
+    private static String staticVocabularyWord(String aFunction, String aParameter,
+            @Nullable Expr aArg, Set<String> aVocabulary, @Nullable String aDefault)
+    {
+        if (aArg == null)
+        {
+            if (aDefault == null)
+            {
+                throw unsupported(aFunction + " requires " + aParameter + "=");
+            }
+            return aDefault;
+        }
+        if (!(aArg instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING))
+        {
+            throw unsupported("argument '" + aParameter + "' of '" + aFunction
+                    + "' takes a static string literal, not " + describe(aArg));
+        }
+        String word = (String) lit.value();
+        if (!aVocabulary.contains(word))
+        {
+            throw unsupported("argument '" + aParameter + "' of '" + aFunction + "' must be one of "
+                    + new TreeSet<>(aVocabulary) + ", not \"" + word + "\"");
+        }
+        return word;
     }
 
 
@@ -6133,11 +6234,13 @@ public final class ExprCompiler
 
     /**
      * W4 review LOW-1, the siblings: the single-column {@code within=} of
-     * {@code present_on_multiple_rows_within} and {@code has_next_corresponding_record} — refused
-     * by {@link #singleColumnMembers} in the compiler arm, which only degrades an inline Check; the
-     * loader's tailored readers call this so a two-column list is the load error on every path,
-     * with the compiler's message. A present {@code within=} of one column (a reference or a
-     * one-element list) passes; an absent one is the compiler arm's own refusal.
+     * {@code present_on_multiple_rows_within} (and, until G-401, of
+     * {@code has_next_corresponding_record}, whose list is now a composite key and whose only
+     * refusal here is an empty list) — refused by {@link #singleColumnMembers} in the compiler arm,
+     * which only degrades an inline Check; the loader's tailored readers call this so a two-column
+     * list is the load error on every path, with the compiler's message. A present {@code within=}
+     * of one column (a reference or a one-element list) passes; an absent one is the compiler arm's
+     * own refusal.
      *
      * @param c
      *            a call
@@ -6147,7 +6250,22 @@ public final class ExprCompiler
     public static void rejectSingleColumnWithinSize(Expr.Call c)
     {
         Expr withinArg = c.kwargs().get("within");
-        if (withinArg != null && withinColumns(withinArg).size() != 1)
+        if (withinArg == null)
+        {
+            return;
+        }
+        int size = withinColumns(withinArg).size();
+        if ("has_next_corresponding_record".equals(c.name()))
+        {
+            // G-401 (ENG-D27): a composite partition key — one column or a list; only an empty
+            // list is refused
+            if (size == 0)
+            {
+                throw new ExpressionException(c.name() + " requires at least one within column");
+            }
+            return;
+        }
+        if (size != 1)
         {
             throw new ExpressionException(c.name() + " requires a single within column");
         }
@@ -8315,6 +8433,12 @@ public final class ExprCompiler
                 // are name-based grouped plans — GroupedAggregate.spec reads the call (the
                 // reader's own message is the load error) and broadcasts the per-group cells.
                 yield compileGroupedAggregate(c);
+            }
+            if (net.cumba.corej.core.exec.CodetableTerms.NAME.equals(c.name()))
+            {
+                // G-350: a compiler arm, because the plan reads the key column NAMES (one or a
+                // list) — a registry argument vector would carry their cells only
+                yield compileCodetableTerms(c);
             }
             if (net.cumba.corej.core.exec.RecordCount.NAME.equals(c.name()))
             {
@@ -11967,6 +12091,14 @@ public final class ExprCompiler
      */
     private static final Map<String, Map<String, @Nullable Set<String>>> STATIC_STRING_VOCABULARIES = Map
             .ofEntries(
+                    // G-350 (ENG-D18 / ENG-D19): codetable_terms' closed vocabularies — read by
+                    // the language surface; the compiler arm checks them (compileCodetableTerms)
+                    Map.entry(net.cumba.corej.core.exec.CodetableTerms.NAME, map2(
+                            net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER,
+                            Set.copyOf(
+                                    net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN),
+                            net.cumba.corej.core.exec.CodetableTerms.ROLE_PARAMETER,
+                            net.cumba.corej.core.exec.CodetableTerms.ROLES)),
                     // runbook W1b BL1: unit= of the length functions spells bytes or chars
                     Map.entry("len",
                             map1(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNIT_PARAMETER,

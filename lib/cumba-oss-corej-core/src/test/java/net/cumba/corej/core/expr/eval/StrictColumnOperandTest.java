@@ -149,15 +149,20 @@ class StrictColumnOperandTest
     @Test
     void theSiblingSingleColumnWithinReadersRefuseAListInlineToo() throws Exception
     {
-        for (String check : List.of(
-                "present_on_multiple_rows_within(AETERM, within=[STUDYID, USUBJID])",
-                "not has_next_corresponding_record(AEENDTC, AESTDTC, by=AESEQ, within=[STUDYID, USUBJID])"))
-        {
-            Rule rule = loadInline(check);
-            assertNotNull(rule.getLoadError(), check + " must not load inline");
-            assertTrue(rule.getLoadError().contains("requires a single within column"),
-                    rule.getLoadError());
-        }
+        Rule sibling = loadInline(
+                "present_on_multiple_rows_within(AETERM, within=[STUDYID, USUBJID])");
+        assertNotNull(sibling.getLoadError(), "present_on_multiple_rows_within must not load");
+        assertTrue(sibling.getLoadError().contains("requires a single within column"),
+                sibling.getLoadError());
+        // G-401 (ENG-D27): has_next_corresponding_record's list is a composite key and loads;
+        // only an empty list is refused
+        assertNull(loadInline("not has_next_corresponding_record(AEENDTC, AESTDTC, by=AESEQ,"
+                + " within=[STUDYID, USUBJID])").getLoadError());
+        Rule empty = loadInline(
+                "not has_next_corresponding_record(AEENDTC, AESTDTC, by=AESEQ, within=[])");
+        assertNotNull(empty.getLoadError());
+        assertTrue(empty.getLoadError().contains("requires at least one within column"),
+                empty.getLoadError());
     }
 
 

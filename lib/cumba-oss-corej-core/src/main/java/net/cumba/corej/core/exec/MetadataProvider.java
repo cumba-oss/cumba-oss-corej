@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.cumba.cdisc.metadata.store.CodetableRole;
 
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -591,6 +592,39 @@ public interface MetadataProvider
     default QualifierLabel getModelQualifierLabel(String aFragment)
     {
         return QualifierLabel.UNSERVABLE;
+    }
+
+
+    /**
+     * The terms a CDISC codetable pairs with each key tuple of one domain
+     * ({@code PLAN-corej-engine-sdtm-increment-gaps} G-350; backs
+     * {@code codetable_terms(codetable=, key=, role=)}): the codetable the user seeded into the
+     * metadata store, in the edition in force for the run's bound CT (ENG-Q4 (a)), restricted to
+     * the pairings of {@code aRole} whose codelist is non-extensible in the bound CT (contract
+     * (c)).
+     *
+     * <p>
+     * ⚠ <b>One answer per (rule, dataset)</b> — the caller asks once and looks rows up in the
+     * answer (owner: performance first). Never {@code null}: {@link CodetableAnswer.Pairings} or
+     * {@link CodetableAnswer.Unservable} (a SKIP with its reason, ENG-D23). The default is
+     * {@link CodetableAnswer#NO_LOOKUP}, so a provider without the lookup SKIPs loudly. A decorator
+     * must forward it.
+     * </p>
+     *
+     * @param aCodetable
+     *            the codetable id, upper case ({@code CodetableIds.KNOWN})
+     * @param aDomain
+     *            the current dataset's domain
+     * @param aKeyVariables
+     *            the key variables in the rule's {@code key=} order (domain-resolved)
+     * @param aRole
+     *            {@link CodetableRole#RESULT} or {@link CodetableRole#UNIT}
+     * @return the answer, never {@code null}
+     */
+    default CodetableAnswer getCodetableTerms(String aCodetable, String aDomain,
+            List<String> aKeyVariables, CodetableRole aRole)
+    {
+        return CodetableAnswer.NO_LOOKUP;
     }
 
 

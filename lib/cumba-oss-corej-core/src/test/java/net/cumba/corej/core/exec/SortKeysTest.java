@@ -452,10 +452,14 @@ class SortKeysTest
     @Test
     void theLoadTimeSeamsRefuseAMultiColumnWithin()
     {
+        // G-401 (ENG-D27): has_next_corresponding_record's list is a composite key — it passes;
+        // only an empty list is refused
+        SortKeys.checkSingleKeyCall(call("has_next_corresponding_record(AEENDTC,"
+                + " AESTDTC, within=[USUBJID, AESEQ], by=AESEQ)"));
         ExpressionException single = assertThrows(ExpressionException.class,
-                () -> SortKeys.checkSingleKeyCall(call("has_next_corresponding_record(AEENDTC,"
-                        + " AESTDTC, within=[USUBJID, AESEQ], by=AESEQ)")));
-        assertEquals("has_next_corresponding_record requires a single within column",
+                () -> SortKeys.checkSingleKeyCall(call(
+                        "has_next_corresponding_record(AEENDTC, AESTDTC, within=[], by=AESEQ)")));
+        assertEquals("has_next_corresponding_record requires at least one within column",
                 single.getMessage());
         SortKeys.checkSingleKeyCall(call(
                 "has_next_corresponding_record(AEENDTC, AESTDTC, within=[USUBJID], by=AESEQ)"));

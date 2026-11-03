@@ -621,8 +621,9 @@ public final class SortKeys
     public static void checkSingleKeyCall(Expr.Call call)
     {
         rejectRetiredOrdering(call);
-        // W4 review LOW-1 (PACK H fold): has_next_corresponding_record's single-column within=
-        // is refused at load on every path (a no-op for the readers without a within=)
+        // W4 review LOW-1 (PACK H fold): a malformed within= is refused at load on every path —
+        // since G-401 only an empty list for has_next_corresponding_record, whose list is a
+        // composite key (a no-op for the readers without a within=)
         net.cumba.corej.core.expr.eval.ExprCompiler.rejectSingleColumnWithinSize(call);
         Expr by = boundBy(call);
         if (by != null && KEYWORD_ONLY_READERS.contains(call.name())

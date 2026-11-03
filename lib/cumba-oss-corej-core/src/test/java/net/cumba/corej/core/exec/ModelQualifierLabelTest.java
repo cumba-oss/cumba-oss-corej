@@ -204,6 +204,65 @@ class ModelQualifierLabelTest
         assertTrue(RuleRunnerCalls.execute(rule, fa, _ -> null, "FA", provider(null)).isSkipped());
     }
 
+
+    @Test
+    void aFirstRecordNamingNoQualifierDoesNotSkipTheRule() throws Exception
+    {
+        // G-415 (ENG-D31), red first: the first record names no qualifier (XYZ) and the second
+        // one a two-class fragment (DECOD) — both answer a MissingValue for their own row only;
+        // the third, a SEV with the wrong label, fires. Before the fix the loader's injected
+        // available(model_qualifier_label(FATESTCD)) read row 0's missing answer as "the library
+        // cannot serve" and the whole rule SKIPped ("precondition not met").
+        Rule rule = load("not empty(model_qualifier_label(FATESTCD))"
+                + " and FATEST != model_qualifier_label(FATESTCD)");
+        assertNull(rule.getLoadError());
+        IDataTable fa = RealTables.of("FA").str("FATESTCD", "XYZ", "DECOD", "SEV", "SEV")
+                .str("FATEST", "Whatever", "Anything", "Severity", "Severity/Intensity").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, fa, _ -> null, "FA", provider(MODEL));
+        assertFalse(r.isSkipped(), r.getStatusMessage());
+        List<Long> rows = new ArrayList<>();
+        r.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        assertEquals(List.of(3L), rows, "only the SEV record with the wrong label");
+        // only Unservable is a rule-level SKIP, decided before any row is read
+        RuleExecutionResult unservable = RuleRunnerCalls.execute(rule, fa, _ -> null, "FA",
+                provider(null));
+        assertTrue(unservable.isSkipped());
+        assertTrue(String.valueOf(unservable.getStatusMessage()).contains("model_qualifier_label"),
+                unservable.getStatusMessage());
+        IDataTable empty = RealTables.of("FA").str("FATESTCD").str("FATEST").build();
+        assertTrue(
+                RuleRunnerCalls.execute(rule, empty, _ -> null, "FA", provider(null)).isSkipped(),
+                "an empty FA dataset SKIPs as loudly when no model is served");
+    }
+
+
+    @Test
+    void theIgExampleShapesExecuteAndStaySilentWhateverTheFirstRecordNames() throws Exception
+    {
+        // G-415, the coordinator's red-first pair (SDTMIG 3.4 FA Examples 2 and 5): Example 2's
+        // records all name no qualifier (LDIAM, *RNG) — the rule must EXECUTE and find nothing
+        // (red before the fix: SKIPPED, because its first record answers a MissingValue);
+        // Example 5's first record names a qualifier with its right label (the green control,
+        // which executed before the fix too). The trigger was never the fragment as such, only
+        // what row 0 answered.
+        Rule rule = load("not empty(model_qualifier_label(FATESTCD))"
+                + " and FATEST != model_qualifier_label(FATESTCD)");
+        IDataTable ex2 = RealTables
+                .of("FA").str("FATESTCD", "LDIAM", "MACRNG", "PAPRNG").str("FATEST",
+                        "Longest Diameter", "Number of Macules Range", "Number of Papules Range")
+                .build();
+        RuleExecutionResult r2 = RuleRunnerCalls.execute(rule, ex2, _ -> null, "FA",
+                provider(MODEL));
+        assertFalse(r2.isSkipped(), r2.getStatusMessage());
+        assertEquals(0, r2.getViolationCount());
+        IDataTable ex5 = RealTables.of("FA").str("FATESTCD", "SEV", "VOL", "NUMEPISD")
+                .str("FATEST", "Severity/Intensity", "Volume", "Number of Episodes").build();
+        RuleExecutionResult r5 = RuleRunnerCalls.execute(rule, ex5, _ -> null, "FA",
+                provider(MODEL));
+        assertFalse(r5.isSkipped(), r5.getStatusMessage());
+        assertEquals(0, r5.getViolationCount());
+    }
+
     // -----------------------------------------------------------------------
     // helpers
     // -----------------------------------------------------------------------

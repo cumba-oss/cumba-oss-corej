@@ -381,6 +381,13 @@ public final class ValidationReportBuilder
             // still a group finding and never takes the anchor row's EC-40 key (owner Q-A,
             // 2026-10-05; ValidationFindingLocation.GROUP_KEY_SOURCE). Non-grouped findings keep
             // the EC-40 path unchanged.
+            // D-ROW0 (ENG2 relay): a finding none of whose violations names a row is a verdict
+            // about the whole dataset (the absent-column fold of a Record rule included), so it
+            // is DATASET-scoped whatever the rule's evaluation domain — a RECORD finding without
+            // a row is in neither MemberFindingReport's row index nor its none-row list
+            FindingScope findingScope = scope == FindingScope.RECORD && hasNoRow(group)
+                    ? FindingScope.DATASET
+                    : scope;
             boolean groupFinding = isGroupFinding(group);
             List<String> keyNames = groupFinding ? groupKeyNamesOf(group)
                     : withoutAllEmptyColumns(keyNamesOf(group), group);
@@ -446,7 +453,8 @@ public final class ValidationReportBuilder
                     declaredNames(aRule, group));
             ValidationFindingLocation location = ValidationFindingLocation.builder()
                     .dataset(aDomain)
-                    .variableNames(FindingLocations.columnsFor(scope, flagged, List.of(), Set.of()))
+                    .variableNames(
+                            FindingLocations.columnsFor(findingScope, flagged, List.of(), Set.of()))
                     .keyVariableNames(keyNames)
                     .keySource(groupFinding ? ValidationFindingLocation.GROUP_KEY_SOURCE
                             : keySourceOf(aResult, keyNames))
@@ -455,7 +463,7 @@ public final class ValidationReportBuilder
             out.add(ValidationFinding.builder().source(SOURCE).ruleId(coreId)
                     .kind(FindingKind.RULE_VIOLATION)
                     .severity(severityOf(e.getKey().level(), aResult, aRule))
-                    .executability(executability).scope(scope)
+                    .executability(executability).scope(findingScope)
                     .message(messageOf(aRule, e.getKey().level(), aResult, group))
                     .variableNames(names).namedColumns(named).location(location)
                     .rows(slabBuilder.build()).keyRows(keySlab).build());
@@ -1048,6 +1056,20 @@ public final class ValidationReportBuilder
     private static @Nullable String coreIdOf(Rule aRule)
     {
         return aRule.effectiveId();
+    }
+
+
+    /** Whether no violation of {@code aGroup} names a row ({@code Violation.NO_ROW}, D-ROW0). */
+    private static boolean hasNoRow(List<Violation> aGroup)
+    {
+        for (Violation v : aGroup)
+        {
+            if (v.getRow() >= 0)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
 

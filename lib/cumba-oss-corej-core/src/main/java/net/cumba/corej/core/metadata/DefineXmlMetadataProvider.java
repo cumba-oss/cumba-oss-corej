@@ -410,6 +410,21 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     }
 
 
+    /**
+     * Forwards to the Library fallback; without one no codetable can be served (G-350): a
+     * Define-XML carries no codetables.
+     */
+    @Override
+    public net.cumba.corej.core.exec.CodetableAnswer getCodetableTerms(String aCodetable,
+            String aDomain, List<String> aKeyVariables,
+            net.cumba.cdisc.metadata.store.CodetableRole aRole)
+    {
+        return fallback != null
+                ? fallback.getCodetableTerms(aCodetable, aDomain, aKeyVariables, aRole)
+                : net.cumba.corej.core.exec.CodetableAnswer.NO_LOOKUP;
+    }
+
+
     @Override
     public Map<String, String> getDatasetMetadata(String domain)
     {

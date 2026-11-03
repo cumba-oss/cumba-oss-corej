@@ -101,7 +101,7 @@ class LeafScopeDispatchTest
         IDataTable suppae = MockTable.of().name("SUPPAE").col("QNAM", "X").build();
         RuleExecutionResult both = RuleRunnerCalls.execute(r, ex(), with(ex(), suppae));
         assertEquals(1, both.getViolationCount(), "both facts hold ⇒ one dataset-level finding");
-        assertEquals(0L, both.getViolations().getFirst().getRow());
+        assertEquals(Violation.NO_ROW, both.getViolations().getFirst().getRow());
         assertEquals(0, RuleRunnerCalls.execute(r, ex(), with(ex())).getViolationCount(),
                 "SUPPAE absent ⇒ nothing fires");
     }

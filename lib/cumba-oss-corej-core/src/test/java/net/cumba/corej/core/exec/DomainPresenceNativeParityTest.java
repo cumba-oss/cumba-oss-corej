@@ -196,13 +196,13 @@ class DomainPresenceNativeParityTest
         Map<Long, Map<String, String>> nativeF = findings(rule, dm, resolverOf(Map.of("DM", dm)));
         Map<Long, Map<String, String>> legacyF = findings(rule, dm, resolverOf(Map.of("DM", dm)));
         assertEquals(legacyF, nativeF, "output projection must match");
-        // Dataset-level verdict → exactly one finding built from the row-0 Violation, which
-        // Violation.getRowNumber() reports 1-based as row 1.
-        assertEquals(List.of(1L), nativeF.keySet().stream().sorted().toList(),
+        // Dataset-level verdict → exactly one finding with no row (D-ROW0: Violation.NO_ROW,
+        // which Violation.getRowNumber() reports as 0).
+        assertEquals(List.of(0L), nativeF.keySet().stream().sorted().toList(),
                 "exactly one dataset-level finding");
         // PLAN-finding-values-record-level-only V1: a dataset verdict lists the raw column by
         // name — row 0's STUDYID is no fact about the finding (it printed "S1" until then).
-        assertFalse(nativeF.get(1L).containsKey("STUDYID"), "STUDYID carries no value: " + nativeF);
+        assertFalse(nativeF.get(0L).containsKey("STUDYID"), "STUDYID carries no value: " + nativeF);
         Violation v = RuleRunnerCalls
                 .execute(rule, dm, resolverOf(Map.of("DM", dm)), null, null, null, null)
                 .getViolations().get(0);

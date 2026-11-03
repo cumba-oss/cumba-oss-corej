@@ -47,7 +47,7 @@ class MergedViewLookupReachTest
                 keyedRule("var_label(\\\"DM.AGE\\\", \\\"DEFINE\\\") == \\\"Age in Years\\\""), ae,
                 resolver(ae, dm()), "AE", null, null, define);
         assertEquals(RuleExecutionStatus.EXECUTED, on.getStatus(), on.getStatusMessage());
-        assertEquals(List.of(0L), rows(on),
+        assertEquals(List.of(Violation.NO_ROW), rows(on),
                 "DM's label is read: the row-free verdict is one dataset-level finding");
         RuleExecutionResult other = RuleRunnerCalls.execute(
                 keyedRule("var_label(\\\"DM.AGE\\\", \\\"DEFINE\\\") == \\\"Age in Years\\\""), ae,

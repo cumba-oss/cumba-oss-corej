@@ -1034,7 +1034,20 @@ public final class RuleRunner
                         : buildLevelPlans(rule, runnableLevels, declaredLevels, levelSkips,
                                 capabilityGaps.levelGaps(), check, ctx);
                 logKeyDropWarnings(keyDropWarnings);
-                return executeAgainst(rule, ruleId, message, check, ctx, levels);
+                try
+                {
+                    return executeAgainst(rule, ruleId, message, check, ctx, levels);
+                }
+                catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)
+                {
+                    // PLAN-corej-engine-sdtm-increment-gaps G-415 (ENG-D31): a per-record library
+                    // call inline in the Check carries no available(<call>) gate (that gate reads
+                    // row 0, and a row's MissingValue is an answer); it decides "the library
+                    // cannot serve" itself, before any row is read, and the rule is SKIPPED with
+                    // the provider's wording here — as the eager binding arm above skips it
+                    return unusableProviderSkip(unusable, libraryProvider, ruleId, message,
+                            ctx.getTable());
+                }
             }
             finally
             {
@@ -1362,7 +1375,10 @@ public final class RuleRunner
         case LIBRARY -> libraryProvider != null && libraryProvider.isLibraryUnavailable()
                 ? "Rule skipped — the CDISC Library could not be consulted for this run, and "
                         + unusable.function() + " may not be answered from a non-library source"
-                : "Rule skipped — library returned no data for " + unusable.function();
+                // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed
+                : CodetableTerms.NAME.equals(unusable.function())
+                        ? "Rule skipped — " + unusable.getMessage()
+                        : "Rule skipped — library returned no data for " + unusable.function();
         case DEFINE -> "Rule skipped — Define-XML returned no data for " + unusable.function();
         case DICTIONARY -> "Rule skipped — the external dictionary returned no data for "
                 + unusable.function();
@@ -2815,10 +2831,13 @@ public final class RuleRunner
                 ctx))
         {
             // A dataset verdict (V1): raw columns by name, the finding's own values printed.
+            // D-ROW0 (U2-28): the verdict names no row (Violation.NO_ROW); the projection still
+            // reads row 0's frame for the bindings and dataset facts it prints (review L4)
             NameOnlyProjection projected = extractNameOnlyOutputValues(ctx.getTable(), ctx,
                     outputVars, 0);
-            violations.add(new Violation(0, projected.values(), null, null, Map.of(), null,
-                    stamp(ctx, () -> Violation.Unit.DATASET), null, projected.namedColumns()));
+            violations.add(new Violation(Violation.NO_ROW, projected.values(), null, null, Map.of(),
+                    null, stamp(ctx, () -> Violation.Unit.DATASET), null,
+                    projected.namedColumns()));
         }
         return RuleExecutionResult.builder().ruleId(ruleId).message(message).violations(violations)
                 .totalRows(RealRows.count(ctx.getTable()))
@@ -2877,9 +2896,12 @@ public final class RuleRunner
         List<Violation> violations = new ArrayList<>();
         if (verdict)
         {
+            // D-ROW0 (U2-28): no row (Violation.NO_ROW) — a Record rule the missing-column fold
+            // decided here is a dataset verdict too; the projection reads row 0 (review L4)
             NameOnlyProjection projected = extractNameOnlyOutputValues(ctx.getTable(), ctx,
                     outputVars, 0);
-            violations.add(new Violation(0, projected.values(), null, null, Map.of(), null,
+            violations.add(new Violation(Violation.NO_ROW, projected.values(), null, null, Map.of(),
+                    null,
                     stamp(ctx,
                             () -> folded ? Violation.Unit.DATASET_FOLDED : Violation.Unit.DATASET),
                     null, projected.namedColumns()));

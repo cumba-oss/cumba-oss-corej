@@ -76,6 +76,8 @@ class ReportAssemblerCoverageTest
                 "a run whose every dictionary rule was answerable must not gain the key");
         assertFalse(healthy.containsKey("Neoplasm_Version"),
                 "an unloaded neoplasm dictionary emits no version key, like its six siblings");
+        assertFalse(healthy.containsKey("HGNC_Version"),
+                "G-355: an unloaded HGNC dictionary emits no version key either");
 
         Map<String, Object> degraded = conformanceDetails(Conformance.builder().standard("sdtmig")
                 .dictionaryBasis("external dictionaries degraded: 0 of 98 dictionary rules …"));
@@ -115,7 +117,7 @@ class ReportAssemblerCoverageTest
                 .ctDeclarationMismatch("define declares sdtmct-2023-12-15; run used none")
                 .defineXmlVersion("2.0").uniiVersion("2024-01").medRtVersion("2024-02")
                 .meddraVersion("27.0").whodrugVersion("2024 MAR 1").snomedVersion("2024-01-31")
-                .loincVersion("2.78").neoplasmVersion("2026-03-27")
+                .loincVersion("2.78").neoplasmVersion("2026-03-27").hgncVersion("2026-10-30")
                 .dictionaryBasis("external dictionaries degraded: …").build();
         assertNotNull(c);
 
@@ -144,6 +146,8 @@ class ReportAssemblerCoverageTest
         assertEquals("2.78", conformanceMap.get("LOINC_Version"));
         // §2.5 — seven dictionary types, seven fields: neoplasm no longer lacks one.
         assertEquals("2026-03-27", conformanceMap.get("Neoplasm_Version"));
+        // G-355 (ENG-D29): the eighth dictionary type, HGNC
+        assertEquals("2026-10-30", conformanceMap.get("HGNC_Version"));
         assertEquals("external dictionaries degraded: …", conformanceMap.get("Dictionary_Basis"));
         assertEquals("0.5.0", conformanceMap.get("CORE_Engine_Version"));
         // totalRuntimeSeconds formats to "%.2f seconds"

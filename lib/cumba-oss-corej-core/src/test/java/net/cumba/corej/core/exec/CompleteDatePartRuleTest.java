@@ -129,8 +129,8 @@ class CompleteDatePartRuleTest
                 .col("TSVAL", "", "", "").build();
 
         assertEquals(List.of(0L, 1L, 2L), firedRows("is_not_complete_date_part", blank));
-        assertEquals(List.of(0L), firedRows("is_not_complete_date_part", absent),
-                "one dataset-level finding (rendered at row 0), not one per row (D111)");
+        assertEquals(List.of(Violation.NO_ROW), firedRows("is_not_complete_date_part", absent),
+                "one dataset-level finding (no row, D-ROW0), not one per row (D111)");
         assertEquals(List.of(), firedRows("is_complete_date_part", absent));
     }
 

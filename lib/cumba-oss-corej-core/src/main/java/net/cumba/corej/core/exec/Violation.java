@@ -39,6 +39,14 @@ import org.jspecify.annotations.Nullable;
 public class Violation
 {
 
+    /**
+     * The row of a finding about no record ({@code PLAN-corej-engine-sdtm-increment-gaps} D-ROW0,
+     * owner 2026-11-03): a dataset verdict ({@link Unit.Dataset}). The report slab keeps it, and
+     * every surface reads a negative row as "no row" ({@code ValidationFinding.hasRows},
+     * {@code ReportAssembler}'s blank row cell); {@link #getRowNumber()} answers {@code 0} for it.
+     */
+    public static final long NO_ROW = -1L;
+
     long row;
 
     /**

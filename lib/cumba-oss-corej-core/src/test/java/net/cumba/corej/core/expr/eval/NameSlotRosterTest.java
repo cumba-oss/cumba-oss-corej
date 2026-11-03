@@ -210,6 +210,9 @@ class NameSlotRosterTest
         BASE.put("get_parent_model_column_order", "get_parent_model_column_order(RDOMAIN)");
         // PLAN-corej-engine-sdtm-increment-gaps G-400: a LIBRARY function over a value operand
         BASE.put("model_qualifier_label", "model_qualifier_label(X)");
+        // G-350: every parameter is static (codetable= / role= closed vocabularies, key= a column
+        // name read by the strict reader), so the auto-built call cannot find an evaluating one
+        BASE.put("codetable_terms", "codetable_terms(\"DD\", X)");
         BASE.put("has_multiple_values_for", "has_multiple_values_for(X, Y)");
         BASE.put("has_next_corresponding_record",
                 "has_next_corresponding_record(X, Y, within=USUBJID, by=AESEQ)");
@@ -1193,6 +1196,16 @@ class NameSlotRosterTest
         public net.cumba.corej.core.exec.QualifierLabel getModelQualifierLabel(String aFragment)
         {
             return new net.cumba.corej.core.exec.QualifierLabel.Label("label of " + aFragment);
+        }
+
+
+        /** G-350: a codetable that pairs nothing (world-independent): every row answers []. */
+        @Override
+        public net.cumba.corej.core.exec.CodetableAnswer getCodetableTerms(String aCodetable,
+                String aDomain, List<String> aKeyVariables,
+                net.cumba.cdisc.metadata.store.CodetableRole aRole)
+        {
+            return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(Map.of());
         }
 
 

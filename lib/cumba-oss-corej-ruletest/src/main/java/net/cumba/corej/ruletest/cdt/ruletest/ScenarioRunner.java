@@ -879,7 +879,12 @@ public final class ScenarioRunner
         {
             return new LibraryResolution(aScenario.getLibrary(), null);
         }
-        StoreMetadataProviderFactory factory = aStore.factory();
+        StoreMetadataProviderFactory storeFactory = aStore.factory();
+        // G-350 (ENG-D26): a scenario's #codetable lines replace the store's codetable part
+        StoreMetadataProviderFactory factory = storeFactory == null
+                || aScenario.getCodetables().isEmpty() ? storeFactory
+                        : storeFactory.withCodetables(
+                                ScenarioCodetables.toPart(aScenario.getCodetables()));
         if (aStore.fatal())
         {
             return new LibraryResolution(null, new Stop(Outcome.FAIL, "STORE",

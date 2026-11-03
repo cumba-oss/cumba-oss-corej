@@ -540,7 +540,10 @@ public final class XlsxReportWriter implements ReportWriter
             Row row = aSheet.getRow(row1 - 1);
             if (row == null)
             {
+                // a row the template does not carry (G-355's HGNC_Version): its label is the
+                // key, spelled as the template spells its own ("Neoplasm Version")
                 row = aSheet.createRow(row1 - 1);
+                row.createCell(0).setCellValue(e.getKey().replace('_', ' '));
             }
             row.getCell(1, MissingCellPolicy.CREATE_NULL_AS_BLANK)
                     .setCellValue(cellText(String.valueOf(value)));
@@ -715,6 +718,11 @@ public final class XlsxReportWriter implements ReportWriter
         // blank B cells, so a healthy run leaves them blank exactly like rows 21 and 23.
         m.put("CT_Declaration_Mismatch", 24);
         m.put("Define_Metadata_Basis", 25);
+        // PLAN-corej-engine-sdtm-increment-gaps G-355: a row past the template's 25 — created
+        // with its label by fillConformance, so the template file itself is unchanged
+        m.put("HGNC_Version", 26);
+        // G-350 V3: the store's codetable state when a rule SKIPped for it (created like row 26)
+        m.put("Codetables", 27);
         return Map.copyOf(m);
     }
 }

@@ -193,6 +193,8 @@ public final class RuleTestCdt
         // #reported-absent: the datasets the scenario declares absent AND reported (Fix #222).
         List<String> reportedAbsent = null;
         int reportedAbsentLine = -1;
+        List<ScenarioCodetables.Line> codetableLines = new ArrayList<>();
+        int codetableLine = -1;
 
         for (Directive d : directives)
         {
@@ -229,6 +231,18 @@ public final class RuleTestCdt
             case "library-include" -> includes.add(
                     new IncludeRef(parseIncludePayload(tokens, aSource, d.lineIdx), d.lineIdx));
             case "library-ref" -> libraryRefLines.add(new LibLine(tokens, d.lineIdx));
+            case "codetable" ->
+            {
+                try
+                {
+                    codetableLines.add(ScenarioCodetables.parse(tokens));
+                }
+                catch (IllegalArgumentException ex)
+                {
+                    throw error(aSource, d.lineIdx, String.valueOf(ex.getMessage()), ex);
+                }
+                codetableLine = d.lineIdx;
+            }
             case "define" -> inlineDefine.add(new LibLine(tokens, d.lineIdx));
             case "define-include" -> defineIncludes.add(
                     new IncludeRef(parseIncludePayload(tokens, aSource, d.lineIdx), d.lineIdx));
@@ -338,7 +352,7 @@ public final class RuleTestCdt
                             + " (expected #test, #note, #library, #library-include, #library-ref, "
                             + "#define, #define-include, #define-xml, #dictionaries, #runLevel, "
                             + "#ct-packages, #ct-available, #expect-abort, #expect-ct-mismatch, "
-                            + "#run-product, or #reported-absent)");
+                            + "#run-product, #reported-absent, or #codetable)");
             }
         }
         if (!sawTest)
@@ -505,6 +519,24 @@ public final class RuleTestCdt
 
         // Run-level CT directives: an aborted run reaches no rule and writes no report, so the
         // verdict must honestly read "skipped" and no mismatch expectation can accompany it.
+        if (!codetableLines.isEmpty() && libraryRef == null)
+        {
+            // G-350 (ENG-D26): the lines replace the store's codetable part; a hermetic #library
+            // serves no codetables, so a line without #library-ref would be silently inert
+            throw error(aSource, codetableLine,
+                    "#codetable requires #library-ref (a hermetic #library serves no codetables)");
+        }
+        if (!codetableLines.isEmpty())
+        {
+            try
+            {
+                ScenarioCodetables.toPart(codetableLines);
+            }
+            catch (IllegalArgumentException ex)
+            {
+                throw error(aSource, codetableLine, "#codetable: " + ex.getMessage(), ex);
+            }
+        }
         if (expectAbort != null && testExpect != Verdict.SKIPPED)
         {
             throw error(aSource, expectAbortLine,
@@ -524,7 +556,7 @@ public final class RuleTestCdt
                 .expectedViolations(expectedViolations).ctPackages(ctPackages)
                 .ctAvailable(ctAvailable).expectAbort(expectAbort)
                 .expectCtMismatch(expectCtMismatch).expectErrorMessage(expectErrorMessage)
-                .runProduct(runProduct)
+                .runProduct(runProduct).codetables(codetableLines)
                 .reportedAbsent(reportedAbsent == null ? List.of() : reportedAbsent).build();
     }
 
@@ -969,6 +1001,11 @@ public final class RuleTestCdt
         if (ref != null)
         {
             writeLibraryRef(aOut, ref);
+            for (ScenarioCodetables.Line line : aScenario.getCodetables())
+            {
+                aOut.write(ScenarioCodetables.spell(line));
+                aOut.write('\n');
+            }
         }
         else
         {
@@ -2266,6 +2303,14 @@ public final class RuleTestCdt
     private static RuleTestCdtException error(String aSource, int aLineIdx, String aMessage)
     {
         return new RuleTestCdtException(aSource + ":" + (aLineIdx + 1) + ": " + aMessage);
+    }
+
+
+    /** {@link #error(String, int, String)} keeping the cause's stack trace. */
+    private static RuleTestCdtException error(String aSource, int aLineIdx, String aMessage,
+            Throwable aCause)
+    {
+        return new RuleTestCdtException(aSource + ":" + (aLineIdx + 1) + ": " + aMessage, aCause);
     }
 
     // ---- Small carriers ------------------------------------------------------------

@@ -87,8 +87,8 @@ class RuleRunnerEmptyDatasetTest
         assertTrue(result.hasViolations(),
                 "dataset-level metadata check must fire on empty dataset");
         assertEquals(1, result.getViolationCount());
-        // Dataset-level violation uses the row=0 convention even when the dataset is empty.
-        assertEquals(0L, result.getViolations().getFirst().getRow());
+        // A dataset-level violation names no row (D-ROW0), also when the dataset is empty.
+        assertEquals(Violation.NO_ROW, result.getViolations().getFirst().getRow());
     }
 
 
@@ -125,7 +125,7 @@ class RuleRunnerEmptyDatasetTest
 
         assertTrue(result.hasViolations());
         assertEquals(1, result.getViolationCount());
-        assertEquals(0L, result.getViolations().getFirst().getRow());
+        assertEquals(Violation.NO_ROW, result.getViolations().getFirst().getRow());
         // V1 (PLAN-finding-values-record-level-only): the dataset verdict lists STUDYID by name;
         // it read row 0's "S1" until then.
         assertFalse(result.getViolations().getFirst().getValues().containsKey("STUDYID"));
@@ -413,8 +413,8 @@ class RuleRunnerEmptyDatasetTest
         assertEquals(-1L, result.getTotalViolationCount(),
                 "decided UPSTREAM of the row path (BroadcastFold) — the structural proof that the "
                         + "zero-row policy cannot silence it");
-        assertEquals(0L, result.getViolations().getFirst().getRow(),
-                "dataset-level finding on an empty dataset keeps the row=0 convention");
+        assertEquals(Violation.NO_ROW, result.getViolations().getFirst().getRow(),
+                "a dataset-level finding on an empty dataset names no row (D-ROW0)");
     }
 
 

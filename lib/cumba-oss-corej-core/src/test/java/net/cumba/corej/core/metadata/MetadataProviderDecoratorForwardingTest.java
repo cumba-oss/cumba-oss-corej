@@ -98,6 +98,14 @@ class MetadataProviderDecoratorForwardingTest
     }
 
 
+    /** The {@code Tagged} provider's codetable answer: every argument echoed, in order (G-350). */
+    private static net.cumba.corej.core.exec.CodetableAnswer codetableAnswer(String aTag)
+    {
+        return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(
+                Map.of(List.of(aTag, "ONCOLOGY", "RS", "UNIT"), List.of("RSCAT", "RSTESTCD")));
+    }
+
+
     private static DefineXmlMetadataProvider wrapped(MetadataProvider aFallback)
     {
         return new DefineXmlMetadataProvider(odm(null, List.of()), aFallback);
@@ -149,6 +157,8 @@ class MetadataProviderDecoratorForwardingTest
                         .map(ICodeList::getName).toList());
         assertEquals(new net.cumba.corej.core.exec.QualifierLabel.Label("FB:SEV"),
                 p.getModelQualifierLabel("SEV"));
+        assertEquals(codetableAnswer("FB"), p.getCodetableTerms("ONCOLOGY", "RS",
+                List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
     }
 
 
@@ -202,6 +212,10 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(List.of(), p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9"));
         assertEquals(net.cumba.corej.core.exec.QualifierLabel.UNSERVABLE,
                 p.getModelQualifierLabel("SEV"), "a Define-XML carries no model labels");
+        assertEquals(net.cumba.corej.core.exec.CodetableAnswer.NO_LOOKUP,
+                p.getCodetableTerms("ONCOLOGY", "RS", List.of("RSCAT", "RSTESTCD"),
+                        net.cumba.cdisc.metadata.store.CodetableRole.UNIT),
+                "a Define-XML carries no codetables");
         assertEquals(Map.of(), p.getCodelistCodeMap("AE", "AESEV"));
         assertEquals(Optional.empty(), p.getCodelist("C66769"));
         assertEquals(Optional.empty(), p.isCodelistExtensible("C66769"));
@@ -280,6 +294,8 @@ class MetadataProviderDecoratorForwardingTest
                         .map(ICodeList::getName).toList());
         assertEquals(new net.cumba.corej.core.exec.QualifierLabel.Label("BASE:SEV"),
                 p.getModelQualifierLabel("SEV"));
+        assertEquals(codetableAnswer("BASE"), p.getCodetableTerms("ONCOLOGY", "RS",
+                List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
         assertEquals("BASE:define-version", p.getDefineVersion());
         assertEquals(List.of("BASE:keys/AE"), p.getKeyVariables("AE"));
         assertEquals(List.of(Map.of("name", "BASE:model-variables/AE")), p.getModelVariables("AE"));
@@ -385,6 +401,16 @@ class MetadataProviderDecoratorForwardingTest
         public net.cumba.corej.core.exec.QualifierLabel getModelQualifierLabel(String aFragment)
         {
             return new net.cumba.corej.core.exec.QualifierLabel.Label(tag + ":" + aFragment);
+        }
+
+
+        @Override
+        public net.cumba.corej.core.exec.CodetableAnswer getCodetableTerms(String aCodetable,
+                String aDomain, List<String> aKeyVariables,
+                net.cumba.cdisc.metadata.store.CodetableRole aRole)
+        {
+            return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(Map.of(
+                    List.of(tag, aCodetable, aDomain, aRole.name()), List.copyOf(aKeyVariables)));
         }
 
 

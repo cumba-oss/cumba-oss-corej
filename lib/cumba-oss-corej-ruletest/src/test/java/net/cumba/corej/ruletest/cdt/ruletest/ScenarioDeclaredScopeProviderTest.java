@@ -114,6 +114,12 @@ class ScenarioDeclaredScopeProviderTest
             // G-400 (PLAN-corej-engine-sdtm-increment-gaps): a distinct, tagged answer
             return new net.cumba.corej.core.exec.QualifierLabel.Label(tag);
         }
+        if (type == net.cumba.corej.core.exec.CodetableAnswer.class)
+        {
+            // G-350: a distinct, tagged answer
+            return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(
+                    Map.of(List.of(tag), List.of(tag)));
+        }
         throw new AssertionError("no answer for return type " + type + " of " + aMethod);
     }
 
@@ -136,6 +142,11 @@ class ScenarioDeclaredScopeProviderTest
         if (aType.isInstance(aTable))
         {
             return aTable;
+        }
+        if (aType == net.cumba.cdisc.metadata.store.CodetableRole.class)
+        {
+            // G-350: a role other than the default, so a decorator that drops it is seen
+            return net.cumba.cdisc.metadata.store.CodetableRole.UNIT;
         }
         if (aType.isInterface())
         {

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import net.cumba.corej.core.exec.CodetableAnswer;
 import net.cumba.corej.core.exec.FindVars;
 import net.cumba.corej.core.exec.RelrecEntries;
 import net.cumba.corej.core.model.Authority;
@@ -21,6 +22,7 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleIdentifier;
 import net.cumba.datatable.merge.MergeStandard;
 import net.cumba.datatable.report.RowFindingSlab;
+import net.cumba.datatable.report.SkippedRuleEntry;
 import net.cumba.datatable.report.ValidationFinding;
 import net.cumba.datatable.report.ValidationFindingLocation;
 import net.cumba.datatable.report.ValidationReport;
@@ -373,6 +375,11 @@ public final class ReportAssembler
         putIfNotNull(m, "LOINC_Version", c.loincVersion);
         // Seven dictionary types, seven fields — neoplasm had none (§2.5).
         putIfNotNull(m, "Neoplasm_Version", c.neoplasmVersion);
+        // G-355 (ENG-D29): the eighth user-supplied dictionary, HGNC gene symbols
+        putIfNotNull(m, "HGNC_Version", c.hgncVersion);
+        // G-350 V3: the store's codetable state, once, when at least one rule SKIPped for it
+        // (ENG-D23 arms 1-3); the per-rule SKIPPED reasons stay
+        putIfNotNull(m, "Codetables", codetableState());
 
         return m;
     }
@@ -894,6 +901,43 @@ public final class ReportAssembler
     }
 
 
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-350 V3: the distinct store-state reasons
+     * (ENG-D23 arms 1, 2 and 3) among the skipped rules, joined in first-seen order — or
+     * {@code null} when no rule took one of those arms, so a run that needs no codetable gains no
+     * header key.
+     */
+    private @Nullable String codetableState()
+    {
+        if (report == null)
+        {
+            return null;
+        }
+        Set<String> states = new LinkedHashSet<>();
+        for (SkippedRuleEntry e : report.getSkippedRules())
+        {
+            String reason = e.getReason();
+            if (reason == null)
+            {
+                continue;
+            }
+            for (String arm : List.of(CodetableAnswer.NOT_SEEDED, CodetableAnswer.OUTDATED))
+            {
+                if (reason.contains(arm))
+                {
+                    states.add(arm);
+                }
+            }
+            int at = reason.indexOf(CodetableAnswer.NO_EDITION);
+            if (at >= 0)
+            {
+                states.add(reason.substring(at).strip());
+            }
+        }
+        return states.isEmpty() ? null : String.join("; ", states);
+    }
+
+
     /** Skip entries per CORE id — both skip channels count, per (rule × dataset) pair (D65). */
     private Map<String, Integer> buildSkippedCounts()
     {
@@ -902,7 +946,7 @@ public final class ReportAssembler
         {
             return out;
         }
-        for (net.cumba.datatable.report.SkippedRuleEntry e : report.getSkippedRules())
+        for (SkippedRuleEntry e : report.getSkippedRules())
         {
             if (e.getCoreId() != null)
             {
@@ -928,7 +972,7 @@ public final class ReportAssembler
         {
             return out;
         }
-        for (net.cumba.datatable.report.SkippedRuleEntry e : report.getSkippedRules())
+        for (SkippedRuleEntry e : report.getSkippedRules())
         {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put(FIELD_CORE_ID, e.getCoreId());
@@ -972,14 +1016,14 @@ public final class ReportAssembler
         {
             return Set.of();
         }
-        List<net.cumba.datatable.report.SkippedRuleEntry> skipped = report.getSkippedRules();
+        List<SkippedRuleEntry> skipped = report.getSkippedRules();
         if (skipped.isEmpty())
         {
             return Set.of();
         }
         Set<String> executed = new LinkedHashSet<>(report.getExecutedCoreIds());
         Set<String> out = new LinkedHashSet<>();
-        for (net.cumba.datatable.report.SkippedRuleEntry e : skipped)
+        for (SkippedRuleEntry e : skipped)
         {
             String coreId = e.getCoreId();
             if (coreId != null && !executed.contains(coreId))
@@ -1525,6 +1569,8 @@ public final class ReportAssembler
 
         private final @Nullable String neoplasmVersion;
 
+        private final @Nullable String hgncVersion;
+
         private final @Nullable String dictionaryBasis;
 
         private final @Nullable String defineMetadataBasis;
@@ -1550,6 +1596,7 @@ public final class ReportAssembler
             snomedVersion = b.snomedVersion;
             loincVersion = b.loincVersion;
             neoplasmVersion = b.neoplasmVersion;
+            hgncVersion = b.hgncVersion;
             dictionaryBasis = b.dictionaryBasis;
             defineMetadataBasis = b.defineMetadataBasis;
         }
@@ -1631,6 +1678,8 @@ public final class ReportAssembler
             private @Nullable String loincVersion;
 
             private @Nullable String neoplasmVersion;
+
+            private @Nullable String hgncVersion;
 
             private @Nullable String dictionaryBasis;
 
@@ -1839,6 +1888,18 @@ public final class ReportAssembler
             public Builder neoplasmVersion(@Nullable String s)
             {
                 neoplasmVersion = s;
+                return this;
+            }
+
+
+            /**
+             * The HGNC dictionary version ({@code PLAN-corej-engine-sdtm-increment-gaps} G-355,
+             * ENG-D29: the newest {@code date_modified} of the supplied file), emitted as
+             * {@code HGNC_Version}; omitted when {@code null}.
+             */
+            public Builder hgncVersion(@Nullable String s)
+            {
+                hgncVersion = s;
                 return this;
             }
 

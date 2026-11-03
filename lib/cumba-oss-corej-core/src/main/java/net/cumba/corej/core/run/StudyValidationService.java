@@ -625,6 +625,7 @@ public final class StudyValidationService
                 .snomedVersion(versionOf(dictionaryProvider, "snomed"))
                 .loincVersion(versionOf(dictionaryProvider, "loinc"))
                 .neoplasmVersion(versionOf(dictionaryProvider, "neoplasm"))
+                .hgncVersion(versionOf(dictionaryProvider, "hgnc"))
                 // The cap the validator actually applied (D1) — read back from it, never
                 // re-resolved here, so the header cannot name a different number.
                 .issueLimitPerRule(validator.getMaxErrorsPerRule())

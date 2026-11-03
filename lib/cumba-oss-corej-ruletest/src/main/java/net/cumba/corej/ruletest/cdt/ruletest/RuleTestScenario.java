@@ -80,6 +80,15 @@ public class RuleTestScenario
     LibraryRef libraryRef;
 
     /**
+     * The {@code #codetable} lines ({@code PLAN-corej-engine-sdtm-increment-gaps} G-350, ENG-D26),
+     * in file order: the scenario-local codetable part the store-backed provider answers from
+     * ({@link ScenarioCodetables#toPart}). Empty without a {@code #codetable} line; only with a
+     * {@link #libraryRef}.
+     */
+    @Singular("codetableLine")
+    List<ScenarioCodetables.Line> codetables;
+
+    /**
      * Inline Define-XML provider declared via one or more {@code #define} / {@code #define-include}
      * directives, or {@code null} if the scenario doesn't compare against define metadata. Same
      * grammar and backing double as {@link #library}, serving the {@code define_*} operand level;

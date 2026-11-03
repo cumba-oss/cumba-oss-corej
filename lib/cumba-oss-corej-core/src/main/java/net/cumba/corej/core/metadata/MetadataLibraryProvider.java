@@ -155,6 +155,12 @@ public final class MetadataLibraryProvider implements MetadataProvider
     private final Source tier1Source;
 
     /**
+     * The codetable half ({@code PLAN-corej-engine-sdtm-increment-gaps} G-350), or {@code null}
+     * when this provider is not built over a metadata store ({@link #withCodetables}).
+     */
+    private final @Nullable CodetableResolver codetableResolver;
+
+    /**
      * Memoised {@link LibraryTemplates.Candidates} per {@code structures|subclasses} token set —
      * derived data only, so the instance stays effectively immutable and safe for concurrent use.
      */
@@ -286,12 +292,67 @@ public final class MetadataLibraryProvider implements MetadataProvider
             @Nullable String aStandardVersion, boolean aLibraryFailed,
             @Nullable StoreStandardsView aView, Source aTier1Source)
     {
+        this(aLibrary, aStandardName, aStandardVersion, aLibraryFailed, aView, aTier1Source, null,
+                null);
+    }
+
+
+    private MetadataLibraryProvider(IMetadataLibrary aLibrary, @Nullable String aStandardName,
+            @Nullable String aStandardVersion, boolean aLibraryFailed,
+            @Nullable StoreStandardsView aView, Source aTier1Source,
+            net.cumba.cdisc.metadata.store.@Nullable StoredCodetables aCodetables,
+            @Nullable String aHeadCtPackageId)
+    {
         library = Objects.requireNonNull(aLibrary, "library");
         standardName = aStandardName;
         standardVersion = aStandardVersion;
         libraryFailed = aLibraryFailed;
         view = aView;
         tier1Source = aTier1Source;
+        codetableResolver = aCodetables == null ? null
+                : new CodetableResolver(aCodetables, aHeadCtPackageId,
+                        code -> findCodelistIn(aLibrary, code));
+    }
+
+
+    /**
+     * This provider with the store's codetables bound
+     * ({@code PLAN-corej-engine-sdtm-increment-gaps} G-350, U2-24):
+     * {@code StoreMetadataProviderFactory} passes {@code store.codetables()} — or a scenario's
+     * {@code #codetable} part — and the CT selection's precedence head, whose date picks the
+     * edition in force (ENG-Q4 (a)). Every other answer is this provider's.
+     *
+     * @param aCodetables
+     *            the seeded codetables (or {@code StoredCodetables.notSeeded()})
+     * @param aHeadCtPackageId
+     *            the CT precedence head's id, {@code null} when no CT is bound
+     * @return a provider that also answers {@link #getCodetableTerms}
+     */
+    public MetadataLibraryProvider withCodetables(
+            net.cumba.cdisc.metadata.store.StoredCodetables aCodetables,
+            @Nullable String aHeadCtPackageId)
+    {
+        return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
+                view, tier1Source, aCodetables, aHeadCtPackageId);
+    }
+
+
+    /**
+     * G-350 (ENG-D16, ENG-D23): the codetable answer of the bound store — see
+     * {@link CodetableResolver}. A provider not built over a store ({@link #withCodetables} never
+     * called) cannot serve one.
+     */
+    @Override
+    public net.cumba.corej.core.exec.CodetableAnswer getCodetableTerms(String aCodetable,
+            String aDomain, List<String> aKeyVariables,
+            net.cumba.cdisc.metadata.store.CodetableRole aRole)
+    {
+        if (codetableResolver == null)
+        {
+            return new net.cumba.corej.core.exec.CodetableAnswer.Unservable(
+                    "no metadata store is bound to this run, so no codetable can be served");
+        }
+        return codetableResolver.answer(aCodetable, aDomain, aKeyVariables, aRole);
     }
 
 
@@ -1606,6 +1667,12 @@ public final class MetadataLibraryProvider implements MetadataProvider
      * both name-based and C-code-based requests from the rule engine.
      */
     private Optional<ICodeList> findCodelist(String aNameOrCode)
+    {
+        return findCodelistIn(library, aNameOrCode);
+    }
+
+
+    private static Optional<ICodeList> findCodelistIn(IMetadataLibrary library, String aNameOrCode)
     {
         if (aNameOrCode == null || aNameOrCode.isEmpty())
         {

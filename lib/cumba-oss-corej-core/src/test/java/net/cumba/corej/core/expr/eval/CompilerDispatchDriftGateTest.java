@@ -118,15 +118,16 @@ class CompilerDispatchDriftGateTest
         assertEquals(3, CompilerDispatchedCalls.negationDispatchedBooleanCallNames().size(),
                 "negation-dispatched boolean calls (compileNot's Q1 arms; +1 is_increasing_by_date,"
                         + " PLAN-engine-limits-unowned EL5)");
-        assertEquals(27, CompilerDispatchedCalls.valueCallNames().size(),
+        assertEquals(28, CompilerDispatchedCalls.valueCallNames().size(),
                 "compiler-dispatched value calls (vlm_* family, max_value_length, the decode"
                         + " accessors, read_value, W5's max / max_date / min_date, W6's"
                         + " record_count, W7's distinct, PLAN-cg0218's joined; +3 vlm_ and"
                         + " codelist_decode of runbook W1b DV; +2 referenced_record_count and"
-                        + " referenced_key_is_unique of runbook W1b VA)");
+                        + " referenced_key_is_unique of runbook W1b VA; +1 codetable_terms of"
+                        + " PLAN-corej-engine-sdtm-increment-gaps G-350)");
         int parameters = new CompilerDispatchedCalls().functions().stream()
                 .mapToInt(d -> d.parameters().size()).sum();
-        assertEquals(136, parameters, "declared parameter surfaces across the 53 descriptors (+2"
+        assertEquals(139, parameters, "declared parameter surfaces across the 54 descriptors (+2"
                 + " column-status predicates, PLAN-present-empty-column-fold;"
                 + " PLAN-corej-case-insensitive-compare CI-Q9 (a): +1 case_sensitive= on"
                 + " contains_all;" + " PLAN-corej-engine-followups-0e EF1 (b): +1 keep_missings= on"
@@ -143,7 +144,9 @@ class CompilerDispatchDriftGateTest
                 + " contains_all / shares_elements_with and the positional key of"
                 + " is_inconsistent_across_dataset; phase 3b: -1, the positional value of"
                 + " is_unique_relationship; PLAN-engine-limits-unowned EL5: +5,"
-                + " is_increasing_by_date's key / date / group / filter / keep_missings)");
+                + " is_increasing_by_date's key / date / group / filter / keep_missings;"
+                + " PLAN-corej-engine-sdtm-increment-gaps G-350: +3, codetable_terms' codetable /"
+                + " key / role)");
     }
 
 

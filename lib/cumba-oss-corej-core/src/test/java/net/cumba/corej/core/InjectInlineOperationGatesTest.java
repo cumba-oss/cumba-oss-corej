@@ -188,6 +188,28 @@ class InjectInlineOperationGatesTest
 
 
     @Test
+    void aPerRowLibraryCallGetsNoAvailableTermItAnswersPerRecord()
+    {
+        // PLAN-corej-engine-sdtm-increment-gaps G-415 (ENG-D31): available(<call>) reads ROW 0 of
+        // its argument, so for a call that answers PER RECORD it read the first record's answer
+        // as the rule's availability, and a first FA record naming no qualifier (a MissingValue,
+        // an answer) SKIPped the whole rule. A per-row call decides "unservable" itself (the
+        // function raises before any row is read); library_available() alone stays the
+        // provider-absent gate.
+        Rule rule = load("{\"Core\":{\"Id\":\"X-1\"}," + "\"Check\":{\"expression\":"
+                + "\"not empty(model_qualifier_label(FATESTCD)) and FATEST != model_qualifier_label(FATESTCD)\"}}");
+        assertNull(rule.getLoadError());
+        assertEquals("library_available()", preconditionText(rule));
+        assertEquals("library_available()", rule.getInjectedPreconditionGates());
+        // the control: a dataset-level library call in the same position keeps its term
+        Rule dataset = load("{\"Core\":{\"Id\":\"X-1\"},"
+                + "\"Check\":{\"expression\":\"DOMAIN != dataset_class_from_library()\"}}");
+        assertEquals("library_available() and available(dataset_class_from_library())",
+                preconditionText(dataset));
+    }
+
+
+    @Test
     void declaredOperationsStayWithTheEagerGatesNotThisOne()
     {
         // A $-ref goes through RuleRunner's declaration-keyed SKIP gates — no injection here.

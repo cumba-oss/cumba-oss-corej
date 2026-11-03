@@ -165,7 +165,7 @@ class RetiredBareOperandDifferentialTest
                     "variable_max_size > 4 and varname() == \"AETERM\"", Fixture.AE,
                     "EXECUTED 1{variable_max_size=8, variable_name=AETERM}"),
             pin("record_count() > 2", null, "record_count > 2", Fixture.AE,
-                    "EXECUTED 1{record_count=3}"),
+                    "EXECUTED 0{record_count=3}"),
             pin("not empty(value()) and vlm_value_length() > vlm_length()",
                     "not empty(value()) and vlm_value_length(varname()) > vlm_length(varname())",
                     "not empty(value()) and variable_value_length > define_vlm_length", Fixture.VLM,

@@ -410,7 +410,10 @@ class EmptyColumnCollapseRunnerTest
         assertPerRow(run(rule("C7-SD0021", sd0021, FOLDED, List.of()), endtcVaries), 2);
         // Every end column absent: every live leaf decided — one finding, the text true.
         IDataTable allAbsent = MockTable.of().name("MH").col("USUBJID", "01", "02", "03").build();
-        assertCollapsedOnAbsent(run(rule("C7-SD0021", sd0021, FOLDED, List.of()), allAbsent), 0);
+        // (every column absent: the absent-column fold decides it — a dataset verdict with no
+        // row, D-ROW0; the collapse over present-blank columns keeps its first firing row)
+        assertCollapsedOnAbsent(run(rule("C7-SD0021", sd0021, FOLDED, List.of()), allAbsent),
+                Violation.NO_ROW);
         // Present and blank on every record counts as decided too (mixed with absent).
         IDataTable endtcBlank = MockTable.of().name("AE").col("USUBJID", "01", "02", "03")
                 .col("AEENDTC", "", "", "").build();

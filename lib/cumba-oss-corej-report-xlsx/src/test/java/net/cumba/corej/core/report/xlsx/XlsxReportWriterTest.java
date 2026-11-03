@@ -164,6 +164,64 @@ class XlsxReportWriterTest
 
 
     /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-355: {@code HGNC_Version} lands on row 26,
+     * past the template's last row, with its label; a run without the HGNC dictionary leaves no row
+     * 26 at all.
+     */
+    @Test
+    void hgncVersionLandsOnACreatedRow26WithItsLabel() throws Exception
+    {
+        ReportSections withHgnc = new ReportAssembler()
+                .report(ValidationReport.builder().members(List.of()).build())
+                .conformance(ReportAssembler.Conformance.builder().standard("sdtmig")
+                        .hgncVersion("2026-10-30").build())
+                .sections();
+        try (XSSFWorkbook wb = render(withHgnc, 10_000))
+        {
+            Sheet c = wb.getSheet("Conformance Details");
+            assertEquals("HGNC Version", string(c, 25, 0));
+            assertEquals("2026-10-30", string(c, 25, 1));
+        }
+        try (XSSFWorkbook wb = render(sampleSections(), 10_000))
+        {
+            assertEquals(null, wb.getSheet("Conformance Details").getRow(25),
+                    "no HGNC dictionary, no row");
+        }
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-350 V3: the {@code Codetables} header entry
+     * lands on row 27, created with its label like row 26; a run without it leaves no row 27.
+     */
+    @Test
+    void codetablesStateLandsOnACreatedRow27WithItsLabel() throws Exception
+    {
+        ReportSections withState = new ReportAssembler()
+                .report(ValidationReport.builder().members(List.of())
+                        .skippedRules(List.of(net.cumba.datatable.report.SkippedRuleEntry.builder()
+                                .coreId("CORE-1").dataset("DD")
+                                .reason("Rule skipped — codetable_terms: "
+                                        + net.cumba.corej.core.exec.CodetableAnswer.NOT_SEEDED)
+                                .build()))
+                        .build())
+                .conformance(ReportAssembler.Conformance.builder().standard("sdtmig").build())
+                .sections();
+        try (XSSFWorkbook wb = render(withState, 10_000))
+        {
+            Sheet c = wb.getSheet("Conformance Details");
+            assertEquals("Codetables", string(c, 26, 0));
+            assertEquals(net.cumba.corej.core.exec.CodetableAnswer.NOT_SEEDED, string(c, 26, 1));
+        }
+        try (XSSFWorkbook wb = render(sampleSections(), 10_000))
+        {
+            assertEquals(null, wb.getSheet("Conformance Details").getRow(26),
+                    "no codetable SKIP, no row");
+        }
+    }
+
+
+    /**
      * On a healthy run the two basis keys are absent by design, and their template cells are
      * deliberately blank — "not configured" would misread absence (= healthy) as a problem — while
      * {@code Neoplasm Version} defaults like its six version siblings.

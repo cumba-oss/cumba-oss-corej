@@ -384,6 +384,21 @@ public final class CompilerDispatchedCalls implements FunctionProvider
                 opt("filter"), Parameter.optional("group", new ListOf(Primitive.COLUMN_REFERENCE)),
                 keepMissings(), Parameter.optional(
                         net.cumba.corej.core.exec.RecordCount.REGEX_PARAMETER, Primitive.REGEX));
+        // PLAN-corej-engine-sdtm-increment-gaps G-350 (ENG-D16–D19): codetable_terms — per
+        // record, the terms a seeded CDISC codetable pairs with the record's key tuple. Compiled
+        // by its own arm (ExprCompiler.compileCodetableTerms), which reads the key column NAMES:
+        // key= is one column or a list (so typed unknown, the arm's strict reader decides);
+        // codetable= is CodetableIds.KNOWN, role= result / unit. The LIBRARY capability gates it
+        // (library_available(); a per-record call gets no available() term, G-415).
+        fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.CodetableTerms.NAME, List.of(
+                Parameter.required(net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER,
+                        Primitive.STRING),
+                Parameter.required(net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER,
+                        Unknown.UNKNOWN),
+                Parameter.optional(net.cumba.corej.core.exec.CodetableTerms.ROLE_PARAMETER,
+                        Primitive.STRING)),
+                FunctionKind.VALUE, null)
+                        .withProvider(net.cumba.corej.core.expr.eval.ProviderNeed.LIBRARY));
         // Runbook W7 (PLAN-distinct-function): distinct ported from the DISTINCT operation onto
         // the same mechanism (Distinct.spec reads the call). ONE positional target of TWO shapes
         // (R6, the one KEEP-both callable): a column ⇒ the set of its distinct values, a list of
@@ -518,7 +533,12 @@ public final class CompilerDispatchedCalls implements FunctionProvider
     }
 
 
-    /** {@code within=} where the compiler requires exactly one partition column. */
+    /**
+     * A required {@code within=}: exactly one partition column for
+     * {@code present_on_multiple_rows_within}; one column or a list (a composite key) for
+     * {@code has_next_corresponding_record} ({@code PLAN-corej-engine-sdtm-increment-gaps} G-401,
+     * ENG-D27) — the compiler arm decides, the declared type admits both.
+     */
     private static Parameter reqWithin()
     {
         return Parameter.required("within", Unknown.UNKNOWN);

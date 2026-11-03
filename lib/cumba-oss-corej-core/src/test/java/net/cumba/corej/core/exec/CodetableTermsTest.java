@@ -1,0 +1,353 @@
+package net.cumba.corej.core.exec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import net.cumba.cdisc.metadata.store.CodetableFixtures;
+import net.cumba.cdisc.metadata.store.CodetableRole;
+import net.cumba.cdisc.metadata.store.StoredCodelist;
+import net.cumba.cdisc.metadata.store.StoredCodetables;
+import net.cumba.cdisc.metadata.store.StoredCtPackage;
+import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredTerm;
+import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.expr.eval.EvalRun;
+import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
+import net.cumba.corej.core.expr.eval.Vector;
+import net.cumba.corej.core.metadata.MetadataLibraryProvider;
+import net.cumba.corej.core.model.Rule;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@code codetable_terms(codetable=, key=, role=)} — {@code PLAN-corej-engine-sdtm-increment-gaps}
+ * G-350 (U2-21, U2-22, U2-31): the per-record function and its language surface, over the
+ * production provider bound to the store module's fixture part ({@link CodetableFixtures#seeded()}:
+ * DD with AUTOPIND → NY {N, Y}, AGEDTH → AGEU {YEARS} as a UNIT, LOCDTH → the whole SETTING
+ * codelist; ONCOLOGY 2026-09-25 RS) and a real bound CT.
+ *
+ * <p>
+ * The provider truth table (arms 1–6, extensibility, roles, editions) is
+ * {@code MetadataLibraryProviderCodetableTest}'s; this class pins what the function adds: each row
+ * answers its OWN tuple (the per-row registration), a missing key value and an absent key column
+ * answer empty, arm 0 (no provider), the SKIP reason the rule carries, the load-time vocabularies,
+ * and the §11.4 authoring form end to end.
+ * </p>
+ */
+class CodetableTermsTest
+{
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static final StoredCtPackage CT = new StoredCtPackage("sdtmct-2026-03-27", List.of(
+            codelist("NY", "C66742", false, term("N", "C49487"), term("Y", "C49488"),
+                    term("U", "C17998")),
+            codelist("AGEU", "C66781", false, term("YEARS", "C29848"), term("DAYS", "C25301")),
+            codelist("SETTING", "C127262", true, term("HOSPITAL", "C16696")),
+            codelist("ONCRSR", "C96785", true, term("CR", "C4870"))));
+
+    /** The §11.4 contract's authoring form, on DDSTRESC. */
+    private static final String CHECK = "count($t) > 0 and not empty(DDSTRESC)"
+            + " and DDSTRESC not in $t";
+
+    private static final String BINDING = "codetable_terms(codetable=\"DD\", key=DDTESTCD)";
+
+    // -----------------------------------------------------------------------
+    // per row
+    // -----------------------------------------------------------------------
+
+    @Test
+    void eachRowAnswersItsOwnKeyTuple()
+    {
+        // red first (per-row registration): two rows with different key values get different
+        // answers — a broadcast of row 0's answer would give AUTOPIND's list to AGEDTH too
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND", "AGEDTH", "LOCDTH").build();
+        assertEquals(List.of(List.of("N", "Y"), List.of(), List.of()),
+                rows(dd, List.of("DDTESTCD"), CodetableRole.RESULT));
+        // role=unit answers the unit pairing and leaves the result one out
+        assertEquals(List.of(List.of(), List.of("YEARS"), List.of()),
+                rows(dd, List.of("DDTESTCD"), CodetableRole.UNIT));
+    }
+
+
+    @Test
+    void aMissingKeyValueAnswersEmpty()
+    {
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", nullString(), "AUTOPIND", "").build();
+        assertEquals(List.of(List.of(), List.of("N", "Y"), List.of()),
+                rows(dd, List.of("DDTESTCD"), CodetableRole.RESULT));
+    }
+
+
+    @Test
+    void anAbsentKeyColumnIsAConstantMissingSoEveryRowAnswersEmpty()
+    {
+        // a two-key sheet so the absent column is a member of a sheet's key set (arm 5 passes)
+        IDataTable rs = RealTables.of("RS").str("RSTESTCD", "OVRLRESP", "OVRLRESP").build();
+        MetadataProvider p = provider(new StoredCtPackage("sdtmct-2026-09-26", CT.codelists()));
+        EvalRun run = run(rs, p);
+        Vector v = CodetableTerms.evaluate(run, "ONCOLOGY", List.of("RSCAT", "RSTESTCD"),
+                CodetableRole.RESULT);
+        assertEquals(List.of(List.of(), List.of()), values(v, 2));
+    }
+
+
+    @Test
+    void noProviderSkipsAsEveryLibraryFunction()
+    {
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND").build();
+        assertThrows(UnusableProviderAnswerException.class, () -> CodetableTerms
+                .evaluate(run(dd, null), "DD", List.of("DDTESTCD"), CodetableRole.RESULT));
+    }
+
+
+    @Test
+    void anUnservableAnswerSkipsBeforeAnyRowIsRead()
+    {
+        IDataTable empty = RealTables.of("DD").str("DDTESTCD").build();
+        UnusableProviderAnswerException e = assertThrows(UnusableProviderAnswerException.class,
+                () -> CodetableTerms.evaluate(run(empty, provider(StoredCodetables.notSeeded())),
+                        "DD", List.of("DDTESTCD"), CodetableRole.RESULT));
+        assertEquals("codetable_terms: " + CodetableAnswer.NOT_SEEDED, e.getMessage());
+    }
+
+    // -----------------------------------------------------------------------
+    // the rule: the authoring form and its SKIP
+    // -----------------------------------------------------------------------
+
+
+    @Test
+    void theAuthoringFormFiresOnlyOnAnUnpairedResultOfAPairedTest() throws Exception
+    {
+        Rule rule = load(BINDING, CHECK);
+        assertNull(rule.getLoadError());
+        IDataTable dd = RealTables.of("DD")
+                .str("DDTESTCD", "AUTOPIND", "AUTOPIND", "AGEDTH", "LOCDTH", "XYZ", "AUTOPIND")
+                .str("DDSTRESC", "Y", "MAYBE", "65", "HOSPITAL", "ANY", nullString()).build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD", provider());
+        assertFalse(r.isSkipped(), r.getStatusMessage());
+        List<Long> rows = new ArrayList<>();
+        r.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        // only AUTOPIND/MAYBE: AGEDTH is unit-only, LOCDTH extensible, XYZ unpaired, a blank result
+        assertEquals(List.of(2L), rows);
+    }
+
+
+    @Test
+    void theInlineFormFiresTheSameRows() throws Exception
+    {
+        Rule rule = load(null, "count(" + BINDING + ") > 0 and not empty(DDSTRESC) and DDSTRESC"
+                + " not in " + BINDING);
+        assertNull(rule.getLoadError());
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AGEDTH", "AUTOPIND", "AUTOPIND")
+                .str("DDSTRESC", "65", "MAYBE", "N").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD", provider());
+        assertFalse(r.isSkipped(), r.getStatusMessage());
+        List<Long> rows = new ArrayList<>();
+        r.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        // the first row's empty answer does not decide the rule's availability (G-415's shape)
+        assertEquals(List.of(2L), rows);
+    }
+
+
+    @Test
+    void anUnservableCodetableSkipsTheRuleWithItsArmsReason() throws Exception
+    {
+        Rule rule = load(BINDING, CHECK);
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", "AUTOPIND").str("DDSTRESC", "MAYBE")
+                .build();
+        RuleExecutionResult notSeeded = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD",
+                provider(StoredCodetables.notSeeded()));
+        assertTrue(notSeeded.isSkipped());
+        assertEquals("Rule skipped — codetable_terms: " + CodetableAnswer.NOT_SEEDED,
+                notSeeded.getStatusMessage());
+        RuleExecutionResult outdated = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD",
+                provider(CodetableFixtures.seeded(0)));
+        assertTrue(outdated.isSkipped());
+        assertEquals("Rule skipped — codetable_terms: " + CodetableAnswer.OUTDATED,
+                outdated.getStatusMessage());
+        // no library provider at all (arm 0): SKIPPED too, never an empty pass
+        assertTrue(RuleRunnerCalls.execute(rule, dd, _ -> null, "DD").isSkipped());
+        // an empty dataset SKIPs as loudly
+        IDataTable empty = RealTables.of("DD").str("DDTESTCD").str("DDSTRESC").build();
+        assertTrue(RuleRunnerCalls
+                .execute(rule, empty, _ -> null, "DD", provider(StoredCodetables.notSeeded()))
+                .isSkipped());
+    }
+
+
+    @Test
+    void aKeyListBindsTheTwoKeySheet() throws Exception
+    {
+        Rule rule = load("codetable_terms(codetable=\"ONCOLOGY\", key=[RSCAT, RSTESTCD])",
+                "count($t) > 0 and not empty(RSORRES) and RSORRES not in $t");
+        assertNull(rule.getLoadError());
+        IDataTable rs = RealTables.of("RS").str("RSCAT", "CRIT 1.0", "CRIT 1.0", "OTHER")
+                .str("RSTESTCD", "OVRLRESP", "OVRLRESP", "OVRLRESP")
+                .str("RSORRES", "CR", "XX", "XX").build();
+        // ONCOLOGY 2026-09-25 is in force only from a CT of that date; ONCRSR is extensible in
+        // the bound CT, so the pairing is not judged (contract (c)) and nothing fires
+        StoredCtPackage ct = new StoredCtPackage("sdtmct-2026-09-26", CT.codelists());
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, rs, _ -> null, "RS", provider(ct));
+        assertFalse(r.isSkipped(), r.getStatusMessage());
+        assertEquals(0, r.getViolationCount());
+        // control: ONCRSR non-extensible ⇒ the CRIT 1.0 / XX record fires, the OTHER one is
+        // unpaired
+        StoredCtPackage judged = new StoredCtPackage("sdtmct-2026-09-26",
+                List.of(codelist("ONCRSR", "C96785", false, term("CR", "C4870"))));
+        RuleExecutionResult fired = RuleRunnerCalls.execute(rule, rs, _ -> null, "RS",
+                provider(judged));
+        List<Long> rows = new ArrayList<>();
+        fired.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        assertEquals(List.of(2L), rows);
+        // the bound CT older than the only ONCOLOGY edition: arm 4
+        RuleExecutionResult old = RuleRunnerCalls.execute(rule, rs, _ -> null, "RS", provider());
+        assertTrue(old.isSkipped());
+        assertTrue(String.valueOf(old.getStatusMessage()).contains("ONCOLOGY@2026-09-25"),
+                old.getStatusMessage());
+    }
+
+
+    @Test
+    void theParametersAreHeldAtLoad() throws Exception
+    {
+        assertNull(loadError("codetable_terms(codetable=\"DD\", key=DDTESTCD, role=\"unit\")"));
+        assertNull(loadError("codetable_terms(codetable=\"ONCOLOGY\", key=[RSCAT, RSTESTCD])"));
+        assertLoadError("codetable_terms(codetable=\"XX\", key=DDTESTCD)", "codetable", "DD",
+                "\"XX\"");
+        assertLoadError("codetable_terms(codetable=\"DD\", key=DDTESTCD, role=\"results\")", "role",
+                "unit");
+        assertLoadError("codetable_terms(codetable=DDTESTCD, key=DDTESTCD)", "codetable",
+                "static string literal");
+        assertLoadError("codetable_terms(codetable=\"DD\")", "key");
+        assertLoadError("codetable_terms(key=DDTESTCD)", "codetable");
+        // a quoted column name is not a column (the strict reader, R1)
+        assertNotNull(loadError("codetable_terms(codetable=\"DD\", key=\"DDTESTCD\")"));
+    }
+
+    // -----------------------------------------------------------------------
+    // helpers
+    // -----------------------------------------------------------------------
+
+
+    @SuppressWarnings("NullAway")
+    private static String nullString()
+    {
+        return null;
+    }
+
+
+    private static List<List<?>> rows(IDataTable aTable, List<String> aKeys, CodetableRole aRole)
+    {
+        Vector v = CodetableTerms.evaluate(run(aTable, provider()), "DD", aKeys, aRole);
+        return values(v, aTable.getRowCount());
+    }
+
+
+    private static List<List<?>> values(Vector aVector, long aRows)
+    {
+        List<List<?>> out = new ArrayList<>();
+        for (int i = 0; i < aRows; i++)
+        {
+            out.add((List<?>) Objects.requireNonNull(aVector.value(i).resolved()));
+        }
+        return out;
+    }
+
+
+    private static EvalRun run(IDataTable aTable, @Nullable MetadataProvider aProvider)
+    {
+        return EvalRun.fullRange(EvaluationContext.builder().table(aTable)
+                .libraryProvider(aProvider).domainName(aTable.getMetaData().getName()).build());
+    }
+
+
+    private static MetadataProvider provider()
+    {
+        return provider(CT, CodetableFixtures.seeded());
+    }
+
+
+    private static MetadataProvider provider(StoredCodetables aPart)
+    {
+        return provider(CT, aPart);
+    }
+
+
+    private static MetadataProvider provider(StoredCtPackage aCt)
+    {
+        return provider(aCt, CodetableFixtures.seeded());
+    }
+
+
+    private static MetadataProvider provider(StoredCtPackage aCt, StoredCodetables aPart)
+    {
+        StoredProduct ig = StoredProduct.builder().key("standards/sdtmig/3-4").name("SDTMIG")
+                .version("3-4").build();
+        CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary.fromStoredSdtm("sdtmig",
+                "3-4", ig, List.of(aCt), List.of());
+        return MetadataLibraryProvider
+                .forStoredSdtm(library, ig, null, "sdtmig", "3-4", aCt.id(), aCt, null)
+                .withCodetables(aPart, aCt.id());
+    }
+
+
+    private static Rule load(@Nullable String aBinding, String aCheck) throws Exception
+    {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("Core", Map.of("Id", "CODETABLE"));
+        if (aBinding != null)
+        {
+            rule.put("Bindings", List.of(Map.of("name", "$t", "expression", aBinding)));
+        }
+        rule.put("Check", Map.of("expression", aCheck));
+        rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("DDTESTCD")));
+        String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
+        return Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules().get("x"));
+    }
+
+
+    private static @Nullable String loadError(String aBinding) throws Exception
+    {
+        return load(aBinding, "count($t) > 0").getLoadError();
+    }
+
+
+    private static void assertLoadError(String aBinding, String... aFragments) throws Exception
+    {
+        String error = loadError(aBinding);
+        assertNotNull(error, aBinding + " must be a load error");
+        for (String fragment : aFragments)
+        {
+            assertTrue(error.contains(fragment),
+                    aBinding + " → " + error + " // missing " + fragment);
+        }
+    }
+
+
+    private static StoredCodelist codelist(String aSubmissionValue, String aConceptId,
+            boolean aExtensible, StoredTerm... aTerms)
+    {
+        return new StoredCodelist(aSubmissionValue, aConceptId, aSubmissionValue,
+                aSubmissionValue + " (preferred)", null, null, aExtensible, List.of(aTerms));
+    }
+
+
+    private static StoredTerm term(String aSubmissionValue, String aConceptId)
+    {
+        return new StoredTerm(aSubmissionValue, aConceptId, aSubmissionValue + " (preferred)", null,
+                null);
+    }
+}

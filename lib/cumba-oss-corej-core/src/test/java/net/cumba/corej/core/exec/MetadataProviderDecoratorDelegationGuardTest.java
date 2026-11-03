@@ -404,6 +404,12 @@ class MetadataProviderDecoratorDelegationGuardTest
             // inheriting decorator would SKIP every FA label rule its base could answer.
             capability("getModelQualifierLabel(String)",
                     "(?<![\\w.])(?:[\\w.]+\\.)?QualifierLabel\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*\\)"),
+            // G-350 (U2-20): the codetable answer. The default is NO_LOOKUP (a SKIP), so an
+            // inheriting decorator would SKIP every codetable rule its base could answer.
+            capability("getCodetableTerms(String, String, List<String>, CodetableRole)",
+                    "(?<![\\w.])(?:[\\w.]+\\.)?CodetableAnswer\\s+%s\\s*\\(\\s*String\\s+(\\w+)"
+                            + "\\s*,\\s*String\\s+(\\w+)\\s*,\\s*List<String>\\s+(\\w+)\\s*,"
+                            + "\\s*(?:[\\w.]+\\.)?CodetableRole\\s+(\\w+)\\s*\\)"),
             // PLAN-bugfix-engine-define DX (BD5 (a)): the 13 Library-flavoured accessors the
             // ledger below carried as NOT_YET_ENFORCED until 2026-10-16. Each default answers a
             // constant "unknown" (null / empty), so a decorator inheriting one speaks for a
@@ -440,7 +446,7 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 31;
+    private static final int MIN_CAPABILITIES = 32;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
     private static final int MIN_INTERFACE_DEFAULTS = 27;

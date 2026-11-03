@@ -224,13 +224,27 @@ class WithinOrderingSpliceTest
 
 
     @Test
+    void aSplicedNameListIsHasNextsCompositeWithin()
+    {
+        // G-401 (ENG-D27): a computed two-name list spliced into has_next_corresponding_record's
+        // within= is its composite partition key — the rule runs (it was the rule's ERROR)
+        String two = "minus([\"USUBJID\", \"AESEQ\", \"X\"], subtract=[\"X\"])";
+        RuleExecutionResult result = run(
+                "not has_next_corresponding_record(AEENDTC, AESTDTC, within=$t, by=AESEQ)", "$t",
+                two);
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+    }
+
+
+    @Test
     void twoNamesInASingleReferenceSlotAreTheRulesError()
     {
         // a computed two-name list (a written name list is inlined at bind time, where the
         // strict reader refuses it as it refuses the written two-column list)
         String two = "minus([\"USUBJID\", \"AESEQ\", \"X\"], subtract=[\"X\"])";
+        // (G-401: has_next_corresponding_record's within= takes a spliced name list as its
+        // composite key — WithinOrderingSpliceTest#aSplicedNameListIsHasNextsCompositeWithin)
         for (String check : List.of(
-                "not has_next_corresponding_record(AEENDTC, AESTDTC, within=$t, by=AESEQ)",
                 "not has_next_corresponding_record(AEENDTC, AESTDTC, within=USUBJID, by=$t)",
                 "empty_within_except_last_row(AEENDTC, $t, by=AESEQ)",
                 "empty_within_except_last_row(AEENDTC, USUBJID, by=$t)",

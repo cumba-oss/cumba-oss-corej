@@ -280,6 +280,16 @@ public final class CompanionDomainsProvider implements MetadataProvider
     }
 
 
+    /** Forwards to the base (G-350; {@code PLAN-corej-engine-sdtm-increment-gaps}). */
+    @Override
+    public net.cumba.corej.core.exec.CodetableAnswer getCodetableTerms(String aCodetable,
+            String aDomain, List<String> aKeyVariables,
+            net.cumba.cdisc.metadata.store.CodetableRole aRole)
+    {
+        return base.getCodetableTerms(aCodetable, aDomain, aKeyVariables, aRole);
+    }
+
+
     @Override
     public Map<String, String> getVariableMetadata(String domain, String variable)
     {

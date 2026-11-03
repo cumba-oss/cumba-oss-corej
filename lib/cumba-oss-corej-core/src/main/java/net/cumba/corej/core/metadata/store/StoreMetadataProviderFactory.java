@@ -69,6 +69,13 @@ public final class StoreMetadataProviderFactory
     private final StoreCatalogue catalogue;
 
     /**
+     * The codetables the providers answer from: {@code null} reads the store's own part
+     * ({@code store.codetables()}); a scenario's {@code #codetable} lines replace it
+     * ({@link #withCodetables}, G-350 U2-24 / ENG-D26).
+     */
+    private final net.cumba.cdisc.metadata.store.@Nullable StoredCodetables codetablesOverride;
+
+    /**
      * Creates a factory over an open store. The store belongs to the caller and is not closed here.
      *
      * @param aStore
@@ -76,8 +83,50 @@ public final class StoreMetadataProviderFactory
      */
     public StoreMetadataProviderFactory(MetadataStore aStore)
     {
+        this(aStore, new StoreCatalogue(aStore), null);
+    }
+
+
+    private StoreMetadataProviderFactory(MetadataStore aStore, StoreCatalogue aCatalogue,
+            net.cumba.cdisc.metadata.store.@Nullable StoredCodetables aCodetables)
+    {
         store = aStore;
-        catalogue = new StoreCatalogue(aStore);
+        catalogue = aCatalogue;
+        codetablesOverride = aCodetables;
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-350 (U2-24, ENG-D26): the same store with its
+     * codetable part replaced by {@code aCodetables} — the seam a {@code .cdt} scenario's
+     * {@code #codetable} lines use, so a {@code #library-ref} scenario runs the real
+     * {@code MetadataLibraryProvider} path (edition in force, extensibility from the bound fixture
+     * CT, roles) against the pairings it declares.
+     *
+     * @param aCodetables
+     *            the codetables every provider of the returned factory answers from
+     * @return a factory over the same store and catalogue
+     */
+    public StoreMetadataProviderFactory withCodetables(
+            net.cumba.cdisc.metadata.store.StoredCodetables aCodetables)
+    {
+        return new StoreMetadataProviderFactory(store, catalogue,
+                Objects.requireNonNull(aCodetables, "codetables"));
+    }
+
+
+    /** The codetables the providers answer from: the override, else the store's part. */
+    private net.cumba.cdisc.metadata.store.StoredCodetables codetables()
+    {
+        return codetablesOverride != null ? codetablesOverride : store.codetables();
+    }
+
+
+    /** The precedence head of a CT package list, {@code null} for none (ENG-Q4 (a)). */
+    private static @Nullable String head(
+            List<net.cumba.cdisc.metadata.store.StoredCtPackage> aPackages)
+    {
+        return aPackages.isEmpty() ? null : aPackages.get(0).id();
     }
 
 
@@ -198,7 +247,9 @@ public final class StoreMetadataProviderFactory
                             .fromStoredSdtm(aStandard, aVersion,
                                     Objects.requireNonNull(view.sdtmProduct()), bound.ctPackages(),
                                     bound.publishedCtPackages());
-                    return MetadataLibraryProvider.overStore(library, view);
+                    // G-350: the edition in force follows the CT precedence head (ENG-Q4 (a))
+                    return MetadataLibraryProvider.overStore(library, view)
+                            .withCodetables(codetables(), head(bound.ctPackages()));
                 });
     }
 
@@ -239,7 +290,9 @@ public final class StoreMetadataProviderFactory
                             .fromStoredAdam(aStandard, aVersion,
                                     view.adamProducts().get(0).product(), bound.ctPackages(),
                                     bound.sdtmCtPackages(), bound.publishedCtPackages());
-                    return MetadataLibraryProvider.overStore(library, view);
+                    // G-350: codetables pair SDTM CT codelists — the SDTM fallback root's head
+                    return MetadataLibraryProvider.overStore(library, view)
+                            .withCodetables(codetables(), head(bound.sdtmCtPackages()));
                 });
     }
 }

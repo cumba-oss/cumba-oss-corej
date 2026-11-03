@@ -168,4 +168,32 @@ class RuleTestCdtModelQualifierLabelTest
                 """);
         assertEquals(Outcome.PASS, skipped.outcome(), skipped.detail());
     }
+
+
+    @Test
+    void aFirstRecordNamingNoQualifierDoesNotSkipTheHermeticRun() throws IOException
+    {
+        // G-415 (ENG-D31), red first under a hermetic #library: the first record names no
+        // qualifier (LDIAM) and answers a MissingValue for its own row; the SEV record with the
+        // wrong label still fires. Before the fix the loader's injected
+        // available(model_qualifier_label(FATESTCD)) read row 0 and SKIPped the whole rule.
+        RuleTestScenario scenario = RuleTestCdt.parse("""
+                #!RuleTest
+                #test COREJ-XX0013 expect=violation domain=FA
+                #expectViolationCount 1
+                #expectViolationAt row=2 FATESTCD=SEV
+                #library model-qualifier-label SEV "Severity/Intensity"
+                dataset FA class="FINDINGS ABOUT" label="Findings About"
+                col USUBJID type=Char
+                col FATESTCD type=Char
+                col FATEST type=Char
+                ---
+                S1 | LDIAM | Longest Diameter
+                S1 | SEV | Severity
+                ---
+                """, "inline.cdt", null);
+        ScenarioRunResult r = ScenarioRunner.run(rule(), scenario, null,
+                new RunEnvironment(NO_STORE, null, null), null);
+        assertEquals(Outcome.PASS, r.outcome(), r.detail());
+    }
 }

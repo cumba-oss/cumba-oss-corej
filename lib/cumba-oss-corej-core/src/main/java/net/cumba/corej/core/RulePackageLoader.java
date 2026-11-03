@@ -2388,11 +2388,13 @@ public final class RulePackageLoader
         // shared across levels), so the terms are collected from every declared level. An inlined
         // library call in a weaker level needs the provider just as much as one in the strictest.
         LinkedHashMap<String, net.cumba.corej.core.expr.ast.Expr> needed = new LinkedHashMap<>();
+        net.cumba.corej.core.expr.eval.BindingDomains kinds = net.cumba.corej.core.expr.eval.BindingDomains
+                .forRule(rule);
         for (CheckCondition condition : rule.checkConditions())
         {
             net.cumba.corej.core.expr.ast.Expr check = tryRaiseToExpr(condition);
-            collectGateTerms(check, check, needed,
-                    net.cumba.corej.core.exec.DefineNeed.guardedCalls(check));
+            collectGateTerms(check, new GateWalk(check, needed,
+                    net.cumba.corej.core.exec.DefineNeed.guardedCalls(check), kinds));
         }
         if (needed.isEmpty())
         {
@@ -2429,41 +2431,48 @@ public final class RulePackageLoader
                 ruleId(rule), injected);
     }
 
+    /**
+     * The fixed context of one Check's gate walk: the Check itself (for the emptiness exemption),
+     * the terms collected so far, the define-guarded calls and the rule's binding domains (for the
+     * per-row arm, G-415).
+     */
+    private record GateWalk(net.cumba.corej.core.expr.ast.Expr check,
+            Map<String, net.cumba.corej.core.expr.ast.Expr> needed,
+            java.util.Set<net.cumba.corej.core.expr.ast.Expr.Call> guarded,
+            net.cumba.corej.core.expr.eval.BindingDomains kinds)
+    {
+    }
 
     /**
      * Collects the gate terms {@code node}'s inline operation calls demand, keyed by printed form
      * (insertion-ordered, deduplicated).
      */
-    private static void collectGateTerms(net.cumba.corej.core.expr.ast.Expr node,
-            net.cumba.corej.core.expr.ast.Expr check,
-            Map<String, net.cumba.corej.core.expr.ast.Expr> needed,
-            java.util.Set<net.cumba.corej.core.expr.ast.Expr.Call> guarded)
+    private static void collectGateTerms(net.cumba.corej.core.expr.ast.Expr node, GateWalk walk)
     {
         switch (node)
         {
         case net.cumba.corej.core.expr.ast.Expr.And a -> a.parts()
-                .forEach(part -> collectGateTerms(part, check, needed, guarded));
+                .forEach(part -> collectGateTerms(part, walk));
         case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts()
-                .forEach(part -> collectGateTerms(part, check, needed, guarded));
-        case net.cumba.corej.core.expr.ast.Expr.Not n -> collectGateTerms(n.inner(), check, needed,
-                guarded);
+                .forEach(part -> collectGateTerms(part, walk));
+        case net.cumba.corej.core.expr.ast.Expr.Not n -> collectGateTerms(n.inner(), walk);
         case net.cumba.corej.core.expr.ast.Expr.Binary b ->
         {
-            collectGateTerms(b.left(), check, needed, guarded);
-            collectGateTerms(b.right(), check, needed, guarded);
+            collectGateTerms(b.left(), walk);
+            collectGateTerms(b.right(), walk);
         }
         case net.cumba.corej.core.expr.ast.Expr.Call c ->
         {
-            gateTermsForCall(c, check, needed, guarded.contains(c));
-            c.args().forEach(arg -> collectGateTerms(arg, check, needed, guarded));
-            c.kwargs().values().forEach(v -> collectGateTerms(v, check, needed, guarded));
+            gateTermsForCall(c, walk, walk.guarded().contains(c));
+            c.args().forEach(arg -> collectGateTerms(arg, walk));
+            c.kwargs().values().forEach(v -> collectGateTerms(v, walk));
         }
         // a list literal's items are gated like any other position (CJ-2 C8, BF-Q1 (a))
         case net.cumba.corej.core.expr.ast.Expr.Lit lit when lit
                 .kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST -> ((List<?>) lit
                         .value()).forEach(
                                 item -> collectGateTerms((net.cumba.corej.core.expr.ast.Expr) item,
-                                        check, needed, guarded));
+                                        walk));
         default ->
         {
             // Ref / scalar Lit — nothing to gate ($-refs stay declared and go through the eager
@@ -2484,9 +2493,10 @@ public final class RulePackageLoader
      * eager binding arm has always treated it.
      */
     private static void gateTermsForCall(net.cumba.corej.core.expr.ast.Expr.Call call,
-            net.cumba.corej.core.expr.ast.Expr check,
-            Map<String, net.cumba.corej.core.expr.ast.Expr> needed, boolean defineGuarded)
+            GateWalk walk, boolean defineGuarded)
     {
+        net.cumba.corej.core.expr.ast.Expr check = walk.check();
+        Map<String, net.cumba.corej.core.expr.ast.Expr> needed = walk.needed();
         net.cumba.corej.core.exec.ProviderNeeds needs = net.cumba.corej.core.exec.ProviderNeeds
                 .ofCall(call);
         if (needs.isEmpty())
@@ -2510,7 +2520,7 @@ public final class RulePackageLoader
             addGateTerm(needed, new net.cumba.corej.core.expr.ast.Expr.Call("library_available",
                     List.of(), Map.of()));
         }
-        if (!testsOnlyEmptiness(check, call))
+        if (!testsOnlyEmptiness(check, call) && !answersPerRecord(call, needs, walk.kinds()))
         {
             net.cumba.corej.core.expr.ast.Expr available = new net.cumba.corej.core.expr.ast.Expr.Call(
                     "available", List.of(call), Map.of());
@@ -2529,6 +2539,27 @@ public final class RulePackageLoader
             }
             addGateTerm(needed, available);
         }
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-415 (ENG-D31): whether a LIBRARY call answers
+     * <b>per record</b> (its domain reads the row cursor — {@code model_qualifier_label(FATESTCD)},
+     * {@code get_parent_model_column_order(RDOMAIN)}, an aggregate whose row parameter is bound).
+     * Such a call gets no {@code available(<call>)} term: {@code available} reads row 0 of its
+     * argument, so the first record's answer — a MissingValue or an empty list, both ANSWERS —
+     * decided the whole rule's availability and SKIPped it ("precondition not met"). A per-row
+     * library function decides "the library cannot serve" itself, before any row is read
+     * ({@code ListFunctionSupport.unusable}), which the runner reports SKIPPED with its reason;
+     * {@code library_available()} stays the provider-absent gate. A DEFINE call keeps its term
+     * (named, not changed: its per-record reads have no such up-front decision).
+     */
+    private static boolean answersPerRecord(net.cumba.corej.core.expr.ast.Expr.Call call,
+            net.cumba.corej.core.exec.ProviderNeeds needs,
+            net.cumba.corej.core.expr.eval.BindingDomains kinds)
+    {
+        return needs.library() && !needs.define()
+                && net.cumba.corej.core.expr.eval.DomainScan.infer(call, kinds).rowCursor();
     }
 
 

@@ -127,6 +127,8 @@ public final class ElementTable
             Map.entry("codelist_terms", new ListOf(Primitive.STRING)),
             Map.entry("ct_class_terms", new ListOf(Primitive.STRING)),
             Map.entry("get_parent_model_column_order", new ListOf(Primitive.STRING)),
+            // G-350: one list of terms per record
+            Map.entry("codetable_terms", new ListOf(Primitive.STRING)),
             Map.entry("define_variable_names", new ListOf(Primitive.STRING)),
             Map.entry("define_dataset_names", new ListOf(Primitive.STRING)),
             Map.entry("define_key_variables", new ListOf(Primitive.STRING)),

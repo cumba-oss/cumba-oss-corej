@@ -1,0 +1,158 @@
+package net.cumba.corej.core.exec;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import net.cumba.cdisc.metadata.store.CodetableRole;
+import net.cumba.corej.core.expr.eval.ComputedVector;
+import net.cumba.corej.core.expr.eval.EvalRun;
+import net.cumba.corej.core.expr.eval.ProviderNeed;
+import net.cumba.corej.core.expr.eval.Vector;
+import net.cumba.datatable.DataTableMeta;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.IDataTableColumn;
+import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
+
+/**
+ * {@code codetable_terms(codetable=<id>, key=<col> | [<col>, …], role="result" | "unit")} — per
+ * record, the terms a CDISC codetable pairs with the record's key tuple
+ * ({@code PLAN-corej-engine-sdtm-increment-gaps} G-350, ENG-D16–D19, D23). Built for the test-code
+ * → result-codelist rows (TU, RS, SC, RP, DD):
+ * {@code $t = codetable_terms(codetable="ONCOLOGY", key=TUTESTCD)};
+ * {@code count($t) > 0 and not empty(TUORRES) and TUORRES not in $t}.
+ *
+ * <ul>
+ * <li>The provider is asked <b>once</b> per (rule, dataset)
+ * ({@link MetadataProvider#getCodetableTerms}); each row looks its tuple up in the immutable
+ * answer.</li>
+ * <li>A row with a missing key value answers the empty list; a key column absent from the dataset
+ * is a constant MissingValue (never-null doctrine), so every row answers empty.</li>
+ * <li>{@link CodetableAnswer.Unservable} — and no provider at all (arm 0) — SKIPs the rule with the
+ * arm's reason, decided before any row is read, so an empty dataset SKIPs too.</li>
+ * </ul>
+ *
+ * <p>
+ * Compiled by its own arm ({@code ExprCompiler}), which reads the key column NAMES statically; the
+ * registry entry is compiler-dispatched ({@code CompilerDispatchedCalls}), per row (never an
+ * aggregate, never a list function of {@code ListFunctionSupport}).
+ * </p>
+ */
+public final class CodetableTerms
+{
+
+    /** The function name as authored. */
+    public static final String NAME = "codetable_terms";
+
+    /** The codetable id parameter. */
+    public static final String CODETABLE_PARAMETER = "codetable";
+
+    /** The key column(s) parameter. */
+    public static final String KEY_PARAMETER = "key";
+
+    /** The role parameter. */
+    public static final String ROLE_PARAMETER = "role";
+
+    /** The {@code role=} default. */
+    public static final String ROLE_RESULT = "result";
+
+    /** The {@code role=} spelling of the unit codelists (ENG-D18). */
+    public static final String ROLE_UNIT = "unit";
+
+    /** The closed {@code role=} vocabulary (ENG-D18). */
+    public static final Set<String> ROLES = Set.of(ROLE_RESULT, ROLE_UNIT);
+
+    /** The answer of a row with no key tuple: the shared empty list. */
+    private static final List<String> NO_TERMS = List.of();
+
+    private CodetableTerms()
+    {
+    }
+
+
+    /**
+     * The role a {@code role=} spelling names.
+     *
+     * @param aSpelling
+     *            {@code result} or {@code unit}
+     * @return the store role
+     */
+    public static CodetableRole roleOf(String aSpelling)
+    {
+        return ROLE_UNIT.equals(aSpelling) ? CodetableRole.UNIT : CodetableRole.RESULT;
+    }
+
+
+    /**
+     * Evaluates the call over the run.
+     *
+     * @param run
+     *            the evaluation run
+     * @param aCodetable
+     *            the codetable id (a member of {@code CodetableIds.KNOWN}, checked at load)
+     * @param aKeys
+     *            the key column names, domain-resolved, in the rule's order
+     * @param aRole
+     *            the requested role
+     * @return one list of terms per row, possibly empty, never a MissingValue
+     */
+    public static Vector evaluate(EvalRun run, String aCodetable, List<String> aKeys,
+            CodetableRole aRole)
+    {
+        MetadataProvider provider = ListFunctionSupport.library(run, NAME);
+        String domain = Objects.requireNonNullElse(run.ctx().getDomainName(), "")
+                .toUpperCase(Locale.ROOT);
+        if (domain.isEmpty())
+        {
+            throw ListFunctionSupport.unusable(NAME, ProviderNeed.Kind.LIBRARY,
+                    "the dataset under evaluation names no domain");
+        }
+        CodetableAnswer answer = provider.getCodetableTerms(aCodetable, domain, aKeys, aRole);
+        CodetableAnswer.Pairings pairings = switch (answer)
+        {
+        case CodetableAnswer.Pairings p -> p;
+        case CodetableAnswer.Unservable u -> throw ListFunctionSupport.unusable(NAME,
+                ProviderNeed.Kind.LIBRARY, u.reason());
+        };
+        IDataTable table = run.ctx().getTable();
+        DataTableMeta meta = table.getMetaData();
+        List<IDataTableColumn> columns = new ArrayList<>(aKeys.size());
+        for (String key : aKeys)
+        {
+            int idx = meta.getColumnIndex(key);
+            if (idx < 0)
+            {
+                // an absent key column is a constant MissingValue: no tuple, every row empty
+                return new ComputedVector(run.rowCount(), DataValueType.STRING, _ -> NO_TERMS);
+            }
+            columns.add(table.getColumn(idx));
+        }
+        return new ComputedVector(run.rowCount(), DataValueType.STRING,
+                row -> termsAt(pairings, columns, row));
+    }
+
+
+    /** The row's terms: the answer's own immutable list, never a per-row copy. */
+    private static List<String> termsAt(CodetableAnswer.Pairings aPairings,
+            List<IDataTableColumn> aColumns, int aRow)
+    {
+        List<String> tuple = new ArrayList<>(aColumns.size());
+        for (IDataTableColumn column : aColumns)
+        {
+            IDataValue cell = column.getDataValue(aRow);
+            if (cell.isMissingOrInvalid())
+            {
+                return NO_TERMS;
+            }
+            String text = Objects.requireNonNullElse(cell.getValueAsString(), "");
+            if (text.isEmpty())
+            {
+                return NO_TERMS;
+            }
+            tuple.add(text);
+        }
+        return aPairings.termsOf(tuple);
+    }
+}

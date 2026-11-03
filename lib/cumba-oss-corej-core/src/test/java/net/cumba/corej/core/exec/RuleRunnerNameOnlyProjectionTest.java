@@ -105,7 +105,7 @@ class RuleRunnerNameOnlyProjectionTest
 
         Violation v = single(RuleRunnerCalls.execute(rule, ae));
 
-        assertEquals(0, v.getRow());
+        assertEquals(Violation.NO_ROW, v.getRow());
         assertNameOnly(v, List.of("AETERM"));
         assertEquals("2", v.getValues().get("record_count"), describe(v));
         assertEquals("2", v.getValues().get("$n"), describe(v));
@@ -232,7 +232,7 @@ class RuleRunnerNameOnlyProjectionTest
         assertTrue(record.getNamedColumns().isEmpty(), describe(record));
         assertEquals("S1", record.getUsubjid(), describe(record));
 
-        assertEquals(0, verdict.getRow(), describe(verdict));
+        assertEquals(Violation.NO_ROW, verdict.getRow(), describe(verdict));
         assertNameOnly(verdict, List.of("AETERM"));
         assertNull(verdict.getUsubjid(),
                 "a dataset verdict carries no row identity: " + describe(verdict));
