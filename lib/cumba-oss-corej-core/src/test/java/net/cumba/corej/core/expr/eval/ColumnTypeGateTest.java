@@ -743,7 +743,7 @@ class ColumnTypeGateTest
         assertEquals(2.5, x.asDouble(1));
         assertTrue(x.isMissing(2), "non-numeric → missing (F1)");
         assertTrue(x.isMissing(3), "blank → missing");
-        assertEquals(10.0, x.value(0).resolved(), "value position resolves the parsed Double");
+        assertEquals(10.0, x.value(0).present(), "value position resolves the parsed Double");
         // Over an already-numeric column the conversion is a no-op value-wise.
         Vector n = Primitives
                 .numConversion(new ColumnVector("N", t.getColumn(1), DataValueType.LONG), 4);

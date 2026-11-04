@@ -44,12 +44,14 @@ class ExtractMetadataFilenamePinTest
         }
         // A registry function since wave 4b (PLAN-scalar-metadata-functions): the pin reads the
         // same basename through ScalarMetadataFunctions.extractMetadata.
-        return ScalarMetadataFunctions
+        net.cumba.corej.core.expr.eval.TypedValue name = ScalarMetadataFunctions
                 .extractMetadata(
                         net.cumba.corej.core.expr.eval.EvalRun.fullRange(EvaluationContext.builder()
                                 .table(mt.build()).datasetResolver(NO_RESOLVER).build()),
                         List.of(net.cumba.corej.core.expr.eval.ConstVector.of("filename")))
-                .value(0).resolved();
+                .value(0);
+        // a missing answer is "no file name" (null here); only a present one has a payload
+        return name.isMissing() ? null : name.present();
     }
 
 

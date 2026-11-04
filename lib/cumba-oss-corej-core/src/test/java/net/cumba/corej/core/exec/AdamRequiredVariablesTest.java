@@ -173,7 +173,7 @@ class AdamRequiredVariablesTest
     @SuppressWarnings("unchecked")
     private static List<Object> list(net.cumba.corej.core.expr.eval.Vector v)
     {
-        return (List<Object>) java.util.Objects.requireNonNull(v.value(0).resolved());
+        return (List<Object>) java.util.Objects.requireNonNull(v.value(0).present());
     }
 
 

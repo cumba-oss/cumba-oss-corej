@@ -79,7 +79,7 @@ class NamelessDefineEntriesTest
                         .fullRange(net.cumba.corej.core.exec.EvaluationContext.builder().table(dm)
                                 .defineProvider(define).ruleId("T-NNL").build()),
                         List.of())
-                .value(0).resolved();
+                .value(0).present();
 
         assertEquals(List.of("AE", "DM"), result,
                 "define_dataset_names() is exactly the named groups — the nameless entry neither"
@@ -125,7 +125,7 @@ class NamelessDefineEntriesTest
                         .fullRange(net.cumba.corej.core.exec.EvaluationContext.builder().table(dm)
                                 .defineProvider(define).ruleId("T-NNL").build()),
                         List.of())
-                .value(0).resolved();
+                .value(0).present();
 
         assertEquals(List.of("USUBJID", "SEX"), result,
                 "define_variable_names() — what FDA/PMDA-SD0054 compares against the dataset's"

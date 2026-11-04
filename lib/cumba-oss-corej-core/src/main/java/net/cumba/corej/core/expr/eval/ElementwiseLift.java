@@ -181,8 +181,8 @@ final class ElementwiseLift
                 return predicate ? bitsOverElementVectors(run, list, args, kwargs)
                         : overElementVectors(run, list, args, kwargs);
             }
-            if (x instanceof ConstVector constant
-                    && constant.value() instanceof Collection<?> items)
+            if (x instanceof ConstVector constant && constant.typed().missing() == null
+                    && constant.typed().present() instanceof Collection<?> items)
             {
                 if (othersBroadcast(args))
                 {
@@ -402,8 +402,8 @@ final class ElementwiseLift
             int[] offsets = null;
             for (int row = 0; row < rows; row++)
             {
-                Object value = x.value(row).resolved();
-                if (value instanceof Collection<?> items)
+                TypedValue value = x.value(row);
+                if (value.missing() == null && value.present() instanceof Collection<?> items)
                 {
                     if (offsets == null)
                     {
@@ -472,7 +472,8 @@ final class ElementwiseLift
         /** Row {@code row}'s list (a row {@link #listRows} marks). */
         Collection<?> items(Vector x, int row)
         {
-            return (Collection<?>) Objects.requireNonNull(x.value(row).resolved());
+            // a list row is present — present() refuses a missing loudly
+            return (Collection<?>) x.value(row).present();
         }
 
 
@@ -572,7 +573,8 @@ final class ElementwiseLift
         {
             return source;
         }
-        Object payload = Objects.requireNonNull(folded.resolved());
+        // no source cell: a present payload (NF §1)
+        Object payload = folded.present();
         return payload instanceof Number n ? DataValues.number(n) : payload;
     }
 

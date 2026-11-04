@@ -53,7 +53,7 @@ class ListVectorTest
                 _ -> ScalarSemantics.computedMissing());
         ListVector v = new ListVector(1,
                 List.of(ConstVector.of("a"), missing, ConstVector.of("c")));
-        List<?> cells = (List<?>) v.value(0).resolved();
+        List<?> cells = (List<?>) v.value(0).present();
         assertEquals(3, cells.size(), "the list keeps its length (DCF Q4)");
         assertSame(MissingValue.MIS, ((IDataValue) cells.get(1)).getValue());
         assertEquals("a", ((IDataValue) cells.get(0)).getValueAsString());
@@ -95,10 +95,10 @@ class ListVectorTest
             Vector out = (Vector) fn.apply(EvalRun.ofRowCount(3), List.of(v));
             for (int row = 0; row < 3; row++)
             {
-                assertEquals(3L, out.value(row).resolved(), name + " row " + row);
+                assertEquals(3L, out.value(row).present(), name + " row " + row);
             }
             assertEquals(0, calls.get(), name + ": no element cell read — the fast path");
-            assertEquals(3, ((List<?>) v.value(1).resolved()).size(),
+            assertEquals(3, ((List<?>) v.value(1).present()).size(),
                     name + ": the materialised row agrees");
         }
     }
@@ -110,14 +110,14 @@ class ListVectorTest
         ListVector v = new ListVector(1, List.of(ConstVector.of("a")));
         assertThrows(UnsupportedOperationException.class,
                 () -> v.elements().add(ConstVector.of("b")));
-        List<?> cells = (List<?>) v.value(0).resolved();
+        List<?> cells = (List<?>) v.value(0).present();
         assertThrows(UnsupportedOperationException.class, () -> cells.remove(0));
     }
 
 
     private static List<String> texts(TypedValue row)
     {
-        List<?> cells = (List<?>) row.resolved();
+        List<?> cells = (List<?>) row.present();
         return cells.stream().map(c -> ((IDataValue) c).getValueAsString()).toList();
     }
 }

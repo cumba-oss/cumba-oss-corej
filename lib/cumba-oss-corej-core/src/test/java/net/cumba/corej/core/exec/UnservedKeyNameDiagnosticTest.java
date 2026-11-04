@@ -129,7 +129,7 @@ class UnservedKeyNameDiagnosticTest
         Object answer = function
                 .apply(EvalRun.fullRange(EvaluationContext.builder().table(ae())
                         .libraryProvider(new RowProvider(rows)).ruleId("R-KEY").build()), args)
-                .value(0).resolved();
+                .value(0).present();
         return (List<?>) Objects.requireNonNull(answer);
     }
 

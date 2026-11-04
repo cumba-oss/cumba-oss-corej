@@ -485,11 +485,11 @@ class ExprCompilerReachTest
         assertTrue(String.valueOf(ex.getMessage()).contains("Xab"), ex::getMessage);
         Vector absent = value("upper(NOSUCHCOL)", c);
         assertNotNull(absent, "an absent column folds to its type default, a real value");
-        assertEquals("", absent.value(2).resolved());
+        assertEquals("", absent.value(2).present());
         assertEquals(new BitSet(), eval("upper(NOSUCHCOL) == \"A\"", c));
         Vector folded = value("upper(lower(\"Ab\"))", c);
         assertNotNull(folded);
-        assertEquals("AB", folded.value(2).resolved());
+        assertEquals("AB", folded.value(2).present());
     }
 
     // ------------------------------------------------------------------
@@ -627,10 +627,10 @@ class ExprCompilerReachTest
         FakeProvider library = labels("Library X");
         Vector d = value("var_label(\"J.X\", \"DEFINE\")", joined(define, library, false));
         assertNotNull(d);
-        assertEquals("Define X", d.value(0).resolved());
+        assertEquals("Define X", d.value(0).present());
         Vector l = value("var_label(\"J.X\", \"LIBRARY\")", joined(define, library, true));
         assertNotNull(l);
-        assertEquals("Library X", l.value(0).resolved());
+        assertEquals("Library X", l.value(0).present());
         Vector unresolved = value("var_label(\"J.X\", \"LIBRARY\")",
                 joined(define, library, false));
         assertNotNull(unresolved);
@@ -680,7 +680,7 @@ class ExprCompilerReachTest
         Vector named = value("var_label(variable_name, \"DATA\")",
                 ctx(ae(), Map.of("variable_name", "X")));
         assertNotNull(named);
-        assertEquals("X", named.value(0).resolved());
+        assertEquals("X", named.value(0).present());
         Vector none = value("var_label(variable_name, \"DATA\")", ctx(ae(), Map.of()));
         assertNotNull(none, "no cursor: a present missing");
         assertTrue(none.value(0).isMissing());
@@ -720,13 +720,13 @@ class ExprCompilerReachTest
         assertTrue(noDataset.value(0).isMissing(), "a valueless dataset: a present missing");
         Vector byName = value("var_label($n, \"DATA\")", c);
         assertNotNull(byName);
-        assertEquals("X", byName.value(0).resolved());
+        assertEquals("X", byName.value(0).present());
         Vector byDataset = value("var_label(\"AGE\", \"DATA\", dataset=$d)", c);
         assertNotNull(byDataset);
-        assertEquals("AGE", byDataset.value(1).resolved());
+        assertEquals("AGE", byDataset.value(1).present());
         Vector cursor = value("var_label(varname(), \"DATA\", dataset=$d)", c);
         assertNotNull(cursor);
-        assertEquals("AGE", cursor.value(0).resolved());
+        assertEquals("AGE", cursor.value(0).present());
         EvaluationContext noCursor = EvaluationContext.builder().table(ae()).domainName("AE")
                 .datasetResolver(resolver).variables(Map.of("$d", "DM")).build();
         Vector missing = value("var_label(varname(), \"DATA\", dataset=$d)", noCursor);
@@ -763,7 +763,7 @@ class ExprCompilerReachTest
                 .libraryProvider(library).build();
         Vector cls = value("ds_class(\"LIBRARY\")", c);
         assertNotNull(cls);
-        assertEquals("EVENTS", cls.value(0).resolved());
+        assertEquals("EVENTS", cls.value(0).present());
         Map<String, String> templated = new HashMap<>(meta);
         templated.put("label", "Supplemental Qualifiers for [domain name]");
         templated.put("datasetStructure", null);
@@ -773,7 +773,7 @@ class ExprCompilerReachTest
         assertTrue(label.value(0).isMissing(), "a template is never a value");
         Vector kept = value("ds_class(\"LIBRARY\")", c);
         assertNotNull(kept);
-        assertEquals("EVENTS", kept.value(0).resolved());
+        assertEquals("EVENTS", kept.value(0).present());
         // an answer whose ONLY value is templated: the template is still dropped
         library.datasets.put("AE", Map.of("label", "Supplemental Qualifiers for [domain name]"));
         Vector onlyTemplate = value("ds_label(\"LIBRARY\")", c);
@@ -826,7 +826,7 @@ class ExprCompilerReachTest
                 .libraryProvider(library).variables(Map.of("variable_name", "LBTESTCD")).build();
         Vector v = value(ExprCompiler.LIBRARY_CODE_PAIR_MATCHES + "()", c);
         assertNotNull(v);
-        assertEquals(List.of(true, false), List.of(v.value(0).resolved(), v.value(1).resolved()));
+        assertEquals(List.of(true, false), List.of(v.value(0).present(), v.value(1).present()));
         FakeProvider direct = new FakeProvider();
         direct.codeMaps.put("LB1|LBTESTCD", Map.of("GLUC", "C1", "HGB", "C2"));
         direct.codeMaps.put("LB1|LBTEST", Map.of("Glucose", "C1", "Hemoglobin", "C2"));
@@ -835,7 +835,7 @@ class ExprCompilerReachTest
                         .variables(Map.of("variable_name", "LBTESTCD")).build());
         assertNotNull(byMember);
         assertEquals(List.of(true, false),
-                List.of(byMember.value(0).resolved(), byMember.value(1).resolved()),
+                List.of(byMember.value(0).present(), byMember.value(1).present()),
                 "the member's own answer wins");
     }
 
@@ -929,7 +929,7 @@ class ExprCompilerReachTest
     {
         Vector v = value(text, c);
         assertNotNull(v, text);
-        return v.value(row).resolved();
+        return v.value(row).present();
     }
 
 

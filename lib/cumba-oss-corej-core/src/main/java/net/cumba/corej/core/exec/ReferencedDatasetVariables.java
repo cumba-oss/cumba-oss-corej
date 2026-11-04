@@ -94,7 +94,7 @@ public final class ReferencedDatasetVariables
         // an absent optional reaches the implementation as a null argument vector
         Vector flag = args.size() > 1 ? args.get(1) : null;
         boolean qualifiers = flag == null ? QUALIFIERS_DEFAULT
-                : Boolean.TRUE.equals(flag.value(0).resolved());
+                : flag.value(0).missing() == null && Boolean.TRUE.equals(flag.value(0).present());
         int rowCount = run.rowCount();
         Map<String, List<Object>> byDomain = new HashMap<>();
         for (int row = 0; row < rowCount; row++)

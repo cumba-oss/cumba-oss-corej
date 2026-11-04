@@ -125,7 +125,7 @@ class GroupedResultKeyIdentityTest
         List<@Nullable Object> out = new ArrayList<>();
         for (int row = 0; row < ctx.rowCount(); row++)
         {
-            out.add(v.value(row).resolved());
+            out.add(v.value(row).present());
         }
         return out;
     }

@@ -41,7 +41,7 @@ class ParentModelColumnOrderTest
         tables.put("AE", table("AE", "AE"));
         Vector answer = ParentModelColumnOrder.evaluate(run(suppae, lib, inventory(tables)),
                 List.of(column(suppae, "RDOMAIN")));
-        assertEquals(List.of("STUDYID", "AETERM"), answer.value(0).resolved(),
+        assertEquals(List.of("STUDYID", "AETERM"), answer.value(0).present(),
                 "the named parent's model order, the broken entry never consulted");
     }
 
@@ -64,7 +64,7 @@ class ParentModelColumnOrderTest
         tables.put("LBHE", table("LBHE", "LB"));
         Vector answer = ParentModelColumnOrder.evaluate(run(supplb, lib, inventory(tables)),
                 List.of(column(supplb, "RDOMAIN")));
-        assertEquals(List.of("STUDYID", "LBTESTCD", "LBTEST"), answer.value(0).resolved());
+        assertEquals(List.of("STUDYID", "LBTESTCD", "LBTEST"), answer.value(0).present());
     }
 
 
@@ -93,10 +93,10 @@ class ParentModelColumnOrderTest
         reversed.put("LBCH", lbch);
         Object first = ParentModelColumnOrder
                 .evaluate(run(supplb, lib, inventory(forward)), List.of(column(supplb, "RDOMAIN")))
-                .value(0).resolved();
+                .value(0).present();
         Object second = ParentModelColumnOrder
                 .evaluate(run(supplb, lib, inventory(reversed)), List.of(column(supplb, "RDOMAIN")))
-                .value(0).resolved();
+                .value(0).present();
         assertEquals(List.of("STUDYID", "LBTESTCD", "LBTEST"), second,
                 "sorted by member name: LBCH before LBHE");
         assertEquals(first, second, "the same members answer the same order");

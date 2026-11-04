@@ -152,8 +152,8 @@ class BuiltinFunctionsTest
 
         Vector up = value("upper", 2, sets);
 
-        assertEquals(List.of("YES", "N"), up.value(0).resolved());
-        assertEquals(List.of("Y"), up.value(1).resolved());
+        assertEquals(List.of("YES", "N"), up.value(0).present());
+        assertEquals(List.of("Y"), up.value(1).present());
 
         // And the whole point: the folded collection reaches exact membership, so "Y" does NOT
         // match the element "YES" the way a substring probe on "[YES, N]" would have.
@@ -303,8 +303,8 @@ class BuiltinFunctionsTest
         IDataTable t = MissingCellTables.strings("X", "a,b", "", MissingValue.MIS,
                 MissingValue.MIS_A, MissingValue.MIS_B);
         Vector v = value("split_by", 5, col(t, "X"), ConstVector.of(","));
-        assertEquals(List.of("a", "b"), v.value(0).resolved());
-        assertEquals(List.of(""), v.value(1).resolved(), "split_by(\"\", \",\") is [\"\"]");
+        assertEquals(List.of("a", "b"), v.value(0).present());
+        assertEquals(List.of(""), v.value(1).present(), "split_by(\"\", \",\") is [\"\"]");
         assertIdentityRows(v, 2);
     }
 
@@ -816,7 +816,7 @@ class BuiltinFunctionsTest
                 "⛔ the VALUE is a present empty string, not a missing: an absent char column owes"
                         + " its type default (D76/D34 #3), and the computed MIS this produced"
                         + " before took the D34 #5 order arm below every value");
-        assertEquals("", tv.resolved(), "and that default is \"\"");
+        assertEquals("", tv.present(), "and that default is \"\"");
     }
 
 

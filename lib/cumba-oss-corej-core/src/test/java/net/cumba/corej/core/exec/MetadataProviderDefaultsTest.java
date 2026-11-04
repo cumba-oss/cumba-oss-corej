@@ -361,7 +361,7 @@ class MetadataProviderDefaultsTest
     private static List<Object> list(Vector v)
     {
         assertInstanceOf(ConstVector.class, v, "a dataset-level list is one broadcast constant");
-        return (List<Object>) Objects.requireNonNull(v.value(0).resolved());
+        return (List<Object>) Objects.requireNonNull(v.value(0).present());
     }
 
 

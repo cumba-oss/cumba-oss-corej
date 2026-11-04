@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
  * typed cell ({@link TypedValue#cell()}), the RHS via {@link #targetAsDouble} /
  * {@link #targetString}, which consume {@link TypedValue#sourceCell()} for a cell-backed operand
  * (exact value, never a text round-trip — D84) and the resolved payload only for literals/computed
- * values. The temporal families deliberately keep the {@link TypedValue#resolved()} string read
- * (3b: a temporal value's runtime carrier is its ISO-8601 string). Every LHS row loop runs through
+ * values. The temporal families deliberately keep the {@link TypedValue#present()} string read (3b:
+ * a temporal value's runtime carrier is its ISO-8601 string). Every LHS row loop runs through
  * {@link #scan}, which tests each row's scalar cell ({@link Vector#cell(int)}, the carrier's
  * {@code cell()} without the carrier for a column). ⚠ Until 2026-09-21 an unqualified foreign
  * reference ({@code JoinedCandidatesVector}, REMOVED 2026-09-21) voted with ANY-MATCH over the
@@ -330,27 +330,39 @@ public final class Primitives
     {
         if (bound instanceof ConstVector constant)
         {
-            return foldMembership(x, CaseFold.Members.of(constant.memberValue(), upper), rowCount,
-                    negate);
+            TypedValue only = constant.typed();
+            // a missing constant is no member set (the empty set)
+            return foldMembership(x,
+                    CaseFold.Members.of(only.missing() != null ? List.of() : only.present(), upper),
+                    rowCount, negate);
         }
         Object lastList = null;
         CaseFold.Members lastSet = null;
         BitSet out = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            Object cell = bound.value(r).resolved();
+            TypedValue row = bound.value(r);
             CaseFold.Members set;
-            if (cell instanceof Collection<?> && cell == lastList && lastSet != null)
+            if (row.missing() != null)
             {
-                set = lastSet;
+                // a missing row is no member set (the empty set)
+                set = CaseFold.Members.of(List.of(), upper);
             }
             else
             {
-                set = CaseFold.Members.of(cell, upper);
-                if (cell instanceof Collection<?>)
+                Object cell = row.present();
+                if (cell instanceof Collection<?> && cell == lastList && lastSet != null)
                 {
-                    lastList = cell;
-                    lastSet = set;
+                    set = lastSet;
+                }
+                else
+                {
+                    set = CaseFold.Members.of(cell, upper);
+                    if (cell instanceof Collection<?>)
+                    {
+                        lastList = cell;
+                        lastSet = set;
+                    }
                 }
             }
             if (negate != set.contains(x.value(r)))
@@ -378,7 +390,7 @@ public final class Primitives
     private static boolean isNumberPayload(TypedValue target)
     {
         return !target.isMissing() && target.sourceCell() == null
-                && target.resolved() instanceof Number;
+                && target.present() instanceof Number;
     }
 
 
@@ -407,12 +419,13 @@ public final class Primitives
             }
             return parseOrNull(cell.getValueAsString());
         }
-        Object payload = target.resolved();
+        // no source cell and not missing: a present payload
+        Object payload = target.present();
         if (payload instanceof Number n)
         {
             return n.doubleValue();
         }
-        return payload == null ? null : parseOrNull(payload.toString());
+        return parseOrNull(payload.toString());
     }
 
 
@@ -432,13 +445,14 @@ public final class Primitives
         {
             return cell.getValueAsString();
         }
-        Object payload = target.resolved();
+        // no source cell and not missing: a present payload
+        Object payload = target.present();
         if (payload instanceof Number n)
         {
             // as canonicalNeedle does: a numeric payload spells like a cell, plain
             return ExprCompiler.canonicalNumberText(n);
         }
-        return payload == null ? "" : payload.toString();
+        return payload.toString();
     }
 
 
@@ -697,7 +711,7 @@ public final class Primitives
             {
                 return missingVerdict(lhsMissing, rhsMissing, direction, orEqual, negate);
             }
-            return compareCells(dv, target.resolved(), direction, orEqual, negate, true);
+            return compareCells(dv, comparand(target), direction, orEqual, negate, true);
         });
     }
 
@@ -739,9 +753,9 @@ public final class Primitives
      * @param aLhs
      *            the left cell
      * @param aRhs
-     *            the resolved right operand — the shape {@link TypedValue#resolved()} yields: a
+     *            the resolved right operand — a present carrier's {@link TypedValue#present()}: a
      *            {@link String} (the cell's string form, {@code ""} for a blank character cell), a
-     *            {@link Number}, or {@code null} for a missing cell
+     *            {@link Number}; or {@code null} for a missing cell, written out by the caller
      * @param aDirection
      *            0 = equality, 1 = greater, -1 = less
      * @param aOrEqual
@@ -813,7 +827,7 @@ public final class Primitives
             {
                 return missingVerdict(lhsMissing, rhsMissing, direction, orEqual, negate);
             }
-            return compareTimeCells(dv, target.resolved(), direction, orEqual, negate, true);
+            return compareTimeCells(dv, comparand(target), direction, orEqual, negate, true);
         });
     }
 
@@ -892,11 +906,9 @@ public final class Primitives
             {
                 return missingVerdict(lhsMissing, rhsMissing, direction, orEqual, negate);
             }
-            // a null resolved() implies missing() != null, handled above (CJ-2 C71)
-            Object resolved = java.util.Objects.requireNonNull(target.resolved(),
-                    "a present target resolves to a value");
+            // present: both missing cases are answered above (CJ-2 C71) — the text reads the cell
             return IsoDurationComparison.fires(left.hull(dv.getValueAsString()),
-                    right.hull(resolved.toString()), direction, orEqual, negate);
+                    right.hull(target.cell().getValueAsString()), direction, orEqual, negate);
         });
     }
 
@@ -927,9 +939,8 @@ public final class Primitives
             if (v instanceof ConstVector c)
             {
                 TypedValue only = c.value(0);
-                Object resolved = only.resolved();
-                return new HullSide(carrier, true, only.missing() != null || resolved == null ? null
-                        : IsoDurationBounds.hull(resolved.toString(), carrier));
+                return new HullSide(carrier, true, only.missing() != null ? null
+                        : IsoDurationBounds.hull(only.cell().getValueAsString(), carrier));
             }
             return new HullSide(carrier, false, null);
         }
@@ -940,6 +951,22 @@ public final class Primitives
             return constant ? constantHull : IsoDurationBounds.hull(text, carrier);
         }
     }
+
+    /**
+     * The right operand of a temporal comparison as its comparand
+     * ({@code PLAN-retire-untyped-resolved-view} F3, the shape rule of its P0): a cell-sourced
+     * value's cell TEXT — the ISO text is the temporal carrier (D102), and a numeric cell compares
+     * through its cleaned text, never its raw double — and a resolved literal / computed value's
+     * payload itself, so a {@link Number} stays a number ({@link #isIsoText} / {@link #isTimeText}
+     * read a number's type, not its digits). ⛔ Only for a present carrier: every caller answers the
+     * missing case first ({@link TypedValue#present()} refuses one).
+     */
+    private static Object comparand(TypedValue target)
+    {
+        IDataValue source = target.sourceCell();
+        return source != null ? source.getValueAsString() : target.present();
+    }
+
 
     /**
      * The time twin of {@link #isIsoText}: an hour-only comparand ({@code "10"}) parses as a
@@ -990,11 +1017,12 @@ public final class Primitives
             {
                 return negate;
             }
-            Object target = rhs.value(r).resolved();
-            if (target == null)
+            TypedValue rhsValue = rhs.value(r);
+            if (rhsValue.missing() != null)
             {
                 return negate;
             }
+            Object target = comparand(rhsValue);
             Double lhsD = ScalarSemantics.tryNumericLhs(dv);
             Double rhsD = ScalarSemantics.tryNumericRhs(target);
             int code = datePartCode(dv, target, lhsD, rhsD, isTimePart, negate);
@@ -1449,7 +1477,7 @@ public final class Primitives
             {
                 return false;
             }
-            Object raw = java.util.Objects.requireNonNull(template.resolved());
+            Object raw = template.present();
             String label = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
             return matcher.matches(label, String.valueOf(raw));
         });
@@ -1493,10 +1521,11 @@ public final class Primitives
      * String case) uses {@code toString()} verbatim.
      *
      * <p>
-     * ⚑ It no longer takes a {@code null}: {@link TypedValue#resolved()} answers {@code null}
-     * <b>iff</b> the carrier is a genuine missing, and R2-20's arm now settles that row before the
-     * needle is ever rendered. The {@code null} branch that used to stand here — the
-     * {@code ""}-fold of "decision #1" — was therefore not merely retired but unreachable.
+     * ⚑ It no longer takes a {@code null}: the retired projection {@code resolved()} answered
+     * {@code null} <b>iff</b> the carrier was a genuine missing, and R2-20's arm settles that row
+     * before the needle is ever rendered ({@link TypedValue#present()} refuses a missing). The
+     * {@code null} branch that used to stand here — the {@code ""}-fold of "decision #1" — was
+     * therefore not merely retired but unreachable.
      * </p>
      */
     private static String canonicalNeedle(Object raw)
@@ -1575,9 +1604,8 @@ public final class Primitives
                 // present "" and falls through to the literal probe below.
                 return false;
             }
-            // Non-null by TypedValue.resolved()'s contract: it answers null iff the carrier is
-            // missing, and that row returned above.
-            Object raw = java.util.Objects.requireNonNull(needleValue.resolved());
+            // present: the missing row returned above
+            Object raw = needleValue.present();
             // runbook W4 E6b: the needle is ONE value — a list there (known only at run time;
             // stage A refuses the typed one at load) is the rule's ERROR with stage A's sentence,
             // never its rendering probed as text ("[a, b]": silently false before)
@@ -1663,7 +1691,8 @@ public final class Primitives
         {
             return null;
         }
-        return v.value(row).resolved() instanceof Collection<?> col ? col : null;
+        TypedValue value = v.value(row);
+        return value.missing() == null && value.present() instanceof Collection<?> col ? col : null;
     }
 
 
@@ -1749,7 +1778,8 @@ public final class Primitives
         NeedleCache needles = new NeedleCache();
         return scan(x, rowCount, (dv, r) ->
         {
-            if (x.value(r).resolved() instanceof Collection<?>)
+            TypedValue xValue = x.value(r);
+            if (xValue.missing() == null && xValue.present() instanceof Collection<?>)
             {
                 throw new net.cumba.corej.core.expr.RuleDefinitionException(CONTAINS_ANY
                         + "(x, list) takes a string at x, not a list — a list at x is no"
@@ -1761,7 +1791,7 @@ public final class Primitives
                 // R2-20 / D13: a genuine missing in either operand answers false (D96c boundary)
                 return false;
             }
-            String[] probes = needles.of(listValue.resolved());
+            String[] probes = needles.of(listValue.present());
             String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
             for (String needle : probes)
             {
@@ -1806,7 +1836,7 @@ public final class Primitives
                 TypedValue element = ElementwiseLift.element(item, DataValueType.STRING);
                 if (element.missing() == null)
                 {
-                    out.add(canonicalNeedle(java.util.Objects.requireNonNull(element.resolved())));
+                    out.add(canonicalNeedle(element.present()));
                 }
             }
             list = resolved;
@@ -2594,7 +2624,8 @@ public final class Primitives
         BitSet result = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            if (negate != anyInSet(v.value(r).resolved(), set))
+            TypedValue probe = v.value(r);
+            if (negate != (probe.missing() == null && anyInSet(probe.present(), set)))
             {
                 result.set(r);
             }
@@ -2637,7 +2668,8 @@ public final class Primitives
         BitSet result = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            if (!(tokens.value(r).resolved() instanceof List<?> list))
+            TypedValue row = tokens.value(r);
+            if (row.missing() != null || !(row.present() instanceof List<?> list))
             {
                 continue;
             }

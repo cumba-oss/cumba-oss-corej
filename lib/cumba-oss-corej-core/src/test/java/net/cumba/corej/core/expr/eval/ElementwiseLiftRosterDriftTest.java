@@ -146,7 +146,7 @@ class ElementwiseLiftRosterDriftTest
             listArgs[0] = ConstVector.of(List.of("2020-01-01", "x", "1"));
             Object lifted = fn.apply(run, java.util.Arrays.asList(listArgs));
             BoolListVector list = assertInstanceOf(BoolListVector.class, lifted, name);
-            assertEquals(3, ((List<?>) list.value(0).resolved()).size(), name + " lifts a list");
+            assertEquals(3, ((List<?>) list.value(0).present()).size(), name + " lifts a list");
         }
     }
 
@@ -176,13 +176,13 @@ class ElementwiseLiftRosterDriftTest
             String value = probeValue(name);
             EvalFunction kernel = ElementwiseLift.kernelOf(fn);
             Object scalar = ((Vector) fn.apply(run, probeArgs(d, ConstVector.of(value)))).value(0)
-                    .resolved();
+                    .present();
             Object alone = ((Vector) kernel.apply(run, probeArgs(d, ConstVector.of(value))))
-                    .value(0).resolved();
+                    .value(0).present();
             assertEquals(String.valueOf(alone), String.valueOf(scalar),
                     name + " answers a scalar as its kernel does");
             Object lifted = ((Vector) fn.apply(run,
-                    probeArgs(d, ConstVector.of(List.of(value, value))))).value(0).resolved();
+                    probeArgs(d, ConstVector.of(List.of(value, value))))).value(0).present();
             assertTrue(lifted instanceof List<?> list && list.size() == 2,
                     name + " lifts a list: " + lifted);
             for (Object element : (List<?>) lifted)

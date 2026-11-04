@@ -515,9 +515,9 @@ class ExprCompilerResultContentTest
     {
         Vector v = value("tuple(X, Y, D, W)", ctx());
         assertNotNull(v);
-        assertEquals(List.of("abc", "b", "2020-01-01", "W1"), v.value(0).resolved());
-        assertEquals(List.of("", "b", "2020-01-02", ""), v.value(1).resolved());
-        assertEquals(List.of("a", "c", "", "W1"), v.value(2).resolved());
+        assertEquals(List.of("abc", "b", "2020-01-01", "W1"), v.value(0).present());
+        assertEquals(List.of("", "b", "2020-01-02", ""), v.value(1).present());
+        assertEquals(List.of("a", "c", "", "W1"), v.value(2).present());
     }
 
 
@@ -534,7 +534,7 @@ class ExprCompilerResultContentTest
         Vector v = value("upper(X)", c);
         assertNotNull(v);
         assertEquals(List.of("ABC", "", "A"),
-                List.of(v.value(0).resolved(), v.value(1).resolved(), v.value(2).resolved()));
+                List.of(v.value(0).present(), v.value(1).present(), v.value(2).present()));
         assertSame(v, value("upper(X)", c), "the second reader is served the hoisted vector");
     }
 
@@ -739,7 +739,7 @@ class ExprCompilerResultContentTest
                 lbCtx(lb(true), null, library(Map.of("Glucose", "C1", "Hemo", "C2"))));
         assertNotNull(confirmed);
         assertEquals(List.of(true, true),
-                List.of(confirmed.value(0).resolved(), confirmed.value(1).resolved()));
+                List.of(confirmed.value(0).present(), confirmed.value(1).present()));
     }
 
 
@@ -752,7 +752,7 @@ class ExprCompilerResultContentTest
     {
         Vector v = value("define_variable_decode_matches()", lbCtx(lb(true), DEFINE_DECODES, null));
         assertNotNull(v);
-        assertEquals(true, v.value(0).resolved());
+        assertEquals(true, v.value(0).present());
         assertTrue(v.value(1).isMissing());
     }
 
@@ -766,7 +766,7 @@ class ExprCompilerResultContentTest
         Vector v = value("var_codelist_coded_values($n, \"DEFINE\")",
                 lbCtx(lb(true), DEFINE_DECODES, null));
         assertNotNull(v);
-        assertEquals(List.of("GLUC", "HGB"), v.value(0).resolved());
-        assertEquals(List.of("GLUC", "HGB"), v.value(1).resolved());
+        assertEquals(List.of("GLUC", "HGB"), v.value(0).present());
+        assertEquals(List.of("GLUC", "HGB"), v.value(1).present());
     }
 }

@@ -17,26 +17,29 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * ⭐ {@code PLAN-feature-null-free-value-channel-target} E13 (NV9, owner NV10 (a)): the CEILING of
- * the untyped {@code null} projections' consumers in this module's main sources.
+ * ⭐ The BAN on the untyped {@code null} projections in this module's main sources
+ * ({@code PLAN-retire-untyped-resolved-view} P7, after
+ * {@code PLAN-feature-null-free-value-channel-target} E13 (NV9, owner NV10 (a)) made it a ceiling).
  *
  * <p>
- * After NF §1 the value carrier is never {@code null}; what still answers {@code null} is a
+ * After NF §1 the value carrier is never {@code null}; what answered {@code null} was a
  * <b>projection</b> of a carrier that holds a {@code MissingValue} — {@code TypedValue.resolved()}
- * (and its {@code ConstVector.value} / {@code memberValue()} forms), asserted to mean exactly that.
- * Its consumers are the untyped transport the typed descriptor model has not replaced; the owner
- * ruled (NV10 (a), 2026-10-31) that the target counts as reached with the view in place and that
- * its retirement is a plan of its own, migrating each consumer to {@code cell()} /
- * {@code missing()}. This census keeps that population from growing meanwhile: <b>code</b> lines
- * (comments stripped) reading {@code .resolved()} or {@code .memberValue()}, per file, exactly.
+ * and its {@code ConstVector.value} / {@code memberValue()} forms, plus the wrapper
+ * {@code Minus.rawOperand} that answered it one hop further. All four are deleted; every former
+ * consumer reads the carrier ({@code missing()} / {@code isMissing()} first, then {@code cell()} or
+ * {@code present()}, which refuses a missing). This census keeps them at <b>zero</b>: <b>code</b>
+ * lines (comments stripped) per file, empty rosters, totals 0 — a planted consumer reds naming its
+ * file (the sensitivity tests below), so a reintroduction under the old names cannot pass unseen.
  * </p>
  *
  * <p>
- * ⛔ Exact equality, and deliberately directional in its message: a RISE reds naming the file — new
- * code reads the carrier ({@code cell()} / {@code missing()}), never the projection; a FALL reds
- * too, so the ceiling follows the migration down and cannot be re-filled unseen. The count is per
- * LINE, the measure the plan's census used (69 lines at {@code edba28d9}, 67 on 21 files after
- * {@code PLAN-corej-typed-number-carriers} and P1 of this plan).
+ * Two exact rosters stay, each may only fall (a RISE reds naming the file, a FALL reds too, so the
+ * roster follows the code down): the {@code present()} readers (the named untyped-transport residue
+ * the typed descriptor model of SPEC §1.6 retires), and the hand-over chain of residue (4) of NF §1
+ * (RV-Q3 (ii), owner 2026-11-03: {@code firstValue} → {@code handOver} / {@code datasetLevelValue}
+ * → {@code resolveVariable} → {@code definedVariable}, whose {@code null} for a missing is a
+ * contract of its own, not banned here). The count is per LINE, the measure the plans' census used
+ * (78 projection lines at {@code d275606e}, 0 after P7).
  * </p>
  */
 class UntypedProjectionConsumerCensusTest
@@ -60,43 +63,92 @@ class UntypedProjectionConsumerCensusTest
     private static final Path MAIN = Path.of("src", "main", "java", "net", "cumba", "corej",
             "core");
 
-    /** A walk that sees materially fewer files has gone wrong (365 main files 2026-11-01). */
+    /**
+     * A walk that sees materially fewer files has gone wrong (320 main files at {@code d275606e},
+     * 2026-11-04).
+     */
     private static final int MIN_MAIN_FILES = 300;
 
-    /** The ceiling of {@code .resolved()} code lines, per file (package-relative), 2026-11-01. */
-    private static final Map<String, Integer> RESOLVED_CEILING = ceiling("exec/BindingValue.java=3",
-            "exec/FindVars.java=2", "exec/FindingIdentity.java=1", "exec/GroupReadTable.java=1",
-            "exec/Minus.java=1", "exec/OrderedLists.java=1",
-            "exec/ReferencedDatasetVariables.java=1", "exec/RuleRunner.java=2",
-            "exec/ScalarDateExtremes.java=1", "expr/eval/ComputedVector.java=1",
-            "expr/eval/ConstVector.java=2", "expr/eval/DynamicColumnRead.java=1",
-            "expr/eval/ElementwiseLift.java=3", "expr/eval/ExprCompiler.java=17",
-            "expr/eval/InternKey.java=1", "expr/eval/ListArgument.java=1",
-            "expr/eval/ListVector.java=1", "expr/eval/Primitives.java=17",
-            "expr/eval/TemporalPredicates.java=2", "expr/eval/TextFunctions.java=3",
-            "expr/eval/spi/BuiltinFunctions.java=5");
+    /** {@code .resolved()} code lines, per file: BANNED, empty since P7 (2026-11-04). */
+    private static final Map<String, Integer> RESOLVED_CEILING = Map.of();
 
-    /** The ceiling of {@code .memberValue()} code lines, per file, 2026-11-01. */
-    private static final Map<String, Integer> MEMBER_VALUE_CEILING = ceiling("exec/Minus.java=1",
-            "exec/OrderedLists.java=1", "expr/eval/ExprCompiler.java=3",
-            "expr/eval/Primitives.java=1");
+    /** {@code .memberValue()} code lines, per file: BANNED, empty since P7 (2026-11-04). */
+    private static final Map<String, Integer> MEMBER_VALUE_CEILING = Map.of();
 
     /**
-     * The ceiling of {@code ConstVector.value()} code lines, per file, 2026-11-01 (null-free
-     * terminal review L2: the same projection, read on the broadcast form). Counted on a receiver
-     * the file declares as a {@code ConstVector} and as no other type ({@link #constValueScan}).
+     * {@code ConstVector.value()} code lines, per file — BANNED, empty since P7 (2026-11-04;
+     * null-free terminal review L2: the same projection, read on the broadcast form). Counted on a
+     * receiver the file declares as a {@code ConstVector} and as no other type
+     * ({@link #constValueScan}).
      */
-    private static final Map<String, Integer> CONST_VALUE_CEILING = ceiling(
-            "exec/BindingValue.java=1", "expr/eval/DynamicColumnRead.java=1",
-            "expr/eval/ElementwiseLift.java=1", "expr/eval/ExprCompiler.java=1",
-            "expr/eval/ListArgument.java=1");
+    private static final Map<String, Integer> CONST_VALUE_CEILING = Map.of();
 
     /** The totals the rosters add up to — asserted, so a roster edit cannot drift from them. */
-    private static final int RESOLVED_TOTAL = 67;
+    private static final int RESOLVED_TOTAL = 0;
 
-    private static final int MEMBER_VALUE_TOTAL = 6;
+    private static final int MEMBER_VALUE_TOTAL = 0;
 
-    private static final int CONST_VALUE_TOTAL = 5;
+    private static final int CONST_VALUE_TOTAL = 0;
+
+    /**
+     * ⭐ {@code PLAN-retire-untyped-resolved-view} (RV-T4): {@code .present()} — the non-null
+     * successor of the projection for the consumers that test or pass on a present payload
+     * ({@code TypedValue.present()}, which refuses a missing carrier) — or its reference. Its
+     * readers are the named untyped-transport residue the typed descriptor model (SPEC §1.6)
+     * retires: an EXACT roster, so a new reader reds (read {@code cell()} / {@code missing()}
+     * first) and a retired one lowers it. ⚠ The scan is textual: the roster also holds the other
+     * accessors named {@code present()} at {@code d275606e} ({@code Primitives.MemberSet} and the
+     * like — 15 lines: {@code GroupSemantics} 7, {@code IndexHelper} 2, {@code Primitives} 3,
+     * {@code RulePackageLoader} 3).
+     */
+    private static final Pattern PRESENT = Pattern
+            .compile("\\.\\s*present\\s*\\(\\s*\\)|::\\s*present\\b");
+
+    /** The exact roster of {@code .present()} code lines, per file. */
+    private static final Map<String, Integer> PRESENT_ROSTER = ceiling("RulePackageLoader.java=3",
+            "exec/BindingValue.java=2", "exec/DictionaryFunctions.java=1", "exec/FindVars.java=2",
+            "exec/FindingIdentity.java=1", "exec/GroupReadTable.java=1",
+            "exec/GroupSemantics.java=7", "exec/IndexHelper.java=2",
+            "exec/ListFunctionSupport.java=5", "exec/Minus.java=1", "exec/OrderedLists.java=1",
+            "exec/ReferencedDatasetVariables.java=1", "exec/RuleRunner.java=2",
+            "exec/ScalarMetadataFunctions.java=1", "expr/eval/CaseFold.java=1",
+            "expr/eval/ComputedVector.java=1", "expr/eval/ConstVector.java=1",
+            "expr/eval/DynamicColumnRead.java=2", "expr/eval/ElementwiseLift.java=4",
+            "expr/eval/ExprCompiler.java=18", "expr/eval/InternKey.java=1",
+            "expr/eval/ListArgument.java=2", "expr/eval/ListVector.java=1",
+            "expr/eval/Primitives.java=17", "expr/eval/TextFunctions.java=3",
+            "expr/eval/spi/BuiltinFunctions.java=6");
+
+    private static final int PRESENT_TOTAL = 87;
+
+    /**
+     * ⭐ {@code PLAN-retire-untyped-resolved-view} P7 (RV-T2): the retired wrapper
+     * {@code Minus.rawOperand} — it answered the projection one hop further — is BANNED: no code
+     * line in the main sources calls it (its successor {@code Minus.operandValue} answers the
+     * carrier).
+     */
+    private static final Pattern RAW_OPERAND = Pattern.compile("\\brawOperand\\s*\\(");
+
+    /**
+     * ⭐ RV-Q3 (ii), owner 2026-11-03 — <b>residue (4) of NF §1</b>: the hand-over value of a
+     * dataset-level binding answers {@code null} for a missing ({@code BindingValue.firstValue},
+     * which writes it out, and the chain it heads: {@code handOver}, {@code datasetLevelValue},
+     * {@code EvaluationContext.resolveVariable}, {@code ExprCompiler.definedVariable}). Not banned
+     * — the raw-value hand-over vocabulary is a contract of its own — but its code lines
+     * (declarations and calls) are an EXACT roster that may only fall; its retirement is a plan of
+     * its own.
+     */
+    private static final Pattern HAND_OVER = Pattern.compile(
+            "\\b(?:firstValue|handOver|datasetLevelValue|resolveVariable|definedVariable)\\s*\\(");
+
+    /** The exact hand-over roster, per file, at the retirement (49 lines). */
+    private static final Map<String, Integer> HAND_OVER_ROSTER = ceiling("exec/BindingValue.java=4",
+            "exec/EvaluationContext.java=2", "exec/GroupSplice.java=8",
+            "exec/GroupedAggregate.java=1", "exec/OperatorRegistry.java=2",
+            "exec/RuleRunner.java=2", "expr/eval/BroadcastFold.java=5",
+            "expr/eval/ExprCompiler.java=23", "expr/eval/spi/BuiltinFunctions.java=2");
+
+    private static final int HAND_OVER_TOTAL = 49;
 
     /** A no-argument {@code x.value()} read on a lower-case receiver. */
     private static final Pattern VALUE_READ = Pattern
@@ -229,6 +281,46 @@ class UntypedProjectionConsumerCensusTest
             }
         }
         return line;
+    }
+
+
+    /** P7: the retired wrapper is banned; the hand-over chain (residue (4)) is an exact roster. */
+    @Test
+    void theRetiredWrapperIsBannedAndTheHandOverChainIsExact() throws IOException
+    {
+        assertEquals(Map.of(), scan(MAIN, RAW_OPERAND, new int[1]),
+                "Minus.rawOperand is retired — read Minus.operandValue (the carrier)");
+        assertEquals(HAND_OVER_TOTAL, sum(HAND_OVER_ROSTER), "the hand-over roster's total");
+        assertEquals(List.of(), movement(HAND_OVER_ROSTER, scan(MAIN, HAND_OVER, new int[1]),
+                "the hand-over chain"), "the hand-over chain (residue (4)) moved");
+    }
+
+
+    /** P7's sensitivity arm: a planted wrapper call and a planted hand-over call are counted. */
+    @Test
+    void aPlantedWrapperCallAndAPlantedHandOverAreCounted(@TempDir Path fixture) throws IOException
+    {
+        Path pkg = Files.createDirectories(fixture.resolve("exec"));
+        Files.writeString(pkg.resolve("Planted.java"),
+                String.join("\n", "package x;", "class Planted {",
+                        "  Object a(Vector v) { return Minus.rawOperand(v, 1); }",
+                        "  Object b(Vector v) { return BindingValue.handOver(v); } // handOver(v)",
+                        "  Object c(Vector v) { return reportedHandOver(v); }", "}") + "\n",
+                StandardCharsets.UTF_8);
+        assertEquals(Map.of("exec/Planted.java", 1), scan(fixture, RAW_OPERAND, new int[1]));
+        assertEquals(Map.of("exec/Planted.java", 1), scan(fixture, HAND_OVER, new int[1]),
+                "handOver counts once; the comment and reportedHandOver do not");
+    }
+
+
+    /** RV-T4: the {@code present()} readers, exactly — they may only fall. */
+    @Test
+    void thePresentReadersAreExactlyTheRoster() throws IOException
+    {
+        assertEquals(PRESENT_TOTAL, sum(PRESENT_ROSTER), "the .present() roster's total");
+        assertEquals(List.of(),
+                movement(PRESENT_ROSTER, scan(MAIN, PRESENT, new int[1]), ".present()"),
+                "the present() readers moved");
     }
 
 

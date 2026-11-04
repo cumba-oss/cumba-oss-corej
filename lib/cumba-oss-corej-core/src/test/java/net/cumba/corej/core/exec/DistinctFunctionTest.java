@@ -127,7 +127,7 @@ class DistinctFunctionTest
     {
         Vector v = vector(call, ctx);
         assertInstanceOf(ConstVector.class, v, "an ungrouped distinct is one dataset-level list");
-        return (List<?>) v.value(0).resolved();
+        return (List<?>) v.value(0).present();
     }
 
 
@@ -138,7 +138,7 @@ class DistinctFunctionTest
         List<List<?>> out = new ArrayList<>();
         for (int row = 0; row < ctx.rowCount(); row++)
         {
-            out.add((List<?>) v.value(row).resolved());
+            out.add((List<?>) v.value(row).present());
         }
         return out;
     }
@@ -670,7 +670,7 @@ class DistinctFunctionTest
         EvaluationContext ctx = EvaluationContext.builder().table(lb()).build();
         Vector v = vector("distinct(VISITNUM, domain=SV, group=[USUBJID])", ctx);
         assertInstanceOf(ConstVector.class, v);
-        assertEquals(List.of(), v.value(3).resolved());
+        assertEquals(List.of(), v.value(3).present());
     }
 
 

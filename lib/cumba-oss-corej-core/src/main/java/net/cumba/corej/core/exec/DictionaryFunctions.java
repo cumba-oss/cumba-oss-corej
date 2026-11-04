@@ -14,6 +14,7 @@ import net.cumba.corej.core.expr.eval.EvalFunction;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.FunctionDescriptor;
 import net.cumba.corej.core.expr.eval.FunctionRegistry;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.UngatedProviderReachException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.dictionary.house.DictionaryLevels;
@@ -710,13 +711,14 @@ public final class DictionaryFunctions
 
 
     /**
-     * The dictionary type, read through {@link Minus#rawOperand} (W1a fold, R5 review A-L3): a
+     * The dictionary type, read through {@link Minus#operandValue} (W1a fold, R5 review A-L3): a
      * constant's member value, else row 0 — never row 0 of a zero-row table.
      */
     private static String typeOf(Vector typeArgument, int rowCount)
     {
-        Object type = Minus.rawOperand(typeArgument, rowCount);
-        return type == null ? "" : type.toString();
+        TypedValue carried = Minus.operandValue(typeArgument, rowCount);
+        // absent, a zero-row table or a missing value: no type ("")
+        return carried == null || carried.missing() != null ? "" : carried.present().toString();
     }
 
 

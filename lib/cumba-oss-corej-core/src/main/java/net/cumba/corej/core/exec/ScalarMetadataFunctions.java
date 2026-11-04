@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.metadata.CdiscDomainResolver;
 import net.cumba.datatable.DataTableColumnMeta;
@@ -465,7 +466,10 @@ public final class ScalarMetadataFunctions
     /** A static integer argument (an integer literal, guaranteed by the compile seam), or null. */
     private static @Nullable Integer staticInteger(@Nullable Vector arg, int rowCount)
     {
-        return Minus.rawOperand(arg, rowCount) instanceof Number n ? n.intValue() : null;
+        TypedValue carried = Minus.operandValue(arg, rowCount);
+        return carried != null && carried.missing() == null && carried.present() instanceof Number n
+                ? n.intValue()
+                : null;
     }
 
 

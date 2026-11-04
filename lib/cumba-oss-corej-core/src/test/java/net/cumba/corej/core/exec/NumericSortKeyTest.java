@@ -124,13 +124,13 @@ class NumericSortKeyTest
                 "sequence(VISITNMC, group=[USUBJID], by=[asc(num(VISITNMC), nulls=\"last\")])"),
                 ctx);
         assertNotNull(v);
-        assertEquals(List.of("9", "10", "UNS", ""), v.value(0).resolved(),
+        assertEquals(List.of("9", "10", "UNS", ""), v.value(0).present(),
                 "numbers by value, then the unconvertible cells (file order), nulls=last");
-        assertEquals(List.of("5", "5.0"), v.value(4).resolved(), "the tie by the cell's own text");
+        assertEquals(List.of("5", "5.0"), v.value(4).present(), "the tie by the cell's own text");
         Vector plain = ExprCompiler.evaluateValueExpression(CheckExpressionParser
                 .parse("sequence(VISITNMC, group=[USUBJID], by=[asc(VISITNMC)])"), ctx);
         assertNotNull(plain);
-        assertEquals(List.of("", "10", "9", "UNS"), plain.value(0).resolved(),
+        assertEquals(List.of("", "10", "9", "UNS"), plain.value(0).present(),
                 "control: the plain key of a mixed text column orders as text");
     }
 

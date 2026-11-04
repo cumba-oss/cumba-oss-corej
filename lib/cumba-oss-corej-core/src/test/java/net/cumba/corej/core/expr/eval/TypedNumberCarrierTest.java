@@ -251,7 +251,7 @@ class TypedNumberCarrierTest
             IDataValue cell = v.value(0).cell();
             assertEquals(DataValueType.DOUBLE, cell.getType(), e);
             assertEquals("1", cell.getValueAsString(), e + ": the canonical number text");
-            assertEquals(1L, v.value(0).resolved(), e + ": a Long payload");
+            assertEquals(1L, v.value(0).present(), e + ": a Long payload");
             assertEquals(NUMERIC, v.definiteKind(), e);
         }
     }
@@ -267,13 +267,13 @@ class TypedNumberCarrierTest
         assertEquals(NUMERIC, ColumnTypeGate.kindOf(numeric.value(0).cell().getType()),
                 "the column's own number cell");
         assertEquals("3", numeric.value(0).cell().getValueAsString());
-        assertInstanceOf(Number.class, numeric.value(2).resolved(),
+        assertInstanceOf(Number.class, numeric.value(2).present(),
                 "the literal's own number payload, not a derived cell's text (census H-1)");
         Vector text = value("coalesce(CHARCOL, \"x\")");
         assertEquals(DataValueType.STRING, text.declaredType());
         assertEquals(CHARACTER, text.definiteKind());
-        assertEquals("x", text.value(1).resolved(), "\"\" is skipped");
-        assertEquals("a", text.value(0).resolved());
+        assertEquals("x", text.value(1).present(), "\"\" is skipped");
+        assertEquals("a", text.value(0).present());
         IDataTable withA = net.cumba.corej.core.exec.RealTables.of("AE")
                 .dbl("N", MissingValue.MIS_A.asDouble()).dbl("M", MissingValue.MIS_A.asDouble())
                 .build();

@@ -91,7 +91,7 @@ class CodelistAttributesTest
                 .parse("get_codelist_attributes(TSVCDREF, TSVCDVER, ct_attribute=\"Term CCODE\")");
         return Objects.requireNonNull(
                 net.cumba.corej.core.expr.eval.ExprCompiler.evaluateValueExpression(call, ctx))
-                .value(0).resolved();
+                .value(0).present();
     }
 
 
@@ -175,7 +175,7 @@ class CodelistAttributesTest
                 List.of(ConstVector.of("CDISC"), ConstVector.of("2024-09-27"),
                         ConstVector.of("Term CCODE")));
         assertInstanceOf(ConstVector.class, v, "an aggregate is broadcast, option 2 of §3.1");
-        assertEquals(List.of("C1", "C2"), ((ConstVector) v).value());
+        assertEquals(List.of("C1", "C2"), ((ConstVector) v).typed().present());
     }
 
     // ------------------------------------------------------------------ the capability
@@ -419,10 +419,10 @@ class CodelistAttributesTest
             EvaluationContext second = first.toBuilder()
                     .variables(new LinkedHashMap<>(Map.of(target, "B"))).build();
             assertEquals(List.of("a1"), net.cumba.corej.core.expr.eval.ExprCompiler
-                    .evaluateValueExpression(call, first).value(0).resolved(), target);
+                    .evaluateValueExpression(call, first).value(0).present(), target);
             assertEquals(List.of("b1"),
                     net.cumba.corej.core.expr.eval.ExprCompiler
-                            .evaluateValueExpression(call, second).value(0).resolved(),
+                            .evaluateValueExpression(call, second).value(0).present(),
                     target + ": the second context shares the memo but not the shadowed name");
             assertEquals(List.of("A-v1", "B-v1"), asked, target);
         }

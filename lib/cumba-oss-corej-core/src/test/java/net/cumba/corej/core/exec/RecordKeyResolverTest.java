@@ -236,7 +236,7 @@ class RecordKeyResolverTest
         expected.addAll((List<?>) java.util.Objects.requireNonNull(LibraryLists.naturalKeyVariables(
                 net.cumba.corej.core.expr.eval.EvalRun.fullRange(EvaluationContext.builder()
                         .table(xx).libraryProvider(library).datasetResolver(NO_RESOLVER).build()),
-                List.of()).value(0).resolved()));
+                List.of()).value(0).present()));
         assertEquals(expected, names(spec));
     }
 

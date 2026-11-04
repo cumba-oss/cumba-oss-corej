@@ -46,9 +46,9 @@ class PerCallFlagAbsentDefaultTest
         Vector caseSensitive = flag(EMPTY, "1 == 2", CaseFold.CASE_SENSITIVE_DEFAULT);
         Vector qualifiers = flag(EMPTY, "1 == 1", ReferencedDatasetVariables.QUALIFIERS_DEFAULT);
         assertAll(() -> assertNotNull(caseSensitive, "a value, never no vector"),
-                () -> assertEquals((Object) true, caseSensitive.value(0).resolved(),
+                () -> assertEquals((Object) true, caseSensitive.value(0).present(),
                         "case_sensitive's default, not the expression's false"),
-                () -> assertEquals((Object) false, qualifiers.value(0).resolved(),
+                () -> assertEquals((Object) false, qualifiers.value(0).present(),
                         "qualifiers' default, not the expression's true"));
     }
 
@@ -58,10 +58,10 @@ class PerCallFlagAbsentDefaultTest
     {
         assertAll(
                 () -> assertEquals((Object) false,
-                        flag(ONE, "1 == 2", CaseFold.CASE_SENSITIVE_DEFAULT).value(0).resolved()),
+                        flag(ONE, "1 == 2", CaseFold.CASE_SENSITIVE_DEFAULT).value(0).present()),
                 () -> assertEquals((Object) true,
                         flag(ONE, "1 == 1", ReferencedDatasetVariables.QUALIFIERS_DEFAULT).value(0)
-                                .resolved()));
+                                .present()));
     }
 
 

@@ -137,7 +137,7 @@ class ComputedVectorCompactionTest
         }
         assertEquals(alike.length, levels.size(), "one level per distinguishable value");
         assertEquals(Double.doubleToRawLongBits(ODD_NAN),
-                Double.doubleToRawLongBits((Double) frozen.value(3).resolved()));
+                Double.doubleToRawLongBits((Double) frozen.value(3).present()));
     }
 
 
@@ -164,7 +164,7 @@ class ComputedVectorCompactionTest
         assertEquals("fallback:cardinality", stored.form(), "k > rows / 2");
         ComputedVector fallback = (ComputedVector) stored.vector();
         assertChannelsEqual(untyped(DataValueType.STRING, p), fallback);
-        assertSame(loaded, fallback.value(7).resolved(),
+        assertSame(loaded, fallback.value(7).present(),
                 "a fallback string is the interned instance (MO1)");
     }
 
@@ -177,7 +177,7 @@ class ComputedVectorCompactionTest
                 untyped(DataValueType.STRING, r -> r % 2 == 0 ? fresh("HEMATOLOGY") : "OTHER"))
                 .vector();
         assertTrue(frozen.isFrozen());
-        assertSame(loaded, frozen.value(0).resolved());
+        assertSame(loaded, frozen.value(0).present());
         assertSame(frozen.value(0), frozen.value(2), "a level is one carrier for all its rows");
     }
 
@@ -223,7 +223,7 @@ class ComputedVectorCompactionTest
         assertThrows(IndexOutOfBoundsException.class, () -> none.value(0));
         Vector one = ComputedVector.storeForm(new ComputedVector(1, DataValueType.STRING, _ -> "x"))
                 .vector();
-        assertEquals("x", one.value(0).resolved());
+        assertEquals("x", one.value(0).present());
     }
 
 
@@ -254,7 +254,7 @@ class ComputedVectorCompactionTest
             }
             assertNull(innerRef.get(), "the inner vector is unreachable once only the stored"
                     + " outer form holds the result (highCardinality=" + highCardinality + ")");
-            assertEquals("v1!", stored.value(1).resolved(), "the stored form still answers");
+            assertEquals("v1!", stored.value(1).present(), "the stored form still answers");
         }
     }
 
@@ -264,7 +264,7 @@ class ComputedVectorCompactionTest
     {
         ComputedVector inner = untyped(DataValueType.STRING,
                 highCardinality ? r -> "v" + r : r -> "v" + (r % 3));
-        ComputedVector outer = untyped(DataValueType.STRING, r -> inner.value(r).resolved() + "!");
+        ComputedVector outer = untyped(DataValueType.STRING, r -> inner.value(r).present() + "!");
         return List.of(ComputedVector.storeForm(outer).vector(), new WeakReference<>(inner));
     }
 
@@ -287,8 +287,8 @@ class ComputedVectorCompactionTest
                         untyped(DataValueType.STRING, r -> "b" + (r % 4))));
         for (int r = 0; r < ROWS; r++)
         {
-            assertEquals(String.valueOf(reference.value(r).resolved()),
-                    String.valueOf(storedList.value(r).resolved()));
+            assertEquals(String.valueOf(reference.value(r).present()),
+                    String.valueOf(storedList.value(r).present()));
             assertNotSame(storedList.value(r), storedList.value(r), "no row memo is kept");
         }
     }
@@ -334,7 +334,11 @@ class ComputedVectorCompactionTest
             assertEquals(e.missing(), a.missing(), at + " missing identity");
             assertEquals(e.isMissing(), a.isMissing(), at + " isMissing");
             assertEquals(e.sourceCell() == null, a.sourceCell() == null, at + " cell-backed");
-            assertEquals(key(e.resolved()), key(a.resolved()), at + " resolved");
+            if (!e.isMissing())
+            {
+                // the missing identity is compared above; a present row compares its payload
+                assertEquals(key(e.present()), key(a.present()), at + " present payload");
+            }
             IDataValue ec = e.cell();
             IDataValue ac = a.cell();
             assertEquals(ec.getClass(), ac.getClass(), at + " cell class");

@@ -476,7 +476,8 @@ public final class GroupReadTable extends AbstractDataTable
             {
                 return cell;
             }
-            if (tv.resolved() instanceof Collection<?>)
+            // present: the missing row returned above
+            if (tv.present() instanceof Collection<?>)
             {
                 throw new GroupSplice.GroupSpliceException(
                         "a value key member answered a list" + " at row " + (aRow + 1)

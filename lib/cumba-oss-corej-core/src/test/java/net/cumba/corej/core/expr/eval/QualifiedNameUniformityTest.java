@@ -1360,7 +1360,7 @@ class QualifiedNameUniformityTest
                 TypedValue tv = v.value(r);
                 sb.append(" [").append(r).append(':').append(tv.type()).append('|')
                         .append(tv.missing()).append('|')
-                        .append(tv.missing() != null ? "" : String.valueOf(tv.resolved()))
+                        .append(tv.missing() != null ? "" : String.valueOf(tv.present()))
                         .append(']');
             }
             return new Outcome("VALUES", sb.toString());

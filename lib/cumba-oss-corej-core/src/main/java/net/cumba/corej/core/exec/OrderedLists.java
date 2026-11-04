@@ -7,6 +7,7 @@ import java.util.List;
 import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.ConstVector;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
@@ -151,7 +152,7 @@ public final class OrderedLists
     {
         if (list instanceof ConstVector constant)
         {
-            return ConstVector.of(collapse(normalize("collapse_runs", constant.memberValue())),
+            return ConstVector.of(collapse(normalize("collapse_runs", constant.typed())),
                     () -> "collapse_runs");
         }
         return new ComputedVector(rowCount, DataValueType.STRING,
@@ -197,16 +198,18 @@ public final class OrderedLists
         {
             return null;
         }
-        return normalize(function, vector.value(row).resolved());
+        return normalize(function, vector.value(row));
     }
 
 
-    private static @Nullable List<Object> normalize(String function, @Nullable Object value)
+    private static @Nullable List<Object> normalize(String function, TypedValue carried)
     {
-        if (value == null)
+        if (carried.missing() != null)
         {
+            // a missing value holds no list
             return null;
         }
+        Object value = carried.present();
         if (!(value instanceof Collection<?> items))
         {
             throw new RuleDefinitionException(function + " takes a list, not the value " + value

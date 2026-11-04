@@ -221,8 +221,10 @@ public final class BuiltinFunctions implements FunctionProvider
                 {
                     return 0L;
                 }
-                Object resolved = x.value(row).resolved();
-                return resolved instanceof Collection<?> c ? (long) c.size() : 1L;
+                TypedValue value = x.value(row);
+                return value.missing() == null && value.present() instanceof Collection<?> c
+                        ? (long) c.size()
+                        : 1L;
             });
         };
         value(fns, "count", count);
@@ -643,8 +645,8 @@ public final class BuiltinFunctions implements FunctionProvider
         // is the datatable fallback or null, and both say nothing about "supplied".
         bool(fns, "define_available", List.of(), (run, _) -> allRows(run.rowCount(),
                 run.ctx().getDefinePresence() != net.cumba.corej.core.exec.DefinePresence.ABSENT));
-        bool(fns, "available", List.of(p("x")), (run, args) -> allRows(run.rowCount(),
-                resultAvailable(args.get(0).value(0).resolved())));
+        bool(fns, "available", List.of(p("x")),
+                (run, args) -> allRows(run.rowCount(), resultAvailable(args.get(0).value(0))));
         // T1: dictionary_available(<type>): true iff a dictionary of the named type is loaded into
         // the runtime dictionary provider. Injected as a Precondition gate for every inline
         // dictionary-backed call (a registry function declaring the DICTIONARY capability,
@@ -1602,7 +1604,8 @@ public final class BuiltinFunctions implements FunctionProvider
      */
     private static Object selected(TypedValue tv)
     {
-        Object payload = Objects.requireNonNull(tv.resolved());
+        // a present value: present() refuses a missing loudly
+        Object payload = tv.present();
         return payload instanceof String && tv.cell().getType() != DataValueType.STRING ? tv.cell()
                 : payload;
     }
@@ -1662,8 +1665,8 @@ public final class BuiltinFunctions implements FunctionProvider
      */
     private static String constString(Vector v)
     {
-        Object o = v.value(0).resolved();
-        return o != null ? o.toString() : "";
+        TypedValue only = v.value(0);
+        return only.missing() != null ? "" : only.present().toString();
     }
 
 
@@ -1735,8 +1738,7 @@ public final class BuiltinFunctions implements FunctionProvider
         {
             return null;
         }
-        Object o = tv.resolved();
-        return o == null ? null : o.toString();
+        return tv.present().toString();
     }
 
 
@@ -1789,10 +1791,10 @@ public final class BuiltinFunctions implements FunctionProvider
     /**
      * {@code is_valid_duration}'s {@code negative=} flag, read once per call (review RB6 L5) the
      * way {@code CaseFold.caseSensitive} reads {@code case_sensitive=}: through
-     * {@code Minus.rawOperand}, so a zero-row table reads it as absent, never as row 0; absent or a
-     * missing value is the default {@code false}; a computed value of another type — reachable only
-     * where stage A does not type the call — is the rule's ERROR (D35 "written wrong"), never a
-     * silent {@code false}.
+     * {@code Minus.operandValue}, so a zero-row table reads it as absent, never as row 0; absent or
+     * a missing value is the default {@code false}; a computed value of another type — reachable
+     * only where stage A does not type the call — is the rule's ERROR (D35 "written wrong"), never
+     * a silent {@code false}.
      *
      * @param flag
      *            the flag's vector, or {@code null} when the parameter is absent
@@ -1802,11 +1804,13 @@ public final class BuiltinFunctions implements FunctionProvider
      */
     static boolean negativeFlag(@Nullable Vector flag, int rowCount)
     {
-        Object value = net.cumba.corej.core.exec.Minus.rawOperand(flag, rowCount);
-        if (value == null)
+        TypedValue carried = net.cumba.corej.core.exec.Minus.operandValue(flag, rowCount);
+        if (carried == null || carried.missing() != null)
         {
+            // absent, a zero-row table or a missing value: the default
             return NEGATIVE_DEFAULT;
         }
+        Object value = carried.present();
         if (value instanceof Boolean flagValue)
         {
             return flagValue;
@@ -2055,9 +2059,10 @@ public final class BuiltinFunctions implements FunctionProvider
      * empty result). The {@code available(<x>)} gate folds this to a Precondition verdict. (Moved
      * from the retired operation executor in runbook W8.)
      */
-    private static boolean resultAvailable(@Nullable Object result)
+    private static boolean resultAvailable(TypedValue result)
     {
-        return result != null && !(result instanceof Collection<?> c && c.isEmpty());
+        return result.missing() == null
+                && !(result.present() instanceof Collection<?> c && c.isEmpty());
     }
 
 }

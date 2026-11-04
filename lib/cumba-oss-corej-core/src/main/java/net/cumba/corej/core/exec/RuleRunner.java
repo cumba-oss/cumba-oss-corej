@@ -3907,12 +3907,12 @@ public final class RuleRunner
         {
             return OutputEntryKind.of(ov).defaultValue();
         }
-        Object resolved = cell.resolved();
-        if (resolved instanceof java.util.Collection<?> c)
+        Object payload = cell.present();
+        if (payload instanceof java.util.Collection<?> c)
         {
             return renderCollection(c);
         }
-        return resolved instanceof Number || resolved instanceof Boolean ? scalarToString(resolved)
+        return payload instanceof Number || payload instanceof Boolean ? scalarToString(payload)
                 : reportedValue(cell.cell());
     }
 
@@ -5444,9 +5444,10 @@ public final class RuleRunner
                     requireRow(table, row, varName);
                     net.cumba.corej.core.expr.eval.TypedValue cell = perRow.value((int) row);
                     values.put(varName,
-                            cell.resolved() instanceof java.util.Collection<?> c
-                                    ? renderCollection(c)
-                                    : reportedValue(cell.cell()));
+                            cell.missing() == null
+                                    && cell.present() instanceof java.util.Collection<?> c
+                                            ? renderCollection(c)
+                                            : reportedValue(cell.cell()));
                 }
                 else
                 {

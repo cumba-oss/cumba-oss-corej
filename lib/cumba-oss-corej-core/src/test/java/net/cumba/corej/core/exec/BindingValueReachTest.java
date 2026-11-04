@@ -45,7 +45,7 @@ class BindingValueReachTest
         IDataTable uniform = RealTables.of("AE").str("AETERM", "a", "a", "a").build();
         EvaluationContext same = EvaluationContext.builder().table(uniform).build();
         assertEquals("a",
-                datasetLevel("$t", "AETERM").vector(new EvalRun(same, 0, 1)).value(2).resolved(),
+                datasetLevel("$t", "AETERM").vector(new EvalRun(same, 0, 1)).value(2).present(),
                 "the control: a uniform value reads on every row of the table");
     }
 

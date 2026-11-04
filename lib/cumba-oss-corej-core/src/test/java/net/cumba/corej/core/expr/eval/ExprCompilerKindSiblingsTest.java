@@ -140,10 +140,10 @@ class ExprCompilerKindSiblingsTest
                 .table(RealTables.of("AE").str("A", "a", "q").str("Y", "x", "yy").build()).build();
         Vector overList = java.util.Objects.requireNonNull(ExprCompiler.evaluateValueExpression(
                 CheckExpressionParser.parse("len(values([A, Y]) ~ /^(.*)$/$1/)"), two));
-        assertEquals("[1, 1]", String.valueOf(overList.value(0).resolved()));
-        assertEquals("[1, 2]", String.valueOf(overList.value(1).resolved()));
+        assertEquals("[1, 1]", String.valueOf(overList.value(0).present()));
+        assertEquals("[1, 2]", String.valueOf(overList.value(1).present()));
         Vector overColumn = java.util.Objects.requireNonNull(ExprCompiler
                 .evaluateValueExpression(CheckExpressionParser.parse("len(Y ~ /^(.*)$/$1/)"), two));
-        assertEquals("2", String.valueOf(overColumn.value(1).resolved()));
+        assertEquals("2", String.valueOf(overColumn.value(1).present()));
     }
 }

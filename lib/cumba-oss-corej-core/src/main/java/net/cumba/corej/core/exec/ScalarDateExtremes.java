@@ -185,7 +185,7 @@ public final class ScalarDateExtremes
         }
         TypedValue tv = ties.value(0);
         return tv.missing() == null
-                && GroupedAggregate.TIES_PRECISE.equals(String.valueOf(tv.resolved()));
+                && GroupedAggregate.TIES_PRECISE.equals(tv.cell().getValueAsString());
     }
 
 

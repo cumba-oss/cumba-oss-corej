@@ -99,7 +99,8 @@ final class FindingIdentity
         public Object identityAt(IDataTable table, int row)
         {
             TypedValue value = vector.value(row);
-            return value.resolved() instanceof Collection<?> c ? c : cellIdentity(value.cell());
+            return value.missing() == null && value.present() instanceof Collection<?> c ? c
+                    : cellIdentity(value.cell());
         }
     }
 

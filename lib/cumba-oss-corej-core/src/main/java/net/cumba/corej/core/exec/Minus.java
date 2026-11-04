@@ -9,6 +9,7 @@ import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.Primitives;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
@@ -93,7 +94,7 @@ public final class Minus
 
     /**
      * The list-only operand reader of {@code minus} and {@code union} (runbook W4 M2 — one reader,
-     * one behaviour): the <b>dataset-level</b> value of the operand ({@link #rawOperand}: a
+     * one behaviour): the <b>dataset-level</b> value of the operand ({@link #operandValue}: a
      * constant list's elements, any other vector its first row's value — a list binding computed
      * per row over a dataset-level list, {@code upper($list)}, holds the same list on every row),
      * each element keyed by {@link #setElement}; an absent operand, or a zero-row non-constant one,
@@ -127,11 +128,13 @@ public final class Minus
     static List<Object> listOnly(@Nullable Vector operand, int rowCount, String function,
             String operandLabel, String setOperation)
     {
-        Object value = rawOperand(operand, rowCount);
-        if (value == null)
+        TypedValue carried = operandValue(operand, rowCount);
+        if (carried == null || carried.missing() != null)
         {
+            // an absent operand, a zero-row table or a missing value carries no elements
             return List.of();
         }
+        Object value = carried.present();
         if (value.getClass().isArray())
         {
             throw new IllegalStateException("an array is not a list value (NNL \u00a71)");
@@ -153,18 +156,29 @@ public final class Minus
 
 
     /**
-     * The value a dataset-level list operand carries — a {@code ConstVector}'s member value,
-     * otherwise row 0's resolved value; {@code null} for an absent operand or a zero-row
-     * non-constant vector. Read by {@link #listOnly}, the reader {@link Union} shares, and the
-     * per-call {@code case_sensitive=} flag ({@code CaseFold.caseSensitive}).
+     * The carrier of a dataset-level operand — a {@code ConstVector}'s own carrier, otherwise row
+     * 0's — or {@code null} when there is NO value to read: an absent optional operand (residue (3)
+     * of NF §1, a registry function's {@code null} argument entry) or a zero-row non-constant
+     * vector. A missing value is a carrier ({@link TypedValue#missing()}), never this {@code null}:
+     * every reader writes its missing answer out, then reads {@link TypedValue#present()}. Read by
+     * {@link #listOnly}, the reader {@link Union} shares, the static argument readers of
+     * {@code ListFunctionSupport} and the per-call flags ({@code CaseFold.caseSensitive},
+     * {@code negative=}).
+     *
+     * <p>
+     * ⭐ {@code PLAN-retire-untyped-resolved-view} (P0's wrapper roster): this replaces
+     * {@code rawOperand}, which answered the untyped projection — {@code null} for an absent
+     * operand, a zero-row table AND a missing value alike — so its callers could not tell a missing
+     * value from no value. Its name is banned by {@code UntypedProjectionConsumerCensusTest}.
+     * </p>
      *
      * @param operand
      *            the operand's vector, or {@code null} when it is absent
      * @param rowCount
      *            the run's row count
-     * @return the carried value, or {@code null}
+     * @return the carrier, or {@code null} when there is no value to read
      */
-    public static @Nullable Object rawOperand(@Nullable Vector operand, int rowCount)
+    public static @Nullable TypedValue operandValue(@Nullable Vector operand, int rowCount)
     {
         if (operand == null)
         {
@@ -172,13 +186,13 @@ public final class Minus
         }
         if (operand instanceof ConstVector constant)
         {
-            return constant.memberValue();
+            return constant.typed();
         }
         if (rowCount <= 0)
         {
             return null;
         }
-        return operand.value(0).resolved();
+        return operand.value(0);
     }
 
 

@@ -10,12 +10,6 @@ import org.jspecify.annotations.Nullable;
  * {@link TypedValue} is computed once at construction (the value is row-independent), so per-row
  * reads allocate nothing.
  *
- * @param value
- *            the broadcast value's <b>projection</b> (a {@link String}, {@link Number},
- *            {@link Boolean} or list) — {@code null} exactly when the carrier {@code typed} holds a
- *            {@link net.cumba.datatable.values.MissingValue} (NV9 of
- *            {@code PLAN-feature-null-free-value-channel-target}, asserted by the compact
- *            constructor): the value itself is the carrier, which is never {@code null} (NF §1)
  * @param declaredType
  *            the statically-declared type for operand-homogeneity checks
  * @param typed
@@ -28,40 +22,22 @@ import org.jspecify.annotations.Nullable;
  *            every other constant — a string, a {@code null} broadcast, an absent-column default —
  *            is {@code null} and never checked
  */
-public record ConstVector(@Nullable Object value, DataValueType declaredType, TypedValue typed,
+public record ConstVector(DataValueType declaredType, TypedValue typed,
         ColumnTypeGate.@Nullable Kind definiteKind) implements Vector
 {
-
-    /**
-     * NV9: the {@code value} projection is {@code null} exactly when the carrier holds a
-     * {@code MissingValue} — a {@code null} broadcast no longer exists, a missing one is a cell
-     * ({@link #ofCell}).
-     */
-    public ConstVector
-    {
-        if ((value == null) != (typed.missing() != null))
-        {
-            throw new IllegalArgumentException("a ConstVector's value is null exactly when its"
-                    + " carrier holds a MissingValue (NV9): value=" + value + ", missing="
-                    + typed.missing());
-        }
-    }
-
 
     /**
      * A constant with no definite kind — the record form every unclassified constant producer
      * builds.
      *
-     * @param value
-     *            the broadcast value
      * @param declaredType
      *            the statically-declared type
      * @param typed
-     *            the cached carrier for {@code value}
+     *            the cached carrier of the broadcast value
      */
-    public ConstVector(@Nullable Object value, DataValueType declaredType, TypedValue typed)
+    public ConstVector(DataValueType declaredType, TypedValue typed)
     {
-        this(value, declaredType, typed, null);
+        this(declaredType, typed, null);
     }
 
 
@@ -114,19 +90,20 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType, Ty
         DataValueType type = typeOf(value);
         // TN-2: a broadcast number is a computed number — its kind is definite (NUMERIC); a
         // string, a list, a boolean or a null broadcast states none
-        return new ConstVector(value, type, TypedValue.resolved(type, value),
+        return new ConstVector(type, TypedValue.resolved(type, value),
                 value instanceof Number ? ColumnTypeGate.Kind.NUMERIC : null);
     }
 
 
     /**
      * A broadcast <b>cell</b> — the carrier is the cell itself ({@link TypedValue#typedCell}), its
-     * missing identity kept ({@code .A} stays {@code .A}, D85c); the {@code value} projection is
-     * what a dataset-level hand-over has always read for it: a numeric cell's number, otherwise the
-     * cell's resolved text, {@code null} for a missing (NV9). Promoted from
-     * {@code GroupedAggregate.constantCell} ({@code PLAN-feature-null-free-value-channel-target}
-     * NV5 (2)): every former {@code null} broadcast hands a cell here, never to {@link #of}, which
-     * would box the cell as a present value (pre-go review H2).
+     * missing identity kept ({@code .A} stays {@code .A}, D85c). A dataset-level hand-over reads a
+     * numeric cell's number from it ({@code BindingValue.firstValue}); the untyped {@code value}
+     * projection the record carried for that is retired ({@code PLAN-retire-untyped-resolved-view}
+     * P7). Promoted from {@code GroupedAggregate.constantCell}
+     * ({@code PLAN-feature-null-free-value-channel-target} NV5 (2)): every former {@code null}
+     * broadcast hands a cell here, never to {@link #of}, which would box the cell as a present
+     * value (pre-go review H2).
      *
      * @param type
      *            the declared type — a former {@code ConstVector.of(null)} site keeps
@@ -158,12 +135,7 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType, Ty
     public static ConstVector ofCell(DataValueType type, IDataValue cell,
             ColumnTypeGate.@Nullable Kind definiteKind)
     {
-        TypedValue typed = TypedValue.typedCell(type, cell);
-        Object resolved = typed.resolved();
-        Object payload = resolved instanceof String && cell.getValue() instanceof Number number
-                ? number
-                : resolved;
-        return new ConstVector(payload, type, typed, definiteKind);
+        return new ConstVector(type, TypedValue.typedCell(type, cell), definiteKind);
     }
 
 
@@ -219,24 +191,7 @@ public record ConstVector(@Nullable Object value, DataValueType declaredType, Ty
     @Override
     public boolean isBlank()
     {
-        return typed.isMissing() || (value instanceof String s && s.isEmpty());
-    }
-
-
-    /**
-     * The value a list / membership reader folds: the broadcast value, except that a numeric one
-     * carried from a data cell reads as that cell's text — exactly what the per-row
-     * {@code resolved()} of the same cell answers. A dataset-level answer built from a cell
-     * ({@code GroupedAggregate.constantCell}: an ungrouped {@code read_value}, {@code max}) keeps
-     * the cell's number as its hand-over payload, and folded as that payload a DOUBLE {@code 42}
-     * read {@code "42.0"} where the cell's text is {@code "42"} (combined review of runbook W2–W8,
-     * round 2 L3). A literal number carries no cell and is its own value.
-     *
-     * @return the value to fold into a list or a member set
-     */
-    public @Nullable Object memberValue()
-    {
-        return value instanceof Number ? typed.resolved() : value;
+        return typed.isMissing() || (typed.present() instanceof String s && s.isEmpty());
     }
 
 }

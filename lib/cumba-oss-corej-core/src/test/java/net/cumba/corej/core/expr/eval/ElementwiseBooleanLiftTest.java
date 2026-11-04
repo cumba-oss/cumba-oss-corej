@@ -70,7 +70,7 @@ class ElementwiseBooleanLiftTest
         assertEquals(bits(0, 2), out.reduce(Quantifier.ANY));
         assertEquals(bits(0), out.reduce(Quantifier.ALL));
         assertEquals(bits(1), out.reduce(Quantifier.NONE));
-        assertEquals(List.of(true, false), out.value(2).resolved());
+        assertEquals(List.of(true, false), out.value(2).present());
         assertEquals(3, aReads.get(), "each element row read once — no per-row list built");
     }
 
@@ -88,7 +88,7 @@ class ElementwiseBooleanLiftTest
         BoolListVector list = assertInstanceOf(BoolListVector.class, out);
         assertTrue(list.isBroadcast());
         assertEquals(1, calls.get(), "one kernel call over the K elements");
-        assertEquals(List.of(true, false, true), list.value(3).resolved());
+        assertEquals(List.of(true, false, true), list.value(3).present());
         assertEquals(bits(0, 1, 2, 3), list.reduce(Quantifier.ANY));
         assertEquals(bits(), list.reduce(Quantifier.ALL));
         // the empty list: the conventions
@@ -118,10 +118,10 @@ class ElementwiseBooleanLiftTest
         assertEquals(bits(0, 1, 4), out.reduce(Quantifier.ANY));
         assertEquals(bits(1, 3, 4), out.reduce(Quantifier.ALL), "the empty row 3 is all([])");
         assertEquals(bits(2, 3), out.reduce(Quantifier.NONE), "the missing row 2 answers false");
-        assertEquals(List.of(true, false), out.value(0).resolved());
-        assertEquals(List.of(true), out.value(1).resolved(), "P6: a scalar row is a singleton");
-        assertEquals(List.of(false), out.value(2).resolved(), "P6: a missing row is a singleton");
-        assertEquals(List.of(), out.value(3).resolved());
+        assertEquals(List.of(true, false), out.value(0).present());
+        assertEquals(List.of(true), out.value(1).present(), "P6: a scalar row is a singleton");
+        assertEquals(List.of(false), out.value(2).present(), "P6: a missing row is a singleton");
+        assertEquals(List.of(), out.value(3).present());
     }
 
 
@@ -163,8 +163,8 @@ class ElementwiseBooleanLiftTest
         ComputedVector prefix = rows("a", "c");
         BoolListVector out = assertInstanceOf(BoolListVector.class,
                 apply(startsWith, 2, x, prefix));
-        assertEquals(List.of(true, false), out.value(0).resolved());
-        assertEquals(List.of(true, true, false), out.value(1).resolved());
+        assertEquals(List.of(true, false), out.value(0).present());
+        assertEquals(List.of(true, true, false), out.value(1).present());
     }
 
     /** A column-like vector of three date texts (row 1 invalid). */

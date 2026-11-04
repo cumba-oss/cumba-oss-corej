@@ -43,7 +43,7 @@ class StoreCodelistSynonymsTest
         return LibraryLists.codelistTerms(EvalRun.fullRange(ctx),
                 Arrays.asList(ConstVector.of(List.of(aCodelist)), ConstVector.of(aLevel),
                         ConstVector.of("synonym")))
-                .value(0).resolved();
+                .value(0).present();
     }
 
 

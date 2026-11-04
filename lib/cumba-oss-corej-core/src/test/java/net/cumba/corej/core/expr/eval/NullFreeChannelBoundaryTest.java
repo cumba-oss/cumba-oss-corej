@@ -141,13 +141,14 @@ class NullFreeChannelBoundaryTest
                 assertEquals(DataValueType.MISSING, carrier.cell().getType(),
                         site.name() + ": the cell is a missing, never a present STRING");
                 assertTrue(carrier.cell().isMissingOrInvalid(), site.name());
-                assertNull(carrier.resolved(), site.name() + ": the projection of a missing");
+                assertTrue(carrier.isMissing(), site.name() + ": the projection of a missing");
                 assertEquals(site.declared(), v.declaredType(),
                         site.name() + ": the declared type is kept (typed-number T4a)");
                 assertNull(v.definiteKind(), site.name() + ": no definite kind");
                 if (v instanceof ConstVector constant)
                 {
-                    assertNull(constant.value(), site.name() + ": NV9 — the value projection");
+                    assertTrue(constant.typed().isMissing(),
+                            site.name() + ": NV9 — the carrier is the missing");
                 }
             });
         }
@@ -167,7 +168,6 @@ class NullFreeChannelBoundaryTest
         assertEquals(DataValueType.STRING, sentinel.declaredType());
         assertSame(MissingValue.MIS, sentinel.typed().missing());
         assertNull(sentinel.definiteKind(), "ofCell(type, cell) states no kind");
-        assertNull(sentinel.value());
     }
 
 
@@ -191,11 +191,9 @@ class NullFreeChannelBoundaryTest
         ConstVector a = ConstVector.ofCell(DataValueType.DOUBLE,
                 new net.cumba.datatable.values.DataValueMissing(MissingValue.MIS_A));
         assertSame(MissingValue.MIS_A, a.typed().missing());
-        // NV9: the record refuses a projection that disagrees with its carrier
-        assertThrows(IllegalArgumentException.class, () -> new ConstVector("x",
-                DataValueType.STRING, TypedValue.typedCell(DataValueType.STRING, cell)));
-        assertThrows(IllegalArgumentException.class, () -> new ConstVector(null,
-                DataValueType.STRING, TypedValue.resolved(DataValueType.STRING, "x")));
+        // NV9's projection component is retired (PLAN-retire-untyped-resolved-view P7): the record
+        // is its carrier, so no projection can disagree with it
+        assertSame(a.typed(), a.value(0));
     }
 
 
@@ -211,7 +209,7 @@ class NullFreeChannelBoundaryTest
     {
         ComputedVector v = new ComputedVector(2, DataValueType.STRING,
                 row -> row == 0 ? "a" : null);
-        assertEquals("a", v.value(0).resolved());
+        assertEquals("a", v.value(0).present());
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> v.value(1));
         assertTrue(e.getMessage().contains(NullFreeChannelBoundaryTest.class.getName()),
                 e.getMessage());
@@ -235,14 +233,14 @@ class NullFreeChannelBoundaryTest
     {
         ComputedVector typed = ComputedVector.typed(2, DataValueType.STRING,
                 row -> row == 0 ? DataValues.of("a") : null);
-        assertEquals("a", typed.value(0).resolved());
+        assertEquals("a", typed.value(0).present());
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> typed.value(1));
         assertTrue(e.getMessage().contains(NullFreeChannelBoundaryTest.class.getName()),
                 e.getMessage());
         assertTrue(e.getMessage().contains("row 1"), e.getMessage());
 
         ComputedVector carried = ComputedVector.remapped(typed, 2, row -> row == 0 ? 0 : -1);
-        assertEquals("a", carried.value(0).resolved());
+        assertEquals("a", carried.value(0).present());
         ComputedVector nullCarrier = ComputedVector.carried(1, DataValueType.STRING, _ -> null);
         IllegalStateException c = assertThrows(IllegalStateException.class,
                 () -> nullCarrier.value(0));

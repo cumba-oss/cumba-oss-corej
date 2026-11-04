@@ -38,7 +38,7 @@ class DefineDatasetNamesTest
         return DefineLists.defineDatasetNames(
                 net.cumba.corej.core.expr.eval.EvalRun.fullRange(
                         EvaluationContext.builder().table(table).defineProvider(define).build()),
-                List.of()).value(0).resolved();
+                List.of()).value(0).present();
     }
 
 

@@ -1057,8 +1057,8 @@ class NativeExprEvaluatorTest
                 "literal-only lower(...) folds to a ConstVector");
         org.junit.jupiter.api.Assertions.assertSame(v1, v2,
                 "the folded ConstVector is computed once and reused across evaluations");
-        assertEquals("text", v1.value(0).resolved(), "row 0 broadcast value");
-        assertEquals("text", v1.value(1).resolved(), "row 1 broadcast value");
+        assertEquals("text", v1.value(0).present(), "row 0 broadcast value");
+        assertEquals("text", v1.value(1).present(), "row 1 broadcast value");
     }
 
 
@@ -1072,7 +1072,7 @@ class NativeExprEvaluatorTest
         Vector v = plan.eval(EvalRun.fullRange(ctx(t)));
         org.junit.jupiter.api.Assertions.assertInstanceOf(ConstVector.class, v,
                 "substring literal-only folds");
-        assertEquals("BC", v.value(0).resolved(), "substring(\"ABCDE\", 2, 2)");
+        assertEquals("BC", v.value(0).present(), "substring(\"ABCDE\", 2, 2)");
     }
 
 
@@ -1085,7 +1085,7 @@ class NativeExprEvaluatorTest
         IDataTable t = MockTable.of().col("X", "a", "b", "c").build();
         Vector v = ExprCompiler.evaluateValueExpression(call("record_count"), ctx(t));
         assertNotNull(v);
-        assertEquals(3L, ((Number) v.value(0).resolved()).longValue(), "record_count() = 3");
+        assertEquals(3L, ((Number) v.value(0).present()).longValue(), "record_count() = 3");
     }
 
 
@@ -1099,8 +1099,8 @@ class NativeExprEvaluatorTest
         IDataTable t = MockTable.of().col("X", "AB", "CD").build();
         Vector v = plan.eval(EvalRun.fullRange(ctx(t)));
         assertFalse(v instanceof ConstVector, "column-arg lower(X) is not folded to a constant");
-        assertEquals("ab", v.value(0).resolved(), "row 0");
-        assertEquals("cd", v.value(1).resolved(), "row 1");
+        assertEquals("ab", v.value(0).present(), "row 0");
+        assertEquals("cd", v.value(1).present(), "row 1");
     }
 
     // ------------------------------------------------------------------

@@ -750,7 +750,7 @@ class GroupedAggregateFunctionsTest
         Vector readValue = vector("read_value(DSSTDTC, domain=DS, mode=\"FIRST\", group=[USUBJID])",
                 noDs);
         assertInstanceOf(ConstVector.class, readValue, "read_value's no-group default");
-        assertEquals("", readValue.value(2).resolved(), "the char type default, on every row");
+        assertEquals("", readValue.value(2).present(), "the char type default, on every row");
     }
 
 

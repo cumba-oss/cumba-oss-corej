@@ -42,8 +42,8 @@ import org.jspecify.annotations.Nullable;
  * enum) is gone: the scalar comparison primitives ({@code Primitives.equality} /
  * {@code Primitives.comparison}) read this carrier's typed channels directly —
  * {@link #sourceCell()} for a cell-backed operand (the exact value, never a text round-trip, D84)
- * and {@link #resolved()} only for a resolved literal / untyped computed payload. What remains of
- * the legacy shape is {@link #resolved()} itself — the untyped transport the SPI surface, the
+ * and {@link #present()} only for a resolved literal / untyped computed payload. What remains of
+ * the legacy shape is {@link #present()} itself — the untyped transport the SPI surface, the
  * collection paths (SPEC §1.5 types phase 6b introduces descriptors for) and the temporal families'
  * deliberate string reads (3b: a temporal value's runtime carrier is its ISO-8601 string; the type
  * lives in the compiler's routing, D102) still consume. It retires with the typed descriptor model
@@ -146,7 +146,7 @@ public final class TypedValue
      * missing, the input's own cell to carry an identity); this method used to fold a {@code null}
      * payload to {@link MissingValue#MIS}, which is what let a {@code null} pass for a value. ⚠ A
      * cell is no payload either: handed in here it would be boxed as a PRESENT value
-     * ({@link #resolved()} answers its {@code toString()}), turning a missing into a present text —
+     * ({@link #present()} answers its {@code toString()}), turning a missing into a present text —
      * so an {@link IDataValue} payload is refused too (pre-go review H2).
      * </p>
      *
@@ -293,38 +293,38 @@ public final class TypedValue
 
 
     /**
-     * The untyped transport channel, reproducing the legacy {@code Vector.resolvedObject} shape:
-     * {@code null} for a missing value (consumers that need the identity read {@link #missing()}),
-     * the cell's string form for a cell-sourced value, the payload for a literal/computed one.
+     * The <b>present</b> value's untyped payload — the cell's string form for a cell-sourced value,
+     * the payload ({@link String}, {@link Number}, {@link Boolean} or a list) for a literal /
+     * computed one — exactly what the retired untyped projection {@code resolved()} answered for a
+     * present carrier.
      *
      * <p>
-     * ⭐ NV9 ({@code PLAN-feature-null-free-value-channel-target}): the {@code null} here is a
-     * <b>projection</b>, never a value — it answers {@code null} exactly when this carrier holds a
-     * {@link MissingValue} ({@link #missing()} {@code != null}), because a carrier without a cell
-     * always holds a present payload (the constructor refuses neither). Its consumers are counted
-     * by {@code UntypedProjectionConsumerCensusTest} and may only fall; new code reads
-     * {@link #cell()} / {@link #missing()} (owner NV10 (a): the view retires in its own plan).
+     * ⭐ {@code PLAN-retire-untyped-resolved-view} (RV-Q1 (c), owner 2026-11-03): the non-null
+     * successor of the untyped projection for the consumers that test or pass on the payload's Java
+     * type (a collection, a number, a boolean). ⛔ It is <b>not</b> a projection of a missing value:
+     * a carrier holding a {@code MissingValue} is refused loudly, so a consumer must read
+     * {@link #missing()} first and write its missing answer out. A consumer that reads the value's
+     * text reads {@link #cell()} instead. Its readers are counted by
+     * {@code UntypedProjectionConsumerCensusTest} (an exact roster).
      * </p>
      *
-     * <p>
-     * ⚠ Still consumed by the SPI/builtin surface, the collection paths (lists and sets SPEC §1.5
-     * types — the typed descriptor model of phase 6b is where they gain carriers) and the temporal
-     * comparison families, whose string read is the 3b design (a temporal value's runtime carrier
-     * is its ISO-8601 string, D102) rather than residue. The scalar numeric/equality comparisons no
-     * longer touch it (phase 3d) — they read {@link #sourceCell()} / {@link #missing()}.
-     * </p>
+     * @return the present payload, never {@code null}
+     * @throws IllegalStateException
+     *             for a missing carrier — read {@link #missing()} first
      */
-    public @Nullable Object resolved()
+    public Object present()
     {
         if (missing != null)
         {
-            return null;
+            throw new IllegalStateException("present() of a missing value (" + missing
+                    + ") — read missing() first and answer the missing case explicitly");
         }
         if (sourceCell != null)
         {
             return sourceCell.getValueAsString();
         }
-        return payload;
+        // a carrier without a cell holds a present payload (the constructor's invariant)
+        return Objects.requireNonNull(payload);
     }
 
 }

@@ -35,6 +35,6 @@ class BuiltinFunctionsByteLengthArityTest
         // the control: the value alone counts characters
         Vector chars = (Vector) FunctionRegistryCalls.resolve("len").apply(EvalRun.ofRowCount(1),
                 List.of(cells("abc")));
-        assertEquals(3L, ((Number) chars.value(0).resolved()).longValue());
+        assertEquals(3L, ((Number) chars.value(0).present()).longValue());
     }
 }

@@ -47,7 +47,7 @@ import org.junit.jupiter.api.Test;
  * ⚠⚠ <b>Every assertion below reads the typed value channel, never a blankness predicate.</b>
  * {@code Vector.isMissing} is the F3 fold and folds {@code ""} together with a {@link MissingValue}
  * on purpose, so an assertion routed through it answers the same thing for both defaults and proves
- * nothing. {@link TypedValue#missing()} and {@link TypedValue#resolved()} are what separate them.
+ * nothing. {@link TypedValue#missing()} and {@link TypedValue#present()} are what separate them.
  * </p>
  *
  * <p>
@@ -126,7 +126,7 @@ class DottedNotSuppliedDefaultTest
                         + " (D34 #4), and a dotted one behaves in EVERY respect like it (D72)");
         assertSame(MissingValue.MIS, v.missing(), "the constant is MissingValue.MIS");
         // ⭐ CONTROL that names the defect: the value this arm used to answer unconditionally.
-        assertEquals("", ConstVector.of("").value(0).resolved(),
+        assertEquals("", ConstVector.of("").value(0).present(),
                 "CONTROL: the all-\"\" this used to answer is a PRESENT empty string, so the"
                         + " assertions above would both fail against it — the two are"
                         + " distinguishable on the typed channel");
@@ -143,7 +143,7 @@ class DottedNotSuppliedDefaultTest
                 "⛔ D96a STAYS CLOSED: with no numeric expectation the default is the present"
                         + " empty string, NOT a computed MIS that the D34 #5 order arm would sort"
                         + " below every value");
-        assertEquals("", v.resolved(), "D34 #3 / D76a's \"otherwise char\"");
+        assertEquals("", v.present(), "D34 #3 / D76a's \"otherwise char\"");
         // ⭐ CONTROL: a numeric expectation for a DIFFERENT dotted name must not reach DM.ARM —
         // the read is keyed on the full name, so one rule's numeric dotted ref cannot retype
         // another's.
@@ -263,7 +263,7 @@ class DottedNotSuppliedDefaultTest
         assertFalse(v.isMissing(),
                 "a SUPPLIED dataset's matched cell, not a default — the numeric expectation is"
                         + " not even consulted on this path");
-        assertEquals("42", String.valueOf(v.resolved()));
+        assertEquals("42", String.valueOf(v.present()));
     }
 
 
@@ -318,7 +318,7 @@ class DottedNotSuppliedDefaultTest
         assertFalse(bareAuthored.isMissing(),
                 "⛔ CONTROL: keyed on the FULL DOTTED name — a bare \"AGE\" must NOT match, or the"
                         + " fix is keyed wrongly and is inert on the real corpus");
-        assertEquals("", bareAuthored.resolved());
+        assertEquals("", bareAuthored.present());
         assertFalse(substitutedCell(bare, "DM.AGE").isMissingOrInvalid(),
                 "⛔ CONTROL: same, for the ${…} form");
     }

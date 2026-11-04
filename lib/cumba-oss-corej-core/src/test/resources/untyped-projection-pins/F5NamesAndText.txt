@@ -1,0 +1,465 @@
+FindVars.evaluate[literal=false] | row:MIS | V[M(.)]
+FindVars.evaluate[literal=false] | const:MIS | V[M(.)]
+FindVars.evaluate[literal=false] | row:.A | V[M(.A)]
+FindVars.evaluate[literal=false] | const:.A | V[M(.A)]
+FindVars.evaluate[literal=false] | row:NaN | V[M(.)]
+FindVars.evaluate[literal=false] | const:NaN | V[M(.)]
+FindVars.evaluate[literal=false] | row:cS:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=false] | const:cS:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=false] | row:cS:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=false] | const:cS:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=false] | row:cS: | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cS: | V[P(L[])]
+FindVars.evaluate[literal=false] | row:cS:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cS:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=false] | row:cS:10:30 | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cS:10:30 | V[P(L[])]
+FindVars.evaluate[literal=false] | row:cS:P1D | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cS:P1D | V[P(L[])]
+FindVars.evaluate[literal=false] | row:cD:42 | V[P(L[s'42'])]
+FindVars.evaluate[literal=false] | const:cD:42 | V[P(L[s'42'])]
+FindVars.evaluate[literal=false] | row:cD:1000000.0000001 | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cD:1000000.0000001 | V[P(L[])]
+FindVars.evaluate[literal=false] | row:cL:2020 | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cL:2020 | V[P(L[])]
+FindVars.evaluate[literal=false] | row:cB:true | V[P(L[])]
+FindVars.evaluate[literal=false] | const:cB:true | V[P(L[])]
+FindVars.evaluate[literal=false] | row:n:42.0 | V[M(.)]
+FindVars.evaluate[literal=false] | const:n:42.0 | V[M(.)]
+FindVars.evaluate[literal=false] | row:n:2020L | V[M(.)]
+FindVars.evaluate[literal=false] | const:n:2020L | V[M(.)]
+FindVars.evaluate[literal=false] | row:n:10L | V[M(.)]
+FindVars.evaluate[literal=false] | const:n:10L | V[M(.)]
+FindVars.evaluate[literal=false] | row:b:true | V[M(.)]
+FindVars.evaluate[literal=false] | const:b:true | V[M(.)]
+FindVars.evaluate[literal=false] | row:s:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=false] | const:s:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=false] | row:s:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=false] | const:s:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=false] | row:s:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=false] | const:s:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=false] | row:l:[a, b] | V[M(.)]
+FindVars.evaluate[literal=false] | const:l:[a, b] | V[M(.)]
+FindVars.evaluate[literal=false] | row:l:[a, .A] | V[M(.)]
+FindVars.evaluate[literal=false] | const:l:[a, .A] | V[M(.)]
+FindVars.evaluate[literal=false] | row:l:[] | V[M(.)]
+FindVars.evaluate[literal=false] | const:l:[] | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:MIS | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:MIS | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:.A | V[M(.A)]
+DynamicColumnRead.vector[literal=false] | const:.A | V[M(.A)]
+DynamicColumnRead.vector[literal=false] | row:NaN | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:NaN | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:cS:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=false] | const:cS:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=false] | row:cS:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=false] | const:cS:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=false] | row:cS: | V[P(s'')]
+DynamicColumnRead.vector[literal=false] | const:cS: | V[P(s'')]
+DynamicColumnRead.vector[literal=false] | row:cS:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:cS:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:cS:10:30 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:cS:10:30 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:cS:P1D | V[P(s'')]
+DynamicColumnRead.vector[literal=false] | const:cS:P1D | V[P(s'')]
+DynamicColumnRead.vector[literal=false] | row:cD:42 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:cD:42 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:cD:1000000.0000001 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:cD:1000000.0000001 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:cL:2020 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:cL:2020 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:cB:true | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:cB:true | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:n:42.0 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:n:42.0 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:n:2020L | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:n:2020L | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:n:10L | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:n:10L | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:b:true | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:b:true | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:s:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=false] | const:s:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=false] | row:s:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=false] | const:s:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=false] | row:s:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | const:s:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=false] | row:l:[a, b] | V[P(L[C(STRING  DataValues$1), C(STRING  DataValues$1)])]
+DynamicColumnRead.vector[literal=false] | const:l:[a, b] | V[P(L[C(STRING  DataValues$1), C(STRING  DataValues$1)])]
+DynamicColumnRead.vector[literal=false] | row:l:[a, .A] | V[P(L[C(STRING  DataValues$1), C(M .A DataValueMissing)])]
+DynamicColumnRead.vector[literal=false] | const:l:[a, .A] | V[P(L[C(STRING  DataValues$1), C(M .A DataValueMissing)])]
+DynamicColumnRead.vector[literal=false] | row:l:[] | V[P(L[])]
+DynamicColumnRead.vector[literal=false] | const:l:[] | V[P(L[])]
+FindVars.evaluate[literal=true] | row:MIS | V[M(.)]
+FindVars.evaluate[literal=true] | const:MIS | V[M(.)]
+FindVars.evaluate[literal=true] | row:.A | V[M(.A)]
+FindVars.evaluate[literal=true] | const:.A | V[M(.A)]
+FindVars.evaluate[literal=true] | row:NaN | V[M(.)]
+FindVars.evaluate[literal=true] | const:NaN | V[M(.)]
+FindVars.evaluate[literal=true] | row:cS:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=true] | const:cS:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=true] | row:cS:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=true] | const:cS:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=true] | row:cS: | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cS: | V[P(L[])]
+FindVars.evaluate[literal=true] | row:cS:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cS:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=true] | row:cS:10:30 | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cS:10:30 | V[P(L[])]
+FindVars.evaluate[literal=true] | row:cS:P1D | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cS:P1D | V[P(L[])]
+FindVars.evaluate[literal=true] | row:cD:42 | V[P(L[s'42'])]
+FindVars.evaluate[literal=true] | const:cD:42 | V[P(L[s'42'])]
+FindVars.evaluate[literal=true] | row:cD:1000000.0000001 | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cD:1000000.0000001 | V[P(L[])]
+FindVars.evaluate[literal=true] | row:cL:2020 | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cL:2020 | V[P(L[])]
+FindVars.evaluate[literal=true] | row:cB:true | V[P(L[])]
+FindVars.evaluate[literal=true] | const:cB:true | V[P(L[])]
+FindVars.evaluate[literal=true] | row:n:42.0 | V[M(.)]
+FindVars.evaluate[literal=true] | const:n:42.0 | V[M(.)]
+FindVars.evaluate[literal=true] | row:n:2020L | V[M(.)]
+FindVars.evaluate[literal=true] | const:n:2020L | V[M(.)]
+FindVars.evaluate[literal=true] | row:n:10L | V[M(.)]
+FindVars.evaluate[literal=true] | const:n:10L | V[M(.)]
+FindVars.evaluate[literal=true] | row:b:true | V[M(.)]
+FindVars.evaluate[literal=true] | const:b:true | V[M(.)]
+FindVars.evaluate[literal=true] | row:s:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=true] | const:s:abc | V[P(L[s'abc'])]
+FindVars.evaluate[literal=true] | row:s:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=true] | const:s:. | V[P(L[s'.'])]
+FindVars.evaluate[literal=true] | row:s:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=true] | const:s:2020-01-15 | V[P(L[])]
+FindVars.evaluate[literal=true] | row:l:[a, b] | V[M(.)]
+FindVars.evaluate[literal=true] | const:l:[a, b] | V[M(.)]
+FindVars.evaluate[literal=true] | row:l:[a, .A] | V[M(.)]
+FindVars.evaluate[literal=true] | const:l:[a, .A] | V[M(.)]
+FindVars.evaluate[literal=true] | row:l:[] | V[M(.)]
+FindVars.evaluate[literal=true] | const:l:[] | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:MIS | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:MIS | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:.A | V[M(.A)]
+DynamicColumnRead.vector[literal=true] | const:.A | V[M(.A)]
+DynamicColumnRead.vector[literal=true] | row:NaN | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:NaN | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:cS:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=true] | const:cS:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=true] | row:cS:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=true] | const:cS:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=true] | row:cS: | V[P(s'')]
+DynamicColumnRead.vector[literal=true] | const:cS: | V[P(s'')]
+DynamicColumnRead.vector[literal=true] | row:cS:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:cS:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:cS:10:30 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:cS:10:30 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:cS:P1D | V[P(s'')]
+DynamicColumnRead.vector[literal=true] | const:cS:P1D | V[P(s'')]
+DynamicColumnRead.vector[literal=true] | row:cD:42 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:cD:42 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:cD:1000000.0000001 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:cD:1000000.0000001 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:cL:2020 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:cL:2020 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:cB:true | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:cB:true | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:n:42.0 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:n:42.0 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:n:2020L | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:n:2020L | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:n:10L | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:n:10L | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:b:true | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:b:true | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:s:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=true] | const:s:abc | V[P(s'x')]
+DynamicColumnRead.vector[literal=true] | row:s:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=true] | const:s:. | V[P(s'z')]
+DynamicColumnRead.vector[literal=true] | row:s:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | const:s:2020-01-15 | V[M(.)]
+DynamicColumnRead.vector[literal=true] | row:l:[a, b] | V[P(L[C(STRING  DataValues$1), C(STRING  DataValues$1)])]
+DynamicColumnRead.vector[literal=true] | const:l:[a, b] | V[P(L[C(STRING  DataValues$1), C(STRING  DataValues$1)])]
+DynamicColumnRead.vector[literal=true] | row:l:[a, .A] | V[P(L[C(STRING  DataValues$1), C(M .A DataValueMissing)])]
+DynamicColumnRead.vector[literal=true] | const:l:[a, .A] | V[P(L[C(STRING  DataValues$1), C(M .A DataValueMissing)])]
+DynamicColumnRead.vector[literal=true] | row:l:[] | V[P(L[])]
+DynamicColumnRead.vector[literal=true] | const:l:[] | V[P(L[])]
+ReferencedDatasetVariables.evaluate[flag] | row:MIS | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:MIS | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:.A | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:.A | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:NaN | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:NaN | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cS:abc | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cS:abc | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cS:. | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cS:. | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cS: | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cS: | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cS:2020-01-15 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cS:2020-01-15 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cS:10:30 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cS:10:30 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cS:P1D | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cS:P1D | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cD:42 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cD:42 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cD:1000000.0000001 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cD:1000000.0000001 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cL:2020 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cL:2020 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:cB:true | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:cB:true | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:n:42.0 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:n:42.0 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:n:2020L | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:n:2020L | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:n:10L | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:n:10L | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:b:true | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:b:true | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:s:abc | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:s:abc | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:s:. | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:s:. | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:s:2020-01-15 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:s:2020-01-15 | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:l:[a, b] | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:l:[a, b] | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:l:[a, .A] | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:l:[a, .A] | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | row:l:[] | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ReferencedDatasetVariables.evaluate[flag] | const:l:[] | V[P(L[s'abc', s'42', s'.', s'.A'])]
+ComputedVector.canonical | row:MIS | M(.)
+ComputedVector.canonical | const:MIS | M(.)
+ComputedVector.canonical | row:.A | M(.A)
+ComputedVector.canonical | const:.A | M(.A)
+ComputedVector.canonical | row:NaN | M(.)
+ComputedVector.canonical | const:NaN | M(.)
+ComputedVector.canonical | row:cS:abc | P(s'abc')
+ComputedVector.canonical | const:cS:abc | P(s'abc')
+ComputedVector.canonical | row:cS:. | P(s'.')
+ComputedVector.canonical | const:cS:. | P(s'.')
+ComputedVector.canonical | row:cS: | P(s'')
+ComputedVector.canonical | const:cS: | P(s'')
+ComputedVector.canonical | row:cS:2020-01-15 | P(s'2020-01-15')
+ComputedVector.canonical | const:cS:2020-01-15 | P(s'2020-01-15')
+ComputedVector.canonical | row:cS:10:30 | P(s'10:30')
+ComputedVector.canonical | const:cS:10:30 | P(s'10:30')
+ComputedVector.canonical | row:cS:P1D | P(s'P1D')
+ComputedVector.canonical | const:cS:P1D | P(s'P1D')
+ComputedVector.canonical | row:cD:42 | P(s'42')
+ComputedVector.canonical | const:cD:42 | P(s'42')
+ComputedVector.canonical | row:cD:1000000.0000001 | P(s'1000000')
+ComputedVector.canonical | const:cD:1000000.0000001 | P(s'1000000')
+ComputedVector.canonical | row:cL:2020 | P(s'2020')
+ComputedVector.canonical | const:cL:2020 | P(s'2020')
+ComputedVector.canonical | row:cB:true | P(s'true')
+ComputedVector.canonical | const:cB:true | P(s'true')
+ComputedVector.canonical | row:n:42.0 | P(d42.0)
+ComputedVector.canonical | const:n:42.0 | P(d42.0)
+ComputedVector.canonical | row:n:2020L | P(l2020)
+ComputedVector.canonical | const:n:2020L | P(l2020)
+ComputedVector.canonical | row:n:10L | P(l10)
+ComputedVector.canonical | const:n:10L | P(l10)
+ComputedVector.canonical | row:b:true | P(btrue)
+ComputedVector.canonical | const:b:true | P(btrue)
+ComputedVector.canonical | row:s:abc | P(s'abc')
+ComputedVector.canonical | const:s:abc | P(s'abc')
+ComputedVector.canonical | row:s:. | P(s'.')
+ComputedVector.canonical | const:s:. | P(s'.')
+ComputedVector.canonical | row:s:2020-01-15 | P(s'2020-01-15')
+ComputedVector.canonical | const:s:2020-01-15 | P(s'2020-01-15')
+ComputedVector.canonical | row:l:[a, b] | P(L[s'a', s'b'])
+ComputedVector.canonical | const:l:[a, b] | P(L[s'a', s'b'])
+ComputedVector.canonical | row:l:[a, .A] | P(L[s'a', MV(.A)])
+ComputedVector.canonical | const:l:[a, .A] | P(L[s'a', MV(.A)])
+ComputedVector.canonical | row:l:[] | P(L[])
+ComputedVector.canonical | const:l:[] | P(L[])
+InternKey.of | row:MIS | s'InternKey[type=MISSING, missing=., cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueMissing, value=.]'
+InternKey.of | const:MIS | s'InternKey[type=MISSING, missing=., cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueMissing, value=.]'
+InternKey.of | row:.A | s'InternKey[type=MISSING, missing=.A, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueMissing, value=.A]'
+InternKey.of | const:.A | s'InternKey[type=MISSING, missing=.A, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueMissing, value=.A]'
+InternKey.of | row:NaN | s'InternKey[type=DOUBLE, missing=., cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueDouble, value=9221120237041090560]'
+InternKey.of | const:NaN | s'InternKey[type=DOUBLE, missing=., cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueDouble, value=9221120237041090560]'
+InternKey.of | row:cS:abc | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=abc]'
+InternKey.of | const:cS:abc | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=abc]'
+InternKey.of | row:cS:. | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=.]'
+InternKey.of | const:cS:. | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=.]'
+InternKey.of | row:cS: | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=]'
+InternKey.of | const:cS: | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=]'
+InternKey.of | row:cS:2020-01-15 | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=2020-01-15]'
+InternKey.of | const:cS:2020-01-15 | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=2020-01-15]'
+InternKey.of | row:cS:10:30 | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=10:30]'
+InternKey.of | const:cS:10:30 | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=10:30]'
+InternKey.of | row:cS:P1D | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=P1D]'
+InternKey.of | const:cS:P1D | s'InternKey[type=STRING, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueString, value=P1D]'
+InternKey.of | row:cD:42 | s'InternKey[type=DOUBLE, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueDouble, value=4631107791820423168]'
+InternKey.of | const:cD:42 | s'InternKey[type=DOUBLE, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueDouble, value=4631107791820423168]'
+InternKey.of | row:cD:1000000.0000001 | s'InternKey[type=DOUBLE, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueDouble, value=4696837146684687195]'
+InternKey.of | const:cD:1000000.0000001 | s'InternKey[type=DOUBLE, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueDouble, value=4696837146684687195]'
+InternKey.of | row:cL:2020 | s'InternKey[type=LONG, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueLong, value=2020]'
+InternKey.of | const:cL:2020 | s'InternKey[type=LONG, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueLong, value=2020]'
+InternKey.of | row:cB:true | s'InternKey[type=BOOLEAN, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueBoolean, value=true]'
+InternKey.of | const:cB:true | s'InternKey[type=BOOLEAN, missing=null, cellBacked=true, valueClass=class net.cumba.datatable.values.DataValueBoolean, value=true]'
+InternKey.of | row:n:42.0 | s'InternKey[type=DOUBLE, missing=null, cellBacked=false, valueClass=class java.lang.Double, value=4631107791820423168]'
+InternKey.of | const:n:42.0 | s'InternKey[type=DOUBLE, missing=null, cellBacked=false, valueClass=class java.lang.Double, value=4631107791820423168]'
+InternKey.of | row:n:2020L | s'InternKey[type=LONG, missing=null, cellBacked=false, valueClass=class java.lang.Long, value=2020]'
+InternKey.of | const:n:2020L | s'InternKey[type=LONG, missing=null, cellBacked=false, valueClass=class java.lang.Long, value=2020]'
+InternKey.of | row:n:10L | s'InternKey[type=LONG, missing=null, cellBacked=false, valueClass=class java.lang.Long, value=10]'
+InternKey.of | const:n:10L | s'InternKey[type=LONG, missing=null, cellBacked=false, valueClass=class java.lang.Long, value=10]'
+InternKey.of | row:b:true | s'InternKey[type=BOOLEAN, missing=null, cellBacked=false, valueClass=class java.lang.Boolean, value=true]'
+InternKey.of | const:b:true | s'InternKey[type=BOOLEAN, missing=null, cellBacked=false, valueClass=class java.lang.Boolean, value=true]'
+InternKey.of | row:s:abc | s'InternKey[type=STRING, missing=null, cellBacked=false, valueClass=class java.lang.String, value=abc]'
+InternKey.of | const:s:abc | s'InternKey[type=STRING, missing=null, cellBacked=false, valueClass=class java.lang.String, value=abc]'
+InternKey.of | row:s:. | s'InternKey[type=STRING, missing=null, cellBacked=false, valueClass=class java.lang.String, value=.]'
+InternKey.of | const:s:. | s'InternKey[type=STRING, missing=null, cellBacked=false, valueClass=class java.lang.String, value=.]'
+InternKey.of | row:s:2020-01-15 | s'InternKey[type=STRING, missing=null, cellBacked=false, valueClass=class java.lang.String, value=2020-01-15]'
+InternKey.of | const:s:2020-01-15 | s'InternKey[type=STRING, missing=null, cellBacked=false, valueClass=class java.lang.String, value=2020-01-15]'
+InternKey.of | row:l:[a, b] | s'null'
+InternKey.of | const:l:[a, b] | s'null'
+InternKey.of | row:l:[a, .A] | s'null'
+InternKey.of | const:l:[a, .A] | s'null'
+InternKey.of | row:l:[] | s'null'
+InternKey.of | const:l:[] | s'null'
+TextFunctions.text | row:MIS | s'.'
+TextFunctions.text | const:MIS | s'.'
+TextFunctions.text | row:.A | s'.A'
+TextFunctions.text | const:.A | s'.A'
+TextFunctions.text | row:NaN | s'NaN'
+TextFunctions.text | const:NaN | s'NaN'
+TextFunctions.text | row:cS:abc | s'abc'
+TextFunctions.text | const:cS:abc | s'abc'
+TextFunctions.text | row:cS:. | s'.'
+TextFunctions.text | const:cS:. | s'.'
+TextFunctions.text | row:cS: | s''
+TextFunctions.text | const:cS: | s''
+TextFunctions.text | row:cS:2020-01-15 | s'2020-01-15'
+TextFunctions.text | const:cS:2020-01-15 | s'2020-01-15'
+TextFunctions.text | row:cS:10:30 | s'10:30'
+TextFunctions.text | const:cS:10:30 | s'10:30'
+TextFunctions.text | row:cS:P1D | s'P1D'
+TextFunctions.text | const:cS:P1D | s'P1D'
+TextFunctions.text | row:cD:42 | s'42'
+TextFunctions.text | const:cD:42 | s'42'
+TextFunctions.text | row:cD:1000000.0000001 | s'1000000'
+TextFunctions.text | const:cD:1000000.0000001 | s'1000000'
+TextFunctions.text | row:cL:2020 | s'2020'
+TextFunctions.text | const:cL:2020 | s'2020'
+TextFunctions.text | row:cB:true | s'true'
+TextFunctions.text | const:cB:true | s'true'
+TextFunctions.text | row:n:42.0 | s'42'
+TextFunctions.text | const:n:42.0 | s'42'
+TextFunctions.text | row:n:2020L | s'2020'
+TextFunctions.text | const:n:2020L | s'2020'
+TextFunctions.text | row:n:10L | s'10'
+TextFunctions.text | const:n:10L | s'10'
+TextFunctions.text | row:b:true | s'true'
+TextFunctions.text | const:b:true | s'true'
+TextFunctions.text | row:s:abc | s'abc'
+TextFunctions.text | const:s:abc | s'abc'
+TextFunctions.text | row:s:. | s'.'
+TextFunctions.text | const:s:. | s'.'
+TextFunctions.text | row:s:2020-01-15 | s'2020-01-15'
+TextFunctions.text | const:s:2020-01-15 | s'2020-01-15'
+TextFunctions.text | row:l:[a, b] | null
+TextFunctions.text | const:l:[a, b] | null
+TextFunctions.text | row:l:[a, .A] | null
+TextFunctions.text | const:l:[a, .A] | null
+TextFunctions.text | row:l:[] | null
+TextFunctions.text | const:l:[] | null
+TextFunctions.number | row:MIS | null
+TextFunctions.number | const:MIS | null
+TextFunctions.number | row:.A | null
+TextFunctions.number | const:.A | null
+TextFunctions.number | row:NaN | null
+TextFunctions.number | const:NaN | null
+TextFunctions.number | row:cS:abc | null
+TextFunctions.number | const:cS:abc | null
+TextFunctions.number | row:cS:. | null
+TextFunctions.number | const:cS:. | null
+TextFunctions.number | row:cS: | null
+TextFunctions.number | const:cS: | null
+TextFunctions.number | row:cS:2020-01-15 | null
+TextFunctions.number | const:cS:2020-01-15 | null
+TextFunctions.number | row:cS:10:30 | null
+TextFunctions.number | const:cS:10:30 | null
+TextFunctions.number | row:cS:P1D | null
+TextFunctions.number | const:cS:P1D | null
+TextFunctions.number | row:cD:42 | d42.0
+TextFunctions.number | const:cD:42 | d42.0
+TextFunctions.number | row:cD:1000000.0000001 | d1000000.0000001
+TextFunctions.number | const:cD:1000000.0000001 | d1000000.0000001
+TextFunctions.number | row:cL:2020 | d2020.0
+TextFunctions.number | const:cL:2020 | d2020.0
+TextFunctions.number | row:cB:true | null
+TextFunctions.number | const:cB:true | null
+TextFunctions.number | row:n:42.0 | d42.0
+TextFunctions.number | const:n:42.0 | d42.0
+TextFunctions.number | row:n:2020L | d2020.0
+TextFunctions.number | const:n:2020L | d2020.0
+TextFunctions.number | row:n:10L | d10.0
+TextFunctions.number | const:n:10L | d10.0
+TextFunctions.number | row:b:true | null
+TextFunctions.number | const:b:true | null
+TextFunctions.number | row:s:abc | null
+TextFunctions.number | const:s:abc | null
+TextFunctions.number | row:s:. | null
+TextFunctions.number | const:s:. | null
+TextFunctions.number | row:s:2020-01-15 | null
+TextFunctions.number | const:s:2020-01-15 | null
+TextFunctions.number | row:l:[a, b] | null
+TextFunctions.number | const:l:[a, b] | null
+TextFunctions.number | row:l:[a, .A] | null
+TextFunctions.number | const:l:[a, .A] | null
+TextFunctions.number | row:l:[] | null
+TextFunctions.number | const:l:[] | null
+TextFunctions.integral | row:MIS | null
+TextFunctions.integral | const:MIS | null
+TextFunctions.integral | row:.A | null
+TextFunctions.integral | const:.A | null
+TextFunctions.integral | row:NaN | null
+TextFunctions.integral | const:NaN | null
+TextFunctions.integral | row:cS:abc | null
+TextFunctions.integral | const:cS:abc | null
+TextFunctions.integral | row:cS:. | null
+TextFunctions.integral | const:cS:. | null
+TextFunctions.integral | row:cS: | null
+TextFunctions.integral | const:cS: | null
+TextFunctions.integral | row:cS:2020-01-15 | null
+TextFunctions.integral | const:cS:2020-01-15 | null
+TextFunctions.integral | row:cS:10:30 | null
+TextFunctions.integral | const:cS:10:30 | null
+TextFunctions.integral | row:cS:P1D | null
+TextFunctions.integral | const:cS:P1D | null
+TextFunctions.integral | row:cD:42 | l42
+TextFunctions.integral | const:cD:42 | l42
+TextFunctions.integral | row:cD:1000000.0000001 | l1000000
+TextFunctions.integral | const:cD:1000000.0000001 | l1000000
+TextFunctions.integral | row:cL:2020 | l2020
+TextFunctions.integral | const:cL:2020 | l2020
+TextFunctions.integral | row:cB:true | null
+TextFunctions.integral | const:cB:true | null
+TextFunctions.integral | row:n:42.0 | l42
+TextFunctions.integral | const:n:42.0 | l42
+TextFunctions.integral | row:n:2020L | l2020
+TextFunctions.integral | const:n:2020L | l2020
+TextFunctions.integral | row:n:10L | l10
+TextFunctions.integral | const:n:10L | l10
+TextFunctions.integral | row:b:true | null
+TextFunctions.integral | const:b:true | null
+TextFunctions.integral | row:s:abc | null
+TextFunctions.integral | const:s:abc | null
+TextFunctions.integral | row:s:. | null
+TextFunctions.integral | const:s:. | null
+TextFunctions.integral | row:s:2020-01-15 | null
+TextFunctions.integral | const:s:2020-01-15 | null
+TextFunctions.integral | row:l:[a, b] | null
+TextFunctions.integral | const:l:[a, b] | null
+TextFunctions.integral | row:l:[a, .A] | null
+TextFunctions.integral | const:l:[a, .A] | null
+TextFunctions.integral | row:l:[] | null
+TextFunctions.integral | const:l:[] | null
+ExprCompiler.compileComputedExists | var_exists(colref("S")) | bits{0, 1, 4}
+ExprCompiler.compileComputedExists | var_exists(colref("N")) | bits{}
+ExprCompiler.compileComputedExists | var_exists(upper(S)) | bits{0, 1, 4}
+ExprCompiler.compileComputedExists | var_exists(concat("", S)) | bits{0, 1, 4}
+ExprCompiler.compileComputedExists | not var_exists(colref("S")) | bits{2, 3}

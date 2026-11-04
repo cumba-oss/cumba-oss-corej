@@ -106,8 +106,12 @@ public final class DynamicColumnRead
         // here through the same memo every row reads. A per-row, list or non-column name keeps
         // STRING and states no kind. Resolved only when there is a row to read, so a 0-row
         // evaluation resolves (and notes) nothing it did not before.
-        if (literal && run.rowCount() > 0 && names instanceof ConstVector constant
-                && constant.value() instanceof String name)
+        // a literal NAME: a present text constant — a numeric cell's constant is its number (the
+        // hand-over shape ConstVector.ofCell kept), never a name
+        TypedValue only = names instanceof ConstVector constant ? constant.typed() : null;
+        if (literal && run.rowCount() > 0 && only != null && only.missing() == null
+                && only.present() instanceof String name
+                && !(only.cell().getValue() instanceof Number))
         {
             Vector gated = literalNameVector(run, name, resolver.target(name),
                     row -> resolver.resolve(names.value(row), row));
@@ -285,7 +289,7 @@ public final class DynamicColumnRead
                 // (D85c — colref(.A) is .A).
                 return first.cell();
             }
-            Object payload = first.resolved();
+            Object payload = first.present();
             if (payload instanceof Collection<?> items)
             {
                 List<IDataValue> cells = new ArrayList<>(items.size());

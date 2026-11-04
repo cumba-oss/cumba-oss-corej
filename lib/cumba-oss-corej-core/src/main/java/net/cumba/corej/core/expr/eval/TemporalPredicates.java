@@ -103,13 +103,13 @@ public final class TemporalPredicates
             {
                 return false;
             }
-            Object in = inner.value(r).resolved();
-            if (in == null)
+            TypedValue in = inner.value(r);
+            if (in.missing() != null)
             {
                 return false;
             }
             String o = dv.getValueAsString();
-            String i = in.toString();
+            String i = in.cell().getValueAsString();
             return containsHull(IsoDateBounds.lower(o), IsoDateBounds.upper(o),
                     IsoDateBounds.lower(i), IsoDateBounds.upper(i));
         });
@@ -125,13 +125,13 @@ public final class TemporalPredicates
             {
                 return false;
             }
-            Object in = inner.value(r).resolved();
-            if (in == null)
+            TypedValue in = inner.value(r);
+            if (in.missing() != null)
             {
                 return false;
             }
             String o = dv.getValueAsString();
-            String i = in.toString();
+            String i = in.cell().getValueAsString();
             return containsHull(IsoTimeBounds.lower(o), IsoTimeBounds.upper(o),
                     IsoTimeBounds.lower(i), IsoTimeBounds.upper(i));
         });

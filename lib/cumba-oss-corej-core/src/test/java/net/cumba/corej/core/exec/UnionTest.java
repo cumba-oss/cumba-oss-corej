@@ -51,7 +51,7 @@ class UnionTest
     @SuppressWarnings("unchecked")
     private static List<Object> list(Vector answer)
     {
-        return (List<Object>) assertInstanceOf(ConstVector.class, answer).value();
+        return (List<Object>) assertInstanceOf(ConstVector.class, answer).typed().present();
     }
 
 

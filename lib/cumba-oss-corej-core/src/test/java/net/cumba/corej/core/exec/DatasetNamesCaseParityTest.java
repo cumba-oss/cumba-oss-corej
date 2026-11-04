@@ -50,7 +50,7 @@ class DatasetNamesCaseParityTest
         return (List<String>) DefineLists.defineDatasetNames(
                 EvalRun.fullRange(
                         EvaluationContext.builder().table(table).defineProvider(define).build()),
-                List.of()).value(0).resolved();
+                List.of()).value(0).present();
     }
 
 
@@ -61,7 +61,7 @@ class DatasetNamesCaseParityTest
         return (List<String>) InventoryLists.datasetNames(
                 EvalRun.fullRange(
                         EvaluationContext.builder().table(table).datasetResolver(resolver).build()),
-                List.of()).value(0).resolved();
+                List.of()).value(0).present();
     }
 
 

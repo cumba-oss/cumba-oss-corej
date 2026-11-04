@@ -2,7 +2,6 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,9 +45,9 @@ class VectorLayerTest
         // still null", with making it "" a pending blindness step blocked on a date_* defect. That
         // step is RETIRED — "missing is not empty string" — so row 2 is settled, and row 1 is the
         // half that must never collapse onto it.
-        assertEquals("abc", v.value(0).resolved());
-        assertEquals("", v.value(1).resolved());
-        assertNull(v.value(2).resolved());
+        assertEquals("abc", v.value(0).present());
+        assertEquals("", v.value(1).present());
+        assertTrue(v.value(2).isMissing());
     }
 
 
@@ -85,15 +84,14 @@ class VectorLayerTest
     void constVector_broadcastsAndCachesCell()
     {
         ConstVector v = ConstVector.of("M");
-        assertEquals("M", v.value(0).resolved());
-        assertEquals("M", v.value(99).resolved());
+        assertEquals("M", v.value(0).present());
+        assertEquals("M", v.value(99).present());
         assertSame(v.value(0).cell(), v.value(7).cell(), "broadcast cell should be cached");
         assertFalse(v.isMissing(0));
 
         ConstVector missing = ConstVector.computedMissing();
         assertTrue(missing.isMissing(0));
-        assertNull(missing.value(0).resolved());
-        assertNull(missing.value(), "the projection of a missing carrier (NV9)");
+        assertTrue(missing.value(0).isMissing());
         assertSame(net.cumba.datatable.values.MissingValue.MIS, missing.typed().missing());
     }
 
@@ -108,8 +106,8 @@ class VectorLayerTest
             return row == 1 ? net.cumba.corej.core.exec.ScalarSemantics.computedMissing()
                     : "v" + row;
         });
-        assertEquals("v0", v.value(0).resolved());
-        assertEquals("v0", v.value(0).resolved());
+        assertEquals("v0", v.value(0).present());
+        assertEquals("v0", v.value(0).present());
         assertEquals(1, calls.get(), "producer memoised per row");
         assertSame(v.value(0).cell(), v.value(0).cell(), "cell wrapper cached");
         assertTrue(v.isMissing(1));

@@ -17,9 +17,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The carrier keeps the cell verbatim and decodes its missing identity ({@link TypedValue#column});
  * the legacy blank contract — a blank cell resolves to {@code null}, with the {@code ""} of a
- * populated character cell staying a value — is now {@link TypedValue#resolved()}'s cell-sourced
- * rule, byte-identical to the retired {@code ScalarSemantics.resolvedString} route this class used
- * to take.
+ * populated character cell staying a value — was the retired projection {@code resolved()}'s
+ * cell-sourced rule (a missing carrier now answers {@link TypedValue#isMissing()}), byte-identical
+ * to the retired {@code ScalarSemantics.resolvedString} route this class used to take.
  * </p>
  *
  * @param name

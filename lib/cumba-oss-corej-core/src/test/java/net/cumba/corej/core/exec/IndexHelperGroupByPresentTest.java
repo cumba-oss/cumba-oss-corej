@@ -76,7 +76,7 @@ class IndexHelperGroupByPresentTest
         List<Object> out = new java.util.ArrayList<>();
         for (int row = 0; row < ctx.rowCount(); row++)
         {
-            out.add(v.value(row).resolved());
+            out.add(v.value(row).present());
         }
         return out;
     }

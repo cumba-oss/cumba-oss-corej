@@ -9,6 +9,7 @@ import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
+import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.values.DataValueType;
@@ -204,8 +205,8 @@ public final class ListFunctionSupport
      * BS1, any dataset-level list expression, bound or inline
      * ({@code PLAN-binding-substitutability} C11; a per-row one is the level finding, so row 0 IS
      * the value) — as its texts. An absent optional argument is the empty list. The value is read
-     * through {@link Minus#rawOperand} (W1a fold, R5 review A-L3): a constant's member value, else
-     * row 0 — never row 0 of a zero-row table, which reads as absent.
+     * through {@link Minus#operandValue} (W1a fold, R5 review A-L3): a constant's member value,
+     * else row 0 — never row 0 of a zero-row table, which reads as absent.
      *
      * @param arg
      *            the bound argument, or {@code null} when absent
@@ -215,7 +216,13 @@ public final class ListFunctionSupport
      */
     static List<String> staticStrings(@Nullable Vector arg, int rowCount)
     {
-        Object value = Minus.rawOperand(arg, rowCount);
+        TypedValue carried = Minus.operandValue(arg, rowCount);
+        if (carried == null || carried.missing() != null)
+        {
+            // absent, a zero-row table or a missing value: no texts
+            return List.of();
+        }
+        Object value = carried.present();
         if (value instanceof Collection<?> items)
         {
             List<String> out = new ArrayList<>(items.size());
@@ -225,7 +232,7 @@ public final class ListFunctionSupport
             }
             return out;
         }
-        return value == null ? List.of() : List.of(value.toString());
+        return List.of(value.toString());
     }
 
 
@@ -251,11 +258,12 @@ public final class ListFunctionSupport
     static List<String> staticStrings(@Nullable Vector arg, int rowCount, String function,
             String parameter)
     {
-        Object value = Minus.rawOperand(arg, rowCount);
-        if (value != null && !(value instanceof Collection<?>))
+        TypedValue carried = Minus.operandValue(arg, rowCount);
+        if (carried != null && carried.missing() == null
+                && !(carried.present() instanceof Collection<?>))
         {
             throw new RuleDefinitionException("argument '" + parameter + "' of '" + function
-                    + "' takes a list of strings, not the value " + value);
+                    + "' takes a list of strings, not the value " + carried.present());
         }
         return staticStrings(arg, rowCount);
     }
@@ -266,7 +274,7 @@ public final class ListFunctionSupport
      * expression where the parameter is widened — {@code ListOperandLevel.PER_CALL_PARAMETERS}; a
      * per-row one is the level finding, so row 0 IS the value) as its text, or {@code null} when
      * the optional argument is absent or its value is missing. Read through
-     * {@link Minus#rawOperand}, as {@link #staticStrings(Vector, int)} is.
+     * {@link Minus#operandValue}, as {@link #staticStrings(Vector, int)} is.
      *
      * @param arg
      *            the bound argument, or {@code null}
@@ -276,8 +284,13 @@ public final class ListFunctionSupport
      */
     static @Nullable String staticString(@Nullable Vector arg, int rowCount)
     {
-        Object value = Minus.rawOperand(arg, rowCount);
-        return value == null ? null : value.toString();
+        TypedValue carried = Minus.operandValue(arg, rowCount);
+        if (carried == null || carried.missing() != null)
+        {
+            // absent, a zero-row table or a missing value: no text (the documented null)
+            return null;
+        }
+        return carried.present().toString();
     }
 
 
@@ -303,11 +316,13 @@ public final class ListFunctionSupport
     static @Nullable String staticString(@Nullable Vector arg, int rowCount, String function,
             String parameter)
     {
-        Object value = Minus.rawOperand(arg, rowCount);
-        if (value == null)
+        TypedValue carried = Minus.operandValue(arg, rowCount);
+        if (carried == null || carried.missing() != null)
         {
+            // absent, a zero-row table or a missing value: no text (the documented null)
             return null;
         }
+        Object value = carried.present();
         // a computed number renders as its text ("2"), so the vector's declared type decides
         DataValueType type = java.util.Objects.requireNonNull(arg).declaredType();
         if (!(value instanceof String text) || type == DataValueType.LONG

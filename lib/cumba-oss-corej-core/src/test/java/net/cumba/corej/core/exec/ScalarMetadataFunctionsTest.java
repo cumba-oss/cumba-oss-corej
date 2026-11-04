@@ -670,7 +670,10 @@ class ScalarMetadataFunctionsTest
     private static @Nullable Object value(Vector v)
     {
         assertInstanceOf(ConstVector.class, v, "a dataset-level value is one broadcast constant");
-        return v.value(0).resolved();
+        // a missing answer reads as null here (the assertions' "no value"); a present one is its
+        // payload
+        net.cumba.corej.core.expr.eval.TypedValue first = v.value(0);
+        return first.isMissing() ? null : first.present();
     }
 
 

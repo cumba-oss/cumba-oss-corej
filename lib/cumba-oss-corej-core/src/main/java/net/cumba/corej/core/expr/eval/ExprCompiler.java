@@ -439,13 +439,17 @@ public final class ExprCompiler
             BitSet bits = new BitSet();
             for (int r = 0; r < run.rowCount(); r++)
             {
-                Object cell = v.value(r).resolved();
+                TypedValue row = v.value(r);
+                if (row.missing() != null)
+                {
+                    continue; // a missing answer holds no condition (D36)
+                }
+                Object cell = row.present();
                 if (Boolean.TRUE.equals(cell))
                 {
                     bits.set(r);
                 }
-                else if (cell != null && !(cell instanceof Boolean)
-                        && !(cell instanceof MissingValue))
+                else if (!(cell instanceof Boolean) && !(cell instanceof MissingValue))
                 {
                     throw new ExpressionException(
                             "the binding " + name + " is read as a boolean condition but holds "
@@ -1414,7 +1418,12 @@ public final class ExprCompiler
             return new ComputedVector(run.rowCount(), DataValueType.STRING, row ->
             {
                 TypedValue tv = v.value(row);
-                Object payload = tv.resolved();
+                if (tv.missing() != null)
+                {
+                    // a missing member keeps its identity: its own cell
+                    return List.of(tv.cell());
+                }
+                Object payload = tv.present();
                 if (payload instanceof Collection<?>)
                 {
                     return payload;
@@ -1422,9 +1431,8 @@ public final class ExprCompiler
                 // TN-4 (PLAN-corej-typed-number-carriers): a present number is re-carried as a
                 // typed number member (DataValues.number — keyed by the canonical text a number
                 // column renders), a text as its text
-                return List.of(tv.missing() != null ? tv.cell()
-                        : payload instanceof Number n ? DataValues.number(n)
-                                : DataValues.of(String.valueOf(payload)));
+                return List.of(payload instanceof Number n ? DataValues.number(n)
+                        : DataValues.of(String.valueOf(payload)));
             });
         };
     }
@@ -1561,13 +1569,16 @@ public final class ExprCompiler
         if (v instanceof ConstVector constant)
         {
             // one value for every row: one decision, no per-row scan
-            return constant.value(0).resolved() instanceof Collection<?> ? list.eval(run)
+            TypedValue only = constant.value(0);
+            return only.missing() == null && only.present() instanceof Collection<?>
+                    ? list.eval(run)
                     : scalar.eval(run);
         }
         BitSet listRows = new BitSet(run.rowCount());
         for (int r = 0; r < run.rowCount(); r++)
         {
-            if (v.value(r).resolved() instanceof Collection<?>)
+            TypedValue value = v.value(r);
+            if (value.missing() == null && value.present() instanceof Collection<?>)
             {
                 listRows.set(r);
             }
@@ -1998,7 +2009,9 @@ public final class ExprCompiler
             if (rightCallP != null)
             {
                 Vector members = rightCallP.eval(run);
-                rhs = members instanceof ConstVector constant ? constant.value() : null;
+                TypedValue only = members instanceof ConstVector constant ? constant.typed() : null;
+                // a missing or a non-list constant is no tuple set (toTupleSet reads a list only)
+                rhs = only != null && only.missing() == null ? only.present() : null;
             }
             else if (right instanceof Expr.Ref ref && (ref.name().startsWith("$")
                     || run.ctx().getVariables().containsKey(ref.name())))
@@ -2014,7 +2027,10 @@ public final class ExprCompiler
             BitSet result = new BitSet(run.rowCount());
             for (int r = 0; r < run.rowCount(); r++)
             {
-                List<Object> rowTuple = toTupleKey(lhs.value(r).resolved());
+                TypedValue lhsValue = lhs.value(r);
+                // a missing row is no tuple: it never fires
+                List<Object> rowTuple = lhsValue.missing() != null ? null
+                        : toTupleKey(lhsValue.present());
                 if (rowTuple != null && negate != tupleSet.contains(rowTuple))
                 {
                     result.set(r);
@@ -2544,7 +2560,9 @@ public final class ExprCompiler
         }
         for (int r = 0; r < rowCount; r++)
         {
-            if (!(listVec.value(r).resolved() instanceof List<?> list) || list.isEmpty())
+            TypedValue listValue = listVec.value(r);
+            if (listValue.missing() != null || !(listValue.present() instanceof List<?> list)
+                    || list.isEmpty())
             {
                 // No matched value-level codelist (unmatched row, or a matched ItemDef that
                 // declares
@@ -2554,7 +2572,9 @@ public final class ExprCompiler
             if (listLhs)
             {
                 Primitives.MemberSet set = Primitives.MemberSet.of(list);
-                if (negate != Primitives.anyInSet(probe.value(r).resolved(), set))
+                TypedValue probeValue = probe.value(r);
+                if (negate != (probeValue.missing() == null
+                        && Primitives.anyInSet(probeValue.present(), set)))
                 {
                     out.set(r);
                 }
@@ -2592,7 +2612,8 @@ public final class ExprCompiler
     static Primitives.MemberSet listAccessorSet(ValuePlan rightP, EvalRun run)
     {
         Vector rv = rightP.eval(run);
-        if (run.rowCount() > 0 && rv.value(0).resolved() instanceof List<?> list)
+        TypedValue first = run.rowCount() > 0 ? rv.value(0) : null;
+        if (first != null && first.missing() == null && first.present() instanceof List<?> list)
         {
             // ⭐ PLAN-member-set-identity-hardening: classified, never rendered — a MissingValue
             // member keeps its identity. No element is null: the accessor's ConstVector passed the
@@ -2629,7 +2650,7 @@ public final class ExprCompiler
     {
         if (bound instanceof ConstVector constant)
         {
-            Primitives.MemberSet set = toSet(constant.memberValue());
+            Primitives.MemberSet set = memberSetOf(constant.typed());
             return listLhs ? Primitives.listMembership(v, set, rowCount, negate)
                     : Primitives.membership(v, set, rowCount, negate);
         }
@@ -2638,25 +2659,36 @@ public final class ExprCompiler
         BitSet out = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            Object cell = bound.value(r).resolved();
+            TypedValue row = bound.value(r);
             Primitives.MemberSet set;
-            if (cell instanceof Collection<?> && cell == lastList && lastSet != null)
+            if (row.missing() != null)
             {
-                set = lastSet;
+                // a missing row is no member set (the empty set)
+                set = EMPTY_MEMBERS;
             }
             else
             {
-                set = toSet(cell);
-                if (cell instanceof Collection<?>)
+                Object cell = row.present();
+                if (cell instanceof Collection<?> && cell == lastList && lastSet != null)
                 {
-                    lastList = cell;
-                    lastSet = set;
+                    set = lastSet;
+                }
+                else
+                {
+                    set = toSet(cell);
+                    if (cell instanceof Collection<?>)
+                    {
+                        lastList = cell;
+                        lastSet = set;
+                    }
                 }
             }
             // The same per-row decisions Primitives.listMembership / Primitives.membership make,
             // one row at a time because the set is the row's own.
-            boolean member = listLhs ? Primitives.anyInSet(v.value(r).resolved(), set)
-                    : Primitives.isMember(v.value(r).cell(), set);
+            TypedValue probe = v.value(r);
+            boolean member = listLhs
+                    ? probe.missing() == null && Primitives.anyInSet(probe.present(), set)
+                    : Primitives.isMember(probe.cell(), set);
             if (negate != member)
             {
                 out.set(r);
@@ -2737,7 +2769,7 @@ public final class ExprCompiler
     {
         if (bound instanceof ConstVector constant)
         {
-            Primitives.MemberSet set = toSet(constant.memberValue());
+            Primitives.MemberSet set = memberSetOf(constant.typed());
             return time ? Primitives.timeMembership(v, set, rowCount, negate)
                     : Primitives.temporalMembership(v, set, rowCount, negate);
         }
@@ -2804,7 +2836,7 @@ public final class ExprCompiler
             if (bound instanceof ConstVector constant)
             {
                 Primitives.TemporalMembers set = Primitives.TemporalMembers
-                        .of(toSet(constant.memberValue()), time);
+                        .of(memberSetOf(constant.typed()), time);
                 return anyElementMembership(v, rows, negate, cell -> set.contains(cell, !negate));
             }
             RowMembers perRow = new RowMembers(bound, time);
@@ -2838,7 +2870,13 @@ public final class ExprCompiler
 
         Primitives.TemporalMembers at(int row)
         {
-            Object cell = bound.value(row).resolved();
+            TypedValue value = bound.value(row);
+            if (value.missing() != null)
+            {
+                // a missing row is no member set (the empty set)
+                return Primitives.TemporalMembers.of(EMPTY_MEMBERS, time);
+            }
+            Object cell = value.present();
             Primitives.TemporalMembers cached = lastSet;
             if (cell instanceof Collection<?> && cell == lastList && cached != null)
             {
@@ -2885,7 +2923,7 @@ public final class ExprCompiler
         {
             TypedValue probe = probes.value(r);
             boolean any = false;
-            if (probe.resolved() instanceof Collection<?> items)
+            if (probe.missing() == null && probe.present() instanceof Collection<?> items)
             {
                 for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(items))
                 {
@@ -3672,7 +3710,8 @@ public final class ExprCompiler
             BitSet verdict = new BitSet(rowCount);
             for (int row = 0; row < rowCount; row++)
             {
-                if (v.value(row).resolved() instanceof Boolean b)
+                TypedValue answer = v.value(row);
+                if (answer.missing() == null && answer.present() instanceof Boolean b)
                 {
                     if (b)
                     {
@@ -4307,11 +4346,12 @@ public final class ExprCompiler
             // an unqualified name never reaches a join (formerly foreign LHS → any-match OR).
             return Primitives.scan(nameV, run.rowCount(), (dv, r) ->
             {
-                Object target = valueV.value(r).resolved();
-                if (target == null)
+                TypedValue targetValue = valueV.value(r);
+                if (targetValue.missing() != null)
                 {
                     return false;
                 }
+                Object target = targetValue.present();
                 // Literal LHS: a missing cell folds to "" (B.5). The both-empty corner is a
                 // deliberate, whitelisted divergence from Python (no gate; see operator-examples.md
                 // B.5).
@@ -6693,12 +6733,12 @@ public final class ExprCompiler
                 IDataValue source = tv.sourceCell();
                 boolean text = tv.missing() == null
                         && (source != null ? source.getType() == DataValueType.STRING
-                                : tv.resolved() instanceof String);
+                                : tv.present() instanceof String);
                 if (!text)
                 {
                     continue; // names no column: neither polarity fires
                 }
-                String name = String.valueOf(tv.resolved());
+                String name = tv.cell().getValueAsString();
                 // Review round 1, lane A M1: the argument is COMPUTED, so a `--` name is data, not
                 // a specialiser defect (D77b asserts only what the rule spelled) — no column is
                 // spelled that way, so it answers as any absent name.
@@ -9388,6 +9428,16 @@ public final class ExprCompiler
 
 
     /**
+     * {@link #toSet(Object)} of a carrier ({@code PLAN-retire-untyped-resolved-view} F2): a missing
+     * value is no member set (the empty set), a present one folds its payload.
+     */
+    static Primitives.MemberSet memberSetOf(TypedValue carried)
+    {
+        return carried.missing() != null ? EMPTY_MEMBERS : toSet(carried.present());
+    }
+
+
+    /**
      * Folds a binding's dataset-level value into a membership {@link Set} with the same contract as
      * {@link #buildSet}'s {@code $}-reference branch: a {@link java.util.Collection} contributes
      * its elements, a scalar a singleton, and a {@code null} / unresolvable result the empty set.
@@ -9513,9 +9563,10 @@ public final class ExprCompiler
             Vector folded = (Vector) fn.apply(foldRun, litArgs);
             // NF §1: a fold with no value (or a missing one) is the computed missing — the
             // identity collapses to MIS, as the null fold always did
-            Object foldedValue = folded == null ? null : folded.value(0).resolved();
-            ConstVector cv = foldedValue == null ? ConstVector.computedMissing()
-                    : ConstVector.of(foldedValue);
+            TypedValue foldedValue = folded == null ? null : folded.value(0);
+            ConstVector cv = foldedValue == null || foldedValue.missing() != null
+                    ? ConstVector.computedMissing()
+                    : ConstVector.of(foldedValue.present());
             return _ -> cv;
         }
         // ⚠ `pureUnaryTransform(c.name())` was read here to feed the B2 candidate-propagation

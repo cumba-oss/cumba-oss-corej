@@ -1,0 +1,113 @@
+BindingValue.requireUniform | s:abc , s:abc | s'uniform'
+BindingValue.requireUniform | n:42.0 , n:42.0 | s'uniform'
+BindingValue.requireUniform | l:[a, b] , l:[a, b] | s'uniform'
+BindingValue.requireUniform | b:true , b:true | s'uniform'
+BindingValue.requireUniform | cD:42 , cD:42 | s'uniform'
+BindingValue.requireUniform | cD:42 , cD:42.000000000001 | s'uniform'
+BindingValue.requireUniform | MIS , cS:. | !IllegalStateException
+BindingValue.requireUniform | cS:. , MIS | !IllegalStateException
+BindingValue.requireUniform | MIS , MIS | s'uniform'
+BindingValue.requireUniform | .A , MIS | s'uniform'
+BindingValue.requireUniform | .A , .A | s'uniform'
+BindingValue.requireUniform | NaN , .A | s'uniform'
+BindingValue.requireUniform | cD:42 , n:42.0 | !IllegalStateException
+BindingValue.requireUniform | cS:abc , s:abc | s'uniform'
+BindingValue.requireUniform | b:true , cB:true | !IllegalStateException
+BindingValue.requireUniform | cL:2020 , n:2020L | !IllegalStateException
+BindingValue.requireUniform | s:. , cS:. | s'uniform'
+BindingValue.requireUniform | n:42.0 , s:abc | !IllegalStateException
+BindingValue.requireUniform | cS: , MIS | !IllegalStateException
+BindingValue.firstValue | row:MIS | null
+BindingValue.firstValue | const:MIS | null
+BindingValue.firstValue | row:.A | null
+BindingValue.firstValue | const:.A | null
+BindingValue.firstValue | row:NaN | null
+BindingValue.firstValue | const:NaN | null
+BindingValue.firstValue | row:cS:abc | s'abc'
+BindingValue.firstValue | const:cS:abc | s'abc'
+BindingValue.firstValue | row:cS:. | s'.'
+BindingValue.firstValue | const:cS:. | s'.'
+BindingValue.firstValue | row:cS: | s''
+BindingValue.firstValue | const:cS: | s''
+BindingValue.firstValue | row:cS:2020-01-15 | s'2020-01-15'
+BindingValue.firstValue | const:cS:2020-01-15 | s'2020-01-15'
+BindingValue.firstValue | row:cS:10:30 | s'10:30'
+BindingValue.firstValue | const:cS:10:30 | s'10:30'
+BindingValue.firstValue | row:cS:P1D | s'P1D'
+BindingValue.firstValue | const:cS:P1D | s'P1D'
+BindingValue.firstValue | row:cD:42 | d42.0
+BindingValue.firstValue | const:cD:42 | d42.0
+BindingValue.firstValue | row:cD:1000000.0000001 | d1000000.0000001
+BindingValue.firstValue | const:cD:1000000.0000001 | d1000000.0000001
+BindingValue.firstValue | row:cL:2020 | l2020
+BindingValue.firstValue | const:cL:2020 | l2020
+BindingValue.firstValue | row:cB:true | s'true'
+BindingValue.firstValue | const:cB:true | s'true'
+BindingValue.firstValue | row:n:42.0 | d42.0
+BindingValue.firstValue | const:n:42.0 | d42.0
+BindingValue.firstValue | row:n:2020L | l2020
+BindingValue.firstValue | const:n:2020L | l2020
+BindingValue.firstValue | row:n:10L | l10
+BindingValue.firstValue | const:n:10L | l10
+BindingValue.firstValue | row:b:true | btrue
+BindingValue.firstValue | const:b:true | btrue
+BindingValue.firstValue | row:s:abc | s'abc'
+BindingValue.firstValue | const:s:abc | s'abc'
+BindingValue.firstValue | row:s:. | s'.'
+BindingValue.firstValue | const:s:. | s'.'
+BindingValue.firstValue | row:s:2020-01-15 | s'2020-01-15'
+BindingValue.firstValue | const:s:2020-01-15 | s'2020-01-15'
+BindingValue.firstValue | row:l:[a, b] | L[s'a', s'b']
+BindingValue.firstValue | const:l:[a, b] | L[s'a', s'b']
+BindingValue.firstValue | row:l:[a, .A] | L[s'a', MV(.A)]
+BindingValue.firstValue | const:l:[a, .A] | L[s'a', MV(.A)]
+BindingValue.firstValue | row:l:[] | L[]
+BindingValue.firstValue | const:l:[] | L[]
+BindingValue.firstValue | zero-row:s:abc | null
+RuleRunner.operandCell | row:MIS | !IllegalStateException
+RuleRunner.operandCell | const:MIS | !IllegalStateException
+RuleRunner.operandCell | row:.A | !IllegalStateException
+RuleRunner.operandCell | const:.A | !IllegalStateException
+RuleRunner.operandCell | row:NaN | !IllegalStateException
+RuleRunner.operandCell | const:NaN | !IllegalStateException
+RuleRunner.operandCell | row:cS:abc | s'abc'
+RuleRunner.operandCell | const:cS:abc | s'abc'
+RuleRunner.operandCell | row:cS:. | s'.'
+RuleRunner.operandCell | const:cS:. | s'.'
+RuleRunner.operandCell | row:cS: | s''
+RuleRunner.operandCell | const:cS: | s''
+RuleRunner.operandCell | row:cS:2020-01-15 | s'2020-01-15'
+RuleRunner.operandCell | const:cS:2020-01-15 | s'2020-01-15'
+RuleRunner.operandCell | row:cS:10:30 | s'10:30'
+RuleRunner.operandCell | const:cS:10:30 | s'10:30'
+RuleRunner.operandCell | row:cS:P1D | s'P1D'
+RuleRunner.operandCell | const:cS:P1D | s'P1D'
+RuleRunner.operandCell | row:cD:42 | s'42'
+RuleRunner.operandCell | const:cD:42 | s'42'
+RuleRunner.operandCell | row:cD:1000000.0000001 | s'1000000'
+RuleRunner.operandCell | const:cD:1000000.0000001 | s'1000000'
+RuleRunner.operandCell | row:cL:2020 | s'2020'
+RuleRunner.operandCell | const:cL:2020 | s'2020'
+RuleRunner.operandCell | row:cB:true | s'true'
+RuleRunner.operandCell | const:cB:true | s'true'
+RuleRunner.operandCell | row:n:42.0 | s'42'
+RuleRunner.operandCell | const:n:42.0 | s'42'
+RuleRunner.operandCell | row:n:2020L | s'2020'
+RuleRunner.operandCell | const:n:2020L | s'2020'
+RuleRunner.operandCell | row:n:10L | s'10'
+RuleRunner.operandCell | const:n:10L | s'10'
+RuleRunner.operandCell | row:b:true | s'true'
+RuleRunner.operandCell | const:b:true | s'true'
+RuleRunner.operandCell | row:s:abc | s'abc'
+RuleRunner.operandCell | const:s:abc | s'abc'
+RuleRunner.operandCell | row:s:. | s'.'
+RuleRunner.operandCell | const:s:. | s'.'
+RuleRunner.operandCell | row:s:2020-01-15 | s'2020-01-15'
+RuleRunner.operandCell | const:s:2020-01-15 | s'2020-01-15'
+RuleRunner.operandCell | row:l:[a, b] | s'[a, b]'
+RuleRunner.operandCell | const:l:[a, b] | s'[a, b]'
+RuleRunner.operandCell | row:l:[a, .A] | s'[a, .A]'
+RuleRunner.operandCell | const:l:[a, .A] | s'[a, .A]'
+RuleRunner.operandCell | row:l:[] | s'[]'
+RuleRunner.operandCell | const:l:[] | s'[]'
+RuleRunner.operandCell | row:cS:abc,two rows | s'd'

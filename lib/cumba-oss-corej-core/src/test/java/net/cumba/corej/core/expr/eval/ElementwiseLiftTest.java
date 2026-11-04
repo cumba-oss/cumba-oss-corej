@@ -51,7 +51,7 @@ class ElementwiseLiftTest
     private static List<String> texts(TypedValue tv)
     {
         List<String> out = new ArrayList<>();
-        for (Object o : (List<?>) Objects.requireNonNull(tv.resolved()))
+        for (Object o : (List<?>) Objects.requireNonNull(tv.present()))
         {
             out.add(o instanceof IDataValue cell ? cell.getValueAsString() : String.valueOf(o));
         }
@@ -85,7 +85,7 @@ class ElementwiseLiftTest
         assertEquals(List.of("A1", "B1"), texts(out.value(0)), "input order");
         assertEquals("A2", texts(out.value(1)).get(0));
         // the missing member stays at its position as its own missing (Q5, identity kept)
-        IDataValue member = (IDataValue) ((List<?>) Objects.requireNonNull(out.value(1).resolved()))
+        IDataValue member = (IDataValue) ((List<?>) Objects.requireNonNull(out.value(1).present()))
                 .get(1);
         assertSame(MissingValue.MIS_A, TypedValue.missingIdentityOf(member));
         assertEquals(2, aCalls.get(), "each element row produced once — no per-row list built");
@@ -100,11 +100,12 @@ class ElementwiseLiftTest
         MissingValue missing = MissingValue.MIS_A;
         ConstVector out = assertInstanceOf(ConstVector.class,
                 apply(UPPER, 0, ConstVector.of(List.of("a", missing, "b"))));
-        List<?> folded = (List<?>) Objects.requireNonNull(out.value());
+        List<?> folded = (List<?>) out.typed().present();
         assertEquals(List.of("A", missing, "B"), folded);
         assertSame(missing, folded.get(1), "the original element, not a re-wrapped missing");
         // an empty list folds to an empty list (Q6); a missing constant is handed through
-        assertEquals(List.of(), ((ConstVector) apply(UPPER, 0, ConstVector.of(List.of()))).value());
+        assertEquals(List.of(),
+                ((ConstVector) apply(UPPER, 0, ConstVector.of(List.of()))).typed().present());
         ConstVector none = ConstVector.computedMissing();
         assertSame(none, apply(UPPER, 0, none));
         // a nested element is the rule's ERROR (Q7, runbook W4 E7a): a lift reaches one level
@@ -138,16 +139,16 @@ class ElementwiseLiftTest
     void theElementRepresentationsAreTheRenderingTheIterationOrderAndTheKernelsCell()
     {
         TypedValue nested = ElementwiseLift.element(List.of("a", "b"), DataValueType.STRING);
-        assertEquals("[a, b]", nested.resolved());
+        assertEquals("[a, b]", nested.present());
         Vector out = apply(UPPER, 2,
                 rows(new java.util.LinkedHashSet<>(List.of("yes", "n")), "scalar"));
-        assertEquals(List.of("YES", "N"), out.value(0).resolved());
-        assertEquals("SCALAR", out.value(1).resolved());
+        assertEquals(List.of("YES", "N"), out.value(0).present());
+        assertEquals("SCALAR", out.value(1).present());
         IDataValue cell = DataValues.of("X");
         EvalFunction typed = ElementwiseLift.lift("upper", (run,
                 args) -> new ComputedVector(run.rowCount(), DataValueType.STRING, row -> cell));
-        List<?> folded = (List<?>) Objects.requireNonNull(
-                ((ConstVector) apply(typed, 0, ConstVector.of(List.of("a", "b")))).value());
+        List<?> folded = (List<?>) ((ConstVector) apply(typed, 0,
+                ConstVector.of(List.of("a", "b")))).typed().present();
         assertEquals(2, folded.size());
         assertSame(cell, folded.get(0), "the kernel's typed cell, carried as it is");
         assertSame(cell, folded.get(1));
@@ -222,13 +223,13 @@ class ElementwiseLiftTest
         Vector out = apply(counting, 5, in);
 
         assertEquals(1, kernelCalls.get(), "the kernel runs once over the flattened range");
-        assertEquals(List.of("YES", "N"), out.value(0).resolved());
-        assertEquals("SCALAR", out.value(1).resolved(), "a scalar row answers as the scalar call");
+        assertEquals(List.of("YES", "N"), out.value(0).present());
+        assertEquals("SCALAR", out.value(1).present(), "a scalar row answers as the scalar call");
         assertSame(MissingValue.MIS_A, out.value(2).missing(), "a missing row is that missing");
-        List<?> row3 = (List<?>) Objects.requireNonNull(out.value(3).resolved());
+        List<?> row3 = (List<?>) Objects.requireNonNull(out.value(3).present());
         assertEquals("Q", row3.get(0));
         assertSame(MissingValue.MIS, row3.get(1), "a missing element is the original element");
-        assertEquals(List.of(), out.value(4).resolved());
+        assertEquals(List.of(), out.value(4).present());
         assertEquals(DataValueType.STRING, out.declaredType());
     }
 
@@ -239,7 +240,7 @@ class ElementwiseLiftTest
         Vector out = apply(ElementwiseLift.lift("join", JOIN), 3,
                 rows(List.of("a", "b"), "s", List.of("c")), rows("1", "2", "3"));
         assertEquals(List.of("a/1", "b/1"), texts(out.value(0)));
-        assertEquals("s/2", out.value(1).resolved());
+        assertEquals("s/2", out.value(1).present());
         assertEquals(List.of("c/3"), texts(out.value(2)));
     }
 
@@ -261,15 +262,15 @@ class ElementwiseLiftTest
         assertEquals(List.of("a/1", "b/1"), texts(backFromLast.value(0)));
         Vector backFromSecond = apply(join, 3, rows(List.of("a", "b"), "s", List.of("c")),
                 rows("1", "2", "3"));
-        assertEquals("s/2", backFromSecond.value(1).resolved());
+        assertEquals("s/2", backFromSecond.value(1).present());
         assertEquals(List.of("a/1", "b/1"), texts(backFromSecond.value(0)));
         Vector skipping = apply(join, 3, rows(List.of("a", "b"), "s", List.of("c")),
                 rows("1", "2", "3"));
         assertEquals(List.of("a/1", "b/1"), texts(skipping.value(0)));
         assertEquals(List.of("c/3"), texts(skipping.value(2)));
-        assertEquals("s/2", skipping.value(1).resolved());
+        assertEquals("s/2", skipping.value(1).present());
         Vector scalarFirst = apply(join, 2, rows("s", List.of("a", "b")), rows("1", "2"));
-        assertEquals("s/1", scalarFirst.value(0).resolved());
+        assertEquals("s/1", scalarFirst.value(0).present());
         assertEquals(List.of("a/2", "b/2"), texts(scalarFirst.value(1)));
     }
 
@@ -285,9 +286,9 @@ class ElementwiseLiftTest
         });
         Vector out = apply(counting, 3, rows("a", DataValues.of(MissingValue.MIS), "c"));
         assertEquals(1, kernelCalls.get());
-        assertEquals("A", out.value(0).resolved());
+        assertEquals("A", out.value(0).present());
         assertSame(MissingValue.MIS, out.value(1).missing());
-        assertEquals("C", out.value(2).resolved());
+        assertEquals("C", out.value(2).present());
     }
 
     // ------------------------------------------------------------------ case 1 and the wrapper
@@ -298,7 +299,7 @@ class ElementwiseLiftTest
     {
         ConstVector folded = assertInstanceOf(ConstVector.class,
                 apply(UPPER, 0, ConstVector.of("ab")));
-        assertEquals("AB", folded.value());
+        assertEquals("AB", folded.typed().present());
         assertTrue(ElementwiseLift.isLifted(UPPER), "the registry publishes the lifted function");
         EvalFunction kernel = ElementwiseLift.kernelOf(UPPER);
         assertFalse(ElementwiseLift.isLifted(kernel));
@@ -307,7 +308,7 @@ class ElementwiseLiftTest
         // the kernel alone does NOT fold a list — the collection branch lives in the lift now
         ConstVector raw = assertInstanceOf(ConstVector.class,
                 apply(kernel, 0, ConstVector.of(List.of("a", "b"))));
-        assertEquals("[A, B]", raw.value());
+        assertEquals("[A, B]", raw.typed().present());
     }
 
 
@@ -370,7 +371,7 @@ class ElementwiseLiftTest
         List<Object> defective = java.util.Arrays.asList("a", null);
         String expected = "the list argument of %s produced a list with a null element at index 1"
                 + " — nothing is ever null (register NNL §1)";
-        ConstVector constant = new ConstVector(defective, DataValueType.STRING,
+        ConstVector constant = new ConstVector(DataValueType.STRING,
                 TypedValue.resolved(DataValueType.STRING, defective));
         IllegalStateException value = assertThrows(IllegalStateException.class,
                 () -> apply(UPPER, 2, constant));

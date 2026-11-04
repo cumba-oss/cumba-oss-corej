@@ -455,10 +455,10 @@ public final class BindingValue
         {
             return;
         }
-        Object first = v.value(0).resolved();
+        net.cumba.corej.core.expr.eval.TypedValue first = v.value(0);
         for (int r = 1; r < rowCount; r++)
         {
-            if (!java.util.Objects.equals(v.value(r).resolved(), first))
+            if (!sameHandOver(v.value(r), first))
             {
                 throw new IllegalStateException("binding " + binding.name()
                         + " is classified dataset-level but answers a different value at row " + r
@@ -466,6 +466,28 @@ public final class BindingValue
                         + " (FunctionDescriptor.readingRows) or take a column operand");
             }
         }
+    }
+
+
+    /**
+     * Whether two rows of a dataset-level binding hand over the same value
+     * ({@code PLAN-retire-untyped-resolved-view} F4, {@link #requireUniform}): two missing rows do,
+     * whatever their kinds — the hand-over form of every missing value is {@code null} (residue (4)
+     * of NF §1, {@link #firstValue}) — a missing row never equals a present one, and two present
+     * rows compare their payloads exactly ({@link Object#equals}: the cell TEXT of a cell-sourced
+     * value, so two DOUBLE cells spelling the same cleaned text are uniform; the payload of a
+     * computed one, so a computed list over two rows is). ⛔ Never {@code IDataValue.equals}: a
+     * derived cell's identity {@code equals} would make every computed vector "not uniform", and
+     * {@code DataValueDouble} compares the raw double (section 2.1 of the plan).
+     */
+    private static boolean sameHandOver(net.cumba.corej.core.expr.eval.TypedValue a,
+            net.cumba.corej.core.expr.eval.TypedValue b)
+    {
+        if (a.missing() != null || b.missing() != null)
+        {
+            return a.missing() != null && b.missing() != null;
+        }
+        return java.util.Objects.equals(a.present(), b.present());
     }
 
 
@@ -481,21 +503,32 @@ public final class BindingValue
      */
     static @Nullable Object firstValue(Vector v, int rowCount)
     {
+        net.cumba.corej.core.expr.eval.TypedValue first;
         if (v instanceof ConstVector constant)
         {
-            return constant.value();
+            first = constant.typed();
         }
-        if (rowCount <= 0)
+        else if (rowCount <= 0)
         {
             return null;
         }
-        net.cumba.corej.core.expr.eval.TypedValue first = v.value(0);
-        Object resolved = first.resolved();
-        if (resolved instanceof String && first.cell().getValue() instanceof Number number)
+        else
         {
-            return number;
+            first = v.value(0);
         }
-        return resolved;
+        if (first.missing() != null)
+        {
+            // ⚑ residue (4) of NF §1 (PLAN-retire-untyped-resolved-view RV-Q3 (ii), owner
+            // 2026-11-03): the hand-over form of a missing value is null — written out here, the
+            // chain it heads rostered by UntypedProjectionConsumerCensusTest
+            return null;
+        }
+        Object present = first.present();
+        // a typed numeric cell hands over its number, not its text (the shape ConstVector.ofCell
+        // kept for a dataset-level answer read from a column)
+        return present instanceof String && first.cell().getValue() instanceof Number number
+                ? number
+                : present;
     }
 
 }

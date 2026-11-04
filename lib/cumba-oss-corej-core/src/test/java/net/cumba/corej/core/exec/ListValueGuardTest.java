@@ -108,7 +108,7 @@ class ListValueGuardTest
         // Not throwing IS the contract for a clean list: a MissingValue and "" are values.
         List<Object> clean = List.of("A", MissingValue.MIS, "");
         ConstVector v = assertDoesNotThrow(() -> ConstVector.of(clean));
-        assertEquals(clean, v.value(0).resolved(), "the clean list is carried unchanged");
+        assertEquals(clean, v.value(0).present(), "the clean list is carried unchanged");
     }
 
 

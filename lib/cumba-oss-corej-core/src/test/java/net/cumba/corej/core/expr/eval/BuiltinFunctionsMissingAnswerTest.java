@@ -121,7 +121,7 @@ class BuiltinFunctionsMissingAnswerTest
         ConstVector constant = assertInstanceOf(ConstVector.class, out);
         assertSame(MissingValue.MIS, constant.value(0).missing());
         assertEquals(3L, ((Number) call("len", 1, cells("abc"), ConstVector.of("bytes"),
-                ConstVector.of("UTF-8")).value(0).resolved()).longValue());
+                ConstVector.of("UTF-8")).value(0).present()).longValue());
     }
 
 

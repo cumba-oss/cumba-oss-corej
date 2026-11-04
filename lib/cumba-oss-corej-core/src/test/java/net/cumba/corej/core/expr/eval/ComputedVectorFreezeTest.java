@@ -517,7 +517,11 @@ class ComputedVectorFreezeTest
             assertEquals(e.missing(), a.missing(), at + " missing identity");
             assertEquals(e.isMissing(), a.isMissing(), at + " isMissing");
             assertEquals(e.sourceCell() == null, a.sourceCell() == null, at + " cell-backed");
-            assertEquals(key(e.resolved()), key(a.resolved()), at + " resolved");
+            if (!e.isMissing())
+            {
+                // the missing identity is compared above; a present row compares its payload
+                assertEquals(key(e.present()), key(a.present()), at + " present payload");
+            }
             IDataValue ec = e.cell();
             IDataValue ac = a.cell();
             assertEquals(ec.getClass(), ac.getClass(), at + " cell class");

@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * {@code @Nullable Object}) is gone: a {@code column-reference} is a <b>type</b>, not a position
  * (SPEC §1.1). Phase 3d retired the last per-position derivation
  * ({@code TypedValue.comparisonOperand()}) — the scalar comparison primitives read the carrier's
- * typed channels directly; {@link TypedValue#resolved()} remains as the untyped transport of the
+ * typed channels directly; {@link TypedValue#present()} remains as the untyped transport of the
  * SPI/collection/temporal surfaces until the typed descriptor model (phases 6b/7).
  * </p>
  *

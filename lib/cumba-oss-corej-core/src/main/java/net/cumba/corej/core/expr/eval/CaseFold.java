@@ -261,8 +261,8 @@ public final class CaseFold
      * the flag is any dataset-level boolean ({@code ListOperandLevel.PER_CALL_PARAMETERS}), a
      * missing value the default, and a computed value of another type — reachable only where stage
      * A does not type the call — the rule's ERROR (D35 "written wrong"), never a silent
-     * "case-sensitive". The value is read through {@code Minus.rawOperand}: a zero-row table reads
-     * it as absent, never as row 0.
+     * "case-sensitive". The value is read through {@code Minus.operandValue}: a zero-row table
+     * reads it as absent, never as row 0.
      *
      * @param flag
      *            the flag's vector, or {@code null} when the parameter is absent
@@ -272,11 +272,13 @@ public final class CaseFold
      */
     public static boolean caseSensitive(@Nullable Vector flag, int rowCount)
     {
-        Object value = net.cumba.corej.core.exec.Minus.rawOperand(flag, rowCount);
-        if (value == null)
+        TypedValue carried = net.cumba.corej.core.exec.Minus.operandValue(flag, rowCount);
+        if (carried == null || carried.missing() != null)
         {
+            // absent, a zero-row table or a missing value: the default
             return CASE_SENSITIVE_DEFAULT;
         }
+        Object value = carried.present();
         if (value instanceof Boolean flagValue)
         {
             return flagValue;

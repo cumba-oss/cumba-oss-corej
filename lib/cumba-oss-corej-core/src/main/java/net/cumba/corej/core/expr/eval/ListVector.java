@@ -167,7 +167,7 @@ public final class ListVector implements Vector
         {
             return DataValues.of(cell.getValueAsString());
         }
-        if (tv.missing() == null && tv.sourceCell() == null && tv.resolved() instanceof Number n)
+        if (tv.missing() == null && tv.sourceCell() == null && tv.present() instanceof Number n)
         {
             return DataValues.number(n);
         }

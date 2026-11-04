@@ -122,7 +122,7 @@ class ReferencedRecordCountTest
         for (int row = 0; row < ctx.rowCount(); row++)
         {
             out.add(v.value(row).cell().isMissingOrInvalid() ? null
-                    : ((Number) v.value(row).resolved()).longValue());
+                    : ((Number) v.value(row).present()).longValue());
         }
         return out;
     }

@@ -94,7 +94,7 @@ class ReferencedKeyUniquenessTest
         for (int row = 0; row < ctx.rowCount(); row++)
         {
             out.add(v.value(row).cell().isMissingOrInvalid() ? null
-                    : (Boolean) v.value(row).resolved());
+                    : (Boolean) v.value(row).present());
         }
         return out;
     }

@@ -1,0 +1,782 @@
+BuiltinFunctions[count] | row:MIS | V[P(l0)]
+BuiltinFunctions[count] | const:MIS | V[P(l0)]
+BuiltinFunctions[count] | row:.A | V[P(l0)]
+BuiltinFunctions[count] | const:.A | V[P(l0)]
+BuiltinFunctions[count] | row:NaN | V[P(l0)]
+BuiltinFunctions[count] | const:NaN | V[P(l0)]
+BuiltinFunctions[count] | row:cS:abc | V[P(l1)]
+BuiltinFunctions[count] | const:cS:abc | V[P(l1)]
+BuiltinFunctions[count] | row:cS:. | V[P(l1)]
+BuiltinFunctions[count] | const:cS:. | V[P(l1)]
+BuiltinFunctions[count] | row:cS: | V[P(l0)]
+BuiltinFunctions[count] | const:cS: | V[P(l0)]
+BuiltinFunctions[count] | row:cS:2020-01-15 | V[P(l1)]
+BuiltinFunctions[count] | const:cS:2020-01-15 | V[P(l1)]
+BuiltinFunctions[count] | row:cS:10:30 | V[P(l1)]
+BuiltinFunctions[count] | const:cS:10:30 | V[P(l1)]
+BuiltinFunctions[count] | row:cS:P1D | V[P(l1)]
+BuiltinFunctions[count] | const:cS:P1D | V[P(l1)]
+BuiltinFunctions[count] | row:cD:42 | V[P(l1)]
+BuiltinFunctions[count] | const:cD:42 | V[P(l1)]
+BuiltinFunctions[count] | row:cD:1000000.0000001 | V[P(l1)]
+BuiltinFunctions[count] | const:cD:1000000.0000001 | V[P(l1)]
+BuiltinFunctions[count] | row:cL:2020 | V[P(l1)]
+BuiltinFunctions[count] | const:cL:2020 | V[P(l1)]
+BuiltinFunctions[count] | row:cB:true | V[P(l1)]
+BuiltinFunctions[count] | const:cB:true | V[P(l1)]
+BuiltinFunctions[count] | row:n:42.0 | V[P(l1)]
+BuiltinFunctions[count] | const:n:42.0 | V[P(l1)]
+BuiltinFunctions[count] | row:n:2020L | V[P(l1)]
+BuiltinFunctions[count] | const:n:2020L | V[P(l1)]
+BuiltinFunctions[count] | row:n:10L | V[P(l1)]
+BuiltinFunctions[count] | const:n:10L | V[P(l1)]
+BuiltinFunctions[count] | row:b:true | V[P(l1)]
+BuiltinFunctions[count] | const:b:true | V[P(l1)]
+BuiltinFunctions[count] | row:s:abc | V[P(l1)]
+BuiltinFunctions[count] | const:s:abc | V[P(l1)]
+BuiltinFunctions[count] | row:s:. | V[P(l1)]
+BuiltinFunctions[count] | const:s:. | V[P(l1)]
+BuiltinFunctions[count] | row:s:2020-01-15 | V[P(l1)]
+BuiltinFunctions[count] | const:s:2020-01-15 | V[P(l1)]
+BuiltinFunctions[count] | row:l:[a, b] | V[P(l2)]
+BuiltinFunctions[count] | const:l:[a, b] | V[P(l2)]
+BuiltinFunctions[count] | row:l:[a, .A] | V[P(l2)]
+BuiltinFunctions[count] | const:l:[a, .A] | V[P(l2)]
+BuiltinFunctions[count] | row:l:[] | V[P(l0)]
+BuiltinFunctions[count] | const:l:[] | V[P(l0)]
+BuiltinFunctions[available] | row:MIS | bits{}
+BuiltinFunctions[available] | const:MIS | bits{}
+BuiltinFunctions[available] | row:.A | bits{}
+BuiltinFunctions[available] | const:.A | bits{}
+BuiltinFunctions[available] | row:NaN | bits{}
+BuiltinFunctions[available] | const:NaN | bits{}
+BuiltinFunctions[available] | row:cS:abc | bits{0}
+BuiltinFunctions[available] | const:cS:abc | bits{0}
+BuiltinFunctions[available] | row:cS:. | bits{0}
+BuiltinFunctions[available] | const:cS:. | bits{0}
+BuiltinFunctions[available] | row:cS: | bits{0}
+BuiltinFunctions[available] | const:cS: | bits{0}
+BuiltinFunctions[available] | row:cS:2020-01-15 | bits{0}
+BuiltinFunctions[available] | const:cS:2020-01-15 | bits{0}
+BuiltinFunctions[available] | row:cS:10:30 | bits{0}
+BuiltinFunctions[available] | const:cS:10:30 | bits{0}
+BuiltinFunctions[available] | row:cS:P1D | bits{0}
+BuiltinFunctions[available] | const:cS:P1D | bits{0}
+BuiltinFunctions[available] | row:cD:42 | bits{0}
+BuiltinFunctions[available] | const:cD:42 | bits{0}
+BuiltinFunctions[available] | row:cD:1000000.0000001 | bits{0}
+BuiltinFunctions[available] | const:cD:1000000.0000001 | bits{0}
+BuiltinFunctions[available] | row:cL:2020 | bits{0}
+BuiltinFunctions[available] | const:cL:2020 | bits{0}
+BuiltinFunctions[available] | row:cB:true | bits{0}
+BuiltinFunctions[available] | const:cB:true | bits{0}
+BuiltinFunctions[available] | row:n:42.0 | bits{0}
+BuiltinFunctions[available] | const:n:42.0 | bits{0}
+BuiltinFunctions[available] | row:n:2020L | bits{0}
+BuiltinFunctions[available] | const:n:2020L | bits{0}
+BuiltinFunctions[available] | row:n:10L | bits{0}
+BuiltinFunctions[available] | const:n:10L | bits{0}
+BuiltinFunctions[available] | row:b:true | bits{0}
+BuiltinFunctions[available] | const:b:true | bits{0}
+BuiltinFunctions[available] | row:s:abc | bits{0}
+BuiltinFunctions[available] | const:s:abc | bits{0}
+BuiltinFunctions[available] | row:s:. | bits{0}
+BuiltinFunctions[available] | const:s:. | bits{0}
+BuiltinFunctions[available] | row:s:2020-01-15 | bits{0}
+BuiltinFunctions[available] | const:s:2020-01-15 | bits{0}
+BuiltinFunctions[available] | row:l:[a, b] | bits{0}
+BuiltinFunctions[available] | const:l:[a, b] | bits{0}
+BuiltinFunctions[available] | row:l:[a, .A] | bits{0}
+BuiltinFunctions[available] | const:l:[a, .A] | bits{0}
+BuiltinFunctions[available] | row:l:[] | bits{}
+BuiltinFunctions[available] | const:l:[] | bits{}
+BuiltinFunctions.selected | row:MIS | !refusedMissing
+BuiltinFunctions.selected | const:MIS | !refusedMissing
+BuiltinFunctions.selected | row:.A | !refusedMissing
+BuiltinFunctions.selected | const:.A | !refusedMissing
+BuiltinFunctions.selected | row:NaN | !refusedMissing
+BuiltinFunctions.selected | const:NaN | !refusedMissing
+BuiltinFunctions.selected | row:cS:abc | s'abc'
+BuiltinFunctions.selected | const:cS:abc | s'abc'
+BuiltinFunctions.selected | row:cS:. | s'.'
+BuiltinFunctions.selected | const:cS:. | s'.'
+BuiltinFunctions.selected | row:cS: | s''
+BuiltinFunctions.selected | const:cS: | s''
+BuiltinFunctions.selected | row:cS:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.selected | const:cS:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.selected | row:cS:10:30 | s'10:30'
+BuiltinFunctions.selected | const:cS:10:30 | s'10:30'
+BuiltinFunctions.selected | row:cS:P1D | s'P1D'
+BuiltinFunctions.selected | const:cS:P1D | s'P1D'
+BuiltinFunctions.selected | row:cD:42 | C(DOUBLE 42 DataValueDouble)
+BuiltinFunctions.selected | const:cD:42 | C(DOUBLE 42 DataValueDouble)
+BuiltinFunctions.selected | row:cD:1000000.0000001 | C(DOUBLE 1000000 DataValueDouble)
+BuiltinFunctions.selected | const:cD:1000000.0000001 | C(DOUBLE 1000000 DataValueDouble)
+BuiltinFunctions.selected | row:cL:2020 | C(LONG 2020 DataValueLong)
+BuiltinFunctions.selected | const:cL:2020 | C(LONG 2020 DataValueLong)
+BuiltinFunctions.selected | row:cB:true | C(BOOLEAN true DataValueBoolean)
+BuiltinFunctions.selected | const:cB:true | C(BOOLEAN true DataValueBoolean)
+BuiltinFunctions.selected | row:n:42.0 | d42.0
+BuiltinFunctions.selected | const:n:42.0 | d42.0
+BuiltinFunctions.selected | row:n:2020L | l2020
+BuiltinFunctions.selected | const:n:2020L | l2020
+BuiltinFunctions.selected | row:n:10L | l10
+BuiltinFunctions.selected | const:n:10L | l10
+BuiltinFunctions.selected | row:b:true | btrue
+BuiltinFunctions.selected | const:b:true | btrue
+BuiltinFunctions.selected | row:s:abc | s'abc'
+BuiltinFunctions.selected | const:s:abc | s'abc'
+BuiltinFunctions.selected | row:s:. | s'.'
+BuiltinFunctions.selected | const:s:. | s'.'
+BuiltinFunctions.selected | row:s:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.selected | const:s:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.selected | row:l:[a, b] | L[s'a', s'b']
+BuiltinFunctions.selected | const:l:[a, b] | L[s'a', s'b']
+BuiltinFunctions.selected | row:l:[a, .A] | L[s'a', MV(.A)]
+BuiltinFunctions.selected | const:l:[a, .A] | L[s'a', MV(.A)]
+BuiltinFunctions.selected | row:l:[] | L[]
+BuiltinFunctions.selected | const:l:[] | L[]
+BuiltinFunctions.constString | row:MIS | s''
+BuiltinFunctions.constString | const:MIS | s''
+BuiltinFunctions.constString | row:.A | s''
+BuiltinFunctions.constString | const:.A | s''
+BuiltinFunctions.constString | row:NaN | s''
+BuiltinFunctions.constString | const:NaN | s''
+BuiltinFunctions.constString | row:cS:abc | s'abc'
+BuiltinFunctions.constString | const:cS:abc | s'abc'
+BuiltinFunctions.constString | row:cS:. | s'.'
+BuiltinFunctions.constString | const:cS:. | s'.'
+BuiltinFunctions.constString | row:cS: | s''
+BuiltinFunctions.constString | const:cS: | s''
+BuiltinFunctions.constString | row:cS:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.constString | const:cS:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.constString | row:cS:10:30 | s'10:30'
+BuiltinFunctions.constString | const:cS:10:30 | s'10:30'
+BuiltinFunctions.constString | row:cS:P1D | s'P1D'
+BuiltinFunctions.constString | const:cS:P1D | s'P1D'
+BuiltinFunctions.constString | row:cD:42 | s'42'
+BuiltinFunctions.constString | const:cD:42 | s'42'
+BuiltinFunctions.constString | row:cD:1000000.0000001 | s'1000000'
+BuiltinFunctions.constString | const:cD:1000000.0000001 | s'1000000'
+BuiltinFunctions.constString | row:cL:2020 | s'2020'
+BuiltinFunctions.constString | const:cL:2020 | s'2020'
+BuiltinFunctions.constString | row:cB:true | s'true'
+BuiltinFunctions.constString | const:cB:true | s'true'
+BuiltinFunctions.constString | row:n:42.0 | s'42.0'
+BuiltinFunctions.constString | const:n:42.0 | s'42.0'
+BuiltinFunctions.constString | row:n:2020L | s'2020'
+BuiltinFunctions.constString | const:n:2020L | s'2020'
+BuiltinFunctions.constString | row:n:10L | s'10'
+BuiltinFunctions.constString | const:n:10L | s'10'
+BuiltinFunctions.constString | row:b:true | s'true'
+BuiltinFunctions.constString | const:b:true | s'true'
+BuiltinFunctions.constString | row:s:abc | s'abc'
+BuiltinFunctions.constString | const:s:abc | s'abc'
+BuiltinFunctions.constString | row:s:. | s'.'
+BuiltinFunctions.constString | const:s:. | s'.'
+BuiltinFunctions.constString | row:s:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.constString | const:s:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.constString | row:l:[a, b] | s'[a, b]'
+BuiltinFunctions.constString | const:l:[a, b] | s'[a, b]'
+BuiltinFunctions.constString | row:l:[a, .A] | s'[a, .A]'
+BuiltinFunctions.constString | const:l:[a, .A] | s'[a, .A]'
+BuiltinFunctions.constString | row:l:[] | s'[]'
+BuiltinFunctions.constString | const:l:[] | s'[]'
+BuiltinFunctions.scalarText | row:MIS | null
+BuiltinFunctions.scalarText | const:MIS | null
+BuiltinFunctions.scalarText | row:.A | null
+BuiltinFunctions.scalarText | const:.A | null
+BuiltinFunctions.scalarText | row:NaN | null
+BuiltinFunctions.scalarText | const:NaN | null
+BuiltinFunctions.scalarText | row:cS:abc | s'abc'
+BuiltinFunctions.scalarText | const:cS:abc | s'abc'
+BuiltinFunctions.scalarText | row:cS:. | s'.'
+BuiltinFunctions.scalarText | const:cS:. | s'.'
+BuiltinFunctions.scalarText | row:cS: | s''
+BuiltinFunctions.scalarText | const:cS: | s''
+BuiltinFunctions.scalarText | row:cS:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.scalarText | const:cS:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.scalarText | row:cS:10:30 | s'10:30'
+BuiltinFunctions.scalarText | const:cS:10:30 | s'10:30'
+BuiltinFunctions.scalarText | row:cS:P1D | s'P1D'
+BuiltinFunctions.scalarText | const:cS:P1D | s'P1D'
+BuiltinFunctions.scalarText | row:cD:42 | s'42'
+BuiltinFunctions.scalarText | const:cD:42 | s'42'
+BuiltinFunctions.scalarText | row:cD:1000000.0000001 | s'1000000'
+BuiltinFunctions.scalarText | const:cD:1000000.0000001 | s'1000000'
+BuiltinFunctions.scalarText | row:cL:2020 | s'2020'
+BuiltinFunctions.scalarText | const:cL:2020 | s'2020'
+BuiltinFunctions.scalarText | row:cB:true | s'true'
+BuiltinFunctions.scalarText | const:cB:true | s'true'
+BuiltinFunctions.scalarText | row:n:42.0 | s'42.0'
+BuiltinFunctions.scalarText | const:n:42.0 | s'42.0'
+BuiltinFunctions.scalarText | row:n:2020L | s'2020'
+BuiltinFunctions.scalarText | const:n:2020L | s'2020'
+BuiltinFunctions.scalarText | row:n:10L | s'10'
+BuiltinFunctions.scalarText | const:n:10L | s'10'
+BuiltinFunctions.scalarText | row:b:true | s'true'
+BuiltinFunctions.scalarText | const:b:true | s'true'
+BuiltinFunctions.scalarText | row:s:abc | s'abc'
+BuiltinFunctions.scalarText | const:s:abc | s'abc'
+BuiltinFunctions.scalarText | row:s:. | s'.'
+BuiltinFunctions.scalarText | const:s:. | s'.'
+BuiltinFunctions.scalarText | row:s:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.scalarText | const:s:2020-01-15 | s'2020-01-15'
+BuiltinFunctions.scalarText | row:l:[a, b] | s'[a, b]'
+BuiltinFunctions.scalarText | const:l:[a, b] | s'[a, b]'
+BuiltinFunctions.scalarText | row:l:[a, .A] | s'[a, .A]'
+BuiltinFunctions.scalarText | const:l:[a, .A] | s'[a, .A]'
+BuiltinFunctions.scalarText | row:l:[] | s'[]'
+BuiltinFunctions.scalarText | const:l:[] | s'[]'
+ElementwiseLift[upper] | row:MIS | V[M(.)]
+ElementwiseLift[upper] | const:MIS | V[M(.)]
+ElementwiseLift[upper] | row:.A | V[M(.A)]
+ElementwiseLift[upper] | const:.A | V[M(.A)]
+ElementwiseLift[upper] | row:NaN | V[M(.)]
+ElementwiseLift[upper] | const:NaN | V[M(.)]
+ElementwiseLift[upper] | row:cS:abc | V[P(s'ABC')]
+ElementwiseLift[upper] | const:cS:abc | V[P(s'ABC')]
+ElementwiseLift[upper] | row:cS:. | V[P(s'.')]
+ElementwiseLift[upper] | const:cS:. | V[P(s'.')]
+ElementwiseLift[upper] | row:cS: | V[P(s'')]
+ElementwiseLift[upper] | const:cS: | V[P(s'')]
+ElementwiseLift[upper] | row:cS:2020-01-15 | V[P(s'2020-01-15')]
+ElementwiseLift[upper] | const:cS:2020-01-15 | V[P(s'2020-01-15')]
+ElementwiseLift[upper] | row:cS:10:30 | V[P(s'10:30')]
+ElementwiseLift[upper] | const:cS:10:30 | V[P(s'10:30')]
+ElementwiseLift[upper] | row:cS:P1D | V[P(s'P1D')]
+ElementwiseLift[upper] | const:cS:P1D | V[P(s'P1D')]
+ElementwiseLift[upper] | row:cD:42 | V[P(s'42')]
+ElementwiseLift[upper] | const:cD:42 | V[P(s'42')]
+ElementwiseLift[upper] | row:cD:1000000.0000001 | V[P(s'1000000')]
+ElementwiseLift[upper] | const:cD:1000000.0000001 | V[P(s'1000000')]
+ElementwiseLift[upper] | row:cL:2020 | V[P(s'2020')]
+ElementwiseLift[upper] | const:cL:2020 | V[P(s'2020')]
+ElementwiseLift[upper] | row:cB:true | V[P(s'TRUE')]
+ElementwiseLift[upper] | const:cB:true | V[P(s'TRUE')]
+ElementwiseLift[upper] | row:n:42.0 | V[P(s'42.0')]
+ElementwiseLift[upper] | const:n:42.0 | V[P(s'42.0')]
+ElementwiseLift[upper] | row:n:2020L | V[P(s'2020')]
+ElementwiseLift[upper] | const:n:2020L | V[P(s'2020')]
+ElementwiseLift[upper] | row:n:10L | V[P(s'10')]
+ElementwiseLift[upper] | const:n:10L | V[P(s'10')]
+ElementwiseLift[upper] | row:b:true | V[P(s'TRUE')]
+ElementwiseLift[upper] | const:b:true | V[P(s'TRUE')]
+ElementwiseLift[upper] | row:s:abc | V[P(s'ABC')]
+ElementwiseLift[upper] | const:s:abc | V[P(s'ABC')]
+ElementwiseLift[upper] | row:s:. | V[P(s'.')]
+ElementwiseLift[upper] | const:s:. | V[P(s'.')]
+ElementwiseLift[upper] | row:s:2020-01-15 | V[P(s'2020-01-15')]
+ElementwiseLift[upper] | const:s:2020-01-15 | V[P(s'2020-01-15')]
+ElementwiseLift[upper] | row:l:[a, b] | V[P(L[s'A', s'B'])]
+ElementwiseLift[upper] | const:l:[a, b] | V[P(L[s'A', s'B'])]
+ElementwiseLift[upper] | row:l:[a, .A] | V[P(L[s'A', MV(.A)])]
+ElementwiseLift[upper] | const:l:[a, .A] | V[P(L[s'A', MV(.A)])]
+ElementwiseLift[upper] | row:l:[] | V[P(L[])]
+ElementwiseLift[upper] | const:l:[] | V[P(L[])]
+ElementwiseLift.Flat.of | row:MIS | s'no list row'
+ElementwiseLift.Flat.of | const:MIS | s'no list row'
+ElementwiseLift.Flat.of | row:.A | s'no list row'
+ElementwiseLift.Flat.of | const:.A | s'no list row'
+ElementwiseLift.Flat.of | row:NaN | s'no list row'
+ElementwiseLift.Flat.of | const:NaN | s'no list row'
+ElementwiseLift.Flat.of | row:cS:abc | s'no list row'
+ElementwiseLift.Flat.of | const:cS:abc | s'no list row'
+ElementwiseLift.Flat.of | row:cS:. | s'no list row'
+ElementwiseLift.Flat.of | const:cS:. | s'no list row'
+ElementwiseLift.Flat.of | row:cS: | s'no list row'
+ElementwiseLift.Flat.of | const:cS: | s'no list row'
+ElementwiseLift.Flat.of | row:cS:2020-01-15 | s'no list row'
+ElementwiseLift.Flat.of | const:cS:2020-01-15 | s'no list row'
+ElementwiseLift.Flat.of | row:cS:10:30 | s'no list row'
+ElementwiseLift.Flat.of | const:cS:10:30 | s'no list row'
+ElementwiseLift.Flat.of | row:cS:P1D | s'no list row'
+ElementwiseLift.Flat.of | const:cS:P1D | s'no list row'
+ElementwiseLift.Flat.of | row:cD:42 | s'no list row'
+ElementwiseLift.Flat.of | const:cD:42 | s'no list row'
+ElementwiseLift.Flat.of | row:cD:1000000.0000001 | s'no list row'
+ElementwiseLift.Flat.of | const:cD:1000000.0000001 | s'no list row'
+ElementwiseLift.Flat.of | row:cL:2020 | s'no list row'
+ElementwiseLift.Flat.of | const:cL:2020 | s'no list row'
+ElementwiseLift.Flat.of | row:cB:true | s'no list row'
+ElementwiseLift.Flat.of | const:cB:true | s'no list row'
+ElementwiseLift.Flat.of | row:n:42.0 | s'no list row'
+ElementwiseLift.Flat.of | const:n:42.0 | s'no list row'
+ElementwiseLift.Flat.of | row:n:2020L | s'no list row'
+ElementwiseLift.Flat.of | const:n:2020L | s'no list row'
+ElementwiseLift.Flat.of | row:n:10L | s'no list row'
+ElementwiseLift.Flat.of | const:n:10L | s'no list row'
+ElementwiseLift.Flat.of | row:b:true | s'no list row'
+ElementwiseLift.Flat.of | const:b:true | s'no list row'
+ElementwiseLift.Flat.of | row:s:abc | s'no list row'
+ElementwiseLift.Flat.of | const:s:abc | s'no list row'
+ElementwiseLift.Flat.of | row:s:. | s'no list row'
+ElementwiseLift.Flat.of | const:s:. | s'no list row'
+ElementwiseLift.Flat.of | row:s:2020-01-15 | s'no list row'
+ElementwiseLift.Flat.of | const:s:2020-01-15 | s'no list row'
+ElementwiseLift.Flat.of | row:l:[a, b] | s'a list row'
+ElementwiseLift.Flat.of | const:l:[a, b] | s'a list row'
+ElementwiseLift.Flat.of | row:l:[a, .A] | s'a list row'
+ElementwiseLift.Flat.of | const:l:[a, .A] | s'a list row'
+ElementwiseLift.Flat.of | row:l:[] | s'a list row'
+ElementwiseLift.Flat.of | const:l:[] | s'a list row'
+ElementwiseLift.result | row:MIS | C(M . DataValueMissing)
+ElementwiseLift.result | const:MIS | C(M . DataValueMissing)
+ElementwiseLift.result | row:.A | C(M .A DataValueMissing)
+ElementwiseLift.result | const:.A | C(M .A DataValueMissing)
+ElementwiseLift.result | row:NaN | C(M . DataValueDouble)
+ElementwiseLift.result | const:NaN | C(M . DataValueDouble)
+ElementwiseLift.result | row:cS:abc | C(STRING abc DataValueString)
+ElementwiseLift.result | const:cS:abc | C(STRING abc DataValueString)
+ElementwiseLift.result | row:cS:. | C(STRING . DataValueString)
+ElementwiseLift.result | const:cS:. | C(STRING . DataValueString)
+ElementwiseLift.result | row:cS: | C(STRING  DataValueString)
+ElementwiseLift.result | const:cS: | C(STRING  DataValueString)
+ElementwiseLift.result | row:cS:2020-01-15 | C(STRING 2020-01-15 DataValueString)
+ElementwiseLift.result | const:cS:2020-01-15 | C(STRING 2020-01-15 DataValueString)
+ElementwiseLift.result | row:cS:10:30 | C(STRING 10:30 DataValueString)
+ElementwiseLift.result | const:cS:10:30 | C(STRING 10:30 DataValueString)
+ElementwiseLift.result | row:cS:P1D | C(STRING P1D DataValueString)
+ElementwiseLift.result | const:cS:P1D | C(STRING P1D DataValueString)
+ElementwiseLift.result | row:cD:42 | C(DOUBLE 42 DataValueDouble)
+ElementwiseLift.result | const:cD:42 | C(DOUBLE 42 DataValueDouble)
+ElementwiseLift.result | row:cD:1000000.0000001 | C(DOUBLE 1000000 DataValueDouble)
+ElementwiseLift.result | const:cD:1000000.0000001 | C(DOUBLE 1000000 DataValueDouble)
+ElementwiseLift.result | row:cL:2020 | C(LONG 2020 DataValueLong)
+ElementwiseLift.result | const:cL:2020 | C(LONG 2020 DataValueLong)
+ElementwiseLift.result | row:cB:true | C(BOOLEAN true DataValueBoolean)
+ElementwiseLift.result | const:cB:true | C(BOOLEAN true DataValueBoolean)
+ElementwiseLift.result | row:n:42.0 | C(DOUBLE 42 DataValues$NumberCell)
+ElementwiseLift.result | const:n:42.0 | C(DOUBLE 42 DataValues$NumberCell)
+ElementwiseLift.result | row:n:2020L | C(DOUBLE 2020 DataValues$NumberCell)
+ElementwiseLift.result | const:n:2020L | C(DOUBLE 2020 DataValues$NumberCell)
+ElementwiseLift.result | row:n:10L | C(DOUBLE 10 DataValues$NumberCell)
+ElementwiseLift.result | const:n:10L | C(DOUBLE 10 DataValues$NumberCell)
+ElementwiseLift.result | row:b:true | btrue
+ElementwiseLift.result | const:b:true | btrue
+ElementwiseLift.result | row:s:abc | s'abc'
+ElementwiseLift.result | const:s:abc | s'abc'
+ElementwiseLift.result | row:s:. | s'.'
+ElementwiseLift.result | const:s:. | s'.'
+ElementwiseLift.result | row:s:2020-01-15 | s'2020-01-15'
+ElementwiseLift.result | const:s:2020-01-15 | s'2020-01-15'
+ElementwiseLift.result | row:l:[a, b] | L[s'a', s'b']
+ElementwiseLift.result | const:l:[a, b] | L[s'a', s'b']
+ElementwiseLift.result | row:l:[a, .A] | L[s'a', MV(.A)]
+ElementwiseLift.result | const:l:[a, .A] | L[s'a', MV(.A)]
+ElementwiseLift.result | row:l:[] | L[]
+ElementwiseLift.result | const:l:[] | L[]
+ExprCompiler.reduceBoundAnswer | row:MIS | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:MIS | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:.A | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:.A | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:NaN | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:NaN | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cS:abc | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cS:abc | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cS:. | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cS:. | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cS: | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cS: | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cS:2020-01-15 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cS:2020-01-15 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cS:10:30 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cS:10:30 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cS:P1D | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cS:P1D | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cD:42 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cD:42 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cD:1000000.0000001 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cD:1000000.0000001 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cL:2020 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cL:2020 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:cB:true | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:cB:true | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:n:42.0 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:n:42.0 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:n:2020L | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:n:2020L | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:n:10L | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:n:10L | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:b:true | bits{0}
+ExprCompiler.reduceBoundAnswer | const:b:true | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:s:abc | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:s:abc | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:s:. | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:s:. | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:s:2020-01-15 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:s:2020-01-15 | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:l:[a, b] | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:l:[a, b] | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:l:[a, .A] | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:l:[a, .A] | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | row:l:[] | !RuleDefinitionException
+ExprCompiler.reduceBoundAnswer | const:l:[] | !RuleDefinitionException
+ListVector.memberCell | row:MIS | C(M . DataValueMissing)
+ListVector.memberCell | const:MIS | C(M . DataValueMissing)
+ListVector.memberCell | row:.A | C(M .A DataValueMissing)
+ListVector.memberCell | const:.A | C(M .A DataValueMissing)
+ListVector.memberCell | row:NaN | C(M . DataValueDouble)
+ListVector.memberCell | const:NaN | C(M . DataValueDouble)
+ListVector.memberCell | row:cS:abc | C(STRING abc DataValues$1)
+ListVector.memberCell | const:cS:abc | C(STRING abc DataValues$1)
+ListVector.memberCell | row:cS:. | C(STRING . DataValues$1)
+ListVector.memberCell | const:cS:. | C(STRING . DataValues$1)
+ListVector.memberCell | row:cS: | C(STRING  DataValues$1)
+ListVector.memberCell | const:cS: | C(STRING  DataValues$1)
+ListVector.memberCell | row:cS:2020-01-15 | C(STRING 2020-01-15 DataValues$1)
+ListVector.memberCell | const:cS:2020-01-15 | C(STRING 2020-01-15 DataValues$1)
+ListVector.memberCell | row:cS:10:30 | C(STRING 10:30 DataValues$1)
+ListVector.memberCell | const:cS:10:30 | C(STRING 10:30 DataValues$1)
+ListVector.memberCell | row:cS:P1D | C(STRING P1D DataValues$1)
+ListVector.memberCell | const:cS:P1D | C(STRING P1D DataValues$1)
+ListVector.memberCell | row:cD:42 | C(DOUBLE 42 DataValueDouble)
+ListVector.memberCell | const:cD:42 | C(DOUBLE 42 DataValueDouble)
+ListVector.memberCell | row:cD:1000000.0000001 | C(DOUBLE 1000000 DataValueDouble)
+ListVector.memberCell | const:cD:1000000.0000001 | C(DOUBLE 1000000 DataValueDouble)
+ListVector.memberCell | row:cL:2020 | C(LONG 2020 DataValueLong)
+ListVector.memberCell | const:cL:2020 | C(LONG 2020 DataValueLong)
+ListVector.memberCell | row:cB:true | C(BOOLEAN true DataValueBoolean)
+ListVector.memberCell | const:cB:true | C(BOOLEAN true DataValueBoolean)
+ListVector.memberCell | row:n:42.0 | C(DOUBLE 42 DataValues$NumberCell)
+ListVector.memberCell | const:n:42.0 | C(DOUBLE 42 DataValues$NumberCell)
+ListVector.memberCell | row:n:2020L | C(DOUBLE 2020 DataValues$NumberCell)
+ListVector.memberCell | const:n:2020L | C(DOUBLE 2020 DataValues$NumberCell)
+ListVector.memberCell | row:n:10L | C(DOUBLE 10 DataValues$NumberCell)
+ListVector.memberCell | const:n:10L | C(DOUBLE 10 DataValues$NumberCell)
+ListVector.memberCell | row:b:true | C(STRING true DataValues$1)
+ListVector.memberCell | const:b:true | C(STRING true DataValues$1)
+ListVector.memberCell | row:s:abc | C(STRING abc DataValues$1)
+ListVector.memberCell | const:s:abc | C(STRING abc DataValues$1)
+ListVector.memberCell | row:s:. | C(STRING . DataValues$1)
+ListVector.memberCell | const:s:. | C(STRING . DataValues$1)
+ListVector.memberCell | row:s:2020-01-15 | C(STRING 2020-01-15 DataValues$1)
+ListVector.memberCell | const:s:2020-01-15 | C(STRING 2020-01-15 DataValues$1)
+ListVector.memberCell | row:l:[a, b] | C(STRING [a, b] DataValues$1)
+ListVector.memberCell | const:l:[a, b] | C(STRING [a, b] DataValues$1)
+ListVector.memberCell | row:l:[a, .A] | C(STRING [a, .A] DataValues$1)
+ListVector.memberCell | const:l:[a, .A] | C(STRING [a, .A] DataValues$1)
+ListVector.memberCell | row:l:[] | C(STRING [] DataValues$1)
+ListVector.memberCell | const:l:[] | C(STRING [] DataValues$1)
+Primitives.isNumberPayload | row:MIS | bfalse
+Primitives.isNumberPayload | const:MIS | bfalse
+Primitives.isNumberPayload | row:.A | bfalse
+Primitives.isNumberPayload | const:.A | bfalse
+Primitives.isNumberPayload | row:NaN | bfalse
+Primitives.isNumberPayload | const:NaN | bfalse
+Primitives.isNumberPayload | row:cS:abc | bfalse
+Primitives.isNumberPayload | const:cS:abc | bfalse
+Primitives.isNumberPayload | row:cS:. | bfalse
+Primitives.isNumberPayload | const:cS:. | bfalse
+Primitives.isNumberPayload | row:cS: | bfalse
+Primitives.isNumberPayload | const:cS: | bfalse
+Primitives.isNumberPayload | row:cS:2020-01-15 | bfalse
+Primitives.isNumberPayload | const:cS:2020-01-15 | bfalse
+Primitives.isNumberPayload | row:cS:10:30 | bfalse
+Primitives.isNumberPayload | const:cS:10:30 | bfalse
+Primitives.isNumberPayload | row:cS:P1D | bfalse
+Primitives.isNumberPayload | const:cS:P1D | bfalse
+Primitives.isNumberPayload | row:cD:42 | bfalse
+Primitives.isNumberPayload | const:cD:42 | bfalse
+Primitives.isNumberPayload | row:cD:1000000.0000001 | bfalse
+Primitives.isNumberPayload | const:cD:1000000.0000001 | bfalse
+Primitives.isNumberPayload | row:cL:2020 | bfalse
+Primitives.isNumberPayload | const:cL:2020 | bfalse
+Primitives.isNumberPayload | row:cB:true | bfalse
+Primitives.isNumberPayload | const:cB:true | bfalse
+Primitives.isNumberPayload | row:n:42.0 | btrue
+Primitives.isNumberPayload | const:n:42.0 | btrue
+Primitives.isNumberPayload | row:n:2020L | btrue
+Primitives.isNumberPayload | const:n:2020L | btrue
+Primitives.isNumberPayload | row:n:10L | btrue
+Primitives.isNumberPayload | const:n:10L | btrue
+Primitives.isNumberPayload | row:b:true | bfalse
+Primitives.isNumberPayload | const:b:true | bfalse
+Primitives.isNumberPayload | row:s:abc | bfalse
+Primitives.isNumberPayload | const:s:abc | bfalse
+Primitives.isNumberPayload | row:s:. | bfalse
+Primitives.isNumberPayload | const:s:. | bfalse
+Primitives.isNumberPayload | row:s:2020-01-15 | bfalse
+Primitives.isNumberPayload | const:s:2020-01-15 | bfalse
+Primitives.isNumberPayload | row:l:[a, b] | bfalse
+Primitives.isNumberPayload | const:l:[a, b] | bfalse
+Primitives.isNumberPayload | row:l:[a, .A] | bfalse
+Primitives.isNumberPayload | const:l:[a, .A] | bfalse
+Primitives.isNumberPayload | row:l:[] | bfalse
+Primitives.isNumberPayload | const:l:[] | bfalse
+Primitives.targetAsDouble | row:MIS | null
+Primitives.targetAsDouble | const:MIS | null
+Primitives.targetAsDouble | row:.A | null
+Primitives.targetAsDouble | const:.A | null
+Primitives.targetAsDouble | row:NaN | null
+Primitives.targetAsDouble | const:NaN | null
+Primitives.targetAsDouble | row:cS:abc | null
+Primitives.targetAsDouble | const:cS:abc | null
+Primitives.targetAsDouble | row:cS:. | null
+Primitives.targetAsDouble | const:cS:. | null
+Primitives.targetAsDouble | row:cS: | null
+Primitives.targetAsDouble | const:cS: | null
+Primitives.targetAsDouble | row:cS:2020-01-15 | null
+Primitives.targetAsDouble | const:cS:2020-01-15 | null
+Primitives.targetAsDouble | row:cS:10:30 | null
+Primitives.targetAsDouble | const:cS:10:30 | null
+Primitives.targetAsDouble | row:cS:P1D | null
+Primitives.targetAsDouble | const:cS:P1D | null
+Primitives.targetAsDouble | row:cD:42 | d42.0
+Primitives.targetAsDouble | const:cD:42 | d42.0
+Primitives.targetAsDouble | row:cD:1000000.0000001 | d1000000.0000001
+Primitives.targetAsDouble | const:cD:1000000.0000001 | d1000000.0000001
+Primitives.targetAsDouble | row:cL:2020 | d2020.0
+Primitives.targetAsDouble | const:cL:2020 | d2020.0
+Primitives.targetAsDouble | row:cB:true | null
+Primitives.targetAsDouble | const:cB:true | null
+Primitives.targetAsDouble | row:n:42.0 | d42.0
+Primitives.targetAsDouble | const:n:42.0 | d42.0
+Primitives.targetAsDouble | row:n:2020L | d2020.0
+Primitives.targetAsDouble | const:n:2020L | d2020.0
+Primitives.targetAsDouble | row:n:10L | d10.0
+Primitives.targetAsDouble | const:n:10L | d10.0
+Primitives.targetAsDouble | row:b:true | null
+Primitives.targetAsDouble | const:b:true | null
+Primitives.targetAsDouble | row:s:abc | null
+Primitives.targetAsDouble | const:s:abc | null
+Primitives.targetAsDouble | row:s:. | null
+Primitives.targetAsDouble | const:s:. | null
+Primitives.targetAsDouble | row:s:2020-01-15 | null
+Primitives.targetAsDouble | const:s:2020-01-15 | null
+Primitives.targetAsDouble | row:l:[a, b] | null
+Primitives.targetAsDouble | const:l:[a, b] | null
+Primitives.targetAsDouble | row:l:[a, .A] | null
+Primitives.targetAsDouble | const:l:[a, .A] | null
+Primitives.targetAsDouble | row:l:[] | null
+Primitives.targetAsDouble | const:l:[] | null
+Primitives.targetString | row:MIS | s''
+Primitives.targetString | const:MIS | s''
+Primitives.targetString | row:.A | s''
+Primitives.targetString | const:.A | s''
+Primitives.targetString | row:NaN | s''
+Primitives.targetString | const:NaN | s''
+Primitives.targetString | row:cS:abc | s'abc'
+Primitives.targetString | const:cS:abc | s'abc'
+Primitives.targetString | row:cS:. | s'.'
+Primitives.targetString | const:cS:. | s'.'
+Primitives.targetString | row:cS: | s''
+Primitives.targetString | const:cS: | s''
+Primitives.targetString | row:cS:2020-01-15 | s'2020-01-15'
+Primitives.targetString | const:cS:2020-01-15 | s'2020-01-15'
+Primitives.targetString | row:cS:10:30 | s'10:30'
+Primitives.targetString | const:cS:10:30 | s'10:30'
+Primitives.targetString | row:cS:P1D | s'P1D'
+Primitives.targetString | const:cS:P1D | s'P1D'
+Primitives.targetString | row:cD:42 | s'42'
+Primitives.targetString | const:cD:42 | s'42'
+Primitives.targetString | row:cD:1000000.0000001 | s'1000000'
+Primitives.targetString | const:cD:1000000.0000001 | s'1000000'
+Primitives.targetString | row:cL:2020 | s'2020'
+Primitives.targetString | const:cL:2020 | s'2020'
+Primitives.targetString | row:cB:true | s'true'
+Primitives.targetString | const:cB:true | s'true'
+Primitives.targetString | row:n:42.0 | s'42'
+Primitives.targetString | const:n:42.0 | s'42'
+Primitives.targetString | row:n:2020L | s'2020'
+Primitives.targetString | const:n:2020L | s'2020'
+Primitives.targetString | row:n:10L | s'10'
+Primitives.targetString | const:n:10L | s'10'
+Primitives.targetString | row:b:true | s'true'
+Primitives.targetString | const:b:true | s'true'
+Primitives.targetString | row:s:abc | s'abc'
+Primitives.targetString | const:s:abc | s'abc'
+Primitives.targetString | row:s:. | s'.'
+Primitives.targetString | const:s:. | s'.'
+Primitives.targetString | row:s:2020-01-15 | s'2020-01-15'
+Primitives.targetString | const:s:2020-01-15 | s'2020-01-15'
+Primitives.targetString | row:l:[a, b] | s'[a, b]'
+Primitives.targetString | const:l:[a, b] | s'[a, b]'
+Primitives.targetString | row:l:[a, .A] | s'[a, .A]'
+Primitives.targetString | const:l:[a, .A] | s'[a, .A]'
+Primitives.targetString | row:l:[] | s'[]'
+Primitives.targetString | const:l:[] | s'[]'
+Primitives.matchesLabelTemplate[template] | row:MIS | bits{}
+Primitives.matchesLabelTemplate[template] | const:MIS | bits{}
+Primitives.matchesLabelTemplate[template] | row:.A | bits{}
+Primitives.matchesLabelTemplate[template] | const:.A | bits{}
+Primitives.matchesLabelTemplate[template] | row:NaN | bits{}
+Primitives.matchesLabelTemplate[template] | const:NaN | bits{}
+Primitives.matchesLabelTemplate[template] | row:cS:abc | bits{}
+Primitives.matchesLabelTemplate[template] | const:cS:abc | bits{}
+Primitives.matchesLabelTemplate[template] | row:cS:. | bits{}
+Primitives.matchesLabelTemplate[template] | const:cS:. | bits{}
+Primitives.matchesLabelTemplate[template] | row:cS: | bits{}
+Primitives.matchesLabelTemplate[template] | const:cS: | bits{}
+Primitives.matchesLabelTemplate[template] | row:cS:2020-01-15 | bits{}
+Primitives.matchesLabelTemplate[template] | const:cS:2020-01-15 | bits{}
+Primitives.matchesLabelTemplate[template] | row:cS:10:30 | bits{}
+Primitives.matchesLabelTemplate[template] | const:cS:10:30 | bits{}
+Primitives.matchesLabelTemplate[template] | row:cS:P1D | bits{}
+Primitives.matchesLabelTemplate[template] | const:cS:P1D | bits{}
+Primitives.matchesLabelTemplate[template] | row:cD:42 | bits{}
+Primitives.matchesLabelTemplate[template] | const:cD:42 | bits{}
+Primitives.matchesLabelTemplate[template] | row:cD:1000000.0000001 | bits{}
+Primitives.matchesLabelTemplate[template] | const:cD:1000000.0000001 | bits{}
+Primitives.matchesLabelTemplate[template] | row:cL:2020 | bits{}
+Primitives.matchesLabelTemplate[template] | const:cL:2020 | bits{}
+Primitives.matchesLabelTemplate[template] | row:cB:true | bits{}
+Primitives.matchesLabelTemplate[template] | const:cB:true | bits{}
+Primitives.matchesLabelTemplate[template] | row:n:42.0 | bits{}
+Primitives.matchesLabelTemplate[template] | const:n:42.0 | bits{}
+Primitives.matchesLabelTemplate[template] | row:n:2020L | bits{}
+Primitives.matchesLabelTemplate[template] | const:n:2020L | bits{}
+Primitives.matchesLabelTemplate[template] | row:n:10L | bits{}
+Primitives.matchesLabelTemplate[template] | const:n:10L | bits{}
+Primitives.matchesLabelTemplate[template] | row:b:true | bits{}
+Primitives.matchesLabelTemplate[template] | const:b:true | bits{}
+Primitives.matchesLabelTemplate[template] | row:s:abc | bits{}
+Primitives.matchesLabelTemplate[template] | const:s:abc | bits{}
+Primitives.matchesLabelTemplate[template] | row:s:. | bits{}
+Primitives.matchesLabelTemplate[template] | const:s:. | bits{}
+Primitives.matchesLabelTemplate[template] | row:s:2020-01-15 | bits{}
+Primitives.matchesLabelTemplate[template] | const:s:2020-01-15 | bits{}
+Primitives.matchesLabelTemplate[template] | row:l:[a, b] | bits{}
+Primitives.matchesLabelTemplate[template] | const:l:[a, b] | bits{}
+Primitives.matchesLabelTemplate[template] | row:l:[a, .A] | bits{}
+Primitives.matchesLabelTemplate[template] | const:l:[a, .A] | bits{}
+Primitives.matchesLabelTemplate[template] | row:l:[] | bits{}
+Primitives.matchesLabelTemplate[template] | const:l:[] | bits{}
+Primitives.substring[CONTAINS,needle] | row:MIS | bits{}
+Primitives.substring[CONTAINS,needle] | const:MIS | bits{}
+Primitives.substring[CONTAINS,needle] | row:.A | bits{}
+Primitives.substring[CONTAINS,needle] | const:.A | bits{}
+Primitives.substring[CONTAINS,needle] | row:NaN | bits{}
+Primitives.substring[CONTAINS,needle] | const:NaN | bits{}
+Primitives.substring[CONTAINS,needle] | row:cS:abc | bits{0}
+Primitives.substring[CONTAINS,needle] | const:cS:abc | bits{0}
+Primitives.substring[CONTAINS,needle] | row:cS:. | bits{}
+Primitives.substring[CONTAINS,needle] | const:cS:. | bits{}
+Primitives.substring[CONTAINS,needle] | row:cS: | bits{0}
+Primitives.substring[CONTAINS,needle] | const:cS: | bits{0}
+Primitives.substring[CONTAINS,needle] | row:cS:2020-01-15 | bits{}
+Primitives.substring[CONTAINS,needle] | const:cS:2020-01-15 | bits{}
+Primitives.substring[CONTAINS,needle] | row:cS:10:30 | bits{}
+Primitives.substring[CONTAINS,needle] | const:cS:10:30 | bits{}
+Primitives.substring[CONTAINS,needle] | row:cS:P1D | bits{}
+Primitives.substring[CONTAINS,needle] | const:cS:P1D | bits{}
+Primitives.substring[CONTAINS,needle] | row:cD:42 | bits{}
+Primitives.substring[CONTAINS,needle] | const:cD:42 | bits{}
+Primitives.substring[CONTAINS,needle] | row:cD:1000000.0000001 | bits{}
+Primitives.substring[CONTAINS,needle] | const:cD:1000000.0000001 | bits{}
+Primitives.substring[CONTAINS,needle] | row:cL:2020 | bits{}
+Primitives.substring[CONTAINS,needle] | const:cL:2020 | bits{}
+Primitives.substring[CONTAINS,needle] | row:cB:true | bits{}
+Primitives.substring[CONTAINS,needle] | const:cB:true | bits{}
+Primitives.substring[CONTAINS,needle] | row:n:42.0 | bits{}
+Primitives.substring[CONTAINS,needle] | const:n:42.0 | bits{}
+Primitives.substring[CONTAINS,needle] | row:n:2020L | bits{}
+Primitives.substring[CONTAINS,needle] | const:n:2020L | bits{}
+Primitives.substring[CONTAINS,needle] | row:n:10L | bits{}
+Primitives.substring[CONTAINS,needle] | const:n:10L | bits{}
+Primitives.substring[CONTAINS,needle] | row:b:true | bits{}
+Primitives.substring[CONTAINS,needle] | const:b:true | bits{}
+Primitives.substring[CONTAINS,needle] | row:s:abc | bits{0}
+Primitives.substring[CONTAINS,needle] | const:s:abc | bits{0}
+Primitives.substring[CONTAINS,needle] | row:s:. | bits{}
+Primitives.substring[CONTAINS,needle] | const:s:. | bits{}
+Primitives.substring[CONTAINS,needle] | row:s:2020-01-15 | bits{}
+Primitives.substring[CONTAINS,needle] | const:s:2020-01-15 | bits{}
+Primitives.substring[CONTAINS,needle] | row:l:[a, b] | !RuleDefinitionException
+Primitives.substring[CONTAINS,needle] | const:l:[a, b] | !RuleDefinitionException
+Primitives.substring[CONTAINS,needle] | row:l:[a, .A] | !RuleDefinitionException
+Primitives.substring[CONTAINS,needle] | const:l:[a, .A] | !RuleDefinitionException
+Primitives.substring[CONTAINS,needle] | row:l:[] | !RuleDefinitionException
+Primitives.substring[CONTAINS,needle] | const:l:[] | !RuleDefinitionException
+Primitives.substring[STARTS_WITH,needle] | row:MIS | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:MIS | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:.A | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:.A | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:NaN | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:NaN | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cS:abc | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cS:abc | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cS:. | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cS:. | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cS: | bits{0}
+Primitives.substring[STARTS_WITH,needle] | const:cS: | bits{0}
+Primitives.substring[STARTS_WITH,needle] | row:cS:2020-01-15 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cS:2020-01-15 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cS:10:30 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cS:10:30 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cS:P1D | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cS:P1D | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cD:42 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cD:42 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cD:1000000.0000001 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cD:1000000.0000001 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cL:2020 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cL:2020 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:cB:true | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:cB:true | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:n:42.0 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:n:42.0 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:n:2020L | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:n:2020L | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:n:10L | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:n:10L | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:b:true | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:b:true | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:s:abc | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:s:abc | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:s:. | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:s:. | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:s:2020-01-15 | bits{}
+Primitives.substring[STARTS_WITH,needle] | const:s:2020-01-15 | bits{}
+Primitives.substring[STARTS_WITH,needle] | row:l:[a, b] | !RuleDefinitionException
+Primitives.substring[STARTS_WITH,needle] | const:l:[a, b] | !RuleDefinitionException
+Primitives.substring[STARTS_WITH,needle] | row:l:[a, .A] | !RuleDefinitionException
+Primitives.substring[STARTS_WITH,needle] | const:l:[a, .A] | !RuleDefinitionException
+Primitives.substring[STARTS_WITH,needle] | row:l:[] | !RuleDefinitionException
+Primitives.substring[STARTS_WITH,needle] | const:l:[] | !RuleDefinitionException
+Primitives.substring[ENDS_WITH,needle] | row:MIS | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:MIS | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:.A | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:.A | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:NaN | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:NaN | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cS:abc | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cS:abc | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cS:. | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cS:. | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cS: | bits{0}
+Primitives.substring[ENDS_WITH,needle] | const:cS: | bits{0}
+Primitives.substring[ENDS_WITH,needle] | row:cS:2020-01-15 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cS:2020-01-15 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cS:10:30 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cS:10:30 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cS:P1D | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cS:P1D | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cD:42 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cD:42 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cD:1000000.0000001 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cD:1000000.0000001 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cL:2020 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cL:2020 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:cB:true | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:cB:true | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:n:42.0 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:n:42.0 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:n:2020L | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:n:2020L | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:n:10L | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:n:10L | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:b:true | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:b:true | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:s:abc | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:s:abc | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:s:. | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:s:. | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:s:2020-01-15 | bits{}
+Primitives.substring[ENDS_WITH,needle] | const:s:2020-01-15 | bits{}
+Primitives.substring[ENDS_WITH,needle] | row:l:[a, b] | !RuleDefinitionException
+Primitives.substring[ENDS_WITH,needle] | const:l:[a, b] | !RuleDefinitionException
+Primitives.substring[ENDS_WITH,needle] | row:l:[a, .A] | !RuleDefinitionException
+Primitives.substring[ENDS_WITH,needle] | const:l:[a, .A] | !RuleDefinitionException
+Primitives.substring[ENDS_WITH,needle] | row:l:[] | !RuleDefinitionException
+Primitives.substring[ENDS_WITH,needle] | const:l:[] | !RuleDefinitionException

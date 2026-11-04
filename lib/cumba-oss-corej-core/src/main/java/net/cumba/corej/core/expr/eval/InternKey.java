@@ -63,7 +63,7 @@ record InternKey(DataValueType type, @Nullable MissingValue missing, boolean cel
             // a carrier without a source cell is a present payload (NF §1: a missing value is a
             // cell, TypedValue.resolved refuses null) — the four final payload classes, matched by
             // instanceof, which is the exact class for a final class
-            Object payload = tv.resolved();
+            Object payload = tv.present();
             if (payload instanceof String || payload instanceof Long || payload instanceof Boolean)
             {
                 return new InternKey(tv.type(), tv.missing(), false, payload.getClass(), payload);

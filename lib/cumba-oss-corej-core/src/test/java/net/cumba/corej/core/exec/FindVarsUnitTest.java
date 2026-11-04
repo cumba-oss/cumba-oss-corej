@@ -77,7 +77,7 @@ class FindVarsUnitTest
         EvalRun run = EvalRun.fullRange(ctx);
         Vector literal = FindVars.evaluate(run, ConstVector.of("TRTxxP"), true);
         assertTrue(literal instanceof ConstVector, "a literal entry is one dataset-level list");
-        assertEquals(List.of("TRT01P", "TRT02P"), literal.value(0).resolved());
+        assertEquals(List.of("TRT01P", "TRT02P"), literal.value(0).present());
         Vector perRow = FindVars.evaluate(run,
                 new ComputedVector(3, DataValueType.STRING, row -> row == 2 ? "TRT1P" : "TRTxxP"),
                 false);
@@ -90,8 +90,8 @@ class FindVarsUnitTest
         assertFalse(net.cumba.corej.core.expr.eval.ExprCompiler.evaluateValueExpression(
                 CheckExpressionParser.parse("find_vars(USUBJID)"), ctx) instanceof ConstVector,
                 "the compiled column entry is read per row");
-        assertEquals(List.of("TRT01P", "TRT02P"), perRow.value(0).resolved());
-        assertEquals(List.of("TRT1P"), perRow.value(2).resolved());
+        assertEquals(List.of("TRT01P", "TRT02P"), perRow.value(0).present());
+        assertEquals(List.of("TRT1P"), perRow.value(2).present());
     }
 
 
@@ -187,7 +187,7 @@ class FindVarsUnitTest
                 false);
         assertEquals(net.cumba.datatable.values.MissingValue.MIS_A, perRow.value(0).missing());
         assertEquals(net.cumba.datatable.values.MissingValue.MIS, perRow.value(1).missing());
-        assertEquals(List.of("TRT01P", "TRT02P"), perRow.value(2).resolved());
+        assertEquals(List.of("TRT01P", "TRT02P"), perRow.value(2).present());
         // a broadcast entry carries no cell identity: its missing is the payload-less MIS
         Vector broadcast = FindVars.evaluate(run, ConstVector.computedMissing(), true);
         for (int row = 0; row < 3; row++)

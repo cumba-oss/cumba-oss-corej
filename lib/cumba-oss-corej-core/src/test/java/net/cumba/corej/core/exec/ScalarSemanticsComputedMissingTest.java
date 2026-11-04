@@ -2,7 +2,6 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,7 +80,7 @@ class ScalarSemanticsComputedMissingTest
         TypedValue tv = TypedValue.typedCell(DataValueType.STRING, cell);
         assertTrue(tv.isMissing(), "the carrier reports missing");
         assertSame(MissingValue.MIS, tv.missing(), "with the MIS identity");
-        assertNull(tv.resolved(),
+        assertTrue(tv.isMissing(),
                 "resolved() answers null for ANY missing — that channel is the legacy untyped"
                         + " transport and is deliberately unchanged here");
         assertTrue(DataValueSupport.isEmptyOrMissing(cell),

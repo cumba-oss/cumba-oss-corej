@@ -86,7 +86,7 @@ class MetadataAccessorComputedNameTest
         List<@Nullable Object> out = new ArrayList<>();
         for (int row = 0; row < primary.getRowCount(); row++)
         {
-            out.add(v.value(row).cell().isMissingOrInvalid() ? null : v.value(row).resolved());
+            out.add(v.value(row).cell().isMissingOrInvalid() ? null : v.value(row).present());
         }
         return out;
     }
@@ -147,8 +147,8 @@ class MetadataAccessorComputedNameTest
     {
         Vector literal = vector("var_label(\"AETERM\", \"DATA\", dataset=\"AE\")", supp());
         assertInstanceOf(ConstVector.class, literal, "the literal form is unchanged");
-        assertEquals("Reported Term", literal.value(0).resolved());
-        assertEquals("Reported Term", literal.value(3).resolved());
+        assertEquals("Reported Term", literal.value(0).present());
+        assertEquals("Reported Term", literal.value(3).present());
     }
 
 

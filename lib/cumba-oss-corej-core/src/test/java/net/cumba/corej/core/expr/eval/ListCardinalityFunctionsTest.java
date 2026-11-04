@@ -57,7 +57,7 @@ class ListCardinalityFunctionsTest
         List<String> oneCandidate = List.of("Unique Subject Identifier");
 
         assertEquals(1L, call("count", oneCandidate), "one candidate is ONE");
-        Object lengths = apply("len", oneCandidate).value(0).resolved();
+        Object lengths = apply("len", oneCandidate).value(0).present();
         assertTrue(
                 lengths instanceof List<?> list && list.size() == 1
                         && "25".equals(list.get(0).toString()),

@@ -87,8 +87,8 @@ public final class FindVars
             {
                 return tv.cell();
             }
-            Object resolved = tv.resolved();
-            if (!(resolved instanceof String text))
+            // present (the missing row returned above): a cell-sourced value is its text
+            if (!(tv.present() instanceof String text))
             {
                 return ScalarSemantics.computedMissing();
             }
@@ -104,7 +104,7 @@ public final class FindVars
         {
             return tv.cell();
         }
-        return tv.resolved() instanceof String text ? names(ctx, text, literal)
+        return tv.present() instanceof String text ? names(ctx, text, literal)
                 : ScalarSemantics.computedMissing();
     }
 

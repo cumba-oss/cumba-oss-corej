@@ -1141,7 +1141,8 @@ public final class ComputedVector implements Vector
     private static TypedValue canonical(TypedValue tv)
     {
         TypedValue out = tv;
-        if (tv.sourceCell() == null && tv.resolved() instanceof String s)
+        // a carrier without a source cell holds a present payload (NF §1)
+        if (tv.sourceCell() == null && tv.present() instanceof String s)
         {
             String interned = CDT.intern(s);
             if (interned != null && interned != s)

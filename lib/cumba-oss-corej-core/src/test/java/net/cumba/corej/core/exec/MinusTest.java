@@ -49,7 +49,7 @@ class MinusTest
                 ConstVector.of(List.of("STUDYID", "DOMAIN", "USUBJID")), datasetVariablesUpper));
 
         assertEquals(List.of("STUDYID", "DOMAIN", "USUBJID"),
-                assertInstanceOf(ConstVector.class, answer).value());
+                assertInstanceOf(ConstVector.class, answer).typed().present());
     }
 
 
@@ -63,7 +63,7 @@ class MinusTest
 
         Vector answer = Minus.evaluate(run, List.of(perRow, ConstVector.of(List.of("B"))));
 
-        assertEquals(List.of(), assertInstanceOf(ConstVector.class, answer).value());
+        assertEquals(List.of(), assertInstanceOf(ConstVector.class, answer).typed().present());
     }
 
 
@@ -79,8 +79,8 @@ class MinusTest
         IDataTable dm = MockTable.of().col("STUDYID", "S1").name("DM").build();
         EvalRun run = EvalRun.fullRange(EvaluationContext.builder().table(dm).build());
         return assertInstanceOf(ConstVector.class,
-                Minus.evaluate(run, Arrays.asList(constant(minuend), constant(subtrahend))))
-                        .value();
+                Minus.evaluate(run, Arrays.asList(constant(minuend), constant(subtrahend)))).typed()
+                        .present();
     }
 
 

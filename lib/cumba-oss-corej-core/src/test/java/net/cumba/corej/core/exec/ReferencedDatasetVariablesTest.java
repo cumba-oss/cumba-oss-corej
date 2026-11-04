@@ -116,7 +116,7 @@ class ReferencedDatasetVariablesTest
         List<List<?>> out = new ArrayList<>();
         for (int row = 0; row < ctx.rowCount(); row++)
         {
-            out.add((List<?>) v.value(row).resolved());
+            out.add((List<?>) v.value(row).present());
         }
         return out;
     }

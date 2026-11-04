@@ -62,7 +62,7 @@ class StudyDayTest
         Vector reference = strings("2020-01-15", "2020-01-15", "2020-01-15", "2020-01-15", "2020",
                 "2020-01-15", "2020-01-15");
         Vector out = StudyDay.evaluate(EvalRun.ofRowCount(7), List.of(dates, reference));
-        assertEquals(2L, out.value(0).resolved(), "only the yyyy-MM-dd prefix counts");
+        assertEquals(2L, out.value(0).present(), "only the yyyy-MM-dd prefix counts");
         for (int row = 1; row < 7; row++)
         {
             assertSame(MissingValue.MIS, out.value(row).missing(),
@@ -214,7 +214,7 @@ class StudyDayTest
         java.util.ArrayList<Object> out = new java.util.ArrayList<>();
         for (int row = 0; row < 4; row++)
         {
-            out.add(v.value(row).resolved());
+            out.add(v.value(row).present());
         }
         return out;
     }

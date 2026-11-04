@@ -387,7 +387,7 @@ class CustomDomainWalkTest
     {
         try
         {
-            return Objects.requireNonNull(body.get().value(0).resolved());
+            return Objects.requireNonNull(body.get().value(0).present());
         }
         catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)
         {
@@ -434,7 +434,7 @@ class CustomDomainWalkTest
                                 suppxx.getColumn(rdomain),
                                 suppxx.getMetaData().getColumn(rdomain).getType())));
         assertEquals(igViewProvider().getStandardModelVariables(xx, NO_RESOLVER),
-                parent.value(0).resolved(), "the parent's walk resolves");
+                parent.value(0).present(), "the parent's walk resolves");
     }
 
 

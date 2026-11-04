@@ -41,7 +41,7 @@ class TypedValueTest
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS_A, tv.missing());
         assertSame(cell, tv.cell(), "the cell travels verbatim");
-        assertNull(tv.resolved(), "legacy channel: a missing resolves to null");
+        assertTrue(tv.isMissing(), "legacy channel: a missing resolves to null");
     }
 
 
@@ -89,7 +89,7 @@ class TypedValueTest
         assertSame(cell, tv.sourceCell(), "the cell travels verbatim on the typed channel");
         assertEquals(10000000000001.0, Primitives.targetAsDouble(tv),
                 "the exact value, never the getAsDoubleCleaned text round-trip (phase 3d)");
-        assertEquals(cell.getValueAsString(), tv.resolved(),
+        assertEquals(cell.getValueAsString(), tv.present(),
                 "the untyped transport keeps the legacy text form");
     }
 
@@ -99,7 +99,7 @@ class TypedValueTest
     void columnCharacterResolvesText()
     {
         TypedValue tv = TypedValue.column(DataValueType.STRING, new DataValueString("abc"));
-        assertEquals("abc", tv.resolved());
+        assertEquals("abc", tv.present());
         assertEquals("abc", Primitives.targetString(tv),
                 "a character cell folds to its text; its numeric read is null");
         assertNull(Primitives.targetAsDouble(tv));
@@ -114,7 +114,7 @@ class TypedValueTest
     {
         TypedValue tv = TypedValue.column(DataValueType.DOUBLE, new DataValueDouble(Double.NaN));
         assertTrue(tv.isMissing());
-        assertNull(tv.resolved());
+        assertTrue(tv.isMissing());
         assertNull(Primitives.targetAsDouble(tv), "a missing target has no numeric read");
         assertEquals("", Primitives.targetString(tv), "a missing target folds to \"\"");
     }
@@ -132,7 +132,7 @@ class TypedValueTest
         TypedValue tv = TypedValue.typedCell(DataValueType.STRING, cell);
         assertSame(cell, tv.sourceCell());
         assertEquals("SCREENING", Primitives.targetString(tv));
-        assertEquals("SCREENING", tv.resolved());
+        assertEquals("SCREENING", tv.present());
     }
 
 
@@ -153,7 +153,7 @@ class TypedValueTest
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS, tv.missing(), "a computed missing is always MIS (D36 #8)");
         assertTrue(tv.cell().isMissingOrInvalid());
-        assertNull(tv.resolved());
+        assertTrue(tv.isMissing());
         assertNull(Primitives.targetAsDouble(tv));
     }
 
@@ -166,7 +166,7 @@ class TypedValueTest
         TypedValue tv = TypedValue.typedCell(DataValueType.DOUBLE, cell);
         assertSame(MissingValue.MIS_B, tv.missing(), "carried, not created — identity preserved");
         assertSame(cell, tv.cell());
-        assertNull(tv.resolved());
+        assertTrue(tv.isMissing());
     }
 
     // -------------------------------------------------------------------
@@ -179,7 +179,7 @@ class TypedValueTest
     void resolvedPayloadChannels()
     {
         TypedValue tv = TypedValue.resolved(DataValueType.LONG, 30L);
-        assertEquals(30L, tv.resolved());
+        assertEquals(30L, tv.present());
         assertNull(tv.sourceCell(), "a resolved payload has no source cell");
         assertEquals(30.0, Primitives.targetAsDouble(tv),
                 "a Number payload converts directly (the numeric-mode trigger case)");
@@ -194,7 +194,7 @@ class TypedValueTest
     {
         List<String> list = List.of("A", "B");
         TypedValue tv = TypedValue.resolved(DataValueType.STRING, list);
-        assertSame(list, tv.resolved(), "the untyped transport carries collections until 6b");
+        assertSame(list, tv.present(), "the untyped transport carries collections until 6b");
     }
 
 
@@ -220,9 +220,57 @@ class TypedValueTest
                 net.cumba.corej.core.exec.ScalarSemantics.computedMissing());
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS, tv.missing());
-        assertNull(tv.resolved(), "the projection of a carried missing (NV9)");
+        assertTrue(tv.isMissing(), "the projection of a carried missing (NV9)");
         assertTrue(tv.cell().isMissingOrInvalid());
         assertEquals(DataValueType.MISSING, tv.cell().getType(), "never a present STRING");
+    }
+
+    // -------------------------------------------------------------------
+    // present() — PLAN-retire-untyped-resolved-view (RV-Q1 (c))
+    // -------------------------------------------------------------------
+
+
+    @Test
+    @DisplayName("the untyped null projections are retired (PLAN-retire-untyped-resolved-view P7)")
+    void theUntypedNullProjectionsAreRetired()
+    {
+        assertThrows(NoSuchMethodException.class, () -> TypedValue.class.getMethod("resolved"));
+        assertThrows(NoSuchMethodException.class, () -> ConstVector.class.getMethod("memberValue"));
+        assertThrows(NoSuchMethodException.class, () -> ConstVector.class.getMethod("value"));
+        assertEquals(List.of("declaredType", "typed", "definiteKind"),
+                java.util.Arrays.stream(ConstVector.class.getRecordComponents())
+                        .map(java.lang.reflect.RecordComponent::getName).toList(),
+                "the broadcast record is its carrier: no untyped value component");
+        assertThrows(NoSuchMethodException.class, () -> net.cumba.corej.core.exec.Minus.class
+                .getMethod("rawOperand", Vector.class, int.class));
+    }
+
+
+    @Test
+    @DisplayName("present(): what resolved() answers for every present shape; a missing is refused")
+    void presentAnswersThePresentPayloadAndRefusesAMissing()
+    {
+        // a cell-sourced number is its TEXT (the cleaned 12-digit form), never its double
+        TypedValue number = TypedValue.column(DataValueType.DOUBLE,
+                new DataValueDouble(42.000000000001));
+        assertEquals("42", number.present());
+        assertEquals("abc",
+                TypedValue.column(DataValueType.STRING, new DataValueString("abc")).present());
+        assertEquals("", TypedValue.column(DataValueType.STRING, new DataValueString("")).present(),
+                "a present blank is a value (D34 #1)");
+        // a payload is the payload itself — a Number stays a Number, a list a list
+        assertEquals(42.0, TypedValue.resolved(DataValueType.DOUBLE, 42.0).present());
+        assertEquals(true, TypedValue.resolved(DataValueType.BOOLEAN, true).present());
+        assertEquals(List.of("a"),
+                TypedValue.resolved(DataValueType.STRING, List.of("a")).present());
+        for (IDataValue missing : List.of(new DataValueMissing(MissingValue.MIS_A),
+                new DataValueDouble(Double.NaN), new DataValueMissing(MissingValue.MIS)))
+        {
+            TypedValue tv = TypedValue.typedCell(DataValueType.DOUBLE, missing);
+            IllegalStateException refused = assertThrows(IllegalStateException.class, tv::present,
+                    "a missing carrier never reaches present() silently");
+            assertTrue(refused.getMessage().contains("read missing() first"), refused.getMessage());
+        }
     }
 
 }

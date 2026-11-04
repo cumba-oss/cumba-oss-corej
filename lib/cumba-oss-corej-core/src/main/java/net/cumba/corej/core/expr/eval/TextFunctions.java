@@ -123,7 +123,8 @@ public final class TextFunctions
         {
             return cell.getValueAsString();
         }
-        Object payload = tv.resolved();
+        // a carrier without a source cell holds a present payload (NF §1)
+        Object payload = tv.present();
         if (payload instanceof Number n)
         {
             return ExprCompiler.canonicalNumberText(n);
@@ -618,7 +619,8 @@ public final class TextFunctions
             double d = cell.getValueAsDouble();
             return Double.isNaN(d) ? null : d;
         }
-        return tv.resolved() instanceof Number n ? n.doubleValue() : null;
+        // a carrier without a source cell holds a present payload (NF §1)
+        return tv.present() instanceof Number n ? n.doubleValue() : null;
     }
 
 
@@ -635,7 +637,7 @@ public final class TextFunctions
             return null;
         }
         IDataValue cell = tv.sourceCell();
-        Object raw = cell != null ? cell.getValue() : tv.resolved();
+        Object raw = cell != null ? cell.getValue() : tv.present();
         if (cell != null && cell.getType() == DataValueType.LONG && raw instanceof Number n)
         {
             return n.longValue();

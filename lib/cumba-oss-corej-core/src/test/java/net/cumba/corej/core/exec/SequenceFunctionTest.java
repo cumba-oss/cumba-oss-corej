@@ -170,7 +170,7 @@ class SequenceFunctionTest
         List<List<?>> out = new ArrayList<>();
         for (int row = 0; row < ctx.rowCount(); row++)
         {
-            out.add((List<?>) v.value(row).resolved());
+            out.add((List<?>) v.value(row).present());
         }
         return out;
     }
@@ -434,7 +434,7 @@ class SequenceFunctionTest
             assertInstanceOf(ConstVector.class, v, call);
             for (int row = 0; row < 4; row++)
             {
-                assertEquals(List.of(), v.value(row).resolved(), call);
+                assertEquals(List.of(), v.value(row).present(), call);
             }
         }
     }
@@ -481,8 +481,8 @@ class SequenceFunctionTest
         Vector second = ExprCompiler.evaluateValueExpression(call, bySeq);
         assertNotNull(first);
         assertNotNull(second);
-        assertEquals(List.of("SCRN", "TRT", "FU"), first.value(3).resolved(), "S2 by date");
-        assertEquals(List.of("SCRN", "FU", "TRT"), second.value(3).resolved(), "S2 by SESEQ");
+        assertEquals(List.of("SCRN", "TRT", "FU"), first.value(3).present(), "S2 by date");
+        assertEquals(List.of("SCRN", "FU", "TRT"), second.value(3).present(), "S2 by SESEQ");
     }
 
 

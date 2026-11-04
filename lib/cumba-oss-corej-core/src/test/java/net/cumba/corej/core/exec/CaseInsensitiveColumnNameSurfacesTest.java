@@ -38,7 +38,7 @@ class CaseInsensitiveColumnNameSurfacesTest
                         java.util.Arrays.asList(
                                 net.cumba.corej.core.expr.eval.ConstVector.of("COVAL"),
                                 net.cumba.corej.core.expr.eval.ConstVector.of("^COVAL\\d+$"), null))
-                .value(0).resolved();
+                .value(0).present();
     }
 
 
@@ -116,7 +116,7 @@ class CaseInsensitiveColumnNameSurfacesTest
         Object nk = LibraryLists.naturalKeyVariables(
                 net.cumba.corej.core.expr.eval.EvalRun.fullRange(EvaluationContext.builder()
                         .table(lb).libraryProvider(library).datasetResolver(NO_RESOLVER).build()),
-                List.of()).value(0).resolved();
+                List.of()).value(0).present();
 
         assertEquals(List.of("visitnum", "lbspec"), nk,
                 "Timing + Record Qualifier present in any case, in the dataset's spelling; "

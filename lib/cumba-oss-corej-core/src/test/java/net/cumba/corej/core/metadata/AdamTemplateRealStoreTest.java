@@ -412,7 +412,7 @@ class AdamTemplateRealStoreTest
         Vector v = LibraryLists.requiredVariables(run, List.of());
         assertTrue(v instanceof ConstVector, "a dataset-level list is one broadcast constant");
         @SuppressWarnings("unchecked")
-        List<Object> names = (List<Object>) v.value(0).resolved();
+        List<Object> names = (List<Object>) v.value(0).present();
         return names;
     }
 

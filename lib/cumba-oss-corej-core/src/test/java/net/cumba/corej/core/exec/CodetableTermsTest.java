@@ -302,7 +302,7 @@ class CodetableTermsTest
         List<List<?>> out = new ArrayList<>();
         for (int i = 0; i < aRows; i++)
         {
-            out.add((List<?>) Objects.requireNonNull(aVector.value(i).resolved()));
+            out.add((List<?>) Objects.requireNonNull(aVector.value(i).present()));
         }
         return out;
     }

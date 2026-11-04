@@ -368,12 +368,12 @@ class ReadValueTest
         ReadValue.Spec spec = ReadValue.spec((Expr.Call) CheckExpressionParser.parse(
                 "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SPECIES\"), mode=\"FIRST\")"));
         Vector selected = spec.evaluate(EvalRun.fullRange(study));
-        assertEquals("RAT", selected.value(0).resolved());
+        assertEquals("RAT", selected.value(0).present());
         Vector absent = ReadValue
                 .spec((Expr.Call) CheckExpressionParser
                         .parse("read_value(TSVALX, domain=TS, mode=\"FIRST\")"))
                 .evaluate(EvalRun.fullRange(study));
-        assertEquals("", absent.value(0).resolved());
+        assertEquals("", absent.value(0).present());
     }
 
     // -----------------------------------------------------------------------
@@ -402,17 +402,17 @@ class ReadValueTest
                 "read_value(TSVAL, domain=TS, filter=(TSPARMCD == \"SPECIES\"), mode=\"FIRST\")",
                 study);
         assertInstanceOf(ConstVector.class, selected, "the selected cell");
-        assertEquals("RAT", selected.value(1).resolved());
+        assertEquals("RAT", selected.value(1).present());
         Vector numeric = vector("read_value(TSSEQ, domain=TS, mode=\"MAX\")", study);
         assertInstanceOf(ConstVector.class, numeric);
-        assertEquals(3L, ((ConstVector) numeric).value(),
+        assertEquals(3L, BindingValue.firstValue(numeric, 1),
                 "a numeric cell hands over its number, as the computed vector's hand-over did");
         assertInstanceOf(ConstVector.class,
                 vector("read_value(TSVALX, domain=TS, mode=\"FIRST\")", study), "an absent X");
         EvaluationContext noTs = EvaluationContext.builder().table(dm()).build();
         Vector absent = vector("read_value(TSVAL, domain=TS, mode=\"FIRST\")", noTs);
         assertInstanceOf(ConstVector.class, absent, "an absent D");
-        assertEquals("", absent.value(0).resolved());
+        assertEquals("", absent.value(0).present());
     }
 
 

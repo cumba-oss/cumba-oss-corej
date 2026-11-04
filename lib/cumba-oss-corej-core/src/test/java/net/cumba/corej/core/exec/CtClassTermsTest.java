@@ -252,7 +252,7 @@ class CtClassTermsTest
                 EvaluationContext.builder().table(table).libraryProvider(aProvider).build());
         Vector v = LibraryLists.ctClassTerms(run,
                 List.of(ConstVector.of(aClass), ConstVector.of(aRole)));
-        Object member = ((ConstVector) v).memberValue();
+        Object member = ((ConstVector) v).typed().present();
         List<String> out = new ArrayList<>();
         for (Object o : (List<?>) Objects.requireNonNull(member))
         {
@@ -329,7 +329,7 @@ class CtClassTermsTest
                 List.<Vector> of(ConstVector.of(CC), ConstVector.computedMissing())))
         {
             Vector v = LibraryLists.ctClassTerms(run, args);
-            assertEquals(List.of(), ((ConstVector) v).memberValue());
+            assertEquals(List.of(), ((ConstVector) v).typed().present());
         }
     }
 }

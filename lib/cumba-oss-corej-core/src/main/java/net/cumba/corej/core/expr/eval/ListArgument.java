@@ -159,14 +159,16 @@ public final class ListArgument
         }
         if (v instanceof ConstVector constant)
         {
-            return constant.value() instanceof Collection<?>;
+            TypedValue only = constant.typed();
+            return only.missing() == null && only.present() instanceof Collection<?>;
         }
         // read in row order before the function reads it again: a lazy computed v freezes as it is
         // read instead of memoising every row (PLAN-corej-memory-footprint-followups unit 2)
         ComputedVector.prepareFullScan(v, rows);
         for (int row = 0; row < rows; row++)
         {
-            if (v.value(row).resolved() instanceof Collection<?>)
+            TypedValue value = v.value(row);
+            if (value.missing() == null && value.present() instanceof Collection<?>)
             {
                 return true;
             }

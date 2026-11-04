@@ -707,11 +707,11 @@ class ListFunctionsTest
         Vector answer = ParentModelColumnOrder.evaluate(run(supp, lib, null, study),
                 List.of(column(supp, "RDOMAIN")));
         assertTrue(answer instanceof ComputedVector, "a per-row list, not a broadcast constant");
-        assertEquals(List.of("STUDYID", "AETERM", "AEDECOD"), answer.value(0).resolved());
-        assertEquals(List.of("STUDYID", "ARM"), answer.value(1).resolved());
-        assertEquals(List.of(), answer.value(2).resolved(), "a blank parent");
-        assertEquals(List.of(), answer.value(3).resolved(), "a parent no dataset carries");
-        assertSame(answer.value(0).resolved(), answer.value(4).resolved(),
+        assertEquals(List.of("STUDYID", "AETERM", "AEDECOD"), answer.value(0).present());
+        assertEquals(List.of("STUDYID", "ARM"), answer.value(1).present());
+        assertEquals(List.of(), answer.value(2).present(), "a blank parent");
+        assertEquals(List.of(), answer.value(3).present(), "a parent no dataset carries");
+        assertSame(answer.value(0).present(), answer.value(4).present(),
                 "the same parent shares the same list instance");
     }
 
@@ -734,7 +734,7 @@ class ListFunctionsTest
         family.put("LBHE", lbhe);
         Vector answer = ParentModelColumnOrder.evaluate(run(supplb, lib, null, inventory(family)),
                 List.of(column(supplb, "RDOMAIN")));
-        assertEquals(List.of("STUDYID", "LBTESTCD", "LBTEST"), answer.value(0).resolved(),
+        assertEquals(List.of("STUDYID", "LBTESTCD", "LBTEST"), answer.value(0).present(),
                 "the union over the members, in inventory order");
         // A resolver without an inventory keeps the direct resolve (the pre-D2 reach).
         assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
@@ -744,7 +744,7 @@ class ListFunctionsTest
         Vector direct = ParentModelColumnOrder.evaluate(
                 run(supplb, lib, null, name -> "LB".equals(name) ? lbch : null),
                 List.of(column(supplb, "RDOMAIN")));
-        assertEquals(List.of("STUDYID", "LBTESTCD"), direct.value(1).resolved());
+        assertEquals(List.of("STUDYID", "LBTESTCD"), direct.value(1).present());
     }
 
 
@@ -1076,15 +1076,18 @@ class ListFunctionsTest
         ConstVector folded = assertInstanceOf(ConstVector.class,
                 caseFold("upper").apply(run, List.of(ConstVector.of(List.of("studyid", "Domain")))),
                 "upper over a broadcast list is one broadcast constant");
-        assertEquals(List.of("STUDYID", "DOMAIN"), folded.value());
+        assertEquals(List.of("STUDYID", "DOMAIN"), folded.typed().present());
         Vector answer = Minus.evaluate(run,
                 List.of(ConstVector.of(List.of("STUDYID", "DOMAIN", "USUBJID")), folded));
-        assertEquals(List.of("USUBJID"), assertInstanceOf(ConstVector.class, answer).value(),
+        assertEquals(List.of("USUBJID"),
+                assertInstanceOf(ConstVector.class, answer).typed().present(),
                 "the set difference, not the whole minuend");
         // The scalar and missing arms of the same fast path: a string constant folds once; a
         // missing constant is handed through as the very same vector (identity kept, D36).
-        assertEquals("ab", assertInstanceOf(ConstVector.class,
-                caseFold("lower").apply(run, List.of(ConstVector.of("AB")))).value());
+        assertEquals("ab",
+                assertInstanceOf(ConstVector.class,
+                        caseFold("lower").apply(run, List.of(ConstVector.of("AB")))).typed()
+                                .present());
         ConstVector missing = ConstVector.computedMissing();
         assertSame(missing, caseFold("upper").apply(run, List.of(missing)));
     }
@@ -1413,7 +1416,7 @@ class ListFunctionsTest
     private static List<Object> list(Vector v)
     {
         assertTrue(v instanceof ConstVector, "a dataset-level list is one broadcast constant");
-        return (List<Object>) Objects.requireNonNull(v.value(0).resolved());
+        return (List<Object>) Objects.requireNonNull(v.value(0).present());
     }
 
 

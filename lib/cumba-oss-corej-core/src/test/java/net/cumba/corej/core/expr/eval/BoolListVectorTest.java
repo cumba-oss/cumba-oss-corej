@@ -43,7 +43,7 @@ class BoolListVectorTest
         assertEquals(bits(0, 1), v.reduce(Quantifier.ANY));
         assertEquals(bits(0), v.reduce(Quantifier.ALL));
         assertEquals(bits(2), v.reduce(Quantifier.NONE));
-        assertEquals(List.of(true, false), v.value(1).resolved());
+        assertEquals(List.of(true, false), v.value(1).present());
         assertEquals(DataValueType.BOOLEAN, v.declaredType());
     }
 
@@ -55,7 +55,7 @@ class BoolListVectorTest
         assertEquals(bits(), v.reduce(Quantifier.ANY), "any([]) is false");
         assertEquals(bits(0, 1), v.reduce(Quantifier.ALL), "all([]) is true");
         assertEquals(bits(0, 1), v.reduce(Quantifier.NONE), "none([]) is true");
-        assertEquals(List.of(), v.value(0).resolved());
+        assertEquals(List.of(), v.value(0).present());
     }
 
 
@@ -86,9 +86,9 @@ class BoolListVectorTest
         assertEquals(bits(0, 2, 4), v.reduce(Quantifier.ANY));
         assertEquals(bits(1, 2, 4), v.reduce(Quantifier.ALL), "the empty row 1 is all([])");
         assertEquals(bits(1, 3), v.reduce(Quantifier.NONE), "the empty row 1 is none([])");
-        assertEquals(List.of(true, false), v.value(0).resolved());
-        assertEquals(List.of(), v.value(1).resolved());
-        assertEquals(List.of(true), v.value(2).resolved());
+        assertEquals(List.of(true, false), v.value(0).present());
+        assertEquals(List.of(), v.value(1).present());
+        assertEquals(List.of(true), v.value(2).present());
     }
 
 
@@ -112,7 +112,7 @@ class BoolListVectorTest
         assertEquals(bits(0, 1, 2), v.reduce(Quantifier.ANY));
         assertEquals(bits(), v.reduce(Quantifier.ALL));
         assertEquals(bits(), v.reduce(Quantifier.NONE));
-        assertEquals(List.of(true, false), v.value(0).resolved());
+        assertEquals(List.of(true, false), v.value(0).present());
         assertEquals(v.value(0), v.value(2), "one rendering, memoised");
         // P8: a dataset-level binding is evaluated over the whole table, its reader may run a
         // range — the broadcast form answers the reader's rows

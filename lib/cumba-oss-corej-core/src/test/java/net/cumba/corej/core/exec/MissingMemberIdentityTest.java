@@ -57,7 +57,7 @@ class MissingMemberIdentityTest
                 .evaluateValueExpression(net.cumba.corej.core.expr.CheckExpressionParser
                         .parse("distinct([" + String.join(", ", aNames) + "])"), ctx);
         assertNotNull(v);
-        return (List<?>) v.value(0).resolved();
+        return (List<?>) v.value(0).present();
     }
 
 

@@ -188,7 +188,7 @@ class UpperLowerListFormTest
                 .requireNonNull(FunctionRegistry.descriptor(function));
         Object out = Objects.requireNonNull(descriptor.fn()).apply(run,
                 List.of(ConstVector.of(argument)));
-        return out instanceof Vector v ? v.value(0).resolved() : out;
+        return out instanceof Vector v ? v.value(0).present() : out;
     }
 
 

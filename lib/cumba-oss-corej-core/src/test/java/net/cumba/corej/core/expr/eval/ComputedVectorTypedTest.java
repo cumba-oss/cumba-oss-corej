@@ -41,12 +41,12 @@ class ComputedVectorTypedTest
         // and typed forms were both read cost two lookupValue calls (and, while the 0..N
         // candidates vector still existed, two full scans of its matches).
         v.value(0).cell();
-        v.value(0).resolved();
+        v.value(0).present();
         Primitives.targetAsDouble(v.value(0));
         v.value(0).cell();
         assertEquals(1, calls.get(), "row 0 must be produced exactly once");
 
-        v.value(1).resolved();
+        v.value(1).present();
         v.value(1).cell();
         assertEquals(2, calls.get(), "row 1 adds exactly one more");
     }
@@ -60,7 +60,7 @@ class ComputedVectorTypedTest
         ComputedVector v = ComputedVector.typed(1, DataValueType.DOUBLE, _ -> cell);
         assertSame(cell, v.value(0).cell(),
                 "the typed view is the producer's own value, not a copy");
-        assertEquals(cell.getValueAsString(), v.value(0).resolved(),
+        assertEquals(cell.getValueAsString(), v.value(0).present(),
                 "the text view is derived from that same cell");
         assertSame(cell, v.value(0).sourceCell(),
                 "the typed comparison read (phase 3d) consumes the producer's own cell");
@@ -81,7 +81,7 @@ class ComputedVectorTypedTest
         ComputedVector v = ComputedVector.typed(1, DataValueType.DOUBLE,
                 _ -> net.cumba.corej.core.exec.ScalarSemantics.computedMissing());
         assertTrue(v.value(0).cell().isMissingOrInvalid());
-        assertNull(v.value(0).resolved(), "a missing row must not render as the text \"null\"");
+        assertTrue(v.value(0).isMissing(), "a missing row must not render as the text \"null\"");
     }
 
 

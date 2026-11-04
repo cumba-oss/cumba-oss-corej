@@ -360,7 +360,7 @@ class CodelistTermsShapesTest
                                 : net.cumba.corej.core.expr.eval.ConstVector.of(aLevel),
                         aReturntype == null ? null
                                 : net.cumba.corej.core.expr.eval.ConstVector.of(aReturntype)))
-                .value(0).resolved();
+                .value(0).present();
     }
 
 

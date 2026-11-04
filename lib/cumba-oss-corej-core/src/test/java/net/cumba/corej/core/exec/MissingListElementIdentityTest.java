@@ -108,7 +108,7 @@ class MissingListElementIdentityTest
                                 .of(List.of("X", MissingValue.MIS, ".")),
                                 net.cumba.corej.core.expr.eval.ConstVector
                                         .of(List.of(".", MissingValue.MIS_A, MissingValue.MIS))))
-                .value(0).resolved();
+                .value(0).present();
         assertEquals(List.of("X", MissingValue.MIS, ".", MissingValue.MIS_A), answer);
     }
 
@@ -127,7 +127,7 @@ class MissingListElementIdentityTest
                                 .fullRange(EvaluationContext.builder().table(dm).build()),
                         List.of(net.cumba.corej.core.expr.eval.ConstVector.of(minuend),
                                 net.cumba.corej.core.expr.eval.ConstVector.of(subtrahend)))
-                .value(0).resolved();
+                .value(0).present();
     }
 
 }
