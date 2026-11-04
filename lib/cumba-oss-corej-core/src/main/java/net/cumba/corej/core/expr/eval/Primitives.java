@@ -2130,17 +2130,24 @@ public final class Primitives
      * list {@code ["","Y","N"]} suppresses it (D81b: measured, no authored list carries
      * {@code ""}). Realised as the exact {@code set.contains} probe, which for a textual comparison
      * is the member-wise {@code equals} disjunction by identity.</li>
-     * <li><b>Numeric arm</b> (the numeric-mode branch): a non-missing, numeric-typed cell also
-     * matches any member whose text parses to a number equal under the Step C tolerance
-     * ({@link ScalarSemantics#numericEquals}) — exactly when {@code cell == "member"} would. A
-     * linear scan by necessity (D81c: {@code a ≈ b} does not imply {@code hash(a) == hash(b)}); the
-     * textual hit above stays the O(1) fast path.</li>
+     * <li><b>Numeric arm</b> (the numeric-mode branch, {@link #isNumericMember}): a non-missing,
+     * numeric-typed, non-{@code NaN} cell takes {@code ==}'s per-member rule — a member whose text
+     * parses matches by number under the Step C tolerance ({@link ScalarSemantics#numericEquals})
+     * <b>only</b>, any other member by text. A linear scan by necessity (D81c: {@code a ≈ b} does
+     * not imply {@code hash(a) == hash(b)}); the textual hit stays the O(1) fast path, but only
+     * once {@code numericEquals} confirms it.</li>
      * </ul>
      *
      * <p>
-     * The two arms agree with {@link #equalsTypedAware} in either order: a textual hit under
-     * applicable numeric mode implies the numeric match (the same text parses to the same number),
-     * pinned member-by-member against {@link #equality} by {@code InLowersIntoEqualityTest}.
+     * ⛔ A textual hit does <b>not</b> imply the numeric match for a DOUBLE probe: its rendering is
+     * the <b>cleaned</b> value's ({@code DataValueSupport.toCleanText} — every {@code |v| < 1e-13}
+     * renders {@code "0"}, {@code DataValueSupport.EPSILON}; other values round to 12 significant
+     * digits), while {@code ==} compares the stored double with a purely relative tolerance (JCT
+     * D8: nothing is approximately zero except zero). So {@code 5e-14} rendered {@code "0"} and was
+     * a member of {@code {"0"}} though {@code 5e-14 == "0"} is false
+     * ({@code PLAN-in-subfloor-double-membership}). The agreement with {@link #equality} is pinned
+     * member by member and set by set by {@code InLowersIntoEqualityTest}, and under a raised
+     * tolerance setting by {@code SubFloorMembershipDigitsTest}.
      * </p>
      */
     public static boolean isMember(IDataValue dv, Set<String> set)
@@ -2171,23 +2178,55 @@ public final class Primitives
         }
         boolean missing = ScalarSemantics.isMissing(dv);
         String probe = missing ? "" : dv.getValueAsString();
-        if (set.contains(probe))
-        {
-            return true;
-        }
         if (!missing && isNumericTypedCell(dv))
         {
             double lhs = dv.getValueAsDouble();
             if (!Double.isNaN(lhs))
             {
-                for (String member : set)
-                {
-                    Double d = parseOrNull(member);
-                    if (d != null && ScalarSemantics.numericEquals(lhs, d))
-                    {
-                        return true;
-                    }
-                }
+                return isNumericMember(lhs, probe, set);
+            }
+        }
+        return set.contains(probe);
+    }
+
+
+    /**
+     * {@code ==}'s numeric-mode rule per member, for a present numeric-typed probe: a member whose
+     * text parses is compared by {@link ScalarSemantics#numericEquals} <b>only</b>, any other
+     * member textually against the probe's rendering — {@link #equalsTypedAware} branch for branch.
+     *
+     * <p>
+     * The textual hit stays the O(1) fast path, but only <b>confirmed</b>: the rendering is the
+     * cleaned value's ({@code DataValueSupport.toCleanText}: every {@code |v| < 1e-13} renders
+     * {@code "0"}, and the 12-digit rounding can move a value outside a raised tolerance), so the
+     * rendered text hitting a member does not imply the number equals it. An unconfirmed hit falls
+     * to the scan, which a miss pays today too.
+     * </p>
+     *
+     * @param lhs
+     *            the probe's double, not {@code NaN}
+     * @param rendering
+     *            the probe's rendering
+     * @param set
+     *            the members
+     * @return whether some member is {@code ==} the probe
+     */
+    private static boolean isNumericMember(double lhs, String rendering, Set<String> set)
+    {
+        if (set.contains(rendering))
+        {
+            Double hit = parseOrNull(rendering);
+            if (hit != null && ScalarSemantics.numericEquals(lhs, hit))
+            {
+                return true;
+            }
+        }
+        for (String member : set)
+        {
+            Double d = parseOrNull(member);
+            if (d != null ? ScalarSemantics.numericEquals(lhs, d) : member.equals(rendering))
+            {
+                return true;
             }
         }
         return false;

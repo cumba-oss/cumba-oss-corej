@@ -2,11 +2,15 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
@@ -102,6 +106,132 @@ class InLowersIntoEqualityTest
         assertFalse(Primitives.isMember(x.value(2).cell(), Set.of("YES")));
         assertTrue(Primitives.isMember(x.value(3).cell(), Set.of("YES")),
                 "the author's fold puts the upper-cased cell against the upper-cased member");
+    }
+
+    /**
+     * Numeric probes, every cell shape the DOUBLE rendering cleans: below the {@code 1e-13} floor
+     * ({@code DataValueSupport.EPSILON}: rendered {@code "0"}), at it, the 12-digit rounding, huge
+     * and infinite values, and a missing cell. ⚠ No stored {@code -0.0}: the double buffer stores
+     * it as {@code 0.0}.
+     */
+    private static final IDataTable NUM = MockTable.of()
+            .colDouble("D", 5e-14, -5e-14, 9.9e-14, 1e-13, 0.0, 1e-12, 4.9999999999991, 5.0, 1e300,
+                    Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, null)
+            .colLong("L", 0L, 5L, -5L, 1L, 10L, -1L, Long.MAX_VALUE, Long.MIN_VALUE, 13L, 100L, 7L,
+                    null)
+            .build();
+
+    private static final int NUM_ROWS = 12;
+
+    private static final List<String> NUM_MEMBERS = List.of("0", "-0", "0.0", "5", "1e-13",
+            "5.0E-14", "ABC", "", "1e300", "Infinity", "-Infinity", "9223372036854775807");
+
+    /**
+     * ⭐ {@code PLAN-in-subfloor-double-membership} (D81): for a numeric probe the set's textual hit
+     * went through the probe's <b>cleaned</b> rendering — a DOUBLE {@code 5e-14} renders
+     * {@code "0"}, so it was a member of {@code {"0"}} while {@code 5e-14 == "0"} is false (JCT D8:
+     * nothing is approximately zero except zero). Pinned for every member set over
+     * {@link #NUM_MEMBERS} (all 4 095 non-empty subsets): {@link Primitives#isMember} and the
+     * vector operator {@link Primitives#membership} answer exactly the member-wise OR of
+     * {@link Primitives#equality}.
+     */
+    @Test
+    void aNumericProbeIsAMemberExactlyWhenItEqualsAMember()
+    {
+        List<String> wrong = new ArrayList<>();
+        Set<String> wrongRows = new TreeSet<>();
+        for (String colName : List.of("D", "L"))
+        {
+            Vector col = VectorLayerTest.col(NUM, colName);
+            BitSet[] eq = new BitSet[NUM_MEMBERS.size()];
+            for (int m = 0; m < eq.length; m++)
+            {
+                eq[m] = Primitives.equality(col, ConstVector.of(NUM_MEMBERS.get(m)), NUM_ROWS,
+                        false, false, false, false);
+            }
+            for (int mask = 1; mask < 1 << NUM_MEMBERS.size(); mask++)
+            {
+                Set<String> members = new LinkedHashSet<>();
+                BitSet expected = new BitSet(NUM_ROWS);
+                for (int m = 0; m < eq.length; m++)
+                {
+                    if ((mask & 1 << m) != 0)
+                    {
+                        members.add(NUM_MEMBERS.get(m));
+                        expected.or(eq[m]);
+                    }
+                }
+                BitSet vector = Primitives.membership(col, Primitives.MemberSet.ofStrings(members),
+                        NUM_ROWS, false);
+                for (int row = 0; row < NUM_ROWS; row++)
+                {
+                    boolean in = Primitives.isMember(col.value(row).cell(), members);
+                    if (in != expected.get(row) || vector.get(row) != expected.get(row))
+                    {
+                        wrongRows.add(colName + "[" + row + "] = "
+                                + col.value(row).cell().getValueAsDouble());
+                        wrong.add(colName + "[" + row + "] in " + members + ": isMember " + in
+                                + ", vector " + vector.get(row) + ", == " + expected.get(row));
+                    }
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), () -> wrong.size() + " (cell, set) disagreements on rows "
+                + wrongRows + ", first " + wrong.subList(0, Math.min(5, wrong.size())));
+    }
+
+
+    /** The named defect rows, red before the fix: the sub-floor DOUBLE renders "0" but is not 0. */
+    @Test
+    void aSubFloorDoubleIsNotAMemberOfZero()
+    {
+        Vector d = VectorLayerTest.col(NUM, "D");
+        for (int row = 0; row < 3; row++)
+        {
+            assertEquals("0", d.value(row).cell().getValueAsString(), "the cleaned rendering");
+            assertFalse(Primitives.isMember(d.value(row).cell(), Set.of("0")),
+                    d.value(row).cell().getValueAsDouble() + " in [\"0\"]");
+            assertFalse(Primitives.isMember(d.value(row).cell(), Set.of("0", "ABC")));
+        }
+        assertTrue(Primitives.isMember(d.value(4).cell(), Set.of("0")), "0.0 in [\"0\"]");
+        assertTrue(Primitives.isMember(d.value(0).cell(), Set.of("0", "5.0E-14")),
+                "the hit is unconfirmed, the scan still finds the equal member");
+    }
+
+
+    /**
+     * BS-2: the textual arm a numeric probe keeps (a non-parseable member compared to the
+     * rendering, as {@code ==} does) can match only a rendering that does not parse — and every
+     * present numeric rendering parses, so for a numeric probe that arm is in effect dead. Pinned
+     * so a rendering change that makes it live is seen.
+     */
+    @Test
+    void everyNumericRenderingParses()
+    {
+        for (String colName : List.of("D", "L"))
+        {
+            Vector col = VectorLayerTest.col(NUM, colName);
+            for (int row = 0; row < NUM_ROWS - 1; row++)
+            {
+                String text = col.value(row).cell().getValueAsString();
+                Double parsed = parseOrNull(text);
+                assertNotNull(parsed, colName + "[" + row + "] renders \"" + text + "\"");
+                assertFalse(parsed.isNaN(), colName + "[" + row + "] parses to a number");
+            }
+        }
+    }
+
+
+    private static Double parseOrNull(String text)
+    {
+        try
+        {
+            return Double.parseDouble(text);
+        }
+        catch (NumberFormatException _)
+        {
+            return null;
+        }
     }
 
 }
