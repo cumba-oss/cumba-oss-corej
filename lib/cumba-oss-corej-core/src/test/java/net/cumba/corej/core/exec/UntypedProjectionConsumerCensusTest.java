@@ -114,12 +114,17 @@ class UntypedProjectionConsumerCensusTest
             "exec/ScalarMetadataFunctions.java=1", "expr/eval/CaseFold.java=1",
             "expr/eval/ComputedVector.java=1", "expr/eval/ConstVector.java=1",
             "expr/eval/DynamicColumnRead.java=2", "expr/eval/ElementwiseLift.java=4",
-            "expr/eval/ExprCompiler.java=18", "expr/eval/InternKey.java=1",
+            "expr/eval/ExprCompiler.java=17", "expr/eval/InternKey.java=1",
             "expr/eval/ListArgument.java=2", "expr/eval/ListVector.java=1",
             "expr/eval/Primitives.java=17", "expr/eval/TextFunctions.java=3",
             "expr/eval/spi/BuiltinFunctions.java=6");
 
-    private static final int PRESENT_TOTAL = 87;
+    /**
+     * {@code PLAN-in-cell-member-exact-value} (C7) lowered it by one: the per-row bound member
+     * ({@code boundMembership}) and the dataset-level one ({@code memberSetOf}) read the carrier's
+     * cell through one {@code memberItem}, which falls back to {@code present()} for a payload.
+     */
+    private static final int PRESENT_TOTAL = 86;
 
     /**
      * ⭐ {@code PLAN-retire-untyped-resolved-view} P7 (RV-T2): the retired wrapper

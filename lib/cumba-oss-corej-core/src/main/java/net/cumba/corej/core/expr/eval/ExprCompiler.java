@@ -2668,7 +2668,7 @@ public final class ExprCompiler
             }
             else
             {
-                Object cell = row.present();
+                Object cell = memberItem(row);
                 if (cell instanceof Collection<?> && cell == lastList && lastSet != null)
                 {
                     set = lastSet;
@@ -9433,7 +9433,20 @@ public final class ExprCompiler
      */
     static Primitives.MemberSet memberSetOf(TypedValue carried)
     {
-        return carried.missing() != null ? EMPTY_MEMBERS : toSet(carried.present());
+        return carried.missing() != null ? EMPTY_MEMBERS : toSet(memberItem(carried));
+    }
+
+
+    /**
+     * The member a present carrier contributes ({@code PLAN-in-cell-member-exact-value} CM-6): its
+     * cell when it is cell-backed — so {@link Primitives.MemberSet} keeps a numeric cell's exact
+     * value beside its text (D84: never the text round-trip), and keys any other cell by the very
+     * text {@link TypedValue#present()} answers — else its payload.
+     */
+    private static Object memberItem(TypedValue carried)
+    {
+        IDataValue cell = carried.sourceCell();
+        return cell != null ? cell : carried.present();
     }
 
 

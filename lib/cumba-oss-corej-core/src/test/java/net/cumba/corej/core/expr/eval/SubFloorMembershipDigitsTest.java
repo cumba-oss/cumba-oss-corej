@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -59,6 +60,8 @@ class SubFloorMembershipDigitsTest
             assertEquals(l[3], l[2], "the rendering is the member, the hit is entered: " + where);
             assertEquals("false", l[4], "== is false at 14 digits: " + where);
             assertEquals(l[4], l[5], "in agrees with ==: " + where);
+            assertEquals("false", l[6], "== is false with the value as a member cell: " + where);
+            assertEquals(l[6], l[7], "in agrees with == for a member CELL: " + where);
         }
     }
 
@@ -78,8 +81,10 @@ class SubFloorMembershipDigitsTest
         assertEquals("5", first[2], where);
         assertEquals("true", first[4], "== is true at 13 digits: " + where);
         assertEquals("true", first[5], "in agrees with ==: " + where);
+        assertEquals("true", first[6], "== is true for the member cell at 13 digits: " + where);
         for (String[] l : lines)
         {
+            assertEquals(l[6], l[7], "in agrees with == for a member CELL: " + String.join(" ", l));
             assertEquals(l[4], l[5], "in agrees with ==: " + String.join(" ", l));
         }
     }
@@ -155,9 +160,19 @@ class SubFloorMembershipDigitsTest
                 BitSet eq = Primitives.equality(col, ConstVector.of(member), n, false, false, false,
                         false);
                 boolean in = Primitives.isMember(col.value(i).cell(), Set.of(member));
+                // the pair reversed (PLAN-in-cell-member-exact-value): the member is the CELL,
+                // the probe its rendered text's number — 5.0 in [cell 4.9999999999991]
+                IDataTable reversed = MockTable.of().colDouble("P", Double.parseDouble(member))
+                        .build();
+                Vector probe = VectorLayerTest.col(reversed, "P");
+                boolean eqCell = Primitives.equality(probe,
+                        ConstVector.ofCell(DataValueType.DOUBLE, col.value(i).cell()), 1, false,
+                        false, false, false).get(0);
+                boolean inCell = Primitives.isMember(probe.value(0).cell(),
+                        Primitives.MemberSet.of(List.of(col.value(i).cell())));
                 out.add(ScalarSemantics.toleranceDigits() + "\t" + PAIRS[2 * i] + "\t"
                         + col.value(i).cell().getValueAsString() + "\t" + member + "\t" + eq.get(i)
-                        + "\t" + in);
+                        + "\t" + in + "\t" + eqCell + "\t" + inCell);
             }
             // one "\n" per line, never the platform separator (EngineLineEndingGuardTest)
             Files.writeString(Path.of(args[0]), String.join("\n", out) + "\n",

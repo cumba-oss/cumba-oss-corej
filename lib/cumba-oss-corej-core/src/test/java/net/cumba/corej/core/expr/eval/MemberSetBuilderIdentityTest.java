@@ -2,6 +2,7 @@ package net.cumba.corej.core.expr.eval;
 
 import static net.cumba.corej.core.expr.eval.VectorLayerTest.col;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.BitSet;
@@ -12,6 +13,8 @@ import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.DataValueDouble;
+import net.cumba.datatable.values.DataValueString;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
@@ -83,6 +86,176 @@ class MemberSetBuilderIdentityTest
     private static BitSet eval(String expr, EvaluationContext ctx)
     {
         return NativeExprEvaluator.evaluate(CheckExpressionParser.parse(expr), ctx);
+    }
+
+    // ---- PLAN-in-cell-member-exact-value: a numeric CELL member keeps its exact value ----------
+
+    /**
+     * Probe / member-cell pairs: the sub-floor members {@code 5e-14}, {@code -5e-14},
+     * {@code 9.9e-14} (each rendered {@code "0"}) against a {@code 0.0} probe, the control
+     * {@code 1e-13} against {@code 0.0} and against itself, and {@code 4.9999999999991} (rendered
+     * {@code "5"}) against {@code 5.0} — inside the default 12-digit tolerance, so {@code ==} is
+     * true there.
+     */
+    private static final double[][] CELL_PAIRS =
+    {
+            {
+                    0.0, 5e-14
+            },
+            {
+                    0.0, -5e-14
+            },
+            {
+                    0.0, 9.9e-14
+            },
+            {
+                    0.0, 1e-13
+            },
+            {
+                    1e-13, 1e-13
+            },
+            {
+                    5.0, 4.9999999999991
+            },
+            {
+                    0.0, 0.0
+            }
+    };
+
+    /** {@code ==} of a numeric probe against a member cell, the oracle every site must answer. */
+    private static boolean equalsCell(double probe, double member)
+    {
+        return Primitives.equality(UntypedProjectionPins.perRow(new DataValueDouble(probe)),
+                ConstVector.ofCell(DataValueType.DOUBLE, new DataValueDouble(member)), 1, false,
+                false, false, false).get(0);
+    }
+
+
+    /**
+     * D81 / D84 at the binding sites: a per-row cell binding (site 1) and a dataset-level cell
+     * broadcast ({@code ConstVector.ofCell}, as {@code max(X)} answers it — site 1b) compare a
+     * numeric probe against the member cell's exact value, as {@code ==} does; red before the fix
+     * on the three sub-floor pairs (the member's text {@code "0"} parsed back to {@code 0.0}).
+     */
+    @Test
+    void aBoundNumericCellMemberIsComparedByItsExactValue()
+    {
+        assertFalse(equalsCell(0.0, 5e-14), "oracle control: 0.0 == 5e-14 is false (JCT D8)");
+        assertTrue(equalsCell(5.0, 4.9999999999991), "oracle control: inside the tolerance");
+        List<String> wrong = new java.util.ArrayList<>();
+        for (double[] pair : CELL_PAIRS)
+        {
+            Vector probe = UntypedProjectionPins.perRow(new DataValueDouble(pair[0]));
+            DataValueDouble member = new DataValueDouble(pair[1]);
+            boolean expected = equalsCell(pair[0], pair[1]);
+            boolean perRow = ExprCompiler
+                    .boundMembership(probe, UntypedProjectionPins.perRow(member), 1, false, false)
+                    .get(0);
+            boolean constant = ExprCompiler.boundMembership(probe,
+                    ConstVector.ofCell(DataValueType.DOUBLE, member), 1, false, false).get(0);
+            boolean notIn = ExprCompiler.boundMembership(probe,
+                    ConstVector.ofCell(DataValueType.DOUBLE, member), 1, true, false).get(0);
+            if (perRow != expected || constant != expected || notIn == expected)
+            {
+                wrong.add(pair[0] + " in [cell " + pair[1] + "]: per-row " + perRow + ", constant "
+                        + constant + ", not in " + notIn + ", == " + expected);
+            }
+        }
+        assertTrue(wrong.isEmpty(), () -> "in disagrees with ==: " + wrong);
+    }
+
+
+    /**
+     * The same agreement end to end through the cell-list routes (site 1c: {@code values([…])},
+     * {@code colref(list)}) and the local {@code ${*}} wildcard (site 2): row for row, {@code in}
+     * answers what {@code Y == M1} answers.
+     */
+    @Test
+    void cellListAndWildcardMembersAreComparedByTheirExactValue()
+    {
+        Double[] probes = new Double[CELL_PAIRS.length];
+        Double[] members = new Double[CELL_PAIRS.length];
+        for (int i = 0; i < CELL_PAIRS.length; i++)
+        {
+            probes[i] = CELL_PAIRS[i][0];
+            members[i] = CELL_PAIRS[i][1];
+        }
+        IDataTable t = MockTable.of().name("DS").colDouble("Y", probes).colDouble("M1", members)
+                .build();
+        EvaluationContext c = EvaluationContext.builder().table(t)
+                .variables(Map.of("$u", List.of("M1"))).build();
+        BitSet expected = eval("Y == M1", c);
+        assertEquals(bits(4, 5, 6), expected, "oracle control: the agreeing rows only");
+        assertEquals(expected, eval("Y in values([M1])", c), "values([M1]) (ListVector)");
+        assertEquals(expected, eval("Y in colref($u)", c), "colref(list) (DynamicColumnRead)");
+        assertEquals(expected, eval("Y in M${*}", c), "the local ${*} wildcard");
+        BitSet complement = new BitSet();
+        complement.set(0, CELL_PAIRS.length);
+        complement.andNot(expected);
+        assertEquals(complement, eval("Y not in values([M1])", c), "not in is the complement");
+    }
+
+
+    /**
+     * CM-3's "minus": a text an AUTHORED member contributes stays in the numeric view even when a
+     * numeric cell renders the same text — {@code "0"} written by the author still equals
+     * {@code 0.0} — while the cell alone does not; {@code present()} keeps every text.
+     */
+    @Test
+    void anAuthoredZeroBesideASubFloorCellStillMatchesZero()
+    {
+        DataValueDouble zero = new DataValueDouble(0.0);
+        Primitives.MemberSet cellOnly = Primitives.MemberSet
+                .of(List.of(new DataValueDouble(5e-14)));
+        Primitives.MemberSet withAuthored = Primitives.MemberSet
+                .of(List.of("0", new DataValueDouble(5e-14)));
+        assertEquals(Set.of("0"), cellOnly.present(), "present() keeps the cell's text");
+        assertFalse(Primitives.isMember(zero, cellOnly), "0.0 in [cell 5e-14] is false, as ==");
+        assertTrue(Primitives.isMember(zero, withAuthored), "the authored \"0\" still matches");
+        assertTrue(Primitives.isMember(new DataValueDouble(5e-14), cellOnly),
+                "the cell's own value is a member");
+    }
+
+
+    /**
+     * A STRING probe keeps {@code ==}'s textual answer against a numeric cell member (the cell's
+     * rendering), and a STRING cell member keeps its unquoted text ({@code getValueAsString()},
+     * never {@code DataValueString.toString()}'s quoted form).
+     */
+    @Test
+    void aStringProbeAndAStringCellMemberKeepTheirText()
+    {
+        Primitives.MemberSet numericCell = Primitives.MemberSet
+                .of(List.of(new DataValueDouble(5e-14)));
+        assertTrue(Primitives.isMember(new DataValueString("0"), numericCell),
+                "\"0\" == cell 5e-14 is the textual fold against its rendering \"0\": true");
+        Primitives.MemberSet stringCell = Primitives.MemberSet
+                .of(List.of(new DataValueString("A")));
+        assertEquals(Set.of("A"), stringCell.present(), "a STRING cell member is its text");
+        assertTrue(Primitives.isMember(new DataValueString("A"), stringCell));
+    }
+
+
+    /**
+     * The other readers of {@code present()} (F2): the list-left-side arm ({@code anyInSet}) and
+     * the temporal arm ({@code TemporalMembers.of}) see a numeric cell member's text exactly as
+     * before — {@code present()} is unchanged in content.
+     */
+    @Test
+    void theOtherPresentReadersStillSeeTheCellText()
+    {
+        Primitives.MemberSet set = Primitives.MemberSet
+                .of(List.of(new DataValueDouble(5e-14), new DataValueDouble(5.0), "2020-01-15"));
+        assertEquals(Set.of("0", "5", "2020-01-15"), set.present(), "every text is kept");
+        assertEquals(bits(0),
+                Primitives.listMembership(ConstVector.of(List.of("0")), set, 1, false),
+                "a list left side matches the cell's text, as before (D81d-excluded)");
+        Vector date = UntypedProjectionPins.perRow(new DataValueString("2020-01-15"));
+        assertEquals(
+                Primitives.temporalMembership(date, Primitives.MemberSet.ofStrings(set.present()),
+                        1, false),
+                Primitives.temporalMembership(date, set, 1, false),
+                "the temporal arm reads present() and nothing else");
     }
 
     // ---- toSet: the $-reference set -------------------------------------------------------------
@@ -286,8 +459,9 @@ class MemberSetBuilderIdentityTest
         assertEquals(Set.of(MissingValue.MIS), set.missing(),
                 "a missing IDataValue member is classified by its identity");
         assertEquals(Set.of("A"), set.present(), "and is not rendered among the present members");
-        assertEquals(MissingValue.MIS_A, Primitives.MemberSet.missingIdentityOfMember(
-                new net.cumba.datatable.values.DataValueDouble(MissingValue.MIS_A.asDouble())),
+        assertEquals(MissingValue.MIS_A,
+                Primitives.MemberSet.missingIdentityOfMember(
+                        new DataValueDouble(MissingValue.MIS_A.asDouble())),
                 "a NaN-carrying numeric cell yields its marker");
         assertEquals(null, Primitives.MemberSet.missingIdentityOfMember("."),
                 "a present '.' string is not a missing");

@@ -333,13 +333,16 @@ public final class DynamicColumnRead
 
 
         /**
-         * A list member's cell as a member set reads it (§2.7 point 2): a set keys a present member
-         * by {@code toString()}, which for a {@code DataValueString} — a joined character cell, and
-         * the present {@code ""} an ABSENT or not-supplied name answers — is the QUOTED text, so
-         * every present character cell is re-carried as its text ({@code DataValues.of}); a numeric
-         * cell keeps its type, a missing one its identity. Review round 2 (engine 1): the re-carry
-         * sat in the joined reader only, so an absent member keyed as {@code "\"\""} and
-         * {@code TRTA not in colref([…, absent])} fired on a blank probe.
+         * A list member's cell as a member set reads it (§2.7 point 2): a set keys a present cell
+         * by {@code getValueAsString()} ({@code Primitives.MemberSet}'s classifier,
+         * {@code PLAN-in-cell-member-exact-value} CM-5). It keyed it by {@code toString()} before,
+         * which for a {@code DataValueString} — a joined character cell, and the present {@code ""}
+         * an ABSENT or not-supplied name answers — is the QUOTED text, which is why every present
+         * character cell is re-carried as its text ({@code DataValues.of}, also what the report
+         * renders); a numeric cell keeps its type — and so its exact value, which the set's numeric
+         * arm compares as {@code ==} does (D84) — a missing one its identity. Review round 2
+         * (engine 1): the re-carry sat in the joined reader only, so an absent member keyed as
+         * {@code "\"\""} and {@code TRTA not in colref([…, absent])} fired on a blank probe.
          */
         private static IDataValue memberCell(IDataValue cell)
         {

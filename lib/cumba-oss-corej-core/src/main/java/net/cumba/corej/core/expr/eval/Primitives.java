@@ -1995,10 +1995,30 @@ public final class Primitives
      *
      * @param present
      *            the members that are real values, folded for case-insensitivity by the caller
+     *            <p>
+     *            ⭐ <b>A numeric cell member keeps its exact value</b>
+     *            ({@code PLAN-in-cell-member-exact-value}, D81 / D84). {@code ==} compares a
+     *            numeric probe against a cell-backed target's exact double, never its rendering
+     *            (the cleaned text: {@code 5e-14} renders {@code "0"}). So a present numeric cell
+     *            contributes its text to {@link #present()} — every textual reader sees exactly
+     *            what it saw before — <b>and</b> its exact double to {@link #cellNumbers()}, whose
+     *            {@linkplain CellNumbers#numericTexts numeric view} is {@code present} <b>minus</b>
+     *            the texts contributed only by numeric cells: the numeric arm of
+     *            {@link #isMember(IDataValue, MemberSet)} compares the probe against the cells'
+     *            values and the remaining texts, never against a cell's text (whose parse is the
+     *            lossy round-trip D84 forbids).
+     *            </p>
+     *
+     * @param present
+     *            the members that are real values, folded for case-insensitivity by the caller —
+     *            every text, a numeric cell's rendering included
      * @param missing
      *            the members that are {@link MissingValue}s, by identity
+     * @param cellNumbers
+     *            the exact values of the numeric cell members and the numeric view of the texts
+     *            ({@link CellNumbers#NONE} for a set without a numeric cell)
      */
-    public record MemberSet(Set<String> present, Set<MissingValue> missing)
+    public record MemberSet(Set<String> present, Set<MissingValue> missing, CellNumbers cellNumbers)
     {
 
         /**
@@ -2013,6 +2033,21 @@ public final class Primitives
             // {@link #of} never produces one, so this is a future-caller guard, not a live path.
             present = Set.copyOf(present);
             missing = Set.copyOf(missing);
+            java.util.Objects.requireNonNull(cellNumbers, "cellNumbers");
+        }
+
+
+        /**
+         * A member set without numeric cell members (every present member a text).
+         *
+         * @param present
+         *            the present members
+         * @param missing
+         *            the missing members, by identity
+         */
+        public MemberSet(Set<String> present, Set<MissingValue> missing)
+        {
+            this(present, missing, CellNumbers.NONE);
         }
 
 
@@ -2031,8 +2066,17 @@ public final class Primitives
             // discards insertion order anyway, and nothing here depends on it — `contains` and the
             // numeric linear scan are both order-free. The first version used LinkedHashSet out of
             // habit from the builders it replaced (terminal review, LOW-5).
+            //
+            // ⭐ CM-5 of PLAN-in-cell-member-exact-value: ONE classifier for every item. A present
+            // cell is keyed by getValueAsString(), never toString() (DataValueString.toString()
+            // renders QUOTED, DataValueFormatted.toString() appends its format); a present numeric
+            // cell (DOUBLE / LONG) also hands its exact double to CellNumbers, its text marked
+            // cell-only unless another member contributes the same text.
             Set<String> present = new java.util.HashSet<>();
             Set<MissingValue> missing = java.util.EnumSet.noneOf(MissingValue.class);
+            List<Double> numbers = null;
+            Set<String> cellTexts = null;
+            Set<String> otherTexts = null;
             for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(items))
             {
                 MissingValue mv = missingIdentityOfMember(item);
@@ -2042,9 +2086,42 @@ public final class Primitives
                     continue;
                 }
                 // Never null (NNL §1) — the list passed the ListValueGuard at its birth site.
-                present.add(item.toString());
+                String text = item instanceof IDataValue cell ? cell.getValueAsString()
+                        : item.toString();
+                present.add(text);
+                if (item instanceof IDataValue cell && isNumericTypedCell(cell))
+                {
+                    if (numbers == null || cellTexts == null)
+                    {
+                        numbers = new java.util.ArrayList<>();
+                        cellTexts = new java.util.HashSet<>();
+                    }
+                    numbers.add(cell.getValueAsDouble());
+                    cellTexts.add(text);
+                }
+                else
+                {
+                    if (otherTexts == null)
+                    {
+                        otherTexts = new java.util.HashSet<>();
+                    }
+                    otherTexts.add(text);
+                }
             }
-            return new MemberSet(present, missing);
+            if (numbers == null)
+            {
+                return new MemberSet(present, missing);
+            }
+            // the numeric view: every text but those ONLY numeric cells contributed (the "minus")
+            Set<String> numericTexts = new java.util.HashSet<>(present);
+            for (String text : java.util.Objects.requireNonNull(cellTexts))
+            {
+                if (otherTexts == null || !otherTexts.contains(text))
+                {
+                    numericTexts.remove(text);
+                }
+            }
+            return new MemberSet(present, missing, CellNumbers.of(numbers, numericTexts));
         }
 
 
@@ -2111,6 +2188,119 @@ public final class Primitives
 
     }
 
+
+    /**
+     * The numeric cell members of a {@link MemberSet}, by their <b>exact</b> values
+     * ({@code PLAN-in-cell-member-exact-value} CM-3), and the set's numeric view of its texts.
+     *
+     * <p>
+     * A final class rather than a {@code double[]} record component: the array stays private (no
+     * accessor, so no {@code EI_EXPOSE_REP} and no defensive clone on the per-row path), sorted and
+     * de-duplicated once, and {@link #equals} / {@link #hashCode} compare by value
+     * ({@link java.util.Arrays}), so a {@link MemberSet} stays a value.
+     * </p>
+     */
+    public static final class CellNumbers
+    {
+
+        /** No numeric cell member: the numeric view is the whole {@code present} set. */
+        public static final CellNumbers NONE = new CellNumbers(new double[0], Set.of());
+
+        private final double[] values;
+
+        private final Set<String> numericTexts;
+
+        private CellNumbers(double[] values, Set<String> numericTexts)
+        {
+            this.values = values;
+            this.numericTexts = Set.copyOf(numericTexts);
+        }
+
+
+        /**
+         * The numeric cell members.
+         *
+         * @param values
+         *            the cells' exact doubles (never {@code NaN}: a {@code NaN} cell is missing)
+         * @param numericTexts
+         *            the set's texts minus those only numeric cells contributed
+         * @return the instance
+         */
+        static CellNumbers of(Collection<Double> values, Set<String> numericTexts)
+        {
+            double[] sorted = values.stream().mapToDouble(Double::doubleValue).sorted().distinct()
+                    .toArray();
+            return new CellNumbers(sorted, numericTexts);
+        }
+
+
+        /**
+         * Whether the set holds no numeric cell member.
+         *
+         * @return {@code true} for {@link #NONE}'s shape
+         */
+        public boolean isEmpty()
+        {
+            return values.length == 0;
+        }
+
+
+        /**
+         * Whether some numeric cell member is {@code ==} the probe: {@code ==}'s numeric arm
+         * against a cell-backed target ({@link ScalarSemantics#numericEquals} against the cell's
+         * exact double, {@code targetAsDouble}), branch for branch.
+         *
+         * @param lhs
+         *            the probe's double, not {@code NaN}
+         * @return whether a member matches
+         */
+        public boolean matches(double lhs)
+        {
+            for (double value : values)
+            {
+                if (ScalarSemantics.numericEquals(lhs, value))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+
+        /**
+         * The texts the numeric arm compares: {@code present} minus the texts contributed only by
+         * numeric cells (an authored or STRING member's text stays).
+         *
+         * @return the numeric view
+         */
+        public Set<String> numericTexts()
+        {
+            return numericTexts;
+        }
+
+
+        @Override
+        public boolean equals(@Nullable Object o)
+        {
+            return o instanceof CellNumbers other && java.util.Arrays.equals(values, other.values)
+                    && numericTexts.equals(other.numericTexts);
+        }
+
+
+        @Override
+        public int hashCode()
+        {
+            return 31 * java.util.Arrays.hashCode(values) + numericTexts.hashCode();
+        }
+
+
+        @Override
+        public String toString()
+        {
+            return "CellNumbers" + java.util.Arrays.toString(values) + numericTexts;
+        }
+    }
+
     /**
      * {@code in} over a member set that can contain a {@link MissingValue} — the ruled equality,
      * applied per member.
@@ -2136,6 +2326,19 @@ public final class Primitives
         if (identity != null)
         {
             return set.missing().contains(identity);
+        }
+        CellNumbers cells = set.cellNumbers();
+        if (!cells.isEmpty() && !ScalarSemantics.isMissing(dv) && isNumericTypedCell(dv))
+        {
+            double lhs = dv.getValueAsDouble();
+            if (!Double.isNaN(lhs))
+            {
+                // PLAN-in-cell-member-exact-value: a numeric cell member by its exact value (as ==
+                // compares a cell-backed target), every other member by the predecessor's rule
+                // over the numeric view — never a cell's text, whose parse is the lossy round-trip
+                return isNumericMember(lhs, dv.getValueAsString(), cells.numericTexts())
+                        || cells.matches(lhs);
+            }
         }
         return isMember(dv, set.present());
     }

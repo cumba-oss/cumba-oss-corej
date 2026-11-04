@@ -150,6 +150,65 @@ class WildcardValueCollectionTest
     }
 
 
+    /**
+     * {@code PLAN-in-cell-member-exact-value} (site 2): a present NUMERIC cell is handed over as
+     * the cell, so {@code Primitives.MemberSet} keeps its exact value beside its text — on the
+     * local arm and on the joined arm; a character cell stays its raw text (the fast path).
+     */
+    @Test
+    void aPresentNumericCellIsHandedOverAsTheCell()
+    {
+        IDataTable local = MockTable.of().colDouble("TRT01PN", 5e-14).col("TRT02PN", "x").build();
+        List<Object> row0 = ValueResolver.resolveWildcardValues(wildcard("TRT${*}PN"), null,
+                ctx(local, map(), Map.of()), 0);
+        assertEquals(2, row0.size(), "both columns match");
+        assertTrue(
+                row0.stream().anyMatch(
+                        v -> v instanceof IDataValue cell && cell.getValueAsDouble() == 5e-14),
+                "the local numeric cell, exact: " + row0);
+        assertTrue(row0.contains("x"), "a character cell stays its text: " + row0);
+
+        IDataTable primary = MockTable.of().name("ADAE").col("USUBJID", "S1").build();
+        IDataTable adsl = MockTable.of().name("ADSL").colDouble("TRT01PN", 5e-14).build();
+        JoinLookup numeric = new JoinLookup()
+        {
+
+            @Override
+            public List<net.cumba.datatable.DataTableColumnMeta> columns()
+            {
+                return List.of(adsl.getMetaData().getColumns());
+            }
+
+
+            @Override
+            public IDataValue lookupValue(IDataTable primaryTable, long row, String columnName,
+                    boolean numericExpected)
+            {
+                return adsl.getColumn(0).getDataValue(0);
+            }
+
+
+            @Override
+            public boolean matchedRow(IDataTable primaryTable, long row)
+            {
+                return true;
+            }
+
+
+            @Override
+            public String getDatasetName()
+            {
+                return "ADSL";
+            }
+        };
+        List<Object> joined = ValueResolver.resolveWildcardValues(wildcard("ADSL.TRT${*}PN"), null,
+                ctx(primary, map(), Map.of("ADSL", numeric)), 0);
+        assertEquals(1, joined.size());
+        assertTrue(joined.get(0) instanceof IDataValue cell && cell.getValueAsDouble() == 5e-14,
+                "the joined numeric cell, exact: " + joined);
+    }
+
+
     @Test
     void localTableWildcardWithNoMatchingColumnIsEmpty()
     {

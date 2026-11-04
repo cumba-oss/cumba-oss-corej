@@ -853,5 +853,5 @@ Primitives.listMembership | row:l:[a, .A] | bits{0}
 Primitives.listMembership | const:l:[a, .A] | bits{0}
 Primitives.listMembership | row:l:[] | bits{}
 Primitives.listMembership | const:l:[] | bits{}
-ExprCompiler.boundMembership[subFloor] | member cell in probe | bits{0}
+ExprCompiler.boundMembership[subFloor] | member cell in probe | bits{}
 ExprCompiler.boundMembership[double42] | member cell in probe | bits{0}

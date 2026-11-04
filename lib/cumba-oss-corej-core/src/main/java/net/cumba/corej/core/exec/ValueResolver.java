@@ -40,8 +40,10 @@ public final class ValueResolver
      * @param row
      *            the 0-based row index
      * @return the matched column values for the row (never {@code null}); a {@code String} for a
-     *         present value, a {@link MissingValue} for a missing one — the identity, never a
-     *         rendering, so {@code Primitives.MemberSet} can classify it
+     *         present character value, the {@link IDataValue} cell for a present numeric one (its
+     *         exact value, D84 — {@code PLAN-in-cell-member-exact-value}), a {@link MissingValue}
+     *         for a missing one — the identity, never a rendering, so {@code Primitives.MemberSet}
+     *         can classify it
      */
     public static List<Object> resolveWildcardValues(OperandSubstitutor.Wildcard wild,
             java.util.regex.@Nullable Pattern cachedPattern, EvaluationContext ctx, long row)
@@ -149,7 +151,7 @@ public final class ValueResolver
                 // would have put that rendering into the member set — the very collision two lines
                 // up
                 // (terminal review, MED-2).
-                result.add(identity != null ? identity : dv.getValueAsString());
+                result.add(identity != null ? identity : memberOf(dv));
             }
             return result;
         }
@@ -175,13 +177,37 @@ public final class ValueResolver
             // (the datatable repository's d4edd59) and contributes nothing, exactly like a blank
             // numeric cell. A genuinely STORED "" is still a present value and still contributes
             // "".
-            String v = ScalarSemantics.resolvedString(localTable, c, row);
-            if (v != null)
+            // PLAN-in-cell-member-exact-value: ScalarSemantics.resolvedString's reads, in its
+            // order — the raw String first (the character fast path, no cell allocated), a missing
+            // cell dropped — except that a present NUMERIC cell is handed over as the cell.
+            net.cumba.datatable.IDataTableColumn column = localTable.getColumn(c);
+            if (column.getValue(row) instanceof String s)
             {
-                result.add(v);
+                result.add(s);
+                continue;
+            }
+            IDataValue dv = column.getDataValue(row);
+            if (!dv.isMissingOrInvalid())
+            {
+                result.add(memberOf(dv));
             }
         }
         return result;
+    }
+
+
+    /**
+     * A present cell as a wildcard member ({@code PLAN-in-cell-member-exact-value} CM-6): a numeric
+     * cell ({@code DOUBLE} / {@code LONG}) as the cell itself, so {@code Primitives.MemberSet}
+     * keeps its exact value (D84: {@code ==} compares a cell's double, never its rendering) beside
+     * its text; any other cell as its text.
+     */
+    private static Object memberOf(IDataValue dv)
+    {
+        net.cumba.datatable.values.DataValueType type = dv.getType();
+        return type == net.cumba.datatable.values.DataValueType.DOUBLE
+                || type == net.cumba.datatable.values.DataValueType.LONG ? dv
+                        : dv.getValueAsString();
     }
 
 }

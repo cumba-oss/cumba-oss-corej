@@ -13,6 +13,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.DataValueDouble;
+import net.cumba.datatable.values.DataValueLong;
+import net.cumba.datatable.values.DataValueString;
+import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -178,6 +182,84 @@ class InLowersIntoEqualityTest
         }
         assertTrue(wrong.isEmpty(), () -> wrong.size() + " (cell, set) disagreements on rows "
                 + wrongRows + ", first " + wrong.subList(0, Math.min(5, wrong.size())));
+    }
+
+    /**
+     * Members taken from CELLS ({@code PLAN-in-cell-member-exact-value}): numeric cells that render
+     * {@code "0"} / {@code "5"} without being {@code 0} / {@code 5}, their agreeing neighbours, a
+     * LONG cell, a STRING cell {@code "0"} and the authored texts {@code "0"} / {@code "5"} /
+     * {@code "ABC"}.
+     */
+    private static final List<Object> CELL_MEMBERS = List.of(new DataValueDouble(5e-14),
+            new DataValueDouble(-5e-14), new DataValueDouble(9.9e-14), new DataValueDouble(0.0),
+            new DataValueDouble(4.9999999999991), new DataValueLong(5L), new DataValueString("0"),
+            "0", "5", "ABC");
+
+    /**
+     * D81 over a member set holding cells (sites 1c / 1 / 1b / 2 all reach {@code MemberSet.of}
+     * with the cell): for every non-empty subset of {@link #CELL_MEMBERS} and every probe of the
+     * numeric and the character fixture, {@link Primitives#isMember} and
+     * {@link Primitives#membership} answer the member-wise OR of {@link Primitives#equality}
+     * against each member — a cell as {@code ConstVector.ofCell}, the {@code ==} operand a cell
+     * binding is. Red before the fix wherever a sub-floor cell's text {@code "0"} met a zero probe.
+     */
+    @Test
+    void aCellMemberIsAMemberExactlyWhenItEqualsTheProbe()
+    {
+        List<String> wrong = new ArrayList<>();
+        for (Object[] probeSet : new Object[][]
+        {
+                {
+                        NUM, "D", NUM_ROWS
+                },
+                {
+                        NUM, "L", NUM_ROWS
+                },
+                {
+                        T, "C", 5
+                }
+        })
+        {
+            IDataTable table = (IDataTable) probeSet[0];
+            String colName = (String) probeSet[1];
+            int rows = (Integer) probeSet[2];
+            Vector col = VectorLayerTest.col(table, colName);
+            BitSet[] eq = new BitSet[CELL_MEMBERS.size()];
+            for (int m = 0; m < eq.length; m++)
+            {
+                Object member = CELL_MEMBERS.get(m);
+                Vector target = member instanceof IDataValue cell
+                        ? ConstVector.ofCell(cell.getType(), cell)
+                        : ConstVector.of(member);
+                eq[m] = Primitives.equality(col, target, rows, false, false, false, false);
+            }
+            for (int mask = 1; mask < 1 << CELL_MEMBERS.size(); mask++)
+            {
+                List<Object> members = new ArrayList<>();
+                BitSet expected = new BitSet(rows);
+                for (int m = 0; m < eq.length; m++)
+                {
+                    if ((mask & 1 << m) != 0)
+                    {
+                        members.add(CELL_MEMBERS.get(m));
+                        expected.or(eq[m]);
+                    }
+                }
+                Primitives.MemberSet set = Primitives.MemberSet.of(members);
+                BitSet vector = Primitives.membership(col, set, rows, false);
+                for (int row = 0; row < rows; row++)
+                {
+                    boolean in = Primitives.isMember(col.value(row).cell(), set);
+                    if (in != expected.get(row) || vector.get(row) != expected.get(row))
+                    {
+                        wrong.add(colName + "[" + row + "] in " + members + ": isMember " + in
+                                + ", vector " + vector.get(row) + ", == " + expected.get(row));
+                    }
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), () -> wrong.size() + " (cell, set) disagreements, first "
+                + wrong.subList(0, Math.min(5, wrong.size())));
     }
 
 

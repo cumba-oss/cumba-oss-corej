@@ -40,12 +40,12 @@ import org.junit.jupiter.api.Test;
  * </p>
  *
  * <p>
- * ⚠ <b>A current residual, not intended behaviour</b> (memory {@code feedback_never_pin_a_bug}): a
- * numeric CELL member reaches the member set as its rendered text, so a sub-floor member
- * {@code 5e-14} and a probe {@code 0.0} answer {@code in} by text where {@code ==} compares the
- * exact value (D84, D81). Its owner is {@code PLAN-in-cell-member-exact-value}, which flips the
- * {@code subFloor} lines; the DOUBLE {@code 42} lines agree under both readings, so the flip is not
- * vacuous.
+ * ⭐ <b>The numeric cell member keeps its exact value</b> ({@code PLAN-in-cell-member-exact-value},
+ * D84, D81): a sub-floor member cell {@code 5e-14} (rendered {@code "0"}) against a probe
+ * {@code 0.0} answers {@code in} false, as {@code ==} does — the {@code subFloor} line, which
+ * pinned the text answer as that plan's residual until it landed; the DOUBLE {@code 42} line agrees
+ * under both readings and stays the green control, and the member set still holds the cell's text
+ * {@code "0"} for its textual readers.
  * </p>
  */
 class UntypedProjectionF2MembersPinTest
@@ -117,8 +117,8 @@ class UntypedProjectionF2MembersPinTest
         Primitives.MemberSet members = Primitives.MemberSet.of(List.of("a", MissingValue.MIS_A));
         pins.each("Primitives.listMembership",
                 v -> Primitives.listMembership(v, members, 1, false));
-        // the residual of PLAN-in-cell-member-exact-value (class javadoc): a numeric cell member
-        // against a numeric probe, the sub-floor pair and the agreeing DOUBLE 42 pair
+        // PLAN-in-cell-member-exact-value (class javadoc): a numeric cell member against a numeric
+        // probe by its exact value — the sub-floor pair (false, as ==) and the agreeing DOUBLE 42
         for (double[] pair : new double[][]
         {
                 {
@@ -136,6 +136,14 @@ class UntypedProjectionF2MembersPinTest
             pins.line("ExprCompiler.boundMembership[" + tag + "]", "member cell in probe",
                     () -> ExprCompiler.boundMembership(numericProbe, member, 1, false, false));
         }
+        // CM-3: the member set keeps the sub-floor cell's text; only the numeric arm reads its
+        // value
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of("0"),
+                ExprCompiler
+                        .memberSetOf(ConstVector
+                                .ofCell(DataValueType.DOUBLE, new DataValueDouble(5e-14)).typed())
+                        .present(),
+                "present() still holds the cell's text \"0\"");
         pins.assertGolden();
     }
 
