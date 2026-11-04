@@ -495,6 +495,121 @@ public class Rule
 
 
     /**
+     * Every call of this rule that names both a {@code domain=} and a {@code group=} keyword — the
+     * grouped calls over another dataset whose key {@code GroupKeyPrepass} decides before any row
+     * ({@code PLAN-structural-group-key-check}, {@code REG-Q4} QK16 / QK19) — in its compiled
+     * bindings, its Check, its level expressions and its Precondition, nested calls included, in
+     * walk order, duplicates kept. A pure function of the compiled expressions, derived on first
+     * read and memoised like {@link #operandForms()}: keyed on the identity of the compiled Check,
+     * its level expressions and the bindings list, so a {@code RuleSpecialiser} copy re-derives.
+     * Never {@code null}; empty for a rule without such a call (most rules).
+     *
+     * @return the grouped calls over another dataset
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public List<net.cumba.corej.core.expr.ast.Expr.Call> groupKeyCalls()
+    {
+        GroupKeyCalls memo = groupKeyCalls;
+        net.cumba.corej.core.expr.ast.Expr expr = checkExpr;
+        Map<Severity, net.cumba.corej.core.expr.ast.Expr> levelExprs = checkLevelExprs;
+        List<CompiledBinding> bindings = compiledBindings;
+        if (memo != null && memo.checkExpr() == expr && memo.levelExprs() == levelExprs
+                && memo.bindings() == bindings)
+        {
+            return memo.calls();
+        }
+        List<net.cumba.corej.core.expr.ast.Expr.Call> calls = new ArrayList<>(0);
+        if (bindings != null)
+        {
+            for (CompiledBinding binding : bindings)
+            {
+                collectGroupKeyCalls(binding.expression(), calls);
+            }
+        }
+        if (expr != null)
+        {
+            collectGroupKeyCalls(expr, calls);
+        }
+        if (levelExprs != null)
+        {
+            for (net.cumba.corej.core.expr.ast.Expr level : levelExprs.values())
+            {
+                collectGroupKeyCalls(level, calls);
+            }
+        }
+        if (preconditionExpr != null)
+        {
+            collectGroupKeyCalls(preconditionExpr, calls);
+        }
+        List<net.cumba.corej.core.expr.ast.Expr.Call> out = List.copyOf(calls);
+        groupKeyCalls = new GroupKeyCalls(expr, levelExprs, bindings, out);
+        return out;
+    }
+
+
+    /** The walker of {@link #groupKeyCalls()}: every node of the public AST. */
+    private static void collectGroupKeyCalls(net.cumba.corej.core.expr.ast.Expr e,
+            List<net.cumba.corej.core.expr.ast.Expr.Call> out)
+    {
+        switch (e)
+        {
+        case net.cumba.corej.core.expr.ast.Expr.Call call ->
+        {
+            if (call.kwargs().containsKey("domain") && call.kwargs().containsKey("group"))
+            {
+                out.add(call);
+            }
+            for (net.cumba.corej.core.expr.ast.Expr arg : call.args())
+            {
+                collectGroupKeyCalls(arg, out);
+            }
+            for (net.cumba.corej.core.expr.ast.Expr arg : call.kwargs().values())
+            {
+                collectGroupKeyCalls(arg, out);
+            }
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Binary b ->
+        {
+            collectGroupKeyCalls(b.left(), out);
+            collectGroupKeyCalls(b.right(), out);
+        }
+        case net.cumba.corej.core.expr.ast.Expr.And and ->
+        {
+            for (net.cumba.corej.core.expr.ast.Expr part : and.parts())
+            {
+                collectGroupKeyCalls(part, out);
+            }
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Or or ->
+        {
+            for (net.cumba.corej.core.expr.ast.Expr part : or.parts())
+            {
+                collectGroupKeyCalls(part, out);
+            }
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Not not -> collectGroupKeyCalls(not.inner(), out);
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit ->
+        {
+            if (lit.value() instanceof List<?> items)
+            {
+                for (Object item : items)
+                {
+                    if (item instanceof net.cumba.corej.core.expr.ast.Expr x)
+                    {
+                        collectGroupKeyCalls(x, out);
+                    }
+                }
+            }
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Ref _ ->
+        {
+            // a leaf: a column or a $-reference (its binding is walked on its own)
+        }
+        }
+    }
+
+
+    /**
      * The stage-A static type of each of this rule's bindings ({@code StageAChecker.bindingTypes})
      * — the finding's type source for a binding that answers no value
      * ({@code PLAN-output-variable-null-key-provenance} H3). A pure function of the rule's compiled
@@ -1294,6 +1409,27 @@ public class Rule
     @lombok.Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private volatile @Nullable StaticBindingTypes staticBindingTypes;
+
+    /**
+     * The memo of {@link #groupKeyCalls()}, beside the compiled instances it was derived from.
+     * Runtime-only, never serialised, no part of {@code equals} / {@code hashCode} /
+     * {@code toString}, no Lombok accessors; {@code null} until first read.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    @lombok.Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private volatile @Nullable GroupKeyCalls groupKeyCalls;
+
+    /** {@link #groupKeyCalls}: the calls and the compiled instances they were derived from. */
+    private record GroupKeyCalls(net.cumba.corej.core.expr.ast.@Nullable Expr checkExpr,
+            @Nullable Map<Severity, net.cumba.corej.core.expr.ast.Expr> levelExprs,
+            @Nullable List<CompiledBinding> bindings,
+            List<net.cumba.corej.core.expr.ast.Expr.Call> calls)
+    {
+    }
+
 
     /** {@link #staticBindingTypes}: the types and the bindings list they were derived from. */
     private record StaticBindingTypes(@Nullable List<CompiledBinding> source,

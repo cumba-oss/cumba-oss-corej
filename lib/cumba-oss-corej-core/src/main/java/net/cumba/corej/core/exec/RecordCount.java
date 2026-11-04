@@ -265,8 +265,30 @@ public final class RecordCount
                     () -> countAll(ctx, spec));
             return (Vector) java.util.Objects.requireNonNull(memo, "the memo never stores null");
         }
-        return GroupedAggregate.broadcast(run, memoKey, () -> countPerGroup(ctx, spec, names),
-                _ -> ZERO);
+        return GroupedAggregate.broadcast(run, memoKey,
+                () -> countPerGroup(ctx, spec, names, memoKey), _ -> ZERO);
+    }
+
+
+    /**
+     * The key inputs of a {@code domain=} grouped {@code record_count} call for
+     * {@link GroupKeyPrepass}, or {@code null} when it keys nothing: names that splice to none
+     * count the whole table ({@code countAll}), an absent dataset counts nothing (Q17-a) — the
+     * exits of {@code evaluate} and {@code countPerGroup}.
+     */
+    static GroupedAggregate.@Nullable KeyInputs keyInputs(EvaluationContext ctx, Expr.Call c)
+    {
+        Spec spec = spec(c);
+        if (spec.dataset() == null || spec.members().isEmpty())
+        {
+            return null;
+        }
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
+        IDataTable table = names.isEmpty() ? null
+                : GroupedAggregate.resolveTarget(ctx, spec.dataset(), names);
+        return table == null ? null
+                : new GroupedAggregate.KeyInputs(NAME, table, names,
+                        GroupedAggregate.memoKey(spec.canonical(), spec.members(), names));
     }
 
 
@@ -287,7 +309,7 @@ public final class RecordCount
 
     /** The grouped count over the target table: one value per group key. */
     private static GroupedAggregate.Grouped countPerGroup(EvaluationContext ctx, Spec spec,
-            List<String> names)
+            List<String> names, String memoKey)
     {
         boolean foreign = spec.dataset() != null;
         IDataTable table = GroupedAggregate.resolveTarget(ctx, spec.dataset(), names);
@@ -300,7 +322,8 @@ public final class RecordCount
         // REG-Q3 / QK14 / QK16); without it every member is a column of the one evaluation table
         // (W3c), read on `table` (GroupReadTable) like any other member.
         GroupedAggregate.SidedKey sided = foreign
-                ? GroupedAggregate.sidedKey(ctx, NAME, table, names)
+                ? GroupedAggregate.decidedSidedKey(ctx, NAME, table, names, memoKey,
+                        GroupedAggregate.LOG_WARNING)
                 : null;
         List<String> groupedNames = sided != null ? sided.groupedNames() : names;
         if (sided == null)

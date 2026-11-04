@@ -410,6 +410,22 @@ public final class ReadValue
     }
 
 
+    /**
+     * The key inputs of a grouped {@code read_value} call for {@link GroupKeyPrepass}: its read
+     * goes through the target grouping ({@code GroupedAggregate.broadcast}), so its structural
+     * prelude is that grouping's
+     * ({@link GroupedAggregate#keyInputs(EvaluationContext, String, Expr, String, List, String)});
+     * {@code null} for an ungrouped call.
+     */
+    static GroupedAggregate.@Nullable KeyInputs keyInputs(EvaluationContext ctx, Expr.Call c)
+    {
+        Spec spec = spec(c);
+        return GroupedAggregate.keyInputs(ctx, NAME,
+                new Expr.Ref(spec.column(), OperandKind.COLUMN), spec.dataset(), spec.members(),
+                spec.canonical());
+    }
+
+
     private static String columnName(Expr arg, String dataset)
     {
         return switch (arg)

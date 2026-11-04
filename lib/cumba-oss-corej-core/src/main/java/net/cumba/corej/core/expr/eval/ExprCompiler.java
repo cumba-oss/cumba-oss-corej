@@ -700,9 +700,10 @@ public final class ExprCompiler
                 // once it is empty no later part can add a violation — skip the rest. Verdict-
                 // identical except that a skipped part's ERROR is not raised (a whole part is
                 // skipped, never given a partial row view, so group/aggregate operators that need
-                // the full dataset are unaffected; a lazy binding read only by a skipped part — a
-                // QK16 domain= grouped call, owner QK19 — is never evaluated, unless the
-                // absent-column fold of the ungrouped path already read it).
+                // the full dataset are unaffected; a lazy binding read only by a skipped part is
+                // never evaluated — and the key of a QK16 domain= grouped call it holds was
+                // already decided before any row by GroupKeyPrepass (owner QK19 (b),
+                // PLAN-structural-group-key-check), so skipping the part skips no group-key ERROR).
                 if (result.isEmpty())
                 {
                     break;

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ExpressionPrinter;
@@ -1052,9 +1053,83 @@ public final class GroupedAggregate
         static final KeyedLists NONE = new KeyedLists(Map.of(), null);
     }
 
+    /** The WARNING sink of a read: {@code GroupedAggregate}'s own logger. */
+    static final Consumer<String> LOG_WARNING = w -> LOGGER.log(System.Logger.Level.WARNING, w);
+
     /**
-     * Decides the {@link SidedKey} of a {@code domain=} grouped call over {@code grouped}, logging
-     * a WARNING per member present on one side only.
+     * The inputs of a {@code domain=} grouped call's key decision, read by the call family's own
+     * structural prelude ({@code keyInputs}): the {@code domain=} dataset as the call resolves it,
+     * the members of this run (spliced, prefixes resolved) and the call's memo key
+     * ({@link #memoKey}).
+     *
+     * @param fn
+     *            the function name
+     * @param grouped
+     *            the {@code domain=} dataset
+     * @param groupNames
+     *            the members of this run
+     * @param memoKey
+     *            the call's memo key
+     */
+    record KeyInputs(String fn, IDataTable grouped, List<String> groupNames, String memoKey)
+    {
+    }
+
+    /**
+     * The {@link SidedKey} of a {@code domain=} grouped call, decided once per (rule, dataset,
+     * call): memoised in the execution's aggregate memo under {@code "sidedKey:" + memoKey}, so
+     * {@link GroupKeyPrepass} (which decides it before any row, {@code
+     * PLAN-structural-group-key-check}) and the call's own read share one decision and one WARNING
+     * per one-side member. A {@link DegenerateGroupKeyException} stores nothing.
+     *
+     * @param ctx
+     *            the evaluation context (the record side)
+     * @param fn
+     *            the function name, for the WARNING and the ERROR
+     * @param grouped
+     *            the {@code domain=} dataset
+     * @param groupNames
+     *            the members of this run, prefixes resolved
+     * @param memoKey
+     *            the call's memo key ({@link #memoKey})
+     * @param warn
+     *            receives the WARNING text of each member present on one side only
+     * @return the key
+     * @throws DegenerateGroupKeyException
+     *             no member is present on both sides while one is present on one side only
+     */
+    static SidedKey decidedSidedKey(EvaluationContext ctx, String fn, IDataTable grouped,
+            List<String> groupNames, String memoKey, Consumer<String> warn)
+    {
+        Object memo = ctx.getAggregateMemo()
+                .computeIfAbsent(
+                        DatasetExpressionCache.keyOf(ctx.getTable(), "sidedKey:" + memoKey,
+                                ctx.getDomainPrefix()),
+                        () -> sidedKey(ctx, fn, grouped, groupNames, warn));
+        return (SidedKey) Objects.requireNonNull(memo, "the memo never stores null");
+    }
+
+
+    /**
+     * Logs {@code warnings} — the key-drop texts {@link GroupKeyPrepass} collected — on this
+     * class's logger, once, and empties the list (the {@code RuleRunner.logKeyDropWarnings} shape).
+     *
+     * @param warnings
+     *            the WARNING texts, each naming its rule
+     */
+    static void logKeyDropWarnings(List<String> warnings)
+    {
+        for (String warning : warnings)
+        {
+            LOG_WARNING.accept(warning);
+        }
+        warnings.clear();
+    }
+
+
+    /**
+     * Decides the {@link SidedKey} of a {@code domain=} grouped call over {@code grouped}, handing
+     * {@code warn} a WARNING per member present on one side only. Metadata only: no row is read.
      *
      * @param ctx
      *            the evaluation context (the record side)
@@ -1064,12 +1139,14 @@ public final class GroupedAggregate
      *            the {@code domain=} dataset
      * @param groupNames
      *            the members as authored, prefixes resolved
+     * @param warn
+     *            receives each WARNING text
      * @return the key
      * @throws DegenerateGroupKeyException
      *             no member is present on both sides while one is present on one side only
      */
     static SidedKey sidedKey(EvaluationContext ctx, String fn, IDataTable grouped,
-            List<String> groupNames)
+            List<String> groupNames, Consumer<String> warn)
     {
         int n = groupNames.size();
         List<String> recordAll = new ArrayList<>(n);
@@ -1113,9 +1190,8 @@ public final class GroupedAggregate
                 String carrier = !onRecord ? groupedName
                         : qualifier != null ? qualifier
                                 : Objects.requireNonNullElse(recordMeta.getName(), "?");
-                LOGGER.log(System.Logger.Level.WARNING,
-                        "[" + Objects.requireNonNullElse(ctx.getRuleId(), "?") + "] " + fn
-                                + " group=: " + KeyDropWarning.format(groupedName, key, carrier));
+                warn.accept("[" + Objects.requireNonNullElse(ctx.getRuleId(), "?") + "] " + fn
+                        + " group=: " + KeyDropWarning.format(groupedName, key, carrier));
                 continue;
             }
             anyJoins |= onRecord;
@@ -1479,8 +1555,9 @@ public final class GroupedAggregate
     {
         EvaluationContext ctx = run.ctx();
         List<String> groupNames = groupNames(fn, members, ctx, dataset != null);
-        return broadcast(run, memoKey(canonical, members, groupNames), () -> groupTarget(ctx, fn,
-                target, dataset, filter, groupNames, policy, aggregator, noGroup), noGroup, site);
+        String memoKey = memoKey(canonical, members, groupNames);
+        return broadcast(run, memoKey, () -> groupTarget(ctx, fn, target, dataset, filter,
+                groupNames, memoKey, policy, aggregator, noGroup), noGroup, site);
     }
 
 
@@ -1566,16 +1643,17 @@ public final class GroupedAggregate
 
     private static Grouped groupTarget(EvaluationContext ctx, String fn, Expr target,
             @Nullable String dataset, @Nullable Expr filter, List<String> groupNames,
-            GroupKeyPolicy policy, Aggregator aggregator,
+            String memoKey, GroupKeyPolicy policy, Aggregator aggregator,
             java.util.function.Function<DataValueType, IDataValue> noGroup)
     {
         boolean foreign = dataset != null;
-        IDataTable table = resolveTarget(ctx, dataset, targetNames(target, groupNames));
+        IDataTable table = keyedTable(ctx, target, dataset, groupNames);
         if (table == null)
         {
             // Q17-a: an absent `domain` dataset answers the function's own no-value — every
             // primary row reads the no-group default; for a column target, the absent column's
-            // use-derived default (A1), applied by the broadcast at the call site.
+            // use-derived default (A1), applied by the broadcast at the call site — as an absent
+            // column target does (A1, as an absent dataset; keyedTable).
             return target instanceof Expr.Ref ? Grouped.ABSENT_COLUMN
                     : new Grouped(Map.of(), DataValueType.STRING, null);
         }
@@ -1593,11 +1671,8 @@ public final class GroupedAggregate
             // The fast path (every corpus site): a direct column read, no compile. A $-binding
             // (W1b DT) is a computed target: evaluated below, pre-resolved — never a column
             // named `$x`.
+            // never absent here: keyedTable answered null for an absent column target (A1)
             int colIdx = meta.getColumnIndex(resolvePrefix(ref.name(), ctx));
-            if (colIdx < 0)
-            {
-                return Grouped.ABSENT_COLUMN; // A1, as an absent dataset
-            }
             IDataTableColumn column = table.getColumn(colIdx);
             cellAt = column::getDataValue;
             type = meta.getColumn(colIdx).getType();
@@ -1620,7 +1695,8 @@ public final class GroupedAggregate
         BitSet keep = filterMask(ctx, table, filter, foreign);
         // Under domain= the key is the members both sides carry (SidedKey: REG-Q3 / QK14 / QK16);
         // without it every member is a column of the evaluated rows' one table (W3c), EC-44's.
-        SidedKey sided = foreign ? sidedKey(ctx, fn, table, groupNames) : null;
+        SidedKey sided = foreign ? decidedSidedKey(ctx, fn, table, groupNames, memoKey, LOG_WARNING)
+                : null;
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : groupNames, logContext(ctx, fn), policy);
         List<IndexHelper.GroupBlock> blocks = grouping.blocks();
@@ -1656,6 +1732,58 @@ public final class GroupedAggregate
         sided.requireCompatible(table);
         // Built for this grouping and handed over — Grouped wraps it, never copies (W5/W6 L2).
         return new Grouped(results, type, sided.keyer(), null, false, kind, blank);
+    }
+
+
+    /**
+     * The structural prelude of the target grouping ({@code max}, {@code max_date},
+     * {@code min_date}, {@code read_value} with {@code group=}), shared by its read
+     * ({@code groupTarget}) and {@link GroupKeyPrepass}: the target table
+     * ({@link #resolveTarget(EvaluationContext, String, List)}: a split family unions, an
+     * un-unionable split ERRORs), or {@code null} when the call forms no group — an absent dataset
+     * (Q17-a) or an absent column target (A1). A computed target has no exit.
+     */
+    static @Nullable IDataTable keyedTable(EvaluationContext ctx, Expr target,
+            @Nullable String dataset, List<String> groupNames)
+    {
+        IDataTable table = resolveTarget(ctx, dataset, targetNames(target, groupNames));
+        if (table != null && target instanceof Expr.Ref ref
+                && ref.kind() != OperandKind.OPERATION_REF
+                && table.getMetaData().getColumnIndex(resolvePrefix(ref.name(), ctx)) < 0)
+        {
+            return null;
+        }
+        return table;
+    }
+
+
+    /**
+     * The key inputs of a {@code domain=} target grouping for {@link GroupKeyPrepass}, or
+     * {@code null} when the call keys nothing ({@link #keyedTable}'s exits, or no member this run).
+     */
+    static @Nullable KeyInputs keyInputs(EvaluationContext ctx, String fn, Expr target,
+            @Nullable String dataset, List<GroupSplice.Member> members, String canonical)
+    {
+        if (dataset == null || members.isEmpty())
+        {
+            return null;
+        }
+        List<String> names = groupNames(fn, members, ctx, true);
+        IDataTable table = names.isEmpty() ? null : keyedTable(ctx, target, dataset, names);
+        return table == null ? null
+                : new KeyInputs(fn, table, names, memoKey(canonical, members, names));
+    }
+
+
+    /**
+     * The key inputs of a {@code max} / {@code max_date} / {@code min_date} call
+     * ({@link #keyInputs(EvaluationContext, String, Expr, String, List, String)}).
+     */
+    static @Nullable KeyInputs keyInputs(EvaluationContext ctx, Expr.Call call)
+    {
+        Spec spec = spec(call);
+        return keyInputs(ctx, spec.function(), spec.target(), spec.dataset(), spec.members(),
+                spec.canonical());
     }
 
 

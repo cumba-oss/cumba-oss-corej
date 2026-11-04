@@ -292,7 +292,7 @@ public final class Distinct
     {
         EvaluationContext ctx = run.ctx();
         IDataTable primary = ctx.getTable();
-        if (spec.isTuple() || spec.members().isEmpty())
+        if (!keyed(spec))
         {
             Object memo = ctx.getAggregateMemo().computeIfAbsent(
                     DatasetExpressionCache.keyOf(primary, spec.canonical(), ctx.getDomainPrefix()),
@@ -303,10 +303,10 @@ public final class Distinct
         // (D-W6-8), as record_count does.
         List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx,
                 spec.dataset() != null);
-        Object memo = ctx.getAggregateMemo()
-                .computeIfAbsent(DatasetExpressionCache.keyOf(primary,
-                        GroupedAggregate.memoKey(spec.canonical(), spec.members(), names),
-                        ctx.getDomainPrefix()), () -> perGroup(ctx, spec, names));
+        String memoKey = GroupedAggregate.memoKey(spec.canonical(), spec.members(), names);
+        Object memo = ctx.getAggregateMemo().computeIfAbsent(
+                DatasetExpressionCache.keyOf(primary, memoKey, ctx.getDomainPrefix()),
+                () -> perGroup(ctx, spec, names, memoKey));
         GroupedAggregate.KeyedLists lists = (GroupedAggregate.KeyedLists) java.util.Objects
                 .requireNonNull(memo, "the memo never stores null");
         Map<Object, List<Object>> byKey = lists.byKey();
@@ -502,13 +502,54 @@ public final class Distinct
     }
 
 
-    /** The grouped value sets over the target table: one list per group key. */
-    private static GroupedAggregate.KeyedLists perGroup(EvaluationContext ctx, Spec spec,
+    /**
+     * Whether the call keys by group at all: a tuple target or no member is dataset-level, never
+     * keyed — the exit {@link GroupKeyPrepass} mirrors.
+     */
+    private static boolean keyed(Spec spec)
+    {
+        return !spec.isTuple() && !spec.members().isEmpty();
+    }
+
+
+    /**
+     * The structural prelude of the grouped read, shared by {@code perGroup} and
+     * {@link GroupKeyPrepass}: the target table, or {@code null} for an absent dataset. An absent
+     * column target has no exit — it is a constant ({@code targetMembers}) and reaches the key.
+     */
+    private static @Nullable IDataTable keyedTable(EvaluationContext ctx, Spec spec,
             List<String> names)
     {
-        boolean foreign = spec.dataset() != null;
-        IDataTable table = GroupedAggregate.resolveTarget(ctx, spec.dataset(),
+        return GroupedAggregate.resolveTarget(ctx, spec.dataset(),
                 GroupedAggregate.targetNames(spec.target(), names));
+    }
+
+
+    /**
+     * The key inputs of a {@code domain=} grouped {@code distinct} call for
+     * {@link GroupKeyPrepass}, or {@code null} when it keys nothing.
+     */
+    static GroupedAggregate.@Nullable KeyInputs keyInputs(EvaluationContext ctx, Expr.Call c)
+    {
+        Spec spec = spec(c);
+        if (spec.dataset() == null || !keyed(spec))
+        {
+            return null;
+        }
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
+        IDataTable table = names.isEmpty() ? null : keyedTable(ctx, spec, names);
+        return table == null ? null
+                : new GroupedAggregate.KeyInputs(NAME, table, names,
+                        GroupedAggregate.memoKey(spec.canonical(), spec.members(), names));
+    }
+
+
+    /** The grouped value sets over the target table: one list per group key. */
+    private static GroupedAggregate.KeyedLists perGroup(EvaluationContext ctx, Spec spec,
+            List<String> names, String memoKey)
+    {
+        boolean foreign = spec.dataset() != null;
+        IDataTable table = keyedTable(ctx, spec, names);
         if (table == null)
         {
             return GroupedAggregate.KeyedLists.NONE;
@@ -522,7 +563,8 @@ public final class Distinct
         // such a drop is a rule ERROR); without it every member is a column of the one
         // evaluation table (W3c).
         GroupedAggregate.SidedKey sided = foreign
-                ? GroupedAggregate.sidedKey(ctx, NAME, table, names)
+                ? GroupedAggregate.decidedSidedKey(ctx, NAME, table, names, memoKey,
+                        GroupedAggregate.LOG_WARNING)
                 : null;
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : names,

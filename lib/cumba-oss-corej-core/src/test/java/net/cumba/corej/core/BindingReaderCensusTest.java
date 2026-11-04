@@ -55,6 +55,10 @@ class BindingReaderCensusTest
             Map.entry("core/exec/ProviderRequirements.java",
                     "R20 surface 1 via ProviderNeeds.ofBindings, surface 2b over compiled"
                             + " expressions"),
+            Map.entry("core/exec/GroupKeyPrepass.java",
+                    "QK19 (b): walks compiled binding EXPRESSIONS for domain= grouped call"
+                            + " sites (the effective Check's closure + unreferenced bindings);"
+                            + " never evaluates a binding (PLAN-structural-group-key-check SG-2)"),
             Map.entry("core/exec/RuleRunner.java",
                     "R10 one BindingValue per compiled binding in authored order, I2 operand"
                             + " gate over compiled expressions"),

@@ -1442,6 +1442,22 @@ public final class RuleRunner
             }
         }
 
+        // ⭐ PLAN-structural-group-key-check (REG-Q4 QK16 (b) + QK19 (b)): the group key of every
+        // domain= grouped call the rule can still evaluate is decided HERE, before any row and on
+        // every path (SG-1 (b)) — after the Precondition and every provider SKIP (SG-8: a declared
+        // skip beats a structural refusal, D40), before the routing. Key only: no binding, target
+        // or filter runs (SG-2). The one-side WARNINGs are logged once, on GroupedAggregate's
+        // logger, also when a degenerate key ends the rule in an ERROR.
+        List<String> groupKeyWarnings = new ArrayList<>(0);
+        try
+        {
+            GroupKeyPrepass.check(GroupKeyPrepass.sites(rule, ctx, levels), ctx, groupKeyWarnings);
+        }
+        finally
+        {
+            GroupedAggregate.logKeyDropWarnings(groupKeyWarnings);
+        }
+
         // Phase 5 (SPEC §8): derive the effective granularity of this (rule, dataset) — the
         // declared Sensitivity as the maximum, the bind-time level as the derivation (D39b-REV).
         // Still observation-only HERE. The D39 fold itself landed in phase 7 (D111): the
@@ -1912,7 +1928,7 @@ public final class RuleRunner
      * instance is shared across datasets and across the parallel dataset fan-out.
      * </p>
      */
-    private static @Nullable Expr checkExprOf(Rule rule, EvaluationContext ctx)
+    static @Nullable Expr checkExprOf(Rule rule, EvaluationContext ctx)
     {
         Expr override = ctx.getCheckExprOverride();
         return override != null ? override : rule.getCheckExpr();

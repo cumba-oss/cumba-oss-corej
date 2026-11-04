@@ -27,7 +27,9 @@ import org.jspecify.annotations.Nullable;
  * reads it. {@link #vector(EvalRun)} evaluates the binding's {@link BindingProgram} over that run,
  * memoised in one slot keyed by the run's variables map, table and range — the Check's contexts
  * share one variables map (a hit), while a per-variable context carries its own (a recomputation,
- * which is the point for a binding that reads the VAR cursor).
+ * which is the point for a binding that reads the VAR cursor). D-W0-3 holds for the VALUE: the
+ * <i>key</i> of a {@code domain=} grouped call a binding holds is decided before the Check, without
+ * running the binding ({@link GroupKeyPrepass}, {@code PLAN-structural-group-key-check}).
  * </p>
  *
  * <p>

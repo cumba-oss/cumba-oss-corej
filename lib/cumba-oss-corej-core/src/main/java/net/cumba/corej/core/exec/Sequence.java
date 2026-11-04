@@ -212,13 +212,11 @@ public final class Sequence
             return (Vector) java.util.Objects.requireNonNull(memo, "the memo never stores null");
         }
         List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, foreign);
-        Object memo = ctx.getAggregateMemo()
-                .computeIfAbsent(
-                        DatasetExpressionCache.keyOf(primary,
-                                memoKey(GroupedAggregate.memoKey(spec.canonical(), spec.members(),
-                                        names), keys),
-                                ctx.getDomainPrefix()),
-                        () -> perGroup(ctx, spec, names, keys));
+        String groupMemoKey = GroupedAggregate.memoKey(spec.canonical(), spec.members(), names);
+        Object memo = ctx.getAggregateMemo().computeIfAbsent(
+                DatasetExpressionCache.keyOf(primary, memoKey(groupMemoKey, keys),
+                        ctx.getDomainPrefix()),
+                () -> perGroup(ctx, spec, names, keys, groupMemoKey));
         GroupedAggregate.KeyedLists lists = (GroupedAggregate.KeyedLists) java.util.Objects
                 .requireNonNull(memo, "the memo never stores null");
         Map<Object, List<Object>> byKey = lists.byKey();
@@ -285,9 +283,32 @@ public final class Sequence
     }
 
 
+    /**
+     * The key inputs of a {@code domain=} grouped {@code sequence} call for
+     * {@link GroupKeyPrepass}, or {@code null} when it keys nothing (no member: dataset-level; an
+     * absent dataset: {@code NONE}). An absent column target has no exit — the computed-missing
+     * constant ({@code targetCells}) reaches the key. The {@code by=} keys are not resolved here:
+     * under {@code domain=} the target table is the named dataset whatever columns are read.
+     */
+    static GroupedAggregate.@Nullable KeyInputs keyInputs(EvaluationContext ctx, Expr.Call c)
+    {
+        Spec spec = spec(c);
+        if (spec.dataset() == null || spec.members().isEmpty())
+        {
+            return null;
+        }
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
+        IDataTable table = names.isEmpty() ? null
+                : GroupedAggregate.resolveTarget(ctx, spec.dataset());
+        return table == null ? null
+                : new GroupedAggregate.KeyInputs(NAME, table, names,
+                        GroupedAggregate.memoKey(spec.canonical(), spec.members(), names));
+    }
+
+
     /** The grouped ordered lists over the target table: one list per group key. */
     private static GroupedAggregate.KeyedLists perGroup(EvaluationContext ctx, Spec spec,
-            List<String> names, List<SortKeys.ResolvedKey> keys)
+            List<String> names, List<SortKeys.ResolvedKey> keys, String groupMemoKey)
     {
         boolean foreign = spec.dataset() != null;
         List<String> read = new ArrayList<>(GroupedAggregate.targetNames(spec.target(), names));
@@ -299,9 +320,8 @@ public final class Sequence
         }
         IntFunction<IDataValue> cellAt = targetCells(ctx, table, spec.target(), foreign);
         BitSet keep = GroupedAggregate.filterMask(ctx, table, spec.filter(), foreign);
-        GroupedAggregate.SidedKey sided = foreign
-                ? GroupedAggregate.sidedKey(ctx, NAME, table, names)
-                : null;
+        GroupedAggregate.SidedKey sided = foreign ? GroupedAggregate.decidedSidedKey(ctx, NAME,
+                table, names, groupMemoKey, GroupedAggregate.LOG_WARNING) : null;
         IndexHelper.Grouping grouping = IndexHelper.groupByPresent(table,
                 sided != null ? sided.groupedNames() : names,
                 GroupedAggregate.logContext(ctx, NAME), spec.policy());
