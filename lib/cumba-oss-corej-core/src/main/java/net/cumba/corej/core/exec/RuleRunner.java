@@ -2987,8 +2987,8 @@ public final class RuleRunner
      * ({@code ExprCompiler.boundVector}) — stored as a plain value it read as one constant, the
      * Vector's text, and {@code $flag == "Y"} beside {@code var_type("DATA")} never fired. A
      * dataset-level binding is kept as the binding for the same reason: the compiler's membership
-     * plan reads it through the binding ({@code ConstVector.memberValue}), and its raw payload
-     * folded a numeric cell as {@code "42.0"} where the row path matched {@code "42"}.
+     * plan reads it through the binding (the constant's carrier, the cell's text), and its raw
+     * payload folded a numeric cell as {@code "42.0"} where the row path matched {@code "42"}.
      * </p>
      */
     private static Map<String, Object> projectVariablesForColumn(EvaluationContext ctx,
@@ -3009,7 +3009,7 @@ public final class RuleRunner
                     // W2–W8, confirmation look L-a): handed over, it was its raw payload — a
                     // numeric read_value as Double 42.0 — and the membership reader folded that
                     // as "42.0" where the row path reads the binding itself
-                    // (ConstVector.memberValue, the cell's text "42"). Its value is a property of
+                    // (the constant's carrier, the cell's text "42"). Its value is a property of
                     // the table (BindingValue's memo), so keeping it costs nothing per column; the
                     // report paths unwrap it (buildVariableViolation,
                     // buildDefineVariableViolation).

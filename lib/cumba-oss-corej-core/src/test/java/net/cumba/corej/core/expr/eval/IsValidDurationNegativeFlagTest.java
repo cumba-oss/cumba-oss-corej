@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Review RB6 L5: {@code is_valid_duration}'s {@code negative=} flag is read as
- * {@code case_sensitive=} is — once per call through {@code Minus.rawOperand}: a value of another
+ * {@code case_sensitive=} is — once per call through {@code Minus.operandValue}: a value of another
  * type is the rule's ERROR (D35), never a silent {@code false}, and a zero-row table reads the flag
  * as absent instead of reading row 0. Red-first: at {@code ad2ddcaf} the number {@code 1.0}
  * answered as {@code negative=false}, silently, and the zero-row flag threw

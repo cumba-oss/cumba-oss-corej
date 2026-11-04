@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Runbook W1a fold, R5 review A-L3 / A-L4: the readers of a parameter read once per call
  * ({@code ListFunctionSupport.staticString(s)}, the dictionary functions' type and
- * {@code case_sensitive}) read its value through {@code Minus.rawOperand} — a constant's member
+ * {@code case_sensitive}) read its value through {@code Minus.operandValue} — a constant's member
  * value, else row 0, and never row 0 of a zero-row table — and, at a parameter W1a BS1 widened to
  * computed values, refuse a computed value of the wrong type as the rule's ERROR (as {@code union}
  * refuses a scalar operand) where stage A does not type the call.

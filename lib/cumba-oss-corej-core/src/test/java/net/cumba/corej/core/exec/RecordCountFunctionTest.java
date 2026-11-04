@@ -122,7 +122,7 @@ class RecordCountFunctionTest
         java.util.ArrayList<Object> out = new java.util.ArrayList<>();
         for (int row = 0; row < ctx.rowCount(); row++)
         {
-            // the cell's own payload (a Long) — resolved() may render a numeric cell as text
+            // the cell's own payload (a Long) — present() may render a numeric cell as text
             out.add(v.value(row).cell().getValue());
         }
         return out;

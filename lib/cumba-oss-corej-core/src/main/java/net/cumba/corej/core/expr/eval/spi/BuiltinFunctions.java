@@ -1590,8 +1590,8 @@ public final class BuiltinFunctions implements FunctionProvider
      * The selected operand of a selector, as the row's value (TN-2, M2): a cell-sourced operand
      * whose cell is not text — a numeric column's {@code 0} — hands back its own cell, so the
      * number keeps its type instead of travelling as the text {@code "0"}; everything else is
-     * handed back as {@code resolved()} answered before — a text cell as its text, a literal /
-     * computed payload ({@link Number}, {@link Boolean}, a list, a string) as it is.
+     * handed back as its {@code present()} payload — a text cell as its text, a literal / computed
+     * payload ({@link Number}, {@link Boolean}, a list, a string) as it is.
      *
      * <p>
      * ⚠ Not a bare {@code cell()}: a payload's derived cell renders a number through

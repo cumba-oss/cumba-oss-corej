@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.AnnotatedParameterizedType;
@@ -80,9 +81,9 @@ class ScalarSemanticsComputedMissingTest
         TypedValue tv = TypedValue.typedCell(DataValueType.STRING, cell);
         assertTrue(tv.isMissing(), "the carrier reports missing");
         assertSame(MissingValue.MIS, tv.missing(), "with the MIS identity");
-        assertTrue(tv.isMissing(),
-                "resolved() answers null for ANY missing — that channel is the legacy untyped"
-                        + " transport and is deliberately unchanged here");
+        assertThrows(IllegalStateException.class, tv::present,
+                "present() refuses ANY missing — the untyped resolved() projection that answered"
+                        + " null here is retired");
         assertTrue(DataValueSupport.isEmptyOrMissing(cell),
                 "and the empty()/isEmptyOrMissing fold is untouched by this class");
     }

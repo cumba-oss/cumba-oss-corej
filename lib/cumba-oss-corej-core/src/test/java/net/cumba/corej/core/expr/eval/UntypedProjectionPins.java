@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * ⭐ {@code PLAN-retire-untyped-resolved-view} section 2.2: the shared machinery of the six
  * {@code UntypedProjection…PinTest} classes — the behaviour record of every former consumer of the
- * untyped {@code null} projections ({@code TypedValue.present()}, {@code ConstVector.value},
+ * untyped {@code null} projections ({@code TypedValue.resolved()}, {@code ConstVector.value},
  * {@code memberValue()}).
  *
  * <p>
