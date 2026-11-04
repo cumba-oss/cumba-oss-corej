@@ -15,7 +15,10 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * Resolved (highest precedence first) from the system property {@code corej.findingKeys}, then the
+ * Resolved (highest precedence first) from the run's own mode
+ * ({@code StudyValidationParams.findingKeyMode}, threaded to every rule execution's
+ * {@code EvaluationContext}; {@code PLAN-feature-finding-review-status} RD-27 — a run that names a
+ * mode ignores the next two), then the system property {@code corej.findingKeys}, then the
  * environment variable {@code COREJ_FINDING_KEYS}, then {@link #OFF}. An unrecognised value falls
  * back to {@link #OFF} rather than failing the run — this is report enrichment, never a correctness
  * gate. Read once per rule execution, so the property stays a live knob in a long-running service

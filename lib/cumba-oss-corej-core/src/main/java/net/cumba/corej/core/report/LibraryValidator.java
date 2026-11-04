@@ -340,6 +340,14 @@ public final class LibraryValidator
     private final int maxErrorsPerRule;
 
     /**
+     * The run's record-key enrichment mode passed to every rule execution (RD-27 of
+     * {@code PLAN-feature-finding-review-status}); {@code null} follows
+     * {@link net.cumba.corej.core.exec.FindingKeyMode#configured()} per execution, as before.
+     * Deliberately not resolved here: the configured mode stays a live knob.
+     */
+    private final net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode;
+
+    /**
      * Resolved run <b>severity threshold</b> (Plan C §3.4) passed to every rule execution — the
      * weakest check level this run evaluates. Never {@code null}; the engine default is
      * {@code Warning}.
@@ -438,6 +446,7 @@ public final class LibraryValidator
         taskDecorator = aBuilder.taskDecorator;
         maxErrorsPerRule = net.cumba.corej.core.exec.EngineLimits
                 .resolve(aBuilder.maxErrorsPerRule);
+        findingKeyMode = aBuilder.findingKeyMode;
         severityThreshold = net.cumba.corej.core.exec.EngineLimits
                 .resolveSeverityThreshold(aBuilder.severityThreshold);
         useCase = aBuilder.useCase;
@@ -1020,10 +1029,12 @@ public final class LibraryValidator
                 // why the rule was not executed, or which level of an EXECUTED rule was skipped
                 // (PACK I review fold M1 of E4); null for a plain execution
                 String reason = res.getStatusMessage();
+                // RV-15 / RD-6: whether the findings cap cut this rule x data set, so a consumer
+                // never reads a finding the cap withheld as fixed (logIfTruncated still logs it)
                 ruleExecutions.add(new DatasetExecutionSummary.RuleExecution(coreIdOf(e.rule()),
                         e.rule().effectiveId(), status, res.getViolationCount(),
                         res.getRuntimeMillis(), expandedVariableOf(e.rule()), reason,
-                        e.rule().getDescription(), executabilityOf(e.rule())));
+                        e.rule().getDescription(), executabilityOf(e.rule()), res.isTruncated()));
                 if (expandedVariableOf(e.rule()) != null)
                 {
                     // A generated (expanded) rule that actually ran — keep the synthetic instance
@@ -1052,7 +1063,7 @@ public final class LibraryValidator
             {
                 ruleExecutions.add(new DatasetExecutionSummary.RuleExecution(coreIdOf(s.rule()),
                         s.rule().effectiveId(), "SKIPPED", 0, -1, expandedVariableOf(s.rule()),
-                        s.reason(), s.rule().getDescription(), executabilityOf(s.rule())));
+                        s.reason(), s.rule().getDescription(), executabilityOf(s.rule()), false));
             }
             for (String loadError : r.loadErrors)
             {
@@ -1105,8 +1116,8 @@ public final class LibraryValidator
             runtimeMillis += Math.max(0L, res.getRuntimeMillis());
             ruleExecutions.add(new DatasetExecutionSummary.RuleExecution(coreIdOf(rule),
                     rule.effectiveId(), status, res.getViolationCount(), res.getRuntimeMillis(),
-                    expandedVariableOf(rule), reason, rule.getDescription(),
-                    executabilityOf(rule)));
+                    expandedVariableOf(rule), reason, rule.getDescription(), executabilityOf(rule),
+                    res.isTruncated()));
             if (res.isSkipped())
             {
                 continue;
@@ -1239,7 +1250,7 @@ public final class LibraryValidator
                 result = RuleRunner.execute(run.rule(), run.table(), resolver, run.domainPrefix(),
                         provider, null, defineProvider, maxErrorsPerRule, null, dictionaryProvider,
                         vlmResolver, definePresence, presenceReportedDatasets,
-                        crossStandardDatasets, severityThreshold);
+                        crossStandardDatasets, severityThreshold, findingKeyMode);
             }
             catch (RuntimeException e)
             {
@@ -1633,7 +1644,8 @@ public final class LibraryValidator
         {
             result = RuleRunner.execute(rule, table, resolver, domainPrefix, provider, joinCache,
                     defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
-                    definePresence, reported, crossStandardDatasets, severityThreshold);
+                    definePresence, reported, crossStandardDatasets, severityThreshold,
+                    findingKeyMode);
         }
         catch (RuntimeException e)
         {
@@ -1842,6 +1854,9 @@ public final class LibraryValidator
          * Per-run findings-cap override; {@code null} uses the global {@code EngineLimits} config.
          */
         private @Nullable Integer maxErrorsPerRule;
+
+        /** Per-run record-key mode; {@code null} follows {@code FindingKeyMode.configured()}. */
+        private net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode;
 
         /** Per-run severity threshold; {@code null} uses the engine default ({@code Warning}). */
         private net.cumba.datatable.report.@Nullable Severity severityThreshold;
@@ -2098,6 +2113,24 @@ public final class LibraryValidator
         public Builder maxErrorsPerRule(@Nullable Integer aMaxErrorsPerRule)
         {
             maxErrorsPerRule = aMaxErrorsPerRule;
+            return this;
+        }
+
+
+        /**
+         * Per-run record-key enrichment mode (RD-27 of {@code PLAN-feature-finding-review-status}).
+         * {@code null} (the default) follows the global {@code corej.findingKeys} /
+         * {@code COREJ_FINDING_KEYS} configuration, read per rule execution; a mode given here wins
+         * over it for this run only.
+         *
+         * @param aFindingKeyMode
+         *            the run's mode, or {@code null} to follow the global configuration
+         * @return this builder
+         */
+        public Builder findingKeyMode(
+                net.cumba.corej.core.exec.@Nullable FindingKeyMode aFindingKeyMode)
+        {
+            findingKeyMode = aFindingKeyMode;
             return this;
         }
 

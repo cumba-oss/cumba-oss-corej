@@ -16,6 +16,7 @@ import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.core.model.Executability;
 import net.cumba.corej.core.model.Rule;
+import net.cumba.datatable.help.CDT;
 import net.cumba.datatable.report.FindingKind;
 import net.cumba.datatable.report.FindingLocations;
 import net.cumba.datatable.report.FindingScope;
@@ -389,8 +390,12 @@ public final class ValidationReportBuilder
                     ? FindingScope.DATASET
                     : scope;
             boolean groupFinding = isGroupFinding(group);
-            List<String> keyNames = groupFinding ? groupKeyNamesOf(group)
-                    : withoutAllEmptyColumns(keyNamesOf(group), group);
+            // RD-29 (owner 2026-11-03: "each string value is deduplicated (where it makes
+            // sense)"): the key channel's names and values go through the app-global weak pool,
+            // so a keyed run held in a manager shares one instance per distinct name and value,
+            // as the v2 reader's intern window does for a report read back
+            List<String> keyNames = internAll(groupFinding ? groupKeyNamesOf(group)
+                    : withoutAllEmptyColumns(keyNamesOf(group), group));
             RowFindingSlab keySlab = RowFindingSlab.EMPTY;
             if (!keyNames.isEmpty())
             {
@@ -414,7 +419,7 @@ public final class ValidationReportBuilder
                                     + keyNames.get(i) + " has no value in the row's key map "
                                     + vKeys + " — the report model stores no null (5b S8)");
                         }
-                        keyValues[i] = keyValue;
+                        keyValues[i] = Objects.requireNonNull(CDT.intern(keyValue));
                     }
                     keyBuilder.addRow(Math.toIntExact(v.getRow()), keyValues);
                 }
@@ -665,6 +670,26 @@ public final class ValidationReportBuilder
             }
         }
         return List.of();
+    }
+
+
+    /**
+     * RD-29 of {@code PLAN-feature-finding-review-status}: the names canonicalised through the
+     * app-global weak pool ({@link CDT#intern}), so every finding of a keyed run shares one
+     * instance per key-variable name. An empty list is returned as is.
+     */
+    private static List<String> internAll(List<String> aNames)
+    {
+        if (aNames.isEmpty())
+        {
+            return aNames;
+        }
+        List<String> out = new ArrayList<>(aNames.size());
+        for (String name : aNames)
+        {
+            out.add(Objects.requireNonNull(CDT.intern(name)));
+        }
+        return out;
     }
 
 

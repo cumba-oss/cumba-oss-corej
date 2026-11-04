@@ -168,6 +168,36 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     static final String RULE_SEVERITY = "severity";
 
     /**
+     * ⭐ <b>v2-only</b> {@code Rules_Report} row key: the sorted names of the data sets on which the
+     * rule's execution status was {@code EXECUTED} in this run (the
+     * {@code DatasetExecutionSummary.domain} form — the member name, {@code STUDY} for a
+     * study-sensitivity rule — which is the findings' {@code location.dataset} form)
+     * ({@code PLAN-feature-finding-review-status} RV-15 / RD-6: a finding missing from a later run
+     * reads as fixed only where the rule re-checked its data set). <b>Omitted</b>, never
+     * {@code []}, when the assembler had no execution summaries (the {@code .cdt} harness) and on
+     * an orphan row: absent means <em>unknown</em>, {@code []} means <em>executed nowhere</em>.
+     *
+     * <p>
+     * ⛔ v2-only for the same reason as {@link #RULES_EXECUTED_COUNT}: {@link #toExportDocument}
+     * strips it with the counts.
+     * </p>
+     */
+    static final String RULES_EXECUTED_DATASETS = "executed_datasets";
+
+    /**
+     * ⭐ <b>v2-only</b> {@code Rules_Report} row key: the subset of {@link #RULES_EXECUTED_DATASETS}
+     * on which the per-rule findings cap cut the rule's findings
+     * ({@code DatasetExecutionSummary.RuleExecution.truncated}), sorted. Present and absent exactly
+     * with {@link #RULES_EXECUTED_DATASETS}.
+     *
+     * <p>
+     * ⛔ v2-only for the same reason as {@link #RULES_EXECUTED_COUNT}: {@link #toExportDocument}
+     * strips it with the counts.
+     * </p>
+     */
+    static final String RULES_CAPPED_DATASETS = "capped_datasets";
+
+    /**
      * Projects these sections into the <b>v1</b> export document: the nested {@link LinkedHashMap}
      * whose key order <em>is</em> the published v1 schema
      * ({@code Conformance_Details, Dataset_Details, Issue_Summary, Issue_Details, Rules_Report,
@@ -250,18 +280,20 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     }
 
     /**
-     * The v2-only {@code Rules_Report} row keys: the D65 counts, the RELREC key, the PMDA ids and
-     * the declared severity.
+     * The v2-only {@code Rules_Report} row keys: the D65 counts, the RELREC key, the PMDA ids, the
+     * declared severity and the re-check facts (executed / capped data sets).
      */
     private static final List<String> V2_ONLY_RULE_KEYS = List.of(RULES_EXECUTED_COUNT,
-            RULES_SKIPPED_COUNT, RULES_ERRORED_COUNT, RELREC_KEY, PMDA_RULE_ID, RULE_SEVERITY);
+            RULES_SKIPPED_COUNT, RULES_ERRORED_COUNT, RELREC_KEY, PMDA_RULE_ID, RULE_SEVERITY,
+            RULES_EXECUTED_DATASETS, RULES_CAPPED_DATASETS);
 
     /**
      * {@code rows} without the v2-only keys — the D65 execution counts, the RELREC key
-     * ({@link #RELREC_KEY}), the PMDA ids ({@link #PMDA_RULE_ID}) and the declared severity
-     * ({@link #RULE_SEVERITY}) — for the frozen v1 projection. Stripped rather than assumed absent,
-     * for the same round-trip reason as {@link #withoutToleranceKey}: a document read back through
-     * {@link #fromExportDocument} carries whatever its source had.
+     * ({@link #RELREC_KEY}), the PMDA ids ({@link #PMDA_RULE_ID}), the declared severity
+     * ({@link #RULE_SEVERITY}) and the re-check facts ({@link #RULES_EXECUTED_DATASETS},
+     * {@link #RULES_CAPPED_DATASETS}) — for the frozen v1 projection. Stripped rather than assumed
+     * absent, for the same round-trip reason as {@link #withoutToleranceKey}: a document read back
+     * through {@link #fromExportDocument} carries whatever its source had.
      */
     private static List<Map<String, Object>> withoutV2OnlyRuleKeys(List<Map<String, Object>> rows)
     {

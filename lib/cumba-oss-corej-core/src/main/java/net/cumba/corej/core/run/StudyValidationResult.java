@@ -117,7 +117,9 @@ public record StudyValidationResult(ValidationReport report,
     {
         return new ReportAssembler().report(report).conformance(conformance).datasets(datasets)
                 .rules(rules).ruleRuntimesMillis(ruleRuntimesByCoreId())
-                .datasetRuntimesMillis(datasetRuntimesByKey()).bundledCoreIds(bundledCoreIds);
+                .datasetRuntimesMillis(datasetRuntimesByKey()).bundledCoreIds(bundledCoreIds)
+                // RV-15 / RD-6: the per-rule re-check facts (executed / capped data sets)
+                .executionSummaries(executionSummaries);
     }
 
 

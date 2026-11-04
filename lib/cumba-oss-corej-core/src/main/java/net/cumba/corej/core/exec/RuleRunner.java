@@ -121,6 +121,27 @@ public final class RuleRunner
 
 
     /**
+     * {@link #execute(Rule, IDataTable, DatasetResolver, String, MetadataProvider, JoinCache, MetadataProvider, int, ExpressionResultCache, RuntimeDictionaryProvider, VlmResolver, DefinePresence, Set, Set, Severity, FindingKeyMode)}
+     * with no run-level record-key mode: the mode follows {@link FindingKeyMode#configured()}, as
+     * it did before the per-run mode existed (RD-27 of {@code PLAN-feature-finding-review-status}).
+     * The {@code .cdt} harness and the tests stay on this overload unchanged.
+     */
+    public static RuleExecutionResult execute(Rule rule, IDataTable table, DatasetResolver resolver,
+            @Nullable String domainPrefix, @Nullable MetadataProvider libraryProvider,
+            @Nullable JoinCache joinCache, @Nullable MetadataProvider defineProvider,
+            int maxErrorsPerRule, @Nullable ExpressionResultCache exprCache,
+            @Nullable RuntimeDictionaryProvider dictionaryProvider,
+            @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
+            Set<String> reportedDatasets, Set<String> crossStandardDatasets,
+            Severity severityThreshold)
+    {
+        return execute(rule, table, resolver, domainPrefix, libraryProvider, joinCache,
+                defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
+                definePresence, reportedDatasets, crossStandardDatasets, severityThreshold, null);
+    }
+
+
+    /**
      * Executes a rule against a data table — the engine's one entry point for rule execution
      * ({@code LibraryValidator.executeRule} in production, the {@code .cdt} harness's
      * {@code ScenarioCapture}, and the tests through their {@code RuleRunnerCalls} shorthand). ⚑
@@ -245,6 +266,12 @@ public final class RuleRunner
      *            upper-cased dataset names belonging to a standard this run does not validate
      * @param severityThreshold
      *            the weakest rung to evaluate
+     * @param findingKeyMode
+     *            the run's record-key enrichment mode
+     *            ({@code StudyValidationParams.findingKeyMode}, RD-27 of
+     *            {@code PLAN-feature-finding-review-status}), or {@code null} to follow
+     *            {@link FindingKeyMode#configured()} — what every caller without a run of its own
+     *            passes
      * @return the execution result
      */
     // One catch per ERROR reason on purpose: EngineErrorMessageContractTest counts these sites
@@ -257,7 +284,7 @@ public final class RuleRunner
             @Nullable RuntimeDictionaryProvider dictionaryProvider,
             @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
-            Severity severityThreshold)
+            Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode)
     {
         try
         {
@@ -265,7 +292,7 @@ public final class RuleRunner
                     executeResolved(rule, table, resolver, domainPrefix, libraryProvider, joinCache,
                             defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider,
                             vlmResolver, definePresence, reportedDatasets, crossStandardDatasets,
-                            severityThreshold));
+                            severityThreshold, findingKeyMode));
         }
         catch (net.cumba.corej.core.expr.eval.UnresolvableCodelistException e)
         {
@@ -428,7 +455,7 @@ public final class RuleRunner
             @Nullable RuntimeDictionaryProvider dictionaryProvider,
             @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
-            Severity severityThreshold)
+            Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode)
     {
         String ruleId = rule.effectiveId();
         String message = rule.getOutcome() != null ? rule.getOutcome().getMessage() : null;
@@ -1001,8 +1028,10 @@ public final class RuleRunner
                     .sharedIndexCache(joinCache != null ? joinCache.getSharedIndexCache() : null)
                     .domainName(evalTable.getMetaData().getName())
                     .evaluationDomain(rule.getEvaluationDomain()).maxErrorsPerRule(maxErrorsPerRule)
-                    .libraryProvider(libraryProvider).dictionaryProvider(dictionaryProvider)
-                    .exprCache(exprCache).checkExprOverride(absentSkip.effectiveCheckExpr())
+                    // RD-27: the run's record-key mode; null follows FindingKeyMode.configured()
+                    .findingKeyMode(findingKeyMode).libraryProvider(libraryProvider)
+                    .dictionaryProvider(dictionaryProvider).exprCache(exprCache)
+                    .checkExprOverride(absentSkip.effectiveCheckExpr())
                     .severityThreshold(severityThreshold)
                     // PLAN-stopped-rule-engine-fixes SR6 (a): the Check's own keyword forms of the
                     // operand-backed calls, so the projection reports what the Check counted
@@ -5732,7 +5761,7 @@ public final class RuleRunner
     static RecordKeyResolver.RowKeySpec keySpecFor(EvaluationContext aCtx)
     {
         return RecordKeyResolver.resolve(aCtx.getTable(), aCtx.getDomainName(),
-                FindingKeyMode.configured(), aCtx.getDefineProvider(), aCtx.getLibraryProvider(),
+                aCtx.effectiveFindingKeyMode(), aCtx.getDefineProvider(), aCtx.getLibraryProvider(),
                 aCtx.getDatasetResolver(), aCtx.getRuleId());
     }
 

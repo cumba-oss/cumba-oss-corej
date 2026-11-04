@@ -114,6 +114,8 @@ public final class StudyValidationParams
 
     private final @Nullable Integer maxErrorsPerRule;
 
+    private final net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode;
+
     private final net.cumba.datatable.report.@Nullable Severity severityThreshold;
 
     private final @Nullable String metadataStore;
@@ -154,6 +156,7 @@ public final class StudyValidationParams
         datasetFilter = Collections.unmodifiableSet(new LinkedHashSet<>(b.datasetFilter));
         ruleThreads = b.ruleThreads;
         maxErrorsPerRule = b.maxErrorsPerRule;
+        findingKeyMode = b.findingKeyMode;
         severityThreshold = b.severityThreshold;
         metadataStore = b.metadataStore;
         dictionariesDir = b.dictionariesDir;
@@ -336,6 +339,20 @@ public final class StudyValidationParams
     public @Nullable Integer maxErrorsPerRule()
     {
         return maxErrorsPerRule;
+    }
+
+
+    /**
+     * Per-run record-key enrichment mode ({@code PLAN-feature-finding-review-status} RV-6 / RD-27):
+     * how much record key the run's findings carry. {@code null} follows the global
+     * {@code corej.findingKeys} / {@code COREJ_FINDING_KEYS} configuration
+     * ({@link net.cumba.corej.core.exec.FindingKeyMode#configured()}); a mode given here wins over
+     * it for this run only, so a finding-review run keys its findings without touching the
+     * JVM-global property.
+     */
+    public net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode()
+    {
+        return findingKeyMode;
     }
 
 
@@ -560,6 +577,8 @@ public final class StudyValidationParams
 
         private @Nullable Integer maxErrorsPerRule;
 
+        private net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode;
+
         private net.cumba.datatable.report.@Nullable Severity severityThreshold;
 
         private @Nullable String metadataStore;
@@ -756,6 +775,24 @@ public final class StudyValidationParams
         public Builder maxErrorsPerRule(@Nullable Integer aMaxErrorsPerRule)
         {
             maxErrorsPerRule = aMaxErrorsPerRule;
+            return this;
+        }
+
+
+        /**
+         * Per-run record-key enrichment mode (RV-6 / RD-27 of
+         * {@code PLAN-feature-finding-review-status}). {@code null} (the default) follows the
+         * global {@code corej.findingKeys} / {@code COREJ_FINDING_KEYS} configuration; a mode given
+         * here wins over it for this run only.
+         *
+         * @param aFindingKeyMode
+         *            the run's mode, or {@code null} to follow the global configuration
+         * @return this builder
+         */
+        public Builder findingKeyMode(
+                net.cumba.corej.core.exec.@Nullable FindingKeyMode aFindingKeyMode)
+        {
+            findingKeyMode = aFindingKeyMode;
             return this;
         }
 

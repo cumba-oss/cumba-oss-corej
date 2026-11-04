@@ -86,11 +86,31 @@ public record DatasetExecutionSummary(String domain, @Nullable String fileName, 
      * @param executability
      *            the rule's declared executability in title-case display form (e.g.
      *            {@code "Fully Executable"}), or {@code null} when the rule declares none
+     * @param truncated
+     *            whether the per-rule findings cap ({@code corej.maxErrorsPerRule}, the run's Max
+     *            Errors Per Rule) cut this rule × data set: {@code violations} counts every row,
+     *            but the report materialised fewer findings. A consumer that sees {@code true}
+     *            cannot prove that a finding missing from this run was fixed
+     *            ({@code PLAN-feature-finding-review-status} RD-6 / RV-15); {@code false} for a
+     *            skipped or not-executed row
      */
     public record RuleExecution(@Nullable String coreId, @Nullable String generatedId,
             String status, int violations, long runtimeMillis, @Nullable String expandedFor,
             @Nullable String notExecutedReason, @Nullable String description,
-            @Nullable String executability)
+            @Nullable String executability, boolean truncated)
     {
+
+        /**
+         * A row the findings cap did not cut ({@code truncated = false}) — the shape every consumer
+         * built before the flag existed, kept so they compile unchanged.
+         */
+        public RuleExecution(@Nullable String coreId, @Nullable String generatedId, String status,
+                int violations, long runtimeMillis, @Nullable String expandedFor,
+                @Nullable String notExecutedReason, @Nullable String description,
+                @Nullable String executability)
+        {
+            this(coreId, generatedId, status, violations, runtimeMillis, expandedFor,
+                    notExecutedReason, description, executability, false);
+        }
     }
 }

@@ -42,6 +42,17 @@ public class EvaluationContext
     @Builder.Default
     int maxErrorsPerRule = Integer.MAX_VALUE;
 
+    /**
+     * The run's record-key enrichment mode ({@code PLAN-feature-finding-review-status} RD-27): set
+     * from the per-run {@code StudyValidationParams.findingKeyMode} by {@code RuleRunner}, so a
+     * review run keys its findings without the JVM-global {@code corej.findingKeys} property.
+     * {@code null} — every context built outside a run that names a mode — follows
+     * {@link FindingKeyMode#configured()}, read per rule execution as before. Use
+     * {@link #effectiveFindingKeyMode()}, never this field, to decide the mode.
+     */
+    @Nullable
+    FindingKeyMode findingKeyMode;
+
     @Builder.Default
     Map<String, Object> variables = Map.of();
 
@@ -293,6 +304,20 @@ public class EvaluationContext
      * view's.
      */
     MergedEvaluation.@Nullable Built mergedView;
+
+    /**
+     * The record-key mode of this execution: the run's own {@code findingKeyMode} when the run
+     * named one, else {@link FindingKeyMode#configured()} (the property / environment chain), read
+     * at this call as before (RD-27).
+     *
+     * @return the mode to resolve record keys with, never {@code null}
+     */
+    public FindingKeyMode effectiveFindingKeyMode()
+    {
+        FindingKeyMode mode = findingKeyMode;
+        return mode != null ? mode : FindingKeyMode.configured();
+    }
+
 
     /**
      * The number of rows of {@link #table}.

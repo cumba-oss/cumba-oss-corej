@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import net.cumba.corej.core.exec.CodetableAnswer;
 import net.cumba.corej.core.exec.CodetableTerms;
 import net.cumba.corej.core.exec.FindVars;
@@ -21,6 +22,7 @@ import net.cumba.corej.core.model.AuthorityStandard;
 import net.cumba.corej.core.model.Reference;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleIdentifier;
+import net.cumba.corej.core.run.DatasetExecutionSummary;
 import net.cumba.datatable.merge.MergeStandard;
 import net.cumba.datatable.report.RowFindingSlab;
 import net.cumba.datatable.report.SkippedRuleEntry;
@@ -117,6 +119,9 @@ public final class ReportAssembler
 
     private static final String FIELD_CORE_ID = "core_id";
 
+    /** {@link DatasetExecutionSummary.RuleExecution#status()} of a rule x data set that ran. */
+    private static final String STATUS_EXECUTED = "EXECUTED";
+
     private static final DateTimeFormatter REPORT_TS = DateTimeFormatter
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
@@ -143,6 +148,12 @@ public final class ReportAssembler
 
     /** Per-dataset wall-clock runtime in ms, keyed by {@link #datasetRuntimeKey}. */
     private Map<String, Long> datasetRuntimesMillis = Map.of();
+
+    /**
+     * The run's per-data-set execution summaries, or {@code null} when the caller supplied none —
+     * then {@code Rules_Report} omits the re-check keys (unknown), never writes {@code []}.
+     */
+    private @Nullable List<DatasetExecutionSummary> executionSummaries;
 
     /**
      * Sets the validation report whose findings, executions and skips the sections are built from.
@@ -222,6 +233,22 @@ public final class ReportAssembler
     public ReportAssembler datasetRuntimesMillis(Map<String, Long> aRuntimes)
     {
         datasetRuntimesMillis = aRuntimes != null ? aRuntimes : Map.of();
+        return this;
+    }
+
+
+    /**
+     * The run's per-data-set execution summaries
+     * ({@code StudyValidationResult.executionSummaries}), the source of the v2-only
+     * {@code Rules_Report} re-check keys {@code executed_datasets} / {@code capped_datasets}
+     * ({@code PLAN-feature-finding-review-status} RV-15 / RD-6), keyed by
+     * {@link DatasetExecutionSummary.RuleExecution#coreId()} as the per-rule runtimes are. Without
+     * this input (the {@code .cdt} harness, a hand-built assembler) both keys are omitted: absent
+     * means unknown, while {@code []} would claim the rule executed nowhere.
+     */
+    public ReportAssembler executionSummaries(@Nullable List<DatasetExecutionSummary> aSummaries)
+    {
+        executionSummaries = aSummaries != null ? List.copyOf(aSummaries) : null;
         return this;
     }
 
@@ -492,10 +519,10 @@ public final class ReportAssembler
         private final @Nullable String message;
 
         // TreeSet keeps the dataset names sorted alphabetically with no further work.
-        private final java.util.TreeSet<String> datasets = new java.util.TreeSet<>();
+        private final TreeSet<String> datasets = new TreeSet<>();
 
         // Domains contributing to this bundled row, sorted to match the joined-datasets ordering.
-        private final java.util.TreeSet<String> domains = new java.util.TreeSet<>();
+        private final TreeSet<String> domains = new TreeSet<>();
 
         private int issues;
 
@@ -810,6 +837,9 @@ public final class ReportAssembler
         // D65: the three per-rule execution counts (executed / skipped / errored).
         Map<String, Integer> executionTotals = buildExecutionTotals();
         Map<String, Integer> skippedCounts = buildSkippedCounts();
+        // RV-15 / RD-6: per rule, the data sets it executed on and the ones its cap cut; null when
+        // the assembler has no execution summaries (unknown — the keys are then omitted)
+        Map<String, RecheckFacts> recheck = buildRecheckFacts();
 
         // Emit one row per supplied rule. Status falls back to SUCCESS for rules that produced
         // no findings and were not skipped everywhere.
@@ -831,17 +861,19 @@ public final class ReportAssembler
             String message = rs != null ? rs.message() : declaredMessageOf(rule);
             out.add(rulesReportRow(coreId, rule, status, message,
                     ruleRuntimesMillis.getOrDefault(coreId, -1L),
-                    executionCounts(coreId, statusByCoreId, executionTotals, skippedCounts)));
+                    executionCounts(coreId, statusByCoreId, executionTotals, skippedCounts),
+                    recheck == null ? null : recheck.getOrDefault(coreId, RecheckFacts.NONE)));
         }
         // Emit any orphan findings (in report, not in rules list).
         for (Map.Entry<String, RuleStatus> e : statusByCoreId.entrySet())
         {
             if (!seen.contains(e.getKey()))
             {
+                // an orphan row (no rule) omits the re-check keys, as it omits relrec_key
                 out.add(rulesReportRow(e.getKey(), null, e.getValue().status(),
                         e.getValue().message(), ruleRuntimesMillis.getOrDefault(e.getKey(), -1L),
-                        executionCounts(e.getKey(), statusByCoreId, executionTotals,
-                                skippedCounts)));
+                        executionCounts(e.getKey(), statusByCoreId, executionTotals, skippedCounts),
+                        null));
             }
         }
 
@@ -880,6 +912,54 @@ public final class ReportAssembler
         int errored = rs != null ? rs.erroredCount() : 0;
         int executed = Math.max(0, executionTotals.getOrDefault(coreId, 0) - errored);
         return new ExecutionCounts(executed, skippedCounts.getOrDefault(coreId, 0), errored);
+    }
+
+    /**
+     * One rule's re-check facts for {@code Rules_Report} (RV-15 / RD-6): the sorted data sets its
+     * execution status was {@code EXECUTED} on, and the sorted subset its findings cap cut.
+     */
+    private static final class RecheckFacts
+    {
+
+        /** A supplied rule with no execution row anywhere: it executed on no data set. */
+        static final RecheckFacts NONE = new RecheckFacts();
+
+        /** The data sets the rule's execution status was {@code EXECUTED} on, sorted. */
+        final TreeSet<String> executed = new TreeSet<>();
+
+        /** The subset of {@link #executed} its findings cap cut, sorted. */
+        final TreeSet<String> capped = new TreeSet<>();
+    }
+
+    /**
+     * Per CORE id, the data sets each rule executed on and the ones its cap truncated, from the
+     * {@link #executionSummaries(List) execution summaries}; {@code null} when none were supplied.
+     */
+    private @Nullable Map<String, RecheckFacts> buildRecheckFacts()
+    {
+        List<DatasetExecutionSummary> summaries = executionSummaries;
+        if (summaries == null)
+        {
+            return null;
+        }
+        Map<String, RecheckFacts> out = new LinkedHashMap<>();
+        for (DatasetExecutionSummary s : summaries)
+        {
+            for (DatasetExecutionSummary.RuleExecution e : s.ruleExecutions())
+            {
+                if (e.coreId() == null || !STATUS_EXECUTED.equals(e.status()))
+                {
+                    continue;
+                }
+                RecheckFacts f = out.computeIfAbsent(e.coreId(), _ -> new RecheckFacts());
+                f.executed.add(s.domain());
+                if (e.truncated())
+                {
+                    f.capped.add(s.domain());
+                }
+            }
+        }
+        return out;
     }
 
 
@@ -1118,11 +1198,16 @@ public final class ReportAssembler
 
 
     private Map<String, Object> rulesReportRow(@Nullable String coreId, @Nullable Rule rule,
-            String status, @Nullable String message, long runtimeMs, ExecutionCounts counts)
+            String status, @Nullable String message, long runtimeMs, ExecutionCounts counts,
+            @Nullable RecheckFacts recheck)
     {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put(FIELD_CORE_ID, coreId);
-        m.put("version", "1");
+        // RV-7 (owner 2026-11-03, "yes agreed" — v1 and v2): the rule's own Core.Version, so a
+        // consumer can tell a changed rule (ruling 2: rule id + version is immutable). It was the
+        // constant "1", wrong for every rule at a higher version. The key is unchanged, so the
+        // frozen v1 SHAPE is untouched; only the value became true.
+        m.put("version", ruleVersionOf(rule));
         m.put("cdisc_rule_id", collectRuleIds(rule, "CDISC"));
         m.put("fda_rule_id", collectRuleIds(rule, "FDA"));
         // PLAN-report-v2-rule-metadata (RM2/RM3/RM7): the PMDA ids and the rule's DECLARED
@@ -1154,7 +1239,31 @@ public final class ReportAssembler
         {
             m.put(ReportSections.RELREC_KEY, relrecKeyOf(mergeStandard()));
         }
+        // RV-15 / RD-6: the re-check facts. ⛔ v2-only like the counts. Omitted (not []) without
+        // execution summaries and on an orphan row: absent = unknown, [] = executed nowhere.
+        if (recheck != null)
+        {
+            m.put(ReportSections.RULES_EXECUTED_DATASETS, List.copyOf(recheck.executed));
+            m.put(ReportSections.RULES_CAPPED_DATASETS, List.copyOf(recheck.capped));
+        }
         return m;
+    }
+
+
+    /**
+     * The {@code Rules_Report} {@code version} of a row (RV-7): the rule's declared
+     * {@code Core.Version}; {@code "1"} when the rule declares none (the corpus default, and what
+     * the row said before); {@code ""} on an orphan row, whose rule the run did not supply.
+     */
+    private static String ruleVersionOf(@Nullable Rule rule)
+    {
+        if (rule == null)
+        {
+            return "";
+        }
+        net.cumba.corej.core.model.RuleCore core = rule.getCore();
+        String version = core != null ? core.getVersion() : null;
+        return version == null || version.isBlank() ? "1" : version.strip();
     }
 
 
@@ -1462,7 +1571,7 @@ public final class ReportAssembler
         {
             return "";
         }
-        Set<String> ids = new java.util.TreeSet<>();
+        Set<String> ids = new TreeSet<>();
         for (Authority authority : authorities)
         {
             if (!organization.equals(authority.getOrganization()))
