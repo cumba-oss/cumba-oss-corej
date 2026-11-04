@@ -50,6 +50,10 @@
         <!-- JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
              line ratio minus 0.02, truncated to two decimals; never lowered. -->
         <jacoco.line.coverage>0.95</jacoco.line.coverage>
+        <!-- PLAN-engine-lf-output: the forked-JVM line-ending test runs its writer in-process too,
+             so pitest would select it (one JVM launch per mutant) as a self-referential killer.
+             It keeps running in every surefire pass. -->
+        <pitest.excludedTestClasses>net.cumba.corej.authoring.PackageLineEndingTest</pitest.excludedTestClasses>
     </properties>
 
     <dependencies>

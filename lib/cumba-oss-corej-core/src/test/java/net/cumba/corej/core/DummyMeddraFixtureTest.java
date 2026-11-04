@@ -45,8 +45,11 @@ class DummyMeddraFixtureTest
         expected.setAll(new MedDraConverter().convert(DISTRIBUTION));
         if (Boolean.getBoolean("corej.regenerateDummyMeddra"))
         {
-            Files.writeString(FIXTURE, MAPPER.copy().enable(SerializationFeature.INDENT_OUTPUT)
-                    .writeValueAsString(expected) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(FIXTURE,
+                    MAPPER.copy().enable(SerializationFeature.INDENT_OUTPUT)
+                            .setDefaultPrettyPrinter(LfJson.prettyPrinter())
+                            .writeValueAsString(expected) + "\n",
+                    StandardCharsets.UTF_8);
         }
         JsonNode actual = MAPPER.readTree(FIXTURE.toFile());
         assertEquals(expected, actual, "dictionaries/meddra.json is not the converter output of "

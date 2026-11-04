@@ -47,6 +47,11 @@
         -->
         <jacoco.line.coverage>0.95</jacoco.line.coverage>
 
+        <!-- PLAN-engine-lf-output: the forked-JVM line-ending test runs its writer in-process too,
+             so pitest would select it (one JVM launch per mutant) as a self-referential killer.
+             It keeps running in every surefire pass. -->
+        <pitest.excludedTestClasses>net.cumba.corej.define.conformance.engine.JsonReportLineEndingTest</pitest.excludedTestClasses>
+
         <!--
             Pitest floors (test-strength programme, TS-Q1 / TS-Q3): the cold KILLED-only
             measurement minus 2 points, truncated. Never lowered; re-seated from a cold run

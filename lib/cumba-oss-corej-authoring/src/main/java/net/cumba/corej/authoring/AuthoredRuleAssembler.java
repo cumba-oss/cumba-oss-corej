@@ -22,6 +22,7 @@ import net.cumba.corej.authoring.RuleDiagnostic.Document;
 import net.cumba.corej.authoring.RuleDiagnostic.Severity;
 import net.cumba.corej.authoring.RuleDiagnostic.TextRange;
 import net.cumba.corej.authoring.RuleDiagnostic.YamlPath;
+import net.cumba.corej.core.LfJson;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.RuleClassifier;
 import net.cumba.corej.core.expr.ExpressionException;
@@ -76,7 +77,8 @@ public final class AuthoredRuleAssembler
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private static final ObjectMapper JSON = new ObjectMapper()
-            .enable(SerializationFeature.INDENT_OUTPUT);
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .setDefaultPrettyPrinter(LfJson.prettyPrinter());
 
     /**
      * Binds a {@code rules-src} check node to {@link Rule} for derivation. Lenient because the

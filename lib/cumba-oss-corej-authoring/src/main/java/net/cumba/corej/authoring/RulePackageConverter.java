@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.util.Map;
+import net.cumba.corej.core.LfJson;
 import net.cumba.corej.core.expr.convert.CheckLevelNodes;
 import org.jspecify.annotations.Nullable;
 
@@ -200,9 +201,11 @@ public final class RulePackageConverter
 
     /**
      * Serialises a package node the way the shipped corpus is written. <b>One authority for the
-     * output formatting</b> — Jackson's default pretty printer, whose exact spacing the committed
-     * corpus and every byte-identity gate over it depend on. A second caller configuring its own
-     * mapper is how those gates start failing for reasons that have nothing to do with content.
+     * output formatting</b> — Jackson's default pretty printer with a {@code \n} object indenter
+     * ({@link LfJson}, so the bytes do not depend on the platform), whose exact spacing the
+     * committed corpus and every byte-identity gate over it depend on. A second caller configuring
+     * its own mapper is how those gates start failing for reasons that have nothing to do with
+     * content.
      *
      * @param aPackage
      *            the package node
@@ -212,7 +215,7 @@ public final class RulePackageConverter
      */
     public static String writePackage(JsonNode aPackage) throws IOException
     {
-        return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(aPackage);
+        return MAPPER.writer(LfJson.prettyPrinter()).writeValueAsString(aPackage);
     }
 
 

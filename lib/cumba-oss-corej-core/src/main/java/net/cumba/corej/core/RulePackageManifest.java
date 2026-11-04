@@ -38,7 +38,8 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     private static final ObjectMapper WRITER = new ObjectMapper()
-            .enable(SerializationFeature.INDENT_OUTPUT);
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .setDefaultPrettyPrinter(LfJson.prettyPrinter());
 
     /** Null-safe canonicalisation of the components. */
     public RulePackageManifest
@@ -100,8 +101,9 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
 
     /**
      * Writes this manifest to {@code <rulesDir>/packages.json} as indented JSON with a trailing
-     * newline (the canonical corpus serialisation). Shared by the assembler (stage 0) and the
-     * expression-generator's copy-to-{@code rules/} step (stage 1).
+     * newline (the canonical corpus serialisation), every line ending with {@code \n} on every
+     * platform ({@link LfJson}). Shared by the assembler (stage 0) and the expression-generator's
+     * copy-to-{@code rules/} step (stage 1).
      *
      * @param rulesDir
      *            the target rules directory

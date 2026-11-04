@@ -1,5 +1,7 @@
 package net.cumba.corej.define.conformance.engine;
 
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -15,7 +17,9 @@ import org.jspecify.annotations.Nullable;
  * {@code @Value} type (no default constructor), so relying on Jackson's bean mapper is fragile and
  * would emit the fields in reflection order. Building an {@link ObjectNode} keeps the field order
  * stable and lets the writer omit the optional {@code element}/{@code attribute}/{@code xpath}/
- * {@code line}/{@code column} keys when null.
+ * {@code line}/{@code column} keys when null. Lines end with {@code \n} on every platform:
+ * Jackson's default indenter would end them with the JVM's line separator ({@code \r\n} on
+ * Windows).
  *
  * <pre>
  * {
@@ -37,15 +41,21 @@ public final class JsonReportWriter
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /**
+     * Jackson's default printer with a {@code \n} object indenter (no engine-core dependency here).
+     */
+    private static final DefaultPrettyPrinter PRINTER = new DefaultPrettyPrinter()
+            .withObjectIndenter(new DefaultIndenter("  ", "\n"));
+
     private JsonReportWriter()
     {
     }
 
 
-    /** Writes the report as pretty JSON to a file. */
+    /** Writes the report as pretty JSON to a file, {@code \n} line ends on every platform. */
     public static void write(DefineConformanceReport aReport, Path aOutput) throws IOException
     {
-        MAPPER.writerWithDefaultPrettyPrinter().writeValue(aOutput.toFile(), toTree(aReport));
+        MAPPER.writer(PRINTER).writeValue(aOutput.toFile(), toTree(aReport));
     }
 
 
