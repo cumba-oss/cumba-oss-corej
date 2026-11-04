@@ -27,15 +27,21 @@ import org.junit.jupiter.params.provider.ValueSource;
  * {@code maskedBound} now bounds a masked form <b>with a known year</b> by the hull of its possible
  * instants ({@code PLAN-iso-masked-date-bounds} MB1; the semantics per operator is
  * {@code IsoMaskedDateBoundsTest}). What stays pinned here is the IV3 (a) answer for what that plan
- * leaves unplaceable: a form with no year (MB2, D26) and the duration interval (MB9, D7) — no hull,
- * not positionable, not determined, every comparison saturated.
+ * leaves unplaceable: a form with no year (MB2, D26) — no hull, not positionable, not determined,
+ * every comparison saturated. The duration interval (MB9) is placed since
+ * {@code PLAN-iso-duration-interval-bounds} ({@code IsoDurationIntervalBoundsTest}); what stays
+ * here for it is validity and the licensed set's placement.
  * </p>
  */
 class IsoIgFormsBoundsTest
 {
 
-    private static final List<String> LICENSED_DURATION_INTERVALS = IsoDateCorpus.DURATION_INTERVALS
-            .subList(0, 8);
+    /**
+     * The licensed shapes of {@link IsoDateCorpus#DURATION_INTERVALS}, by name (not by position).
+     */
+    private static final List<String> LICENSED_DURATION_INTERVALS = List.of("2003-12-15T10:00/PT2H",
+            "PT2H/2003-12-15T10:00", "2003-12-15/P1D", "P1D/2003-12-15", "2003/P1Y",
+            "2003-12-15T10:00:00/P1DT2H30M", "2003-12-15T10:00/PT0.5H", "2003-12-15T10:00/P4.5W");
 
     @Nested
     @DisplayName("the omitted-component forms are masked shapes with the null hull")
@@ -138,7 +144,7 @@ class IsoIgFormsBoundsTest
         @Test
         void comparisonsSaturate()
         {
-            for (String s : List.of("-----T07", "-----T07:15", "2003-12-15T10:00/PT2H"))
+            for (String s : List.of("-----T07", "-----T07:15", "-----T07:15/PT2H"))
             {
                 // the five predicates false, the negated one fires (H1b)
                 assertFalse(IsoDateComparison.fires("2003-12-15", s, 0, false, false), "== " + s);
@@ -154,23 +160,23 @@ class IsoIgFormsBoundsTest
 
 
     @Nested
-    @DisplayName("the duration interval keeps its null bounds (IsoDateBounds D7)")
+    @DisplayName("the duration interval is valid and placed (PLAN-iso-duration-interval-bounds)")
     class DurationIntervals
     {
 
         @Test
-        void licensedButUnplaceable()
+        void licensedAndPlaced()
         {
             for (String s : LICENSED_DURATION_INTERVALS)
             {
+                assertTrue(IsoDateCorpus.DURATION_INTERVALS.contains(s), "in the corpus: " + s);
                 assertTrue(CalendarDates.isValidDate(s), "valid: " + s);
-                assertNull(IsoDateBounds.lower(s), "lower(" + s + ")");
-                assertNull(IsoDateBounds.upper(s), "upper(" + s + ")");
-                assertNull(IsoDateBounds.hullOf(s), "hullOf(" + s + ")");
-                assertFalse(IsoDateBounds.canPosition(s), "canPosition(" + s + ")");
-                assertFalse(IsoDateBounds.isDetermined(s), "isDetermined(" + s + ")");
-                assertNull(IsoDateComparison.bound(s, false), "earliest_possible(" + s + ")");
-                assertNull(IsoDateComparison.bound(s, true), "latest_possible(" + s + ")");
+                assertTrue(IsoDateBounds.canPosition(s), "canPosition(" + s + ")");
+                assertTrue(IsoDateBounds.hullOf(s) != null, "hullOf(" + s + ")");
+                assertFalse(IsoDateBounds.isDetermined(s), "never determined (D5): " + s);
+                assertTrue(IsoDateComparison.bound(s, false) != null,
+                        "earliest_possible(" + s + ")");
+                assertTrue(IsoDateComparison.bound(s, true) != null, "latest_possible(" + s + ")");
             }
         }
 

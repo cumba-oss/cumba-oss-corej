@@ -249,7 +249,10 @@ class CalendarDatesPositionalReadTest
                     "the masked class moved: " + maskedMovers.size());
             // 26 = the 8 licensed DURATION_INTERVALS + the licensed pair × the 9 tails that are
             // normalisation fixed points (the 6 stacked tails are filtered above).
-            assertEquals(26, durationIntervalMovers.size(),
+            // Re-derived 2026-11-04 (PLAN-iso-duration-interval-bounds T3): 45 = 26 + the 19 valid
+            // values of IsoDateCorpus.DURATION_INTERVAL_HULLS (its 20 less R5/PT2H, whose R5 is no
+            // date); validity itself did not move (DI-7) — the corpus gained rows.
+            assertEquals(45, durationIntervalMovers.size(),
                     "the duration-interval class moved: " + durationIntervalMovers.size());
         }
 

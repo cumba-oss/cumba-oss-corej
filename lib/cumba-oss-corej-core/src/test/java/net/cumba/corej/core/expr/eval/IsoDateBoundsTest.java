@@ -661,9 +661,9 @@ class IsoDateBoundsTest
                 "2003/2004/2005", "2003-01-01/2003-02-01/2003-03-01",
                 // D8 — an empty half anchors nothing
                 "2003/", "/2003", "/",
-                // D7 — <datetime>/<duration> (SDTMIG §4.4.3.2): the upper needs duration
-                // arithmetic, which is out of scope
-                "2003-12-15T10:00/P1D",
+                // D7 — <datetime>/<duration> (SDTMIG §4.4.3.2) is placed since
+                // PLAN-iso-duration-interval-bounds; one whose date half has no year is not (DI-2)
+                "-----T07:15/P1D",
                 // D7 — a year-masked half cannot be positioned at all
                 "----06-15/2003-12-01", "2003-12-01/----06-15",
                 // D7 — a calendar-impossible half

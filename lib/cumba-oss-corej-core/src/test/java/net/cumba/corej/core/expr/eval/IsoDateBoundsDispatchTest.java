@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
@@ -353,8 +354,10 @@ class IsoDateBoundsDispatchTest
                     // now accepts the §4.4.3.2 duration interval, and legacyBound reads the LIVE
                     // isValidDate, so its answer for "2003-12-15T10:00/PT2H" moved from null to
                     // the garbage the whole-string truncation renders — while the shipped bounds
-                    // stay null (D7). Not this fix's population: partitioned exactly like the
-                    // masked class above, and pinned in IsoIgFormsBoundsTest.
+                    // took the duration-interval arm (null until PLAN-iso-duration-interval-bounds,
+                    // the hull of its instants since). Not this fix's population: partitioned
+                    // exactly like the masked class above, and pinned in
+                    // IsoDurationIntervalBoundsTest.
                     durationIntervals++;
                     continue;
                 }
@@ -572,8 +575,7 @@ class IsoDateBoundsDispatchTest
         // the masked branch as shipped (PLAN-iso-masked-date-bounds MB3 shifts a masked time by
         // its offset): this model differs from halfBound in the readability guard only
         return ScalarSemantics.isMaskedDate(core)
-                ? IsoDateBounds.maskedHalfBound(java.util.Objects.requireNonNull(s).trim(), core,
-                        high)
+                ? IsoDateBounds.maskedHalfBound(Objects.requireNonNull(s).trim(), core, high)
                 : IsoDateBounds.truncatedBound(core, high);
     }
 
@@ -633,6 +635,12 @@ class IsoDateBoundsDispatchTest
                 if (s.indexOf('/') < 0 || MovedByFix220.THE_MOVED_SET.contains(s))
                 {
                     continue; // the scalar population is the three censuses' business
+                }
+                if (MovedByFix212.isDurationInterval(s))
+                {
+                    // placed by PLAN-iso-duration-interval-bounds, against the pre-fold arm's D7
+                    // null: its own population, census in MovedByFix220.noIntervalInputMoved
+                    continue;
                 }
                 // an interval with the shape on a half: its public bounds must not have moved
                 // against the pre-fold interval arm (preFix220Bound reads every half's core)
@@ -800,6 +808,13 @@ class IsoDateBoundsDispatchTest
                     // population; see MovedByTheEb1Hull.
                     continue;
                 }
+                if (MovedByFix212.isDurationInterval(s))
+                {
+                    // PLAN-iso-duration-interval-bounds placed the duration interval, which
+                    // preFix220Bound still answers null (D7): not this fix's population, census
+                    // in noIntervalInputMoved
+                    continue;
+                }
                 for (boolean high : new boolean[]
                 {
                         false, true
@@ -816,6 +831,15 @@ class IsoDateBoundsDispatchTest
                     "Fix #220 moved a different set of corpus inputs than the one recorded");
         }
 
+        /**
+         * {@link #noIntervalInputMoved}'s census of the duration intervals
+         * {@code PLAN-iso-duration-interval-bounds} placed: the 8 licensed
+         * {@code IsoDateCorpus.DURATION_INTERVALS}, the 14 placed {@code DURATION_INTERVAL_HULLS}
+         * (its 20 less the 6 that stay null: no year, {@code R5}, the three range cases), and the
+         * licensed pair × the 8 non-empty tails a date half still reads ({@code Z}, {@code +01:00},
+         * {@code -05:00}, {@code +0100}, {@code +05:30}, {@code .000}, {@code .000Z}, {@code .5}).
+         */
+        private static final int PLACED_DURATION_INTERVALS = 8 + 14 + 16;
 
         /**
          * &#9873; <b>T4 — the interval arm did not move.</b> The interval arm applied this exact
@@ -840,14 +864,35 @@ class IsoDateBoundsDispatchTest
          * (six stacked-tail intervals that must stay {@code null}).
          * </p>
          */
+
         @Test
         void noIntervalInputMoved()
         {
             List<String> movedIntervals = new ArrayList<>();
+            Set<String> placedDurationIntervals = new TreeSet<>();
             for (String s : IsoDateCorpus.all())
             {
                 if (s.indexOf('/') < 0)
                 {
+                    continue;
+                }
+                if (MovedByFix212.isDurationInterval(s))
+                {
+                    // PLAN-iso-duration-interval-bounds: preFix220Bound keeps D7's null for a
+                    // duration half, the shipped arm computes the hull. Every such mover must be
+                    // placed on both bounds and have a year-bearing date half (DI-2); census below.
+                    String lower = IsoDateBounds.lower(s);
+                    String upper = IsoDateBounds.upper(s);
+                    if (lower != null || upper != null)
+                    {
+                        String[] halves = Objects.requireNonNull(IsoDateBounds.intervalHalves(s));
+                        String date = halves[0].charAt(0) == 'P' ? halves[1] : halves[0];
+                        assertTrue(
+                                lower != null && upper != null && Character.isDigit(date.charAt(0))
+                                        && preFix220Bound(s, false) == null,
+                                s);
+                        placedDurationIntervals.add(s);
+                    }
                     continue;
                 }
                 for (boolean high : new boolean[]
@@ -867,6 +912,10 @@ class IsoDateBoundsDispatchTest
             }
             assertEquals(List.of(), movedIntervals,
                     "the interval arm was already immune — nothing there may move");
+            // the duration intervals placed: the licensed eight, the section 4 hull rows and the
+            // licensed two with each placeable tail on the date half (IsoDateCorpus)
+            assertEquals(PLACED_DURATION_INTERVALS, placedDurationIntervals.size(),
+                    () -> "the placed duration intervals: " + placedDurationIntervals);
             // A lint on the constant above, not on the engine: an interval must never be recorded
             // as part of THIS fix's population, whatever a future editor believes.
             assertTrue(THE_MOVED_SET.stream().noneMatch(s -> s.indexOf('/') >= 0),

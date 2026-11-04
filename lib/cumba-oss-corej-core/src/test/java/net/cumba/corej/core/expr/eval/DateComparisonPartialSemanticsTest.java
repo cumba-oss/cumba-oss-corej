@@ -499,11 +499,13 @@ class DateComparisonPartialSemanticsTest
             boolean ne = OP_NAMES[op].equals("!=");
             assertEquals(ne, fires("2003-12-15", "2003/2004/2005", op),
                     OP_NAMES[op] + " on a multi-solidus operand");
-            assertEquals(ne, fires("2003-12-15", "2003-12-15T10:00/P1D", op),
-                    OP_NAMES[op] + " on a <datetime>/<duration> operand");
+            assertEquals(ne, fires("2003-12-15", "-----T07:15/PT2H", op),
+                    OP_NAMES[op] + " on a <masked time without a year>/<duration> operand");
         }
         assertNull(IsoDateComparison.bound("2003/2004/2005", false));
-        assertNull(IsoDateComparison.bound("2003-12-15T10:00/P1D", true));
+        assertNull(IsoDateComparison.bound("-----T07:15/PT2H", true));
+        // PLAN-iso-duration-interval-bounds: a <datetime>/<duration> with a year is placed
+        assertEquals("2003-12-16T10:00", IsoDateComparison.bound("2003-12-15T10:00/P1D", true));
     }
 
 }

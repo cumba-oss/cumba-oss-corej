@@ -19,11 +19,12 @@ import org.jspecify.annotations.Nullable;
  * ({@code /} unless {@code delimiter=} says otherwise) and its two halves carry a
  * <em>different</em> ISO-8601 precision tier, each half measured after its timezone offset and
  * fractional seconds are stripped — the comparison is of the <em>representation</em>, so a UTC
- * offset on one side only is not a precision difference. No delimiter, or a blank half, answers
- * {@code false}. A missing or blank value answers {@code false} too, which is also the whole answer
- * for an absent column (D4: an absent column is a constant of its type's default,
- * {@code D34 #3/#4}) — the retired operation answered {@code null} there, and the rule executed
- * with no finding either way.
+ * offset on one side only is not a precision difference. No delimiter, a blank half, or a half that
+ * is an unsigned ISO 8601 duration (a start / end plus the time elapsed, SDTMIG 3.4 &sect;4.4.3.2:
+ * there is no beginning and end to compare — DI-Q2 (a)) answers {@code false}. A missing or blank
+ * value answers {@code false} too, which is also the whole answer for an absent column (D4: an
+ * absent column is a constant of its type's default, {@code D34 #3/#4}) — the retired operation
+ * answered {@code null} there, and the rule executed with no finding either way.
  * </p>
  *
  * <p>
@@ -106,11 +107,27 @@ public final class IntervalPrecision
         }
         String head = value.substring(0, cut);
         String tail = value.substring(cut + delimiter.length());
-        if (head.isEmpty() || tail.isEmpty())
+        if (head.isEmpty() || tail.isEmpty() || isUnsignedDuration(head)
+                || isUnsignedDuration(tail))
         {
             return false;
         }
         return halfPrecision(head) != halfPrecision(tail);
+    }
+
+
+    /**
+     * {@code PLAN-iso-duration-interval-bounds} DI-Q2 (a), owner 2026-11-03: a half that is an
+     * unsigned ISO 8601 duration (IV1's test — {@code 2003-12-15T10:00/PT2H}, SDTMIG 3.4
+     * &sect;4.4.3.2) makes the value a start or an end plus the time elapsed, not a beginning and
+     * an end. The SEND sheet's Rule — <i>"the level of completeness for the beginning and the end
+     * of the interval of uncertainty are the same"</i> — has nothing to compare there; read as text
+     * the two lengths fired or stayed silent by coincidence ({@code …T10:00/PT2H} 16 vs 4 fired,
+     * {@code 2003/PT2H} 4 vs 4 did not).
+     */
+    private static boolean isUnsignedDuration(String half)
+    {
+        return half.charAt(0) == 'P' && !ScalarSemantics.isInvalidDuration(half, false);
     }
 
 

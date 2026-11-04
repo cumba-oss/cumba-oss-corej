@@ -37,10 +37,14 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  * p. 40 — IV2, decoded by {@link ScalarSemantics#isoComponents}). Both are valid and
  * <em>partial</em>. Since {@code PLAN-iso-masked-date-bounds} an omitted-component value with a
  * known year has the hull of its possible instants ({@link IsoDateBounds}; {@code 2003-12-15T-:15}
- * lies within {@code 00:15} … {@code 23:15:59}); the unknown date and the duration interval still
- * have none (IV3 (a)). &#9888; That hull reaches this class: the interval arm's ordering conjunct
- * ({@link IsoDateBounds#intervalDefinitelyInverted}) now applies to a masked-time half too, so
- * {@code 2003-12-15T13:-:17/2003-12-15T12:30} is a backwards — invalid — interval (MB10).
+ * lies within {@code 00:15} … {@code 23:15:59}), and since
+ * {@code PLAN-iso-duration-interval-bounds} so has a duration interval whose date half has a year
+ * ({@code 2003-12-15T10:00/PT2H} lies within {@code 10:00} … {@code 12:00:59}); the unknown date
+ * still has none (IV3 (a)). Neither hull moves a validity answer of a duration interval: its IV1
+ * arm returns before any ordering test. &#9888; The masked hull reaches this class: the interval
+ * arm's ordering conjunct ({@link IsoDateBounds#intervalDefinitelyInverted}) now applies to a
+ * masked-time half too, so {@code 2003-12-15T13:-:17/2003-12-15T12:30} is a backwards — invalid —
+ * interval (MB10).
  * </p>
  *
  * <p>
@@ -101,10 +105,11 @@ public final class CalendarDates
      * half fixes the other end.</li>
      * </ul>
      * <p>
-     * &#9888; Validity, not placement: a duration interval has <b>no hull</b> here
-     * ({@link IsoDateBounds} D7 — computing {@code start + PT2H} is a later plan's), so
-     * {@code earliest_possible} / {@code latest_possible} stay missing and comparisons against it
-     * stay unbounded, exactly as while it was invalid (IV3 (a)).
+     * &#9888; Validity, not placement: this arm reads no hull. Since
+     * {@code PLAN-iso-duration-interval-bounds} a duration interval with a year-bearing date half
+     * is placed by {@link IsoDateBounds} ({@code start + PT2H}, DI-1), but that changes no answer
+     * here — the IV1 branch returns before {@link IsoDateBounds#intervalDefinitelyInverted}, and a
+     * duration never runs backwards (DI-7).
      * </p>
      */
     public static boolean isValidDate(String s)

@@ -90,8 +90,18 @@ import org.jspecify.annotations.Nullable;
  * <td colspan="2"><i>null — cannot be positioned (D26)</i></td>
  * </tr>
  * <tr>
- * <td>{@code 2003-12-15T10:00/PT2H} (a duration half, IV1)</td>
- * <td colspan="2"><i>null — D7 below; {@code start + PT2H} is a later plan's</i></td>
+ * <td>{@code 2003-12-15T10:00/PT2H} (a duration half, IV1; start + duration)</td>
+ * <td>{@code 2003-12-15T10:00:00}</td>
+ * <td>{@code 2003-12-15T12:00:59}</td>
+ * </tr>
+ * <tr>
+ * <td>{@code PT2H/2003-12-15T10:00} (duration + end)</td>
+ * <td>{@code 2003-12-15T08:00:00}</td>
+ * <td>{@code 2003-12-15T10:00:59}</td>
+ * </tr>
+ * <tr>
+ * <td>{@code -----T07:15/PT2H}, {@code R5/PT2H} (no year, no date half)</td>
+ * <td colspan="2"><i>null — DI-2 below</i></td>
  * </tr>
  * </table>
  *
@@ -109,7 +119,8 @@ import org.jspecify.annotations.Nullable;
  * a masked time (MB3, the EB1 rule); the value's precision is its finest present component (MB4,
  * {@link #maskedPrecision}); a masked time of a complete calendar day is determined, as an hour is
  * (MB5, PI-Q4 (ii)). Valid since {@code PLAN-invalid-date-iso-forms} (IV2), placed since this plan;
- * IV3 (a)'s null hull stays only for the duration interval (D7 below).
+ * IV3 (a)'s null hull stayed for the duration interval until
+ * {@code PLAN-iso-duration-interval-bounds} placed it too (below).
  * </p>
  *
  * <h2>The ISO interval of uncertainty (Fix #212)</h2>
@@ -128,10 +139,22 @@ import org.jspecify.annotations.Nullable;
  * empty half yield {@code null} bounds (D6, D8), and either half being unpositionable makes
  * <b>both</b> bounds {@code null} rather than half an answer (D7). The two methods answer different
  * questions — "can this be placed on the calendar" versus "is this a well-formed value" — and this
- * divergence is intentional, not drift. &#9873; Since {@code PLAN-invalid-date-iso-forms} IV1 the
- * duration interval of SDTMIG 3.4 &sect;4.4.3.2 ({@code 2003-12-15T10:00/PT2H}) is <em>valid</em>
- * and still D7-unpositionable: its duration half has no core, so both bounds are {@code null} —
- * asserted unchanged by {@code IsoDateBoundsTest} and {@code IsoIgFormsBoundsTest}.
+ * divergence is intentional, not drift.
+ * </p>
+ * <p>
+ * &#9873; <b>The duration interval</b> ({@code PLAN-iso-duration-interval-bounds}). SDTMIG 3.4
+ * &sect;4.4.3.2 p. 41 (<i>"Interval with Uncertainty"</i>) records a start and the time elapsed
+ * after it, {@code 2003-12-15T10:00/PT2H}, or a duration before an end,
+ * {@code PT2H/2003-12-15T10:00} — valid since {@code PLAN-invalid-date-iso-forms} IV1. D1 decides
+ * its hull once its second component is computed (DI-1): {@code [lower(start), upper(start) + d]}
+ * and {@code [lower(end) − d, upper(end)]}, the duration added by
+ * {@link IsoDurationBounds#farthest} — calendar months in the date half's own offset with the
+ * month-end clamp (DI-Q1 (a), owner 2026-11-03), fixed seconds rounded outward (DI-4), {@code null}
+ * outside 0000–9999 (DI-5). The duration half is the text {@link ScalarSemantics#parseDuration}
+ * reads unsigned — the one parser behind {@code is_valid_date} (DI-11); two durations, a signed,
+ * malformed or empty duration, or a date half without a position (no year: DI-2, D26) keep D7's
+ * {@code null} on both bounds. It never runs backwards ({@link #intervalInverted}) and is never
+ * determined (D5); its precision tier is the date half's ({@code IsoDateComparison}, DI-3).
  * </p>
  *
  * <h2>Invariants</h2>
@@ -458,7 +481,8 @@ public final class IsoDateBounds
     {
         if (s != null && s.indexOf(SOLIDUS) >= 0)
         {
-            // An interval is never determined (D5); its bounds keep their own (D1 / D3 / D7) path.
+            // An interval is never determined (D5); its bounds keep their own (D1 / D3 / D7) path,
+            // a duration half included (DI-1).
             String lo = bound(s, false);
             String hi = bound(s, true);
             return lo == null || hi == null ? null : new Hull(lo, hi, false);
@@ -692,8 +716,10 @@ public final class IsoDateBounds
     static boolean intervalInverted(@Nullable String s)
     {
         String @Nullable [] halves = intervalHalves(s);
-        if (halves == null)
+        if (halves == null || isDurationHalf(halves[0]) || isDurationHalf(halves[1]))
         {
+            // DI-7: a non-negative duration cannot run backwards — the duration half fixes the
+            // other end on the right side of the date half (and has no bound of its own to compare)
             return false;
         }
         String lo = halfBound(halves[0], false);
@@ -773,11 +799,20 @@ public final class IsoDateBounds
      * <p>
      * D7: if <i>any</i> half-bound is unpositionable both public bounds are {@code null}, because
      * {@link IsoDateComparison#fires} discards the pair on a single null anyway — half an answer
-     * buys nothing and misleads.
+     * buys nothing and misleads. A duration half is not unpositionable: it is the arithmetic that
+     * computes the other component ({@link #durationIntervalBound}); D7 then applies to the date
+     * half and to the computed bound alike.
      * </p>
      */
     private static @Nullable String intervalBound(String[] halves, boolean high)
     {
+        boolean leftDuration = isDurationHalf(halves[0]);
+        boolean rightDuration = isDurationHalf(halves[1]);
+        if (leftDuration || rightDuration)
+        {
+            return leftDuration && rightDuration ? null
+                    : durationIntervalBound(halves, leftDuration, high);
+        }
         String loLeft = halfBound(halves[0], false);
         String hiLeft = halfBound(halves[0], true);
         String loRight = halfBound(halves[1], false);
@@ -797,6 +832,56 @@ public final class IsoDateBounds
             return hiLeft.compareTo(hiRight) >= 0 ? hiLeft : hiRight;
         }
         return loLeft.compareTo(loRight) <= 0 ? loLeft : loRight;
+    }
+
+
+    /**
+     * Whether an interval half is written as a duration — the one-character test that keeps the
+     * date / date path free of the duration parser (a date half never starts with {@code P}); the
+     * text is then read by {@link ScalarSemantics#parseDuration}, so {@code PT2h} or {@code P} is a
+     * duration half that does not parse, and a signed {@code -P1D} is no duration half at all —
+     * both unpositionable (DI-11).
+     */
+    static boolean isDurationHalf(String half)
+    {
+        return !half.isEmpty() && half.charAt(0) == 'P';
+    }
+
+
+    /**
+     * DI-1 — one bound of an interval with exactly one duration half:
+     * {@code [lower(start), upper(start) + d]} for {@code start/duration} and
+     * {@code [lower(end) − d, upper(end)]} for {@code duration/end}, the duration added by
+     * {@link IsoDurationBounds#farthest} (its longest reading — D1 reads the earliest start and the
+     * latest end). Both bounds are computed for either answer, so they are {@code null} together:
+     * an unsigned duration the parser rejects, an unpositionable date half (no year: DI-2, D26) or
+     * a computed bound outside 0000–9999 (DI-5) gives {@code null} on both (D7).
+     */
+    private static @Nullable String durationIntervalBound(String[] halves, boolean leftDuration,
+            boolean high)
+    {
+        ScalarSemantics.IsoDuration d = ScalarSemantics
+                .parseDuration(leftDuration ? halves[0] : halves[1], false);
+        String date = leftDuration ? halves[1] : halves[0];
+        String lo = halfBound(date, false);
+        String hi = halfBound(date, true);
+        if (d == null || lo == null || hi == null)
+        {
+            return null;
+        }
+        // start/duration moves the start's latest instant forward, duration/end the end's earliest
+        // instant back; the anchor's other bound is the hull's other end
+        String moved = leftDuration ? IsoDurationBounds.farthest(date, lo, d, false)
+                : IsoDurationBounds.farthest(date, hi, d, true);
+        if (moved == null)
+        {
+            return null;
+        }
+        if (leftDuration)
+        {
+            return high ? hi : moved;
+        }
+        return high ? moved : lo;
     }
 
 

@@ -636,7 +636,12 @@ public final class IsoDateComparison
      * {@link ScalarSemantics#detectIsoPrecision} buckets purely on <b>length</b>, so
      * {@code 2003-12/2003-12} — 15 characters — used to read as tier 13 and clip a month-precision
      * interval's hull to the <i>hour</i>. The halves say month, and the <b>coarser</b> of the two
-     * is the safe reading (CDISC-SEND-0070 requires them equal, and does not always hold).
+     * is the safe reading (CDISC-SEND-0070 requires them equal, and does not always hold). &#9873;
+     * <b>A duration half contributes no tier</b> ({@code PLAN-iso-duration-interval-bounds} DI-3):
+     * the computed component is known to the date half's precision, so
+     * {@code 2003-12-15T10:00/PT2H} is minute-tier. Read as text, {@code PT2H} would be the length
+     * bucket's year, floored at the day — and the clip would make the interval a point on 15
+     * December ({@code == 2003-12-15} true, {@code latest_possible} {@code 2003-12-15}).
      * </p>
      *
      * <p>
@@ -653,8 +658,23 @@ public final class IsoDateComparison
             return DAY_PRECISION;
         }
         String @Nullable [] halves = IsoDateBounds.intervalHalves(core);
-        int tier = halves == null ? tierOf(text, core)
-                : Math.min(halfPrecision(halves[0]), halfPrecision(halves[1]));
+        int tier;
+        if (halves == null)
+        {
+            tier = tierOf(text, core);
+        }
+        else if (IsoDateBounds.isDurationHalf(halves[0]))
+        {
+            tier = halfPrecision(halves[1]); // DI-3: duration/end is the end's tier
+        }
+        else if (IsoDateBounds.isDurationHalf(halves[1]))
+        {
+            tier = halfPrecision(halves[0]); // DI-3: start/duration is the start's tier
+        }
+        else
+        {
+            tier = Math.min(halfPrecision(halves[0]), halfPrecision(halves[1]));
+        }
         return Math.min(MAX_PRECISION, Math.max(DAY_PRECISION, tier));
     }
 

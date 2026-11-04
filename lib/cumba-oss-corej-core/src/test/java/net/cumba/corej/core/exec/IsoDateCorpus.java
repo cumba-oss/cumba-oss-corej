@@ -73,6 +73,21 @@ public final class IsoDateCorpus
             "-P1D/2003-12-15", "2003-12-15T10:00/P", "2003-12-15T10:00/PT",
             "2003-12-15T10:00/P1.5Y2M", "2003-12-15T10:00/P1W2D", "2003-12-15T10:00/PT2h");
 
+    /**
+     * {@code PLAN-iso-duration-interval-bounds} section 4 — the hull rows not already in the
+     * corpus: calendar months and the month-end clamp (DI-Q1 (a)), a leap day, a month added in the
+     * date half's own offset (DI-6), a masked date half (DI-2), outward rounding of a fractional
+     * second (DI-4), a zero duration (DI-7), a date half without a year or no date half at all
+     * (DI-2) and a computed bound outside 0000–9999 (DI-5).
+     */
+    public static final List<String> DURATION_INTERVAL_HULLS = List.of("2003-01-31/P1M",
+            "2003-02-10/P1M", "P1M/2003-03-15", "2003-02-10/P1.5M",
+            "2003-12-15T10:00/P1Y2M3DT4H5M6S", "2004-02-29/P1Y", "P1Y/2005-02-28",
+            "2003-01-30T23:00-05:00/P1M", "2003-12-15T-:15/PT2H", "2003---15/P1D",
+            "2003-12-15T10:00/PT0S", "2003-12-15T10:00:00/PT0.5S", "2003-12-15T10:00:59/PT30.5S",
+            "PT0.5S/2003-12-15T10:00:00", "-----T07:15/PT2H", "--12-15/P1D", "R5/PT2H",
+            "9999-12-31/P1D", "P1D/0000-01-01", "2003/P99999999999Y");
+
     private static final char[] ALPHABET =
     {
             '0', '9', '-', ':', 'T', 'Z', '+', '.', '/', 'x'
@@ -190,6 +205,7 @@ public final class IsoDateCorpus
         }
         out.addAll(OMITTED_COMPONENT_NEAR_MISSES);
         out.addAll(DURATION_INTERVALS);
+        out.addAll(DURATION_INTERVAL_HULLS);
         for (String tail : TAILS)
         {
             out.add("2003-12-15T10:00" + tail + "/PT2H");

@@ -669,7 +669,15 @@ class BuiltinFunctionsTest
         assertEquals("2003-12-15T23:15", latest.asString(0));
         assertEquals("2003-12-15T13:00:17", earliest.asString(1), "row 3: the second");
         assertEquals("2003-12-15T13:59:17", latest.asString(1));
-        for (int row = 2; row < 8; row++)
+        // PLAN-iso-duration-interval-bounds: the duration intervals with a year are placed
+        assertEquals("2003-12-15T10:00", earliest.asString(3), "start/duration: the start");
+        assertEquals("2003-12-15T12:00", latest.asString(3), "start + PT2H, at the minute");
+        assertEquals("2003-12-15T08:00", earliest.asString(4), "end - PT2H");
+        assertEquals("2003-12-15T10:00", latest.asString(4), "duration/end: the end");
+        for (int row : new int[]
+        {
+                2, 5, 6, 7
+        })
         {
             assertMissing(earliest, row, MissingValue.MIS);
             assertMissing(latest, row, MissingValue.MIS);

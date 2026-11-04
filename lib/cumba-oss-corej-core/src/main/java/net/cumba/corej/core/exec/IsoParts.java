@@ -20,10 +20,13 @@ import net.cumba.corej.core.expr.eval.IsoDateBounds;
  * are the millisecond), and an offset ({@code Z}, {@code ±hh}, {@code ±hhmm}, {@code ±hh:mm}) —
  * applied only where there is a time to shift; the SDTM masked forms {@code YYYY-MM-} /
  * {@code YYYY-MM--} (day missing), {@code YYYY--DD} / {@code YYYY---DD} (month missing),
- * {@code --MM-DD} / {@code ----MM-DD} (year missing); an interval {@code a/b} by its start. Every
- * part is validated on the calendar (leap-aware). Any other shape that {@link IsoDateBounds} can
- * still bound is placed by its lower bound; anything else is not ISO ({@code -1}) — an invalid
- * date, {@code 2015-UN-UN}, a space instead of {@code T}.
+ * {@code --MM-DD} / {@code ----MM-DD} (year missing); an interval {@code a/b} by its start — an
+ * interval with a duration half too ({@code PLAN-iso-duration-interval-bounds}):
+ * {@code 2003-12-15T10:00/PT2H} by its start half, {@code PT2H/2003-12-15T10:00} by the hull's
+ * lower bound ({@code 2003-12-15T08:00:00}), since its start is the computed component. Every part
+ * is validated on the calendar (leap-aware). Any other shape that {@link IsoDateBounds} can still
+ * bound is placed by its lower bound; anything else is not ISO ({@code -1}) — an invalid date,
+ * {@code 2015-UN-UN}, a space instead of {@code T}.
  * </p>
  */
 final class IsoParts

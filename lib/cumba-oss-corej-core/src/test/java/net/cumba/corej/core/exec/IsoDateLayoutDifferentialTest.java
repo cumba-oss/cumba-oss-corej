@@ -212,8 +212,11 @@ class IsoDateLayoutDifferentialTest
             // interval beside the plain tier (3 × 6 = 18), the 8 masked shapes × 3 tails = 24, and
             // the 4 mutations 2012-06-15.10, 2012-06.15, 2012.06, 2012-06-.15. The ±hh offset form
             // the same fold added moved nothing: no corpus value ends a time with ±hh.
+            // Re-derived 2026-11-04 (PLAN-iso-duration-interval-bounds T3): the corpus gained the
+            // 20 IsoDateCorpus.DURATION_INTERVAL_HULLS rows (73 478 + 20); none is accepted here
+            // (a solidus is no layout this differential reads), so 474 stands.
             assertEquals(474, accepted, "the corpus's accepted count moved");
-            assertEquals(73_478, IsoDateCorpus.all().size(), "the corpus itself moved");
+            assertEquals(73_498, IsoDateCorpus.all().size(), "the corpus itself moved");
         }
 
 

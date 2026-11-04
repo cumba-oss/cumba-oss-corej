@@ -37,7 +37,8 @@ class IsoMaskedDateRuleTest
      * MB7 / MB8: {@code duration_between} answers the hull
      * {@code [lower(end) - upper(start), upper(end) - lower(start)]} and {@code !=} is
      * disjointness, so a {@code --DUR} outside every placement's hull is reported and one inside it
-     * is not; the unknown date and the duration interval stay unjudged (the guard).
+     * is not; the unknown date stays unjudged (the guard), and the duration interval is judged by
+     * its hull since {@code PLAN-iso-duration-interval-bounds}.
      */
     @ParameterizedTest(name = "{0} -> {1} dur {2}: fires={3}")
     @CsvSource(delimiter = '|', value =
@@ -49,7 +50,7 @@ class IsoMaskedDateRuleTest
             "2020-03-01T-:15       | 2020-03-01T11:45   | PT2H   | false | row 2 start: the hull [-PT11H30M59S, PT11H30M59S] holds PT2H",
             "2020-03-01T-:15+01:00 | 2020-03-01T23:45   | PT1H   | true  | row 2 with an offset (MB3): [PT1H29M1S, PT24H30M59S]",
             "-----T07:15           | 2020-03-01T11:45   | PT2H   | false | row 6: no year, not judged (MB2)",
-            "2020-03-01T09:15/PT2H | 2020-03-01T11:45   | PT1H   | false | the duration interval: not judged (MB9)",
+            "2020-03-01T09:15/PT2H | 2020-03-01T11:45   | PT1H   | false | judged: PT1H lies inside [PT29M1S, PT2H30M59S]",
             "2020-03-02T09:15      | 2020-03-02T11:45   | PT2H30M | false | the placeable control: agrees"
     })
     void cg9709Guard(String start, String end, String dur, boolean fires, String why)
@@ -106,7 +107,8 @@ class IsoMaskedDateRuleTest
     @CsvSource(delimiter = '|', value =
     {
             "2003-12-15T-:15    | false", "2003-12-15T13:-:17 | false", "2003---15T07:15 | false",
-            "-----T07:15        | true", "--12-15T07:15     | true", "2003-12-15T10:00/PT2H | true"
+            "-----T07:15        | true", "--12-15T07:15     | true",
+            "2003-12-15T10:00/PT2H | false", "-----T07:15/PT2H  | true"
     })
     void earliestPossible(String value, boolean empty)
     {

@@ -165,6 +165,21 @@ class PerRowFunctionsTest
 
 
     @Test
+    void intervalPrecisionIsSilentOnADurationHalf()
+    {
+        // PLAN-iso-duration-interval-bounds DI-Q2 (a): a start + duration (SDTMIG 3.4 §4.4.3.2)
+        // has no beginning and end whose completeness could be compared — the length buckets
+        // decided it by coincidence (16 vs 4 fired, 10 vs 10 did not). A half that is no
+        // unsigned duration (PT2h) is still compared as text; a date/date mismatch still fires.
+        IDataTable lb = RealTables.of("LB")
+                .str("LBDTC", "2003-12-15T10:00/PT2H", "PT2H/2003-12-15T10:00", "2003-12-15/P1D",
+                        "2003-12-15/P1Y2M3DT4H", "2003-12/2003-12-15", "2003-12-15T10:00/PT2h")
+                .build();
+        assertEquals(bits(4, 5), interval(lb, null));
+    }
+
+
+    @Test
     void intervalPrecisionReadsTheDelimiterPerRowWithTheSolidusAsDefault()
     {
         IDataTable mh = RealTables.of("MH")

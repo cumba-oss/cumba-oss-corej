@@ -289,8 +289,7 @@ class IsoMaskedDateBoundsTest
                 "2003-12-15T-:15-99:99 | an out-of-range offset (C13)",
                 "9999-12-31T-:15-05:00 | a shift past year 9999 (review H1): both ends null",
                 "0000-01-01T-:15+05:30 | a shift before year 0000 (review H1): both ends null",
-                "2003-12-15T10:00/PT2H | MB9: the duration interval keeps D7",
-                "PT2H/2003-12-15T10:00 | MB9"
+                "-----T07:15/PT2H      | a duration interval without a year (MB2; MB9 was retired by PLAN-iso-duration-interval-bounds)"
         })
         void unplaced(String s, String why)
         {
@@ -360,7 +359,8 @@ class IsoMaskedDateBoundsTest
                 "-----T07:15           | != | 2003-12-15          | true",
                 "-----T07:15           | <  | 2003-12-15          | false",
                 "2003-12-15            | != | -----T07:15         | true",
-                "2003-12-15T10:00/PT2H | != | 2003-12-15          | true"
+                "2003-12-15T10:00/PT2H | != | 2003-12-15          | false",
+                "-----T07:15/PT2H      | != | 2003-12-15          | true"
         })
         void hullRule(String a, String op, String b, boolean expected)
         {

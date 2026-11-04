@@ -1,6 +1,13 @@
 package net.cumba.corej.core.expr.eval;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.DateTimeException;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.jspecify.annotations.Nullable;
 
@@ -39,6 +46,13 @@ import org.jspecify.annotations.Nullable;
  * validity predicates, so a DATA cell spelled {@code PT1H/PT2H} is unpositionable like any other
  * invalid duration (plan §5; runbook W1b fold, R5 B-L1) — the carrier is the family's internal
  * spelling, legible in a report.
+ * </p>
+ *
+ * <p>
+ * &#9873; <b>An anchored duration is another matter</b> ({@code PLAN-iso-duration-interval-bounds},
+ * {@link #farthest}): in an interval with a duration half ({@code 2003-12-15T10:00/PT2H}, SDTMIG
+ * 3.4 &sect;4.4.3.2) the date half <i>does</i> supply a calendar, so a month there is the anchor's
+ * month (DI-Q1 (a)) and not Q1's envelope — which stays the reading of a duration on its own.
  * </p>
  */
 public final class IsoDurationBounds
@@ -79,6 +93,18 @@ public final class IsoDurationBounds
 
     /** The shortest calendar year, in seconds. */
     private static final BigDecimal YEAR_LOWER = SECONDS_PER_DAY.multiply(BigDecimal.valueOf(365));
+
+    /**
+     * Calendar months in a year, for an anchored duration's {@code 12·Y + M} ({@link #farthest}).
+     */
+    private static final long MONTHS_PER_YEAR = 12;
+
+    /** The last year a rendered bound can carry (four digits, DI-5). */
+    private static final int MAX_YEAR = 9999;
+
+    /** A bound's rendering, {@code yyyy-MM-ddTHH:mm:ss}, locale-free digits. */
+    private static final DateTimeFormatter SECOND = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd'T'HH:mm:ss", Locale.ROOT);
 
     /** The longest calendar year, in seconds. */
     private static final BigDecimal YEAR_UPPER = SECONDS_PER_DAY.multiply(BigDecimal.valueOf(366));
@@ -180,6 +206,98 @@ public final class IsoDurationBounds
 
 
     /**
+     * &#9873; <b>An anchored duration</b> ({@code PLAN-iso-duration-interval-bounds}, DI-Q1 (a),
+     * owner 2026-11-03): the computed component of an interval with a duration half (SDTMIG 3.4
+     * &sect;4.4.3.2, {@code 2003-12-15T10:00/PT2H}) — the rendered UTC {@code bound} moved by the
+     * duration {@code d}, forward ({@code start + d}) or backward ({@code end − d}). Unlike the
+     * unanchored hull above, the date half supplies the calendar a duration lacks, so a month is
+     * the anchor's month: the years and months are added as {@code 12·Y + M} calendar months in the
+     * date half's <b>own offset</b> (DI-6; an offset-less or date-only half is UTC, as its bound
+     * is), java.time's rule clamping the day-of-month to the month's last day
+     * ({@code 2003-01-31/P1M} ends {@code 2003-02-28}); then weeks, days, hours, minutes and
+     * seconds as fixed seconds ({@code D} = 86 400 s). A fractional year or month remainder (legal
+     * only as the lowest component, {@code P1.5M}) adds Q1's <b>longest</b> length for the fraction
+     * (0.5 × 31 d). The fixed seconds are rounded <b>outward</b> to whole seconds (DI-4): a bound
+     * second stands for every instant in it, so a fraction moves the bound one second further.
+     *
+     * <p>
+     * Package-private (DI-13): {@link IsoDateBounds}' interval arm is its one caller. Only
+     * {@code d}'s longest reading matters there (Fix #212 D1 reads the earliest start and the
+     * latest end), and with an anchor the duration has one length anyway.
+     * </p>
+     *
+     * @param rawDateHalf
+     *            the date half as written (its offset is read here: the bound has lost it)
+     * @param bound
+     *            the date half's own bound, {@code yyyy-MM-ddTHH:mm:ss} in UTC
+     * @param d
+     *            the duration half, unsigned ({@link ScalarSemantics#parseDuration})
+     * @param forward
+     *            {@code true} for {@code start + d}, {@code false} for {@code end − d}
+     * @return the moved bound, {@code yyyy-MM-ddTHH:mm:ss} in UTC, or {@code null} when it leaves
+     *         year 0000–9999 or a component is too large to add (DI-5)
+     */
+    static @Nullable String farthest(String rawDateHalf, String bound,
+            ScalarSemantics.IsoDuration d, boolean forward)
+    {
+        try
+        {
+            BigDecimal years = d.years() == null ? BigDecimal.ZERO : d.years();
+            BigDecimal months = d.months() == null ? BigDecimal.ZERO : d.months();
+            BigDecimal wholeYears = years.setScale(0, RoundingMode.DOWN);
+            BigDecimal wholeMonths = months.setScale(0, RoundingMode.DOWN);
+            long calendarMonths = Math.addExact(
+                    Math.multiplyExact(wholeYears.longValueExact(), MONTHS_PER_YEAR),
+                    wholeMonths.longValueExact());
+            BigDecimal seconds = scaled(d.weeks(), SECONDS_PER_WEEK)
+                    .add(scaled(d.days(), SECONDS_PER_DAY)).add(scaled(d.hours(), SECONDS_PER_HOUR))
+                    .add(scaled(d.minutes(), SECONDS_PER_MINUTE))
+                    .add(d.seconds() == null ? BigDecimal.ZERO : d.seconds())
+                    .add(years.subtract(wholeYears).multiply(YEAR_UPPER))
+                    .add(months.subtract(wholeMonths).multiply(MONTH_UPPER));
+            long fixed = seconds.setScale(0, RoundingMode.CEILING).longValueExact();
+            LocalDateTime t = LocalDateTime.parse(bound);
+            if (calendarMonths != 0)
+            {
+                ZoneOffset offset = offsetOf(rawDateHalf);
+                OffsetDateTime local = t.atOffset(ZoneOffset.UTC).withOffsetSameInstant(offset);
+                local = forward ? local.plusMonths(calendarMonths)
+                        : local.minusMonths(calendarMonths);
+                t = local.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+            }
+            t = forward ? t.plusSeconds(fixed) : t.minusSeconds(fixed);
+            if (t.getYear() < 0 || t.getYear() > MAX_YEAR)
+            {
+                return null;
+            }
+            return t.format(SECOND);
+        }
+        catch (ArithmeticException | DateTimeException _)
+        {
+            return null;
+        }
+    }
+
+
+    /**
+     * The offset the date half's calendar is read in: its trailing {@code Z} / {@code ±hh[:mm]}
+     * when it carries a time (the EB1 / MB3 reader, {@link ScalarSemantics#offsetStart}), else UTC
+     * — a date-only value ignores an offset, as its bound does, and an offset-less one is UTC by
+     * the engine's convention (D25).
+     */
+    private static ZoneOffset offsetOf(String rawDateHalf)
+    {
+        String trimmed = rawDateHalf.trim();
+        if (trimmed.indexOf('T') < 0)
+        {
+            return ZoneOffset.UTC;
+        }
+        int at = ScalarSemantics.offsetStart(trimmed);
+        return at < 0 ? ZoneOffset.UTC : ZoneOffset.of(trimmed.substring(at));
+    }
+
+
+    /**
      * The shortest duration {@code s} could denote, rendered as a point duration ({@link #render}),
      * or {@code null} when unpositionable — {@code earliest_possible} over a {@code duration(…)}
      * operand (Q6).
@@ -256,7 +374,7 @@ public final class IsoDurationBounds
     /** An integral quotient at scale 0, so it renders as {@code 31}, never {@code 31.0}. */
     private static BigDecimal whole(BigDecimal quotient)
     {
-        return quotient.setScale(0, java.math.RoundingMode.DOWN);
+        return quotient.setScale(0, RoundingMode.DOWN);
     }
 
 
