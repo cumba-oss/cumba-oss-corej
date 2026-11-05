@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -713,5 +714,26 @@ class VlmResolverTest
             assertEquals(List.of("C1", "C2"), m.codedCodes(), key);
             assertEquals(List.of("mg/dL", "mmol/L"), m.codedValues(), key);
         }
+    }
+
+
+    /**
+     * PLAN-vlm-matcher-shared T10 (VM-3 (a)): the match of an ItemRef is built once, at
+     * {@link VlmResolver#from}, not per record — two records selecting the same ItemRef get the
+     * same instance, through either entry point. A proxy for the per-record allocation the compiled
+     * index removes; it also freezes that design.
+     */
+    @Test
+    void aMatchIsBuiltOncePerItemRef()
+    {
+        VlmResolver r = VlmResolver.from(sampleMdv());
+        assertNotNull(r);
+        VlmResolver.VlmMatch first = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")));
+        VlmResolver.VlmMatch second = r.resolve("LB", "LBSTRESC",
+                row(Map.of("LBTESTCD", "GLUC", "LBSPEC", "SERUM")));
+        assertNotNull(first);
+        assertSame(first, second);
+        assertSame(first,
+                VlmResolver.resolve(r.lookup("LB", "LBSTRESC"), row(Map.of("LBTESTCD", "GLUC"))));
     }
 }

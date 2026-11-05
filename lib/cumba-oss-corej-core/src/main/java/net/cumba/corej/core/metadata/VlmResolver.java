@@ -2,9 +2,9 @@ package net.cumba.corej.core.metadata;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -21,6 +21,8 @@ import net.cumba.cdisc.define.RangeCheck;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.WhereClauseDef;
 import net.cumba.cdisc.define.WhereClauseRef;
+import net.cumba.datatable.ValueLevelCheck;
+import net.cumba.datatable.ValueLevelMatch;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,24 +38,29 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <h2>Semantics (grounded in {@code plans/done/PLAN-engine-vlm.md} §5.3)</h2>
- * <ul>
- * <li>A {@link WhereClauseDef} with multiple {@link RangeCheck}s is a logical <b>AND</b> — every
- * range check must hold (this matches the Define-XML model; the Python reference engine is patched
- * to the same behaviour, previously reading {@code RangeCheck[0]} only).</li>
- * <li>Comparators: {@code EQ, NE, IN, NOTIN} (string membership) and {@code LT, LE, GT, GE}
- * (numeric-aware, falling back to lexical compare for non-numeric operands).</li>
- * <li>Several {@link WhereClauseRef}s on one {@link ItemRef} are alternative <b>slices</b>, a
- * logical <b>OR</b> (Define-XML 2.1 section 5.3.9.2.1: they "are interpreted as a logical OR";
- * section 4.5.1; 2.0 section 5.3.8.2: the value list "applies for multiple Slices"): the ItemRef
- * matches a record when any of its where clauses holds. A {@code WhereClauseRef} the define does
- * not resolve, and a {@link WhereClauseDef} without a {@link RangeCheck} (2.1 section 5.3.10.1
- * requires one), are no slice and are skipped; an ItemRef left with no slice never matches. This is
- * the reading of {@code cumba-datatable-cdisc}'s {@code DefineValueLevel}.</li>
- * <li>When more than one {@link ItemRef} matches a record, the <b>first by {@code OrderNumber}</b>
- * is chosen (well-formed defines have mutually-exclusive where-clauses), whichever of its slices
- * holds.</li>
- * <li>A {@code null} record cell never satisfies a range check.</li>
- * </ul>
+ * <p>
+ * The where-clause predicate — the range checks of a {@link WhereClauseDef} AND-ed, the
+ * comparators, the {@code null} and blank cells, the numeric parse — is {@link ValueLevelMatch},
+ * shared with the value-level reader below the engine ({@code cumba-datatable-cdisc}'s
+ * {@code DefineValueLevel}); its class comment is the one statement of it. Around it, as there:
+ * several {@link WhereClauseRef}s on one {@link ItemRef} are alternative <b>slices</b>, a logical
+ * <b>OR</b> (Define-XML 2.1 section 5.3.9.2.1; 2.0 section 5.3.8.2); a {@code WhereClauseRef} the
+ * define does not resolve, and a {@link WhereClauseDef} without a {@link RangeCheck} (2.1 section
+ * 5.3.10.1 requires one), are no slice and are skipped, and an ItemRef left with none never
+ * matches; when several {@link ItemRef}s match a record, the <b>first by {@code OrderNumber}</b>
+ * (none sorts last, ties keep the define's order) is chosen.
+ * </p>
+ *
+ * <h2>Compiled once (PLAN-vlm-matcher-shared VM-3 (a))</h2>
+ * <p>
+ * {@link #from(MetaDataVersion)} compiles every value list a column names, once: its ItemRefs in
+ * order, each with its slices as {@link ValueLevelCheck}s and its {@link VlmMatch} built once; the
+ * code-list collections of a match are built once per {@link CodeList} and shared by every match
+ * naming it. A caller looks a column's {@link CompiledValueList} up once per run ({@link #lookup})
+ * and per record only evaluates it ({@link #resolve(CompiledValueList, Function)}). The heap is
+ * held for the run whether or not a {@code vlm_*} rule runs; a malformed model element fails here,
+ * not on a record.
+ * </p>
  *
  * <p>
  * The resolver is immutable and thread-safe after construction. Structural inconsistencies in the
@@ -87,28 +94,48 @@ public final class VlmResolver
         }
     }
 
-    private final Map<String, ItemDef> itemDefsByOid;
-
-    private final Map<String, WhereClauseDef> whereClausesByOid;
-
-    private final Map<String, CodeList> codeListsByOid;
-
-    /** domain-key (ItemGroupDef name and/or domain) -&gt; variable name -&gt; its ValueListDef. */
+    /** domain-key (ItemGroupDef name and/or domain) -&gt; variable name -&gt; its compiled list. */
     private final Map<String, VarKeyed> valueListByVar;
 
     private final List<String> structuralWarnings;
 
-    private VlmResolver(Map<String, ItemDef> itemDefsByOid,
-            Map<String, WhereClauseDef> whereClausesByOid, Map<String, CodeList> codeListsByOid,
-            Map<String, VarKeyed> valueListByVar, List<String> structuralWarnings)
+    private VlmResolver(Map<String, VarKeyed> valueListByVar, List<String> structuralWarnings)
     {
-        this.itemDefsByOid = itemDefsByOid;
-        this.whereClausesByOid = whereClausesByOid;
-        this.codeListsByOid = codeListsByOid;
         this.valueListByVar = valueListByVar;
         this.structuralWarnings = structuralWarnings;
     }
 
+    /**
+     * One value list compiled for evaluation: its ItemRefs in {@code OrderNumber} order. Immutable
+     * and opaque; obtained from {@link #lookup} and evaluated by
+     * {@link VlmResolver#resolve(CompiledValueList, Function)}.
+     */
+    public static final class CompiledValueList
+    {
+
+        private final CompiledRef[] refs;
+
+        private CompiledValueList(List<CompiledRef> aRefs)
+        {
+            refs = aRefs.toArray(new CompiledRef[0]);
+        }
+    }
+
+
+    /**
+     * One value-level ItemRef, compiled: its {@code OrderNumber} ({@link Integer#MAX_VALUE} when
+     * none), its slices (each the AND-ed checks of one where clause; OR-ed; empty when the ItemRef
+     * can never match) and its match, built once.
+     */
+    record CompiledRef(int order, List<List<ValueLevelCheck>> slices, VlmMatch match)
+    {
+
+        /** Copies the slices. */
+        CompiledRef
+        {
+            slices = List.copyOf(slices);
+        }
+    }
 
     /**
      * Builds a resolver from a parsed {@link MetaDataVersion}, or returns {@code null} when the
@@ -127,6 +154,11 @@ public final class VlmResolver
                 WhereClauseDef::getOid);
         Map<String, CodeList> codeLists = index(mdv.getCodeLists(), CodeList::getOid);
         Map<String, ValueListDef> valueLists = index(mdv.getValueListDefs(), ValueListDef::getOid);
+        // one compiled list per value list, by identity (a list shared by groups is built once);
+        // one set of code-list collections per CodeList OID, shared by every match naming it
+        IdentityHashMap<ValueListDef, CompiledValueList> compiled = new IdentityHashMap<>();
+        Map<String, CodeListPayload> payloads = new LinkedHashMap<>();
+        Compiler compiler = new Compiler(itemDefs, whereClauses, codeLists, payloads);
 
         Map<String, VarKeyed> byVar = new LinkedHashMap<>();
         List<String> warnings = new ArrayList<>();
@@ -138,7 +170,7 @@ public final class VlmResolver
                 {
                     continue;
                 }
-                Map<String, ValueListDef> vars = new LinkedHashMap<>();
+                Map<String, CompiledValueList> vars = new LinkedHashMap<>();
                 for (ItemRef ref : igd.getItemRefs())
                 {
                     ItemDef def = itemDefs.get(ref.getItemOID());
@@ -149,7 +181,7 @@ public final class VlmResolver
                     ValueListDef vl = valueLists.get(def.getValueListRef().getValueListOID());
                     if (vl != null)
                     {
-                        vars.put(def.getName(), vl);
+                        vars.put(def.getName(), compiled.computeIfAbsent(vl, compiler::compile));
                     }
                 }
                 if (!vars.isEmpty())
@@ -160,7 +192,7 @@ public final class VlmResolver
             }
         }
         validateStructure(valueLists.values(), whereClauses, itemDefs, warnings);
-        return new VlmResolver(itemDefs, whereClauses, codeLists, byVar, List.copyOf(warnings));
+        return new VlmResolver(byVar, List.copyOf(warnings));
     }
 
 
@@ -181,20 +213,74 @@ public final class VlmResolver
     public @Nullable VlmMatch resolve(@Nullable String domain, @Nullable String variable,
             Function<String, @Nullable String> cell)
     {
+        return resolve(lookup(domain, variable), cell);
+    }
+
+
+    /**
+     * The compiled value list of a column. It does not depend on the record, so a caller looks it
+     * up once per run and evaluates it per record with
+     * {@link #resolve(CompiledValueList, Function)}.
+     *
+     * @param domain
+     *            the dataset name / domain being evaluated
+     * @param variable
+     *            the target variable (e.g. {@code LBSTRESC}), probed by its exact spelling, else by
+     *            the first declared case-insensitive one
+     * @return the compiled list, or {@code null} when the column has no value list
+     */
+    public @Nullable CompiledValueList lookup(@Nullable String domain, @Nullable String variable)
+    {
         if (domain == null || variable == null)
         {
             return null;
         }
         VarKeyed vars = valueListByVar.get(domain);
-        ValueListDef vl = vars == null ? null : vars.get(variable);
-        if (vl == null || vl.getItemRefs() == null)
+        return vars == null ? null : vars.get(variable);
+    }
+
+
+    /**
+     * The value-level metadata of the first ItemRef of a compiled list any of whose slices holds
+     * for the record.
+     *
+     * @param list
+     *            the compiled list ({@link #lookup}), or {@code null}
+     * @param cell
+     *            reads the record's value of an arbitrary variable name; returns {@code null} for
+     *            an absent column
+     * @return the match, or {@code null} when none holds (or {@code list} is {@code null})
+     */
+    public static @Nullable VlmMatch resolve(@Nullable CompiledValueList list,
+            Function<String, @Nullable String> cell)
+    {
+        if (list == null)
         {
             return null;
         }
-        return vl.getItemRefs().stream()
-                .sorted(Comparator.comparingInt(
-                        r -> r.getOrderNumber() == null ? Integer.MAX_VALUE : r.getOrderNumber()))
-                .filter(ref -> matches(ref, cell)).findFirst().map(this::toMatch).orElse(null);
+        for (CompiledRef ref : list.refs)
+        {
+            List<List<ValueLevelCheck>> slices = ref.slices();
+            for (int i = 0, n = slices.size(); i < n; i++)
+            {
+                if (ValueLevelMatch.holds(slices.get(i), cell))
+                {
+                    return ref.match();
+                }
+            }
+        }
+        return null;
+    }
+
+
+    /**
+     * The compiled ItemRefs of a column, in order (PLAN-vlm-matcher-shared arm B compares them with
+     * the reader below the engine).
+     */
+    List<CompiledRef> compiled(@Nullable String domain, @Nullable String variable)
+    {
+        CompiledValueList list = lookup(domain, variable);
+        return list == null ? List.of() : List.of(list.refs);
     }
 
 
@@ -208,81 +294,113 @@ public final class VlmResolver
     }
 
 
-    /**
-     * Whether a record falls in one of the ItemRef's slices: its where clauses are OR-ed, each one
-     * the AND of its range checks. A where clause the define lacks, or one without a range check,
-     * is no slice and is skipped; an ItemRef left with none never matches.
-     */
-    private boolean matches(ItemRef ref, Function<String, @Nullable String> cell)
-    {
-        if (ref.getWhereClauseRefs() == null)
-        {
-            return false;
-        }
-        for (WhereClauseRef wcr : ref.getWhereClauseRefs())
-        {
-            WhereClauseDef wc = whereClausesByOid.get(wcr.getWhereClauseOID());
-            if (wc != null && isSlice(wc) && holds(wc, cell))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-
     /** Whether a where clause states a condition: Define-XML requires at least one RangeCheck. */
     private static boolean isSlice(WhereClauseDef wc)
     {
         return wc.getRangeChecks() != null && !wc.getRangeChecks().isEmpty();
     }
 
-
-    /** Whether every range check of {@code wc} holds for the record. */
-    private boolean holds(WhereClauseDef wc, Function<String, @Nullable String> cell)
+    /** The code-list collections of a match, built once per {@link CodeList}, immutable. */
+    private record CodeListPayload(List<String> codedValues, List<String> codedCodes,
+            Map<String, String> codeDecodeMap, @Nullable String cCode)
     {
-        for (RangeCheck rc : wc.getRangeChecks())
+
+        static CodeListPayload of(CodeList cl)
         {
-            ItemDef condVar = itemDefsByOid.get(rc.getItemOID());
-            String col = condVar == null ? null : condVar.getName();
-            String actual = col == null ? null : cell.apply(col);
-            if (!compare(rc.getComparator(), actual, values(rc.getCheckValues())))
-            {
-                return false;
-            }
+            // qualified: the record's own accessors shadow the outer helpers of the same name
+            return new CodeListPayload(List.copyOf(VlmResolver.codedValues(cl)),
+                    List.copyOf(VlmResolver.codedCodes(cl)),
+                    Map.copyOf(VlmResolver.codeDecodeMap(cl)), extCodeId(cl));
         }
-        return true;
     }
 
 
-    private VlmMatch toMatch(ItemRef ref)
+    /** Compiles the value lists of one {@link MetaDataVersion} (used by {@link #from} only). */
+    private record Compiler(Map<String, ItemDef> itemDefs, Map<String, WhereClauseDef> whereClauses,
+            Map<String, CodeList> codeLists, Map<String, CodeListPayload> payloads)
     {
-        ItemDef vd = itemDefsByOid.get(ref.getItemOID());
-        String dataType = vd == null ? null : vd.getDataType();
-        Integer length = vd == null ? null : vd.getLength();
-        List<String> codedValues = List.of();
-        List<String> codedCodes = List.of();
-        Map<String, String> codeDecodeMap = Map.of();
-        String cCode = null;
-        CodeList cl = vd != null && vd.getCodeListRef() != null
-                ? codeListsByOid.get(vd.getCodeListRef().getCodeListOID())
-                : null;
-        if (cl != null)
+
+        CompiledValueList compile(ValueListDef vl)
         {
-            codedValues = codedValues(cl);
-            codedCodes = codedCodes(cl);
-            codeDecodeMap = codeDecodeMap(cl);
-            cCode = extCodeId(cl);
+            if (vl.getItemRefs() == null)
+            {
+                return new CompiledValueList(List.of());
+            }
+            List<ItemRef> refs = new ArrayList<>(vl.getItemRefs());
+            // stable: equal order numbers keep the define's order
+            refs.sort(Comparator.comparingInt(VlmResolver::orderOf));
+            List<CompiledRef> out = new ArrayList<>(refs.size());
+            for (ItemRef ref : refs)
+            {
+                out.add(new CompiledRef(orderOf(ref), slices(ref), toMatch(ref)));
+            }
+            return new CompiledValueList(out);
         }
-        // runbook W1b DV (PLAN-engine-gap-define-vlm-method §4.1): the value-level ItemRef's
-        // MethodOID, the value-level ItemDef's CommentOID (read as var_has_comment reads it) and
-        // its origin type under the one variable-level rule (OdmDefineXMLProvider.originType:
-        // def:Origin/@Type, else the v1.0 @Origin, else "")
-        boolean hasMethod = ref.getMethodOID() != null;
-        boolean hasComment = vd != null && vd.getCommentOID() != null;
-        String originType = vd == null ? "" : OdmDefineXMLProvider.originType(vd);
-        return new VlmMatch(dataType, length, ref.getMandatory(), codedValues, codedCodes, cCode,
-                codeDecodeMap, hasMethod, hasComment, originType);
+
+
+        /**
+         * The slices of an ItemRef, one per where clause the define has that states a condition,
+         * each its range checks in order: the variable is the condition ItemDef's name
+         * ({@code null} when the ItemOID does not resolve or the ItemDef has no name), the
+         * comparator as stated ({@code ""} for none), the check values with text.
+         */
+        private List<List<ValueLevelCheck>> slices(ItemRef ref)
+        {
+            if (ref.getWhereClauseRefs() == null)
+            {
+                return List.of();
+            }
+            List<List<ValueLevelCheck>> out = new ArrayList<>(ref.getWhereClauseRefs().size());
+            for (WhereClauseRef wcr : ref.getWhereClauseRefs())
+            {
+                WhereClauseDef wc = whereClauses.get(wcr.getWhereClauseOID());
+                if (wc == null || !isSlice(wc))
+                {
+                    continue;
+                }
+                List<ValueLevelCheck> checks = new ArrayList<>(wc.getRangeChecks().size());
+                for (RangeCheck rc : wc.getRangeChecks())
+                {
+                    ItemDef condVar = itemDefs.get(rc.getItemOID());
+                    String comparator = rc.getComparator();
+                    checks.add(new ValueLevelCheck(condVar == null ? null : condVar.getName(),
+                            comparator == null ? "" : comparator, values(rc.getCheckValues())));
+                }
+                out.add(List.copyOf(checks));
+            }
+            return out;
+        }
+
+
+        private VlmMatch toMatch(ItemRef ref)
+        {
+            ItemDef vd = itemDefs.get(ref.getItemOID());
+            String dataType = vd == null ? null : vd.getDataType();
+            Integer length = vd == null ? null : vd.getLength();
+            CodeList cl = vd != null && vd.getCodeListRef() != null
+                    ? codeLists.get(vd.getCodeListRef().getCodeListOID())
+                    : null;
+            CodeListPayload codes = cl == null ? null
+                    : payloads.computeIfAbsent(cl.getOid(), _ -> CodeListPayload.of(cl));
+            // runbook W1b DV (PLAN-engine-gap-define-vlm-method §4.1): the value-level ItemRef's
+            // MethodOID, the value-level ItemDef's CommentOID (read as var_has_comment reads it)
+            // and its origin type under the one variable-level rule
+            // (OdmDefineXMLProvider.originType: def:Origin/@Type, else the v1.0 @Origin, else "")
+            boolean hasMethod = ref.getMethodOID() != null;
+            boolean hasComment = vd != null && vd.getCommentOID() != null;
+            String originType = vd == null ? "" : OdmDefineXMLProvider.originType(vd);
+            return codes == null
+                    ? new VlmMatch(dataType, length, ref.getMandatory(), List.of(), List.of(), null,
+                            Map.of(), hasMethod, hasComment, originType)
+                    : new VlmMatch(dataType, length, ref.getMandatory(), codes.codedValues(),
+                            codes.codedCodes(), codes.cCode(), codes.codeDecodeMap(), hasMethod,
+                            hasComment, originType);
+        }
+    }
+
+    private static int orderOf(ItemRef ref)
+    {
+        return ref.getOrderNumber() == null ? Integer.MAX_VALUE : ref.getOrderNumber();
     }
 
 
@@ -296,76 +414,6 @@ public final class VlmResolver
         // Fix #123: shared with OdmDefineXMLProvider's variable-level reading so the value-level
         // and variable-level code/decode expectations can never drift apart.
         return CodeListDecodes.codeDecodeMap(cl);
-    }
-
-
-    private static boolean compare(@Nullable String comparator, @Nullable String actual,
-            List<String> checkValues)
-    {
-        if (actual == null || comparator == null)
-        {
-            return false;
-        }
-        return switch (comparator.trim().toUpperCase(Locale.ROOT))
-        {
-        case "EQ" -> !checkValues.isEmpty() && actual.equals(checkValues.get(0));
-        case "NE" -> !checkValues.isEmpty() && !actual.equals(checkValues.get(0));
-        case "IN" -> checkValues.contains(actual);
-        case "NOTIN" -> !checkValues.contains(actual);
-        // An ordering comparator with no bound (a structurally-broken RangeCheck) never matches,
-        // and a blank cell satisfies none (C125, owner 2026-10-23 (a)): it is no value to order —
-        // it used to sort before every bound and match every LT / LE. The equality family above
-        // compares it as "" like any value.
-        case "LT" -> ordered(actual, checkValues) && numericAware(actual, checkValues) < 0;
-        case "LE" -> ordered(actual, checkValues) && numericAware(actual, checkValues) <= 0;
-        case "GT" -> ordered(actual, checkValues) && numericAware(actual, checkValues) > 0;
-        case "GE" -> ordered(actual, checkValues) && numericAware(actual, checkValues) >= 0;
-        default -> false;
-        };
-    }
-
-
-    /**
-     * Whether an ordering RangeCheck can judge {@code actual}: a bound exists and the cell is no
-     * blank.
-     */
-    private static boolean ordered(String actual, List<String> checkValues)
-    {
-        return !checkValues.isEmpty() && !actual.isBlank();
-    }
-
-
-    /**
-     * Compares {@code actual} to the first check value numerically when both parse, else lexically.
-     * The caller guards against an empty {@code checkValues}.
-     */
-    private static int numericAware(String actual, List<String> checkValues)
-    {
-        String bound = checkValues.get(0);
-        Double a = parseDouble(actual);
-        Double b = parseDouble(bound);
-        if (a != null && b != null)
-        {
-            return Double.compare(a, b);
-        }
-        return actual.compareTo(bound);
-    }
-
-
-    private static @Nullable Double parseDouble(@Nullable String s)
-    {
-        if (s == null || s.isBlank())
-        {
-            return null;
-        }
-        try
-        {
-            return Double.valueOf(s.trim());
-        }
-        catch (NumberFormatException _)
-        {
-            return null;
-        }
     }
 
 
@@ -494,7 +542,7 @@ public final class VlmResolver
 
 
     private static void putDomainKey(Map<String, VarKeyed> byVar, @Nullable String domainKey,
-            Map<String, ValueListDef> vars)
+            Map<String, CompiledValueList> vars)
     {
         if (domainKey != null)
         {
@@ -503,23 +551,23 @@ public final class VlmResolver
     }
 
     /**
-     * A domain's value-list definitions by variable NAME. resolve() is probed with the dataset's
-     * own column spelling (register CIT §1), so a lowercase {@code lbstresc} reads
-     * {@code LBSTRESC}'s ValueListDef. When two ItemDefs differ only in case, an exact spelling
-     * wins, and otherwise the FIRST declared spelling — the rule
-     * {@code DefineXmlMetadataProvider.getVariableMetadata} and
-     * {@code ExprCompiler.resolveDecodePartner} follow too. The exact map keeps its own semantics
-     * (a later ItemGroupDef of the same domain key replaces an identically spelled entry).
+     * A domain's compiled value lists by variable NAME. resolve() is probed with the dataset's own
+     * column spelling (register CIT §1), so a lowercase {@code lbstresc} reads {@code LBSTRESC}'s
+     * ValueListDef. When two ItemDefs differ only in case, an exact spelling wins, and otherwise
+     * the FIRST declared spelling — the rule {@code DefineXmlMetadataProvider.getVariableMetadata}
+     * and {@code ExprCompiler.resolveDecodePartner} follow too. The exact map keeps its own
+     * semantics (a later ItemGroupDef of the same domain key replaces an identically spelled
+     * entry).
      */
     private static final class VarKeyed
     {
 
-        private final Map<String, ValueListDef> exact = new LinkedHashMap<>();
+        private final Map<String, CompiledValueList> exact = new LinkedHashMap<>();
 
         private final Map<String, String> firstSpelling = new TreeMap<>(
                 String.CASE_INSENSITIVE_ORDER);
 
-        void putAll(Map<String, ValueListDef> vars)
+        void putAll(Map<String, CompiledValueList> vars)
         {
             vars.forEach((name, vl) ->
             {
@@ -530,9 +578,9 @@ public final class VlmResolver
 
 
         @Nullable
-        ValueListDef get(String name)
+        CompiledValueList get(String name)
         {
-            ValueListDef vl = exact.get(name);
+            CompiledValueList vl = exact.get(name);
             if (vl != null)
             {
                 return vl;

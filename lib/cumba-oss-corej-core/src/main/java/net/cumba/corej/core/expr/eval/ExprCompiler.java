@@ -7419,11 +7419,15 @@ public final class ExprCompiler
             String vlmDecodeVar = "vlm_decode_matches".equals(fn)
                     ? resolvePartner(targetVar, meta, _ -> PartnerVerdict.UNKNOWN)
                     : null;
+            // PLAN-vlm-matcher-shared VM-3 (a): the column's compiled value list is row-invariant
+            // (domain and target variable are), so it is looked up ONCE here; per row only its
+            // where clauses are evaluated
+            VlmResolver.CompiledValueList vlmList = vlm.lookup(domain, targetVar);
             // TN-2: the LONG accessors (vlm_length / vlm_value_length) compute a number
             return ComputedVector.ofKind(run.rowCount(), type,
                     type == DataValueType.LONG ? ColumnTypeGate.Kind.NUMERIC : null, null, row ->
                     {
-                        VlmResolver.VlmMatch m = vlm.resolve(domain, targetVar,
+                        VlmResolver.VlmMatch m = VlmResolver.resolve(vlmList,
                                 name -> cellString(table, meta, name, row));
                         if (m == null)
                         {
