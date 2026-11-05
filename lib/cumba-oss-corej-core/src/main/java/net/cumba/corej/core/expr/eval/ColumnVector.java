@@ -11,8 +11,10 @@ import org.jspecify.annotations.Nullable;
  * Zero-copy {@link Vector} over a resolved {@link IDataTableColumn}. Reads go straight through
  * {@link IDataTableColumn#getDataValue(long)} — the datatable's own per-cell access: the row loop
  * of the scalar predicates takes that cell as it is ({@link #cell(int)}, no carrier per row), and
- * {@code Primitives.empty} reads the column's {@link IDataTableColumn#reader()} instead where it is
- * a {@code DIRECT} reader of a typed read ({@code PLAN-feature-merged-table-performance} P2).
+ * {@code Primitives.empty} ({@code PLAN-feature-merged-table-performance} P2) and
+ * {@code Primitives.equality} against a constant, {@code membership} and {@code regexFind}
+ * ({@code PLAN-merged-table-scan-operators} T1 / T3 / T4) read the column's
+ * {@link IDataTableColumn#reader()} instead where it is a {@code DIRECT} reader of a typed read.
  *
  * <p>
  * The carrier keeps the cell verbatim and decodes its missing identity ({@link TypedValue#column});

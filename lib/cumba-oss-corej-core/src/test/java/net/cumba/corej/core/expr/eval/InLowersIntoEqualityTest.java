@@ -262,6 +262,71 @@ class InLowersIntoEqualityTest
                 + wrong.subList(0, Math.min(5, wrong.size())));
     }
 
+    /**
+     * The members of the reader-route case: string members, members a number payload renders
+     * ({@code "0"}, {@code "5"}, {@code "17"}), the sub-floor and boundary texts, and texts that do
+     * not parse.
+     */
+    private static final List<String> ROUTE_MEMBERS = List.of("0", "5", "17", "5.0", "-0", "1e-13",
+            "5.0E-14", "9007199254740993", "A", "", "abc", "Infinity");
+
+    /**
+     * {@code PLAN-merged-table-scan-operators} T11 — D81 on the reader routes: over real buffer
+     * columns ({@code RealTables}, whose STRING / DOUBLE / LONG readers are {@code DIRECT}), the
+     * vector operator {@link Primitives#membership} answers the member-wise OR of
+     * {@link Primitives#equality} for every non-empty subset of {@link #ROUTE_MEMBERS}, the
+     * sub-floor doubles of section 8 included — so {@code in} and {@code ==} agree on the routes
+     * that read no value box.
+     */
+    @Test
+    void membershipOverDirectBufferColumnsIsTheMemberwiseOrOfEquality()
+    {
+        IDataTable table = net.cumba.corej.core.exec.RealTables.of("R")
+                .dbl("D", 5e-14, -5e-14, 9.9e-14, 1e-13, 0.0, 5.0, 17.0, 4.9999999999991,
+                        Double.POSITIVE_INFINITY, null, 0x1p53, 0.1 + 0.2)
+                .lng("L", 0L, 5L, 17L, -5L, 9_007_199_254_740_993L, Long.MIN_VALUE, 1L, 10L, null,
+                        0L, 3L, 17L)
+                .str("S", "0", "5", "17", "", "A", "5.0", "0.0", "abc", " ", null, "17", "Infinity")
+                .build();
+        int rows = 12;
+        List<String> wrong = new ArrayList<>();
+        for (int c = 0; c < 3; c++)
+        {
+            net.cumba.datatable.IDataTableColumn column = table.getColumn(c);
+            assertEquals(net.cumba.datatable.IColumnReader.Kind.DIRECT, column.reader().kind(),
+                    "column " + c + " reads through a DIRECT reader");
+            Vector col = new ColumnVector("C" + c, column, column.reader().type());
+            BitSet[] eq = new BitSet[ROUTE_MEMBERS.size()];
+            for (int m = 0; m < eq.length; m++)
+            {
+                eq[m] = Primitives.equality(col, ConstVector.of(ROUTE_MEMBERS.get(m)), rows, false,
+                        false, false, false);
+            }
+            for (int mask = 1; mask < 1 << ROUTE_MEMBERS.size(); mask++)
+            {
+                Set<String> members = new LinkedHashSet<>();
+                BitSet expected = new BitSet(rows);
+                for (int m = 0; m < eq.length; m++)
+                {
+                    if ((mask & 1 << m) != 0)
+                    {
+                        members.add(ROUTE_MEMBERS.get(m));
+                        expected.or(eq[m]);
+                    }
+                }
+                BitSet vector = Primitives.membership(col, Primitives.MemberSet.ofStrings(members),
+                        rows, false);
+                if (!vector.equals(expected))
+                {
+                    wrong.add(column.reader().type() + " in " + members + ": membership " + vector
+                            + ", == " + expected);
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), () -> wrong.size() + " (column, set) disagreements, first "
+                + wrong.subList(0, Math.min(5, wrong.size())));
+    }
+
 
     /** The named defect rows, red before the fix: the sub-floor DOUBLE renders "0" but is not 0. */
     @Test

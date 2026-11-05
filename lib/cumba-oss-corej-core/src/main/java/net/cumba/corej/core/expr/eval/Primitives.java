@@ -4,6 +4,7 @@ import java.util.BitSet;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.IColumnReader;
@@ -161,6 +162,17 @@ public final class Primitives
      * operator engine's anchor, had no production caller after phase 7, and the test pinned this
      * method to it. This method is now the single equality anchor.
      * </p>
+     *
+     * <p>
+     * ⭐ {@code PLAN-merged-table-scan-operators} T1: a {@link ConstVector} target is the same
+     * carrier on every row, so it is decoded <b>once per call</b> ({@link ConstTarget}) — its
+     * identity, number-payload flag, double and text — and the verdict per row is
+     * {@link #equalsTypedAware}'s tree over that decode. Over a {@link ColumnVector} whose
+     * {@link IColumnReader} is {@code DIRECT} with a typed read the call's mode covers
+     * ({@link ConstTarget#readsTyped}) the rows are read from the reader without a value box
+     * ({@link #equalityRows}); every other operand keeps the boxed scan. Proven row by row, verdict
+     * and route, by {@code EqualityRouteEquivalenceTest}.
+     * </p>
      */
     public static BitSet equality(Vector lhs, Vector rhs, int rowCount, boolean negate,
             boolean caseInsensitive, boolean typeInsensitive, boolean forceNumeric)
@@ -169,6 +181,20 @@ public final class Primitives
         // read instead of memoising every row (PLAN-corej-memory-footprint-followups unit 2)
         ComputedVector.prepareFullScan(lhs, rowCount);
         ComputedVector.prepareFullScan(rhs, rowCount);
+        if (rhs instanceof ConstVector constant)
+        {
+            ConstTarget target = new ConstTarget(constant.typed(), caseInsensitive, typeInsensitive,
+                    forceNumeric);
+            if (lhs instanceof ColumnVector column)
+            {
+                IColumnReader reader = column.column().reader();
+                if (reader.kind() == IColumnReader.Kind.DIRECT && target.readsTyped(reader.type()))
+                {
+                    return equalityRows(reader, target, rowCount, negate);
+                }
+            }
+            return scan(lhs, rowCount, (dv, _) -> negate != target.equalsCell(dv));
+        }
         return scan(lhs, rowCount, (dv, r) ->
         {
             TypedValue target = rhs.value(r);
@@ -178,6 +204,221 @@ public final class Primitives
         });
     }
 
+
+    /**
+     * {@link #equality} against a {@link ConstTarget} over a {@code DIRECT} reader whose type the
+     * call's mode covers ({@link ConstTarget#readsTyped}): {@link ConstTarget#equalsRow} per row.
+     *
+     * @param reader
+     *            the column's reader, {@code DIRECT}
+     * @param target
+     *            the target, decoded once
+     * @param rowCount
+     *            the row count
+     * @param negate
+     *            {@code !=}
+     * @return the firing rows
+     */
+    private static BitSet equalityRows(IColumnReader reader, ConstTarget target, int rowCount,
+            boolean negate)
+    {
+        DataValueType type = reader.type();
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            if (negate != target.equalsRow(reader, type, r))
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The constant side of one {@link #equality} call, decoded once
+     * ({@code PLAN-merged-table-scan-operators} T1, SO-2 (b)): exactly the values
+     * {@link #equalsTypedAware} derives from the carrier on every row —
+     * {@link TypedValue#missing()}, {@link #isNumberPayload}, {@link #targetAsDouble},
+     * {@link #targetString} — which for a {@link ConstVector} is the same carrier on every row, so
+     * each per-row derivation was the same value every time. ⚠ Local to one call (ST-11): never a
+     * field of a compiled plan, never shared between rules or threads.
+     */
+    private static final class ConstTarget
+    {
+
+        private final @Nullable MissingValue identity;
+
+        private final boolean numberPayload;
+
+        private final @Nullable Double asDouble;
+
+        /** {@link #asDouble} unboxed, NaN where it is {@code null}. */
+        private final double numeric;
+
+        private final String asString;
+
+        private final boolean caseInsensitive;
+
+        private final boolean typeInsensitive;
+
+        private final boolean forceNumeric;
+
+        ConstTarget(TypedValue target, boolean caseInsensitive, boolean typeInsensitive,
+                boolean forceNumeric)
+        {
+            this.identity = target.missing();
+            this.numberPayload = isNumberPayload(target);
+            this.asDouble = targetAsDouble(target);
+            this.numeric = asDouble != null ? asDouble : Double.NaN;
+            this.asString = targetString(target);
+            this.caseInsensitive = caseInsensitive;
+            this.typeInsensitive = typeInsensitive;
+            this.forceNumeric = forceNumeric;
+        }
+
+
+        /**
+         * Whether the call's mode lets {@link #equalsRow} judge a {@code DIRECT} reader of
+         * {@code type} from its typed reads (ST-3: decided once per call; otherwise the call keeps
+         * the boxed scan).
+         * <ul>
+         * <li>a missing target: every present cell is unequal (D12) and a missing one is judged by
+         * its identity alone, whatever the mode — any typed read;</li>
+         * <li>STRING: the literal fold over the cell's text, unless numeric mode can be entered
+         * ({@code forceNumeric} or a number payload, neither case- nor type-insensitive);</li>
+         * <li>DOUBLE / LONG: numeric mode against a target that has a double — a present numeric
+         * cell enters it whenever the comparison is neither case- nor type-insensitive; the literal
+         * fold over a number's rendering stays boxed.</li>
+         * </ul>
+         *
+         * @param type
+         *            the reader's type
+         * @return whether the reader route answers the call
+         */
+        boolean readsTyped(DataValueType type)
+        {
+            if (!hasTypedRead(type))
+            {
+                return false;
+            }
+            if (identity != null)
+            {
+                return true;
+            }
+            boolean numericMode = !caseInsensitive && !typeInsensitive;
+            if (type == DataValueType.STRING)
+            {
+                return !(numericMode && (forceNumeric || numberPayload));
+            }
+            return numericMode && asDouble != null;
+        }
+
+
+        /**
+         * {@link #equalsTypedAware}'s verdict for one cell against this decoded target — the same
+         * tree, branch for branch.
+         *
+         * @param dv
+         *            the cell
+         * @return whether the cell equals the target
+         */
+        boolean equalsCell(IDataValue dv)
+        {
+            MissingValue dvIdentity = TypedValue.missingIdentityOf(dv);
+            if (dvIdentity != null || identity != null)
+            {
+                return equalsWithMissing(dvIdentity, identity);
+            }
+            boolean dvMissing = ScalarSemantics.isMissing(dv);
+            if (!caseInsensitive && !typeInsensitive && !dvMissing
+                    && (forceNumeric || isNumericTypedCell(dv) || numberPayload))
+            {
+                double lhsD = dv.getValueAsDouble();
+                if (!Double.isNaN(lhsD) && asDouble != null)
+                {
+                    return ScalarSemantics.numericEquals(lhsD, numeric);
+                }
+            }
+            String a = dvMissing ? "" : dv.getValueAsString();
+            return caseInsensitive ? CaseFold.equalsFolded(a, asString, true) : a.equals(asString);
+        }
+
+
+        /**
+         * {@link #equalsCell} of row {@code row}'s box, read from a {@code DIRECT} reader of a type
+         * {@link #readsTyped} admits, without the box wherever the reader proves the verdict (ST-3)
+         * — exact by the reader's contract ({@code IColumnReader}, MP-T3) and the datatable's value
+         * classes:
+         * <ul>
+         * <li>{@code isMissing(row)} is the box's {@code isMissingOrInvalid()}, so the box has a
+         * missing identity ({@link TypedValue#missingIdentityOf}): unequal to a present target with
+         * no decode; against a missing target {@code missingValue(row)} is that identity (the
+         * carried marker, or {@code forNaN} of a NaN) — except {@code MIS_UNKNOWN}, which the
+         * reader also answers for a box with neither and {@code missingIdentityOf} reads as
+         * {@code MIS} (F6): that row decodes its box;</li>
+         * <li>a present cell's typed read answers the box's raw value of the reader's type, or
+         * throws where the box contradicts it: such a box has no missing identity, and the value
+         * classes of that type answer the tree's reads from the raw value alone — a STRING box's
+         * text is the string and its double is NaN (numeric mode, which {@link #readsTyped}
+         * excludes, could not decide); a DOUBLE / LONG box is numeric-typed, its double is the raw
+         * value and its text never empty, so numeric mode decides ({@code numericEquals} against
+         * the target's double);</li>
+         * <li>a contradicting box (the typed read's {@link IllegalStateException}), and a present
+         * NaN no value class holds, are judged from {@code value(row)} — exactly the box — by
+         * {@link #equalsCell}.</li>
+         * </ul>
+         *
+         * @param reader
+         *            the reader
+         * @param type
+         *            its type, one {@link #readsTyped} admits
+         * @param row
+         *            the row
+         * @return whether the row's cell equals the target
+         */
+        boolean equalsRow(IColumnReader reader, DataValueType type, int row)
+        {
+            if (reader.isMissing(row))
+            {
+                if (identity == null)
+                {
+                    return false; // a missing equals no present value (D12)
+                }
+                MissingValue cellIdentity = reader.missingValue(row);
+                if (cellIdentity == MissingValue.MIS_UNKNOWN)
+                {
+                    cellIdentity = TypedValue.missingIdentityOf(reader.value(row));
+                }
+                return equalsWithMissing(cellIdentity, identity);
+            }
+            double d;
+            try
+            {
+                if (type == DataValueType.STRING)
+                {
+                    String s = reader.stringValue(row);
+                    if (identity != null)
+                    {
+                        return false;
+                    }
+                    return caseInsensitive ? CaseFold.equalsFolded(s, asString, true)
+                            : s.equals(asString);
+                }
+                d = type == DataValueType.DOUBLE ? reader.doubleValue(row)
+                        : (double) reader.longValue(row);
+            }
+            catch (IllegalStateException contradiction)
+            {
+                // a box of another type than the reader's: judged as the boxed scan judges it
+                return equalsCell(reader.value(row));
+            }
+            if (Double.isNaN(d))
+            {
+                return equalsCell(reader.value(row)); // a present NaN, which no value class holds
+            }
+            return identity == null && ScalarSemantics.numericEquals(d, numeric);
+        }
+    }
 
     /**
      * The per-cell equality verdict, consuming the carrier's typed channels (phase 3d). Verdict
@@ -1350,15 +1591,109 @@ public final class Primitives
      */
     public static BitSet regexFind(Vector v, Pattern pattern, int rowCount, boolean negate)
     {
-        return scan(v, rowCount, (dv, _) ->
+        // PLAN-merged-table-scan-operators T4: one Matcher per call, reset per row - local to the
+        // call (ST-11); a DIRECT typed column read without a value box
+        Matcher matcher = pattern.matcher("");
+        if (v instanceof ColumnVector column)
         {
-            if (TypedValue.missingIdentityOf(dv) != null)
+            IColumnReader reader = column.column().reader();
+            if (reader.kind() == IColumnReader.Kind.DIRECT && hasTypedRead(reader.type()))
             {
-                return negate; // D13, regex limb — see this method's javadoc, above
+                return regexRows(reader, matcher, rowCount, negate);
             }
-            String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
-            return negate != pattern.matcher(s).find();
-        });
+        }
+        return scan(v, rowCount, (dv, _) -> regexCell(dv, matcher, negate));
+    }
+
+
+    /**
+     * {@link #regexFind}'s verdict for one cell: a missing cell matches no pattern, {@code /^$/}
+     * included (D13, regex limb — see {@link #regexFind}'s javadoc); any other cell is searched in
+     * its text, {@code ""} for an empty one. {@code matcher} is reset to the text, which is what a
+     * fresh {@code pattern.matcher(text)} would be.
+     *
+     * @param dv
+     *            the cell
+     * @param matcher
+     *            the call's matcher
+     * @param negate
+     *            {@code !~}
+     * @return whether the row fires
+     */
+    private static boolean regexCell(IDataValue dv, Matcher matcher, boolean negate)
+    {
+        if (TypedValue.missingIdentityOf(dv) != null)
+        {
+            return negate; // D13, regex limb — see regexFind's javadoc
+        }
+        String s = ScalarSemantics.isMissing(dv) ? "" : dv.getValueAsString();
+        return negate != matcher.reset(s).find();
+    }
+
+
+    /**
+     * {@link #regexFind} over a {@code DIRECT} reader of a STRING, DOUBLE or LONG column — the
+     * verdict of {@link #regexCell} on the row's box, without the box where the reader proves it
+     * (ST-3), exact by the reader's contract and the value classes: {@code isMissing(row)} is the
+     * box's {@code isMissingOrInvalid()}, and such a box has a missing identity, so the row answers
+     * {@code negate} with no decode (D13); a present STRING read is the box's text (and an empty
+     * text is the {@code ""} the boxed path searches); a present DOUBLE / LONG cell, and a box that
+     * contradicts the reader's type, are judged from {@code value(row)} — exactly the box.
+     *
+     * @param reader
+     *            the column's reader, {@code DIRECT}
+     * @param matcher
+     *            the call's matcher
+     * @param rowCount
+     *            the row count
+     * @param negate
+     *            {@code !~}
+     * @return the firing rows
+     */
+    private static BitSet regexRows(IColumnReader reader, Matcher matcher, int rowCount,
+            boolean negate)
+    {
+        boolean string = reader.type() == DataValueType.STRING;
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            boolean fires;
+            if (reader.isMissing(r))
+            {
+                fires = negate;
+            }
+            else if (string)
+            {
+                fires = regexString(reader, matcher, r, negate);
+            }
+            else
+            {
+                fires = regexCell(reader.value(r), matcher, negate);
+            }
+            if (fires)
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+
+    /** {@link #regexRows}'s present STRING row: its text, or its box where that contradicts. */
+    private static boolean regexString(IColumnReader reader, Matcher matcher, int row,
+            boolean negate)
+    {
+        String s;
+        try
+        {
+            s = reader.stringValue(row);
+        }
+        catch (IllegalStateException contradiction)
+        {
+            // a box of another type than the reader's: judged as the boxed scan judges it
+            return regexCell(reader.value(row), matcher, negate);
+        }
+        return negate != matcher.reset(s).find();
     }
 
     // -------------------------------------------------------------------------
@@ -1929,10 +2264,62 @@ public final class Primitives
      * method a rendered member set, so "no set can contain a missing today" is no longer the
      * argument that keeps membership correct.
      * </p>
+     *
+     * <p>
+     * ⭐ {@code PLAN-merged-table-scan-operators} T3: the members are prepared once per call
+     * ({@link MemberProbe}: the numeric arm's texts parsed once into a {@code double[]}, no parse
+     * per row and member), and over a {@link ColumnVector} whose {@link IColumnReader} is
+     * {@code DIRECT} with a typed read the rows are read without a value box
+     * ({@link MemberProbe#memberRow}); every other operand keeps the boxed scan over the prepared
+     * members ({@link #isMember(IDataValue, MemberProbe)}). Proven row by row, verdict and route,
+     * against the unchanged {@link #isMember(IDataValue, MemberSet)} by
+     * {@code MembershipRouteEquivalenceTest}.
+     * </p>
      */
     public static BitSet membership(Vector v, MemberSet set, int rowCount, boolean negate)
     {
-        return scan(v, rowCount, (dv, _) -> negate != isMember(dv, set));
+        // PLAN-merged-table-scan-operators T3: the members prepared once per call (no parse per
+        // row and member), a DIRECT typed column read without a value box
+        MemberProbe probe = new MemberProbe(set);
+        if (v instanceof ColumnVector column)
+        {
+            IColumnReader reader = column.column().reader();
+            if (reader.kind() == IColumnReader.Kind.DIRECT && hasTypedRead(reader.type()))
+            {
+                return membershipRows(reader, probe, rowCount, negate);
+            }
+        }
+        return scan(v, rowCount, (dv, _) -> negate != isMember(dv, probe));
+    }
+
+
+    /**
+     * {@link #membership} over a {@code DIRECT} reader of a STRING, DOUBLE or LONG column:
+     * {@link MemberProbe#memberRow} per row.
+     *
+     * @param reader
+     *            the column's reader, {@code DIRECT}
+     * @param probe
+     *            the members, prepared once
+     * @param rowCount
+     *            the row count
+     * @param negate
+     *            {@code not in}
+     * @return the firing rows
+     */
+    private static BitSet membershipRows(IColumnReader reader, MemberProbe probe, int rowCount,
+            boolean negate)
+    {
+        DataValueType type = reader.type();
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            if (negate != probe.memberRow(reader, type, r))
+            {
+                result.set(r);
+            }
+        }
+        return result;
     }
 
     /**
@@ -2509,6 +2896,204 @@ public final class Primitives
         return false;
     }
 
+
+    /**
+     * {@link #isMember(IDataValue, MemberSet)} against members prepared once per call
+     * ({@code PLAN-merged-table-scan-operators} T3, SO-2 (b)) — the same verdict, branch for
+     * branch: a missing probe by its identity; a present numeric-typed probe that is not NaN by the
+     * numeric arm ({@link MemberProbe#numericMember}); any other present probe by its text. The two
+     * public overloads stay unchanged: they are the oracle of
+     * {@code MembershipRouteEquivalenceTest} (ST-4).
+     *
+     * @param dv
+     *            the probe cell
+     * @param probe
+     *            the prepared members
+     * @return whether the probe is a member
+     */
+    static boolean isMember(IDataValue dv, MemberProbe probe)
+    {
+        MissingValue identity = TypedValue.missingIdentityOf(dv);
+        if (identity != null)
+        {
+            return probe.missing.contains(identity);
+        }
+        boolean missing = ScalarSemantics.isMissing(dv);
+        if (!missing && isNumericTypedCell(dv))
+        {
+            double lhs = dv.getValueAsDouble();
+            if (!Double.isNaN(lhs))
+            {
+                return probe.numericMember(lhs, dv);
+            }
+        }
+        return probe.present.contains(missing ? "" : dv.getValueAsString());
+    }
+
+    /**
+     * The members of one {@link #membership} call, prepared once ({@code PLAN-merged-table-scan-
+     * operators} T3, SO-2 (b)): the texts the numeric arm compares — the set's present texts, or
+     * with numeric cell members their numeric view ({@link CellNumbers#numericTexts}, as
+     * {@link #isMember(IDataValue, MemberSet)} picks) — parsed <b>once</b> by the same
+     * {@link #parseOrNull} into a primitive {@code double[]}, the texts that do not parse kept
+     * apart for the textual comparison. {@link #isNumericMember}'s confirmed fast path is the
+     * member-wise rule's own case (a hit whose parse equals the probe is that member's numeric
+     * match), so the member-wise rule alone decides, without a parse per row and member. ⚠ Local to
+     * one call (ST-11): never a field of a compiled plan, never shared between rules or threads.
+     */
+    static final class MemberProbe
+    {
+
+        private final Set<String> present;
+
+        private final Set<MissingValue> missing;
+
+        private final CellNumbers cells;
+
+        /** The numeric arm's texts that parse, parsed. */
+        private final double[] numbers;
+
+        /** The numeric arm's texts that do not parse. */
+        private final String[] texts;
+
+        MemberProbe(MemberSet set)
+        {
+            this.present = set.present();
+            this.missing = set.missing();
+            this.cells = set.cellNumbers();
+            Set<String> view = cells.isEmpty() ? present : cells.numericTexts();
+            double[] parsed = new double[view.size()];
+            List<String> unparsed = new java.util.ArrayList<>();
+            int n = 0;
+            for (String member : view)
+            {
+                Double d = parseOrNull(member);
+                if (d != null)
+                {
+                    parsed[n++] = d;
+                }
+                else
+                {
+                    unparsed.add(member);
+                }
+            }
+            this.numbers = java.util.Arrays.copyOf(parsed, n);
+            this.texts = unparsed.toArray(new String[0]);
+        }
+
+
+        /**
+         * The numeric arm for a present numeric-typed probe that is not NaN —
+         * {@link #isMember(IDataValue, MemberSet)}'s, member for member: a member text that parses
+         * matches by {@code numericEquals} only, one that does not by the probe's rendering (read
+         * only when such a text exists), and a numeric cell member by its exact value.
+         *
+         * @param lhs
+         *            the probe's double
+         * @param dv
+         *            the probe, for its rendering
+         * @return whether some member is {@code ==} the probe
+         */
+        boolean numericMember(double lhs, IDataValue dv)
+        {
+            if (anyNumber(lhs))
+            {
+                return true;
+            }
+            if (texts.length > 0)
+            {
+                String rendering = dv.getValueAsString();
+                for (String text : texts)
+                {
+                    if (text.equals(rendering))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return cells.matches(lhs);
+        }
+
+
+        private boolean anyNumber(double lhs)
+        {
+            for (double member : numbers)
+            {
+                if (ScalarSemantics.numericEquals(lhs, member))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+
+        /**
+         * {@link #isMember(IDataValue, MemberProbe)} of row {@code row}'s box, read from a
+         * {@code DIRECT} reader of a STRING, DOUBLE or LONG column without the box wherever the
+         * reader proves the verdict (ST-3) — exact by the reader's contract ({@code IColumnReader},
+         * MP-T3) and the datatable's value classes:
+         * <ul>
+         * <li>{@code isMissing(row)}: the box has a missing identity, a member iff the set holds
+         * that missing (D81 / D34 #5-2) — no decode when the set holds none; else
+         * {@code missingValue(row)}, except {@code MIS_UNKNOWN} (F6), where the box decides;</li>
+         * <li>a present STRING read: the box's text is the string and the box is not numeric-typed
+         * — a member iff the set holds the text;</li>
+         * <li>a present DOUBLE / LONG read: the box is numeric-typed and its double is the raw
+         * value — {@code ==}'s numeric rule against the pre-parsed members and the cell members;
+         * the rendering is never needed, because a numeric rendering always parses
+         * ({@code InLowersIntoEqualityTest.everyNumericRenderingParses}) and so equals no text that
+         * does not (ST-12: a textual hit is a parsed member's, confirmed by
+         * {@code numericEquals});</li>
+         * <li>a contradicting box (the typed read's {@link IllegalStateException}), and a present
+         * NaN no value class holds, are judged from {@code value(row)} — exactly the box.</li>
+         * </ul>
+         *
+         * @param reader
+         *            the reader
+         * @param type
+         *            its type: STRING, DOUBLE or LONG
+         * @param row
+         *            the row
+         * @return whether the row's cell is a member
+         */
+        boolean memberRow(IColumnReader reader, DataValueType type, int row)
+        {
+            if (reader.isMissing(row))
+            {
+                if (missing.isEmpty())
+                {
+                    return false;
+                }
+                MissingValue identity = reader.missingValue(row);
+                if (identity == MissingValue.MIS_UNKNOWN)
+                {
+                    identity = TypedValue.missingIdentityOf(reader.value(row));
+                }
+                return missing.contains(identity);
+            }
+            double lhs;
+            try
+            {
+                if (type == DataValueType.STRING)
+                {
+                    return present.contains(reader.stringValue(row));
+                }
+                lhs = type == DataValueType.DOUBLE ? reader.doubleValue(row)
+                        : (double) reader.longValue(row);
+            }
+            catch (IllegalStateException contradiction)
+            {
+                // a box of another type than the reader's: judged as the boxed scan judges it
+                return isMember(reader.value(row), this);
+            }
+            if (Double.isNaN(lhs))
+            {
+                return isMember(reader.value(row), this); // a present NaN no value class holds
+            }
+            return anyNumber(lhs) || cells.matches(lhs);
+        }
+    }
 
     /**
      * ⭐ <b>The TEMPORAL arm of D81's {@code in}-is-a-disjunction-of-{@code ==}</b>

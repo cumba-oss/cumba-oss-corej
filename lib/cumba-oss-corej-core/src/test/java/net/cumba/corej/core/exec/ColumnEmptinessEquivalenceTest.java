@@ -1,10 +1,10 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.exec.ScanRouteFixtures.FakeReader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.List;
@@ -50,21 +50,6 @@ import org.junit.jupiter.api.Test;
 class ColumnEmptinessEquivalenceTest
 {
 
-    private static final List<Object> CELLS = Arrays.asList(null, "", "A", " ", 0L, 7L, 0.0, 1.5,
-            Double.NaN, MissingValue.MIS, MissingValue.MIS__, true, List.of(), List.of("x"));
-
-    /** Only the missing carriers: a typed column of them keeps a typed (numeric) buffer. */
-    private static final List<Object> MISSINGS = Arrays.asList(null, Double.NaN, MissingValue.MIS,
-            MissingValue.MIS__, MissingValue.MIS_A);
-
-    private static String spell(Object cell)
-    {
-        return cell == null ? "null"
-                : cell instanceof Double d && d.isNaN() ? "NaN"
-                        : cell.getClass().getSimpleName() + "(" + cell + ")";
-    }
-
-
     /**
      * The boxed verdict {@code empty()} answered before the reader route — the engine's
      * {@code Primitives.isEmptyValue} over the column's own boxed read: a collection is empty iff
@@ -89,14 +74,15 @@ class ColumnEmptinessEquivalenceTest
         int compared = 0;
         for (DataValueType type : DataValueType.values())
         {
-            for (Object cell : CELLS)
+            for (Object cell : ScanRouteFixtures.CELLS)
             {
                 for (boolean raw : new boolean[]
                 {
                         false, true
                 })
                 {
-                    String where = type + "/" + (raw ? "raw" : "buffer") + "/" + spell(cell);
+                    String where = type + "/" + (raw ? "raw" : "buffer") + "/"
+                            + ScanRouteFixtures.spell(cell);
                     IDataTable table;
                     try
                     {
@@ -142,57 +128,6 @@ class ColumnEmptinessEquivalenceTest
     }
 
 
-    /** The value of the type a column of {@code type} naturally holds, the {@code i}-th one. */
-    private static Object natural(DataValueType type, int i)
-    {
-        return switch (type)
-        {
-        case LONG -> (long) i;
-        case DOUBLE -> i + 0.5;
-        case BOOLEAN -> i % 2 == 0;
-        default -> "v" + i;
-        };
-    }
-
-
-    /**
-     * {@code rows} values of {@code distinct} natural values, every seventh row one of
-     * {@code specials} in turn (none when it is empty).
-     */
-    private static Object[] spread(DataValueType type, int rows, int distinct,
-            List<Object> specials)
-    {
-        Object[] values = new Object[rows];
-        for (int r = 0; r < rows; r++)
-        {
-            values[r] = !specials.isEmpty() && r % 7 == 3 ? specials.get(r / 7 % specials.size())
-                    : natural(type, r % distinct);
-        }
-        return values;
-    }
-
-
-    /** The column contents compared per type: each buffer {@code complete()} picks for them. */
-    private static List<Object[]> contents(DataValueType type)
-    {
-        List<Object[]> out = new ArrayList<>();
-        for (Object cell : CELLS)
-        {
-            out.add(new Object[]
-            {
-                    cell
-            });
-        }
-        out.add(CELLS.toArray());
-        for (List<Object> specials : List.of(List.<Object> of(), MISSINGS, CELLS))
-        {
-            out.add(spread(type, 400, 400, specials));
-            out.add(spread(type, 400, 3, specials));
-        }
-        return out;
-    }
-
-
     private static boolean hasTypedRead(DataValueType type)
     {
         return type == DataValueType.STRING || type == DataValueType.DOUBLE
@@ -208,7 +143,7 @@ class ColumnEmptinessEquivalenceTest
         int columns = 0;
         for (DataValueType type : DataValueType.values())
         {
-            List<Object[]> contents = contents(type);
+            List<Object[]> contents = ScanRouteFixtures.baseContents(type);
             for (int k = 0; k < contents.size(); k++)
             {
                 for (boolean raw : new boolean[]
@@ -289,174 +224,6 @@ class ColumnEmptinessEquivalenceTest
                 : where + " expected " + expected + ", empty() answered " + actual;
     }
 
-    /**
-     * A contract-conforming reader over hand-made boxes ({@link ColumnReaderContract} checks it),
-     * of any kind and type: the typed read of a present cell answers the box's raw value, or throws
-     * where the box contradicts the reader's type. With {@code boxForbidden} its
-     * {@link #value(long)} fails the test.
-     */
-    private static final class FakeReader implements IColumnReader
-    {
-
-        private final List<IDataValue> boxes;
-
-        private final DataValueType type;
-
-        private final Kind kind;
-
-        private final boolean boxForbidden;
-
-        final AtomicInteger reads = new AtomicInteger();
-
-        FakeReader(List<IDataValue> aBoxes, DataValueType aType, Kind aKind, boolean aBoxForbidden)
-        {
-            boxes = aBoxes;
-            type = aType;
-            kind = aKind;
-            boxForbidden = aBoxForbidden;
-        }
-
-
-        private IDataValue box(long aRow)
-        {
-            reads.incrementAndGet();
-            return boxes.get(Math.toIntExact(aRow));
-        }
-
-
-        private Object present(long aRow, DataValueType aAsked, Class<?> aRaw)
-        {
-            IDataValue box = box(aRow);
-            if (type != aAsked)
-            {
-                throw new IllegalStateException("a " + aAsked + " read on a " + type + " reader");
-            }
-            if (box.isMissingOrInvalid())
-            {
-                throw new IllegalStateException("row " + aRow + " is missing");
-            }
-            if (!aRaw.isInstance(box.getValue()))
-            {
-                throw new IllegalStateException("row " + aRow + " contradicts the reader's type");
-            }
-            return box.getValue();
-        }
-
-
-        @Override
-        public DataValueType type()
-        {
-            return type;
-        }
-
-
-        @Override
-        public boolean isMissing(long aRow)
-        {
-            return box(aRow).isMissingOrInvalid();
-        }
-
-
-        @Override
-        public MissingValue missingValue(long aRow)
-        {
-            IDataValue box = box(aRow);
-            if (!box.isMissingOrInvalid())
-            {
-                throw new IllegalStateException("row " + aRow + " is present");
-            }
-            if (box.getValue() instanceof MissingValue mv)
-            {
-                return mv;
-            }
-            double d = box.getValueAsDouble();
-            return Double.isNaN(d) ? MissingValue.forNaN(d) : MissingValue.MIS_UNKNOWN;
-        }
-
-
-        @Override
-        public double doubleValue(long aRow)
-        {
-            return (Double) present(aRow, DataValueType.DOUBLE, Double.class);
-        }
-
-
-        @Override
-        public long longValue(long aRow)
-        {
-            return (Long) present(aRow, DataValueType.LONG, Long.class);
-        }
-
-
-        @Override
-        public String stringValue(long aRow)
-        {
-            return (String) present(aRow, DataValueType.STRING, String.class);
-        }
-
-
-        @Override
-        public IDataValue value(long aRow)
-        {
-            if (boxForbidden)
-            {
-                throw new AssertionError("empty() boxed row " + aRow + " through the reader");
-            }
-            return box(aRow);
-        }
-
-
-        @Override
-        public Kind kind()
-        {
-            return kind;
-        }
-    }
-
-    /**
-     * A column over {@code boxes} whose reader is {@code reader}; with {@code boxForbidden} its
-     * boxed read fails the test, else {@code boxReads} counts it.
-     */
-    private static IDataTableColumn column(List<IDataValue> boxes, IColumnReader reader,
-            boolean boxForbidden, AtomicInteger boxReads)
-    {
-        return new IDataTableColumn()
-        {
-
-            @Override
-            public long getRowCount()
-            {
-                return boxes.size();
-            }
-
-
-            @Override
-            public Object getValue(long aRow)
-            {
-                return boxes.get(Math.toIntExact(aRow)).getValue();
-            }
-
-
-            @Override
-            public IDataValue getDataValue(long aRow)
-            {
-                if (boxForbidden)
-                {
-                    throw new AssertionError("empty() asked the column for the box of row " + aRow);
-                }
-                boxReads.incrementAndGet();
-                return boxes.get(Math.toIntExact(aRow));
-            }
-
-
-            @Override
-            public IColumnReader reader()
-            {
-                return reader;
-            }
-        };
-    }
-
 
     private static BitSet expected(List<IDataValue> boxes)
     {
@@ -503,8 +270,8 @@ class ColumnEmptinessEquivalenceTest
             // the declared type of the vector is not the reader's: the route, as the boxed path,
             // judges the column's own cells
             BitSet actual = Primitives.empty(new ColumnVector("C",
-                    column(boxes, reader, true, new AtomicInteger()), DataValueType.OTHER),
-                    boxes.size());
+                    ScanRouteFixtures.column(boxes, reader, true, new AtomicInteger()),
+                    DataValueType.OTHER), boxes.size());
             assertEquals(expected(boxes), actual, type + ": the boxed verdict without a box");
         }
     }
@@ -531,8 +298,8 @@ class ColumnEmptinessEquivalenceTest
             FakeReader reader = new FakeReader(boxes, type, IColumnReader.Kind.DIRECT, false);
             ColumnReaderContract.check(reader, r -> boxes.get(Math.toIntExact(r)), boxes.size(),
                     type + " contradicting fake");
-            BitSet actual = Primitives.empty(
-                    new ColumnVector("C", column(boxes, reader, true, new AtomicInteger()), type),
+            BitSet actual = Primitives.empty(new ColumnVector("C",
+                    ScanRouteFixtures.column(boxes, reader, true, new AtomicInteger()), type),
                     boxes.size());
             assertEquals(expected(boxes), actual, type + ": a contradicting box");
         }
@@ -555,8 +322,8 @@ class ColumnEmptinessEquivalenceTest
         {
             List<IDataValue> boxes = reader.type() == DataValueType.STRING ? strings : booleans;
             AtomicInteger boxReads = new AtomicInteger();
-            BitSet actual = Primitives.empty(
-                    new ColumnVector("C", column(boxes, reader, false, boxReads), reader.type()),
+            BitSet actual = Primitives.empty(new ColumnVector("C",
+                    ScanRouteFixtures.column(boxes, reader, false, boxReads), reader.type()),
                     boxes.size());
             String where = reader.kind() + " " + reader.type();
             assertEquals(expected(boxes), actual, where);
