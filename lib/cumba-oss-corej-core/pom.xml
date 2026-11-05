@@ -60,7 +60,7 @@
         <!-- RulePackageManifestLineEndingTest (PLAN-engine-lf-output): a forked-JVM test whose writer
              also runs in-process, so pitest would launch a JVM per mutant for a self-referential
              oracle; LfJsonTest and the byte tests are the killers. -->
-        <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.StoreSeederRealDataConformanceTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest,net.cumba.corej.core.exec.GroupIndexAllocationTest,net.cumba.corej.core.RulePackageManifestLineEndingTest</pitest.excludedTestClasses>
+        <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.StoreSeederRealDataConformanceTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest,net.cumba.corej.core.exec.GroupIndexAllocationTest,net.cumba.corej.core.RulePackageManifestLineEndingTest,net.cumba.corej.core.exec.IsoDatePartAllocationTest</pitest.excludedTestClasses>
         <!--
             Mutation ratchet. The targets sit a few points under this module's score from a
             COLD full-module run (a warm/incremental run reuses prior verdicts and measures

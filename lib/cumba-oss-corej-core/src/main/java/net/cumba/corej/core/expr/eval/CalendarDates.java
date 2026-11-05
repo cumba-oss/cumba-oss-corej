@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.Month;
 
 import net.cumba.corej.core.exec.IsoDateComponents;
+import net.cumba.corej.core.exec.IsoDatePart;
 import net.cumba.corej.core.exec.ScalarSemantics;
 
 /**
@@ -66,13 +67,6 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  */
 public final class CalendarDates
 {
-
-    /**
-     * The length of a complete ISO-8601 date portion, {@code YYYY-MM-DD}. The
-     * {@link #isCompleteDatePart(String)} operand is truncated to this many characters before the
-     * completeness test, which is exactly what {@code prefix(X, 10)} yields.
-     */
-    private static final int DATE_PART_LENGTH = 10;
 
     private CalendarDates()
     {
@@ -270,11 +264,11 @@ public final class CalendarDates
 
 
     /**
-     * {@code true} iff the <b>date portion</b> of {@code s} — its first {@value #DATE_PART_LENGTH}
+     * {@code true} iff the <b>date portion</b> of {@code s} — its first {@value IsoDatePart#LENGTH}
      * characters — is a complete, calendar-valid {@code YYYY-MM-DD} date, <b>whatever follows
      * it</b> (Fix #157). Exactly equivalent to {@code isCompleteDate(prefix(s, 10))}, since
      * {@code prefix} yields the whole string when it is shorter than the requested length and no
-     * string shorter than {@value #DATE_PART_LENGTH} can be a complete date.
+     * string shorter than {@value IsoDatePart#LENGTH} can be a complete date.
      *
      * <p>
      * This is the predicate SDTMIG §4.4.4's study-day derivation actually needs (it compares the
@@ -325,11 +319,16 @@ public final class CalendarDates
      * business of {@code is_valid_date}, which owns it in both engines. This predicate asserts one
      * thing only.
      * </p>
+     * <p>
+     * Read by {@link IsoDatePart#isComplete(String)} at fixed positions, without a
+     * {@code substring} or a {@code LocalDate} ({@code PLAN-engine-date-parse-hotspots}): its
+     * language is exactly {@code isCompleteDate} over the ten-character prefix, pinned by
+     * {@code IsoDatePartDifferentialTest} against that unchanged public predicate.
+     * </p>
      */
     public static boolean isCompleteDatePart(String s)
     {
-        return s != null && s.length() >= DATE_PART_LENGTH
-                && isCompleteDate(s.substring(0, DATE_PART_LENGTH));
+        return s != null && IsoDatePart.isComplete(s);
     }
 
 }

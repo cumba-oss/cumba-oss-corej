@@ -1,8 +1,5 @@
 package net.cumba.corej.core.exec;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
@@ -30,10 +27,11 @@ import org.jspecify.annotations.Nullable;
  * </p>
  * <p>
  * The algorithm is the retired {@code calculateStudyDay}, unchanged: with a complete
- * {@code yyyy-MM-dd} prefix on both sides, {@code date − reference + 1} when the date is on or
- * after the reference, else {@code date − reference} — there is no day 0. A <b>missing</b> cell on
- * either side answers that missing — the input's own cell, identity kept, two distinct identities
- * collapsing to {@code MIS} (D85c / D86a, {@link ArithmeticSemantics#combinedMissing} /
+ * {@code yyyy-MM-dd} prefix on both sides (read by {@link IsoDatePart}, allocation-free),
+ * {@code date − reference + 1} when the date is on or after the reference, else
+ * {@code date − reference} — there is no day 0. A <b>missing</b> cell on either side answers that
+ * missing — the input's own cell, identity kept, two distinct identities collapsing to {@code MIS}
+ * (D85c / D86a, {@link ArithmeticSemantics#combinedMissing} /
  * {@link ArithmeticSemantics#carrierCell}, {@code PLAN-missing-identity-nonstring-functions}) —
  * decided <b>before</b> the parse: with {@code X = .A}, {@code dy(X, R)} is {@code .A} whatever
  * present value {@code R} holds (even an incomplete date); with {@code X = .A, R = .B} it is the
@@ -49,8 +47,6 @@ public final class StudyDay
 
     /** The function name as authored. */
     public static final String NAME = "dy";
-
-    private static final int DATE_PREFIX_LENGTH = 10;
 
     private StudyDay()
     {
@@ -90,7 +86,7 @@ public final class StudyDay
     /**
      * SDTM study day: {@code daysBetween(reference, date) + 1} when {@code date >= reference}, else
      * {@code daysBetween(reference, date)} (negative, no day 0). {@code null} when either side
-     * lacks a complete {@code yyyy-MM-dd} prefix or does not parse.
+     * lacks a complete {@code yyyy-MM-dd} prefix ({@link IsoDatePart#epochDay}).
      *
      * @param aDate
      *            the record's date text
@@ -100,21 +96,15 @@ public final class StudyDay
      */
     static @Nullable Long studyDay(String aDate, String aReference)
     {
-        if (aDate.length() < DATE_PREFIX_LENGTH || aReference.length() < DATE_PREFIX_LENGTH)
+        long date = IsoDatePart.epochDay(aDate);
+        long ref = IsoDatePart.epochDay(aReference);
+        if (date == IsoDatePart.NOT_A_DATE || ref == IsoDatePart.NOT_A_DATE)
         {
             return null;
         }
-        try
-        {
-            LocalDate date = LocalDate.parse(aDate.substring(0, DATE_PREFIX_LENGTH));
-            LocalDate ref = LocalDate.parse(aReference.substring(0, DATE_PREFIX_LENGTH));
-            long days = ChronoUnit.DAYS.between(ref, date);
-            return days >= 0 ? days + 1 : days;
-        }
-        catch (DateTimeParseException _)
-        {
-            return null;
-        }
+        // DAYS.between(ref, date) is exactly date.toEpochDay() - ref.toEpochDay()
+        long days = date - ref;
+        return days >= 0 ? days + 1 : days;
     }
 
 

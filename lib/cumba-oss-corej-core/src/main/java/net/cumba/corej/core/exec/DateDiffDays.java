@@ -1,8 +1,5 @@
 package net.cumba.corej.core.exec;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
@@ -31,17 +28,18 @@ import org.jspecify.annotations.Nullable;
  * {@code minuend_match}) is a declared join and a dotted {@code name}.
  * </p>
  * <p>
- * The algorithm is the retired evaluator's: with a complete {@code yyyy-MM-dd} prefix on both
- * sides, {@code DAYS.between(reference, date)} — <b>no</b> {@code +1}, unlike {@code dy}. A
- * <b>missing</b> cell on either side answers that missing — the input's own cell, identity kept,
- * two distinct identities collapsing to {@code MIS} (D85c / D86a,
- * {@link ArithmeticSemantics#combinedMissing} / {@link ArithmeticSemantics#carrierCell}) — decided
- * before any parse. A present but short or unparsable input answers the computed missing
- * ({@link ScalarSemantics#computedMissing()}); never {@code null}. So a reference with no answer —
- * the aggregate's absent dataset or column, a group with no candidate, an indeterminate extreme —
- * reaches the Check as a missing, and a populated derived day compared against it is reported
- * (EC-45: nothing skips; applicability is {@code Requirements}' job). The result is a {@code LONG}
- * day count, rendered as the operation's {@code Long} was.
+ * The algorithm is the retired evaluator's: with a complete {@code yyyy-MM-dd} prefix
+ * ({@link IsoDatePart}, allocation-free) on both sides, {@code DAYS.between(reference, date)} —
+ * <b>no</b> {@code +1}, unlike {@code dy}. A <b>missing</b> cell on either side answers that
+ * missing — the input's own cell, identity kept, two distinct identities collapsing to {@code MIS}
+ * (D85c / D86a, {@link ArithmeticSemantics#combinedMissing} /
+ * {@link ArithmeticSemantics#carrierCell}) — decided before any parse. A present but short or
+ * unparsable input answers the computed missing ({@link ScalarSemantics#computedMissing()}); never
+ * {@code null}. So a reference with no answer — the aggregate's absent dataset or column, a group
+ * with no candidate, an indeterminate extreme — reaches the Check as a missing, and a populated
+ * derived day compared against it is reported (EC-45: nothing skips; applicability is
+ * {@code Requirements}' job). The result is a {@code LONG} day count, rendered as the operation's
+ * {@code Long} was.
  * </p>
  */
 public final class DateDiffDays
@@ -49,8 +47,6 @@ public final class DateDiffDays
 
     /** The function name as authored. */
     public static final String NAME = "date_diff_days";
-
-    private static final int DATE_PREFIX_LENGTH = 10;
 
     private DateDiffDays()
     {
@@ -90,7 +86,7 @@ public final class DateDiffDays
     /**
      * The calendar days from {@code aReference} to {@code aDate}, both truncated to their leading
      * {@code yyyy-MM-dd}: {@code DAYS.between(reference, date)}, no {@code +1}. {@code null} when
-     * either side lacks a complete date prefix or does not parse.
+     * either side lacks a complete date prefix ({@link IsoDatePart#epochDay}).
      *
      * @param aReference
      *            the reference (subtrahend) date text
@@ -100,20 +96,14 @@ public final class DateDiffDays
      */
     static @Nullable Long daysBetween(String aReference, String aDate)
     {
-        if (aDate.length() < DATE_PREFIX_LENGTH || aReference.length() < DATE_PREFIX_LENGTH)
+        long ref = IsoDatePart.epochDay(aReference);
+        long date = IsoDatePart.epochDay(aDate);
+        if (ref == IsoDatePart.NOT_A_DATE || date == IsoDatePart.NOT_A_DATE)
         {
             return null;
         }
-        try
-        {
-            LocalDate ref = LocalDate.parse(aReference.substring(0, DATE_PREFIX_LENGTH));
-            LocalDate date = LocalDate.parse(aDate.substring(0, DATE_PREFIX_LENGTH));
-            return ChronoUnit.DAYS.between(ref, date);
-        }
-        catch (DateTimeParseException _)
-        {
-            return null;
-        }
+        // DAYS.between(ref, date) is exactly date.toEpochDay() - ref.toEpochDay()
+        return date - ref;
     }
 
 
