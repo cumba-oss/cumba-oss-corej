@@ -892,13 +892,16 @@ public final class RuleRunner
         // REG-Q3's key-drop WARNINGs wait for Stage B: a rule its declared skip stops never ran,
         // so it reports no key it "ignored" (T2 review, lane 1 L6)
         List<String> keyDropWarnings = new ArrayList<>(0);
+        // the run's facts, ONE list for the rule's context and every fresh context derived from
+        // it (a Match_Datasets Filter here, a filter= / grouped aggregate / group-key prepass
+        // later through RunFacts.from)
+        RunFacts runFacts = new RunFacts(libraryProvider, defineProvider, vlmResolver,
+                definePresence, dictionaryProvider, collectedDateTokens,
+                joinCache != null ? joinCache.getSharedIndexCache() : null);
         try
         {
             mergedView = MergedEvaluation.buildWithFacts(rule, evalTable, table, resolver,
-                    joinCache, ruleId, domainPrefix, keyDropWarnings,
-                    new MatchFilter.RunFacts(libraryProvider, defineProvider, vlmResolver,
-                            definePresence, collectedDateTokens,
-                            joinCache != null ? joinCache.getSharedIndexCache() : null));
+                    joinCache, ruleId, domainPrefix, keyDropWarnings, runFacts);
         }
         catch (net.cumba.datatable.merge.MergeException | JoinKeyTypeMismatchException
                 | DegenerateJoinKeyException | MalformedSidedKeyException e)
@@ -1055,22 +1058,18 @@ public final class RuleRunner
             CheckCondition check = rule.getCheck();
 
             net.cumba.corej.core.expr.typed.TypeExpectations expectations = typeExpectations(rule);
-            EvaluationContext ctx = EvaluationContext.builder().table(evalTable)
-                    .variables(variables)
+            // RunFacts: the run's providers (library, define + VLM, dictionaries), define
+            // presence, collected-date tokens (DS-D13) and shared index cache
+            EvaluationContext ctx = runFacts.builder().table(evalTable).variables(variables)
                     .numericExpectedColumns(expectations.numericDefaultColumns())
-                    .numericExpectedDynamicSites(expectations.numericDynamicSites())
-                    .defineProvider(defineProvider).vlmResolver(vlmResolver)
-                    .definePresence(definePresence).ruleId(ruleId).datasetResolver(resolver)
-                    .domainPrefix(domainPrefix).variableWildcardPrefix(varWildcardPrefix)
-                    .suppMerge(rule.isSuppMergeEnabled())
-                    .sharedIndexCache(joinCache != null ? joinCache.getSharedIndexCache() : null)
+                    .numericExpectedDynamicSites(expectations.numericDynamicSites()).ruleId(ruleId)
+                    .datasetResolver(resolver).domainPrefix(domainPrefix)
+                    .variableWildcardPrefix(varWildcardPrefix).suppMerge(rule.isSuppMergeEnabled())
                     .domainName(evalTable.getMetaData().getName())
                     .evaluationDomain(rule.getEvaluationDomain()).maxErrorsPerRule(maxErrorsPerRule)
                     // RD-27: the run's record-key mode; null follows FindingKeyMode.configured()
-                    .findingKeyMode(findingKeyMode).libraryProvider(libraryProvider)
-                    // DS-D13: the run's unknown-part tokens, read by the collected-date reader
-                    .collectedDateTokens(collectedDateTokens).dictionaryProvider(dictionaryProvider)
-                    .exprCache(exprCache).checkExprOverride(absentSkip.effectiveCheckExpr())
+                    .findingKeyMode(findingKeyMode).exprCache(exprCache)
+                    .checkExprOverride(absentSkip.effectiveCheckExpr())
                     .severityThreshold(severityThreshold)
                     // PLAN-stopped-rule-engine-fixes SR6 (a): the Check's own keyword forms of the
                     // operand-backed calls, so the projection reports what the Check counted

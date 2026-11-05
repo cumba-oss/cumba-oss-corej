@@ -490,16 +490,16 @@ public final class MergedEvaluation
             @Nullable MetadataProvider library)
     {
         return buildWithFacts(rule, primary, original, resolver, joinCache, ruleId, domainPrefix,
-                keyDropWarnings, MatchFilter.RunFacts.ofLibrary(library));
+                keyDropWarnings, RunFacts.ofLibrary(library));
     }
 
 
     /**
      * {@link #build(Rule, IDataTable, IDataTable, DatasetResolver, JoinCache, String, String, List, MetadataProvider)}
      * with the run's facts a {@code Match_Datasets} Filter reads ({@link MatchFilter#mask}): the
-     * library, the define, the unknown-part tokens of collected dates
+     * library, the define, the external dictionaries, the unknown-part tokens of collected dates
      * ({@code PLAN-corej-engine-cdash-dates-scenarios} DS-D13) and the shared index cache
-     * ({@code PLAN-corej-engine-cdash-scenarios} pack review L4, M3).
+     * ({@code PLAN-corej-engine-cdash-scenarios} pack review L4, M3; {@link RunFacts}).
      *
      * @param facts
      *            the run's facts
@@ -508,8 +508,7 @@ public final class MergedEvaluation
     @SuppressWarnings("checkstyle:ParameterNumber")
     static @Nullable Built buildWithFacts(Rule rule, IDataTable primary, IDataTable original,
             DatasetResolver resolver, @Nullable JoinCache joinCache, @Nullable String ruleId,
-            @Nullable String domainPrefix, @Nullable List<String> keyDropWarnings,
-            MatchFilter.RunFacts facts)
+            @Nullable String domainPrefix, @Nullable List<String> keyDropWarnings, RunFacts facts)
     {
         ChildMergeSpec child = resolver == null ? null
                 : ChildEntries.spec(rule.getMatchDatasets(), primary);
@@ -863,7 +862,7 @@ public final class MergedEvaluation
     private static void keyedSpecs(Rule rule, IDataTable primary, DatasetResolver resolver,
             @Nullable String ruleId, List<KeyedMergeSpec> out, boolean suppMerge, ChosenSupp chosen,
             Map<String, IDataTable> partners, @Nullable List<String> keyDropWarnings,
-            MatchFilter.RunFacts facts)
+            RunFacts facts)
     {
         List<KeyColumn> suppKeys = rule.suppKeyColumns();
         List<MatchDataset> entries = rule.getMatchDatasets();

@@ -237,15 +237,9 @@ final class GroupKeyPrepass
             {
                 continue;
             }
-            EvaluationContext inner = EvaluationContext.builder().table(outerTable)
-                    .ruleId(ctx.getRuleId()).suppMerge(false)
-                    .collectedDateTokens(ctx.getCollectedDateTokens())
-                    .libraryProvider(ctx.getLibraryProvider())
-                    // pack review L4 / M3: the run's define and shared cache, as the Check's
-                    .defineProvider(ctx.getDefineProvider()).vlmResolver(ctx.getVlmResolver())
-                    .definePresence(ctx.getDefinePresence())
-                    .sharedIndexCache(ctx.getSharedIndexCache())
-                    .domainName(outerTable.getMetaData().getName())
+            // RunFacts: the run's providers, tokens and shared cache, as the Check's
+            EvaluationContext inner = RunFacts.from(ctx).table(outerTable).ruleId(ctx.getRuleId())
+                    .suppMerge(false).domainName(outerTable.getMetaData().getName())
                     .datasetResolver(ctx.getDatasetResolver()).build();
             GroupedAggregate.KeyInputs in = keyInputs(inner, site.fn(), site.call());
             if (in != null)

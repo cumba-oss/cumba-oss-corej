@@ -1887,16 +1887,12 @@ public final class GroupedAggregate
         }
         TypeExpectations expectations = TypeExpectations.of(roots);
         IDataTable primary = ctx.getTable();
-        return EvaluationContext.builder().table(primary).ruleId(ctx.getRuleId())
-                // DS-D13: a filter= / target's collected-date reader reads the run's tokens
-                .collectedDateTokens(ctx.getCollectedDateTokens()).suppMerge(ctx.isSuppMerge())
-                // PLAN-corej-engine-cdash-scenarios DS-D14: a LIBRARY read in filter= / a target
-                // reads the run's library — whose CDASH roster places the table read
-                .libraryProvider(ctx.getLibraryProvider())
-                // pack review L4: a DEFINE read in filter= / a target reads the run's define
-                .defineProvider(ctx.getDefineProvider()).vlmResolver(ctx.getVlmResolver())
-                .definePresence(ctx.getDefinePresence()).sharedIndexCache(ctx.getSharedIndexCache())
-                .mergedView(ctx.getMergedView()).domainName(primary.getMetaData().getName())
+        // RunFacts: a filter= / target reads the run's providers (library — whose CDASH roster
+        // places the table read, DS-D14 — define, dictionaries), define presence, collected-date
+        // tokens (DS-D13) and shared cache, as the Check does
+        return RunFacts.from(ctx).table(primary).ruleId(ctx.getRuleId())
+                .suppMerge(ctx.isSuppMerge()).mergedView(ctx.getMergedView())
+                .domainName(primary.getMetaData().getName())
                 .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
@@ -2027,14 +2023,9 @@ public final class GroupedAggregate
         // (PLAN-operation-replacements §2.3 / §7) — a bare name in filter= or a computed target
         // is a column of the target table, never a qualifier of that table's own SUPP-- (combined
         // review of runbook W2–W8, W2 M3).
-        return EvaluationContext.builder().table(table).ruleId(ctx.getRuleId()).suppMerge(false)
-                .collectedDateTokens(ctx.getCollectedDateTokens())
-                // DS-D14: the run's library, which places THIS table (never the outer one)
-                .libraryProvider(ctx.getLibraryProvider())
-                // pack review L4 / M3: the run's define (this table's, by its name) and shared
-                // cache
-                .defineProvider(ctx.getDefineProvider()).vlmResolver(ctx.getVlmResolver())
-                .definePresence(ctx.getDefinePresence()).sharedIndexCache(ctx.getSharedIndexCache())
+        // RunFacts: the run's providers — the library and the define place THIS table (never the
+        // outer one, DS-D14 / pack review L4) — dictionaries, tokens and shared cache
+        return RunFacts.from(ctx).table(table).ruleId(ctx.getRuleId()).suppMerge(false)
                 .domainName(table.getMetaData().getName()).datasetResolver(ctx.getDatasetResolver())
                 .variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())

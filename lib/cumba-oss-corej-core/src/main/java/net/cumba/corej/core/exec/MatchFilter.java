@@ -63,7 +63,7 @@ final class MatchFilter
      *            the run's dataset resolver
      * @param facts
      *            the run's facts a Filter reads beside its table — this context is built fresh, so
-     *            it carries each explicitly ({@link RunFacts})
+     *            it carries them through the one shared list ({@link RunFacts})
      * @return the kept rows, or {@code null} when none is dropped
      */
     static @Nullable BitSet mask(MatchDataset md, IDataTable right, @Nullable String ruleId,
@@ -81,59 +81,14 @@ final class MatchFilter
         // dataset, never a qualifier of its own SUPP-- (this context carries no merged view).
         net.cumba.corej.core.expr.typed.TypeExpectations expectations = net.cumba.corej.core.expr.typed.TypeExpectations
                 .of(java.util.List.of(filter));
-        EvaluationContext ctx = EvaluationContext.builder().table(right).ruleId(ruleId)
-                .suppMerge(false).datasetResolver(study).libraryProvider(facts.library())
-                // pack review L4: a DEFINE read in a Filter reads the run's define, as the Check's
-                .defineProvider(facts.define()).vlmResolver(facts.vlm())
-                .definePresence(facts.definePresence()).sharedIndexCache(facts.sharedIndexCache())
-                .collectedDateTokens(facts.collectedDateTokens())
-                .domainName(right.getMetaData().getName())
+        // RunFacts: the run's providers (library, define, dictionaries), define presence,
+        // collected-date tokens and shared cache, as the Check reads them
+        EvaluationContext ctx = facts.builder().table(right).ruleId(ruleId).suppMerge(false)
+                .datasetResolver(study).domainName(right.getMetaData().getName())
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
         BitSet keep = NativeExprEvaluator.evaluate(filter, ctx);
         int rowCount = Math.toIntExact(right.getRowCount());
         return keep.cardinality() == rowCount ? null : keep;
-    }
-
-    /**
-     * The run's facts a {@code Match_Datasets} Filter reads beside its own table: the CDISC Library
-     * (B5 S13), the define — its provider, value-level resolver and presence fact
-     * ({@code PLAN-corej-engine-cdash-scenarios} pack review L4: a {@code var_*("DEFINE")} read in
-     * a Filter saw no define, as the CDISC Library before B5 S13) — the collected-date tokens
-     * (DS-D13) and the run's shared index cache (pack review M3: a Filter's library read places its
-     * table once per run).
-     *
-     * @param library
-     *            the run's CDISC Library provider, or {@code null}
-     * @param define
-     *            the run's Define-XML provider, or {@code null}
-     * @param vlm
-     *            the run's value-level metadata resolver, or {@code null}
-     * @param definePresence
-     *            whether the run was given a define
-     * @param collectedDateTokens
-     *            the run's unknown-part tokens of collected dates
-     * @param sharedIndexCache
-     *            the run's shared index cache, or {@code null}
-     */
-    record RunFacts(@Nullable MetadataProvider library, @Nullable MetadataProvider define,
-            net.cumba.corej.core.metadata.@Nullable VlmResolver vlm, DefinePresence definePresence,
-            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens,
-            JoinCache.@Nullable SharedIndexCache sharedIndexCache)
-    {
-
-        /**
-         * The facts of a run that names only a library (and the default tokens): no define, no
-         * shared cache.
-         *
-         * @param library
-         *            the run's CDISC Library provider, or {@code null}
-         * @return the facts
-         */
-        static RunFacts ofLibrary(@Nullable MetadataProvider library)
-        {
-            return new RunFacts(library, null, null, DefinePresence.ABSENT,
-                    net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT, null);
-        }
     }
 }

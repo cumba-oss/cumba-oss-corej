@@ -18,7 +18,11 @@ import org.jspecify.annotations.Nullable;
  * identity and findings cap, the dataset naming used by {@code --} and wildcard names, the library
  * / define / dictionary providers, the caches shared across the execution and the merged evaluation
  * view. Built with {@code builder()}; a derived context (a filtered sub-table, another dataset) is
- * made with {@code toBuilder()}, which carries every other field over.
+ * made with {@code toBuilder()}, which carries every other field over. A <b>fresh</b> context — one
+ * that leaves the execution's own state behind (a {@code filter=}, a grouped aggregate, a
+ * {@code Match_Datasets} Filter) — starts from {@link RunFacts}, never from a bare
+ * {@code builder()}, so it carries every provider the run holds ({@code RunFactsRosterTest}
+ * classifies each field).
  * <p>
  * Two members are deliberately mutable, concurrent sets that collect what the evaluation observed
  * ({@link #absentColumnFolds}, {@link #emptyColumnCollapses}); everything else is fixed at build
@@ -466,12 +470,21 @@ public class EvaluationContext
      * evaluation</b> — never compiled into a plan, which the JVM-wide cache shares across runs, and
      * never held in a static. Derived contexts inherit it through {@code toBuilder}; every
      * <b>fresh</b> builder a run makes ({@code MatchFilter}, {@code GroupedAggregate}'s target and
-     * table contexts, {@code GroupKeyPrepass}) copies it from the context it derives from, so a
-     * {@code filter=}, a grouped aggregate and a {@code Match_Datasets} Filter read the run's sets.
-     * Defaults to the lenient house convention ({@code CollectedDateTokens.DEFAULT}, DS-Q1 (a)).
+     * table contexts, {@code GroupKeyPrepass}) copies it as one of the run's facts
+     * ({@link RunFacts}), so a {@code filter=}, a grouped aggregate and a {@code Match_Datasets}
+     * Filter read the run's sets. Defaults to the lenient house convention
+     * ({@code CollectedDateTokens.DEFAULT}, DS-Q1 (a)).
      */
     @Builder.Default
     net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
+
+    /**
+     * Lombok's builder, declared here only so that the type exists for tools that read the sources
+     * without Lombok (the javadoc gate): {@link RunFacts} hands it out. Lombok generates its body.
+     */
+    public static class EvaluationContextBuilder
+    {
+    }
 
     /** Records that {@code column} was absent and evaluated as all-missing (EC-43). */
     public void noteAbsentColumnFold(String column)
