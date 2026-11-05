@@ -17,14 +17,17 @@ import java.io.Serial;
  * </p>
  *
  * <p>
- * Exactly two places catch it:
+ * {@code RuleRunner} catches it where a rule's evaluation starts (the {@code Match_Datasets}
+ * Filter's arm aside):
  * </p>
  * <ul>
  * <li>{@code RuleRunner}'s eager compiled-binding arm, before the Check runs — the rule reports
  * {@code SKIPPED} with the operation arm's message, naming the function;</li>
- * <li>the {@code available(<call>)} availability gate ({@code ExprCompiler}'s argument arm for
- * {@code available}), which reads it as "not available" — the inline-in-Check route, where the
- * loader-injected {@code library_available() and available(<call>)} Precondition then SKIPs.</li>
+ * <li>{@code RuleRunner}'s Check-evaluation arm, around the Precondition and the Check — the
+ * inline-in-Check route: the signal passes through the loader-injected {@code available(<call>)}
+ * gate ({@code PLAN-corej-engine-cdash-metadata} X-1; the gate read it as "not available" until
+ * then, so the SKIP said "precondition not met") and the rule reports {@code SKIPPED} with the same
+ * wording as the eager arm.</li>
  * </ul>
  * <p>
  * ⛔ Anywhere else it propagates, and the rule reports {@code ERROR}: loud, never a silent PASS.
@@ -47,6 +50,12 @@ public final class UnusableProviderAnswerException extends RuntimeException
 
     /** Whether the store could not serve the read, or the rule's input resolved nothing to ask. */
     private final net.cumba.corej.core.exec.ProviderSkipCause cause;
+
+    /**
+     * Whether the detail is a provider's per-call refusal ({@link #refusal}) — a reason the SKIP
+     * names verbatim, rather than the generic "returned no data".
+     */
+    private final boolean refusal;
 
     /**
      * A signal naming the function and its provider.
@@ -83,10 +92,50 @@ public final class UnusableProviderAnswerException extends RuntimeException
     public UnusableProviderAnswerException(String aFunction, ProviderNeed.Kind aKind,
             String aDetail, net.cumba.corej.core.exec.ProviderSkipCause aCause)
     {
+        this(aFunction, aKind, aDetail, aCause, false);
+    }
+
+
+    private UnusableProviderAnswerException(String aFunction, ProviderNeed.Kind aKind,
+            String aDetail, net.cumba.corej.core.exec.ProviderSkipCause aCause, boolean aRefusal)
+    {
         super(aFunction + ": " + aDetail);
         function = aFunction;
         kind = aKind;
         cause = aCause;
+        refusal = aRefusal;
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} C-8b — a provider's per-call refusal
+     * ({@code MetadataProvider.libraryReadRefusal}): the provider answers other reads, but has no
+     * answer for this one, and {@code aReason} says why; the SKIP quotes it.
+     *
+     * @param aFunction
+     *            the function whose read was refused
+     * @param aKind
+     *            the provider it depends on
+     * @param aReason
+     *            the provider's reason
+     * @return the signal
+     */
+    public static UnusableProviderAnswerException refusal(String aFunction, ProviderNeed.Kind aKind,
+            String aReason)
+    {
+        return new UnusableProviderAnswerException(aFunction, aKind, aReason,
+                net.cumba.corej.core.exec.ProviderSkipCause.STORE_UNSERVABLE, true);
+    }
+
+
+    /**
+     * Whether this signal is a provider's per-call refusal ({@link #refusal}).
+     *
+     * @return {@code true} for a refusal, whose message is the reason the SKIP names
+     */
+    public boolean isRefusal()
+    {
+        return refusal;
     }
 
 

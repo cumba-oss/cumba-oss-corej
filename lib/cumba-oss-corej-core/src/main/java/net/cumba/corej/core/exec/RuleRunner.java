@@ -798,12 +798,15 @@ public final class RuleRunner
                 return RuleExecutionResult.builder().ruleId(ruleId).message(message)
                         .violations(List.of()).totalRows(RealRows.count(evalTable))
                         .status(RuleExecutionStatus.SKIPPED)
-                        .statusMessage(libraryProvider != null
-                                ? "Rule skipped — the CDISC Library could not be consulted for this"
-                                        + " run, and library_* operands may not be answered from a"
-                                        + " non-library source"
-                                : "Rule skipped — no Library metadata "
-                                        + "(rule requires library_* operands)")
+                        .statusMessage(
+                                libraryProvider != null
+                                        ? "Rule skipped — "
+                                                + LibraryAnswerability
+                                                        .unavailableCause(libraryProvider)
+                                                + " for this run, and library_* operands may not be"
+                                                + " answered from a non-library source"
+                                        : "Rule skipped — no Library metadata "
+                                                + "(rule requires library_* operands)")
                         .providerSkipCause(ProviderSkipCause.STORE_UNSERVABLE).build();
             }
         }
@@ -1403,10 +1406,13 @@ public final class RuleRunner
         String statusMessage = switch (unusable.kind())
         {
         case LIBRARY -> libraryProvider != null && libraryProvider.isLibraryUnavailable()
-                ? "Rule skipped — the CDISC Library could not be consulted for this run, and "
-                        + unusable.function() + " may not be answered from a non-library source"
-                // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed
-                : CodetableTerms.NAME.equals(unusable.function())
+                // CE-D1 (PLAN-corej-engine-cdash-metadata): the provider's own cause, if named
+                ? "Rule skipped — " + LibraryAnswerability.unavailableCause(libraryProvider)
+                        + " for this run, and " + unusable.function()
+                        + " may not be answered from a non-library source"
+                // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed;
+                // C-8b (PLAN-corej-engine-cdash-metadata): so does a per-call refusal
+                : CodetableTerms.NAME.equals(unusable.function()) || unusable.isRefusal()
                         ? "Rule skipped — " + unusable.getMessage()
                         : "Rule skipped — library returned no data for " + unusable.function();
         case DEFINE -> "Rule skipped — Define-XML returned no data for " + unusable.function();
@@ -1426,6 +1432,78 @@ public final class RuleRunner
         return RuleExecutionResult.builder().ruleId(ruleId).message(message).violations(List.of())
                 .totalRows(RealRows.count(table)).status(RuleExecutionStatus.SKIPPED)
                 .statusMessage(statusMessage).providerSkipCause(cause).build();
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} X-1: the SKIP of a FALSE Precondition whose
+     * conjunction carries the {@code library_available()} gate (the loader injects it for every
+     * inline Library call) on a run whose Library cannot be asked
+     * ({@link LibraryAnswerability#libraryAnswerable} is {@code false}). That gate term is then
+     * false whatever the rest says, and the fold stops there, before any {@code available(<call>)}
+     * term is reached — so the SKIP names the provider's cause, worded as the same call's SKIP in a
+     * binding ({@link #unusableProviderSkip}, {@link #noProviderSkip}), instead of "precondition
+     * not met". The cause wins over an authored Precondition term, as it does on the binding route,
+     * whose eager arm runs before the Precondition.
+     *
+     * @return the SKIPPED result, or {@code null} when the Precondition carries no Library gate or
+     *         the Library can be asked
+     */
+    private static @Nullable RuleExecutionResult libraryGateSkip(Expr aPrecondition,
+            @Nullable MetadataProvider libraryProvider, @Nullable String ruleId,
+            @Nullable String message, IDataTable evalTable)
+    {
+        if (LibraryAnswerability.libraryAnswerable(libraryProvider))
+        {
+            return null;
+        }
+        List<Expr> terms = new ArrayList<>();
+        conjuncts(aPrecondition, terms);
+        if (terms.stream().noneMatch(t -> t instanceof Expr.Call c && LIBRARY_GATE.equals(c.name())
+                && c.args().isEmpty()))
+        {
+            return null;
+        }
+        String statusMessage;
+        if (libraryProvider == null)
+        {
+            statusMessage = "Rule skipped — no Library access";
+        }
+        else
+        {
+            String function = terms.stream()
+                    .filter(t -> t instanceof Expr.Call c && AVAILABLE_GATE.equals(c.name())
+                            && c.args().size() == 1 && c.args().get(0) instanceof Expr.Call gated
+                            && ProviderNeeds.ofCall(gated).library())
+                    .map(t -> ((Expr.Call) ((Expr.Call) t).args().get(0)).name()).findFirst()
+                    .orElse("its Library reads");
+            statusMessage = "Rule skipped — "
+                    + LibraryAnswerability.unavailableCause(libraryProvider) + " for this run, and "
+                    + function + " may not be answered from a non-library source";
+        }
+        return RuleExecutionResult.builder().ruleId(ruleId).message(message).violations(List.of())
+                .totalRows(RealRows.count(evalTable)).status(RuleExecutionStatus.SKIPPED)
+                .statusMessage(statusMessage).providerSkipCause(ProviderSkipCause.STORE_UNSERVABLE)
+                .build();
+    }
+
+    /** The §9.C Library gate the loader injects for an inline Library call. */
+    private static final String LIBRARY_GATE = "library_available";
+
+    /** The §9.C availability gate the loader injects for an inline provider call. */
+    private static final String AVAILABLE_GATE = "available";
+
+    /** The terms of {@code anExpr}'s top-level conjunction, nested {@code and}s flattened. */
+    private static void conjuncts(Expr anExpr, List<Expr> aOut)
+    {
+        if (anExpr instanceof Expr.And and)
+        {
+            and.parts().forEach(part -> conjuncts(part, aOut));
+        }
+        else
+        {
+            aOut.add(anExpr);
+        }
     }
 
 
@@ -1465,6 +1543,12 @@ public final class RuleRunner
             LevelInstrument.onFold(rule, ctx, rule.getPreconditionExpr(), "precondition", pre);
             if (pre == net.cumba.corej.core.expr.eval.BroadcastFold.Verdict.FALSE)
             {
+                RuleExecutionResult libraryGate = libraryGateSkip(rule.getPreconditionExpr(),
+                        ctx.getLibraryProvider(), ruleId, message, evalTable);
+                if (libraryGate != null)
+                {
+                    return libraryGate;
+                }
                 return RuleExecutionResult.builder().ruleId(ruleId).message(message)
                         .violations(List.of()).totalRows(RealRows.count(evalTable))
                         .status(RuleExecutionStatus.SKIPPED)
@@ -2756,8 +2840,9 @@ public final class RuleRunner
         {
             return metadataSkipped(ruleId, message, ctx,
                     ctx.getLibraryProvider() != null
-                            ? "the CDISC Library could not be consulted for this run, and LIBRARY-"
-                                    + "level metadata may not be answered from a non-library source"
+                            ? LibraryAnswerability.unavailableCause(ctx.getLibraryProvider())
+                                    + " for this run, and LIBRARY-level metadata may not be"
+                                    + " answered from a non-library source"
                             : "no Library metadata available");
         }
 
@@ -4243,8 +4328,9 @@ public final class RuleRunner
         {
             return metadataSkipped(ruleId, message, ctx,
                     ctx.getLibraryProvider() != null
-                            ? "the CDISC Library could not be consulted for this run, and LIBRARY-"
-                                    + "level metadata may not be answered from a non-library source"
+                            ? LibraryAnswerability.unavailableCause(ctx.getLibraryProvider())
+                                    + " for this run, and LIBRARY-level metadata may not be"
+                                    + " answered from a non-library source"
                             : "no Library metadata available");
         }
 

@@ -146,6 +146,8 @@ class NameSlotRosterTest
         BASE.put("none", "none(joined(X == \"a\"))");
         BASE.put("joined", "any(joined(X == \"a\"))");
         BASE.put("codelist_terms", "codelist_terms([\"C1\"], \"term\", \"value\")");
+        // PLAN-corej-engine-cdash-metadata CE-Q1: core= is a list literal of a closed vocabulary
+        BASE.put("get_column_order_from_library", "get_column_order_from_library([\"HR\"])");
         // PLAN-ct-class-exemption-data-rules CC1: both parameters are closed vocabularies
         BASE.put("ct_class_terms", "ct_class_terms(\"Clinical Classification\", \"Test Code\")");
         // runbook W1b BL1: unit= / encoding= are static literals with a closed vocabulary / a

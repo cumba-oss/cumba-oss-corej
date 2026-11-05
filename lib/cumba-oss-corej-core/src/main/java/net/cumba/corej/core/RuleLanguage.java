@@ -362,6 +362,17 @@ public final class RuleLanguage
                         : " {" + String.join(",", sorted(vocabulary)) + "}"));
             }
         }
+        // PLAN-corej-engine-cdash-metadata CE-Q1: the list parameters held to a list literal of a
+        // closed vocabulary (core=)
+        for (Map.Entry<String, Map<String, Set<String>>> e : ExprCompiler.staticListVocabularies()
+                .entrySet())
+        {
+            for (Map.Entry<String, Set<String>> p : e.getValue().entrySet())
+            {
+                out.add(e.getKey() + "." + p.getKey() + ": literal-list {"
+                        + String.join(",", sorted(p.getValue())) + "}");
+            }
+        }
         // W1a fold (R5 review A-L1): the plan-build parameters — literal by construction
         for (Map.Entry<String, String> e : ExprCompiler.planBuildLiteralParameters().entrySet())
         {

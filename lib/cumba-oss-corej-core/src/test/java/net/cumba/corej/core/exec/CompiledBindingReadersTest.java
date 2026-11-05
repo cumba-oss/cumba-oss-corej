@@ -323,8 +323,15 @@ class CompiledBindingReadersTest
             RuleExecutionResult unusable = RuleRunnerCalls.execute(rule, ae(), _ -> null, null,
                     new StubMetadataProvider());
             assertEquals(RuleExecutionStatus.SKIPPED, unusable.getStatus(),
-                    "§0.2 a: available(<call>) reads the unusable signal as not available");
-            assertEquals("Rule skipped — precondition not met", unusable.getStatusMessage());
+                    "§0.2 a: an unusable answer inside available(<call>) SKIPs the rule");
+            // PLAN-corej-engine-cdash-metadata X-1: the signal passes through the gate, so the
+            // SKIP names it as the binding's does (it read "precondition not met")
+            assertEquals("Rule skipped — library returned no data for __w0_lib_inline__",
+                    unusable.getStatusMessage());
+            // X-1: no provider at all stops the fold at library_available(); the SKIP says so
+            RuleExecutionResult noProvider = RuleRunnerCalls.execute(rule, ae());
+            assertEquals(RuleExecutionStatus.SKIPPED, noProvider.getStatus());
+            assertEquals("Rule skipped — no Library access", noProvider.getStatusMessage());
         }
     }
 

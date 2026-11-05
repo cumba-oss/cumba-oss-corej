@@ -3932,10 +3932,9 @@ public final class ExprCompiler
                 () -> "'" + name + "' reached the registry tail without a value operand");
         EvalFunction fn = hierarchyLevelsBound(bound,
                 allStaticallyScalar(bound) ? ElementwiseLift.kernelOf(registered) : registered);
-        ValuePlan compiledArg0 = operandPlan(value, true);
-        // The availability gate reads an unusable provider answer as "not available" (§0.2 a).
-        ValuePlan arg0 = AVAILABILITY_GATE.equals(name) ? unusableAsUnavailable(compiledArg0)
-                : compiledArg0;
+        // The availability gate's argument is evaluated as is: a provider's "answered but unusable"
+        // signal passes through it to the runner, which names the cause (X-1 below).
+        ValuePlan arg0 = operandPlan(value, true);
         List<@Nullable ValuePlan> rest = new ArrayList<>(Math.max(0, bound.size() - 1));
         FunctionDescriptor descriptor = FunctionRegistry.descriptor(name);
         for (int i = 1; i < bound.size(); i++)
@@ -4284,38 +4283,14 @@ public final class ExprCompiler
         };
     }
 
-    /**
-     * The name of the §9.C availability gate {@code available(<call>)} — the one boolean builtin
-     * whose argument may raise {@link UnusableProviderAnswerException}.
-     */
-    private static final String AVAILABILITY_GATE = "available";
-
-    /**
-     * ⭐ The inline-in-Check catch point of the provider capability's "answered but unusable" signal
-     * ({@code PLAN-binding-expressions} §0.2 a). A capability-carrying function with nothing usable
-     * raises {@link UnusableProviderAnswerException} instead of answering an empty result; inside
-     * {@code available(<call>)} — the gate the loader injects for an inline provider call — that is
-     * exactly "not available", so the argument evaluates to the empty result, which
-     * {@code available} reads as {@code false} and never lets out of the gate. The injected
-     * Precondition then SKIPs the rule. (The operation-side {@code LIBRARY_NOT_AVAILABLE} sentinel
-     * this mirrored went with the last library-dependent operation in wave 4b.)
-     */
-    private static ValuePlan unusableAsUnavailable(ValuePlan argument)
-    {
-        return run ->
-        {
-            try
-            {
-                return argument.eval(run);
-            }
-            catch (UnusableProviderAnswerException ex)
-            {
-                LOGGER.log(System.Logger.Level.DEBUG, "available(): {0}", ex.getMessage());
-                // The empty result: isResultAvailable reads it as "not available".
-                return ConstVector.of(List.of());
-            }
-        };
-    }
+    // ⭐ PLAN-corej-engine-cdash-metadata X-1 (after C-8b): the availability gate
+    // available(<call>) no longer catches the provider capability's "answered but unusable" signal
+    // (UnusableProviderAnswerException) into "not available". Every such signal — a per-call
+    // refusal, a degraded or absent Library, a store that answered nothing — passes through the
+    // gate to RuleRunner's Check-evaluation arm, which SKIPs the rule with the provider's reason
+    // and cause, exactly as for the same call in a binding; the gate's own "precondition not met"
+    // is left for a result that is genuinely empty. (Before: refusals only, 25a8d0a5; before that
+    // §0.2 a of PLAN-binding-expressions read every signal as "not available".)
 
 
     /**
@@ -10650,6 +10625,20 @@ public final class ExprCompiler
                     return null;
                 }
             }
+            if (level == MetadataLevel.LIBRARY && member != null)
+            {
+                // PLAN-corej-engine-cdash-metadata C-8b: a CDASH provider has no field table for a
+                // scenario-only domain (or one its IG does not define), so a LIBRARY variable read
+                // there SKIPs with the reason instead of reading as "not in the IG" (null)
+                String refusal = provider.libraryReadRefusal(
+                        net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS,
+                        CdiscDomainResolver.cdiscDomainOf(member));
+                if (refusal != null)
+                {
+                    throw UnusableProviderAnswerException.refusal(attr.functionName(),
+                            ProviderNeed.Kind.LIBRARY, refusal);
+                }
+            }
             meta = level == MetadataLevel.LIBRARY
                     ? libraryVariableMetadata(provider, ctx.getDefineProvider(), member,
                             ctx.getDatasetResolver(), domain, name)
@@ -12198,6 +12187,17 @@ public final class ExprCompiler
             net.cumba.corej.core.exec.LibraryLists.VALID_CODELIST_DATES,
             Set.of(net.cumba.corej.core.exec.LibraryLists.CT_PACKAGE_TYPES_PARAMETER));
 
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} CE-Q1: list parameters held to a <b>list literal</b>
+     * of string literals from a closed vocabulary, read once per call — {@code core=} of
+     * {@code get_column_order_from_library}. The compile seam checks the vocabulary every package
+     * may use ({@code LibraryLists.CORES}); the package standard's own one is the loader's.
+     */
+    private static final Map<String, Map<String, Set<String>>> STATIC_LIST_VOCABULARIES = Map.of(
+            net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY,
+            Map.of(net.cumba.corej.core.exec.LibraryLists.CORE_PARAMETER,
+                    net.cumba.corej.core.exec.LibraryLists.CORES));
+
     private static final Map<String, Set<String>> LIST_EXPRESSION_PARAMETERS = Map.of(
             net.cumba.corej.core.exec.Minus.NAME,
             Set.of(net.cumba.corej.core.exec.Minus.VALUE_PARAMETER,
@@ -12362,6 +12362,16 @@ public final class ExprCompiler
 
 
     /**
+     * The list parameters held to a list literal of a closed vocabulary
+     * ({@link #STATIC_LIST_VOCABULARIES}), read-only — for the language surface.
+     */
+    public static Map<String, Map<String, Set<String>>> staticListVocabularies()
+    {
+        return STATIC_LIST_VOCABULARIES;
+    }
+
+
+    /**
      * Whether a variable-scope accessor takes the {@code dataset=} keyword at the DATA level
      * ({@link #metadataPlan}: the join-free cross-dataset read of {@code var_label} /
      * {@code var_type} / {@code var_length} / {@code var_format}) — for the language surface.
@@ -12392,6 +12402,8 @@ public final class ExprCompiler
                 Set.of());
         Set<String> listExpressions = LIST_EXPRESSION_PARAMETERS.getOrDefault(descriptor.name(),
                 Set.of());
+        Map<String, Set<String>> listVocabularies = STATIC_LIST_VOCABULARIES
+                .getOrDefault(descriptor.name(), Map.of());
         List<Parameter> params = descriptor.parameters();
         for (int i = 0; i < bound.size(); i++)
         {
@@ -12417,6 +12429,36 @@ public final class ExprCompiler
                 {
                     throw unsupported(
                             vocabularyMessage(descriptor.name(), name, value, vocabulary));
+                }
+            }
+            Set<String> listVocabulary = listVocabularies.get(name);
+            if (listVocabulary != null)
+            {
+                // CE-Q1: a static list of the closed vocabulary — a column or a binding would be
+                // read once per call from row 0, and the loader could not check the package
+                // standard's vocabulary against it
+                if (!(e instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST))
+                {
+                    throw unsupported("argument '" + name + "' of '" + descriptor.name()
+                            + "' takes a static list of string literals, not " + describe(e));
+                }
+                requireStringLiteralMembers(descriptor.name(), name, lit);
+                @SuppressWarnings("unchecked")
+                List<Expr> members = (List<Expr>) lit.value();
+                if (members.isEmpty())
+                {
+                    throw unsupported("argument '" + name + "' of '" + descriptor.name()
+                            + "' names no value; expected one or more of "
+                            + new TreeSet<>(listVocabulary));
+                }
+                for (Expr member : members)
+                {
+                    String value = String.valueOf(((Expr.Lit) member).value());
+                    if (!listVocabulary.contains(value))
+                    {
+                        throw unsupported(
+                                vocabularyMessage(descriptor.name(), name, value, listVocabulary));
+                    }
                 }
             }
             if ((datasetLists.contains(name) || listExpressions.contains(name))

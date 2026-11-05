@@ -55,7 +55,7 @@ find_vars(entry:string@name) kind=value
 floor(x:unknown) kind=value elementwise
 get_codelist_attributes(name:unknown, version:unknown, ct_attribute:string) kind=value aggregate provider=library
 get_column_order_from_dataset() kind=value aggregate
-get_column_order_from_library() kind=value aggregate provider=library
+get_column_order_from_library(core:list<string>?) kind=value aggregate provider=library
 get_dataset_filtered_variables(key_name:string?, key_value:string?) kind=value aggregate provider=library
 get_model_column_order() kind=value aggregate provider=library
 get_model_filtered_variables(key_name:string?, key_value:string?, model_class:string?) kind=value aggregate provider=library
@@ -390,6 +390,7 @@ ct_class_terms.ct_role: literal {Category,Character Response,Original Response,T
 distinct.keep_missings: literal boolean plan-build
 earliest_date.ties: literal {hull,precise}
 empty_within_except_last_row.keep_missings: literal boolean plan-build
+get_column_order_from_library.core: literal-list {Exp,HR,O,Perm,R/C,Req}
 get_dataset_filtered_variables.key_name: literal {core,definition,describedValueDomain,description,examples,label,name,notes,ordinal,role,roleDescription,simpleDatatype,usageRestrictions,variableCcode}
 get_model_filtered_variables.key_name: literal {core,definition,describedValueDomain,description,examples,label,name,notes,ordinal,role,roleDescription,simpleDatatype,usageRestrictions,variableCcode}
 get_model_filtered_variables.model_class: literal {ASSOCIATED PERSONS,EVENTS,FINDINGS,FINDINGS ABOUT,GENERAL OBSERVATIONS,INTERVENTIONS,RELATIONSHIP,SPECIAL PURPOSE,STUDY REFERENCE,TRIAL DESIGN}

@@ -178,6 +178,17 @@ public final class ScenarioLibraryResolver
             return adam.map(base -> CompanionSdtmDefaults.wrap(base, declared, c -> aFactory
                     .forSdtm(c.loaderStandard(), c.loaderVersion(), List.of()).orElse(null)));
         }
+        if (standard.startsWith("cdash"))
+        {
+            // PLAN-corej-engine-cdash-metadata C-12 (CE-D7): a CDASH IG is served from the
+            // store's CDASH view, as a validation run serves it (tryStoreProvider's CDASH branch)
+            // — never through forSdtm, whose binding refuses a non-SDTM-family key (C-3b) and
+            // before it served the CDASH product as if it were an SDTMIG (probe 9907-ref). The two
+            // CT roots stay apart: cdashct then sdtmct, the codetables following the sdtmct head.
+            return aFactory.forCdash(aRef.getStandard(), aRef.getVersion(),
+                    ctIdsWithPrefix(aRef.getCtPackages(), "cdashct"),
+                    ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
+        }
         // SDTM family — a SEND-family ref's own CT root precedes the sdtmct fallback root,
         // mirroring StudyValidationService.tryStoreProvider.
         List<String> ctIds = new ArrayList<>();

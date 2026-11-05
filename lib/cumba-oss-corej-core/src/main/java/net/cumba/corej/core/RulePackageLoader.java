@@ -290,6 +290,11 @@ public final class RulePackageLoader
         // no gate and no provider and silently false-pass (the closed hole this guard exists
         // for); running first also means the walk judges the authored Check only.
         validateDictionaryOperationTypes(pkg);
+        // PLAN-corej-engine-cdash-metadata CE-Q1: the library core reads the package's standard
+        // cannot serve — required_variables() / expected_variables() in a CDASHIG package, a
+        // core= value outside the package standard's vocabulary — are authoring defects. On the
+        // AUTHORED Check, before any gate is injected, as the dictionary gate above.
+        validateLibraryCoreReads(pkg);
         normalizeJoinTypes(pkg);
         injectInlineOperationGates(pkg);
         retainNativeExpr(pkg);
@@ -2487,10 +2492,12 @@ public final class RulePackageLoader
      * of provider needs ({@code PLAN-binding-expressions} §5.2 / I1): a registry function by its
      * provider capability, so a provider-backed function inline in the Check gets exactly the
      * {@code library_available()} / {@code available(<call>)} / {@code dictionary_available("…")}
-     * terms the operation it replaced got. ({@code available(<call>)} reads the capability's
-     * "answered but unusable" signal as "not available" — {@code ExprCompiler}'s availability-gate
-     * arm.) The {@code dictionary_available} call is never gated on itself: it IS the gate, as the
-     * eager binding arm has always treated it.
+     * terms the operation it replaced got. (The capability's "answered but unusable" signal passes
+     * through {@code available(<call>)} to the runner, which SKIPs the rule naming the provider's
+     * reason; on a run whose Library cannot be asked {@code library_available()} stops the fold
+     * first and the runner names the cause — {@code PLAN-corej-engine-cdash-metadata} X-1.) The
+     * {@code dictionary_available} call is never gated on itself: it IS the gate, as the eager
+     * binding arm has always treated it.
      */
     private static void gateTermsForCall(net.cumba.corej.core.expr.ast.Expr.Call call,
             GateWalk walk, boolean defineGuarded)
@@ -6188,6 +6195,205 @@ public final class RulePackageLoader
                 + " declaring external_dictionary_type as a non-blank string literal; installing"
                 + " dictionaries cannot help";
         rule.addLoadError(message);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} CE-Q1 — the package-standard half of the library
+     * core reads (the compile seam checks only the union vocabulary, {@code LibraryLists.CORES},
+     * because it does not know the package): in a package whose primary standard is a CDASH IG
+     * ({@code cdashig/<v>}) a {@code required_variables()} / {@code expected_variables()} call is a
+     * load error — CDASHIG states no {@code Req} / {@code Exp} core (catalog {@code Q361}); and a
+     * {@code get_column_order_from_library(core=[…])} value outside the primary standard's served
+     * vocabulary is one ({@code Req} / {@code Exp} / {@code Perm} on SDTMIG / SENDIG and the TIG
+     * SDTM / SEND legs, {@code HR} / {@code R/C} / {@code O} on CDASHIG and the TIG CDASH leg, none
+     * on an ADaM package — {@code core=} is not served on a structure-keyed run). A package that
+     * declares no primary standard, or another one, is held to the union only. Walks the Check of
+     * every level and every compiled binding, as {@link #validateDictionaryOperationTypes(Rule)}.
+     *
+     * @param pkg
+     *            the package, may be {@code null}
+     */
+    static void validateLibraryCoreReads(@Nullable RulePackage pkg)
+    {
+        if (pkg == null || pkg.getRules() == null || pkg.getStandards() == null)
+        {
+            return;
+        }
+        String primary = null;
+        for (net.cumba.corej.core.model.StandardRef ref : pkg.getStandards())
+        {
+            if (ref != null && ref.role() == net.cumba.corej.core.model.StandardRef.Role.PRIMARY
+                    && ref.id() != null)
+            {
+                primary = ref.id().strip().toLowerCase(java.util.Locale.ROOT);
+                break;
+            }
+        }
+        if (primary == null)
+        {
+            return;
+        }
+        String leg = primary.startsWith("tig/") ? primary.substring(primary.lastIndexOf('/') + 1)
+                : "";
+        boolean cdash = primary.startsWith("cdashig/") || "cdash".equals(leg);
+        boolean adam = primary.startsWith("adam") || "adam".equals(leg);
+        boolean sdtm = primary.startsWith("sdtmig/") || primary.startsWith("sendig/")
+                || "sdtm".equals(leg) || "send".equals(leg);
+        java.util.Set<String> vocabulary;
+        if (cdash)
+        {
+            vocabulary = net.cumba.corej.core.exec.LibraryLists.CDASH_CORES;
+        }
+        else if (adam)
+        {
+            vocabulary = java.util.Set.of();
+        }
+        else if (sdtm)
+        {
+            vocabulary = net.cumba.corej.core.exec.LibraryLists.SDTM_CORES;
+        }
+        else
+        {
+            vocabulary = net.cumba.corej.core.exec.LibraryLists.CORES;
+        }
+        for (Rule rule : pkg.getRules().values())
+        {
+            if (rule == null)
+            {
+                continue;
+            }
+            List<String> findings = new ArrayList<>();
+            List<net.cumba.corej.core.expr.ast.Expr> roots = new ArrayList<>();
+            for (CheckCondition level : rule.checkConditions())
+            {
+                collectExpressions(level, roots);
+            }
+            List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
+            if (compiled != null)
+            {
+                compiled.forEach(binding -> roots.add(binding.expression()));
+            }
+            List<net.cumba.corej.core.expr.ast.Expr.Call> calls = new ArrayList<>();
+            roots.forEach(root -> collectCalls(root, calls));
+            for (net.cumba.corej.core.expr.ast.Expr.Call call : calls)
+            {
+                coreReadFinding(call, primary, cdash, adam, vocabulary).ifPresent(findings::add);
+            }
+            if (!findings.isEmpty())
+            {
+                rule.addLoadError("[" + ruleId(rule) + "] " + String.join("; ", findings));
+            }
+        }
+    }
+
+
+    /** CE-Q1: the load error of one call in a package of primary standard {@code aPrimary}. */
+    private static java.util.Optional<String> coreReadFinding(
+            net.cumba.corej.core.expr.ast.Expr.Call call, String aPrimary, boolean aCdash,
+            boolean aAdam, java.util.Set<String> aVocabulary)
+    {
+        String name = call.name();
+        if (aCdash && (net.cumba.corej.core.exec.LibraryLists.REQUIRED_VARIABLES.equals(name)
+                || net.cumba.corej.core.exec.LibraryLists.EXPECTED_VARIABLES.equals(name)))
+        {
+            return java.util.Optional.of(name + "() in a package of standard " + aPrimary
+                    + ": CDASHIG states no Req / Exp core (its cores are HR, R/C and O), so the"
+                    + " call has no answer on a CDASH run — list the IG's fields by its own core"
+                    + " with get_column_order_from_library(core=[...])");
+        }
+        if (!net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY.equals(name))
+        {
+            return java.util.Optional.empty();
+        }
+        net.cumba.corej.core.expr.ast.Expr core = boundArgument(call,
+                net.cumba.corej.core.exec.LibraryLists.CORE_PARAMETER);
+        if (!(core instanceof net.cumba.corej.core.expr.ast.Expr.Lit lit)
+                || lit.kind() != net.cumba.corej.core.expr.ast.Expr.LitKind.LIST)
+        {
+            return java.util.Optional.empty(); // absent, or the compile seam's own error
+        }
+        if (aAdam)
+        {
+            return java.util.Optional.of(name + "(core=...) in a package of standard " + aPrimary
+                    + ": core= is served on SDTM-family and CDASH runs only, not on a"
+                    + " structure-keyed (ADaM) run");
+        }
+        @SuppressWarnings("unchecked")
+        List<net.cumba.corej.core.expr.ast.Expr> members = (List<net.cumba.corej.core.expr.ast.Expr>) lit
+                .value();
+        List<String> outside = new ArrayList<>();
+        for (net.cumba.corej.core.expr.ast.Expr member : members)
+        {
+            if (member instanceof net.cumba.corej.core.expr.ast.Expr.Lit m
+                    && !aVocabulary.contains(String.valueOf(m.value())))
+            {
+                outside.add(String.valueOf(m.value()));
+            }
+        }
+        return outside.isEmpty() ? java.util.Optional.empty()
+                : java.util.Optional.of(name + "(core=" + outside + ") in a package of standard "
+                        + aPrimary + ": not a core value that standard serves; expected one of "
+                        + new java.util.TreeSet<>(aVocabulary));
+    }
+
+
+    /** The native expressions of a Check tree, in order. */
+    private static void collectExpressions(@Nullable CheckCondition condition,
+            List<net.cumba.corej.core.expr.ast.Expr> out)
+    {
+        if (condition == null)
+        {
+            return;
+        }
+        switch (condition)
+        {
+        case CheckConditionAll all -> all.getConditions().forEach(c -> collectExpressions(c, out));
+        case CheckConditionAny any -> any.getConditions().forEach(c -> collectExpressions(c, out));
+        case CheckConditionNot not -> collectExpressions(not.getCondition(), out);
+        case net.cumba.corej.core.model.CheckConditionExpression expression -> out
+                .add(expression.expr());
+        }
+    }
+
+
+    /** Every call of an expression tree, outer before inner. */
+    private static void collectCalls(net.cumba.corej.core.expr.ast.Expr e,
+            List<net.cumba.corej.core.expr.ast.Expr.Call> out)
+    {
+        switch (e)
+        {
+        case net.cumba.corej.core.expr.ast.Expr.And a -> a.parts()
+                .forEach(p -> collectCalls(p, out));
+        case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts()
+                .forEach(p -> collectCalls(p, out));
+        case net.cumba.corej.core.expr.ast.Expr.Not n -> collectCalls(n.inner(), out);
+        case net.cumba.corej.core.expr.ast.Expr.Binary b ->
+        {
+            collectCalls(b.left(), out);
+            collectCalls(b.right(), out);
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Call c ->
+        {
+            out.add(c);
+            c.args().forEach(a -> collectCalls(a, out));
+            c.kwargs().values().forEach(a -> collectCalls(a, out));
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Lit lit ->
+        {
+            if (lit.kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST)
+            {
+                @SuppressWarnings("unchecked")
+                List<net.cumba.corej.core.expr.ast.Expr> items = (List<net.cumba.corej.core.expr.ast.Expr>) lit
+                        .value();
+                items.forEach(item -> collectCalls(item, out));
+            }
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Ref _ ->
+        {
+            // a reference names no call
+        }
+        }
     }
 
 

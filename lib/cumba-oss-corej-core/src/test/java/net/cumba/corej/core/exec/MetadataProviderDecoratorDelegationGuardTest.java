@@ -435,7 +435,17 @@ class MetadataProviderDecoratorDelegationGuardTest
                     LIST_OF_MAPS_OF_TABLE_RESOLVER),
             capability("getStandardModelVariablesForClass(IDataTable, DatasetResolver, String)",
                     LIST_OF_MAPS + "\\s+%s\\s*\\(\\s*IDataTable\\s+(\\w+)\\s*,"
-                            + "\\s*DatasetResolver\\s+(\\w+)\\s*,\\s*String\\s+(\\w+)\\s*\\)"));
+                            + "\\s*DatasetResolver\\s+(\\w+)\\s*,\\s*String\\s+(\\w+)\\s*\\)"),
+            // PLAN-corej-engine-cdash-metadata C-8 / C-8b: CE-Q1's IG fields by core (the default
+            // re-derives the answer from the decorator's own reads, bypassing the base's override)
+            // and the per-call refusal, whose default "refuses nothing" would let a decorator
+            // answer, for a CDASH provider, the core obligations it refuses.
+            capability("getColumnOrderOfCores(String, Set<String>)",
+                    "(?<![\\w.])List<String>\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*,"
+                            + "\\s*Set<String>\\s+(\\w+)\\s*\\)"),
+            capability("libraryReadRefusal(LibraryRead, String)",
+                    "(?<![\\w.])String\\s+%s\\s*\\(\\s*(?:[\\w.]+\\.)?LibraryRead\\s+(\\w+)"
+                            + "\\s*,\\s*String\\s+(\\w+)\\s*\\)"));
 
     /**
      * Floor on the capability set itself, so an accidental deletion reds.
@@ -446,7 +456,7 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 32;
+    private static final int MIN_CAPABILITIES = 34;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
     private static final int MIN_INTERFACE_DEFAULTS = 27;

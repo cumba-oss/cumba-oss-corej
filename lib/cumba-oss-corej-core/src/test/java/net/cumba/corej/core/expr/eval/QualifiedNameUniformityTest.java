@@ -206,7 +206,7 @@ class QualifiedNameUniformityTest
             get_codelist_attributes | version | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:count(get_codelist_attributes(#S, @N, ct_attribute="Term CCODE"))
             get_codelist_attributes | ct_attribute | - | static string
             get_column_order_from_dataset | - | - | nullary
-            get_column_order_from_library | - | - | nullary
+            get_column_order_from_library | core | - | static list of a closed vocabulary
             get_dataset_filtered_variables | key_name | - | a metadata key
             get_dataset_filtered_variables | key_value | - | a metadata value
             get_model_column_order | - | - | nullary
@@ -890,7 +890,7 @@ class QualifiedNameUniformityTest
                         + " phase 3b; + is_increasing_by_date, PLAN-engine-limits-unowned EL5;"
                         + " + put / putn, PLAN-feature-engine-language EL3; + model_qualifier_label,"
                         + " PLAN-corej-engine-sdtm-increment-gaps G-400; + codetable_terms, G-350)");
-        assertEquals(306,
+        assertEquals(307,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -918,7 +918,9 @@ class QualifiedNameUniformityTest
                         + " PLAN-engine-limits-unowned EL5; + two each for put / putn,"
                         + " PLAN-feature-engine-language EL3; + instrument= on ct_class_terms and"
                         + " fragment on model_qualifier_label, PLAN-corej-engine-sdtm-increment-gaps"
-                        + " G-351 / G-400; + codetable / key / role of codetable_terms, G-350)");
+                        + " G-351 / G-400; + codetable / key / role of codetable_terms, G-350; + core="
+                        + " on get_column_order_from_library, PLAN-corej-engine-cdash-metadata"
+                        + " CE-Q1)");
         assertEquals(36, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"

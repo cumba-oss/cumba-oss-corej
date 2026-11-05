@@ -5,7 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.LibraryRead;
+import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.core.gen.DefineXMLProvider;
@@ -57,7 +60,7 @@ import org.jspecify.annotations.Nullable;
  * read and this class is only ever the DEFINE slot, so a forward would be dead code.
  * </p>
  */
-public final class DefineXmlMetadataProvider implements MetadataProvider
+public final class DefineXmlMetadataProvider implements MetadataProvider, LibraryUnavailableCause
 {
 
     /**
@@ -287,6 +290,26 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
             return fallback.getColumnOrder(domain);
         }
         return order;
+    }
+
+
+    /**
+     * CE-Q1 — the IG's fields by core are the library's answer, never the define's: a sponsor's
+     * {@code Mandatory} is not the standard's core, so this forwards to the library fallback alone
+     * (empty without one).
+     */
+    @Override
+    public List<String> getColumnOrderOfCores(String domain, Set<String> cores)
+    {
+        return fallback != null ? fallback.getColumnOrderOfCores(domain, cores) : List.of();
+    }
+
+
+    /** C-8b — the library fallback's per-call refusal (a capability: forwarded). */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead read, String domain)
+    {
+        return fallback != null ? fallback.libraryReadRefusal(read, domain) : null;
     }
 
 
@@ -622,6 +645,16 @@ public final class DefineXmlMetadataProvider implements MetadataProvider
     public boolean isLibraryUnavailable()
     {
         return fallback != null && fallback.isLibraryUnavailable();
+    }
+
+
+    /** CE-D1 — the fallback's cause, as {@link #isLibraryUnavailable()} is its fact. */
+    @Override
+    public @Nullable String libraryUnavailableCause()
+    {
+        return fallback instanceof LibraryUnavailableCause withCause
+                ? withCause.libraryUnavailableCause()
+                : null;
     }
 
 

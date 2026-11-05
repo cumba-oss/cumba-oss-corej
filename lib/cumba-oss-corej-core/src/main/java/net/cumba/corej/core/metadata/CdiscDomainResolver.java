@@ -1,5 +1,7 @@
 package net.cumba.corej.core.metadata;
 
+import java.util.Locale;
+import java.util.function.Function;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.study.DomainOfHead;
@@ -49,8 +51,50 @@ import org.jspecify.annotations.Nullable;
 public final class CdiscDomainResolver
 {
 
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} P5 (E-7, CE-Q3 (a), CE-D14 (ii)): the key of the
+     * table-level custom metadata entry ({@code DataTableMeta#getMetaData(String)}) that carries a
+     * data set's <b>declared</b> CDISC domain — a declaration source of the same kind as the
+     * Define-XML's, set once by the run that loads the data set (the run's dataset → domain alias
+     * map, {@code StudyValidationParams#datasetDomainAliases}; {@link DeclaredDomainTable}). The
+     * data set carries its own identity, so every domain reader sees it without a resolver, a
+     * static or a thread-local. Precedence: the row-0 {@code DOMAIN} cell, then the Define's
+     * declaration, then this, then the name.
+     */
+    public static final String DECLARED_DOMAIN_KEY = "corej.declaredDomain";
+
     private CdiscDomainResolver()
     {
+    }
+
+
+    /**
+     * The domain {@code aTable} declares for itself ({@link #DECLARED_DOMAIN_KEY}), upper-cased, or
+     * {@code null} when it declares none. ⚠ Like the Define's declaration it is <b>never</b> read
+     * for a supplemental or relationship data set (an {@code RDOMAIN} column, or named
+     * {@code SUPP…} / {@code SQ…}): such a data set is no member of a domain.
+     *
+     * @param aTable
+     *            the data set, or {@code null}
+     * @return the declared domain, or {@code null}
+     */
+    public static @Nullable String declaredDomainOf(@Nullable IDataTable aTable)
+    {
+        if (aTable == null
+                || !(aTable.getMetaData()
+                        .getMetaData(DECLARED_DOMAIN_KEY) instanceof String declared)
+                || declared.isBlank())
+        {
+            return null;
+        }
+        String name = aTable.getMetaData().getName();
+        String upperName = name == null ? "" : name.toUpperCase(Locale.ROOT);
+        if (upperName.startsWith("SUPP") || upperName.startsWith("SQ")
+                || aTable.getMetaData().getColumnIndex("RDOMAIN") >= 0)
+        {
+            return null;
+        }
+        return declared.strip().toUpperCase(Locale.ROOT);
     }
 
 
@@ -63,6 +107,8 @@ public final class CdiscDomainResolver
      * <ol>
      * <li>Value of the {@code DOMAIN} column on row 0 (when the column exists and the row count is
      * &gt; 0 and the value is non-missing/non-empty).</li>
+     * <li>The data set's own declared domain ({@link #declaredDomainOf}: the run's dataset → domain
+     * alias, P5 / E-7).</li>
      * <li>{@link SplitDatasets#unsplitName(String)} of the member name — handles digit- and SUPP/AP
      * letter-suffix splits.</li>
      * <li>Raw member name as a final fallback.</li>
@@ -88,6 +134,9 @@ public final class CdiscDomainResolver
      * resolver's Define declares the member
      * ({@link DatasetResolver.WithInventory#declaredDomainOf}), the declared {@code Domain} — a
      * zero-row {@code FACE} with {@code Domain="FA"} is part of {@code FA};</li>
+     * <li>else the data set's own declared domain ({@link #declaredDomainOf}: the run's dataset →
+     * domain alias, {@code PLAN-corej-engine-cdash-metadata} P5, CE-Q3 (a)) — the Define's
+     * declaration wins over it;</li>
      * <li>else the name, as before ({@link SplitDatasets#unsplitName}) — no Define, no declaration:
      * the member stays what its name says, never a guessed prefix (the "else (a)" half of the
      * ruling; {@code SplitDomainResolution}'s class contract).</li>
@@ -112,11 +161,26 @@ public final class CdiscDomainResolver
     {
         // The body is the shared study reader (PLAN-metadata-store-split D6): the run's inventory
         // enters it reduced to its declaration lookup, so nothing engine-internal is exported.
-        if (aResolver instanceof DatasetResolver.WithInventory inventory)
+        Function<String, @Nullable String> define = aResolver instanceof DatasetResolver.WithInventory inventory
+                ? inventory::declaredDomainOf
+                : null;
+        // P5 (E-7): the data set's own declared domain (the run's alias) answers below the DOMAIN
+        // cell and the Define — the shared reader's declaration slot, so its supplemental /
+        // relationship exclusion holds for the alias exactly as for the Define
+        String declared = declaredDomainOf(aTable);
+        if (declared == null)
         {
-            return DomainOfHead.of(aTable, inventory::declaredDomainOf);
+            return DomainOfHead.of(aTable, define);
         }
-        return DomainOfHead.of(aTable, null);
+        if (define == null)
+        {
+            return DomainOfHead.of(aTable, _ -> declared);
+        }
+        return DomainOfHead.of(aTable, member ->
+        {
+            String byDefine = define.apply(member);
+            return byDefine != null && !byDefine.isBlank() ? byDefine : declared;
+        });
     }
 
 }

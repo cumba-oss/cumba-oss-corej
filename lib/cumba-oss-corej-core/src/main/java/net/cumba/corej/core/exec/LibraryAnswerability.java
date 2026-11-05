@@ -86,4 +86,34 @@ public final class LibraryAnswerability
                 || (defineFallbackPreference() && provider.getDefineVersion() != null);
     }
 
+    /**
+     * The generic cause clause of a degraded provider: the store could not serve a standard it
+     * normally serves (no store configured, or the configured one lacks the product — cache P4
+     * ruling R2).
+     */
+    public static final String LIBRARY_NOT_CONSULTED = "the CDISC Library could not be consulted";
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} CE-D1 — why {@code provider}'s library is
+     * unavailable, as the clause every library SKIP reason and the report's basis line quote: the
+     * provider's own {@link LibraryUnavailableCause} when it names one (a standard the metadata
+     * store never serves), else {@link #LIBRARY_NOT_CONSULTED}.
+     *
+     * @param provider
+     *            the run's library provider
+     * @return the cause clause, never {@code null}
+     */
+    public static String unavailableCause(@Nullable MetadataProvider provider)
+    {
+        if (provider instanceof LibraryUnavailableCause withCause)
+        {
+            String cause = withCause.libraryUnavailableCause();
+            if (cause != null && !cause.isBlank())
+            {
+                return cause;
+            }
+        }
+        return LIBRARY_NOT_CONSULTED;
+    }
+
 }

@@ -75,7 +75,7 @@ public final class ReferencedDomainClass
         if (provider.isLibraryUnavailable() && !LibraryAnswerability.libraryAnswerable(provider))
         {
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
-                    "the CDISC Library could not be consulted");
+                    LibraryAnswerability.unavailableCause(provider));
         }
         Vector domain = args.get(0);
         int rowCount = run.rowCount();

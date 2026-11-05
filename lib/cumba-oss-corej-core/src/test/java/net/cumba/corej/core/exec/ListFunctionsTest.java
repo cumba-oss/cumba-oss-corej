@@ -494,6 +494,23 @@ class ListFunctionsTest
     }
 
 
+    /**
+     * C-2 / CE-D4 (PLAN-corej-engine-cdash-metadata): a CDASHIG run's CT is {@code cdashct} AND
+     * {@code sdtmct} — 420 of CDASHIG 2.3's 455 codelist references are SDTM CT — so the dates of
+     * both roots are valid codelist dates; never another root's.
+     */
+    @Test
+    void validCodelistDatesOfACdashigRunAreTheCdashctAndSdtmctDates()
+    {
+        Library lib = new Library();
+        lib.standard = "cdashig";
+        lib.publishedCtPackages = List.of("cdashct-2024-03-29", "sdtmct-2024-09-27",
+                "adamct-2024-06-28", "sendct-2024-09-27");
+        assertEquals(List.of("2024-03-29", "2024-09-27"),
+                list(LibraryLists.validCodelistDates(run(dm(), lib), args((String) null))));
+    }
+
+
     @Test
     void codelistTermsUnionsTheNamedCodelistsAndSkipsOnAnEmptyUnion()
     {

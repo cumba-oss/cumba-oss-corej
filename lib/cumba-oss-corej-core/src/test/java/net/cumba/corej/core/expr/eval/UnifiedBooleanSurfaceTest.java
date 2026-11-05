@@ -155,23 +155,16 @@ class UnifiedBooleanSurfaceTest
         // "answered but unusable" signal — loud (the rule would report ERROR), never a verdict,
         // neither the old silent no-fire nor the all-fire this guard exists for. In a loaded rule
         // the injected `library_available() and available(domain_is_custom())` Precondition SKIPs
-        // first (available() reads the same signal as "not available"), so the throw is reached
-        // only by a Check evaluated without its gate, as here.
+        // first, so the throw is reached only by a Check evaluated without its gate, as here.
         UnusableProviderAnswerException unusable = assertThrows(
                 UnusableProviderAnswerException.class,
                 () -> eval("domain_is_custom() == false", ctx()));
-        try (net.cumba.datatable.testkit.LoggerCapture log = net.cumba.datatable.testkit.LoggerCapture
-                .attach(ExprCompiler.class.getName()))
-        {
-            assertFalse(eval("available(domain_is_custom())", ctx()).get(0),
-                    "the availability gate reads the signal as not available");
-            // the swallowed signal is traced at DEBUG with its reason (Pack CJ-2 W4)
-            int at = log.indexOfMessageContaining("available(): ");
-            assertTrue(at >= 0, log.messages().toString());
-            assertEquals(java.util.logging.Level.FINE, log.records().get(at).getLevel());
-            assertEquals(java.util.List.of(unusable.getMessage()),
-                    java.util.List.of(log.parametersOf(at)));
-        }
+        // PLAN-corej-engine-cdash-metadata X-1: the availability gate no longer swallows the signal
+        // into "not available" (which made the SKIP read "precondition not met"); it passes it
+        // through unchanged, so the runner's SKIP names the provider's reason
+        UnusableProviderAnswerException gated = assertThrows(UnusableProviderAnswerException.class,
+                () -> eval("available(domain_is_custom())", ctx()));
+        assertEquals(unusable.getMessage(), gated.getMessage());
     }
 
 

@@ -24,13 +24,16 @@ import org.junit.jupiter.api.io.TempDir;
  * external_dictionary_type="meddra")} — the {@code COREJ-SDTM-0108} shape — end to end through the
  * loader and the runner, over a house file the real {@code MedDraConverter} wrote from a synthetic
  * distribution ({@link MedDraMiniDistribution}), loaded the production way (the ENGINE profile of
- * {@code loadDirectory}, which holds {@code decodes.PTCD} only).
+ * {@code loadDirectory}, which holds the {@code decodes} of the five code levels since
+ * {@code PLAN-corej-engine-cdash-metadata} E-11, CE-Q5 (a); {@code PTCD} alone before it).
  *
  * <p>
  * The levels are bound at load from the two column names ({@code --PTCD} is {@code PTCD},
- * {@code --DECOD} is {@code PT}); the lookup reads {@code decodes.PTCD} only, so an LLT code with
- * its LLT name — or an HLT code with its HLT name — fires even where that name is also a PT name.
- * Before the plan the converter wrote no {@code pairs} and the engine scanned {@code pairs} /
+ * {@code --DECOD} is {@code PT}); the lookup reads the code column's level only
+ * ({@code decodes.PTCD} for {@code --PTCD}), so an LLT code with its LLT name — or an HLT code with
+ * its HLT name — fires as a PT pair even where that name is also a PT name, though the engine's
+ * load now holds the LLT and HLT {@code decodes} too (the cross-level hazard stays a fail). Before
+ * the plan the converter wrote no {@code pairs} and the engine scanned {@code pairs} /
  * {@code attributes} only: every non-blank MedDRA row fired. A house-format-1 install (no
  * {@code decodes}) SKIPs the rule with the re-install reason; any other column pairing is the
  * rule's load error.
@@ -130,10 +133,9 @@ class MedDraCodeTermPairTest
 
 
     /**
-     * Every pairing but a code level with its own term level, at a level the pairs are built at
-     * ({@code PTCD}), is the rule's load error: a column naming no level, the two swapped, a term
-     * of another level, an LLT pair (not built, MP-Q2 (b)), and a computed or {@code $} operand.
-     * The {@code COREJ-SDTM-0108} shape and its authored spelling load (control).
+     * Every pairing but a code level with its own term level is the rule's load error: a column
+     * naming no level, the two swapped, a term of another level, and a computed or {@code $}
+     * operand. The {@code COREJ-SDTM-0108} shape and its authored spelling load (control).
      */
     @Test
     void anyOtherPairingIsALoadError() throws IOException
@@ -159,13 +161,67 @@ class MedDraCodeTermPairTest
                 loadError(binding("AEDECOD, AEDECOD")));
         assertEquals(mismatch.formatted("AEPTCD is PTCD, AEPTCD is PTCD"),
                 loadError(inline("AEPTCD, AEPTCD")));
-        String notBuilt = "valid_external_dictionary_code_term_pair reads meddra pairs at %s (%s)"
-                + " — the meddra code↔term pairs are built at [PTCD] only";
-        assertEquals(notBuilt.formatted("LLTCD", "AELLTCD"), loadError(binding("AELLTCD, AELLT")));
-        assertEquals(notBuilt.formatted("SOCCD", "AESOCCD"), loadError(binding("AESOCCD, AESOC")));
-        assertEquals(notBuilt.formatted("HLTCD", "--HLTCD"), loadError(inline("--HLTCD, --HLT")));
         assertNull(load(binding("AEPTCD, AEDECOD")).getLoadError(), "the 0108 shape loads");
         assertNull(load(binding("--PTCD, --DECOD")).getLoadError(), "the authored spelling loads");
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} E-11 (CE-Q5 (a)): the four other code levels are
+     * pair levels — {@code (--LLTCD, --LLT)}, {@code (--HLTCD, --HLT)}, {@code (--HLGTCD, --HLGT)}
+     * and {@code (--SOCCD, --SOC)} load (each was the rule's load error, MP-Q2 (b)), in a binding
+     * and inline.
+     */
+    @Test
+    void theFourOtherCodeLevelsLoad() throws IOException
+    {
+        for (String pairing : List.of("AELLTCD, AELLT", "AEHLTCD, AEHLT", "AEHLGTCD, AEHLGT",
+                "AESOCCD, AESOC", "--LLTCD, --LLT", "--SOCCD, --SOC"))
+        {
+            assertNull(load(binding(pairing)).getLoadError(), pairing);
+            assertNull(load(inline(pairing)).getLoadError(), pairing + " inline");
+        }
+    }
+
+
+    /**
+     * E-11: {@code (AELLTCD, AELLT)} answers at the LLT level, from {@code decodes.LLTCD} only — an
+     * LLT code with its own name passes (row 1, the LLT {@code Gamma}; row 2, a PT's
+     * self-referencing LLT), a mis-coded LLT fires (row 3, another LLT's name; row 4, the LLT's PT
+     * name), and so do a PT code without a self-referencing LLT (row 5, the PT {@code Gamma}: a PT
+     * pair, no LLT pair), an HLT code whose name is an LLT name (row 6), and a code no level holds
+     * (row 7); blank sides are valid (H1).
+     */
+    @Test
+    void anLltCodeAndItsOwnTermPairAndAMisCodedLltFires() throws IOException
+    {
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "1", "2", "3", "4", "5", "6", "7", "8")
+                .str("AELLTCD", "50000003", "10000002", "50000003", "50000005", "10000003",
+                        "20000003", "99999999", "")
+                .str("AELLT", "Gamma", "Beta", "Epsilon", "Alpha", "Gamma", "Beta", "Gamma",
+                        "Alpha")
+                .build();
+        RuntimeDictionaryProvider dicts = MedDraMiniDistribution.install(tmp.resolve("d"),
+                houseFile);
+        assertEquals(List.of(3L, 4L, 5L, 6L, 7L), fired(binding("AELLTCD, AELLT"), ae, dicts));
+        assertEquals(List.of(3L, 4L, 5L, 6L, 7L), fired(inline("AELLTCD, AELLT"), ae, dicts),
+                "inline in the Check");
+    }
+
+
+    /**
+     * E-11: the HLT level reads {@code decodes.HLTCD} only — the HLT {@code 20000003 Beta} pairs,
+     * the PT {@code 10000002 Beta} (a PT code whose name is that HLT's name) fires.
+     */
+    @Test
+    void anHltCodeAndItsOwnTermPairAndAPtCodeIsNoHltCode() throws IOException
+    {
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "1", "2", "3")
+                .str("AEHLTCD", "20000003", "10000002", "20000001")
+                .str("AEHLT", "Beta", "Beta", "Hlt One").build();
+        RuntimeDictionaryProvider dicts = MedDraMiniDistribution.install(tmp.resolve("d"),
+                houseFile);
+        assertEquals(List.of(2L), fired(binding("AEHLTCD, AEHLT"), ae, dicts));
     }
 
 

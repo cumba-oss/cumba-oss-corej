@@ -84,15 +84,53 @@ public final class ListFunctionSupport
         }
         if (provider.isLibraryUnavailable() && !LibraryAnswerability.libraryAnswerable(provider))
         {
+            // CE-D1 (PLAN-corej-engine-cdash-metadata): the provider's own cause — a standard the
+            // store never serves says so — else the generic clause (quote-escaped: it is pattern
+            // text, so the record keeps its [rule, function] parameters)
+            String cause = LibraryAnswerability.unavailableCause(provider);
             LOGGER.log(System.Logger.Level.INFO,
                     LibraryAnswerability.defineFallbackPreference()
                             ? "[{0}] {1}: define fallback requested but the study metadata is not"
                                     + " Define-XML backed — rule will be skipped"
-                            : "[{0}] {1}: the CDISC Library could not be consulted — rule will be"
-                                    + " skipped rather than answered from a non-library source",
+                            : "[{0}] {1}: " + cause.replace("'", "''")
+                                    + " — rule will be skipped rather than answered from a"
+                                    + " non-library source",
                     ruleId(run), function);
-            throw unusable(function, ProviderNeed.Kind.LIBRARY,
-                    "the CDISC Library could not be consulted");
+            throw unusable(function, ProviderNeed.Kind.LIBRARY, cause);
+        }
+        return provider;
+    }
+
+
+    /**
+     * {@link #library(EvalRun, String)} for a read the provider may refuse <b>per call</b>
+     * ({@code PLAN-corej-engine-cdash-metadata} C-8b): after the provider-wide conditions, the
+     * provider's own {@link MetadataProvider#libraryReadRefusal} for {@code read} on {@code domain}
+     * — a refused read SKIPs the rule with that reason, so it never reaches the rule as an empty
+     * list, while every other read of the same provider still answers.
+     *
+     * @param run
+     *            the evaluation run
+     * @param function
+     *            the calling function, named in the signal
+     * @param read
+     *            the read the function is about to make
+     * @param domain
+     *            the dataset's CDISC domain code
+     * @return the provider
+     * @throws UnusableProviderAnswerException
+     *             when the rule must SKIP
+     */
+    static MetadataProvider library(EvalRun run, String function, LibraryRead read, String domain)
+    {
+        MetadataProvider provider = library(run, function);
+        String refusal = provider.libraryReadRefusal(read, domain);
+        if (refusal != null)
+        {
+            LOGGER.log(System.Logger.Level.INFO, "[{0}] {1}: {2} — rule will be skipped",
+                    ruleId(run), function, refusal);
+            throw UnusableProviderAnswerException.refusal(function, ProviderNeed.Kind.LIBRARY,
+                    refusal);
         }
         return provider;
     }

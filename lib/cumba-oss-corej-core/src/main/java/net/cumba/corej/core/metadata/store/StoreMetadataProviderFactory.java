@@ -255,6 +255,46 @@ public final class StoreMetadataProviderFactory
 
 
     /**
+     * {@code PLAN-corej-engine-cdash-metadata} C-6 (E-2, E-10; CE-D3, CE-D5) — a CDASH IG provider:
+     * the store's CDASH-mode view ({@code StandardsMetadata}'s {@code bindCdash}) over the study
+     * library {@link CdiscLibraryMetadataLibrary#fromStoredCdash} builds from the same domains. Its
+     * field orders, {@code var_*("LIBRARY")}, {@code variable_names}, {@code standard_domains} and
+     * codelists answer from the CDASH IG; the core obligations, the model walks and a scenario-only
+     * domain's field list are refused per call
+     * ({@link MetadataLibraryProvider#libraryReadRefusal}). The codetables follow the
+     * {@code sdtmct} head (CE-D5): codetables pair SDTM CT codelists, and a {@code cdashct}
+     * package's date must not pick the edition in force.
+     *
+     * @param aStandard
+     *            the run standard ({@code cdashig})
+     * @param aVersion
+     *            its version ({@code 2-3})
+     * @param aCdashCtPackageIds
+     *            the {@code cdashct} package ids, precedence order; may be empty
+     * @param aSdtmCtPackageIds
+     *            the {@code sdtmct} package ids, precedence order; may be empty
+     * @return the provider, or empty when the store holds no such CDASH IG
+     */
+    public Optional<MetadataProvider> forCdash(String aStandard, String aVersion,
+            List<String> aCdashCtPackageIds, List<String> aSdtmCtPackageIds)
+    {
+        return StandardsMetadata.bind(store,
+                StandardsRequest.cdash(aStandard, aVersion, aCdashCtPackageIds, aSdtmCtPackageIds))
+                .map(bound ->
+                {
+                    StoreStandardsView view = bound.view();
+                    CdiscLibraryMetadataLibrary library = CdiscLibraryMetadataLibrary
+                            .fromStoredCdash(aStandard, aVersion, view.cdashDomains(),
+                                    bound.ctPackages(), bound.sdtmCtPackages(),
+                                    bound.publishedCtPackages());
+                    // CE-D5: the edition in force follows the sdtmct head, never the cdashct one
+                    return MetadataLibraryProvider.overStore(library, view)
+                            .withCodetables(codetables(), head(bound.sdtmCtPackages()));
+                });
+    }
+
+
+    /**
      * Builds an ADaM provider from the store — the store-backed sibling of the deleted
      * {@code PickleMetadataProviderFactory.forAdam}, assembling the ordered declared-product list
      * through the same {@link DeclaredAdamProducts#assemble} choke point (⚠⚠ both cache paths MUST

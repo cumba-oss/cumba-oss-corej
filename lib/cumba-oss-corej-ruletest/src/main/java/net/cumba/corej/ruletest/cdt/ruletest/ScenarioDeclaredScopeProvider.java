@@ -8,6 +8,7 @@ import java.util.Set;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.DefineFirstPreference;
+import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.datatable.DataTableMeta;
@@ -493,6 +494,22 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     public List<String> getColumnOrder(String aDomain)
     {
         return base.getColumnOrder(aDomain);
+    }
+
+
+    /** CE-Q1 — the base provider's IG fields by core (a capability: forwarded). */
+    @Override
+    public List<String> getColumnOrderOfCores(String aDomain, Set<String> aCores)
+    {
+        return base.getColumnOrderOfCores(aDomain, aCores);
+    }
+
+
+    /** C-8b — the base provider's per-call refusal (a capability: forwarded). */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead aRead, String aDomain)
+    {
+        return base.libraryReadRefusal(aRead, aDomain);
     }
 
 

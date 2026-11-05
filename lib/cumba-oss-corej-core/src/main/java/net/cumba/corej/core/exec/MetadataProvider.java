@@ -276,6 +276,69 @@ public interface MetadataProvider
      */
     List<String> getColumnOrder(String domain);
 
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} CE-Q1 —
+     * {@code get_column_order_from_library(core=[…])}: the IG's fields of {@code domain} whose core
+     * is one of {@code cores}, in the IG's order, compared <b>verbatim</b> with the served core
+     * ({@code Req} / {@code Exp} / {@code Perm} on an SDTM-family IG, {@code HR} / {@code R/C} /
+     * {@code O} on a CDASH IG) and <b>not</b> intersected with the dataset's columns — so an absent
+     * {@code HR} field is listed.
+     *
+     * <p>
+     * The default filters {@link #getColumnOrder} by the core attribute (key {@code "core"}) of
+     * {@link #getVariableMetadata} — correct for any domain-keyed provider; a provider that holds
+     * the cores beside the order answers in one pass. ⚠ A capability: a decorator forwards it.
+     * </p>
+     *
+     * @param domain
+     *            the domain name
+     * @param cores
+     *            the core values to keep, exact spelling
+     * @return the names, possibly empty (no field of those cores); empty too when the domain is
+     *         unknown — callers decide that case from {@link #getColumnOrder} first
+     */
+    default List<String> getColumnOrderOfCores(String domain, Set<String> cores)
+    {
+        List<String> out = new java.util.ArrayList<>();
+        for (String name : getColumnOrder(domain))
+        {
+            Map<String, String> meta = getVariableMetadata(domain, name);
+            // null-safe: an immutable Set's contains(null) throws, and a field may carry no core
+            String core = meta == null ? null : meta.get("core");
+            if (core != null && cores.contains(core))
+            {
+                out.add(name);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} C-8b — the per-call refusal: why this provider has
+     * no answer for the library read {@code read} on {@code domain}, or {@code null} when it
+     * answers. The list functions ask it before the read and SKIP the rule with the reason
+     * ({@code ListFunctionSupport.library}), so a refused read never reaches a rule as an empty
+     * list — while every other read of the same provider still answers (the provider-global SKIP is
+     * {@link #isLibraryUnavailable()}).
+     *
+     * <p>
+     * The default refuses nothing. ⚠ A capability: a decorator that inherited it would answer, on
+     * behalf of a CDASH provider, the core obligations it refuses — so every decorator forwards it.
+     * </p>
+     *
+     * @param read
+     *            the read about to be made
+     * @param domain
+     *            the dataset's CDISC domain code
+     * @return the reason (lower-case start, no final stop), or {@code null}
+     */
+    default @Nullable String libraryReadRefusal(LibraryRead read, String domain)
+    {
+        return null;
+    }
+
     /**
      * One published occurrence of a variable NAME somewhere in a CDISC Library product: the domain
      * that publishes it, plus the two attributes the Library actually carries for it.

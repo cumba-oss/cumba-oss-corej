@@ -22,6 +22,7 @@ import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.standards.Answer;
+import net.cumba.cdisc.metadata.store.standards.CdashDomain;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
 import net.cumba.cdisc.metadata.store.standards.DeclaredAdamProduct;
 import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
@@ -36,6 +37,8 @@ import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.cdisc.metadata.store.standards.UsageRestrictions;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.LibraryLists;
+import net.cumba.corej.core.exec.LibraryRead;
+import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
@@ -103,7 +106,7 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  */
 @CustomLog
-public final class MetadataLibraryProvider implements MetadataProvider
+public final class MetadataLibraryProvider implements MetadataProvider, LibraryUnavailableCause
 {
 
     private static final String ATTR_NAME = "name";
@@ -138,6 +141,13 @@ public final class MetadataLibraryProvider implements MetadataProvider
     private final @Nullable String standardVersion;
 
     private final boolean libraryFailed;
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} CE-D1 — why {@link #libraryFailed} holds, when the
+     * cause is not the generic one: set only by {@link #notServed} (a standard the metadata store
+     * never serves); {@code null} for every other provider, a {@link #degraded} one included.
+     */
+    private final @Nullable String unavailableCause;
 
     /**
      * The store's standards view this provider reads its {@code Stored*}-backed answers from, or
@@ -293,7 +303,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
             @Nullable StoreStandardsView aView, Source aTier1Source)
     {
         this(aLibrary, aStandardName, aStandardVersion, aLibraryFailed, aView, aTier1Source, null,
-                null);
+                null, null);
     }
 
 
@@ -301,12 +311,13 @@ public final class MetadataLibraryProvider implements MetadataProvider
             @Nullable String aStandardVersion, boolean aLibraryFailed,
             @Nullable StoreStandardsView aView, Source aTier1Source,
             net.cumba.cdisc.metadata.store.@Nullable StoredCodetables aCodetables,
-            @Nullable String aHeadCtPackageId)
+            @Nullable String aHeadCtPackageId, @Nullable String aUnavailableCause)
     {
         library = Objects.requireNonNull(aLibrary, "library");
         standardName = aStandardName;
         standardVersion = aStandardVersion;
         libraryFailed = aLibraryFailed;
+        unavailableCause = aUnavailableCause;
         view = aView;
         tier1Source = aTier1Source;
         codetableResolver = aCodetables == null ? null
@@ -333,7 +344,7 @@ public final class MetadataLibraryProvider implements MetadataProvider
             @Nullable String aHeadCtPackageId)
     {
         return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
-                view, tier1Source, aCodetables, aHeadCtPackageId);
+                view, tier1Source, aCodetables, aHeadCtPackageId, unavailableCause);
     }
 
 
@@ -380,12 +391,56 @@ public final class MetadataLibraryProvider implements MetadataProvider
      */
     public static MetadataLibraryProvider degraded(IMetadataLibrary aLibrary, Throwable aCause)
     {
+        // CE-D1 (PLAN-corej-engine-cdash-metadata): the cause leads; "product fetch failed" named
+        // the network fetch that cache P4 cut, which no run performs any more.
         LOGGER.log(System.Logger.Level.WARNING,
-                "CDISC Library product fetch failed; class-hierarchy queries will be reported as "
-                        + "library-not-available. Cause: {0}",
+                "The CDISC Library metadata is not available for this run; library-dependent "
+                        + "rules SKIP. Cause: {0}",
                 aCause != null ? String.valueOf(aCause) : "<null>");
         return new MetadataLibraryProvider(aLibrary, null, null, List.of(), null, null, true, null,
                 null, null);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} CE-D1 / E-4 — the provider of a run whose standard
+     * the metadata store <b>never</b> serves (an {@code UNKNOWN}-kind run: a sponsor standard, a
+     * TIG package selection; a CDASH run until the store serves CDASH): degraded exactly as
+     * {@link #degraded} — the library-dependent answers SKIP, the data-level ones are the study
+     * library's — but its cause is named: <em>"standard {@code <std> <ver>} is not served by the
+     * metadata store"</em> ({@link #libraryUnavailableCause()}), in the log line, every skipped
+     * rule's reason and the report's {@code Library_Metadata_Basis}.
+     *
+     * <p>
+     * Until this factory such a run got the plain study-only provider, which answered
+     * {@code required_variables()} / {@code expected_variables()} /
+     * {@code get_column_order_from_library()} from the study's own metadata or the empty set,
+     * without a SKIP (catalog probe E2, {@code COREJ-CDASH-9907} / {@code 9908}).
+     * </p>
+     *
+     * @param aLibrary
+     *            the study's metadata library (its data-level answers stay available)
+     * @param aStandard
+     *            the run's standard, e.g. {@code cdashig}
+     * @param aVersion
+     *            its version, e.g. {@code 2-3}; blank when the run names none
+     * @return the degraded provider naming its cause
+     */
+    public static MetadataLibraryProvider notServed(IMetadataLibrary aLibrary,
+            @Nullable String aStandard, @Nullable String aVersion)
+    {
+        String named = ((aStandard == null ? "" : aStandard) + " "
+                + (aVersion == null ? "" : aVersion)).strip();
+        if (named.isEmpty())
+        {
+            named = "(none)";
+        }
+        String cause = "standard " + named + " is not served by the metadata store";
+        LOGGER.log(System.Logger.Level.WARNING,
+                "Standard {0} is not served by the metadata store; library-dependent rules SKIP.",
+                named);
+        return new MetadataLibraryProvider(aLibrary, null, null, true, null, Source.DECLARED, null,
+                null, cause);
     }
 
     // ------------------------------------------------------------------
@@ -448,9 +503,27 @@ public final class MetadataLibraryProvider implements MetadataProvider
     }
 
 
+    /**
+     * CE-D1 — the named cause of a {@link #notServed} provider; {@code null} for every other one
+     * (the generic clause, {@code LibraryAnswerability.LIBRARY_NOT_CONSULTED}).
+     */
+    @Override
+    public @Nullable String libraryUnavailableCause()
+    {
+        return libraryFailed ? unavailableCause : null;
+    }
+
+
     @Override
     public List<String> getRequiredVariables(String aDomain)
     {
+        if (hasCdashProduct())
+        {
+            // CE-Q1: refused — CDASHIG states no Req core; the list functions ask
+            // libraryReadRefusal(CORE_OBLIGATIONS) first and SKIP, so this empty list is never a
+            // rule's answer (C-8b)
+            return List.of();
+        }
         if (!hasSdtmProduct())
         {
             return columnNamesWhere(aDomain, col -> "Req".equals(coreOf(col)));
@@ -462,6 +535,11 @@ public final class MetadataLibraryProvider implements MetadataProvider
     @Override
     public List<String> getExpectedVariables(String aDomain)
     {
+        if (hasCdashProduct())
+        {
+            // CE-Q1: refused, as getRequiredVariables
+            return List.of();
+        }
         if (!hasSdtmProduct())
         {
             return columnNamesWhere(aDomain, col ->
@@ -477,12 +555,124 @@ public final class MetadataLibraryProvider implements MetadataProvider
     @Override
     public List<String> getColumnOrder(String aDomain)
     {
+        // CE-D3 / look L8: the CDASH arm is tested BEFORE the SDTM arm, so a CDASH view never
+        // reaches an SDTM walk (and a planted CDASH arm on an SDTM view takes effect)
+        if (hasCdashProduct())
+        {
+            return cdashFieldTable(aDomain).map(CdashDomain::fieldNames).orElse(List.of());
+        }
         if (!hasSdtmProduct())
         {
             return columnsOf(aDomain).stream().map(IColumnMetadata::getName).toList();
         }
         // Domain-string entry point: no dataset, so the library-view sniff (CDW-D2 (b)).
         return namesOf(store().standardVariables(aDomain, this::librarySniffClass));
+    }
+
+
+    /**
+     * CE-Q1 — the IG's fields of {@code aDomain} whose core is one of {@code aCores}, verbatim, in
+     * the IG's order, not intersected with any dataset: a CDASH IG's field table ({@code HR} /
+     * {@code R/C} / {@code O}), an SDTM-family IG's merged IG + model list ({@code Req} /
+     * {@code Exp} / {@code Perm}), else the library's own columns.
+     */
+    @Override
+    public List<String> getColumnOrderOfCores(String aDomain, Set<String> aCores)
+    {
+        if (hasCdashProduct())
+        {
+            List<String> out = new ArrayList<>();
+            cdashFieldTable(aDomain).ifPresent(d -> d.fields().forEach(f ->
+            {
+                if (hasCore(aCores, f.core()))
+                {
+                    out.add(Objects.requireNonNull(f.name(), "a CdashDomain field is named"));
+                }
+            }));
+            return List.copyOf(out);
+        }
+        if (!hasSdtmProduct())
+        {
+            return columnNamesWhere(aDomain, col -> hasCore(aCores, coreOf(col)));
+        }
+        List<String> out = new ArrayList<>();
+        for (StandardVariable v : store().standardVariables(aDomain, this::librarySniffClass))
+        {
+            if (hasCore(aCores, v.attributes().get("core")))
+            {
+                out.add(v.name());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} C-8b — the per-call refusals of a CDASH provider
+     * (every other provider refuses nothing here; a failed one SKIPs provider-wide through
+     * {@link #isLibraryUnavailable()}):
+     * <ul>
+     * <li>{@link LibraryRead#CORE_OBLIGATIONS} — CDASHIG states no {@code Req} / {@code Exp} core
+     * (CE-Q1, catalog {@code Q361});</li>
+     * <li>{@link LibraryRead#DOMAIN_FIELDS} — a domain the IG publishes no domain-level field table
+     * for (its fields exist only in scenarios: CDASHIG 2.3's DM, DS, EG, GF, LB, MB, MI, MS, PC,
+     * PE, SA) and a domain the IG does not define (a CDASH run binds no model to walk);</li>
+     * <li>{@link LibraryRead#MODEL} — a CDASH run binds no SDTM model (CE-D3).</li>
+     * </ul>
+     */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead aRead, String aDomain)
+    {
+        if (!hasCdashProduct())
+        {
+            return null;
+        }
+        String ig = cdashIgName();
+        return switch (aRead)
+        {
+        case CORE_OBLIGATIONS -> ig + " states no Req / Exp core (its cores are HR, R/C and O), so"
+                + " required_variables() / expected_variables() have no answer on a CDASH run;"
+                + " get_column_order_from_library(core=[...]) lists the IG's fields by its own core";
+        case DOMAIN_FIELDS ->
+        {
+            Optional<CdashDomain> domain = store().cdashDomain(aDomain);
+            if (domain.isEmpty())
+            {
+                yield ig + " defines no domain " + aDomain
+                        + ", and a CDASH run reads no model to walk";
+            }
+            yield domain.get().hasFieldTable() ? null
+                    : ig + " publishes no domain-level field table for " + domain.get().code()
+                            + " (its fields exist only in scenarios), and the dataset is placed in"
+                            + " no scenario";
+        }
+        case MODEL -> ig + " binds no SDTM model, so a model walk has no answer on a CDASH run";
+        };
+    }
+
+
+    /**
+     * Whether {@code aCore} is one of {@code aCores} — {@code false} for a field without a core (an
+     * immutable {@code Set}'s {@code contains(null)} throws).
+     */
+    private static boolean hasCore(Set<String> aCores, @Nullable String aCore)
+    {
+        return aCore != null && aCores.contains(aCore);
+    }
+
+
+    /** {@code CDASHIG <version>} of the bound CDASH view, for a refusal's reason. */
+    private String cdashIgName()
+    {
+        String version = store().version();
+        return "CDASHIG" + (version == null || version.isBlank() ? "" : " " + version);
+    }
+
+
+    /** The bound CDASH IG's domain when it has a domain-level field table, else empty. */
+    private Optional<CdashDomain> cdashFieldTable(String aDomain)
+    {
+        return store().cdashDomain(aDomain).filter(CdashDomain::hasFieldTable);
     }
 
 
@@ -543,6 +733,17 @@ public final class MetadataLibraryProvider implements MetadataProvider
     private boolean hasSdtmProduct()
     {
         return !libraryFailed && view != null && view.hasSdtmProduct();
+    }
+
+
+    /**
+     * True when a CDASH IG is bound ({@code PLAN-corej-engine-cdash-metadata} CE-D3: the CDASH mode
+     * of the view) and the library has not failed. Every CDASH arm is tested before the SDTM arm at
+     * its site (look L8).
+     */
+    private boolean hasCdashProduct()
+    {
+        return !libraryFailed && view != null && view.hasCdashProduct();
     }
 
 

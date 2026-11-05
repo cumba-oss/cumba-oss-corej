@@ -3,8 +3,9 @@ package net.cumba.corej.core.metadata;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.LibraryRead;
+import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.datatable.IDataTable;
@@ -25,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  * dataset classes) still comes from the ADaM run provider.
  * </p>
  */
-public final class CompanionDomainsProvider implements MetadataProvider
+public final class CompanionDomainsProvider implements MetadataProvider, LibraryUnavailableCause
 {
 
     private final MetadataProvider base;
@@ -156,6 +157,16 @@ public final class CompanionDomainsProvider implements MetadataProvider
     }
 
 
+    /** CE-D1 — the base provider's cause, as {@link #isLibraryUnavailable()} is its fact. */
+    @Override
+    public @Nullable String libraryUnavailableCause()
+    {
+        return base instanceof LibraryUnavailableCause withCause
+                ? withCause.libraryUnavailableCause()
+                : null;
+    }
+
+
     /**
      * ⚠ Delegates the full form, subclass tokens included (see
      * {@link MetadataProvider#getRequiredVariablesForStructure(String, List)}): dropping the
@@ -190,6 +201,22 @@ public final class CompanionDomainsProvider implements MetadataProvider
     public List<String> getColumnOrder(String domain)
     {
         return base.getColumnOrder(domain);
+    }
+
+
+    /** CE-Q1 — the base provider's IG fields by core (a capability: forwarded). */
+    @Override
+    public List<String> getColumnOrderOfCores(String domain, Set<String> cores)
+    {
+        return base.getColumnOrderOfCores(domain, cores);
+    }
+
+
+    /** C-8b — the base provider's per-call refusal (a capability: forwarded). */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead read, String domain)
+    {
+        return base.libraryReadRefusal(read, domain);
     }
 
 

@@ -114,6 +114,28 @@ public final class LibraryLists
     /** The {@code ct_class} parameter of {@link #CT_CLASS_TERMS}. */
     public static final String CT_CLASS_PARAMETER = "ct_class";
 
+    /**
+     * The optional {@code core} parameter of {@link #GET_COLUMN_ORDER_FROM_LIBRARY}
+     * ({@code PLAN-corej-engine-cdash-metadata} CE-Q1): a list literal of core values.
+     */
+    public static final String CORE_PARAMETER = "core";
+
+    /** The core values an SDTM-family IG serves ({@code Req} / {@code Exp} / {@code Perm}). */
+    public static final Set<String> SDTM_CORES = Set.of("Req", "Exp", "Perm");
+
+    /**
+     * The core values a CDASH IG serves ({@code HR} / {@code R/C} / {@code O}), authored as CDASHIG
+     * states them (catalog {@code Q361} consequence (1)).
+     */
+    public static final Set<String> CDASH_CORES = Set.of("HR", "R/C", "O");
+
+    /**
+     * The {@code core=} vocabulary at the compile seam, where the package's standard is not known:
+     * the union of {@link #SDTM_CORES} and {@link #CDASH_CORES}. The package standard's own
+     * vocabulary is the loader's check ({@code RulePackageLoader.validateCoreVocabulary}).
+     */
+    public static final Set<String> CORES = Set.of("Req", "Exp", "Perm", "HR", "R/C", "O");
+
     /** The {@code ct_role} parameter of {@link #CT_CLASS_TERMS}. */
     public static final String CT_ROLE_PARAMETER = "ct_role";
 
@@ -173,11 +195,13 @@ public final class LibraryLists
 
     /**
      * Maps a CDISC standard (e.g. {@code sdtmig}) to the set of eligible CT-package-type prefixes
-     * used to split a package identifier like {@code "sdtmct-2023-10-26"}.
+     * used to split a package identifier like {@code "sdtmct-2023-10-26"}. A CDASHIG run's CT is
+     * {@code cdashct} <b>and</b> {@code sdtmct} ({@code PLAN-corej-engine-cdash-metadata} CE-D4:
+     * 420 of CDASHIG 2.3's 455 codelist references are SDTM CT), the roots the run consumes.
      */
     private static final Map<String, Set<String>> STANDARD_TO_PACKAGE_TYPES = Map.of("sdtmig",
-            Set.of(SDTMCT), "sendig", Set.of("sendct"), "cdashig", Set.of("cdashct"), "adamig",
-            Set.of(SDTMCT, "adamct"), "usdm", Set.of("ddfct", SDTMCT));
+            Set.of(SDTMCT), "sendig", Set.of("sendct"), "cdashig", Set.of("cdashct", SDTMCT),
+            "adamig", Set.of(SDTMCT, "adamct"), "usdm", Set.of("ddfct", SDTMCT));
 
     private LibraryLists()
     {
@@ -227,8 +251,11 @@ public final class LibraryLists
      */
     private static Vector coreVariables(EvalRun run, String function, boolean expected)
     {
-        MetadataProvider provider = ListFunctionSupport.library(run, function);
         IDataTable table = run.ctx().getTable();
+        // C-8b: a CDASH provider refuses the core obligations (CE-Q1) — a SKIP with its reason,
+        // never an empty list
+        MetadataProvider provider = ListFunctionSupport.library(run, function,
+                LibraryRead.CORE_OBLIGATIONS, CdiscDomainResolver.cdiscDomainOf(table));
         List<String> published;
         if (!provider.supportsStructureKeyedVariables())
         {
@@ -379,23 +406,47 @@ public final class LibraryLists
 
 
     /**
-     * {@code get_column_order_from_library()} — the IG's variable order of the dataset's domain
-     * (algorithm B). A domain absent from the library's variable model resolves to nothing, and
-     * that is a SKIP (J10): an empty order would defeat the rules' own
+     * {@code get_column_order_from_library(core=)} — the IG's variable order of the dataset's
+     * domain (algorithm B). A domain absent from the library's variable model resolves to nothing,
+     * and that is a SKIP (J10): an empty order would defeat the rules' own
      * {@code not empty($column_order_from_library)} guard, because the per-row scalar {@code empty}
      * is not list-aware.
+     *
+     * <p>
+     * {@code core=[…]} ({@code PLAN-corej-engine-cdash-metadata} CE-Q1): only the fields of those
+     * core values, compared verbatim with the served core ({@code Req} / {@code Exp} / {@code Perm}
+     * on an SDTM-family IG, {@code HR} / {@code R/C} / {@code O} on a CDASH IG), in the IG's order
+     * and <b>not</b> intersected with the dataset's columns. The domain's order is still read
+     * first: no order is the SKIP above, while an order with no field of those cores is a
+     * legitimate empty list. A structure-keyed (ADaM) provider does not serve it and SKIPs. A CDASH
+     * provider refuses a domain with no field table (C-8b: a scenario-only domain, a domain the IG
+     * does not define) before any read.
+     * </p>
      *
      * @param run
      *            the evaluation run
      * @param args
-     *            no arguments
-     * @return the broadcast list, never empty
+     *            the bound {@code core} list, or none
+     * @return the broadcast list; empty only for a {@code core=} filter that keeps nothing
      */
     public static Vector columnOrderFromLibrary(EvalRun run, List<Vector> args)
     {
-        MetadataProvider provider = ListFunctionSupport.library(run, GET_COLUMN_ORDER_FROM_LIBRARY);
         IDataTable table = run.ctx().getTable();
         String domain = CdiscDomainResolver.cdiscDomainOf(table);
+        MetadataProvider provider = ListFunctionSupport.library(run, GET_COLUMN_ORDER_FROM_LIBRARY,
+                LibraryRead.DOMAIN_FIELDS, domain);
+        Set<String> cores = args.isEmpty() || args.get(0) == null ? Set.of()
+                : Set.copyOf(ListFunctionSupport.staticStrings(args.get(0), run.rowCount()));
+        if (!cores.isEmpty() && provider.supportsStructureKeyedVariables())
+        {
+            LOGGER.log(System.Logger.Level.INFO,
+                    "[{0}] {1}: core= is not served on a structure-keyed (ADaM) run — rule will be"
+                            + " skipped",
+                    ListFunctionSupport.ruleId(run), GET_COLUMN_ORDER_FROM_LIBRARY);
+            throw ListFunctionSupport.unusable(GET_COLUMN_ORDER_FROM_LIBRARY,
+                    ProviderNeed.Kind.LIBRARY,
+                    "core= is not served on a structure-keyed (ADaM) run");
+        }
         List<String> order;
         if (provider.supportsStructureKeyedVariables())
         {
@@ -428,6 +479,11 @@ public final class LibraryLists
                     ProviderNeed.Kind.LIBRARY,
                     "no library column order for domain " + table.getMetaData().getName());
         }
+        if (!cores.isEmpty())
+        {
+            return ListFunctionSupport.broadcast(GET_COLUMN_ORDER_FROM_LIBRARY,
+                    provider.getColumnOrderOfCores(domain, cores));
+        }
         return ListFunctionSupport.broadcast(GET_COLUMN_ORDER_FROM_LIBRARY, order);
     }
 
@@ -447,8 +503,9 @@ public final class LibraryLists
      */
     public static Vector modelColumnOrder(EvalRun run, List<Vector> args)
     {
-        MetadataProvider provider = ListFunctionSupport.library(run, GET_MODEL_COLUMN_ORDER);
         IDataTable table = run.ctx().getTable();
+        MetadataProvider provider = ListFunctionSupport.library(run, GET_MODEL_COLUMN_ORDER,
+                LibraryRead.MODEL, CdiscDomainResolver.cdiscDomainOf(table));
         List<String> order = provider.getStandardModelVariables(table,
                 run.ctx().getDatasetResolver());
         if (order == null || order.isEmpty())
@@ -480,8 +537,9 @@ public final class LibraryLists
      */
     public static Vector permittedColumnOrder(EvalRun run, List<Vector> args)
     {
-        MetadataProvider provider = ListFunctionSupport.library(run, GET_PERMITTED_COLUMN_ORDER);
         IDataTable table = run.ctx().getTable();
+        MetadataProvider provider = ListFunctionSupport.library(run, GET_PERMITTED_COLUMN_ORDER,
+                LibraryRead.MODEL, CdiscDomainResolver.cdiscDomainOf(table));
         List<String> order = PermittedColumnOrder.resolve(provider, table,
                 run.ctx().getDatasetResolver());
         if (order == null || order.isEmpty())
@@ -624,8 +682,9 @@ public final class LibraryLists
      */
     public static Vector modelFilteredVariables(EvalRun run, List<Vector> args)
     {
-        MetadataProvider provider = ListFunctionSupport.library(run, GET_MODEL_FILTERED_VARIABLES);
         IDataTable table = run.ctx().getTable();
+        MetadataProvider provider = ListFunctionSupport.library(run, GET_MODEL_FILTERED_VARIABLES,
+                LibraryRead.MODEL, CdiscDomainResolver.cdiscDomainOf(table));
         DatasetResolver resolver = run.ctx().getDatasetResolver();
         String keyName = ListFunctionSupport.staticString(args.get(0), run.rowCount());
         String keyValue = ListFunctionSupport.staticString(args.get(1), run.rowCount(),

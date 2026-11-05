@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +31,7 @@ import net.cumba.corej.core.VersionInfo;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.metadata.CompanionDomainsProvider;
+import net.cumba.corej.core.metadata.DeclaredDomainTable;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RulePackage;
@@ -125,6 +127,9 @@ public final class StudyValidationService
 
     /** The ADaM CT root. */
     private static final String ADAMCT_ROOT = "adamct";
+
+    /** The CDASH CT root ({@code PLAN-corej-engine-cdash-metadata} CE-D4). */
+    private static final String CDASHCT_ROOT = "cdashct";
 
     /** The normalised member name of the Trial Summary (CTD-2's second CT source). */
     private static final String TRIAL_SUMMARY = "TS";
@@ -292,8 +297,10 @@ public final class StudyValidationService
         // without paying the load cost up front. Files designated as the define.xml / rules
         // file(s) are excluded — they are not data tables and must never be opened as one.
         Set<Path> excludedFiles = excludedLibraryFiles(params);
+        // P5 (E-7, CE-Q3 (a)): a data set the run's alias map names carries its declared domain
+        DomainAliases aliases = new DomainAliases(params.datasetDomainAliases());
         LoadedLibrary loaded = loadDatasets(manager, dataLibrary, params.datasetFilter(),
-                excludedFiles);
+                excludedFiles, aliases);
         List<DatasetEntry> datasets = loaded.targets();
         if (datasets.isEmpty())
         {
@@ -314,9 +321,10 @@ public final class StudyValidationService
         List<ReferenceDataset> externalReferences = new ArrayList<>();
         for (String refPath : params.referenceData())
         {
-            externalReferences
-                    .addAll(loadReferenceLibrary(manager, refPath, datasets, loaded, acquired));
+            externalReferences.addAll(
+                    loadReferenceLibrary(manager, refPath, datasets, loaded, acquired, aliases));
         }
+        aliases.warnUnmatched();
 
         // Phase A3 (define-ct plan §4.5): parse the sponsor Define-XML BEFORE the metadata
         // provider is built. The declared CT packages (def:Standards, §4.1) must be known when the
@@ -579,18 +587,22 @@ public final class StudyValidationService
         String libraryMetadataBasis = null;
         if (provider.isLibraryUnavailable())
         {
+            // CE-D1 (PLAN-corej-engine-cdash-metadata): the provider's cause — a standard the
+            // store never serves says so instead of "could not be consulted"
+            String cause = net.cumba.corej.core.exec.LibraryAnswerability
+                    .unavailableCause(provider);
             libraryMetadataBasis = net.cumba.corej.core.exec.LibraryAnswerability
                     .libraryAnswerable(provider)
-                            ? "Define-XML (sponsor declarations) — the CDISC Library could not be "
-                                    + "consulted for this run and -D"
+                            ? "Define-XML (sponsor declarations) — " + cause
+                                    + " for this run and -D"
                                     + net.cumba.corej.core.exec.LibraryAnswerability.DEGRADED_DEFINE_FALLBACK_PROPERTY
                                     + "=true was given"
                             // §6.1 gap 2 — the COUNT, not just the fact. Every library-dependent
                             // rule of this run is unanswerable in this branch (the library cannot
                             // be consulted at all), so the forecast's dependent count IS the
                             // skipped count; the per-rule ids go to the DEBUG log, not here.
-                            : "unavailable — the CDISC Library could not be consulted for this"
-                                    + " run; the " + skipForecast.libraryDependent()
+                            : "unavailable — " + cause + " for this run; the "
+                                    + skipForecast.libraryDependent()
                                     + " library-dependent rules in this run were SKIPPED";
             LOGGER.log(System.Logger.Level.WARNING, "Library metadata basis: {0}",
                     libraryMetadataBasis);
@@ -855,7 +867,8 @@ public final class StudyValidationService
 
 
     private static LoadedLibrary loadDatasets(IDataTableManager manager,
-            IDataTableLibraryRef library, Set<String> targetFilter, Set<Path> excludedFiles)
+            IDataTableLibraryRef library, Set<String> targetFilter, Set<Path> excludedFiles,
+            DomainAliases aliases)
         throws IOException
     {
         // Normalise filter — empty means "validate every member". Filter entries are normalised the
@@ -918,7 +931,7 @@ public final class StudyValidationService
             // the JVM can reclaim it between dataset runs under heap pressure. Failure to load
             // (corrupt file, etc.) propagates as UncheckedIOException — the validator catches
             // and records a per-dataset warning so other datasets still validate.
-            Supplier<IDataTable> rawLoad = () ->
+            Supplier<IDataTable> rawLoad = aliases.declaring(name, () ->
             {
                 try
                 {
@@ -929,7 +942,7 @@ public final class StudyValidationService
                 {
                     throw new UncheckedIOException(e);
                 }
-            };
+            });
 
             if (isTarget)
             {
@@ -970,7 +983,7 @@ public final class StudyValidationService
      */
     private static List<ReferenceDataset> loadReferenceLibrary(IDataTableManager manager,
             String refPath, List<DatasetEntry> targetDatasets, LoadedLibrary inLibraryRefs,
-            List<IDataTableLibraryRef> acquired)
+            List<IDataTableLibraryRef> acquired, DomainAliases aliases)
         throws IOException
     {
         // Phase 6: same library-resolution shape as the primary data library. Accepts any path /
@@ -1003,7 +1016,7 @@ public final class StudyValidationService
                 continue;
             }
             alreadyKnown.add(upper);
-            out.add(new ReferenceDataset(name, softMemoised(() ->
+            out.add(new ReferenceDataset(name, softMemoised(aliases.declaring(name, () ->
             {
                 try
                 {
@@ -1014,7 +1027,7 @@ public final class StudyValidationService
                 {
                     throw new UncheckedIOException(e);
                 }
-            })));
+            }))));
             LOGGER.log(System.Logger.Level.INFO, "  [reference-data] {0} (loaded only if needed)",
                     name);
         }
@@ -1166,7 +1179,7 @@ public final class StudyValidationService
     static Map<String, String> requestedDictionaryVersions(Map<String, String> cliVersions,
             net.cumba.corej.core.gen.@Nullable DefineXMLProvider directDefine)
     {
-        Map<String, String> merged = new java.util.LinkedHashMap<>();
+        Map<String, String> merged = new LinkedHashMap<>();
         if (directDefine != null)
         {
             merged.putAll(directDefine.externalDictionaryVersions());
@@ -1469,15 +1482,20 @@ public final class StudyValidationService
         // is the ONE metadata source of a validation run. A pickle-configured deployment migrates
         // by seeding a store from its pickle directory (PickleStoreSeeder — the seeding surfaces
         // are P4b's cross-repo work).
-        if (kind == StandardKind.UNKNOWN)
+        // E-4 / CE-D1 (PLAN-corej-engine-cdash-metadata): a run whose standard the store NEVER
+        // serves — UNKNOWN-kind (a sponsor standard; a TIG package selection, X1) — fails CLOSED,
+        // degraded like R2 below but naming its own cause. (A CDASH run is served since P2's
+        // forCdash: without a store, or with one that lacks its CDASH IG, it takes R2 below.)
+        // Until this fold it got the plain study-only provider, whose required_variables() /
+        // expected_variables() / get_column_order_from_library() answered from the study's own
+        // metadata or the empty set without a SKIP (catalog probe E2, COREJ-CDASH-9907 / 9908).
+        // Data-level reads keep answering: the degraded provider still delegates them.
+        if (!storeServes(kind, effectiveProducts))
         {
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "Standard {0} not supported for metadata enrichment. "
-                            + "Running without enrichment.",
-                    runStandard.standard());
             return maybeWrapCompanion(
-                    new MetadataLibraryProvider(requireMetadataLibrary(manager, library)), params,
-                    kind, effectiveProducts);
+                    MetadataLibraryProvider.notServed(requireMetadataLibrary(manager, library),
+                            runStandard.standard(), runStandard.version()),
+                    params, kind, effectiveProducts);
         }
         // R2: no store configured, or the configured one cannot serve this run. Degrade loudly —
         // library-dependent rules SKIP with this cause — instead of falling back to the network
@@ -1760,8 +1778,9 @@ public final class StudyValidationService
             StandardKind kind, List<String> effectiveProducts, RunStandard runStandard,
             CtSelection ctSelection)
     {
-        boolean adamFamily = kind == StandardKind.ADAM || isTigAdamRun(effectiveProducts);
-        if (kind != StandardKind.SDTM && !adamFamily)
+        // SDTM-kind, ADaM, CDASH (PLAN-corej-engine-cdash-metadata P2: forCdash) or a TIG ADaM
+        // leg only; every other run is buildProvider's not-served arm.
+        if (!storeServes(kind, effectiveProducts))
         {
             return null;
         }
@@ -1820,6 +1839,21 @@ public final class StudyValidationService
                 }
                 namedCtIds = ctIds;
                 provider = factory.forSdtm(libStd, libVersion, ctIds);
+            }
+            else if (kind == StandardKind.CDASH)
+            {
+                // PLAN-corej-engine-cdash-metadata C-1 / C-6 (E-2, CE-D4, CE-D5): the CDASH IG of
+                // the run's (standard, version) — a CDASH package declares cdashig/<v> as its
+                // primary — with the two CT roots kept apart: cdashct then sdtmct (the roots
+                // ctRootsOf names, so the selection and the provider cannot disagree), the
+                // codetable edition following the sdtmct head. Bound CT only: the user's
+                // selection or the define's declaration (CtSelection), never a self-picked package.
+                List<String> cdashCts = ctIdsWithPrefix(ctSelection.packageIds(), CDASHCT_ROOT);
+                List<String> sdtmCts = ctIdsWithPrefix(ctSelection.packageIds(), SDTMCT_ROOT);
+                namedCtIds = new ArrayList<>(cdashCts);
+                namedCtIds.addAll(sdtmCts);
+                provider = factory.forCdash(runStandard.standard(), runStandard.version(), cdashCts,
+                        sdtmCts);
             }
             else
             {
@@ -1992,9 +2026,12 @@ public final class StudyValidationService
      * {@code sendig}); its TS root is {@code sendct} for SEND, else {@code sdtmct};</li>
      * <li>an ADaM-family run (an ADaM product, or a TIG ADaM leg): {@code adamct} + {@code sdtmct};
      * ADaM has no Trial Summary, so its CT is the define's only (CTD-2);</li>
-     * <li>anything else — including every TIG SDTM / SEND leg run, whose standard {@code tig} is
-     * {@code UNKNOWN}-kind and which the store therefore never serves — consumes no root and never
-     * reads TS.</li>
+     * <li>a CDASH run ({@code cdashig/*}; {@code PLAN-corej-engine-cdash-metadata} CE-D4):
+     * {@code cdashct} + {@code sdtmct}; collected data has no Trial Summary, so its CT is the
+     * user's selection or the define's only;</li>
+     * <li>anything else — including every TIG SDTM / SEND / CDASH leg run, whose standard
+     * {@code tig} is {@code UNKNOWN}-kind and which the store therefore never serves — consumes no
+     * root and never reads TS.</li>
      * </ul>
      */
     static CtRoots ctRootsOf(StandardKind kind, RunStandard runStandard,
@@ -2014,7 +2051,28 @@ public final class StudyValidationService
         {
             return new CtRoots(List.of(ADAMCT_ROOT, SDTMCT_ROOT), null);
         }
+        if (kind == StandardKind.CDASH)
+        {
+            // CE-D4 (PLAN-corej-engine-cdash-metadata): cdashct first, then sdtmct (420 of
+            // CDASHIG 2.3's 455 codelist references are SDTM CT); collected data carries no Trial
+            // Summary, so no TS root — the CT is the user's selection or the define's only.
+            return new CtRoots(List.of(CDASHCT_ROOT, SDTMCT_ROOT), null);
+        }
         return new CtRoots(List.of(), null);
+    }
+
+
+    /**
+     * Whether the metadata store serves a run of this kind at all — an SDTM-kind run, an ADaM run,
+     * a CDASH run ({@code PLAN-corej-engine-cdash-metadata} P2) or a TIG ADaM leg
+     * ({@link #tryStoreProvider}'s branches). Every other run (a sponsor standard, a TIG SDTM /
+     * SEND / CDASH leg run, X1) is never served: {@link #buildProvider} degrades it with that
+     * cause, whether a store is configured or not.
+     */
+    private static boolean storeServes(StandardKind kind, List<String> effectiveProducts)
+    {
+        return kind == StandardKind.SDTM || kind == StandardKind.ADAM || kind == StandardKind.CDASH
+                || isTigAdamRun(effectiveProducts);
     }
 
 
@@ -2820,7 +2878,16 @@ public final class StudyValidationService
     enum StandardKind
     {
 
-        SDTM, ADAM, UNKNOWN;
+        SDTM,
+        ADAM,
+
+        /**
+         * A CDASHIG run ({@code cdashig}; {@code PLAN-corej-engine-cdash-metadata} E-1). ⚠ Never a
+         * {@code tig/<v>/cdash} leg: a run whose standard is {@code tig} stays {@link #UNKNOWN}
+         * (X1, filed).
+         */
+        CDASH,
+        UNKNOWN;
 
         static StandardKind fromName(String name)
         {
@@ -2836,6 +2903,10 @@ public final class StudyValidationService
             if (n.startsWith("adam"))
             {
                 return ADAM;
+            }
+            if (n.startsWith("cdash"))
+            {
+                return CDASH;
             }
             return UNKNOWN;
         }
@@ -2979,6 +3050,76 @@ public final class StudyValidationService
     /** A library member that is loaded only on demand and never iterated as a target. */
     private record ReferenceDataset(String domain, Supplier<IDataTable> supplier)
     {
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-metadata} P5 (E-7, CE-Q3 (a), CE-D14 (ii)): the run's dataset
+     * → domain alias map ({@link StudyValidationParams#datasetDomainAliases()}), keyed the way the
+     * dataset filter matches members ({@link #stripExtUpper}). A member it names loads as a
+     * {@link DeclaredDomainTable}, so the data set carries its declared domain to every domain
+     * reader; an alias naming no member is a warning, as an unmatched {@code --dataset} is.
+     * Confined to one run's loading (single-threaded); the suppliers it hands out only read.
+     */
+    static final class DomainAliases
+    {
+
+        private final Map<String, String> byMember = new LinkedHashMap<>();
+
+        private final Set<String> matched = new LinkedHashSet<>();
+
+        DomainAliases(Map<String, String> aAliases)
+        {
+            for (Map.Entry<String, String> e : aAliases.entrySet())
+            {
+                byMember.putIfAbsent(stripExtUpper(e.getKey()), e.getValue());
+            }
+        }
+
+
+        /**
+         * {@code aLoad} as it loads member {@code aMember}: unchanged when no alias names it, else
+         * the loaded table declaring the alias's domain.
+         */
+        Supplier<IDataTable> declaring(@Nullable String aMember, Supplier<IDataTable> aLoad)
+        {
+            String key = stripExtUpper(aMember == null ? "" : aMember);
+            String domain = byMember.get(key);
+            if (domain == null)
+            {
+                return aLoad;
+            }
+            matched.add(key);
+            if (key.startsWith("SUPP") || key.startsWith("SQ"))
+            {
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "dataset domain alias {0}={1} names a supplemental / relationship dataset;"
+                                + " its domain is never declared (its RDOMAIN names the parent),"
+                                + " so the alias is ignored",
+                        key, domain);
+                return aLoad;
+            }
+            LOGGER.log(System.Logger.Level.INFO,
+                    "  [alias] {0} declares domain {1} (a DOMAIN column or a Define-XML"
+                            + " declaration wins)",
+                    aMember, domain);
+            return () -> DeclaredDomainTable.declare(aLoad.get(), domain);
+        }
+
+
+        /** Warns about every alias that named no member of the run's libraries. */
+        void warnUnmatched()
+        {
+            for (Map.Entry<String, String> e : byMember.entrySet())
+            {
+                if (!matched.contains(e.getKey()))
+                {
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "dataset domain alias {0}={1} did not match any library member.",
+                            e.getKey(), e.getValue());
+                }
+            }
+        }
     }
 
 

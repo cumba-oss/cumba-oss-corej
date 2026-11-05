@@ -162,15 +162,26 @@ class StudyValidationServiceLogTest
     // ------------------------------------------------------------------
 
 
+    /**
+     * A sponsor-standard run: its data library, rules and threads, and — since
+     * {@code PLAN-corej-engine-cdash-metadata} CE-D1 — the one degradation such a run always has:
+     * the metadata store never serves standard {@code custom}, so the provider says so (its WARNING
+     * line) and the report's basis line names that cause. Until CE-D1 the run took the study-only
+     * provider, logged "not supported for metadata enrichment" and answered library lists from the
+     * study's own metadata without a SKIP.
+     */
     @Test
-    void aPlainRunNamesItsDataLibraryRulesAndThreadsAndAnnouncesNoDegradation() throws IOException
+    void aPlainRunNamesItsDataLibraryRulesAndThreadsAndItsUnservedStandard() throws IOException
     {
         Path rules = customRules();
         try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME);
                 LoggerCapture companionLog = LoggerCapture
-                        .attach(CompanionSdtmDefaults.class.getName()))
+                        .attach(CompanionSdtmDefaults.class.getName());
+                LoggerCapture providerLog = LoggerCapture.attach(
+                        net.cumba.corej.core.metadata.MetadataLibraryProvider.class.getName()))
         {
-            run(log, customRun(Fake.manager(), rules).ruleThreads(1).build());
+            StudyValidationResult result = run(log,
+                    customRun(Fake.manager(), rules).ruleThreads(1).build());
 
             assertArrayEquals(new Object[]
             {
@@ -186,18 +197,28 @@ class StudyValidationServiceLogTest
             }, at(Level.INFO, only(log, "Rule worker threads per dataset")).getParameters());
             assertArrayEquals(new Object[]
             {
-                    "custom"
-            }, at(Level.WARNING, only(log, "not supported for metadata enrichment"))
+                    "custom 1-0"
+            }, at(Level.WARNING, only(providerLog, "is not served by the metadata store"))
                     .getParameters());
+            Object basis = result.sections().conformanceDetails().get("Library_Metadata_Basis");
+            assertNotNull(basis, "the report names the unserved standard");
+            assertTrue(basis.toString()
+                    .startsWith("unavailable — standard custom 1-0 is not served by the metadata"
+                            + " store for this run;"),
+                    basis.toString());
+            assertArrayEquals(new Object[]
+            {
+                    basis
+            }, at(Level.WARNING, only(log, "Library metadata basis")).getParameters());
+            absent(log, "not supported for metadata enrichment");
 
-            // A healthy run over a single library: none of the conditional lines.
+            // Otherwise a plain run over a single library: none of the conditional lines.
             absent(log, "Using metadata overlay");
             absent(log, "Using define.xml as both");
             absent(log, "Define metadata basis");
             absent(log, "CT declaration mismatch");
             absent(log, "CT Packages is blank");
             absent(log, "Cross-standard datasets known");
-            absent(log, "Library metadata basis");
             absent(log, "Dictionary basis");
             absent(log, "will be SKIPPED for want of metadata");
             absent(log, "Could not release library");

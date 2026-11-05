@@ -73,7 +73,7 @@ public final class CodelistAttributes
         if (provider.isLibraryUnavailable() && !LibraryAnswerability.libraryAnswerable(provider))
         {
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
-                    "the CDISC Library could not be consulted");
+                    LibraryAnswerability.unavailableCause(provider));
         }
         if (run.rowCount() == 0)
         {

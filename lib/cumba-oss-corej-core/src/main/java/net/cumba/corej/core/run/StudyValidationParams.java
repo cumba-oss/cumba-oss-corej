@@ -124,6 +124,8 @@ public final class StudyValidationParams
 
     private final Map<String, String> dictionaryVersions;
 
+    private final Map<String, String> datasetDomainAliases;
+
     private final LibraryValidator.@Nullable RuntimeListener runtimeListener;
 
     private final @Nullable ProgressListener progressListener;
@@ -161,6 +163,8 @@ public final class StudyValidationParams
         metadataStore = b.metadataStore;
         dictionariesDir = b.dictionariesDir;
         dictionaryVersions = Collections.unmodifiableMap(new LinkedHashMap<>(b.dictionaryVersions));
+        datasetDomainAliases = Collections
+                .unmodifiableMap(new LinkedHashMap<>(b.datasetDomainAliases));
         runtimeListener = b.runtimeListener;
         progressListener = b.progressListener;
         cancellation = b.cancellation;
@@ -425,6 +429,26 @@ public final class StudyValidationParams
 
 
     /**
+     * {@code PLAN-corej-engine-cdash-metadata} P5 (E-7, CE-Q3 (a)): the run's dataset → CDISC
+     * domain alias map — how a run states the domain of a data set whose name is not its domain
+     * code and that carries no {@code DOMAIN} column (a CDASH collection export {@code AE_EXPORT}
+     * holding AE). A <b>declaration source</b> of the same kind as the Define-XML's: the run tags
+     * each named data set with its declared domain when it loads it
+     * ({@code net.cumba.corej.core.metadata.DeclaredDomainTable}), and every domain read — scope
+     * selection ({@code Scope.Domains}), {@code --} substitution, the library reads — sees it.
+     * Precedence: the row-0 {@code DOMAIN} cell, then the Define's declaration, then this alias,
+     * then the name. Never applied to a supplemental or relationship data set ({@code SUPP…} /
+     * {@code SQ…}, an {@code RDOMAIN} column). Keys are library member names, values domain codes,
+     * both stripped and upper-cased once ({@link Builder#datasetDomainAliases}); a key may carry a
+     * file extension, which is ignored when matched. Immutable; empty means "no alias".
+     */
+    public Map<String, String> datasetDomainAliases()
+    {
+        return datasetDomainAliases;
+    }
+
+
+    /**
      * Optional per-rule runtime listener wired straight onto the validator (the CLI uses this to
      * write its runtime CSV). {@code null} for none.
      */
@@ -586,6 +610,8 @@ public final class StudyValidationParams
         private @Nullable String dictionariesDir;
 
         private Map<String, String> dictionaryVersions = new LinkedHashMap<>();
+
+        private Map<String, String> datasetDomainAliases = new LinkedHashMap<>();
 
         private LibraryValidator.@Nullable RuntimeListener runtimeListener;
 
@@ -848,6 +874,50 @@ public final class StudyValidationParams
         {
             dictionaryVersions = aDictionaryVersions == null ? new LinkedHashMap<>()
                     : new LinkedHashMap<>(aDictionaryVersions);
+            return this;
+        }
+
+
+        /**
+         * The run's dataset → CDISC domain alias map (see
+         * {@link StudyValidationParams#datasetDomainAliases()}). Keys and values are stripped and
+         * upper-cased here, once. {@code null} clears to empty.
+         *
+         * @param aAliases
+         *            member name → domain code, or {@code null}
+         * @return this builder
+         * @throws IllegalArgumentException
+         *             when a key or a value is blank, a value contains whitespace, or two keys that
+         *             differ only in letter case name different domains
+         */
+        public Builder datasetDomainAliases(@Nullable Map<String, String> aAliases)
+        {
+            Map<String, String> normalised = new LinkedHashMap<>();
+            if (aAliases != null)
+            {
+                for (Map.Entry<String, String> e : aAliases.entrySet())
+                {
+                    String name = e.getKey() == null ? "" : e.getKey().strip();
+                    String domain = e.getValue() == null ? "" : e.getValue().strip();
+                    if (name.isEmpty() || domain.isEmpty()
+                            || domain.chars().anyMatch(Character::isWhitespace))
+                    {
+                        throw new IllegalArgumentException(
+                                "a dataset domain alias is NAME=DOMAIN, both non-blank and the"
+                                        + " domain one code (got \"" + e.getKey() + "\"=\""
+                                        + e.getValue() + "\")");
+                    }
+                    String key = name.toUpperCase(Locale.ROOT);
+                    String value = domain.toUpperCase(Locale.ROOT);
+                    String earlier = normalised.putIfAbsent(key, value);
+                    if (earlier != null && !earlier.equals(value))
+                    {
+                        throw new IllegalArgumentException("dataset " + key
+                                + " is aliased to two domains: " + earlier + " and " + value);
+                    }
+                }
+            }
+            datasetDomainAliases = normalised;
             return this;
         }
 

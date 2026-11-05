@@ -11,6 +11,7 @@ import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
 import net.cumba.corej.core.expr.eval.Vector;
+import net.cumba.corej.core.metadata.CdiscDomainResolver;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
@@ -73,7 +74,9 @@ public final class ParentModelColumnOrder
      */
     public static Vector evaluate(EvalRun run, List<Vector> args)
     {
-        MetadataProvider provider = ListFunctionSupport.library(run, NAME);
+        // C-8b: a CDASH provider binds no SDTM model — a SKIP with its reason
+        MetadataProvider provider = ListFunctionSupport.library(run, NAME, LibraryRead.MODEL,
+                CdiscDomainResolver.cdiscDomainOf(run.ctx().getTable()));
         DatasetResolver resolver = run.ctx().getDatasetResolver();
         Vector parent = args.get(0);
         int rowCount = run.rowCount();

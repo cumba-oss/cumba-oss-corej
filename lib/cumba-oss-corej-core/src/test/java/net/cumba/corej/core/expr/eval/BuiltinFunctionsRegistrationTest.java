@@ -61,7 +61,7 @@ class BuiltinFunctionsRegistrationTest
             "ct_class_terms/2-3/VALUE", "dataset_names/0/VALUE", "define_dataset_names/0/VALUE",
             "define_key_variables/0/VALUE", "define_variable_names/0/VALUE",
             "duplicate_label_variables/0/VALUE", "expected_variables/0/VALUE",
-            "get_column_order_from_dataset/0/VALUE", "get_column_order_from_library/0/VALUE",
+            "get_column_order_from_dataset/0/VALUE", "get_column_order_from_library/0-1/VALUE",
             "get_dataset_filtered_variables/0-2/VALUE", "get_model_column_order/0/VALUE",
             "get_permitted_column_order/0/VALUE", "get_model_filtered_variables/0-3/VALUE",
             "get_parent_model_column_order/1/VALUE",

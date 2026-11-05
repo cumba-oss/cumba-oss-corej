@@ -239,13 +239,16 @@ public final class DatasetIdentity
 
 
     /**
-     * Returns the dataset's CDISC domain code (the row-0 {@code DOMAIN} value, else the unsplit
-     * table name). This is the dataset's <em>identity</em>, used for {@code --} in an Operation's
-     * {@code domain:} and for the injected {@code DOMAIN} value — <b>not</b> the variable-name
-     * replacement, which is {@link #variableWildcardPrefix} (EC-36). It formerly claimed to mirror
-     * Python's {@code wildcard_replacement}; that claim belongs to the sibling. Prefers the
-     * first-row {@code DOMAIN} column value (authoritative for split datasets where the table name
-     * carries a suffix); falls back to the unsplit table name via
+     * Returns the dataset's CDISC domain code (the row-0 {@code DOMAIN} value, else the domain the
+     * data set declares for itself — the run's dataset → domain alias, P5 / E-7 — else the unsplit
+     * table name;
+     * {@link net.cumba.corej.core.metadata.CdiscDomainResolver#cdiscDomainOf(IDataTable)}, which
+     * this forwards to). This is the dataset's <em>identity</em>, used for {@code --} in an
+     * Operation's {@code domain:} and for the injected {@code DOMAIN} value — <b>not</b> the
+     * variable-name replacement, which is {@link #variableWildcardPrefix} (EC-36). It formerly
+     * claimed to mirror Python's {@code wildcard_replacement}; that claim belongs to the sibling.
+     * Prefers the first-row {@code DOMAIN} column value (authoritative for split datasets where the
+     * table name carries a suffix); falls back to the unsplit table name via
      * {@link SplitDatasets#unsplitName(String)} (e.g. {@code "LB1"} → {@code "LB"}).
      * <p>
      * Used by {@code --} template re-resolution (Fix #1 {@code variable_count}), library-metadata
@@ -267,17 +270,10 @@ public final class DatasetIdentity
         {
             return "";
         }
-        String domainVal = firstRowValue(table, "DOMAIN");
-        if (domainVal != null)
-        {
-            return domainVal;
-        }
-        String name = table.getMetaData().getName();
-        if (name == null || name.isEmpty())
-        {
-            return "";
-        }
-        return SplitDatasets.unsplitName(name);
+        // P5 (E-7, PLAN-corej-engine-cdash-metadata): the one-argument domain read — the row-0
+        // DOMAIN cell, then the data set's own declared domain (the run's alias), then the unsplit
+        // name; one definition, so `--` and the scope / library reads cannot disagree
+        return net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table);
     }
 
 
@@ -416,6 +412,9 @@ public final class DatasetIdentity
      * <ol>
      * <li>row-0 {@code DOMAIN} value, when present and non-empty (Python
      * {@code if self.domain});</li>
+     * <li>the domain the data set declares for itself
+     * ({@link net.cumba.corej.core.metadata.CdiscDomainResolver#declaredDomainOf}: the run's
+     * dataset → domain alias, P5 / E-7; never for a supplemental or relationship data set);</li>
      * <li>for SUPP/SQ datasets with no {@code DOMAIN} value, the base is reconstructed as
      * {@code SUPP}/{@code SQ} + the row-0 {@code RDOMAIN} value; when {@code RDOMAIN} is absent the
      * raw name is returned (treated as not-split — this guards against Python's literal
@@ -446,6 +445,15 @@ public final class DatasetIdentity
         {
             return domainVal;
         }
+        // P5 (E-7, PLAN-corej-engine-cdash-metadata): a data set without a DOMAIN cell that
+        // declares its domain (the run's alias, never for a SUPP / SQ / RDOMAIN data set) is a
+        // member of that domain for scope matching too; the Define's declaration outranks it at
+        // the scope site (DatasetRuleResolver's declaredBase)
+        String declared = net.cumba.corej.core.metadata.CdiscDomainResolver.declaredDomainOf(table);
+        if (declared != null)
+        {
+            return declared;
+        }
         // R4 of PLAN-split-supp-resolution: the prefix test ignores letter case (a hand-built
         // resolver may carry `supplbch`); the result keeps the member's OWN prefix, upper-cased
         // — a SUPPAPFAMH still scopes as SUPPAPFA. Only resolution keys by RDOMAIN alone
@@ -464,9 +472,10 @@ public final class DatasetIdentity
 
     /**
      * Reads the row-0 value of {@code column} as a non-empty string, or {@code null} when the
-     * column is absent, the table has no rows, or the value is missing/empty. Shared by
-     * {@link #domainPrefix(IDataTable)} and {@link #unsplitNameFromData(IDataTable)} so both read
-     * the data the same way.
+     * column is absent, the table has no rows, or the value is missing/empty. Read by
+     * {@link #unsplitNameFromData(IDataTable)}; {@link #domainPrefix(IDataTable)} forwards to
+     * {@code CdiscDomainResolver.cdiscDomainOf}, whose shared study reader reads the cell under the
+     * same conditions.
      *
      * <p>
      * <b>Fix #370</b> widened this from {@code private} to {@code public}: the {@code SUPP--}/

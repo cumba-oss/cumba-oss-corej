@@ -983,7 +983,12 @@ class ScalarSemanticsComputedMissingTest
     // value(row).cell(), TypedValue.cell's non-null cell — and ColumnVector.cell (+1) — READ: the
     // column's own cell through requireNonNull (a null cell throws as the carrier's decode did);
     // both the cell the scan read before, never null, never a default (VectorCellTest).
-    private static final int EXPECTED_VALUE_PRODUCERS = 43;
+    // 43 -> 45 (PLAN-corej-engine-cdash-metadata P5, E-7): DeclaredDomainTable.getDataValue
+    // (long, int) and (long, String) (+2) — READ: the loaded table's own cell, forwarded unchanged
+    // (the wrapper only adds the declared-domain metadata entry); whatever the base answers — a
+    // real value or a MissingValue — never null, never a default of its own (non-@Nullable,
+    // NullAway-checked; DeclaredDomainTableTest asserts the forwarded cell).
+    private static final int EXPECTED_VALUE_PRODUCERS = 45;
 
     private static Method declared(Class<?> owner, String name)
     {

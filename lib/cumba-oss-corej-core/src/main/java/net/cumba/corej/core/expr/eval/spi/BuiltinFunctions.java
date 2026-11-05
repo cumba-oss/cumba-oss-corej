@@ -629,10 +629,10 @@ public final class BuiltinFunctions implements FunctionProvider
         // library_available() IS the whole gate, and a degraded provider would otherwise pass it
         // and let the rule evaluate against the empty result it exists to prevent.
         // available(<call>): true iff the (broadcast) result is usable — not an empty (unresolved)
-        // list, and not a capability-carrying function's unusable answer (caught into the empty
-        // result, ExprCompiler.unusableAsUnavailable). Injected into a rule's Precondition so an
-        // inline provider call SKIPS the rule (rather than passing) when the provider cannot
-        // answer.
+        // list. A capability-carrying function's unusable answer is not caught here: it passes
+        // through the gate and the runner SKIPs the rule with the provider's reason
+        // (PLAN-corej-engine-cdash-metadata X-1). Injected into a rule's Precondition so an inline
+        // provider call SKIPS the rule (rather than passing) when the provider cannot answer.
         bool(fns, "library_available", List.of(), (run, _) -> allRows(run.rowCount(),
                 LibraryAnswerability.libraryAnswerable(run.ctx().getLibraryProvider())));
         // define_available() (PLAN-engine-gap-define-presence §4, runbook W1b DP1a; owner-ruled
@@ -1855,7 +1855,12 @@ public final class BuiltinFunctions implements FunctionProvider
                 net.cumba.corej.core.exec.LibraryLists::requiredVariables, library);
         listFn(fns, net.cumba.corej.core.exec.LibraryLists.EXPECTED_VARIABLES, List.of(),
                 net.cumba.corej.core.exec.LibraryLists::expectedVariables, library);
-        listFn(fns, net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, List.of(),
+        // PLAN-corej-engine-cdash-metadata CE-Q1: core=[…] keeps the IG's fields of those core
+        // values — a list literal of the closed vocabulary (ExprCompiler.STATIC_LIST_VOCABULARIES;
+        // the package standard's own vocabulary is the loader's check)
+        listFn(fns, net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY,
+                List.of(opt(net.cumba.corej.core.exec.LibraryLists.CORE_PARAMETER,
+                        new ListOf(Primitive.STRING))),
                 net.cumba.corej.core.exec.LibraryLists::columnOrderFromLibrary, library);
         listFn(fns, net.cumba.corej.core.exec.LibraryLists.GET_MODEL_COLUMN_ORDER, List.of(),
                 net.cumba.corej.core.exec.LibraryLists::modelColumnOrder, library);

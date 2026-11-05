@@ -382,13 +382,18 @@ public final class DictionaryFunctions
      * the term column must each name a MedDRA level ({@link #hierarchyLevelOf}: {@code --PTCD} is
      * {@code PTCD}, {@code --DECOD} is {@code PT}); the code column must read the CODE level of the
      * term column's level ({@code PTCD} with {@code PT}), and that code level must be one the pairs
-     * are built at ({@code RuntimeDictionaryProvider.pairLevelsOf}: {@code PTCD} only). Anything
-     * else — a column naming no level, a {@code $} binding, a computed operand, a term paired with
-     * another level's code ({@code --PTCD} with {@code --LLT}), the two swapped, or a level no pair
-     * is built at ({@code --LLTCD} with {@code --LLT}) — is the rule's load error: the lookup reads
-     * one level's {@code decodes} only, so such a call would be "no pair" on every row, and an
-     * unscoped read would let an LLT code with its LLT name pass as a PT pair. A call that does not
-     * bind, and a literal where a column belongs, are left to the generic seam and stage A.
+     * are built at ({@code RuntimeDictionaryProvider.pairLevelsOf}: the five code levels
+     * {@code LLTCD}, {@code PTCD}, {@code HLTCD}, {@code HLGTCD}, {@code SOCCD} since
+     * {@code PLAN-corej-engine-cdash-metadata} E-11 — {@code (--LLTCD, --LLT)},
+     * {@code (--HLTCD, --HLT)}, {@code (--HLGTCD, --HLGT)} and {@code (--SOCCD, --SOC)} load; under
+     * MP-Q2 (b) only {@code PTCD} did). Anything else — a column naming no level ({@code --BODSYS}
+     * / {@code --BDSYCD} included: they may carry a secondary SOC), a {@code $} binding, a computed
+     * operand, a term paired with another level's code ({@code --PTCD} with {@code --LLT}), the two
+     * swapped, or a level no pair is built at (the fail-closed arm for a level the shared table
+     * gains) — is the rule's load error: the lookup reads one level's {@code decodes} only, so such
+     * a call would be "no pair" on every row, and an unscoped read would let an LLT code with its
+     * LLT name pass as a PT pair. A call that does not bind, and a literal where a column belongs,
+     * are left to the generic seam and stage A.
      *
      * @param aCall
      *            the call, as written (name-form bindings inlined)

@@ -148,6 +148,12 @@ class ScenarioDeclaredScopeProviderTest
             // G-350: a role other than the default, so a decorator that drops it is seen
             return net.cumba.cdisc.metadata.store.CodetableRole.UNIT;
         }
+        if (aType == net.cumba.corej.core.exec.LibraryRead.class)
+        {
+            // PLAN-corej-engine-cdash-metadata C-8b: a read other than the first, so a decorator
+            // that substitutes one is seen
+            return net.cumba.corej.core.exec.LibraryRead.MODEL;
+        }
         if (aType.isInterface())
         {
             // DatasetResolver: a sentinel of its own, which the decorator may only pass on.

@@ -157,20 +157,24 @@ lookup reads one level, an LLT code with that LLT's name in `--PTCD` /
 name — an unscoped scan of every level's `decodes` would pass it, which is
 why the converter never writes MedDRA codes into `pairs`.
 
-- **PT only.** Pairs are built at `PTCD` (MP-Q2 (b)); the engine's load
-  (`ValueMapDictionary.Profile.ENGINE`) holds `decodes.PTCD` alone (MP-Q3
-  (a); +1.1 MB at release scale, measured 2026-10-25). Each further level is
-  one entry in `ValueMapDictionary`'s pair table when a rule needs it.
-- **Load errors**: a column naming no MedDRA level (`--TERM`, `--BODSYS`, a
-  `$`-binding, a computed operand), a code column that is not the term
-  column's code level (`(--DECOD, --PTCD)`, `(--PTCD, --LLT)`), and a code
-  level no pair is built at (`(--LLTCD, --LLT)`, `(--HLTCD, --HLT)`).
+- **Every code level.** Pairs are built at the five code levels `LLTCD`,
+  `PTCD`, `HLTCD`, `HLGTCD` and `SOCCD` (`PLAN-corej-engine-cdash-metadata`
+  E-11, CE-Q5 (a); MP-Q2 (b) built `PTCD` alone): `(--LLTCD, --LLT)`,
+  `(--HLTCD, --HLT)`, `(--HLGTCD, --HLGT)` and `(--SOCCD, --SOC)` read
+  `decodes.LLTCD` … `decodes.SOCCD` the same way, each its own level only. The
+  engine's load (`ValueMapDictionary.Profile.ENGINE`) holds those five
+  `decodes` maps and no other.
+- **Load errors**: a column naming no MedDRA level (`--TERM`, `--BODSYS` /
+  `--BDSYCD`, a `$`-binding, a computed operand), and a code column that is
+  not the term column's code level (`(--DECOD, --PTCD)`, `(--PTCD, --LLT)`,
+  `(--LLTCD, --DECOD)`).
 - **A house-format-1 MedDRA install** (no `decodes`) still loads — its
   membership and hierarchy rules answer — but its pair rules report
   **SKIPPED**: *"external dictionary meddra cannot answer the PTCD ↔ PT
   code↔term pair: its house file has no decodes.PTCD section — it was
-  converted before house format 2; re-install meddra to re-convert it"*;
-  loading logs one WARNING and the run's `Dictionary_Basis` names the file
+  converted before house format 2; re-install meddra to re-convert it"* (and
+  likewise at the other code levels); loading logs one WARNING naming every
+  missing `decodes` level and the run's `Dictionary_Basis` names the file
   (`meddra 27.0 (no decodes.PTCD — re-install it to answer the code↔term pair
   rules)`). Re-installing re-converts it.
 - A numeric code cell (an XPT or CSV numeric, a Dataset-JSON `integer`)
