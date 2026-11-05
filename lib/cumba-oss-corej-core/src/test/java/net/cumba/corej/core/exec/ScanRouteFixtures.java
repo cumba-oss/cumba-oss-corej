@@ -640,7 +640,11 @@ final class ScanRouteFixtures
         if (cell != null)
         {
             double d = cell.getValueAsDouble();
-            return !Double.isNaN(d) ? Double.valueOf(d) : headParseOrNull(cell.getValueAsString());
+            if (!Double.isNaN(d))
+            {
+                return d;
+            }
+            return headParseOrNull(cell.getValueAsString());
         }
         Object payload = java.util.Objects.requireNonNull(t.payload());
         if (payload instanceof Number n)
