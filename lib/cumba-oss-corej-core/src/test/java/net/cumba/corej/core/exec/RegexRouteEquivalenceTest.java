@@ -48,8 +48,11 @@ class RegexRouteEquivalenceTest
             Pattern.compile("^(\\d+)(\\.(\\d+))?$"), Pattern.compile("(?i)^a"),
             Pattern.compile("E-?\\d"));
 
-    /** Floor of the (column, kind, pattern, negate) calls compared over real tables. */
-    private static final int MIN_CALLS = 10_000;
+    /**
+     * Floor of the (column, kind, pattern, negate) calls compared over real tables — 14 per
+     * (column, kind): 768 of them over the internal datatable, 512 over the OSS one.
+     */
+    private static final int MIN_CALLS = 7_000;
 
     /** What one sweep saw. */
     private static final class Tally

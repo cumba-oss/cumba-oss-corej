@@ -88,8 +88,12 @@ class EqualityRouteEquivalenceTest
             }
     };
 
-    /** Floor of the (column, kind, target, flags, negate) calls compared over real tables. */
-    private static final int MIN_CALLS = 100_000;
+    /**
+     * Floor of the (column, kind, target, flags, negate) calls compared over real tables — 288 per
+     * (column, kind): 768 of them over the internal datatable, 512 over the OSS one, which refuses
+     * more contents.
+     */
+    private static final int MIN_CALLS = 140_000;
 
     /** What one sweep saw: disagreements and the routes / arms that ran. */
     private static final class Tally

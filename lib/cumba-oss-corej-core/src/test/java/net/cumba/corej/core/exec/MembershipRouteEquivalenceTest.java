@@ -67,7 +67,10 @@ class MembershipRouteEquivalenceTest
                 MemberSet.of(List.of(new DataValueDouble(1.5), MissingValue.MIS, "17")));
     }
 
-    /** Floor of the (column, kind, set, negate) calls compared over real tables. */
+    /**
+     * Floor of the (column, kind, set, negate) calls compared over real tables — 40 per (column,
+     * kind): 768 of them over the internal datatable, 512 over the OSS one.
+     */
     private static final int MIN_CALLS = 20_000;
 
     /** What one sweep saw. */

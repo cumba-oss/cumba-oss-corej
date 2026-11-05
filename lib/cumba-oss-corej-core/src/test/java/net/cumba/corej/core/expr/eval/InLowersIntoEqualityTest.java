@@ -281,12 +281,18 @@ class InLowersIntoEqualityTest
     @Test
     void membershipOverDirectBufferColumnsIsTheMemberwiseOrOfEquality()
     {
+        // a missing cell as its MissingValue, not null: the OSS datatable refuses a raw null in a
+        // DOUBLE column
         IDataTable table = net.cumba.corej.core.exec.RealTables.of("R")
-                .dbl("D", 5e-14, -5e-14, 9.9e-14, 1e-13, 0.0, 5.0, 17.0, 4.9999999999991,
-                        Double.POSITIVE_INFINITY, null, 0x1p53, 0.1 + 0.2)
-                .lng("L", 0L, 5L, 17L, -5L, 9_007_199_254_740_993L, Long.MIN_VALUE, 1L, 10L, null,
-                        0L, 3L, 17L)
-                .str("S", "0", "5", "17", "", "A", "5.0", "0.0", "abc", " ", null, "17", "Infinity")
+                .typed("D", net.cumba.datatable.values.DataValueType.DOUBLE, 5e-14, -5e-14, 9.9e-14,
+                        1e-13, 0.0, 5.0, 17.0, 4.9999999999991, Double.POSITIVE_INFINITY,
+                        net.cumba.datatable.values.MissingValue.MIS, 0x1p53, 0.1 + 0.2)
+                .typed("L", net.cumba.datatable.values.DataValueType.LONG, 0L, 5L, 17L, -5L,
+                        9_007_199_254_740_993L, Long.MIN_VALUE, 1L, 10L,
+                        net.cumba.datatable.values.MissingValue.MIS_A, 0L, 3L, 17L)
+                .typed("S", net.cumba.datatable.values.DataValueType.STRING, "0", "5", "17", "",
+                        "A", "5.0", "0.0", "abc", " ", net.cumba.datatable.values.MissingValue.MIS,
+                        "17", "Infinity")
                 .build();
         int rows = 12;
         List<String> wrong = new ArrayList<>();
