@@ -196,6 +196,15 @@ class NameSlotRosterTest
         BASE.put("min_date", "min_date(DT, group=[USUBJID])");
         // PLAN-date-extreme-precision-tie T9: the pair extremes' ties is a static literal of
         // {hull, precise} — the auto-built call plants a non-literal there and cannot evaluate
+        // PLAN-corej-engine-cdash-dates-scenarios C-2: the collected-date reader's format= is a
+        // static literal of a closed vocabulary per function
+        BASE.put("date.format", "date(X, format=\"DD-MON-YYYY\") < date(\"2020-01-01\")");
+        BASE.put("time.format", "time(X, format=\"HH:MM\") < time(\"10:00\")");
+        BASE.put("is_valid_date.format", "is_valid_date(X, format=\"DD-MON-YYYY\")");
+        BASE.put("is_complete_date.format", "is_complete_date(X, format=\"DD-MON-YYYY\")");
+        BASE.put("is_partial_date.format", "is_partial_date(X, format=\"DD-MON-YYYY\")");
+        // P2: date_from_parts is read only where its reader reads a CollectedDate
+        BASE.put("date_from_parts", "is_valid_date(date_from_parts(X, X, X))");
         BASE.put("earliest_date.ties", "earliest_date(DT, DT, ties=\"hull\")");
         BASE.put("latest_date.ties", "latest_date(DT, DT, ties=\"hull\")");
         BASE.put("read_value", "read_value(X, domain=\"DM\", mode=\"FIRST\")");

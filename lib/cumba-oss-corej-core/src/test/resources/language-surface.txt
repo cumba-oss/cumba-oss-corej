@@ -23,9 +23,10 @@ cross_dataset_variable_metadata(name:string, domain:string@name) kind=value aggr
 ct_class_terms(ct_class:string, ct_role:string, instrument:column-reference?) kind=value aggregate(perRow with instrument=) provider=library
 dataset_class_from_library() kind=value aggregate provider=library
 dataset_names() kind=value aggregate
-date(x:unknown) kind=value elementwise
+date(x:unknown, format:string?) kind=value elementwise
 date_contains(outer:date, inner:date) kind=boolean
 date_diff_days(name:column-reference, reference:unknown) kind=value
+date_from_parts(year:unknown, month:unknown, day:unknown) kind=value
 date_overlaps(a:date, b:date) kind=boolean
 day(x:unknown) kind=value elementwise
 define_available() kind=boolean
@@ -69,7 +70,7 @@ has_next_corresponding_record(name:unknown, value:unknown, within:unknown, by:li
 has_same_values(name:unknown) kind=boolean
 inconsistent_enumerated_columns(name:unknown) kind=boolean
 interval_uncertainty_precision_mismatch(name:column-reference, delimiter:string?) kind=boolean
-is_complete_date(x:string) kind=boolean elementwise
+is_complete_date(x:string, format:string?) kind=boolean elementwise
 is_complete_date_part(x:string) kind=boolean elementwise
 is_inconsistent_across_dataset(name:unknown, keys:list<column-reference>?, include_empty:boolean?, keep_missings:boolean?) kind=boolean
 is_increasing(list:list<unknown>) kind=boolean
@@ -80,12 +81,12 @@ is_missing(x:unknown) kind=boolean
 is_not_unique_member_set(members:list<column-reference>, group:list<column-reference>, keep_missings:boolean?) kind=boolean
 is_numeric(x:unknown) kind=boolean elementwise
 is_ordered_subset_of(name:unknown, value:unknown) kind=boolean
-is_partial_date(x:string) kind=boolean elementwise
+is_partial_date(x:string, format:string?) kind=boolean elementwise
 is_prefix_of(a:list<unknown>, b:list<unknown>) kind=boolean
 is_sorted_by(target:unknown, by:list<sort-key>, within:unknown?, keep_missings:boolean?) kind=boolean
 is_unique_relationship(name:unknown, keys:list<column-reference>?) kind=boolean
 is_unique_set(members:list<column-reference>, regex:string?, keep_missings:boolean?) kind=boolean
-is_valid_date(x:string) kind=boolean elementwise
+is_valid_date(x:string, format:string?) kind=boolean elementwise
 is_valid_duration(x:unknown, negative:boolean?) kind=boolean elementwise
 is_valid_name(x:unknown) kind=boolean elementwise
 is_valid_testcd(x:unknown) kind=boolean elementwise
@@ -133,7 +134,7 @@ str(x:unknown) kind=value elementwise
 study_domains() kind=value aggregate
 substring(x:unknown, start:number, length:number?) kind=value elementwise
 suffix(x:unknown, n:number) kind=value elementwise
-time(x:unknown) kind=value elementwise
+time(x:unknown, format:string?) kind=value elementwise
 time_contains(outer:time, inner:time) kind=boolean
 time_overlaps(a:time, b:time) kind=boolean
 trim(x:unknown) kind=value elementwise
@@ -387,6 +388,7 @@ cross_dataset_variable_metadata.domain: literal
 cross_dataset_variable_metadata.name: literal {data_type,format,label,length}
 ct_class_terms.ct_class: literal {Clinical Classification,Functional Test,Questionnaire}
 ct_class_terms.ct_role: literal {Category,Character Response,Original Response,Test Code,Test Name}
+date.format: literal {DD-MON-YYYY,DD-MON-YYYY HH,DD-MON-YYYY HH:MM,DD-MON-YYYY HH:MM:SS}
 distinct.keep_missings: literal boolean plan-build
 earliest_date.ties: literal {hull,precise}
 empty_within_except_last_row.keep_missings: literal boolean plan-build
@@ -397,12 +399,15 @@ get_model_filtered_variables.model_class: literal {ASSOCIATED PERSONS,EVENTS,FIN
 has_mixed_emptiness_within_group.keep_missings: literal boolean plan-build
 has_multiple_values_for.keep_missings: literal boolean plan-build
 has_next_corresponding_record.keep_missings: literal boolean plan-build
+is_complete_date.format: literal {DD-MON-YYYY,DD-MON-YYYY HH,DD-MON-YYYY HH:MM,DD-MON-YYYY HH:MM:SS}
 is_inconsistent_across_dataset.keep_missings: literal boolean plan-build
 is_increasing_by_date.keep_missings: literal boolean plan-build
 is_last_in_group.keep_missings: literal boolean plan-build
 is_not_unique_member_set.keep_missings: literal boolean plan-build
+is_partial_date.format: literal {DD-MON-YYYY,DD-MON-YYYY HH,DD-MON-YYYY HH:MM,DD-MON-YYYY HH:MM:SS}
 is_sorted_by.keep_missings: literal boolean plan-build
 is_unique_set.keep_missings: literal boolean plan-build
+is_valid_date.format: literal {DD-MON-YYYY,DD-MON-YYYY HH,DD-MON-YYYY HH:MM,DD-MON-YYYY HH:MM:SS}
 latest_date.ties: literal {hull,precise}
 len.encoding: literal
 len.unit: literal {bytes,chars}
@@ -417,6 +422,7 @@ record_count.keep_missings: literal boolean plan-build
 referenced_key_is_unique.keep_missings: literal boolean plan-build
 row_max.name_pattern: literal
 sequence.keep_missings: literal boolean plan-build
+time.format: literal {HH,HH:MM,HH:MM:SS}
 valid_external_dictionary_code.dictionary_term_type: literal
 valid_external_dictionary_value.dictionary_term_type: literal
 variable_count.name_pattern: literal

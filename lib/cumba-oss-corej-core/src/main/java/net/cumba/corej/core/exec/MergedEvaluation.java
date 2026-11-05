@@ -489,6 +489,28 @@ public final class MergedEvaluation
             @Nullable String domainPrefix, @Nullable List<String> keyDropWarnings,
             @Nullable MetadataProvider library)
     {
+        return build(rule, primary, original, resolver, joinCache, ruleId, domainPrefix,
+                keyDropWarnings, library,
+                net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT);
+    }
+
+
+    /**
+     * {@link #build(Rule, IDataTable, IDataTable, DatasetResolver, JoinCache, String, String, List, MetadataProvider)}
+     * with the run's unknown-part tokens of collected dates, which a {@code Match_Datasets} Filter
+     * reads ({@link MatchFilter#mask}; {@code PLAN-corej-engine-cdash-dates-scenarios} DS-D13).
+     *
+     * @param collectedDateTokens
+     *            the run's token sets
+     * @return the built view, or {@code null} when nothing is merged
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    static @Nullable Built build(Rule rule, IDataTable primary, IDataTable original,
+            DatasetResolver resolver, @Nullable JoinCache joinCache, @Nullable String ruleId,
+            @Nullable String domainPrefix, @Nullable List<String> keyDropWarnings,
+            @Nullable MetadataProvider library,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
+    {
         ChildMergeSpec child = resolver == null ? null
                 : ChildEntries.spec(rule.getMatchDatasets(), primary);
         RelrecPartSpec relrec = RelrecEntries.spec(rule.getMatchDatasets());
@@ -503,7 +525,7 @@ public final class MergedEvaluation
         List<KeyedMergeSpec> keyed = new ArrayList<>();
         Map<String, IDataTable> partners = new LinkedHashMap<>();
         keyedSpecs(rule, primary, resolver, ruleId, keyed, rule.isSuppMergeEnabled(), chosen,
-                partners, keyDropWarnings, library);
+                partners, keyDropWarnings, library, collectedDateTokens);
         String dataset = Objects.requireNonNullElse(primary.getMetaData().getName(), "");
         String domain = null;
         List<String> supp = List.of();
@@ -841,7 +863,8 @@ public final class MergedEvaluation
     private static void keyedSpecs(Rule rule, IDataTable primary, DatasetResolver resolver,
             @Nullable String ruleId, List<KeyedMergeSpec> out, boolean suppMerge, ChosenSupp chosen,
             Map<String, IDataTable> partners, @Nullable List<String> keyDropWarnings,
-            @Nullable MetadataProvider library)
+            @Nullable MetadataProvider library,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
     {
         List<KeyColumn> suppKeys = rule.suppKeyColumns();
         List<MatchDataset> entries = rule.getMatchDatasets();
@@ -922,7 +945,7 @@ public final class MergedEvaluation
             // B5 S13: the Filter reads the run's CDISC Library (MatchFilter.mask's contract) —
             // until 2026-10-16 it was handed null, so a Library call in a Filter saw no provider
             BitSet mask = md.getFilter() != null && !md.getFilter().isBlank()
-                    ? MatchFilter.mask(md, partner, ruleId, resolver, library)
+                    ? MatchFilter.mask(md, partner, ruleId, resolver, library, collectedDateTokens)
                     : null;
             // An entry outside the key-type check (a SUPP-named or wildcard-named partner) was a
             // first-wins lookup that never dropped a primary row, whatever Join_Type the loader

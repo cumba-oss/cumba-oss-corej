@@ -100,6 +100,39 @@ public final class Primitives
                 (dv, _) -> !ScalarSemantics.isMissing(dv) && test.test(dv.getValueAsString()));
     }
 
+
+    /**
+     * {@link #stringPredicate} for the date predicates over a value the collected-date reader may
+     * have produced ({@code PLAN-corej-engine-cdash-dates-scenarios} DS-D1): a
+     * {@link CollectedDate} answers {@code collected} BEFORE any read of its text — the text of an
+     * unreadable value may itself be ISO ({@code 2020-01-15} off a {@code DD-MON-YYYY} format,
+     * DS-Q4 (i-a)) — and every other cell is {@link #stringPredicate}'s.
+     *
+     * @param v
+     *            the values
+     * @param rowCount
+     *            the row count
+     * @param iso
+     *            the predicate over ISO text
+     * @param collected
+     *            the predicate over a collected value without ISO text
+     * @return the rows where the predicate holds
+     */
+    public static BitSet collectedDatePredicate(Vector v, int rowCount,
+            java.util.function.Predicate<String> iso,
+            java.util.function.Predicate<CollectedDate> collected)
+    {
+        return scan(v, rowCount, (dv, _) ->
+        {
+            CollectedDate c = CollectedDate.of(dv);
+            if (c != null)
+            {
+                return collected.test(c);
+            }
+            return !ScalarSemantics.isMissing(dv) && iso.test(dv.getValueAsString());
+        });
+    }
+
     // -------------------------------------------------------------------------
     // Equality (equal_to / not_equal_to / *_case_insensitive)
     // -------------------------------------------------------------------------
@@ -782,6 +815,12 @@ public final class Primitives
         {
             return aNegate;
         }
+        if (CollectedDate.of(aLhs) != null || aRhs instanceof CollectedDate)
+        {
+            // DS-D1: a collected value with no ISO text has an unbounded hull — the six predicates
+            // false, != fires (SPEC §5.2(4), H1b) — decided before its text, which may read as ISO
+            return aNegate;
+        }
         Double lhsD = ScalarSemantics.tryNumericLhs(aLhs);
         Double rhsD = ScalarSemantics.tryNumericRhs(aRhs);
         if (lhsD != null && rhsD != null)
@@ -845,6 +884,11 @@ public final class Primitives
         }
         if (aRhs == null)
         {
+            return aNegate;
+        }
+        if (CollectedDate.of(aLhs) != null || aRhs instanceof CollectedDate)
+        {
+            // DS-D1, as compareCells: an unreadable collected time is unpositionable
             return aNegate;
         }
         Double lhsD = ScalarSemantics.tryNumericLhs(aLhs);
@@ -2747,6 +2791,12 @@ public final class Primitives
                 // a missing probe equals exactly the same missing member (D34 #5-2), nothing else
                 MissingValue identity = TypedValue.missingIdentityOf(dv);
                 return identity != null && missing.contains(identity);
+            }
+            if (CollectedDate.of(dv) != null)
+            {
+                // DS-D1: a collected value with no ISO text equals no member (record equality
+                // never meets a String member; its hull is unbounded) — decided before its text
+                return false;
             }
             Double lhsD = ScalarSemantics.tryNumericLhs(dv);
             Object probe = null;

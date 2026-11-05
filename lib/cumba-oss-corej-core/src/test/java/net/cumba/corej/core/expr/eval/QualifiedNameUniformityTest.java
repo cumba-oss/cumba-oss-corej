@@ -138,6 +138,7 @@ class QualifiedNameUniformityTest
             dataset_class_from_library | - | - | nullary
             dataset_names | - | - | nullary
             date | x | N | V:date(@D)
+            date | format | - | static string {DD-MON-YYYY,DD-MON-YYYY HH,DD-MON-YYYY HH:MM,DD-MON-YYYY HH:MM:SS} (PLAN-corej-engine-cdash-dates-scenarios)
             duration | x | N | V:duration(@U)
             duration_between | start | N | V:duration_between(@D, "2020-01-10")
             duration_between | end | N | V:duration_between("2020-01-10", @D)
@@ -145,6 +146,9 @@ class QualifiedNameUniformityTest
             date_contains | inner | N | B:date_contains(date(#D), date(@D))
             date_diff_days | name | N | V:date_diff_days(@D, #D)
             date_diff_days | reference | N | V:date_diff_days(#D, @D)
+            date_from_parts | year | N | B:is_valid_date(date_from_parts(@N, "JAN", "15"))
+            date_from_parts | month | N | B:is_valid_date(date_from_parts("1990", @S, "15"))
+            date_from_parts | day | N | B:is_valid_date(date_from_parts("1990", "JAN", @N))
             date_overlaps | a | N | B:date_overlaps(date(@D), date(#D))
             date_overlaps | b | N | B:date_overlaps(date(#D), date(@D))
             day | x | N | V:day(@D)
@@ -238,6 +242,7 @@ class QualifiedNameUniformityTest
             interval_uncertainty_precision_mismatch | name | N | B:interval_uncertainty_precision_mismatch(@I)
             interval_uncertainty_precision_mismatch | delimiter | - | static string
             is_complete_date | x | N | B:is_complete_date(@D)
+            is_complete_date | format | - | static string {DD-MON-YYYY,…} (PLAN-corej-engine-cdash-dates-scenarios)
             is_complete_date_part | x | N | B:is_complete_date_part(@D)
             is_inconsistent_across_dataset | name | N | B:is_inconsistent_across_dataset(@S, keys=[#K])
             is_inconsistent_across_dataset | keys | N | B:is_inconsistent_across_dataset(#S, keys=[@K])
@@ -255,6 +260,7 @@ class QualifiedNameUniformityTest
             is_ordered_subset_of | name | - | a $-binding holding a list, never a column
             is_ordered_subset_of | value | - | a $-binding holding a list, never a column
             is_partial_date | x | N | B:is_partial_date(@D)
+            is_partial_date | format | - | static string {DD-MON-YYYY,…} (PLAN-corej-engine-cdash-dates-scenarios)
             is_sorted_by | target | N | B:not is_sorted_by(@L, by=[asc(#L)], within=#G)
             is_sorted_by | by | N | B:not is_sorted_by(#L, by=[asc(@L)], within=#G)
             is_sorted_by | within | N | B:not is_sorted_by(#L, by=[asc(#L)], within=@G)
@@ -265,6 +271,7 @@ class QualifiedNameUniformityTest
             is_unique_set | regex | - | static regex
             is_unique_set | keep_missings | - | static boolean
             is_valid_date | x | N | B:is_valid_date(@D)
+            is_valid_date | format | - | static string {DD-MON-YYYY,…} (PLAN-corej-engine-cdash-dates-scenarios)
             is_valid_duration | x | N | B:is_valid_duration(@U)
             is_valid_duration | negative | - | static boolean
             is_valid_name | x | N | B:is_valid_name(@S)
@@ -370,6 +377,7 @@ class QualifiedNameUniformityTest
             suffix | x | N | V:suffix(@S, 1)
             suffix | n | N | V:suffix(#S, @L)
             time | x | N | V:time(@T)
+            time | format | - | static string {HH,HH:MM,HH:MM:SS} (PLAN-corej-engine-cdash-dates-scenarios)
             time_contains | outer | N | B:time_contains(time(@T), time(#T))
             time_contains | inner | N | B:time_contains(time(#T), time(@T))
             time_overlaps | a | N | B:time_overlaps(time(@T), time(#T))
@@ -872,7 +880,7 @@ class QualifiedNameUniformityTest
     {
         // +1 descriptor / +2 parameters / +1 accessor since PLAN-library-template-label-resolution
         // (matches_label_template(label, template) and label_template(…, "LIBRARY")).
-        assertEquals(168, FunctionRegistry.all().size(),
+        assertEquals(169, FunctionRegistry.all().size(),
                 "registered descriptors (165 + any / all / none / joined, PLAN-cg0218; + 2"
                         + " column-status predicates, PLAN-present-empty-column-fold; + the nullary"
                         + " get_permitted_column_order, PLAN-permitted-addition-position; + union,"
@@ -889,8 +897,9 @@ class QualifiedNameUniformityTest
                         + " PLAN-language-retirements phase 1; - invalid_date / invalid_duration,"
                         + " phase 3b; + is_increasing_by_date, PLAN-engine-limits-unowned EL5;"
                         + " + put / putn, PLAN-feature-engine-language EL3; + model_qualifier_label,"
-                        + " PLAN-corej-engine-sdtm-increment-gaps G-400; + codetable_terms, G-350)");
-        assertEquals(307,
+                        + " PLAN-corej-engine-sdtm-increment-gaps G-400; + codetable_terms, G-350;"
+                        + " + date_from_parts, PLAN-corej-engine-cdash-dates-scenarios P2)");
+        assertEquals(315,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -920,7 +929,9 @@ class QualifiedNameUniformityTest
                         + " fragment on model_qualifier_label, PLAN-corej-engine-sdtm-increment-gaps"
                         + " G-351 / G-400; + codetable / key / role of codetable_terms, G-350; + core="
                         + " on get_column_order_from_library, PLAN-corej-engine-cdash-metadata"
-                        + " CE-Q1)");
+                        + " CE-Q1; + format= on date / time / is_valid_date / is_complete_date /"
+                        + " is_partial_date, PLAN-corej-engine-cdash-dates-scenarios C-2; + year /"
+                        + " month / day of date_from_parts, P2)");
         assertEquals(36, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
@@ -936,7 +947,7 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(261, nameClass,
+        assertEquals(264, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -955,14 +966,15 @@ class QualifiedNameUniformityTest
                         + " putn's x, PLAN-feature-engine-language EL3; + var_vlm_origin_types_"
                         + "unexplained's name, EL6-VLM; + ct_class_terms' instrument and"
                         + " model_qualifier_label's fragment, PLAN-corej-engine-sdtm-increment-gaps"
-                        + " G-351 / G-400; + codetable_terms' key, G-350)");
-        assertEquals(203, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
+                        + " G-351 / G-400; + codetable_terms' key, G-350; + date_from_parts' year / month / day,"
+                        + " PLAN-corej-engine-cdash-dates-scenarios P2)");
+        assertEquals(206, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
                 + " value-addressed parameters, W1b VA; - the three ordering= rows, W4 OR2;"
                 + " - 30 with the retired names, PLAN-language-retirements; - 3, phase 3b;"
                 + " + 1 referenced_record_count's filter, G-303; + 4 is_increasing_by_date,"
-                + " EL5; + put / putn's x, PLAN-feature-engine-language EL3)");
+                + " EL5; + put / putn's x, PLAN-feature-engine-language EL3; + date_from_parts' three, cdash-dates P2)");
         // T2 r1 L2: every unprobed name-bearing row states one of the three admitted reasons.
         List<String> unprobed = new ArrayList<>();
         for (Row r : rows)
@@ -1011,7 +1023,9 @@ class QualifiedNameUniformityTest
         // +1 for var_codelist_has_blank_value's level (PLAN-corej-engine-gaps-send G-205).
         // +5 for case_sensitive= on contains / starts_with / ends_with / contains_any /
         // contains_all (PLAN-corej-case-insensitive-compare CI-Q6 / CI-Q9).
-        assertEquals(176, rows.stream().filter(r -> !r.name()).count(),
+        // +5 for format= on date / time / is_valid_date / is_complete_date / is_partial_date
+        // (PLAN-corej-engine-cdash-dates-scenarios C-2).
+        assertEquals(181, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 2 put / putn format, PLAN-feature-engine-language EL3;"
                         + " + 1 var_vlm_origin_types_unexplained level, EL6-VLM;"
@@ -1021,7 +1035,7 @@ class QualifiedNameUniformityTest
                         + " + 1 referenced_key_is_unique keep_missings, EF1 (b);"
                         + " + 2 ds_subclass name / level, EF5 (a);"
                         + " + 1 var_codelist_has_blank_value level, gaps-send G-205;"
-                        + " + 5 case_sensitive=, CI-Q6 / CI-Q9;"
+                        + " + 5 case_sensitive=, CI-Q6 / CI-Q9;" + " + 5 format=, cdash-dates C-2;"
                         + " - 14 of the retired names, + 1 is_valid_duration negative=,"
                         + " PLAN-language-retirements; - invalid_duration's negative=, phase 3b;"
                         + " + is_increasing_by_date's keep_missings, EL5;"
@@ -2068,11 +2082,12 @@ class QualifiedNameUniformityTest
             }
         }
         assertEquals(List.of(), invalid);
-        assertEquals(203, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
+        assertEquals(206, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
                 + " +7 the value-addressed parameters (W1b VA); -3 ordering= (W4 OR2); -30 the"
                 + " retired names (PLAN-language-retirements); -3 invalid_date / invalid_duration /"
                 + " is_unique_relationship's value (phase 3b); +1 referenced_record_count's filter"
                 + " (G-303); +4 is_increasing_by_date's key / date / group / filter (EL5); +2"
-                + " put / putn's x (PLAN-feature-engine-language EL3)");
+                + " put / putn's x (PLAN-feature-engine-language EL3); +3 date_from_parts' year /"
+                + " month / day (PLAN-corej-engine-cdash-dates-scenarios P2)");
     }
 }

@@ -1888,8 +1888,10 @@ public final class GroupedAggregate
         TypeExpectations expectations = TypeExpectations.of(roots);
         IDataTable primary = ctx.getTable();
         return EvaluationContext.builder().table(primary).ruleId(ctx.getRuleId())
-                .suppMerge(ctx.isSuppMerge()).sharedIndexCache(ctx.getSharedIndexCache())
-                .mergedView(ctx.getMergedView()).domainName(primary.getMetaData().getName())
+                // DS-D13: a filter= / target's collected-date reader reads the run's tokens
+                .collectedDateTokens(ctx.getCollectedDateTokens()).suppMerge(ctx.isSuppMerge())
+                .sharedIndexCache(ctx.getSharedIndexCache()).mergedView(ctx.getMergedView())
+                .domainName(primary.getMetaData().getName())
                 .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
@@ -2021,6 +2023,7 @@ public final class GroupedAggregate
         // is a column of the target table, never a qualifier of that table's own SUPP-- (combined
         // review of runbook W2–W8, W2 M3).
         return EvaluationContext.builder().table(table).ruleId(ctx.getRuleId()).suppMerge(false)
+                .collectedDateTokens(ctx.getCollectedDateTokens())
                 .domainName(table.getMetaData().getName()).datasetResolver(ctx.getDatasetResolver())
                 .variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())

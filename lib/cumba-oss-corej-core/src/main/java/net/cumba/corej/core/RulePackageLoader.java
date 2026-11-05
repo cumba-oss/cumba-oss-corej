@@ -905,6 +905,7 @@ public final class RulePackageLoader
                     // Filter is the rule's load error with its hint, as in a Check or a binding
                     validateRetiredFunctionNames(authored);
                     validateRetiredOperands(authored);
+                    rejectMisplacedCollectedDates(authored);
                     validateRegistryCallSeams(filter, false);
                     // runbook W4 KM: a Filter never meets validateInlineCallShapes
                     rejectKeepMissingsWithoutWithinAnywhere(filter);
@@ -1124,6 +1125,7 @@ public final class RulePackageLoader
     {
         validateRetiredFunctionNames(expr);
         validateRetiredOperands(expr);
+        rejectMisplacedCollectedDates(expr);
         // PLAN-binding-substitutability-e6-gaps G2 (BF-C2): the call shapes are judged on the tree
         // with every name-form AND bare-column binding written in place, exactly as
         // installNativeExpr's inlineBoundNames will have rewritten the tree before stage A and the
@@ -1151,6 +1153,23 @@ public final class RulePackageLoader
     static Map<String, String> retiredFunctionNames()
     {
         return net.cumba.corej.core.expr.RetiredSpellings.functions();
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-dates-scenarios} DS-D2: a collected-date producer
+     * ({@code date(x, format=…)}, {@code time(x, format=…)}) outside the positions whose consumer
+     * reads its value object is the rule's load error, at any depth
+     * ({@link net.cumba.corej.core.expr.eval.ExprCompiler#misplacedCollectedDate}) — also where the
+     * compiler would meet it only at evaluation.
+     */
+    private static void rejectMisplacedCollectedDates(net.cumba.corej.core.expr.ast.Expr expr)
+    {
+        String refusal = net.cumba.corej.core.expr.eval.ExprCompiler.misplacedCollectedDate(expr);
+        if (refusal != null)
+        {
+            throw new net.cumba.corej.core.expr.RuleDefinitionException(refusal);
+        }
     }
 
 

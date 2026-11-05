@@ -239,6 +239,7 @@ final class GroupKeyPrepass
             }
             EvaluationContext inner = EvaluationContext.builder().table(outerTable)
                     .ruleId(ctx.getRuleId()).suppMerge(false)
+                    .collectedDateTokens(ctx.getCollectedDateTokens())
                     .domainName(outerTable.getMetaData().getName())
                     .datasetResolver(ctx.getDatasetResolver()).build();
             GroupedAggregate.KeyInputs in = keyInputs(inner, site.fn(), site.call());

@@ -459,6 +459,20 @@ public class EvaluationContext
     @Builder.Default
     Set<net.cumba.corej.core.expr.ast.Expr.Call> numericExpectedDynamicSites = Set.of();
 
+    /**
+     * ⭐ The run's unknown-part tokens of collected dates ({@code PLAN-corej-engine-cdash-dates-
+     * scenarios} DS-D13): read by the collected-date reader ({@code date(x, format=…)}, the date
+     * predicates' {@code format=}, {@code date_from_parts}) from the run's context <b>at
+     * evaluation</b> — never compiled into a plan, which the JVM-wide cache shares across runs, and
+     * never held in a static. Derived contexts inherit it through {@code toBuilder}; every
+     * <b>fresh</b> builder a run makes ({@code MatchFilter}, {@code GroupedAggregate}'s target and
+     * table contexts, {@code GroupKeyPrepass}) copies it from the context it derives from, so a
+     * {@code filter=}, a grouped aggregate and a {@code Match_Datasets} Filter read the run's sets.
+     * Defaults to the lenient house convention ({@code CollectedDateTokens.DEFAULT}, DS-Q1 (a)).
+     */
+    @Builder.Default
+    net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
+
     /** Records that {@code column} was absent and evaluated as all-missing (EC-43). */
     public void noteAbsentColumnFold(String column)
     {

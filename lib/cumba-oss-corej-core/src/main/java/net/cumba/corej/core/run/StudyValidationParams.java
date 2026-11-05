@@ -126,6 +126,8 @@ public final class StudyValidationParams
 
     private final Map<String, String> datasetDomainAliases;
 
+    private final net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens;
+
     private final LibraryValidator.@Nullable RuntimeListener runtimeListener;
 
     private final @Nullable ProgressListener progressListener;
@@ -165,6 +167,7 @@ public final class StudyValidationParams
         dictionaryVersions = Collections.unmodifiableMap(new LinkedHashMap<>(b.dictionaryVersions));
         datasetDomainAliases = Collections
                 .unmodifiableMap(new LinkedHashMap<>(b.datasetDomainAliases));
+        collectedDateTokens = b.collectedDateTokens;
         runtimeListener = b.runtimeListener;
         progressListener = b.progressListener;
         cancellation = b.cancellation;
@@ -449,6 +452,19 @@ public final class StudyValidationParams
 
 
     /**
+     * The run's unknown-part tokens of collected dates ({@code PLAN-corej-engine-cdash-dates-
+     * scenarios} DS-Q1 (a), DS-D13): the sponsor convention the collected-date reader
+     * ({@code date(x, format=…)}, the date predicates' {@code format=}, {@code date_from_parts})
+     * reads an unknown day, month or year by. A house convention — CDASHIG states none — with
+     * lenient defaults ({@link net.cumba.corej.core.expr.eval.CollectedDateTokens#DEFAULT}).
+     */
+    public net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens()
+    {
+        return collectedDateTokens;
+    }
+
+
+    /**
      * Optional per-rule runtime listener wired straight onto the validator (the CLI uses this to
      * write its runtime CSV). {@code null} for none.
      */
@@ -612,6 +628,8 @@ public final class StudyValidationParams
         private Map<String, String> dictionaryVersions = new LinkedHashMap<>();
 
         private Map<String, String> datasetDomainAliases = new LinkedHashMap<>();
+
+        private net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
 
         private LibraryValidator.@Nullable RuntimeListener runtimeListener;
 
@@ -918,6 +936,24 @@ public final class StudyValidationParams
                 }
             }
             datasetDomainAliases = normalised;
+            return this;
+        }
+
+
+        /**
+         * The run's unknown-part tokens of collected dates
+         * ({@link StudyValidationParams#collectedDateTokens()}); {@code null} restores the lenient
+         * defaults.
+         *
+         * @param aTokens
+         *            the token sets, or {@code null}
+         * @return this builder
+         */
+        public Builder collectedDateTokens(
+                net.cumba.corej.core.expr.eval.@Nullable CollectedDateTokens aTokens)
+        {
+            collectedDateTokens = aTokens != null ? aTokens
+                    : net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
             return this;
         }
 

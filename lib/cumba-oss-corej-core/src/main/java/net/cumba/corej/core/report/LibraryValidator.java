@@ -348,6 +348,12 @@ public final class LibraryValidator
     private final net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode;
 
     /**
+     * The run's unknown-part tokens of collected dates, passed to every rule execution
+     * ({@code PLAN-corej-engine-cdash-dates-scenarios} DS-D13). Never {@code null}.
+     */
+    private final net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens;
+
+    /**
      * Resolved run <b>severity threshold</b> (Plan C §3.4) passed to every rule execution — the
      * weakest check level this run evaluates. Never {@code null}; the engine default is
      * {@code Warning}.
@@ -447,6 +453,7 @@ public final class LibraryValidator
         maxErrorsPerRule = net.cumba.corej.core.exec.EngineLimits
                 .resolve(aBuilder.maxErrorsPerRule);
         findingKeyMode = aBuilder.findingKeyMode;
+        collectedDateTokens = aBuilder.collectedDateTokens;
         severityThreshold = net.cumba.corej.core.exec.EngineLimits
                 .resolveSeverityThreshold(aBuilder.severityThreshold);
         useCase = aBuilder.useCase;
@@ -1250,7 +1257,8 @@ public final class LibraryValidator
                 result = RuleRunner.execute(run.rule(), run.table(), resolver, run.domainPrefix(),
                         provider, null, defineProvider, maxErrorsPerRule, null, dictionaryProvider,
                         vlmResolver, definePresence, presenceReportedDatasets,
-                        crossStandardDatasets, severityThreshold, findingKeyMode);
+                        crossStandardDatasets, severityThreshold, findingKeyMode,
+                        collectedDateTokens);
             }
             catch (RuntimeException e)
             {
@@ -1645,7 +1653,7 @@ public final class LibraryValidator
             result = RuleRunner.execute(rule, table, resolver, domainPrefix, provider, joinCache,
                     defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
                     definePresence, reported, crossStandardDatasets, severityThreshold,
-                    findingKeyMode);
+                    findingKeyMode, collectedDateTokens);
         }
         catch (RuntimeException e)
         {
@@ -1857,6 +1865,9 @@ public final class LibraryValidator
 
         /** Per-run record-key mode; {@code null} follows {@code FindingKeyMode.configured()}. */
         private net.cumba.corej.core.exec.@Nullable FindingKeyMode findingKeyMode;
+
+        /** Per-run unknown-part tokens of collected dates (DS-D13). */
+        private net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
 
         /** Per-run severity threshold; {@code null} uses the engine default ({@code Warning}). */
         private net.cumba.datatable.report.@Nullable Severity severityThreshold;
@@ -2131,6 +2142,23 @@ public final class LibraryValidator
                 net.cumba.corej.core.exec.@Nullable FindingKeyMode aFindingKeyMode)
         {
             findingKeyMode = aFindingKeyMode;
+            return this;
+        }
+
+
+        /**
+         * The run's unknown-part tokens of collected dates ({@code PLAN-corej-engine-cdash-dates-
+         * scenarios} DS-D13); {@code null} restores the lenient defaults.
+         *
+         * @param aTokens
+         *            the token sets, or {@code null}
+         * @return this builder
+         */
+        public Builder collectedDateTokens(
+                net.cumba.corej.core.expr.eval.@Nullable CollectedDateTokens aTokens)
+        {
+            collectedDateTokens = aTokens != null ? aTokens
+                    : net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
             return this;
         }
 

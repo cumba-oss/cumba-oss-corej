@@ -147,7 +147,9 @@ class StageACheckerResultTest
     void dateWithTwoArgumentsIsAnArityFinding()
     {
         StageAReport report = check("date(AESTDTC, AEENDTC) > date(AESTDTC)");
-        assertEquals(List.of("ARITY: date takes exactly one argument"), findings(report));
+        assertEquals(List
+                .of("ARITY: date takes exactly one argument and at most the keyword" + " format="),
+                findings(report));
         assertEquals(Unknown.UNKNOWN, root(report).children().get(0).type());
     }
 

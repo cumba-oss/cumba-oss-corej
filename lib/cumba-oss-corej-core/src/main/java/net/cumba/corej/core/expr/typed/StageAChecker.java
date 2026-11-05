@@ -1902,10 +1902,34 @@ public final class StageAChecker
         }
         boolean conversion = "date".equals(name) || "time".equals(name) || "duration".equals(name);
         boolean part = "date_part".equals(name) || "time_part".equals(name);
-        if (c.args().size() != 1 || !c.kwargs().isEmpty())
+        // C-1b (PLAN-corej-engine-cdash-dates-scenarios): date / time take the collected-date
+        // keyword format= — and no other keyword; every other temporal call takes none
+        boolean collected = ("date".equals(name) || "time".equals(name)) && c.args().size() == 1
+                && c.kwargs().size() == 1 && c.kwargs().containsKey(
+                        net.cumba.corej.core.expr.eval.CollectedDates.FORMAT_PARAMETER);
+        if (c.args().size() != 1 || (!c.kwargs().isEmpty() && !collected))
         {
-            find(StageAErrorKind.ARITY, name + " takes exactly one argument");
+            find(StageAErrorKind.ARITY,
+                    name + " takes exactly one argument"
+                            + ("date".equals(name) || "time".equals(name)
+                                    ? " and at most the keyword format="
+                                    : ""));
             return new TypedExpr(c, Unknown.UNKNOWN, joinChildren(children), children);
+        }
+        if (collected)
+        {
+            Expr format = c.kwargs()
+                    .get(net.cumba.corej.core.expr.eval.CollectedDates.FORMAT_PARAMETER);
+            if (!(format instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING
+                    && net.cumba.corej.core.expr.eval.CollectedDates.Format.of(name,
+                            String.valueOf(lit.value())) != null))
+            {
+                find(StageAErrorKind.PARAMETER_TYPE, name + "(…, format=…) takes a string literal"
+                        + " of "
+                        + new java.util.TreeSet<>(
+                                net.cumba.corej.core.expr.eval.CollectedDates.vocabulary(name))
+                        + at(c));
+            }
         }
         TypedExpr arg = children.get(0);
         ExprType at = arg.type().dereference();
@@ -1922,6 +1946,14 @@ public final class StageAChecker
             return new TypedExpr(c, Unknown.UNKNOWN, arg.level(), children);
         }
         boolean overList = lifted && at instanceof ListOf;
+        if (overList && collected)
+        {
+            // DS-D17: the collected reader converts one value, never a list element by element
+            find(StageAErrorKind.PARAMETER_TYPE,
+                    net.cumba.corej.core.expr.eval.CollectedDates.listRefusal(name) + at(c));
+            overList = false;
+            at = Unknown.UNKNOWN;
+        }
         if (overList)
         {
             Expr value = c.args().get(0);
@@ -1944,7 +1976,12 @@ public final class StageAChecker
         ExprType result;
         if (conversion)
         {
-            if (at == Primitive.NUMBER && !"duration".equals(name))
+            if (at == Primitive.NUMBER && collected)
+            {
+                find(StageAErrorKind.PARAMETER_TYPE, name + "(…, format=…) reads a collected"
+                        + " text value, never a number" + at(c));
+            }
+            else if (at == Primitive.NUMBER && !"duration".equals(name))
             {
                 // D55's static shape. ⚠ The advice names what the language OFFERS: a SAS numeric
                 // date has no conversion function yet (SPEC §5.4 — date_from_sas_days /

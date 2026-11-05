@@ -1501,6 +1501,16 @@ public final class ExprCompiler
 
     private static ExprProgram.BoolPlan compileMembershipAsWritten(Expr.Binary b)
     {
+        if (b.right() instanceof Expr.Lit memberList && memberList.kind() == Expr.LitKind.LIST
+                && containsCollectedProducer(memberList))
+        {
+            // DS-D12: a literal member is converted when the rule is COMPILED, the unknown-part
+            // tokens are the RUN's — and setTerm would read the member's collected text as ISO
+            throw new RuleDefinitionException("the membership list " + ExpressionPrinter.print(b)
+                    + " holds a member read with format=: a member is converted when the rule is"
+                    + " compiled, while a collected value is read with the run's unknown-part"
+                    + " tokens (DS-D12) — write the member as ISO text, date(\"2020-01-15\")");
+        }
         // CI-Q7: a fold probe's values alternative is folded too
         String bareWords = BareWordAdvice.listAdvice(b.right(), true,
                 caseFoldOf(b.left()) != null ? ((Expr.Call) b.left()).name() : null);
@@ -1704,7 +1714,9 @@ public final class ExprCompiler
         // exactly those probe shapes.
         boolean dynamicLhs = listProbe;
         // EC-43: fold the probe column. The list/accessor sources below keep their own guards.
-        ValuePlan probeP = sharedProbe != null ? sharedProbe : operandPlan(nameExpr, true);
+        ValuePlan probeP = sharedProbe != null ? sharedProbe
+                : admitsCollectedProbe(b, listProbe) ? admittedPlan(nameExpr, true)
+                        : operandPlan(nameExpr, true);
         ValuePlan nameP = dynamicLhs ? asMemberLists(probeP) : probeP;
         // List-LHS membership (D4 of PLAN-define-item-metadata-parity-929-1081): a list-valued
         // metadata accessor (var_codelist_coded_codes) compares element-wise, mirroring Python's
@@ -2711,6 +2723,22 @@ public final class ExprCompiler
 
 
     /**
+     * Whether a membership's probe is a collected-date producer this membership reads through the
+     * temporal arms ({@link Primitives.TemporalMembers}, which reads the {@link CollectedDate}
+     * before any text) — a scalar probe against a literal list or a value-read member set; never a
+     * list-valued accessor, an all-numeric list or the element-wise half (DS-D1).
+     */
+    private static boolean admitsCollectedProbe(Expr.Binary b, boolean listProbe)
+    {
+        Expr right = b.right();
+        return !listProbe && isCollectedProducer(b.left()) && !isVlmListAccessor(right)
+                && !isListAccessor(right) && numericMemberSet(right) == null
+                && ((right instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
+                        || isValueReadMemberSource(right));
+    }
+
+
+    /**
      * The temporal arm of membership against a value-read member source
      * ({@link #isValueReadMemberSource}; {@code PLAN-engine-gap-temporal-membership} §5, runbook W2
      * TM1): a call / {@code ~} through its value plan, a {@code $} through its compiled binding's
@@ -3295,13 +3323,17 @@ public final class ExprCompiler
         // erased-tag + forceNumeric mechanism that R1's hard-NaN contract had quietly disarmed.
         Expr lp = stripModeTag(b.left());
         Expr rp = stripModeTag(b.right());
-        ValuePlan leftP = operandPlan(lp, true);
+        // DS-D1: only the date / time families read a collected value's object (compareCells /
+        // compareTimeCells); the affix != route below compares text, so it admits none
+        boolean collectedRoute = ("date".equals(family) || "time".equals(family))
+                && !(op == Expr.BinOp.NEQ && isAffixCall(li));
+        ValuePlan leftP = collectedRoute ? admittedPlan(lp, true) : operandPlan(lp, true);
         // Affix-compare RHS (Phase 5): both EQ and NEQ resolve the RHS through the generic
         // valuePlan (value position), so `prefix(X,2) == REF` reads REF as a per-row column /
         // $-var identical to the != form and to plain ==. A quoted-literal RHS (`== "FA"`) still
         // folds to a ConstVector via valuePlan, matching the form the retired converter emitted,
         // so rules it converted evaluate as they did.
-        ValuePlan rightP = valuePlan(rp);
+        ValuePlan rightP = collectedRoute ? admittedPlan(rp, false) : valuePlan(rp);
         // Phase 3 (R4/R9) — the column-type gate's statically-known side kinds: a numeric literal
         // or num() conversion sets a NUMERIC expectation, a string literal a CHARACTER one;
         // everything else stays unknown so a $-ref / computed / absent operand never gates the
@@ -3934,7 +3966,18 @@ public final class ExprCompiler
                 allStaticallyScalar(bound) ? ElementwiseLift.kernelOf(registered) : registered);
         // The availability gate's argument is evaluated as is: a provider's "answered but unusable"
         // signal passes through it to the runner, which names the cause (X-1 below).
-        ValuePlan arg0 = operandPlan(value, true);
+        // DS-D1: the date predicates read a collected value's object before its text
+        boolean collectedReader = COLLECTED_READERS.contains(name);
+        ValuePlan arg0 = collectedReader ? admittedPlan(value, true) : operandPlan(value, true);
+        if (collectedReader && bound.size() > 1 && bound.get(1) != null)
+        {
+            // the direct form's format= is a literal of the vocabulary: the load error here
+            Expr format = bound.get(1);
+            CollectedDates.requireFormat(name,
+                    format instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING
+                            ? String.valueOf(lit.value())
+                            : null);
+        }
         List<@Nullable ValuePlan> rest = new ArrayList<>(Math.max(0, bound.size() - 1));
         FunctionDescriptor descriptor = FunctionRegistry.descriptor(name);
         for (int i = 1; i < bound.size(); i++)
@@ -8280,6 +8323,12 @@ public final class ExprCompiler
                 isArith(bin.op()) ? arithmeticPlan(bin) : substitutionPlan(bin);
         case Expr.Call c ->
         {
+            if (isCollectedProducer(c))
+            {
+                // DS-D2 (P0 census): admitted only where the consumer reads the value object
+                // (admittedPlan); every other position would read its text
+                throw new RuleDefinitionException(collectedPositionRefusal(c));
+            }
             String conversion = conversionOf(c);
             if (conversion != null)
             {
@@ -9497,7 +9546,10 @@ public final class ExprCompiler
             ValuePlan resolved = arg == null ? tableEncodingOperand(descriptor, bound, i)
                     : isFlagExpressionAtPerCallParameter(descriptor, i, arg)
                             ? datasetLevelFlagPlan(arg, perCallFlagDefault(descriptor, i))
-                            : argumentPlan(arg);
+                            // DS-D16: the hull bounds read a collected value's object first
+                            : i == 0 && COLLECTED_READERS.contains(c.name())
+                                    ? admittedPlan(arg, true)
+                                    : argumentPlan(arg);
             contextOperand |= arg == null && resolved != null;
             argPlans.add(resolved);
         }
@@ -11454,15 +11506,258 @@ public final class ExprCompiler
     }
 
 
-    /** The conversion marker of {@code e} ({@code num}), or {@code null} — mirror of tagOf. */
+    /**
+     * The conversion marker of {@code e} ({@code num}), or {@code null} — mirror of tagOf. ⭐ The
+     * collected-date keyword form {@code date(x, format=…)} / {@code time(x, format=…)} is a
+     * conversion too ({@code PLAN-corej-engine-cdash-dates-scenarios} C-1): it routes every site
+     * this marker routes — the comparison family, the membership probe, Stage A's ordering check —
+     * and its plan is the collected reader, compiled only where a consumer reads its value object
+     * ({@link #collectedPlan}).
+     */
     private static @Nullable String conversionOf(Expr e)
     {
-        if (e instanceof Expr.Call c && c.kwargs().isEmpty() && c.args().size() == 1
-                && CONVERSIONS.contains(c.name()))
+        if (e instanceof Expr.Call c && c.args().size() == 1 && CONVERSIONS.contains(c.name())
+                && (c.kwargs().isEmpty() || isCollectedConversion(c)))
         {
             return c.name();
         }
         return null;
+    }
+
+
+    /**
+     * Whether {@code e} is the collected-date conversion {@code date(x, format=…)} /
+     * {@code time(x, format=…)} — one argument and the {@code format} keyword alone.
+     */
+    static boolean isCollectedConversion(Expr e)
+    {
+        return e instanceof Expr.Call c && ("date".equals(c.name()) || "time".equals(c.name()))
+                && c.args().size() == 1 && c.kwargs().size() == 1
+                && c.kwargs().containsKey(CollectedDates.FORMAT_PARAMETER);
+    }
+
+
+    /**
+     * Whether {@code e} is a <b>collected-date producer</b> — a value that may be a
+     * {@link CollectedDate} object rather than ISO text: the {@code format=} conversions
+     * ({@link #isCollectedConversion}) and {@code date_from_parts(…)} (P2). Such a value is
+     * compiled only in the positions whose consumer reads the object ({@link #admittedPlan});
+     * everywhere else it is the rule's load error ({@link #collectedPositionRefusal}).
+     */
+    static boolean isCollectedProducer(Expr e)
+    {
+        return isCollectedConversion(e)
+                || (e instanceof Expr.Call c && CollectedDates.DATE_FROM_PARTS.equals(c.name()));
+    }
+
+
+    /** Whether {@code e} holds a collected-date producer anywhere in its tree (DS-D12). */
+    private static boolean containsCollectedProducer(Expr e)
+    {
+        return switch (e)
+        {
+        case Expr.Call c -> isCollectedProducer(c)
+                || c.args().stream().anyMatch(ExprCompiler::containsCollectedProducer)
+                || c.kwargs().values().stream().anyMatch(ExprCompiler::containsCollectedProducer);
+        case Expr.Binary b -> containsCollectedProducer(b.left())
+                || containsCollectedProducer(b.right());
+        case Expr.And a -> a.parts().stream().anyMatch(ExprCompiler::containsCollectedProducer);
+        case Expr.Or o -> o.parts().stream().anyMatch(ExprCompiler::containsCollectedProducer);
+        case Expr.Not n -> containsCollectedProducer(n.inner());
+        case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> items
+                && items.stream()
+                        .anyMatch(i -> i instanceof Expr ie && containsCollectedProducer(ie));
+        default -> false;
+        };
+    }
+
+    /**
+     * The functions whose value argument {@code x} reads a {@link CollectedDate} before any text
+     * (DS-D1): the three date predicates ({@code CalendarDates}) and the two hull bounds.
+     */
+    private static final Set<String> COLLECTED_READERS = Set.of("is_valid_date", "is_complete_date",
+            "is_partial_date", "earliest_possible", "latest_possible");
+
+    /**
+     * The plan of {@code e} in a position whose consumer reads a {@link CollectedDate} — the
+     * collected reader for a collected-date producer, {@link #operandPlan} for anything else.
+     */
+    private static ValuePlan admittedPlan(Expr e, boolean namePosition)
+    {
+        return e instanceof Expr.Call c && isCollectedProducer(c) ? collectedPlan(c, namePosition)
+                : operandPlan(e, namePosition);
+    }
+
+
+    /**
+     * ⭐ The collected reader's plan ({@code PLAN-corej-engine-cdash-dates-scenarios} DS-D1): the
+     * {@code format=} literal is read here, once, and must be a word of the function's vocabulary
+     * (DS-Q1 (a)); a statically list-shaped operand is refused (DS-D17) and a list met at
+     * evaluation is refused there; the run's unknown-part tokens are read from the run's context
+     * <b>at evaluation</b> (DS-D13) — never compiled in, because this plan is memoised JVM-wide by
+     * its expression ({@code NativeExprEvaluator.CACHE}).
+     */
+    private static ValuePlan collectedPlan(Expr.Call c, boolean namePosition)
+    {
+        if (CollectedDates.DATE_FROM_PARTS.equals(c.name()))
+        {
+            // P2: the registry body reads the three parts (CollectedDates.fromParts)
+            return valueCallPlan(c);
+        }
+        Expr formatArg = c.kwargs().get(CollectedDates.FORMAT_PARAMETER);
+        CollectedDates.Format format = CollectedDates.requireFormat(c.name(),
+                formatArg instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING
+                        ? String.valueOf(lit.value())
+                        : null);
+        Expr operand = c.args().get(0);
+        if ((operand instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
+                || isListValuedFunctionCall(operand) || isValuesCall(operand)
+                || isLiftedListCall(operand))
+        {
+            throw new RuleDefinitionException(CollectedDates.listRefusal(c.name()));
+        }
+        ValuePlan inner = operandPlan(operand, namePosition);
+        String function = c.name();
+        return run -> CollectedDates.convert(inner.eval(run), format,
+                run.ctx().getCollectedDateTokens(), run.rowCount(), function);
+    }
+
+
+    /**
+     * ⭐ The load-time walk of the collected-date positions ({@code PLAN-corej-engine-cdash-dates-
+     * scenarios} DS-D2): the refusal of the first collected-date producer of {@code root} that
+     * stands outside the positions the compiler admits ({@link #admittedPlan}), or {@code null}.
+     * The compiler refuses such a producer wherever it compiles one; this walk makes the refusal a
+     * LOAD error also where the compiler runs only at evaluation (a grouped aggregate's target, a
+     * {@code sequence} / {@code distinct} target). It mirrors the admitted positions from above — a
+     * date / time comparison operand, a temporal membership probe, the {@code x} of
+     * {@link #COLLECTED_READERS} — and never admits one the compiler refuses less: a looser walk
+     * would only leave the refusal to the compiler.
+     *
+     * @param root
+     *            an expression of the rule
+     * @return the refusal, or {@code null}
+     */
+    public static @Nullable String misplacedCollectedDate(Expr root)
+    {
+        return misplacedCollectedDate(root, false);
+    }
+
+
+    private static @Nullable String misplacedCollectedDate(Expr e, boolean admitted)
+    {
+        List<Expr> admittedChildren = new ArrayList<>(2);
+        if (e instanceof Expr.Call c && isCollectedProducer(c))
+        {
+            if (!admitted)
+            {
+                return collectedPositionRefusal(c);
+            }
+        }
+        else if (e instanceof Expr.Binary b)
+        {
+            boolean comparison = switch (b.op())
+            {
+            case EQ, NEQ, LT, GT, LE, GE -> true;
+            default -> false;
+            };
+            if (comparison)
+            {
+                String family = family(markerOf(b.left()), markerOf(b.right()));
+                if (("date".equals(family) || "time".equals(family))
+                        && !(b.op() == Expr.BinOp.NEQ && isAffixCall(untag(b.left()))))
+                {
+                    admittedChildren.add(b.left());
+                    admittedChildren.add(b.right());
+                }
+            }
+            else if ((b.op() == Expr.BinOp.IN || b.op() == Expr.BinOp.NOT_IN)
+                    && admitsCollectedProbe(b, false))
+            {
+                admittedChildren.add(b.left());
+            }
+        }
+        else if (e instanceof Expr.Call c && COLLECTED_READERS.contains(c.name()))
+        {
+            if (!c.args().isEmpty())
+            {
+                admittedChildren.add(c.args().get(0));
+            }
+            Expr x = c.kwargs().get("x");
+            if (x != null)
+            {
+                admittedChildren.add(x);
+            }
+        }
+        for (Expr child : childrenOf(e))
+        {
+            boolean childAdmitted = admittedChildren.stream().anyMatch(a -> a == child);
+            String refusal = misplacedCollectedDate(child, childAdmitted);
+            if (refusal != null)
+            {
+                return refusal;
+            }
+        }
+        return null;
+    }
+
+
+    /** The direct sub-expressions of {@code e}, list-literal members included. */
+    private static List<Expr> childrenOf(Expr e)
+    {
+        List<Expr> out = new ArrayList<>();
+        switch (e)
+        {
+        case Expr.Call c ->
+        {
+            out.addAll(c.args());
+            out.addAll(c.kwargs().values());
+        }
+        case Expr.Binary b ->
+        {
+            out.add(b.left());
+            out.add(b.right());
+        }
+        case Expr.And a -> out.addAll(a.parts());
+        case Expr.Or o -> out.addAll(o.parts());
+        case Expr.Not n -> out.add(n.inner());
+        case Expr.Lit lit ->
+        {
+            if (lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> items)
+            {
+                for (Object item : items)
+                {
+                    if (item instanceof Expr ie)
+                    {
+                        out.add(ie);
+                    }
+                }
+            }
+        }
+        default ->
+        {
+            // a reference has no sub-expression
+        }
+        }
+        return out;
+    }
+
+
+    /**
+     * ⛔ The load error of a collected-date producer outside the positions whose consumer reads its
+     * value object (P0's DS-D2 census: every other consumer reads a temporal value's TEXT, and the
+     * text of an unreadable value may itself be ISO — {@code 2020-01-15} read with
+     * {@code format="DD-MON-YYYY"}, DS-Q4 (i-a)). Refusing the position keeps the object isolated
+     * by construction: the owner's condition on DS-Q4 (ii-a).
+     */
+    static String collectedPositionRefusal(Expr.Call c)
+    {
+        return ExpressionPrinter.print(c) + ": " + c.name()
+                + (isCollectedConversion(c) ? "(…, format=…)" : "(…)") + " is read only as an"
+                + " operand of a date / time comparison, as the probe of `in` / `not in` a list or"
+                + " set of dates, or as the value of is_valid_date, is_complete_date,"
+                + " is_partial_date, earliest_possible or latest_possible — an unreadable or fully"
+                + " unknown collected date has no ISO text, and no other consumer reads it";
     }
 
 
@@ -12121,6 +12416,18 @@ public final class ExprCompiler
                                     net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN),
                             net.cumba.corej.core.exec.CodetableTerms.ROLE_PARAMETER,
                             net.cumba.corej.core.exec.CodetableTerms.ROLES)),
+                    // PLAN-corej-engine-cdash-dates-scenarios C-2 (DS-Q1 (a)): the collected-date
+                    // reader's format= — a literal of the reader's own vocabulary
+                    Map.entry("date",
+                            map1(CollectedDates.FORMAT_PARAMETER, CollectedDates.DATE_FORMATS)),
+                    Map.entry("time",
+                            map1(CollectedDates.FORMAT_PARAMETER, CollectedDates.TIME_FORMATS)),
+                    Map.entry("is_valid_date",
+                            map1(CollectedDates.FORMAT_PARAMETER, CollectedDates.DATE_FORMATS)),
+                    Map.entry("is_complete_date",
+                            map1(CollectedDates.FORMAT_PARAMETER, CollectedDates.DATE_FORMATS)),
+                    Map.entry("is_partial_date",
+                            map1(CollectedDates.FORMAT_PARAMETER, CollectedDates.DATE_FORMATS)),
                     // runbook W1b BL1: unit= of the length functions spells bytes or chars
                     Map.entry("len",
                             map1(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNIT_PARAMETER,

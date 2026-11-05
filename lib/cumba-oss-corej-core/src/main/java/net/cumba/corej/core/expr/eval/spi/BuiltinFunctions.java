@@ -15,6 +15,8 @@ import net.cumba.corej.core.exec.LibraryAnswerability;
 import net.cumba.corej.core.exec.ScalarMetadataFunctions;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.corej.core.expr.eval.CalendarDates;
+import net.cumba.corej.core.expr.eval.CollectedDate;
+import net.cumba.corej.core.expr.eval.CollectedDates;
 import net.cumba.corej.core.expr.eval.ColumnTypeGate;
 import net.cumba.corej.core.expr.eval.ColumnVector;
 import net.cumba.corej.core.expr.eval.ComputedVector;
@@ -344,8 +346,18 @@ public final class BuiltinFunctions implements FunctionProvider
         // (Stage A's temporal arm) and the list routing (isListValuedFunctionCall).
         elementwise(fns, "num",
                 (run, args) -> Primitives.numConversion(args.get(0), run.rowCount()));
-        elementwise(fns, "date", (run, args) -> ExprCompiler.isoConversion(args.get(0), "date()"));
-        elementwise(fns, "time", (run, args) -> ExprCompiler.isoConversion(args.get(0), "time()"));
+        // ⭐ format= (PLAN-corej-engine-cdash-dates-scenarios C-2, DS-Q1 (a)): the collected-date
+        // reader. The compiler arm compiles the keyword form itself and only where its consumer
+        // reads the value object (ExprCompiler.collectedPlan); this body serves the registry's
+        // own paths with the same reader (CollectedDates.convert), so the two cannot drift.
+        elementwise(fns, "date",
+                List.of(p("x"), opt(CollectedDates.FORMAT_PARAMETER, Primitive.STRING)),
+                (run, args) -> args.size() > 1 && args.get(1) != null ? collected(run, args, "date")
+                        : ExprCompiler.isoConversion(args.get(0), "date()"));
+        elementwise(fns, "time",
+                List.of(p("x"), opt(CollectedDates.FORMAT_PARAMETER, Primitive.STRING)),
+                (run, args) -> args.size() > 1 && args.get(1) != null ? collected(run, args, "time")
+                        : ExprCompiler.isoConversion(args.get(0), "time()"));
         // -- the duration family (PLAN-engine-gap-dur-order §5, runbook W1b DO) --------------
         // duration(x): the comparison marker / conversion (Q2) — interpretive like date(): the
         // carrier is the ISO text verbatim, read by the family's hull (IsoDurationBounds: months
@@ -357,6 +369,13 @@ public final class BuiltinFunctions implements FunctionProvider
         // [lower(end) - upper(start), upper(end) - lower(start)], rendered as the family's
         // lower/upper carrier (a point where both are at second precision). Compared through the
         // duration family from either side (D6).
+        // date_from_parts(year, month, day) (PLAN-corej-engine-cdash-dates-scenarios P2, DS-Q1
+        // (a)): a CDASH date collected in three fields read into the collected reader's carrier
+        // (CollectedDates.fromParts); compiled only where its consumer reads a CollectedDate
+        // (ExprCompiler.admittedPlan), the run's unknown-part tokens read from its context
+        value(fns, CollectedDates.DATE_FROM_PARTS, List.of(p("year"), p("month"), p("day")),
+                (run, args) -> CollectedDates.fromParts(args.get(0), args.get(1), args.get(2),
+                        run.ctx().getCollectedDateTokens(), run.rowCount()));
         value(fns, "duration_between", List.of(p("start"), p("end")),
                 (run, args) -> durationBetween(run.rowCount(), args.get(0), args.get(1)));
         elementwise(fns, TextFunctions.STR,
@@ -925,14 +944,18 @@ public final class BuiltinFunctions implements FunctionProvider
                 });
 
         // -- BOOLEAN date validity (calendar-validating, decision #4) --------
-        predicate(fns, "is_valid_date", List.of(p("x", Primitive.STRING)), (run, args) -> Primitives
-                .stringPredicate(args.get(0), run.rowCount(), CalendarDates::isValidDate));
-        predicate(fns, "is_complete_date", List.of(p("x", Primitive.STRING)),
-                (run, args) -> Primitives.stringPredicate(args.get(0), run.rowCount(),
-                        CalendarDates::isCompleteDate));
-        predicate(fns, "is_partial_date", List.of(p("x", Primitive.STRING)),
-                (run, args) -> Primitives.stringPredicate(args.get(0), run.rowCount(),
-                        CalendarDates::isPartialDate));
+        // ⭐ format= reads x as a collected date first (C-2, DS-D1): ISO text then answers as ISO
+        // text does, and a CollectedDate answers by its state — UNREADABLE neither valid, complete
+        // nor partial; FULLY_UNKNOWN valid and partial, never complete (DS-Q4 (ii-a)). So
+        // is_partial_date(X, format=F) == is_partial_date(date(X, format=F)) for every value.
+        predicate(fns, "is_valid_date", collectedDateParameters(), (run, args) -> datePredicate(run,
+                args, "is_valid_date", CalendarDates::isValidDate, CollectedDate::valid));
+        predicate(fns, "is_complete_date", collectedDateParameters(),
+                (run, args) -> datePredicate(run, args, "is_complete_date",
+                        CalendarDates::isCompleteDate, _ -> false));
+        predicate(fns, "is_partial_date", collectedDateParameters(),
+                (run, args) -> datePredicate(run, args, "is_partial_date",
+                        CalendarDates::isPartialDate, CollectedDate::partial));
         // (invalid_date, calendar-validating and firing on a missing / blank cell, is retired:
         // not is_valid_date(x) is the same answer — is_valid_date is false on a missing value —
         // PLAN-language-retirements F12.)
@@ -1163,6 +1186,51 @@ public final class BuiltinFunctions implements FunctionProvider
     }
 
 
+    /** The parameters of the three date predicates: {@code x} and the collected {@code format=}. */
+    private static List<Parameter> collectedDateParameters()
+    {
+        return List.of(p("x", Primitive.STRING),
+                opt(CollectedDates.FORMAT_PARAMETER, Primitive.STRING));
+    }
+
+
+    /**
+     * The registry body of {@code date(x, format=…)} / {@code time(x, format=…)}: the collected
+     * reader over {@code x}, the run's unknown-part tokens read from its context (DS-D13).
+     */
+    private static Vector collected(net.cumba.corej.core.expr.eval.EvalRun run, List<Vector> args,
+            String function)
+    {
+        return CollectedDates.convert(args.get(0),
+                CollectedDates.requireFormat(function, formatLiteral(args.get(1))),
+                run.ctx().getCollectedDateTokens(), run.rowCount(), function);
+    }
+
+
+    /** The text of a broadcast {@code format=} argument, or {@code null} for a computed one. */
+    private static @Nullable String formatLiteral(Vector format)
+    {
+        return format instanceof ConstVector c && c.typed().missing() == null
+                ? c.typed().cell().getValueAsString()
+                : null;
+    }
+
+
+    /**
+     * A date predicate over {@code x} — read through the collected reader first when the call
+     * carries {@code format=} — answering a {@link CollectedDate} by its state and anything else by
+     * the ISO reading; a missing or blank value never fires.
+     */
+    private static BitSet datePredicate(net.cumba.corej.core.expr.eval.EvalRun run,
+            List<Vector> args, String function, java.util.function.Predicate<String> iso,
+            java.util.function.Predicate<CollectedDate> collected)
+    {
+        Vector x = args.size() > 1 && args.get(1) != null ? collected(run, args, function)
+                : args.get(0);
+        return Primitives.collectedDatePredicate(x, run.rowCount(), iso, collected);
+    }
+
+
     /**
      * Per-row {@code earliest_possible(x)} / {@code latest_possible(x)}: the earliest / latest
      * instant the cell could denote, rendered at the cell's own precision but never coarser than a
@@ -1190,7 +1258,8 @@ public final class BuiltinFunctions implements FunctionProvider
             {
                 return cell;
             }
-            String bound = ScalarSemantics.isMissing(cell) ? null
+            // DS-D16: a collected value with no ISO text has no bound (CollectedDate)
+            String bound = ScalarSemantics.isMissing(cell) || CollectedDate.of(cell) != null ? null
                     : IsoDateComparison.bound(cell.getValueAsString(), high);
             return bound != null ? bound : ScalarSemantics.computedMissing();
         });

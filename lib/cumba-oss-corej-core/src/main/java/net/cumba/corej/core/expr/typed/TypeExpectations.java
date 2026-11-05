@@ -667,7 +667,8 @@ public final class TypeExpectations
             // it neither joins the absent-fold candidates nor carries an expectation.
             return;
         }
-        if (("date".equals(name) || "time".equals(name)) && c.args().size() == 1)
+        if (("date".equals(name) || "time".equals(name)) && c.args().size() == 1
+                && c.kwargs().isEmpty())
         {
             expect(c.args().get(0), Expectation.ISO_TEXT);
         }

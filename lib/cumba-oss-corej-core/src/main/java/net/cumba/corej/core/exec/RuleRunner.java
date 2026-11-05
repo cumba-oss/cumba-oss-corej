@@ -274,9 +274,6 @@ public final class RuleRunner
      *            passes
      * @return the execution result
      */
-    // One catch per ERROR reason on purpose: EngineErrorMessageContractTest counts these sites
-    // and maps each to an ErrorReason classifier key, so identical bodies stay separate.
-    @SuppressWarnings("PMD.IdenticalCatchBranches")
     public static RuleExecutionResult execute(Rule rule, IDataTable table, DatasetResolver resolver,
             @Nullable String domainPrefix, @Nullable MetadataProvider libraryProvider,
             @Nullable JoinCache joinCache, @Nullable MetadataProvider defineProvider,
@@ -286,13 +283,47 @@ public final class RuleRunner
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
             Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode)
     {
+        return execute(rule, table, resolver, domainPrefix, libraryProvider, joinCache,
+                defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
+                definePresence, reportedDatasets, crossStandardDatasets, severityThreshold,
+                findingKeyMode, net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT);
+    }
+
+
+    /**
+     * {@link #execute(Rule, IDataTable, DatasetResolver, String, MetadataProvider, JoinCache, MetadataProvider, int, ExpressionResultCache, RuntimeDictionaryProvider, VlmResolver, DefinePresence, Set, Set, Severity, FindingKeyMode)}
+     * with the run's unknown-part tokens of collected dates ({@code PLAN-corej-engine-cdash-dates-
+     * scenarios} DS-D13): carried into the rule's evaluation context and into every fresh context
+     * the rule's evaluation builds ({@code Match_Datasets} Filters, grouped aggregates), read by
+     * the collected-date reader at evaluation. The overloads without it run the lenient defaults.
+     *
+     * @param collectedDateTokens
+     *            the run's token sets
+     * @return the result
+     */
+    // One catch per ERROR reason on purpose: EngineErrorMessageContractTest counts these sites
+    // and maps each to an ErrorReason classifier key, so identical bodies stay separate.
+    @SuppressWarnings(
+    {
+            "PMD.IdenticalCatchBranches", "checkstyle:ParameterNumber"
+    })
+    public static RuleExecutionResult execute(Rule rule, IDataTable table, DatasetResolver resolver,
+            @Nullable String domainPrefix, @Nullable MetadataProvider libraryProvider,
+            @Nullable JoinCache joinCache, @Nullable MetadataProvider defineProvider,
+            int maxErrorsPerRule, @Nullable ExpressionResultCache exprCache,
+            @Nullable RuntimeDictionaryProvider dictionaryProvider,
+            @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
+            Set<String> reportedDatasets, Set<String> crossStandardDatasets,
+            Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
+    {
         try
         {
             return stampSeverity(rule,
                     executeResolved(rule, table, resolver, domainPrefix, libraryProvider, joinCache,
                             defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider,
                             vlmResolver, definePresence, reportedDatasets, crossStandardDatasets,
-                            severityThreshold, findingKeyMode));
+                            severityThreshold, findingKeyMode, collectedDateTokens));
         }
         catch (net.cumba.corej.core.expr.eval.UnresolvableCodelistException e)
         {
@@ -455,7 +486,8 @@ public final class RuleRunner
             @Nullable RuntimeDictionaryProvider dictionaryProvider,
             @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
-            Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode)
+            Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
     {
         String ruleId = rule.effectiveId();
         String message = rule.getOutcome() != null ? rule.getOutcome().getMessage() : null;
@@ -863,7 +895,7 @@ public final class RuleRunner
         try
         {
             mergedView = MergedEvaluation.build(rule, evalTable, table, resolver, joinCache, ruleId,
-                    domainPrefix, keyDropWarnings, libraryProvider);
+                    domainPrefix, keyDropWarnings, libraryProvider, collectedDateTokens);
         }
         catch (net.cumba.datatable.merge.MergeException | JoinKeyTypeMismatchException
                 | DegenerateJoinKeyException | MalformedSidedKeyException e)
@@ -1033,8 +1065,9 @@ public final class RuleRunner
                     .evaluationDomain(rule.getEvaluationDomain()).maxErrorsPerRule(maxErrorsPerRule)
                     // RD-27: the run's record-key mode; null follows FindingKeyMode.configured()
                     .findingKeyMode(findingKeyMode).libraryProvider(libraryProvider)
-                    .dictionaryProvider(dictionaryProvider).exprCache(exprCache)
-                    .checkExprOverride(absentSkip.effectiveCheckExpr())
+                    // DS-D13: the run's unknown-part tokens, read by the collected-date reader
+                    .collectedDateTokens(collectedDateTokens).dictionaryProvider(dictionaryProvider)
+                    .exprCache(exprCache).checkExprOverride(absentSkip.effectiveCheckExpr())
                     .severityThreshold(severityThreshold)
                     // PLAN-stopped-rule-engine-fixes SR6 (a): the Check's own keyword forms of the
                     // operand-backed calls, so the projection reports what the Check counted

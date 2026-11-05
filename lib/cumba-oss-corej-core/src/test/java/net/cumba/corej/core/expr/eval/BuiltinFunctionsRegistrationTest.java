@@ -70,9 +70,9 @@ class BuiltinFunctionsRegistrationTest
             "natural_key_variables/0/VALUE", "required_variables/0/VALUE",
             "split_sibling_length_mismatch/0/VALUE", "standard_domains/0/VALUE",
             "study_domains/0/VALUE", "valid_codelist_dates/0-1/VALUE", "variable_names/0/VALUE",
-            "interval_uncertainty_precision_mismatch/1-2/BOOLEAN", "is_complete_date/1/BOOLEAN",
+            "interval_uncertainty_precision_mismatch/1-2/BOOLEAN", "is_complete_date/1-2/BOOLEAN",
             "is_complete_date_part/1/BOOLEAN", "is_integer/1/BOOLEAN", "is_missing/1/BOOLEAN",
-            "is_numeric/1/BOOLEAN", "is_partial_date/1/BOOLEAN", "is_valid_date/1/BOOLEAN",
+            "is_numeric/1/BOOLEAN", "is_partial_date/1-2/BOOLEAN", "is_valid_date/1-2/BOOLEAN",
             "is_valid_duration/1-2/BOOLEAN",
             // PLAN-engine-gap-row-ordinal R2 / R4 / R6 (runbook W1b RO): the ordered-list functions
             "is_prefix_of/2/BOOLEAN", "is_increasing/1/BOOLEAN", "collapse_runs/1/VALUE",
@@ -87,14 +87,16 @@ class BuiltinFunctionsRegistrationTest
             "time_overlaps/2/BOOLEAN", "trim/1/VALUE", "tuple/2+/VALUE", "upper/1/VALUE",
             // PLAN-dynamic-column-functions §2.1/§2.2 (owner Q2, Q10): the four conversions,
             // registered, and the two formatting functions
-            "date/1/VALUE", "find_vars/1/VALUE", "lpad/2-3/VALUE", "num/1/VALUE", "printf/1+/VALUE",
+            "date/1-2/VALUE", "find_vars/1/VALUE", "lpad/2-3/VALUE", "num/1/VALUE",
+            // PLAN-corej-engine-cdash-dates-scenarios P2: the collected date of three fields
+            "date_from_parts/3/VALUE", "printf/1+/VALUE",
             // PLAN-feature-engine-language EL3 (owner 2026-10-31): the one-conversion formatters
             "put/2/VALUE", "putn/2/VALUE",
             // PLAN-engine-gap-dur-order §5 (runbook W1b DO): the duration marker / conversion and
             // the between-instants hull operand
             "duration/1/VALUE", "duration_between/2/VALUE",
             // PLAN-library-template-label-resolution D6 (b): the label-template matcher
-            "matches_label_template/2/BOOLEAN", "str/1/VALUE", "time/1/VALUE",
+            "matches_label_template/2/BOOLEAN", "str/1/VALUE", "time/1-2/VALUE",
             "valid_external_dictionary_code/3-4/BOOLEAN",
             "valid_external_dictionary_code_term_pair/3-4/BOOLEAN",
             "valid_external_dictionary_hierarchy/3-4/BOOLEAN",

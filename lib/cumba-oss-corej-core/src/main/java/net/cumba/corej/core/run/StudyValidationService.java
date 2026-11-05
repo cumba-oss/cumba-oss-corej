@@ -543,6 +543,7 @@ public final class StudyValidationService
                 .dictionaryProvider(dictionaryProvider).rules(rules).sequential(true)
                 .ruleThreads(params.ruleThreads()).maxErrorsPerRule(params.maxErrorsPerRule())
                 .findingKeyMode(params.findingKeyMode())
+                .collectedDateTokens(params.collectedDateTokens())
                 .severityThreshold(params.severityThreshold()).runtimeListener(listener)
                 .crossStandardDatasets(crossStandard).useCase(params.useCase())
                 .mergeStandard(mergeStandardOf(runStandard)).taskDecorator(params.taskDecorator());

@@ -112,6 +112,13 @@
         <Class name="net.cumba.corej.core.exec.Violation$Unit$Group" />
         <Bug pattern="EI_EXPOSE_REP" />
     </Match>
+    <!-- CollectedDateTokens (PLAN-corej-engine-cdash-dates-scenarios DS-D13): the compact
+         constructor stores Set.copyOf of each part's tokens, so the record accessors return
+         immutable sets. -->
+    <Match>
+        <Class name="net.cumba.corej.core.expr.eval.CollectedDateTokens" />
+        <Bug pattern="EI_EXPOSE_REP" />
+    </Match>
 
     <!-- VlmResolver: structuralWarnings is List.copyOf (immutable); VlmMatch copies its list
          components in the compact constructor, so the record accessors return immutable lists. -->

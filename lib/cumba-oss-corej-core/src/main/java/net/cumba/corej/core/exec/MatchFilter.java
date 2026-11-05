@@ -63,10 +63,15 @@ final class MatchFilter
      *            the run's dataset resolver
      * @param library
      *            the run's CDISC Library provider, or {@code null}
+     * @param collectedDateTokens
+     *            the run's unknown-part tokens of collected dates, which a Filter's collected-date
+     *            reader reads ({@code PLAN-corej-engine-cdash-dates-scenarios} DS-D13: this context
+     *            is built fresh, so it carries them explicitly)
      * @return the kept rows, or {@code null} when none is dropped
      */
     static @Nullable BitSet mask(MatchDataset md, IDataTable right, @Nullable String ruleId,
-            DatasetResolver study, @Nullable MetadataProvider library)
+            DatasetResolver study, @Nullable MetadataProvider library,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
     {
         Expr filter = md.filterExpr();
         if (filter == null)
@@ -82,7 +87,7 @@ final class MatchFilter
                 .of(java.util.List.of(filter));
         EvaluationContext ctx = EvaluationContext.builder().table(right).ruleId(ruleId)
                 .suppMerge(false).datasetResolver(study).libraryProvider(library)
-                .domainName(right.getMetaData().getName())
+                .collectedDateTokens(collectedDateTokens).domainName(right.getMetaData().getName())
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
         BitSet keep = NativeExprEvaluator.evaluate(filter, ctx);

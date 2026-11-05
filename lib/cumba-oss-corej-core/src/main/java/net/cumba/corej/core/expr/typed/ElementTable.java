@@ -83,6 +83,10 @@ public final class ElementTable
             // (column-reference) and list (list<unknown>) results are decided by its argument, in
             // StageAChecker's colref arm, which a name-keyed row cannot do.
             Map.entry("str", Primitive.STRING), Map.entry("printf", Primitive.STRING),
+            // PLAN-corej-engine-cdash-dates-scenarios P2: the ISO text of three collected fields —
+            // text, as a --DTC column is, so the date predicates take it and date(…) compares it
+            Map.entry(net.cumba.corej.core.expr.eval.CollectedDates.DATE_FROM_PARTS,
+                    Primitive.STRING),
             Map.entry("lpad", Primitive.STRING),
             // PLAN-feature-engine-language EL3: the one-conversion formatters answer text
             Map.entry("put", Primitive.STRING), Map.entry("putn", Primitive.STRING),
