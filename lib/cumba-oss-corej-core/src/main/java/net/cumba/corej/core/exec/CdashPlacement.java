@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import net.cumba.corej.core.exec.CdashScenarioRoster.DomainScenarios;
 import net.cumba.corej.core.exec.CdashScenarioRoster.FieldMatch;
 import net.cumba.corej.core.exec.CdashScenarioRoster.Scenario;
@@ -32,8 +33,11 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A placement is a pure function of the table and the run's roster, so a reader holding a
  * <em>different</em> table than the rule's own (a {@code Match_Datasets} filter, an aggregate over
- * another dataset) places that table, never the outer one; it is computed once per dataset by the
- * scope gate and once per library read that needs it, from immutable sets.
+ * another dataset) places that table, never the outer one. It is judged once per dataset by the
+ * scope gate and once per table, domain and roster for the run's library reads — memoised in the
+ * run's shared index cache ({@code ListFunctionSupport.placementOf}; pack review M3: a per-column
+ * read on a wide horizontal export judged it once per column) — and its placed scenarios only on
+ * first use.
  * </p>
  */
 public final class CdashPlacement
@@ -61,7 +65,18 @@ public final class CdashPlacement
 
     private final Set<String> upperColumns;
 
-    private final List<Scenario> placed;
+    /**
+     * The scenarios the dataset is {@link Membership#IN}, judged on the first {@link #placed()}
+     * call (a placement the scope gate alone reads judges only the rule's own entries); a benign
+     * race at worst judges it twice into equal immutable lists.
+     */
+    private volatile @Nullable List<Scenario> placed;
+
+    /**
+     * How many placements were judged from a table's columns ({@link #of}) in this JVM — the
+     * memoisation test's counter seam ({@code PLAN-corej-engine-cdash-scenarios} pack review M3).
+     */
+    private static final AtomicLong BUILDS = new AtomicLong();
 
     private CdashPlacement(String aDomain, CdashScenarioRoster aRoster, @Nullable String aDeclared,
             Set<String> aUpperColumns)
@@ -70,19 +85,6 @@ public final class CdashPlacement
         roster = aRoster;
         declared = aDeclared;
         upperColumns = aUpperColumns;
-        List<Scenario> in = new ArrayList<>();
-        Optional<DomainScenarios> d = aRoster.domain(aDomain);
-        if (d.isPresent())
-        {
-            for (Scenario s : d.get().scenarios())
-            {
-                if (membershipOf(s) == Membership.IN)
-                {
-                    in.add(s);
-                }
-            }
-        }
-        placed = List.copyOf(in);
     }
 
 
@@ -99,14 +101,16 @@ public final class CdashPlacement
      */
     public static CdashPlacement of(IDataTable aTable, String aDomain, CdashScenarioRoster aRoster)
     {
+        BUILDS.incrementAndGet();
         DataTableMeta meta = aTable.getMetaData();
         Set<String> columns = HashSet.newHashSet(meta.getColumnCount());
         for (int i = 0; i < meta.getColumnCount(); i++)
         {
             columns.add(meta.getColumn(i).getName().toUpperCase(Locale.ROOT));
         }
+        // the set is the placement's own and never escapes it: no defensive copy
         return new CdashPlacement(aDomain.strip().toUpperCase(Locale.ROOT), aRoster,
-                declaredScenarioOf(aTable), Set.copyOf(columns));
+                declaredScenarioOf(aTable), columns);
     }
 
 
@@ -144,6 +148,18 @@ public final class CdashPlacement
     }
 
 
+    /**
+     * How many placements {@link #of} has judged from a table's columns in this JVM (the counter
+     * seam: a test reads the difference across one run).
+     *
+     * @return the count
+     */
+    static long buildCount()
+    {
+        return BUILDS.get();
+    }
+
+
     /** The dataset's domain code, upper-cased. */
     public String domain()
     {
@@ -173,7 +189,25 @@ public final class CdashPlacement
      */
     public List<Scenario> placed()
     {
-        return placed;
+        List<Scenario> p = placed;
+        if (p == null)
+        {
+            List<Scenario> in = new ArrayList<>();
+            Optional<DomainScenarios> d = roster.domain(domain);
+            if (d.isPresent())
+            {
+                for (Scenario s : d.get().scenarios())
+                {
+                    if (membershipOf(s) == Membership.IN)
+                    {
+                        in.add(s);
+                    }
+                }
+            }
+            p = List.copyOf(in);
+            placed = p;
+        }
+        return p;
     }
 
 

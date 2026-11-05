@@ -162,22 +162,71 @@ public final class ScenarioScopeGate
      *            the rule
      * @param aPrimary
      *            the scenario's primary dataset
+     *            <p>
+     *            ⚠ A {@code cdash_scenario=} the bound roster lacks (a misspelt name, a scenario of
+     *            another version or domain) is <b>not</b> a scope mismatch: production aborts the
+     *            run on it ({@code StudyValidationService.checkDeclaredScenarios}, DS-D5), so the
+     *            harness fails loudly too ({@link UndeclarableScenarioException}) — for every rule,
+     *            scenario-scoped or not, so an {@code expect=skipped} fixture can never pass on a
+     *            typo it reads as "declared in another scenario"
+     *            ({@code PLAN-corej-engine-cdash-scenarios} pack review M2). Without a roster (no
+     *            {@code #library-ref}) there is nothing to check the name against and the
+     *            declaration is taken at its word, as {@link ScopeMatcher#describeScenarioMismatch}
+     *            does.
+     *            </p>
+     *
+     * @param aRule
+     *            the rule
+     * @param aPrimary
+     *            the scenario's primary dataset
      * @param aLibrary
      *            the scenario's library provider, or {@code null} when it has none (no roster)
      * @return {@code null} when in scope (or the rule carries no scenario list), else the reason
+     * @throws UndeclarableScenarioException
+     *             when the primary declares a scenario the bound roster lacks
      */
     public static @Nullable String describeScenarioMismatch(Rule aRule, OverlayDataTable aPrimary,
             @Nullable MetadataProvider aLibrary)
     {
+        CdashScenarioRoster roster = aLibrary == null ? CdashScenarioRoster.NONE
+                : java.util.Objects.requireNonNullElse(aLibrary.cdashScenarioRoster(),
+                        CdashScenarioRoster.NONE);
+        String declared = CdashPlacement.declaredScenarioOf(aPrimary);
+        String domain = CdiscDomainResolver.cdiscDomainOf(aPrimary);
+        if (declared != null && roster.isBound()
+                && roster.domain(domain).flatMap(d -> d.scenario(declared)).isEmpty())
+        {
+            throw new UndeclarableScenarioException("cdash_scenario=\"" + declared
+                    + "\" on dataset " + aPrimary.getMetaData().getName() + ": " + roster.igName()
+                    + " has no " + domain + " scenario \"" + declared + "\" (its scenarios: "
+                    + roster.domain(domain)
+                            .map(d -> d.scenarios().stream().map(CdashScenarioRoster.Scenario::name)
+                                    .toList().toString())
+                            .orElse("none")
+                    + "; names are exact and case-sensitive) — a production run aborts on it");
+        }
         if (!ScopeMatcher.hasScenarioScope(aRule))
         {
             return null;
         }
-        return ScopeMatcher.describeScenarioMismatch(aRule, CdashPlacement.of(aPrimary,
-                CdiscDomainResolver.cdiscDomainOf(aPrimary),
-                aLibrary == null ? CdashScenarioRoster.NONE : aLibrary.cdashScenarioRoster()));
+        return ScopeMatcher.describeScenarioMismatch(aRule,
+                CdashPlacement.of(aPrimary, domain, roster));
     }
 
+    /**
+     * A {@code .cdt} dataset declares a CDASHIG scenario the scenario's bound roster lacks — the
+     * harness twin of production's abort (DS-D5): the scenario fails, whatever its verdict.
+     */
+    public static final class UndeclarableScenarioException extends IllegalStateException
+    {
+
+        private static final long serialVersionUID = 1L;
+
+        UndeclarableScenarioException(String aMessage)
+        {
+            super(aMessage);
+        }
+    }
 
     /**
      * <b>Fix #206 — the ADaM arm of the {@code Scope.Classes} gate.</b> Returns {@code null} when

@@ -142,6 +142,36 @@ class ScenarioCdashScenarioScopeTest
 
 
     @Test
+    void aDeclaredScenarioTheBoundRosterLacksFailsLoudly_asProductionAborts() throws IOException
+    {
+        // pack review M2 (DS-D5): a misspelt cdash_scenario= is no "declared in another scenario"
+        // SKIP — production aborts the run, so even expect=skipped fails, for every rule
+        String misspelt = "dataset EG cdash_scenario=\"Central Readng\"";
+        ScenarioRunResult skipped = run(rule(CENTRAL),
+                "#test SCN-1 expect=skipped domain=EG\n" + REF, misspelt, "STUDYID,EGTESTCD");
+        assertEquals(Outcome.FAIL, skipped.outcome(), skipped.code() + " " + skipped.detail());
+        assertEquals("SCENARIO", skipped.code(), skipped.detail());
+        assertTrue(skipped.detail().contains("has no EG scenario \"Central Readng\""),
+                skipped.detail());
+        assertTrue(skipped.detail().contains(CENTRAL), "names the roster: " + skipped.detail());
+        Rule unscoped = RulePackageLoader.loadFromString("""
+                {"rules":{"SCN-2":{"Core":{"Id":"SCN-2","Status":"Published","Version":"1"},
+                "Executability":"Fully Executable","Scope":{"Domains":{"Include":["EG"]}},
+                "Check":{"expression":"not empty(STUDYID)"},"Outcome":{"Message":"m"}}}}
+                """).getRules().get("SCN-2");
+        assertNotNull(unscoped);
+        ScenarioRunResult plain = run(unscoped, "#test SCN-2 expect=violation domain=EG\n" + REF,
+                misspelt, "STUDYID,EGTESTCD");
+        assertEquals("SCENARIO", plain.code(),
+                "a rule without Scope.Scenarios fails too: " + plain.code() + " " + plain.detail());
+        // without a roster the name is taken at its word (nothing to check it against)
+        ScenarioRunResult noRoster = run(rule(CENTRAL), "#test SCN-1 expect=skipped domain=EG\n",
+                misspelt, "STUDYID,EGTESTCD");
+        assertEquals(Outcome.PASS, noRoster.outcome(), noRoster.code() + " " + noRoster.detail());
+    }
+
+
+    @Test
     void aLibraryRefScenarioInfersFromTheColumns() throws IOException
     {
         ScenarioRunResult in = run(rule(INV), "#test SCN-1 expect=violation domain=EG\n" + REF,

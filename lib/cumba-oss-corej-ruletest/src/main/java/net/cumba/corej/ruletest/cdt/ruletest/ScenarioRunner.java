@@ -655,8 +655,18 @@ public final class ScenarioRunner
         // C-7 (PLAN-corej-engine-cdash-scenarios): the Scope.Scenarios axis, which needs the
         // scenario's library roster — judged as the five axes above are (only expect=skipped
         // passes an out-of-scenario primary)
-        String scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, aPrimary,
-                library);
+        String scenarioMismatch;
+        try
+        {
+            scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, aPrimary, library);
+        }
+        catch (ScenarioScopeGate.UndeclarableScenarioException e)
+        {
+            // pack review M2: production aborts the run on an unknown declared scenario (DS-D5),
+            // so no verdict — expect=skipped included — passes it
+            return new ScenarioEvaluation(ScopeGate.IN, null, List.of(),
+                    new Stop(Outcome.FAIL, "SCENARIO", String.valueOf(e.getMessage())));
+        }
         if (scenarioMismatch != null)
         {
             ScopeGate gate = new ScopeGate(false, scenarioMismatch);

@@ -894,8 +894,11 @@ public final class RuleRunner
         List<String> keyDropWarnings = new ArrayList<>(0);
         try
         {
-            mergedView = MergedEvaluation.build(rule, evalTable, table, resolver, joinCache, ruleId,
-                    domainPrefix, keyDropWarnings, libraryProvider, collectedDateTokens);
+            mergedView = MergedEvaluation.buildWithFacts(rule, evalTable, table, resolver,
+                    joinCache, ruleId, domainPrefix, keyDropWarnings,
+                    new MatchFilter.RunFacts(libraryProvider, defineProvider, vlmResolver,
+                            definePresence, collectedDateTokens,
+                            joinCache != null ? joinCache.getSharedIndexCache() : null));
         }
         catch (net.cumba.datatable.merge.MergeException | JoinKeyTypeMismatchException
                 | DegenerateJoinKeyException | MalformedSidedKeyException e)

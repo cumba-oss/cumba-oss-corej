@@ -992,34 +992,69 @@ public final class StudyValidationParams
          */
         public Builder datasetCdashScenarios(@Nullable Map<String, String> aScenarios)
         {
-            Map<String, DeclaredScenario> normalised = new LinkedHashMap<>();
-            if (aScenarios != null)
+            return declareCdashScenarios(aScenarios == null ? List.of() : aScenarios.entrySet());
+        }
+
+
+        /**
+         * {@link #datasetCdashScenarios(Map)} from the declarations as given, each
+         * {@code NAME=DOMAIN:SCENARIO} split at its first {@code =} — every repetition kept, so a
+         * dataset declared twice is detected here even when both declarations name it alike
+         * ({@code PLAN-corej-engine-cdash-scenarios} pack review L1: the CLI's repeatable option
+         * collected into a map, which kept the last of two declarations of one dataset silently).
+         *
+         * @param aDeclarations
+         *            the {@code NAME=DOMAIN:SCENARIO} values, or {@code null}
+         * @return this builder
+         * @throws IllegalArgumentException
+         *             as {@link #datasetCdashScenarios(Map)}; a value without {@code =} has a blank
+         *             domain and scenario
+         */
+        public Builder datasetCdashScenarioDeclarations(@Nullable List<String> aDeclarations)
+        {
+            List<Map.Entry<String, String>> entries = new ArrayList<>();
+            if (aDeclarations != null)
             {
-                for (Map.Entry<String, String> e : aScenarios.entrySet())
+                for (String d : aDeclarations)
                 {
-                    String name = e.getKey() == null ? "" : e.getKey().strip();
-                    String value = e.getValue() == null ? "" : e.getValue();
-                    int colon = value.indexOf(':');
-                    String domain = colon < 0 ? "" : value.substring(0, colon).strip();
-                    String scenario = colon < 0 ? "" : value.substring(colon + 1).strip();
-                    if (name.isEmpty() || domain.isEmpty() || scenario.isEmpty()
-                            || domain.chars().anyMatch(Character::isWhitespace))
-                    {
-                        throw new IllegalArgumentException(
-                                "a declared CDASH scenario is NAME=DOMAIN:SCENARIO, all three"
-                                        + " non-blank and the domain one code (got \"" + e.getKey()
-                                        + "\"=\"" + e.getValue() + "\")");
-                    }
-                    String key = name.toUpperCase(Locale.ROOT);
-                    DeclaredScenario declared = new DeclaredScenario(
-                            domain.toUpperCase(Locale.ROOT), scenario);
-                    DeclaredScenario earlier = normalised.putIfAbsent(key, declared);
-                    if (earlier != null && !earlier.equals(declared))
-                    {
-                        throw new IllegalArgumentException("dataset " + key
-                                + " is declared in two CDASH scenarios: " + earlier.domain() + ":"
-                                + earlier.scenario() + " and " + domain + ":" + scenario);
-                    }
+                    String v = d == null ? "" : d;
+                    int eq = v.indexOf('=');
+                    entries.add(new java.util.AbstractMap.SimpleImmutableEntry<>(
+                            eq < 0 ? v : v.substring(0, eq), eq < 0 ? "" : v.substring(eq + 1)));
+                }
+            }
+            return declareCdashScenarios(entries);
+        }
+
+
+        private Builder declareCdashScenarios(
+                java.util.Collection<Map.Entry<String, String>> aScenarios)
+        {
+            Map<String, DeclaredScenario> normalised = new LinkedHashMap<>();
+            for (Map.Entry<String, String> e : aScenarios)
+            {
+                String name = e.getKey() == null ? "" : e.getKey().strip();
+                String value = e.getValue() == null ? "" : e.getValue();
+                int colon = value.indexOf(':');
+                String domain = colon < 0 ? "" : value.substring(0, colon).strip();
+                String scenario = colon < 0 ? "" : value.substring(colon + 1).strip();
+                if (name.isEmpty() || domain.isEmpty() || scenario.isEmpty()
+                        || domain.chars().anyMatch(Character::isWhitespace))
+                {
+                    throw new IllegalArgumentException(
+                            "a declared CDASH scenario is NAME=DOMAIN:SCENARIO, all three"
+                                    + " non-blank and the domain one code (got \"" + e.getKey()
+                                    + "\"=\"" + e.getValue() + "\")");
+                }
+                String key = name.toUpperCase(Locale.ROOT);
+                DeclaredScenario declared = new DeclaredScenario(domain.toUpperCase(Locale.ROOT),
+                        scenario);
+                DeclaredScenario earlier = normalised.putIfAbsent(key, declared);
+                if (earlier != null && !earlier.equals(declared))
+                {
+                    throw new IllegalArgumentException("dataset " + key
+                            + " is declared in two CDASH scenarios: " + earlier.domain() + ":"
+                            + earlier.scenario() + " and " + domain + ":" + scenario);
                 }
             }
             datasetCdashScenarios = normalised;

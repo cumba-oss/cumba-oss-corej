@@ -436,7 +436,8 @@ public final class LibraryLists
         // DS-D14 (PLAN-corej-engine-cdash-scenarios): a scenario-only CDASH domain's order is the
         // dataset's one placed scenario's — placed once here, read by the refusal and the reads
         MetadataProvider provider = ListFunctionSupport.library(run, GET_COLUMN_ORDER_FROM_LIBRARY);
-        CdashPlacement placement = ListFunctionSupport.placementOf(table, domain, provider);
+        CdashPlacement placement = ListFunctionSupport.placementOf(run.ctx(), table, domain,
+                provider);
         ListFunctionSupport.refuseOrAnswer(run, GET_COLUMN_ORDER_FROM_LIBRARY, provider,
                 LibraryRead.DOMAIN_FIELDS, domain, placement);
         Set<String> cores = args.isEmpty() || args.get(0) == null ? Set.of()

@@ -241,6 +241,10 @@ final class GroupKeyPrepass
                     .ruleId(ctx.getRuleId()).suppMerge(false)
                     .collectedDateTokens(ctx.getCollectedDateTokens())
                     .libraryProvider(ctx.getLibraryProvider())
+                    // pack review L4 / M3: the run's define and shared cache, as the Check's
+                    .defineProvider(ctx.getDefineProvider()).vlmResolver(ctx.getVlmResolver())
+                    .definePresence(ctx.getDefinePresence())
+                    .sharedIndexCache(ctx.getSharedIndexCache())
                     .domainName(outerTable.getMetaData().getName())
                     .datasetResolver(ctx.getDatasetResolver()).build();
             GroupedAggregate.KeyInputs in = keyInputs(inner, site.fn(), site.call());

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.corej.core.expr.eval.ConstVector;
@@ -126,7 +127,7 @@ public final class ListFunctionSupport
     {
         MetadataProvider provider = library(run, function);
         return refuseOrAnswer(run, function, provider, read, domain,
-                placementOf(run.ctx().getTable(), domain, provider));
+                placementOf(run.ctx(), run.ctx().getTable(), domain, provider));
     }
 
 
@@ -148,11 +149,41 @@ public final class ListFunctionSupport
     public static CdashPlacement placementOf(IDataTable aTable, String aDomain,
             MetadataProvider aProvider)
     {
+        return placementOf(null, aTable, aDomain, aProvider);
+    }
+
+
+    /**
+     * {@link #placementOf(IDataTable, String, MetadataProvider)} memoised in the run's shared index
+     * cache ({@code PLAN-corej-engine-cdash-scenarios} pack review M3): a placement is judged from
+     * the table's columns once per table, domain and roster per run, not on every library read (a
+     * per-column rule on a wide horizontal export read it once per column). A context without the
+     * run's cache (a probe, a hand-built context) judges it afresh — the same answer.
+     *
+     * @param aCtx
+     *            the evaluation context whose run cache memoises the placement, or {@code null}
+     * @param aTable
+     *            the dataset the read is about
+     * @param aDomain
+     *            its CDISC domain code
+     * @param aProvider
+     *            the library provider
+     * @return the placement
+     */
+    public static CdashPlacement placementOf(@Nullable EvaluationContext aCtx, IDataTable aTable,
+            String aDomain, MetadataProvider aProvider)
+    {
         // a hand-built provider (a proxy that answers null for every unknown method) binds none
         CdashScenarioRoster roster = java.util.Objects
                 .requireNonNullElse(aProvider.cdashScenarioRoster(), CdashScenarioRoster.NONE);
-        return roster.isBound() ? CdashPlacement.of(aTable, aDomain, roster)
-                : CdashPlacement.undeclared(aDomain);
+        if (!roster.isBound())
+        {
+            return CdashPlacement.undeclared(aDomain);
+        }
+        JoinCache.SharedIndexCache cache = aCtx == null ? null : aCtx.getSharedIndexCache();
+        return cache == null ? CdashPlacement.of(aTable, aDomain, roster)
+                : cache.getOrBuildPlacement(aTable, aDomain.strip().toUpperCase(Locale.ROOT),
+                        roster);
     }
 
 
@@ -407,7 +438,7 @@ public final class ListFunctionSupport
         {
             throw new RuleDefinitionException(
                     "argument '" + parameter + "' of '" + function + "' takes a string, not the "
-                            + type.name().toLowerCase(java.util.Locale.ROOT) + " value " + value);
+                            + type.name().toLowerCase(Locale.ROOT) + " value " + value);
         }
         return text;
     }

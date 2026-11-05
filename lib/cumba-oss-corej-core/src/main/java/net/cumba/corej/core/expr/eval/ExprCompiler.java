@@ -10688,8 +10688,11 @@ public final class ExprCompiler
                 // declaration, else its columns) lifts that refusal when it is placed in exactly
                 // one of the domain's scenarios — whose field then answers the read
                 String cdiscDomain = CdiscDomainResolver.cdiscDomainOf(member);
+                // Pack review M3: the placement is memoised per table in the run's cache, and the
+                // unplaced refusal is asked only of a dataset placed in a scenario (a placed read
+                // that did not refuse with nothing placed is the unplaced read, which answered)
                 net.cumba.corej.core.exec.CdashPlacement placement = net.cumba.corej.core.exec.ListFunctionSupport
-                        .placementOf(member, cdiscDomain, provider);
+                        .placementOf(ctx, member, cdiscDomain, provider);
                 String refusal = provider.libraryReadRefusal(
                         net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS, cdiscDomain,
                         placement);
@@ -10698,8 +10701,8 @@ public final class ExprCompiler
                     throw UnusableProviderAnswerException.refusal(attr.functionName(),
                             ProviderNeed.Kind.LIBRARY, refusal);
                 }
-                if (provider.libraryReadRefusal(net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS,
-                        cdiscDomain) != null)
+                if (!placement.placed().isEmpty() && provider.libraryReadRefusal(
+                        net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS, cdiscDomain) != null)
                 {
                     placed = placement;
                     placedDomain = cdiscDomain;

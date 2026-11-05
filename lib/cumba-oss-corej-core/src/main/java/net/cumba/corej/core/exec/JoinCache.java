@@ -76,6 +76,13 @@ public final class JoinCache
          */
         private final IdentityWeakCache<String, KeyMatchIndex> pointerIndexes;
 
+        /**
+         * Each table's CDASHIG scenario placement ({@link CdashPlacement}), per domain code and
+         * roster ({@code PLAN-corej-engine-cdash-scenarios} pack review M3): judged from the
+         * table's columns once per run instead of on every library read.
+         */
+        private final IdentityWeakCache<PlacementKey, CdashPlacement> placements;
+
         /** A cache for one validation run. */
         public SharedIndexCache()
         {
@@ -93,8 +100,34 @@ public final class JoinCache
                     new IdentityWeakCache<>(aIdentityHash));
             suppQnams = new IdentityWeakCache<>(aIdentityHash);
             pointerIndexes = new IdentityWeakCache<>(aIdentityHash);
+            placements = new IdentityWeakCache<>(aIdentityHash);
         }
 
+
+        /**
+         * The CDASHIG scenario placement of {@code aTable} in {@code aDomain} against
+         * {@code aRoster}, judged once per table, domain and roster per run (pack review M3). A
+         * placement holds the table's upper-cased column names, never the table.
+         *
+         * @param aTable
+         *            the dataset the read is about
+         * @param aDomain
+         *            its CDISC domain code, as {@link CdashPlacement#domain()} normalises it
+         * @param aRoster
+         *            the bound roster (compared by identity: one per provider)
+         * @return the placement
+         */
+        CdashPlacement getOrBuildPlacement(IDataTable aTable, String aDomain,
+                CdashScenarioRoster aRoster)
+        {
+            return placements.getOrBuild(aTable, new PlacementKey(aDomain, aRoster),
+                    k -> CdashPlacement.of(aTable, k.domain(), k.roster()));
+        }
+
+        /** The sub-key of a placement: the domain code and the roster's identity. */
+        private record PlacementKey(String domain, CdashScenarioRoster roster)
+        {
+        }
 
         /**
          * The pointer index of one target table under one key shape, built once per table and shape

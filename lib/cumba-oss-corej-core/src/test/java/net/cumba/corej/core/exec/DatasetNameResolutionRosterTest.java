@@ -118,9 +118,10 @@ class DatasetNameResolutionRosterTest
             Map.entry("exec/AbsentDatasetSkip#decide:SplitDomainResolution.isPresentAsDomain",
                     "C18 AbsentDatasetSkip: a present family dependency"),
             // ---- the merge and the chooser (SuppMergeSourcesTest, C19)
-            Map.entry("exec/MergedEvaluation#build:SplitDomainResolution.suppMergeSources",
+            Map.entry("exec/MergedEvaluation#buildWithFacts:SplitDomainResolution.suppMergeSources",
                     "C19 the primary's SUPP sources"),
-            Map.entry("exec/MergedEvaluation#build:SplitDomainResolution.resolveTableOrThrow",
+            Map.entry(
+                    "exec/MergedEvaluation#buildWithFacts:SplitDomainResolution.resolveTableOrThrow",
                     "C19 the D11 callback: every non-chosen name through the widened seam"),
             Map.entry("exec/MergedEvaluation#construct:datasets.resolve",
                     "§9 the merge's own resolution through the D11 callback, recorded so a Child parent /"

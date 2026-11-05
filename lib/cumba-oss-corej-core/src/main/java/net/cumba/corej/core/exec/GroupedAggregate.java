@@ -1893,8 +1893,10 @@ public final class GroupedAggregate
                 // PLAN-corej-engine-cdash-scenarios DS-D14: a LIBRARY read in filter= / a target
                 // reads the run's library — whose CDASH roster places the table read
                 .libraryProvider(ctx.getLibraryProvider())
-                .sharedIndexCache(ctx.getSharedIndexCache()).mergedView(ctx.getMergedView())
-                .domainName(primary.getMetaData().getName())
+                // pack review L4: a DEFINE read in filter= / a target reads the run's define
+                .defineProvider(ctx.getDefineProvider()).vlmResolver(ctx.getVlmResolver())
+                .definePresence(ctx.getDefinePresence()).sharedIndexCache(ctx.getSharedIndexCache())
+                .mergedView(ctx.getMergedView()).domainName(primary.getMetaData().getName())
                 .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
@@ -2028,8 +2030,13 @@ public final class GroupedAggregate
         return EvaluationContext.builder().table(table).ruleId(ctx.getRuleId()).suppMerge(false)
                 .collectedDateTokens(ctx.getCollectedDateTokens())
                 // DS-D14: the run's library, which places THIS table (never the outer one)
-                .libraryProvider(ctx.getLibraryProvider()).domainName(table.getMetaData().getName())
-                .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
+                .libraryProvider(ctx.getLibraryProvider())
+                // pack review L4 / M3: the run's define (this table's, by its name) and shared
+                // cache
+                .defineProvider(ctx.getDefineProvider()).vlmResolver(ctx.getVlmResolver())
+                .definePresence(ctx.getDefinePresence()).sharedIndexCache(ctx.getSharedIndexCache())
+                .domainName(table.getMetaData().getName()).datasetResolver(ctx.getDatasetResolver())
+                .variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
     }
