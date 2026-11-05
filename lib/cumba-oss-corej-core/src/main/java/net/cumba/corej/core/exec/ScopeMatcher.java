@@ -1735,6 +1735,141 @@ public final class ScopeMatcher
 
 
     /**
+     * Whether the rule carries a {@code Scope.Scenarios} list
+     * ({@code PLAN-corej-engine-cdash-scenarios} DS-D2) — the one scope axis whose verdict needs
+     * the run's CDASHIG roster.
+     *
+     * @param rule
+     *            the rule
+     * @return whether a scenario list restricts it
+     */
+    public static boolean hasScenarioScope(Rule rule)
+    {
+        Scope scope = rule.getScope();
+        return scope != null && scope.getScenarios() != null && !scope.getScenarios().isEmpty();
+    }
+
+
+    /**
+     * The {@code Scope.Scenarios} matcher ({@code PLAN-corej-engine-cdash-scenarios} DS-Q2 (c),
+     * DS-D3, DS-D4): the rule is in scope when the dataset's domain has an entry and the dataset is
+     * {@link CdashPlacement.Membership#IN} one of that domain's entries. Otherwise the reason, by
+     * precedence:
+     * <ol>
+     * <li>the domain has no entry — the dataset is not in any listed scenario;</li>
+     * <li>no CDASH IG is bound (an SDTM / ADaM / degraded run);</li>
+     * <li>an entry's membership is {@link CdashPlacement.Membership#UNKNOWN} — the placement is not
+     * inferable, the rule never runs on a guess;</li>
+     * <li>the dataset is declared in another scenario;</li>
+     * <li>every entry names a scenario the bound version lacks (DS-D3: a SKIP naming the version —
+     * one rule file serves several versions).</li>
+     * </ol>
+     * Scenario names compare exactly and case-sensitively (DS-D4), domain codes ignoring case.
+     *
+     * @param rule
+     *            the rule
+     * @param placement
+     *            the dataset's placement
+     * @return {@code null} when in scope, else the mismatch description
+     */
+    public static @Nullable String describeScenarioMismatch(Rule rule, CdashPlacement placement)
+    {
+        Scope scope = rule.getScope();
+        List<net.cumba.corej.core.model.ScenarioScope> entries = scope == null ? null
+                : scope.getScenarios();
+        if (entries == null || entries.isEmpty())
+        {
+            return null;
+        }
+        List<String> ofDomain = new ArrayList<>();
+        for (net.cumba.corej.core.model.ScenarioScope e : entries)
+        {
+            if (e != null && e.getDomain() != null && e.getScenario() != null
+                    && placement.domain().equalsIgnoreCase(e.getDomain().strip()))
+            {
+                ofDomain.add(e.getScenario());
+            }
+        }
+        if (ofDomain.isEmpty())
+        {
+            return "domain " + placement.domain() + " has no Scope.Scenarios entry "
+                    + scenarioEntries(entries);
+        }
+        CdashScenarioRoster roster = placement.roster();
+        if (!roster.isBound())
+        {
+            // no roster to check a name against (a .cdt scenario without #library-ref; a
+            // production run aborts on a declaration it cannot check, DS-D5): a declaration is
+            // taken at its word, exactly as named; an undeclared data set cannot be placed
+            String declared = placement.declared();
+            if (declared != null)
+            {
+                return ofDomain.contains(declared) ? null
+                        : "dataset declared in scenario \"" + declared + "\", not in"
+                                + " Scope.Scenarios " + scenarioEntries(entries);
+            }
+            return "Scope.Scenarios " + scenarioEntries(entries)
+                    + " needs a CDASHIG run; this run binds no CDASHIG scenario roster";
+        }
+        String unknown = null;
+        String declaredOther = null;
+        List<String> lacked = new ArrayList<>();
+        for (String name : ofDomain)
+        {
+            java.util.Optional<CdashScenarioRoster.Scenario> scenario = roster
+                    .domain(placement.domain()).flatMap(d -> d.scenario(name));
+            if (scenario.isEmpty())
+            {
+                lacked.add(name);
+                continue;
+            }
+            CdashPlacement.Membership membership = placement.membership(scenario.get());
+            if (membership == CdashPlacement.Membership.IN)
+            {
+                return null;
+            }
+            if (membership == CdashPlacement.Membership.UNKNOWN)
+            {
+                if (unknown == null)
+                {
+                    unknown = placement.unknownReason(scenario.get());
+                }
+            }
+            else if (declaredOther == null)
+            {
+                declaredOther = "dataset declared in scenario \"" + placement.declared()
+                        + "\", not in Scope.Scenarios " + scenarioEntries(entries);
+            }
+        }
+        if (unknown != null)
+        {
+            return unknown;
+        }
+        if (declaredOther != null)
+        {
+            return declaredOther;
+        }
+        return roster.igName() + " has no " + placement.domain() + " scenario " + lacked
+                + " (Scope.Scenarios names a scenario of another CDASHIG version)";
+    }
+
+
+    /** {@code [EG: "Local Reading", …]} — the scenario list as a reason prints it. */
+    private static String scenarioEntries(List<net.cumba.corej.core.model.ScenarioScope> entries)
+    {
+        List<String> out = new ArrayList<>(entries.size());
+        for (net.cumba.corej.core.model.ScenarioScope e : entries)
+        {
+            if (e != null)
+            {
+                out.add(e.getDomain() + ": \"" + e.getScenario() + "\"");
+            }
+        }
+        return out.toString();
+    }
+
+
+    /**
      * Returns the first entry that {@link #normalize normalises} equal to {@code name}, or
      * {@code null} when none does. Shared by the Data_Structures / Subclasses matchers ({@code ALL}
      * is handled by the callers; {@code NONE} is not part of these vocabularies).

@@ -126,6 +126,8 @@ public final class StudyValidationParams
 
     private final Map<String, String> datasetDomainAliases;
 
+    private final Map<String, DeclaredScenario> datasetCdashScenarios;
+
     private final net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens;
 
     private final LibraryValidator.@Nullable RuntimeListener runtimeListener;
@@ -167,6 +169,8 @@ public final class StudyValidationParams
         dictionaryVersions = Collections.unmodifiableMap(new LinkedHashMap<>(b.dictionaryVersions));
         datasetDomainAliases = Collections
                 .unmodifiableMap(new LinkedHashMap<>(b.datasetDomainAliases));
+        datasetCdashScenarios = Collections
+                .unmodifiableMap(new LinkedHashMap<>(b.datasetCdashScenarios));
         collectedDateTokens = b.collectedDateTokens;
         runtimeListener = b.runtimeListener;
         progressListener = b.progressListener;
@@ -450,6 +454,35 @@ public final class StudyValidationParams
         return datasetDomainAliases;
     }
 
+    /**
+     * One declared CDASHIG scenario of a data set ({@code PLAN-corej-engine-cdash-scenarios} DS-D2,
+     * DS-D5): the domain it is declared for and the exact scenario name.
+     *
+     * @param domain
+     *            the domain code, upper-cased
+     * @param scenario
+     *            the exact scenario name (case-sensitive, DS-D4)
+     */
+    public record DeclaredScenario(String domain, String scenario)
+    {
+    }
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D5 — the run's data set → declared CDASHIG
+     * scenario map ({@code --cdash-scenario NAME=DOMAIN:SCENARIO}): a declaration places the data
+     * set in the scenario before any inference (DS-Q2 (c)), on E9's per-dataset declaration path —
+     * the run tags each named data set when it loads it
+     * ({@code net.cumba.corej.core.metadata.DeclaredDomainTable#declareScenario}), so the scope
+     * gate and every library read of that data set see it. The run <b>aborts</b> when a declared
+     * scenario is not one of the bound CDASHIG version's, or its domain disagrees with the data
+     * set's resolved one. Keys are library member names (stripped, upper-cased; an extension is
+     * ignored when matched). Immutable; empty means "nothing declared".
+     */
+    public Map<String, DeclaredScenario> datasetCdashScenarios()
+    {
+        return datasetCdashScenarios;
+    }
+
 
     /**
      * The run's unknown-part tokens of collected dates ({@code PLAN-corej-engine-cdash-dates-
@@ -628,6 +661,8 @@ public final class StudyValidationParams
         private Map<String, String> dictionaryVersions = new LinkedHashMap<>();
 
         private Map<String, String> datasetDomainAliases = new LinkedHashMap<>();
+
+        private Map<String, DeclaredScenario> datasetCdashScenarios = new LinkedHashMap<>();
 
         private net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
 
@@ -936,6 +971,58 @@ public final class StudyValidationParams
                 }
             }
             datasetDomainAliases = normalised;
+            return this;
+        }
+
+
+        /**
+         * The run's declared CDASHIG scenarios (see
+         * {@link StudyValidationParams#datasetCdashScenarios()}): member name →
+         * {@code DOMAIN:SCENARIO}, split at the FIRST {@code :} (DS-D2: a scenario name may hold
+         * {@code :} itself, as "VS - Implementation Options: HorizontalGeneric" does). Keys are
+         * stripped and upper-cased, the domain upper-cased, the scenario name stripped and kept
+         * exactly. {@code null} clears to empty.
+         *
+         * @param aScenarios
+         *            member name → {@code DOMAIN:SCENARIO}, or {@code null}
+         * @return this builder
+         * @throws IllegalArgumentException
+         *             when a key is blank, a value has no {@code :}, a blank domain or scenario, a
+         *             domain that is not one code, or one member is declared into two scenarios
+         */
+        public Builder datasetCdashScenarios(@Nullable Map<String, String> aScenarios)
+        {
+            Map<String, DeclaredScenario> normalised = new LinkedHashMap<>();
+            if (aScenarios != null)
+            {
+                for (Map.Entry<String, String> e : aScenarios.entrySet())
+                {
+                    String name = e.getKey() == null ? "" : e.getKey().strip();
+                    String value = e.getValue() == null ? "" : e.getValue();
+                    int colon = value.indexOf(':');
+                    String domain = colon < 0 ? "" : value.substring(0, colon).strip();
+                    String scenario = colon < 0 ? "" : value.substring(colon + 1).strip();
+                    if (name.isEmpty() || domain.isEmpty() || scenario.isEmpty()
+                            || domain.chars().anyMatch(Character::isWhitespace))
+                    {
+                        throw new IllegalArgumentException(
+                                "a declared CDASH scenario is NAME=DOMAIN:SCENARIO, all three"
+                                        + " non-blank and the domain one code (got \"" + e.getKey()
+                                        + "\"=\"" + e.getValue() + "\")");
+                    }
+                    String key = name.toUpperCase(Locale.ROOT);
+                    DeclaredScenario declared = new DeclaredScenario(
+                            domain.toUpperCase(Locale.ROOT), scenario);
+                    DeclaredScenario earlier = normalised.putIfAbsent(key, declared);
+                    if (earlier != null && !earlier.equals(declared))
+                    {
+                        throw new IllegalArgumentException("dataset " + key
+                                + " is declared in two CDASH scenarios: " + earlier.domain() + ":"
+                                + earlier.scenario() + " and " + domain + ":" + scenario);
+                    }
+                }
+            }
+            datasetCdashScenarios = normalised;
             return this;
         }
 

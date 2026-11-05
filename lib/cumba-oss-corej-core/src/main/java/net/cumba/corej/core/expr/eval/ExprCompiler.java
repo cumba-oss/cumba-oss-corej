@@ -10677,24 +10677,45 @@ public final class ExprCompiler
                     return null;
                 }
             }
+            net.cumba.corej.core.exec.CdashPlacement placed = null;
+            String placedDomain = null;
             if (level == MetadataLevel.LIBRARY && member != null)
             {
                 // PLAN-corej-engine-cdash-metadata C-8b: a CDASH provider has no field table for a
                 // scenario-only domain (or one its IG does not define), so a LIBRARY variable read
-                // there SKIPs with the reason instead of reading as "not in the IG" (null)
+                // there SKIPs with the reason instead of reading as "not in the IG" (null).
+                // PLAN-corej-engine-cdash-scenarios DS-D14: the member's own placement (its
+                // declaration, else its columns) lifts that refusal when it is placed in exactly
+                // one of the domain's scenarios — whose field then answers the read
+                String cdiscDomain = CdiscDomainResolver.cdiscDomainOf(member);
+                net.cumba.corej.core.exec.CdashPlacement placement = net.cumba.corej.core.exec.ListFunctionSupport
+                        .placementOf(member, cdiscDomain, provider);
                 String refusal = provider.libraryReadRefusal(
-                        net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS,
-                        CdiscDomainResolver.cdiscDomainOf(member));
+                        net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS, cdiscDomain,
+                        placement);
                 if (refusal != null)
                 {
                     throw UnusableProviderAnswerException.refusal(attr.functionName(),
                             ProviderNeed.Kind.LIBRARY, refusal);
                 }
+                if (provider.libraryReadRefusal(net.cumba.corej.core.exec.LibraryRead.DOMAIN_FIELDS,
+                        cdiscDomain) != null)
+                {
+                    placed = placement;
+                    placedDomain = cdiscDomain;
+                }
             }
-            meta = level == MetadataLevel.LIBRARY
-                    ? libraryVariableMetadata(provider, ctx.getDefineProvider(), member,
-                            ctx.getDatasetResolver(), domain, name)
-                    : provider.getVariableMetadata(domain, name);
+            if (placed != null && placedDomain != null)
+            {
+                meta = provider.getVariableMetadata(placedDomain, name, placed);
+            }
+            else
+            {
+                meta = level == MetadataLevel.LIBRARY
+                        ? libraryVariableMetadata(provider, ctx.getDefineProvider(), member,
+                                ctx.getDatasetResolver(), domain, name)
+                        : provider.getVariableMetadata(domain, name);
+            }
             // F-corej-ct-02 (define-ct plan P1): a variable WITH a bound library codelist whose
             // extensibility did not resolve must not read as absent — `null == false` is false, so
             // every shipped `var_codelist_extensible("LIBRARY") == false` guard would quietly

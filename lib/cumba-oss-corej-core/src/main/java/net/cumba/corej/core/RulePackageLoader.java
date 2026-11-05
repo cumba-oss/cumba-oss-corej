@@ -4665,6 +4665,19 @@ public final class RulePackageLoader
                         scope.getSubclasses().getUnknownKeys(), BoundRuleKeys.SUBCLASS_SCOPE,
                         errors);
             }
+            List<net.cumba.corej.core.model.ScenarioScope> scenarios = scope.getScenarios();
+            if (scenarios != null)
+            {
+                for (int i = 0; i < scenarios.size(); i++)
+                {
+                    if (scenarios.get(i) != null)
+                    {
+                        reportUnknown(rule, "Scope.Scenarios[" + i + "]", scenarios.get(i),
+                                scenarios.get(i).getUnknownKeys(), BoundRuleKeys.SCENARIO_SCOPE,
+                                errors);
+                    }
+                }
+            }
         }
         reportAuthorityKeys(rule, errors);
         List<net.cumba.corej.core.model.MatchDataset> matches = rule.getMatchDatasets();
@@ -9643,6 +9656,67 @@ public final class RulePackageLoader
             checkTokenList(scope.getSubclasses().getExclude(),
                     net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS,
                     "Subclasses", "Exclude", rule, errors);
+        }
+        checkScenarioList(scope.getScenarios(), rule, errors);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D3 — a malformed {@code Scope.Scenarios} list is
+     * a load error: an empty list (it would restrict the rule to nothing), a null entry, an entry
+     * without a non-blank {@code Domain} and {@code Scenario}, a domain that is not an upper-case
+     * two-character code, and a duplicate entry. Whether the run's CDASHIG version HAS the scenario
+     * is a run-time question (a SKIP naming the version), never a load error: one rule file serves
+     * several versions.
+     */
+    private static void checkScenarioList(
+            @Nullable List<net.cumba.corej.core.model.ScenarioScope> entries, Rule rule,
+            List<String> errors)
+    {
+        if (entries == null)
+        {
+            return;
+        }
+        if (entries.isEmpty())
+        {
+            errors.add("[" + ruleId(rule) + "] Scope.Scenarios is empty — an empty scenario list"
+                    + " places no dataset in scope; remove it or name a scenario.");
+            return;
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < entries.size(); i++)
+        {
+            net.cumba.corej.core.model.ScenarioScope e = entries.get(i);
+            String at = "[" + ruleId(rule) + "] Scope.Scenarios[" + i + "]";
+            if (e == null)
+            {
+                errors.add(at + " is null — an entry is {Domain: XX, Scenario: \"<name>\"}.");
+                continue;
+            }
+            String domain = e.getDomain();
+            String scenario = e.getScenario();
+            if (domain == null || domain.isBlank() || scenario == null || scenario.isBlank())
+            {
+                errors.add(at + " needs a non-blank Domain and Scenario (got Domain=" + domain
+                        + ", Scenario=" + scenario + ").");
+                continue;
+            }
+            if (!domain.matches("[A-Z][A-Z0-9]"))
+            {
+                errors.add(at + ".Domain '" + domain
+                        + "' is not a domain code (two upper-case characters, e.g. EG).");
+                continue;
+            }
+            if (!scenario.equals(scenario.strip()))
+            {
+                errors.add(at + ".Scenario '" + scenario + "' has leading or trailing blanks —"
+                        + " scenario names are the store's exact strings.");
+                continue;
+            }
+            if (!seen.add(domain + "\u0000" + scenario))
+            {
+                errors.add(at + " repeats " + domain + " / \"" + scenario + "\".");
+            }
         }
     }
 

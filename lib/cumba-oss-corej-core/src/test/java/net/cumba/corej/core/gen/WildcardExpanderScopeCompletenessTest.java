@@ -137,6 +137,9 @@ class WildcardExpanderScopeCompletenessTest
         SubclassScope subclasses = new SubclassScope();
         subclasses.setInclude(List.of("TIME-TO-EVENT"));
         scope.setSubclasses(subclasses);
+        // PLAN-corej-engine-cdash-scenarios: the scenario axis rides the Scope reference too
+        scope.setScenarios(
+                List.of(net.cumba.corej.core.model.ScenarioScope.of("LB", "Central Processing")));
         DatasetScope datasets = new DatasetScope();
         datasets.setInclude(List.of("ADAE"));
         datasets.setExclude(List.of("ADSL"));
@@ -255,6 +258,8 @@ class WildcardExpanderScopeCompletenessTest
         assertNotNull(out.getDatasets());
         assertEquals(List.of("ADAE"), out.getDatasets().getInclude());
         assertEquals(List.of("ADSL"), out.getDatasets().getExclude());
+        assertNotNull(out.getScenarios());
+        assertEquals("Central Processing", out.getScenarios().getFirst().getScenario());
     }
 
 

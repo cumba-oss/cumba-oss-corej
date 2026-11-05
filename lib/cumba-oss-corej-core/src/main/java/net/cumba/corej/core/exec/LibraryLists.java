@@ -433,8 +433,12 @@ public final class LibraryLists
     {
         IDataTable table = run.ctx().getTable();
         String domain = CdiscDomainResolver.cdiscDomainOf(table);
-        MetadataProvider provider = ListFunctionSupport.library(run, GET_COLUMN_ORDER_FROM_LIBRARY,
-                LibraryRead.DOMAIN_FIELDS, domain);
+        // DS-D14 (PLAN-corej-engine-cdash-scenarios): a scenario-only CDASH domain's order is the
+        // dataset's one placed scenario's — placed once here, read by the refusal and the reads
+        MetadataProvider provider = ListFunctionSupport.library(run, GET_COLUMN_ORDER_FROM_LIBRARY);
+        CdashPlacement placement = ListFunctionSupport.placementOf(table, domain, provider);
+        ListFunctionSupport.refuseOrAnswer(run, GET_COLUMN_ORDER_FROM_LIBRARY, provider,
+                LibraryRead.DOMAIN_FIELDS, domain, placement);
         Set<String> cores = args.isEmpty() || args.get(0) == null ? Set.of()
                 : Set.copyOf(ListFunctionSupport.staticStrings(args.get(0), run.rowCount()));
         if (!cores.isEmpty() && provider.supportsStructureKeyedVariables())
@@ -466,7 +470,7 @@ public final class LibraryLists
         }
         else
         {
-            order = provider.getColumnOrder(domain);
+            order = provider.getColumnOrder(domain, placement);
         }
         if (order == null || order.isEmpty())
         {
@@ -482,7 +486,7 @@ public final class LibraryLists
         if (!cores.isEmpty())
         {
             return ListFunctionSupport.broadcast(GET_COLUMN_ORDER_FROM_LIBRARY,
-                    provider.getColumnOrderOfCores(domain, cores));
+                    provider.getColumnOrderOfCores(domain, cores, placement));
         }
         return ListFunctionSupport.broadcast(GET_COLUMN_ORDER_FROM_LIBRARY, order);
     }

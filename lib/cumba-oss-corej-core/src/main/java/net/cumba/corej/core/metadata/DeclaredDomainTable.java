@@ -42,7 +42,15 @@ public final class DeclaredDomainTable implements IDataTable
 
     private final IDataTable base;
 
-    private final String domain;
+    /** The declared domain, upper-cased; {@code null} when only a scenario is declared. */
+    private final @Nullable String domain;
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D5 — the declared CDASHIG scenario (exact name),
+     * carried as {@link net.cumba.corej.core.exec.CdashPlacement#DECLARED_SCENARIO_KEY};
+     * {@code null} when none is declared.
+     */
+    private final @Nullable String scenario;
 
     /** The base's metadata and its declared copy, rebuilt when the base's instance changes. */
     private volatile @Nullable Snapshot snapshot;
@@ -51,10 +59,12 @@ public final class DeclaredDomainTable implements IDataTable
     {
     }
 
-    private DeclaredDomainTable(IDataTable aBase, String aDomain)
+    private DeclaredDomainTable(IDataTable aBase, @Nullable String aDomain,
+            @Nullable String aScenario)
     {
         base = aBase;
         domain = aDomain;
+        scenario = aScenario;
     }
 
 
@@ -77,8 +87,42 @@ public final class DeclaredDomainTable implements IDataTable
         {
             throw new IllegalArgumentException("a declared domain must not be blank");
         }
-        IDataTable base = aTable instanceof DeclaredDomainTable declared ? declared.base : aTable;
-        return new DeclaredDomainTable(base, aDomain.strip().toUpperCase(Locale.ROOT));
+        if (aTable instanceof DeclaredDomainTable declared)
+        {
+            return new DeclaredDomainTable(declared.base, aDomain.strip().toUpperCase(Locale.ROOT),
+                    declared.scenario);
+        }
+        return new DeclaredDomainTable(aTable, aDomain.strip().toUpperCase(Locale.ROOT), null);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D5 — {@code aTable} declaring the CDASHIG
+     * scenario {@code aScenario} (stripped; the exact name otherwise): its metadata gains
+     * {@link net.cumba.corej.core.exec.CdashPlacement#DECLARED_SCENARIO_KEY}, which the scope gate
+     * and the library reads place the data set by ({@code CdashPlacement}). A domain this table
+     * already declares is kept; a table is never wrapped twice.
+     *
+     * @param aTable
+     *            the loaded data set
+     * @param aScenario
+     *            the declared scenario (not blank)
+     * @return the declaring table
+     * @throws IllegalArgumentException
+     *             when {@code aScenario} is blank
+     */
+    public static DeclaredDomainTable declareScenario(IDataTable aTable, String aScenario)
+    {
+        Objects.requireNonNull(aTable, "aTable");
+        if (aScenario == null || aScenario.isBlank())
+        {
+            throw new IllegalArgumentException("a declared scenario must not be blank");
+        }
+        if (aTable instanceof DeclaredDomainTable declared)
+        {
+            return new DeclaredDomainTable(declared.base, declared.domain, aScenario.strip());
+        }
+        return new DeclaredDomainTable(aTable, null, aScenario.strip());
     }
 
 
@@ -89,10 +133,17 @@ public final class DeclaredDomainTable implements IDataTable
     }
 
 
-    /** The declared domain, upper-cased. */
-    public String declaredDomain()
+    /** The declared domain, upper-cased; {@code null} when the table declares only a scenario. */
+    public @Nullable String declaredDomain()
     {
         return domain;
+    }
+
+
+    /** The declared CDASHIG scenario, or {@code null} (DS-D5). */
+    public @Nullable String declaredScenario()
+    {
+        return scenario;
     }
 
 
@@ -103,8 +154,17 @@ public final class DeclaredDomainTable implements IDataTable
         Snapshot s = snapshot;
         if (s == null || s.source() != source)
         {
-            s = new Snapshot(source, DataTableMeta.builderFrom(source)
-                    .addMetaData(CdiscDomainResolver.DECLARED_DOMAIN_KEY, domain).build());
+            DataTableMeta.DataTableMetaBuilder declared = DataTableMeta.builderFrom(source);
+            if (domain != null)
+            {
+                declared.addMetaData(CdiscDomainResolver.DECLARED_DOMAIN_KEY, domain);
+            }
+            if (scenario != null)
+            {
+                declared.addMetaData(net.cumba.corej.core.exec.CdashPlacement.DECLARED_SCENARIO_KEY,
+                        scenario);
+            }
+            s = new Snapshot(source, declared.build());
             snapshot = s;
         }
         return s.declared();
@@ -303,6 +363,7 @@ public final class DeclaredDomainTable implements IDataTable
     @Override
     public String toString()
     {
-        return base + " (declared domain " + domain + ")";
+        return base + (domain != null ? " (declared domain " + domain + ")" : "")
+                + (scenario != null ? " (declared scenario " + scenario + ")" : "");
     }
 }

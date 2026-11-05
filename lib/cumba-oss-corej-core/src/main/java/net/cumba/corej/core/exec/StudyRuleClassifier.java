@@ -168,8 +168,11 @@ public final class StudyRuleClassifier
         {
             return true;
         }
+        // DS-D10 (PLAN-corej-engine-cdash-scenarios): a Scope.Scenarios list restricts the rule to
+        // the datasets placed in its scenarios, so a scenario-scoped rule is never study-level
         if (hasEntries(scope.getClasses()) || hasEntries(scope.getDataStructures())
-                || hasEntries(scope.getSubclasses()) || hasEntries(scope.getDatasets()))
+                || hasEntries(scope.getSubclasses()) || hasEntries(scope.getDatasets())
+                || ScopeMatcher.hasScenarioScope(rule))
         {
             return false;
         }

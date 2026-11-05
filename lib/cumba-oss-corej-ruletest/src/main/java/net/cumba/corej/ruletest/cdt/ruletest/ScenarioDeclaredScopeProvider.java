@@ -513,6 +513,50 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     }
 
 
+    /** DS-D3 — the base provider's CDASH scenario roster (a capability: forwarded). */
+    @Override
+    public net.cumba.corej.core.exec.CdashScenarioRoster cdashScenarioRoster()
+    {
+        return base.cdashScenarioRoster();
+    }
+
+
+    /** DS-D14 — the base provider's placed refusal (a capability: forwarded). */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead read, String domain,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        return base.libraryReadRefusal(read, domain, placement);
+    }
+
+
+    /** DS-D14 — the base provider's placed column order (a capability: forwarded). */
+    @Override
+    public List<String> getColumnOrder(String domain,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        return base.getColumnOrder(domain, placement);
+    }
+
+
+    /** DS-D14 — the base provider's placed fields by core (a capability: forwarded). */
+    @Override
+    public List<String> getColumnOrderOfCores(String domain, Set<String> cores,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        return base.getColumnOrderOfCores(domain, cores, placement);
+    }
+
+
+    /** DS-D14 — the base provider's placed variable read (a capability: forwarded). */
+    @Override
+    public Map<String, String> getVariableMetadata(String domain, String variable,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        return base.getVariableMetadata(domain, variable, placement);
+    }
+
+
     @Override
     public List<String> getKeyVariables(String aDomain)
     {

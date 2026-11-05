@@ -12,6 +12,7 @@ import net.cumba.corej.core.expr.eval.ProviderNeed;
 import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
+import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.values.DataValueType;
 import org.jspecify.annotations.Nullable;
 
@@ -124,7 +125,45 @@ public final class ListFunctionSupport
     static MetadataProvider library(EvalRun run, String function, LibraryRead read, String domain)
     {
         MetadataProvider provider = library(run, function);
-        String refusal = provider.libraryReadRefusal(read, domain);
+        return refuseOrAnswer(run, function, provider, read, domain,
+                placementOf(run.ctx().getTable(), domain, provider));
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D14 — the dataset's CDASHIG scenario placement
+     * for a library read: {@code aTable}'s own (its declaration, else its columns) against the
+     * provider's roster — a pure function of the table the read is about, so a context over another
+     * dataset (a {@code Match_Datasets} filter, an aggregate's target) places that dataset. A
+     * provider binding no CDASH IG places nothing, without scanning the columns.
+     *
+     * @param aTable
+     *            the dataset the read is about
+     * @param aDomain
+     *            its CDISC domain code
+     * @param aProvider
+     *            the library provider
+     * @return the placement
+     */
+    public static CdashPlacement placementOf(IDataTable aTable, String aDomain,
+            MetadataProvider aProvider)
+    {
+        // a hand-built provider (a proxy that answers null for every unknown method) binds none
+        CdashScenarioRoster roster = java.util.Objects
+                .requireNonNullElse(aProvider.cdashScenarioRoster(), CdashScenarioRoster.NONE);
+        return roster.isBound() ? CdashPlacement.of(aTable, aDomain, roster)
+                : CdashPlacement.undeclared(aDomain);
+    }
+
+
+    /**
+     * {@link #library(EvalRun, String, LibraryRead, String)} with the placement in hand (DS-D14):
+     * the provider has already passed the provider-wide conditions.
+     */
+    static MetadataProvider refuseOrAnswer(EvalRun run, String function, MetadataProvider provider,
+            LibraryRead read, String domain, CdashPlacement placement)
+    {
+        String refusal = provider.libraryReadRefusal(read, domain, placement);
         if (refusal != null)
         {
             LOGGER.log(System.Logger.Level.INFO, "[{0}] {1}: {2} — rule will be skipped",

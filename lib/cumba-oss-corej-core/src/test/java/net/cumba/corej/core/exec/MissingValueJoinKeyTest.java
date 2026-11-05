@@ -51,9 +51,11 @@ import org.junit.jupiter.api.Test;
  * did not join at all (no key). The ruling of 2026-09-21 settled what is right — a missing key is
  * that cell's own {@code MissingValue}, KEPT, and equal only to the same missing — and these cases
  * pin it, so the next change to the wrap path cannot move a product join silently again. Reachable
- * on real data: an {@code .rds} join-key character column carrying an R {@code NA}
- * ({@code factor(..., exclude = NULL)}, stored by {@code RdataTableProvider.copyFactorData} as an
- * explicit null LEVEL).
+ * on real data: an {@code .rds} join-key character column carrying an R {@code NA}. A factor's
+ * {@code NA} level ({@code factor(..., exclude = NULL)}) was stored by
+ * {@code RdataTableProvider.copyFactorData} as a raw null, so a {@code MIS} key, until
+ * {@code PLAN-rds-reader-factor-na-integer64}; it now reads as {@code MissingValue.NA}, as every
+ * other R missing does, and joins only another {@code NA} key.
  * </p>
  *
  * <p>

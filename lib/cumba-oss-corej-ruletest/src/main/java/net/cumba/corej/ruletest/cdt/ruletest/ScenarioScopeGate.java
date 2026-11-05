@@ -4,9 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
+import net.cumba.corej.core.exec.CdashPlacement;
+import net.cumba.corej.core.exec.CdashScenarioRoster;
 import net.cumba.corej.core.exec.DatasetIdentity;
 import net.cumba.corej.core.exec.DefineFirstPreference;
+import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.ScopeMatcher;
+import net.cumba.corej.core.metadata.CdiscDomainResolver;
 import net.cumba.corej.core.model.ClassScope;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.DataTableMeta;
@@ -23,10 +27,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * Five axes, in the production order — Domains, <b>Datasets</b>, Classes, Data_Structures,
- * Subclasses — matching {@code DatasetRuleResolver.describeScopeSkip} call for call. ⚠ An axis
- * missing from this list is an axis the pre-gate does not judge, and a scenario would then pass
- * because the gate was off for it rather than because the rule was in scope; {@code Scope.Datasets}
- * was exactly that hole until phase 5 of {@code plans/done/PLAN-scope-requirements-split.md}.
+ * Subclasses — matching {@code DatasetRuleResolver.describeScopeSkip} call for call; the sixth,
+ * {@code Scope.Scenarios}, needs the scenario's library and is {@link #describeScenarioMismatch}. ⚠
+ * An axis missing from this list is an axis the pre-gate does not judge, and a scenario would then
+ * pass because the gate was off for it rather than because the rule was in scope;
+ * {@code Scope.Datasets} was exactly that hole until phase 5 of
+ * {@code plans/done/PLAN-scope-requirements-split.md}.
  * </p>
  *
  * <p>
@@ -139,6 +145,37 @@ public final class ScenarioScopeGate
         return ScopeMatcher.describeSubclassMismatch(aRule,
                 AdamSubclassDetector.resolve(name, structures, columns,
                         ScenarioDeclaredScopeProvider.declaredSubclasses(aPrimary), defineFirst));
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} C-7 — the sixth axis, {@code Scope.Scenarios},
+     * judged where production judges it ({@code DatasetRuleResolver.describeScopeSkip}, after
+     * Subclasses) with the same placement ({@link CdashPlacement#of}): the scenario's
+     * {@code cdash_scenario=} declaration first, else inference from the primary's columns against
+     * the roster of the scenario's library — a {@code #library-ref} CDASHIG provider's; the inline
+     * provider binds none, so an undeclared scenario-scoped fixture without {@code #library-ref}
+     * SKIPs exactly as a production run without a CDASHIG would. Called once the scenario's library
+     * is resolved (the five axes of {@link #describeScopeMismatch} need none).
+     *
+     * @param aRule
+     *            the rule
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aLibrary
+     *            the scenario's library provider, or {@code null} when it has none (no roster)
+     * @return {@code null} when in scope (or the rule carries no scenario list), else the reason
+     */
+    public static @Nullable String describeScenarioMismatch(Rule aRule, OverlayDataTable aPrimary,
+            @Nullable MetadataProvider aLibrary)
+    {
+        if (!ScopeMatcher.hasScenarioScope(aRule))
+        {
+            return null;
+        }
+        return ScopeMatcher.describeScenarioMismatch(aRule, CdashPlacement.of(aPrimary,
+                CdiscDomainResolver.cdiscDomainOf(aPrimary),
+                aLibrary == null ? CdashScenarioRoster.NONE : aLibrary.cdashScenarioRoster()));
     }
 
 

@@ -466,7 +466,8 @@ REQUIREMENTS: Datasets,Define,Dictionary,Library,Variables
 RULE: Authorities,Bindings,Check,Core,Description,Executability,ExecutabilityHint,Expansion,Grouping,Match_Datasets,Operations,Outcome,Precondition,Requirements,Rule_Type,Scope,Sensitivity,Severity,Supp_Keys,Supp_Merge,Variable_Universe,id,skipIfLibraryDefined,wildcardExclude,wildcardPairCatalogue,wildcards
 RULE_IDENTIFIER: Id,Version
 RULE_PACKAGE: rules,standards
-SCOPE: Classes,Data_Structures,Datasets,Domains,Subclasses,Use_Case
+SCENARIO_SCOPE: Domain,Scenario
+SCOPE: Classes,Data_Structures,Datasets,Domains,Scenarios,Subclasses,Use_Case
 STANDARD_REF: id,role
 SUBCLASS_SCOPE: Exclude,Include
 VARIABLE_REQUIREMENT: All,All_Or_None,Any,None

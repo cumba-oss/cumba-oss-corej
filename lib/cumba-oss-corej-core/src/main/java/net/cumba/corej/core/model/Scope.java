@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.SequencedSet;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -13,9 +14,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A rule's {@code Scope} block: which datasets the rule is about — by class, domain, dataset name,
- * ADaM data structure and subclass — and its use case. Variable requirements are not part of it
- * (they live in {@code Requirements}). Keys the parser could not bind are collected (see
- * {@code getUnknownKeys()}) and become per-rule load errors.
+ * ADaM data structure, subclass and CDASHIG scenario — and its use case. Variable requirements are
+ * not part of it (they live in {@code Requirements}). Keys the parser could not bind are collected
+ * (see {@code getUnknownKeys()}) and become per-rule load errors.
  */
 @Data
 @NoArgsConstructor
@@ -58,6 +59,13 @@ public class Scope
     /** ADaM subclass scope ({@code Scope.Subclasses}, Define-XML 2.1 subclass vocabulary). */
     @JsonProperty("Subclasses")
     private @Nullable SubclassScope subclasses;
+
+    /**
+     * CDASHIG scenario scope ({@code Scope.Scenarios}, {@code PLAN-corej-engine-cdash-scenarios}
+     * DS-D2): the scenarios, per domain, a dataset must be placed in. See {@link ScenarioScope}.
+     */
+    @JsonProperty("Scenarios")
+    private @Nullable List<ScenarioScope> scenarios;
 
     /**
      * JSON keys under {@code Scope} that bound to no modelled property. The mapper runs with

@@ -21,6 +21,7 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
 import net.cumba.corej.core.model.RuleIdentifier;
 import net.cumba.corej.core.model.RulePackage;
+import net.cumba.corej.core.model.ScenarioScope;
 import net.cumba.corej.core.model.Scope;
 import net.cumba.corej.core.model.StandardRef;
 import net.cumba.corej.core.model.SubclassScope;
@@ -86,7 +87,7 @@ public final class BoundRuleKeys
 
     /** {@code Scope} — its retired {@code Data Structures} alias is not bound (R2). */
     public static final Set<String> SCOPE = Set.of("Classes", "Domains", "Datasets", "Use_Case",
-            "Data_Structures", "Subclasses");
+            "Data_Structures", "Subclasses", "Scenarios");
 
     public static final Set<String> CLASS_SCOPE = Set.of("Include", "Exclude");
 
@@ -98,6 +99,9 @@ public final class BoundRuleKeys
     public static final Set<String> DATA_STRUCTURE_SCOPE = Set.of("Include", "Exclude");
 
     public static final Set<String> SUBCLASS_SCOPE = Set.of("Include", "Exclude");
+
+    /** A {@code Scope.Scenarios[]} entry ({@code PLAN-corej-engine-cdash-scenarios} DS-D2). */
+    public static final Set<String> SCENARIO_SCOPE = Set.of("Domain", "Scenario");
 
     public static final Set<String> REQUIREMENTS = Set.of("Variables", "Datasets", "Library",
             "Define", "Dictionary");
@@ -140,6 +144,7 @@ public final class BoundRuleKeys
             Map.entry(DatasetScope.class, DATASET_SCOPE),
             Map.entry(DataStructureScope.class, DATA_STRUCTURE_SCOPE),
             Map.entry(SubclassScope.class, SUBCLASS_SCOPE),
+            Map.entry(ScenarioScope.class, SCENARIO_SCOPE),
             Map.entry(Requirements.class, REQUIREMENTS),
             Map.entry(VariableRequirement.class, VARIABLE_REQUIREMENT),
             Map.entry(Binding.class, BINDING), Map.entry(MatchDataset.class, MATCH_DATASET),

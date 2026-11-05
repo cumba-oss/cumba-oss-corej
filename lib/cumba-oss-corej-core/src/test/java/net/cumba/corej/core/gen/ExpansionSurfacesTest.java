@@ -85,7 +85,8 @@ class ExpansionSurfacesTest
                "Datasets": {"Include": ["AE"], "Exclude": ["CM"]},
                "Use_Case": "INDH",
                "Data_Structures": {"Include": ["D"], "Exclude": ["D2"]},
-               "Subclasses": {"Include": ["S"], "Exclude": ["S2"]}},
+               "Subclasses": {"Include": ["S"], "Exclude": ["S2"]},
+               "Scenarios": [{"Domain": "EG", "Scenario": "SC"}]},
              "Requirements": {"Variables": {"All": ["A"], "Any": ["B", "C"], "None": ["N"],
                                             "All_Or_None": ["P", "Q"]},
                "Datasets": ["DM"], "Library": true, "Define": true, "Dictionary": true},
@@ -530,17 +531,17 @@ class ExpansionSurfacesTest
     {
         Set<String> multi = new LinkedHashSet<>();
         ExpansionSurfaces.surfaces(read(MAXIMAL)).forEach(s -> multi.add(s.where()));
-        assertEquals(
-                List.of("Check[ERROR]", "Check[WARNING]", "Precondition", "Check[ERROR].Message",
-                        "Bindings[0]", "Description", "Outcome.Message", "Outcome.Output_Variables",
-                        "Outcome.Message_Folded", "Outcome.Keep_Row_Findings", "Match_Datasets[0]",
-                        "Grouping.Variables", "Supp_Keys", "Requirements.Variables.All",
-                        "Requirements.Variables.Any", "Requirements.Variables.None",
-                        "Requirements.Variables.All_Or_None", "Requirements.Datasets",
-                        "Scope.Domains.Include", "Scope.Domains.Exclude", "Scope.Datasets.Include",
-                        "Scope.Datasets.Exclude", "Scope.Classes.Include", "Scope.Classes.Exclude",
-                        "Scope.Data_Structures.Include", "Scope.Data_Structures.Exclude",
-                        "Scope.Subclasses.Include", "Scope.Subclasses.Exclude"),
+        assertEquals(List.of("Check[ERROR]", "Check[WARNING]", "Precondition",
+                "Check[ERROR].Message", "Bindings[0]", "Description", "Outcome.Message",
+                "Outcome.Output_Variables", "Outcome.Message_Folded", "Outcome.Keep_Row_Findings",
+                "Match_Datasets[0]", "Grouping.Variables", "Supp_Keys",
+                "Requirements.Variables.All", "Requirements.Variables.Any",
+                "Requirements.Variables.None", "Requirements.Variables.All_Or_None",
+                "Requirements.Datasets", "Scope.Domains.Include", "Scope.Domains.Exclude",
+                "Scope.Datasets.Include", "Scope.Datasets.Exclude", "Scope.Classes.Include",
+                "Scope.Classes.Exclude", "Scope.Data_Structures.Include",
+                "Scope.Data_Structures.Exclude", "Scope.Subclasses.Include",
+                "Scope.Subclasses.Exclude", "Scope.Scenarios.Domain", "Scope.Scenarios.Scenario"),
                 List.copyOf(multi));
 
         Rule single = read("""

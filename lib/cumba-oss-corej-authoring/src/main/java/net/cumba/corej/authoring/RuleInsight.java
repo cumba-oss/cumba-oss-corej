@@ -17,6 +17,7 @@ import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.cdisc.metadata.store.standards.CatalogueDataset;
 import net.cumba.cdisc.metadata.store.standards.StoreCatalogue;
+import net.cumba.corej.core.exec.CdashPlacement;
 import net.cumba.corej.core.exec.RuleClassifier;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.expr.OperandKind;
@@ -425,7 +426,7 @@ public final class RuleInsight
 
     /**
      * Judge every dataset of the given products against the rule's {@code Scope}, axis by axis in
-     * the production order: Domains, Datasets, Classes, Data_Structures, Subclasses
+     * the production order: Domains, Datasets, Classes, Data_Structures, Subclasses, Scenarios
      * ({@code DatasetRuleResolver.describeScopeSkip}). A dataset the store knows no class or
      * structure for is judged strictly, as production judges an undetermined class.
      *
@@ -474,7 +475,8 @@ public final class RuleInsight
     /**
      * The scope axes production judges a dataset on, in its order: domain, dataset, class, data
      * structure (with its supertypes — a medical-device BDS is a BDS, exactly as
-     * {@code AdamDataStructureDetector.structureSet} feeds {@code RuleRunner}), subclass.
+     * {@code AdamDataStructureDetector.structureSet} feeds {@code RuleRunner}), subclass, CDASHIG
+     * scenario (DS-D15: no declaration and no data here, so membership is unknown).
      *
      * <p>
      * ⚠ The {@code Use_Case} axis is deliberately not judged: it filters by the <em>run's</em> use
@@ -509,7 +511,15 @@ public final class RuleInsight
         {
             return mismatch;
         }
-        return ScopeMatcher.describeSubclassMismatch(aRule, aSubclasses);
+        mismatch = ScopeMatcher.describeSubclassMismatch(aRule, aSubclasses);
+        if (mismatch != null)
+        {
+            return mismatch;
+        }
+        // DS-D15 (PLAN-corej-engine-cdash-scenarios): Scope.Scenarios with the production matcher.
+        // A standard's dataset carries no data and no declaration here, so its placement is
+        // unknown: a scenario-scoped rule is out of every dataset's universe, with the reason
+        return ScopeMatcher.describeScenarioMismatch(aRule, CdashPlacement.undeclared(aName));
     }
 
     // ---- related rules --------------------------------------------------------------------

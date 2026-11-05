@@ -1890,6 +1890,9 @@ public final class GroupedAggregate
         return EvaluationContext.builder().table(primary).ruleId(ctx.getRuleId())
                 // DS-D13: a filter= / target's collected-date reader reads the run's tokens
                 .collectedDateTokens(ctx.getCollectedDateTokens()).suppMerge(ctx.isSuppMerge())
+                // PLAN-corej-engine-cdash-scenarios DS-D14: a LIBRARY read in filter= / a target
+                // reads the run's library — whose CDASH roster places the table read
+                .libraryProvider(ctx.getLibraryProvider())
                 .sharedIndexCache(ctx.getSharedIndexCache()).mergedView(ctx.getMergedView())
                 .domainName(primary.getMetaData().getName())
                 .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
@@ -2024,8 +2027,9 @@ public final class GroupedAggregate
         // review of runbook W2–W8, W2 M3).
         return EvaluationContext.builder().table(table).ruleId(ctx.getRuleId()).suppMerge(false)
                 .collectedDateTokens(ctx.getCollectedDateTokens())
-                .domainName(table.getMetaData().getName()).datasetResolver(ctx.getDatasetResolver())
-                .variables(broadcastBindings(ctx, roots))
+                // DS-D14: the run's library, which places THIS table (never the outer one)
+                .libraryProvider(ctx.getLibraryProvider()).domainName(table.getMetaData().getName())
+                .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
     }

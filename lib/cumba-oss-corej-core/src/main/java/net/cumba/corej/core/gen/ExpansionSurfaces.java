@@ -228,8 +228,9 @@ public final class ExpansionSurfaces
      * presence requirement is evaluated before expansion too, so a token there was carried verbatim
      * and dropped every expansion at run time) and the {@code Scope} name lists ({@code Domains} /
      * {@code Datasets} / {@code Classes} / {@code Data_Structures} / {@code Subclasses},
-     * {@code Include} and {@code Exclude}). A declared token in any of them is gate R6's error; an
-     * undeclared one is G2's.
+     * {@code Include} and {@code Exclude}; the {@code Scenarios} entries' {@code Domain} and
+     * {@code Scenario}). A declared token in any of them is gate R6's error; an undeclared one is
+     * G2's.
      *
      * @param rule
      *            the rule
@@ -280,6 +281,30 @@ public final class ExpansionSurfaces
             {
                 addAll(out, "Scope.Subclasses.Include", scope.getSubclasses().getInclude());
                 addAll(out, "Scope.Subclasses.Exclude", scope.getSubclasses().getExclude());
+            }
+            // C-4 (PLAN-corej-engine-cdash-scenarios): a scenario entry is matched before the rule
+            // expands too, so a token in its Domain or Scenario would be carried verbatim
+            List<net.cumba.corej.core.model.ScenarioScope> scenarios = scope.getScenarios();
+            if (scenarios != null)
+            {
+                List<String> domains = new ArrayList<>();
+                List<String> names = new ArrayList<>();
+                for (net.cumba.corej.core.model.ScenarioScope e : scenarios)
+                {
+                    if (e != null)
+                    {
+                        if (e.getDomain() != null)
+                        {
+                            domains.add(e.getDomain());
+                        }
+                        if (e.getScenario() != null)
+                        {
+                            names.add(e.getScenario());
+                        }
+                    }
+                }
+                addAll(out, "Scope.Scenarios.Domain", domains);
+                addAll(out, "Scope.Scenarios.Scenario", names);
             }
         }
         return List.copyOf(out);

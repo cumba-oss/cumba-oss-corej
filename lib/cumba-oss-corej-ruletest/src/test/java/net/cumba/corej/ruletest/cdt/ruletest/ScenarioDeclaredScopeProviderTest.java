@@ -120,6 +120,11 @@ class ScenarioDeclaredScopeProviderTest
             return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(
                     Map.of(List.of(tag), List.of(tag)));
         }
+        if (type == net.cumba.corej.core.exec.CdashScenarioRoster.class)
+        {
+            // DS-D3: a bound roster of its own, so a decorator answering NONE is seen
+            return net.cumba.corej.core.exec.CdashScenarioRoster.of(tag, List.of());
+        }
         throw new AssertionError("no answer for return type " + type + " of " + aMethod);
     }
 
@@ -147,6 +152,12 @@ class ScenarioDeclaredScopeProviderTest
         {
             // G-350: a role other than the default, so a decorator that drops it is seen
             return net.cumba.cdisc.metadata.store.CodetableRole.UNIT;
+        }
+        if (aType == net.cumba.corej.core.exec.CdashPlacement.class)
+        {
+            // PLAN-corej-engine-cdash-scenarios DS-D14: a placement of its own, which the
+            // decorator may only pass on
+            return net.cumba.corej.core.exec.CdashPlacement.undeclared("X" + aIndex);
         }
         if (aType == net.cumba.corej.core.exec.LibraryRead.class)
         {

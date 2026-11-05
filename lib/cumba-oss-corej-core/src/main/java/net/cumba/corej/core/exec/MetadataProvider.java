@@ -339,6 +339,107 @@ public interface MetadataProvider
         return null;
     }
 
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D3 — the bound CDASH IG's scenarios by domain,
+     * which {@code Scope.Scenarios} is judged against and a dataset is placed in
+     * ({@link CdashPlacement}). The default — every provider that binds no CDASH IG — is
+     * {@link CdashScenarioRoster#NONE}: a scenario-scoped rule SKIPs there.
+     *
+     * <p>
+     * ⚠ A capability: a decorator that inherited the default would hide a CDASH provider's roster
+     * and SKIP every scenario-scoped rule — so every decorator forwards it.
+     * </p>
+     *
+     * @return the roster; never {@code null}
+     */
+    default CdashScenarioRoster cdashScenarioRoster()
+    {
+        return CdashScenarioRoster.NONE;
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D14 —
+     * {@link #libraryReadRefusal(LibraryRead, String)} for a dataset with a known
+     * {@link CdashPlacement}: a CDASH provider lifts the {@link LibraryRead#DOMAIN_FIELDS} refusal
+     * of a scenario-only domain when the dataset is placed in exactly one of its scenarios (the
+     * scenario's field table answers), and names the ambiguity when it is placed in two or more.
+     * The default ignores the placement.
+     *
+     * <p>
+     * ⚠ A capability, forwarded by every decorator (as the two-argument form).
+     * </p>
+     *
+     * @param read
+     *            the read about to be made
+     * @param domain
+     *            the dataset's CDISC domain code
+     * @param placement
+     *            the dataset's scenario placement
+     * @return the reason, or {@code null}
+     */
+    default @Nullable String libraryReadRefusal(LibraryRead read, String domain,
+            CdashPlacement placement)
+    {
+        return libraryReadRefusal(read, domain);
+    }
+
+
+    /**
+     * DS-D14 — {@link #getColumnOrder(String)} of a placed dataset: a scenario-only CDASH domain's
+     * order is its one placed scenario's. The default ignores the placement. A capability.
+     *
+     * @param domain
+     *            the domain code
+     * @param placement
+     *            the dataset's scenario placement
+     * @return the order
+     */
+    default List<String> getColumnOrder(String domain, CdashPlacement placement)
+    {
+        return getColumnOrder(domain);
+    }
+
+
+    /**
+     * DS-D14 — {@link #getColumnOrderOfCores(String, Set)} of a placed dataset. The default ignores
+     * the placement. A capability.
+     *
+     * @param domain
+     *            the domain code
+     * @param cores
+     *            the core values
+     * @param placement
+     *            the dataset's scenario placement
+     * @return the fields of those cores, in order
+     */
+    default List<String> getColumnOrderOfCores(String domain, Set<String> cores,
+            CdashPlacement placement)
+    {
+        return getColumnOrderOfCores(domain, cores);
+    }
+
+
+    /**
+     * DS-D14 — {@link #getVariableMetadata(String, String)} of a placed dataset: a scenario-only
+     * CDASH domain's variable answers from its one placed scenario's field (core, label, codelist).
+     * The default ignores the placement. A capability.
+     *
+     * @param domain
+     *            the domain code
+     * @param variable
+     *            the variable name
+     * @param placement
+     *            the dataset's scenario placement
+     * @return the attributes; empty when none
+     */
+    default Map<String, String> getVariableMetadata(String domain, String variable,
+            CdashPlacement placement)
+    {
+        return getVariableMetadata(domain, variable);
+    }
+
     /**
      * One published occurrence of a variable NAME somewhere in a CDISC Library product: the domain
      * that publishes it, plus the two attributes the Library actually carries for it.

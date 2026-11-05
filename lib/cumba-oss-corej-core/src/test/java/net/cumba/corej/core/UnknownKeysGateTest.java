@@ -779,6 +779,7 @@ class UnknownKeysGateTest
                         "Datasets":{"Include":["AE"],"Exclude":["AE2"]},
                         "Data_Structures":{"Include":["BASIC DATA STRUCTURE"],"Exclude":["OCCURRENCE DATA STRUCTURE"]},
                         "Subclasses":{"Include":["ADVERSE EVENT"],"Exclude":["TIME-TO-EVENT"]},
+                        "Scenarios":[{"Domain":"AE","Scenario":"S"}],
                         "Use_Case":"ANALYSIS"},
                       "Requirements":{"Variables":{"All":["AESEQ","USUBJID"],"Any":["AETERM","AEDECOD"],
                           "None":["AEFOO"],"All_Or_None":[["USUBJID","DM.USUBJID"]]},
@@ -838,6 +839,8 @@ class UnknownKeysGateTest
                     "/rules/full/Scope/Data_Structures"),
             Map.entry(net.cumba.corej.core.model.SubclassScope.class,
                     "/rules/full/Scope/Subclasses"),
+            Map.entry(net.cumba.corej.core.model.ScenarioScope.class,
+                    "/rules/full/Scope/Scenarios/0"),
             Map.entry(net.cumba.corej.core.model.Requirements.class, "/rules/full/Requirements"),
             Map.entry(net.cumba.corej.core.model.VariableRequirement.class,
                     "/rules/full/Requirements/Variables"),
@@ -937,6 +940,7 @@ class UnknownKeysGateTest
         assertNotNull(fullRule.getAuthorities().get(0).getStandards().get(0).getReferences().get(0)
                 .getCitations().get(0).getSection());
         assertNotNull(fullRule.getScope().getSubclasses().getExclude());
+        assertEquals("S", fullRule.getScope().getScenarios().getFirst().getScenario());
         assertNotNull(fullRule.getGrouping().getKeepMissings());
         assertNotNull(fullRule.getCheckLevels());
         assertEquals(2, fullRule.getCheckLevels().size());

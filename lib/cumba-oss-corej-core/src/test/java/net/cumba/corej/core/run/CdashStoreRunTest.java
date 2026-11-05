@@ -3,6 +3,7 @@ package net.cumba.corej.core.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -66,8 +67,6 @@ class CdashStoreRunTest
     private static final String SDTMCT = "sdtmct-2023-06-30";
 
     private static final String CORE_REFUSED = "states no Req / Exp core";
-
-    private static final String NO_FIELD_TABLE = "publishes no domain-level field table for DM";
 
     @TempDir
     Path tempDir;
@@ -304,6 +303,14 @@ class CdashStoreRunTest
 
     private StudyValidationResult run(@Nullable Path aStore, List<String> aCt) throws IOException
     {
+        return run(aStore, aCt, Map.of());
+    }
+
+
+    private StudyValidationResult run(@Nullable Path aStore, List<String> aCt,
+            Map<String, String> aScenarios)
+        throws IOException
+    {
         Path dir = Files.createDirectory(tempDir.resolve("rules-" + System.nanoTime()));
         String fileName = "rules-corej-cdashig-2-3.json";
         Files.writeString(dir.resolve(fileName), "{ \"rules\": {\n" + rules() + "\n} }");
@@ -313,7 +320,8 @@ class CdashStoreRunTest
                                 .writeTo(dir);
         StudyValidationParams.Builder params = StudyValidationParams.builder().manager(manager())
                 .dataLibrary(tempDir.toString()).rulesDir(dir.toString())
-                .rulesPackages(List.of("corej-cdashig-2-3")).controlledTerminologyPackages(aCt);
+                .rulesPackages(List.of("corej-cdashig-2-3")).controlledTerminologyPackages(aCt)
+                .datasetCdashScenarios(aScenarios);
         if (aStore != null)
         {
             params.metadataStore(aStore.toString());
@@ -399,14 +407,71 @@ class CdashStoreRunTest
     }
 
 
+    /**
+     * Re-pinned by {@code PLAN-corej-engine-cdash-scenarios} DS-D14: DM's one scenario here is
+     * <i>single date field</i> {STUDYID, BRTHDAT}, which the fixture DM carries whole, so the data
+     * set is placed in it (DS-Q2 (c)) and its field reads answer from the scenario — where E9 C-8b
+     * had to SKIP them (the unplaced SKIP is {@code CdashScenarioReadsTest}'s). The core obligation
+     * stays refused.
+     */
     @Test
-    void aScenarioOnlyDomainsFieldReadsSkip_neverAnEmptyList() throws IOException
+    void aScenarioOnlyDomainPlacedInItsScenario_answersItsFieldReads() throws IOException
     {
         StudyValidationResult result = run(store(), List.of(CDASHCT, SDTMCT));
-        assertSkips(result, "DM", "P-DM-ORDER", NO_FIELD_TABLE);
-        assertSkips(result, "DM", "P-DM-LIB", NO_FIELD_TABLE);
-        assertSkips(result, "DM", "P-DM-INLINE", NO_FIELD_TABLE);
+        assertEquals("EXECUTED", on(result, "DM", "P-DM-ORDER").status(),
+                () -> String.valueOf(on(result, "DM", "P-DM-ORDER")));
+        assertEquals(1, findings(result, "P-DM-ORDER"), "count($list) > 0: one dataset finding");
+        assertEquals("EXECUTED", on(result, "DM", "P-DM-LIB").status());
+        assertEquals(0, findings(result, "P-DM-LIB"), "BRTHDAT's library label answers");
+        assertEquals(1, findings(result, "P-DM-INLINE"));
         assertSkips(result, "AE", "P-9908-INLINE", CORE_REFUSED);
+    }
+
+
+    /** DS-D2: {@code NAME=DOMAIN:SCENARIO} splits at the FIRST colon; a malformed value fails. */
+    @Test
+    void aDeclaredValueSplitsAtTheFirstColon()
+    {
+        StudyValidationParams p = StudyValidationParams.builder().manager(manager())
+                .datasetCdashScenarios(Map.of("vs_export.csv",
+                        "vs:VS - Implementation Options: HorizontalGeneric"))
+                .build();
+        assertEquals(
+                new StudyValidationParams.DeclaredScenario("VS",
+                        "VS - Implementation Options: HorizontalGeneric"),
+                p.datasetCdashScenarios().get("VS_EXPORT.CSV"));
+        for (String bad : List.of("Central Processing", "LB:", ":Central Processing",
+                "L B:Central Processing"))
+        {
+            assertThrows(IllegalArgumentException.class,
+                    () -> StudyValidationParams.builder().datasetCdashScenarios(Map.of("LB", bad)),
+                    bad);
+        }
+    }
+
+
+    /** DS-D5: a declaration places the data set as inference does, and is checked first. */
+    @Test
+    void aDeclaredScenarioPlacesTheDataSet_andABadOneAbortsTheRun() throws IOException
+    {
+        StudyValidationResult declared = run(store(), List.of(CDASHCT, SDTMCT),
+                Map.of("dm.csv", "DM:Birth date collection using a single date field"));
+        assertEquals(1, findings(declared, "P-DM-ORDER"));
+        StudyValidationException lacked = assertThrows(StudyValidationException.class,
+                () -> run(store(), List.of(CDASHCT, SDTMCT),
+                        Map.of("DM", "DM:Birth date collection using three date fields")));
+        assertTrue(lacked.getMessage().contains("CDASHIG 2-3 has no DM scenario \"Birth date"
+                + " collection using three date fields\" (its scenarios: [Birth date collection"
+                + " using a single date field]"), lacked.getMessage());
+        StudyValidationException otherDomain = assertThrows(StudyValidationException.class,
+                () -> run(store(), List.of(CDASHCT, SDTMCT),
+                        Map.of("DM", "AE:Birth date collection using a single date field")));
+        assertTrue(otherDomain.getMessage().contains("the data set's domain is DM, not AE"),
+                otherDomain.getMessage());
+        StudyValidationException noCdash = assertThrows(StudyValidationException.class,
+                () -> run(null, List.of(),
+                        Map.of("DM", "DM:Birth date collection using a single date field")));
+        assertTrue(noCdash.getMessage().contains("the run binds no CDASHIG"), noCdash.getMessage());
     }
 
 

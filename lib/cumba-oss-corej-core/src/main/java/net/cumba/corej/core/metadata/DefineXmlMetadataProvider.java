@@ -206,6 +206,31 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
 
 
     /**
+     * DS-D14 — {@link #getVariableMetadata(String, String)} with the library fallback's placed
+     * read: the ODM's declaration overlays it exactly as the unplaced read's (a capability).
+     */
+    @Override
+    public Map<String, String> getVariableMetadata(String domain, String variable,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        Map<String, String> direct = declaredVariable(domain, variable);
+        if (direct == null)
+        {
+            return fallback != null ? fallback.getVariableMetadata(domain, variable, placement)
+                    : Map.of();
+        }
+        if (fallback == null)
+        {
+            return direct;
+        }
+        Map<String, String> merged = new LinkedHashMap<>(
+                fallback.getVariableMetadata(domain, variable, placement));
+        merged.putAll(direct);
+        return merged;
+    }
+
+
+    /**
      * The structure-keyed read ({@code PLAN-library-template-label-resolution}), forwarded to the
      * fallback exactly as the domain-keyed read is: the ODM's declaration overlays the fallback's
      * answer, and an undeclared variable defers to it entirely. T2 review L1: a decorator that
@@ -310,6 +335,48 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
     public @Nullable String libraryReadRefusal(LibraryRead read, String domain)
     {
         return fallback != null ? fallback.libraryReadRefusal(read, domain) : null;
+    }
+
+
+    /** DS-D3 — the library fallback's CDASH scenario roster (a capability: forwarded). */
+    @Override
+    public net.cumba.corej.core.exec.CdashScenarioRoster cdashScenarioRoster()
+    {
+        return fallback != null ? fallback.cdashScenarioRoster()
+                : net.cumba.corej.core.exec.CdashScenarioRoster.NONE;
+    }
+
+
+    /** DS-D14 — the library fallback's placed refusal (a capability: forwarded). */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead read, String domain,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        return fallback != null ? fallback.libraryReadRefusal(read, domain, placement) : null;
+    }
+
+
+    /** DS-D14 — the declared order, else the library fallback's placed one (as the base read). */
+    @Override
+    public List<String> getColumnOrder(String domain,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        List<String> declared = declaredColumnOrder(domain);
+        if (!declared.isEmpty())
+        {
+            return declared;
+        }
+        return fallback != null ? fallback.getColumnOrder(domain, placement) : List.of();
+    }
+
+
+    /** DS-D14 — the library fallback's placed fields by core (a capability: forwarded). */
+    @Override
+    public List<String> getColumnOrderOfCores(String domain, Set<String> cores,
+            net.cumba.corej.core.exec.CdashPlacement placement)
+    {
+        return fallback != null ? fallback.getColumnOrderOfCores(domain, cores, placement)
+                : List.of();
     }
 
 

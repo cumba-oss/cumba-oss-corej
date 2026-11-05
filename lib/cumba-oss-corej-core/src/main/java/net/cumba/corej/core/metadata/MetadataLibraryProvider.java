@@ -193,6 +193,12 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     private final Map<String, QualifierLabel> qualifierLabelCache = new ConcurrentHashMap<>();
 
     /**
+     * DS-D3: the CDASH scenario roster, built on first use ({@link #cdashScenarioRoster}); a benign
+     * race builds two equal immutable rosters, so a volatile publish suffices.
+     */
+    private volatile net.cumba.corej.core.exec.@Nullable CdashScenarioRoster roster;
+
+    /**
      * The study-only provider: every query is answered from {@code aLibrary} alone, with no CDISC
      * Library product, no CT package and no standards fallback ({@link #forDefine} is the same
      * provider, named for its Define-XML role).
@@ -652,12 +658,155 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D14 — the placed refusal: a scenario-only
+     * domain's field list answers from the dataset's one placed scenario, so the
+     * {@link LibraryRead#DOMAIN_FIELDS} refusal lifts; placed in two or more of its scenarios (a DM
+     * carrying both birth-date forms), the read SKIPs naming them. Every other read refuses as the
+     * unplaced form does.
+     */
+    @Override
+    public @Nullable String libraryReadRefusal(LibraryRead aRead, String aDomain,
+            net.cumba.corej.core.exec.CdashPlacement aPlacement)
+    {
+        if (aRead == LibraryRead.DOMAIN_FIELDS && hasCdashProduct()
+                && aPlacement.domain().equalsIgnoreCase(aDomain.strip()))
+        {
+            if (placedScenarioTable(aDomain, aPlacement).isPresent())
+            {
+                return null;
+            }
+            Optional<CdashDomain> domain = store().cdashDomain(aDomain);
+            if (domain.isPresent() && !domain.get().hasFieldTable()
+                    && aPlacement.placed().size() > 1)
+            {
+                return cdashIgName() + " publishes no domain-level field table for "
+                        + domain.get().code() + ", and the dataset is placed in "
+                        + aPlacement.placed().size() + " of its scenarios ("
+                        + aPlacement.placed().stream()
+                                .map(net.cumba.corej.core.exec.CdashScenarioRoster.Scenario::name)
+                                .toList()
+                        + "), so its field list is ambiguous; declare one (--cdash-scenario /"
+                        + " cdash_scenario=)";
+            }
+        }
+        return libraryReadRefusal(aRead, aDomain);
+    }
+
+
+    /** DS-D14 — a scenario-only domain's order is its one placed scenario's. */
+    @Override
+    public List<String> getColumnOrder(String aDomain,
+            net.cumba.corej.core.exec.CdashPlacement aPlacement)
+    {
+        Optional<IDataTableMetadata> placed = placedScenarioTable(aDomain, aPlacement);
+        return placed.isPresent()
+                ? placed.get().getColumns().stream().map(IColumnMetadata::getName).toList()
+                : getColumnOrder(aDomain);
+    }
+
+
+    /** DS-D14 — a scenario-only domain's fields by core are its one placed scenario's. */
+    @Override
+    public List<String> getColumnOrderOfCores(String aDomain, Set<String> aCores,
+            net.cumba.corej.core.exec.CdashPlacement aPlacement)
+    {
+        Optional<IDataTableMetadata> placed = placedScenarioTable(aDomain, aPlacement);
+        if (placed.isEmpty())
+        {
+            return getColumnOrderOfCores(aDomain, aCores);
+        }
+        List<String> out = new ArrayList<>();
+        for (IColumnMetadata c : placed.get().getColumns())
+        {
+            if (hasCore(aCores, c.getCore()))
+            {
+                out.add(c.getName());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+
+    /**
+     * DS-D14 — a scenario-only domain's variable answers from its one placed scenario's field (the
+     * same column map as a domain field: core, label, type, codelist and its extensibility).
+     */
+    @Override
+    public Map<String, String> getVariableMetadata(String aDomain, String aVariable,
+            net.cumba.corej.core.exec.CdashPlacement aPlacement)
+    {
+        Optional<IDataTableMetadata> placed = placedScenarioTable(aDomain, aPlacement);
+        if (placed.isEmpty())
+        {
+            return getVariableMetadata(aDomain, aVariable);
+        }
+        for (IColumnMetadata c : placed.get().getColumns())
+        {
+            // a column name, matched ignoring letter case (register CIT 1), as findColumn does
+            if (c.getName().equalsIgnoreCase(aVariable))
+            {
+                return columnToMap(c);
+            }
+        }
+        return Map.of();
+    }
+
+
+    /**
+     * The field table of the dataset's one placed scenario when {@code aDomain} is a scenario-only
+     * domain of the bound CDASH IG (DS-D14); empty otherwise — a domain with a field table keeps
+     * it, an unplaced or ambiguously placed dataset gets none. The study library built the tables
+     * ({@code CdiscLibraryMetadataLibrary.getCdashScenarioTable}); a CDASH provider is built over
+     * one by {@code StoreMetadataProviderFactory.forCdash}.
+     */
+    private Optional<IDataTableMetadata> placedScenarioTable(String aDomain,
+            net.cumba.corej.core.exec.CdashPlacement aPlacement)
+    {
+        if (!hasCdashProduct() || aPlacement.placed().size() != 1
+                || !aPlacement.domain().equalsIgnoreCase(aDomain.strip()))
+        {
+            return Optional.empty();
+        }
+        Optional<CdashDomain> domain = store().cdashDomain(aDomain);
+        if (domain.isEmpty() || domain.get().hasFieldTable()
+                || !(library instanceof net.cumba.datatable.study.CdiscLibraryMetadataLibrary cdash))
+        {
+            return Optional.empty();
+        }
+        return cdash.getCdashScenarioTable(aDomain, aPlacement.placed().getFirst().name());
+    }
+
+
+    /**
      * Whether {@code aCore} is one of {@code aCores} — {@code false} for a field without a core (an
      * immutable {@code Set}'s {@code contains(null)} throws).
      */
     private static boolean hasCore(Set<String> aCores, @Nullable String aCore)
     {
         return aCore != null && aCores.contains(aCore);
+    }
+
+
+    /**
+     * DS-D3 — the bound CDASH IG's scenario roster, built once per provider from the CDASH-mode
+     * view's domains (immutable, shared by every dataset of the run);
+     * {@link net.cumba.corej.core.exec.CdashScenarioRoster#NONE} on every other provider.
+     */
+    @Override
+    public net.cumba.corej.core.exec.CdashScenarioRoster cdashScenarioRoster()
+    {
+        if (!hasCdashProduct())
+        {
+            return net.cumba.corej.core.exec.CdashScenarioRoster.NONE;
+        }
+        net.cumba.corej.core.exec.CdashScenarioRoster r = roster;
+        if (r == null)
+        {
+            r = net.cumba.corej.core.exec.CdashScenarioRoster.of(cdashIgName(),
+                    store().cdashDomains());
+            roster = r;
+        }
+        return r;
     }
 
 

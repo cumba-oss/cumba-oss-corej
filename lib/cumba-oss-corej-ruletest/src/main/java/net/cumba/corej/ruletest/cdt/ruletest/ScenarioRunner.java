@@ -652,6 +652,21 @@ public final class ScenarioRunner
             return new ScenarioEvaluation(ScopeGate.IN, null, List.of(), libraryResolution.stop());
         }
         MetadataProvider library = libraryResolution.provider();
+        // C-7 (PLAN-corej-engine-cdash-scenarios): the Scope.Scenarios axis, which needs the
+        // scenario's library roster — judged as the five axes above are (only expect=skipped
+        // passes an out-of-scenario primary)
+        String scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, aPrimary,
+                library);
+        if (scenarioMismatch != null)
+        {
+            ScopeGate gate = new ScopeGate(false, scenarioMismatch);
+            if (aScenario.getExpect() != RuleTestScenario.Verdict.SKIPPED)
+            {
+                return new ScenarioEvaluation(gate, null, List.of(),
+                        new Stop(Outcome.FAIL, "SCOPE", scopeFailure(aScenario, scenarioMismatch)));
+            }
+            return new ScenarioEvaluation(gate, null, List.of(), null);
+        }
 
         // Define axis: a #define-xml sidecar yields the production wiring (define provider + VLM
         // resolver from the same parsed model); else the synthetic map-backed #define double.

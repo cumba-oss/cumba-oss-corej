@@ -290,6 +290,28 @@ class RuleInsightEdgesTest
     }
 
 
+    /**
+     * DS-D15 ({@code PLAN-corej-engine-cdash-scenarios}): {@code Scope.Scenarios} is judged with
+     * the production matcher. A standard's dataset has no declaration and no data, so its placement
+     * is unknown: the scenario's own domain is out with the matcher's reason, another domain out as
+     * having no entry — never in because the axis went unjudged.
+     */
+    @Test
+    void aScenarioScopedRuleIsOutOfEveryDatasetsUniverse()
+    {
+        ScopeUniverse u = universe(rule("""
+                Scenarios:
+                - Domain: "AE"
+                  Scenario: "Central Reading"
+                """), ig("standards/x/1", "/mdr/sdtm/2-0"), model("models/sdtm/2-0"));
+        assertEquals(List.of(), u.variableNames());
+        assertEquals("Scope.Scenarios [AE: \"Central Reading\"] needs a CDASHIG run; this run"
+                + " binds no CDASHIG scenario roster", u.entries().get(1).mismatch());
+        assertEquals("domain DM has no Scope.Scenarios entry [AE: \"Central Reading\"]",
+                u.entries().get(3).mismatch());
+    }
+
+
     /** Only a general-observation class shares the GENERAL OBSERVATIONS variables. */
     @Test
     void aSpecialPurposeClassGetsNoGeneralObservationsVariables()

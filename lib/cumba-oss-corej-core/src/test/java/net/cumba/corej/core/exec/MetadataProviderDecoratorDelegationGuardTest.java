@@ -445,7 +445,25 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "\\s*Set<String>\\s+(\\w+)\\s*\\)"),
             capability("libraryReadRefusal(LibraryRead, String)",
                     "(?<![\\w.])String\\s+%s\\s*\\(\\s*(?:[\\w.]+\\.)?LibraryRead\\s+(\\w+)"
-                            + "\\s*,\\s*String\\s+(\\w+)\\s*\\)"));
+                            + "\\s*,\\s*String\\s+(\\w+)\\s*\\)"),
+            // PLAN-corej-engine-cdash-scenarios DS-D3: the bound CDASH IG's scenario roster, whose
+            // default NONE would hide a CDASH provider's roster and SKIP every scenario-scoped rule
+            capability("cdashScenarioRoster()",
+                    "(?<![\\w.])(?:[\\w.]+\\.)?CdashScenarioRoster\\s+%s\\s*\\(\\s*\\)"),
+            // DS-D14: the placed forms of the field-list and variable reads, whose defaults ignore
+            // the placement and would SKIP a placed scenario-only CDASH data set's reads
+            capability("libraryReadRefusal(LibraryRead, String, CdashPlacement)",
+                    "(?<![\\w.])String\\s+%s\\s*\\(\\s*(?:[\\w.]+\\.)?LibraryRead\\s+(\\w+)"
+                            + "\\s*,\\s*String\\s+(\\w+)\\s*,\\s*(?:[\\w.]+\\.)?CdashPlacement\\s+(\\w+)\\s*\\)"),
+            capability("getColumnOrder(String, CdashPlacement)",
+                    "(?<![\\w.])List<String>\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*,"
+                            + "\\s*(?:[\\w.]+\\.)?CdashPlacement\\s+(\\w+)\\s*\\)"),
+            capability("getColumnOrderOfCores(String, Set<String>, CdashPlacement)",
+                    "(?<![\\w.])List<String>\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*,"
+                            + "\\s*Set<String>\\s+(\\w+)\\s*,\\s*(?:[\\w.]+\\.)?CdashPlacement\\s+(\\w+)\\s*\\)"),
+            capability("getVariableMetadata(String, String, CdashPlacement)",
+                    "(?<![\\w.])Map<String,\\s*String>\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*,"
+                            + "\\s*String\\s+(\\w+)\\s*,\\s*(?:[\\w.]+\\.)?CdashPlacement\\s+(\\w+)\\s*\\)"));
 
     /**
      * Floor on the capability set itself, so an accidental deletion reds.
@@ -456,10 +474,10 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 34;
+    private static final int MIN_CAPABILITIES = 39;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
-    private static final int MIN_INTERFACE_DEFAULTS = 27;
+    private static final int MIN_INTERFACE_DEFAULTS = 32;
 
     /** Why a {@code default} is allowed to be inherited by a decorator. */
     private enum Why

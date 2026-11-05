@@ -298,7 +298,10 @@ public final class StudyValidationService
         // file(s) are excluded — they are not data tables and must never be opened as one.
         Set<Path> excludedFiles = excludedLibraryFiles(params);
         // P5 (E-7, CE-Q3 (a)): a data set the run's alias map names carries its declared domain
-        DomainAliases aliases = new DomainAliases(params.datasetDomainAliases());
+        // DS-D5 (PLAN-corej-engine-cdash-scenarios): and a data set the declared-scenario map names
+        // carries its declared CDASHIG scenario, on the same per-dataset declaration path
+        DomainAliases aliases = new DomainAliases(params.datasetDomainAliases(),
+                params.datasetCdashScenarios());
         LoadedLibrary loaded = loadDatasets(manager, dataLibrary, params.datasetFilter(),
                 excludedFiles, aliases);
         List<DatasetEntry> datasets = loaded.targets();
@@ -448,6 +451,9 @@ public final class StudyValidationService
         }
         MetadataProvider provider = buildProvider(manager, metadataLibrary, params, kind,
                 effectiveProducts, runStandard, ctSelection);
+        // DS-D5: a declared scenario the bound CDASHIG lacks, or declared for another domain than
+        // the data set's, aborts the run here — before any rule runs (the D3 / CT precedent)
+        checkDeclaredScenarios(params.datasetCdashScenarios(), datasets, provider);
         // §4.2 — a divergence between what the define declares and what the run used is a
         // run-level note (a property of the RUN, never a finding on the data). Reported on every
         // divergent run, whichever way the precedence went.
@@ -3067,13 +3073,30 @@ public final class StudyValidationService
 
         private final Map<String, String> byMember = new LinkedHashMap<>();
 
+        /** DS-D5: the declared CDASHIG scenario per member, keyed as {@link #byMember}. */
+        private final Map<String, String> scenarioByMember = new LinkedHashMap<>();
+
         private final Set<String> matched = new LinkedHashSet<>();
 
+        private final Set<String> scenarioMatched = new LinkedHashSet<>();
+
         DomainAliases(Map<String, String> aAliases)
+        {
+            this(aAliases, Map.of());
+        }
+
+
+        DomainAliases(Map<String, String> aAliases,
+                Map<String, StudyValidationParams.DeclaredScenario> aScenarios)
         {
             for (Map.Entry<String, String> e : aAliases.entrySet())
             {
                 byMember.putIfAbsent(stripExtUpper(e.getKey()), e.getValue());
+            }
+            for (Map.Entry<String, StudyValidationParams.DeclaredScenario> e : aScenarios
+                    .entrySet())
+            {
+                scenarioByMember.putIfAbsent(stripExtUpper(e.getKey()), e.getValue().scenario());
             }
         }
 
@@ -3083,6 +3106,23 @@ public final class StudyValidationService
          * the loaded table declaring the alias's domain.
          */
         Supplier<IDataTable> declaring(@Nullable String aMember, Supplier<IDataTable> aLoad)
+        {
+            Supplier<IDataTable> withDomain = declaringDomain(aMember, aLoad);
+            String key = stripExtUpper(aMember == null ? "" : aMember);
+            String scenario = scenarioByMember.get(key);
+            if (scenario == null)
+            {
+                return withDomain;
+            }
+            scenarioMatched.add(key);
+            LOGGER.log(System.Logger.Level.INFO, "  [cdash-scenario] {0} declares scenario \"{1}\"",
+                    aMember, scenario);
+            return () -> DeclaredDomainTable.declareScenario(withDomain.get(), scenario);
+        }
+
+
+        private Supplier<IDataTable> declaringDomain(@Nullable String aMember,
+                Supplier<IDataTable> aLoad)
         {
             String key = stripExtUpper(aMember == null ? "" : aMember);
             String domain = byMember.get(key);
@@ -3111,6 +3151,15 @@ public final class StudyValidationService
         /** Warns about every alias that named no member of the run's libraries. */
         void warnUnmatched()
         {
+            for (String key : scenarioByMember.keySet())
+            {
+                if (!scenarioMatched.contains(key))
+                {
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "declared CDASH scenario for {0} did not match any library member.",
+                            key);
+                }
+            }
             for (Map.Entry<String, String> e : byMember.entrySet())
             {
                 if (!matched.contains(e.getKey()))
@@ -3123,6 +3172,69 @@ public final class StudyValidationService
         }
     }
 
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} DS-D5 — every declared scenario names a scenario of
+     * the bound CDASHIG version for the data set's resolved domain, else the run aborts with a
+     * {@link StudyValidationException} (the CLI's exit 2). A declaration naming no target data set
+     * is the loader's warning, never an abort (as an unmatched alias).
+     *
+     * @param aDeclared
+     *            the run's declarations, by member name
+     * @param aDatasets
+     *            the run's targets
+     * @param aProvider
+     *            the run's provider, whose roster binds the version
+     * @throws StudyValidationException
+     *             when a declaration does not hold
+     */
+    private static void checkDeclaredScenarios(
+            Map<String, StudyValidationParams.DeclaredScenario> aDeclared,
+            List<DatasetEntry> aDatasets, MetadataProvider aProvider)
+    {
+        if (aDeclared.isEmpty())
+        {
+            return;
+        }
+        net.cumba.corej.core.exec.CdashScenarioRoster roster = aProvider.cdashScenarioRoster();
+        for (DatasetEntry d : aDatasets)
+        {
+            String key = stripExtUpper(d.fileName() != null ? d.fileName() : d.domain());
+            StudyValidationParams.DeclaredScenario byFile = aDeclared.get(key);
+            StudyValidationParams.DeclaredScenario declared = byFile != null ? byFile
+                    : aDeclared.get(stripExtUpper(d.domain()));
+            if (declared == null)
+            {
+                continue;
+            }
+            String at = "--cdash-scenario " + key + "=" + declared.domain() + ":"
+                    + declared.scenario();
+            if (!roster.isBound())
+            {
+                throw new StudyValidationException(at
+                        + ": the run binds no CDASHIG, so it has no scenario to place the data set"
+                        + " in (select a CDASHIG rule package).");
+            }
+            String resolved = net.cumba.corej.core.metadata.CdiscDomainResolver
+                    .cdiscDomainOf(d.tableSupplier().get());
+            if (!declared.domain().equals(resolved))
+            {
+                throw new StudyValidationException(at + ": the data set's domain is " + resolved
+                        + ", not " + declared.domain() + ".");
+            }
+            Optional<net.cumba.corej.core.exec.CdashScenarioRoster.DomainScenarios> domain = roster
+                    .domain(declared.domain());
+            if (domain.flatMap(x -> x.scenario(declared.scenario())).isEmpty())
+            {
+                throw new StudyValidationException(at + ": " + roster.igName() + " has no "
+                        + declared.domain() + " scenario \"" + declared.scenario()
+                        + "\" (its scenarios: "
+                        + domain.map(x -> x.scenarios().stream()
+                                .map(net.cumba.corej.core.exec.CdashScenarioRoster.Scenario::name)
+                                .toList().toString()).orElse("none")
+                        + "; names are exact and case-sensitive).");
+            }
+        }
+    }
 
     /**
      * Result of {@link StudyValidationService#loadDatasets} — split into targets and references.

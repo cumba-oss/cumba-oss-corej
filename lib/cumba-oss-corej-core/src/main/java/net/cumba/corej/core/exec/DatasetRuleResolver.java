@@ -356,6 +356,20 @@ public class DatasetRuleResolver
         // without an inventory "dataset absent" is indistinguishable from "resolver blind"), and
         // the count below turns that into one discoverable WARN per dataset.
         ScopeVariableSource scopeForeign = ScopeVariableSource.of(this.datasetResolver, table);
+        // PLAN-corej-engine-cdash-scenarios DS-Q2 (c) / DS-D14: the dataset's CDASHIG scenario
+        // placement (declared, else inferred from its columns against the run's roster) — once per
+        // dataset, from immutable sets, and only when a considered rule carries Scope.Scenarios.
+        // Placed under the same declared domain the scope's split base above takes.
+        CdashPlacement scenarioPlacement = null;
+        for (Rule r : allStaticRules)
+        {
+            if (r != null && ScopeMatcher.hasScenarioScope(r))
+            {
+                scenarioPlacement = CdashPlacement.of(table, declaredBase,
+                        provider.cdashScenarioRoster());
+                break;
+            }
+        }
         // Fix #147: the same foreign-metadata source, now also handed to the expander — that
         // omission was the whole of the T3 "shared with ADSL" gap. Built here rather than inside
         // the loop so the Fix #124 memo is shared by the scope gate and the expansion.
@@ -377,7 +391,8 @@ public class DatasetRuleResolver
                 continue;
             }
             String scopeReason = describeScopeSkip(r, domName, table, scopeDomainPrefix,
-                    scopeUnsplitName, detectedStructures, detectedSubclasses, scopeForeign);
+                    scopeUnsplitName, detectedStructures, detectedSubclasses, scenarioPlacement,
+                    scopeForeign);
             // Review L6: count only rules that actually go on to RUN with their cross-dataset
             // gate ignored. Counting before the scope check inflated the figure with rules that
             // were skipped for an unrelated reason (domain / class / structure) and so never ran
@@ -716,14 +731,15 @@ public class DatasetRuleResolver
     /**
      * Returns {@code null} if the rule's scope matches this dataset (and is therefore eligible for
      * execution), or a short human-readable reason string if it should be skipped because of use
-     * case / domain / dataset-name / class / data-structure / subclass / variable mismatch.
-     * Executability is not consulted — every Executability value is treated as eligible, mirroring
-     * Python. {@code domainPrefix} (Phase 4) resolves {@code --} placeholders in
-     * variable-requirement entries.
+     * case / domain / dataset-name / class / data-structure / subclass / CDASHIG scenario /
+     * variable mismatch. Executability is not consulted — every Executability value is treated as
+     * eligible, mirroring Python. {@code domainPrefix} (Phase 4) resolves {@code --} placeholders
+     * in variable-requirement entries.
      */
     private @Nullable String describeScopeSkip(Rule r, String domName, IDataTable table,
             @Nullable String domainPrefix, String unsplitName, List<String> detectedStructures,
-            List<String> detectedSubclasses, @Nullable ScopeVariableSource scopeForeign)
+            List<String> detectedSubclasses, @Nullable CdashPlacement scenarioPlacement,
+            @Nullable ScopeVariableSource scopeForeign)
     {
         DataTableMeta meta = table.getMetaData();
         // Owner ruling X1 (PLAN-use-case-scope-filter): Scope.Use_Case is a per-RUN axis, checked
@@ -789,6 +805,18 @@ public class DatasetRuleResolver
         if (reason != null)
         {
             return reason;
+        }
+        // PLAN-corej-engine-cdash-scenarios DS-Q2 (c): Scope.Scenarios, after the subclass axis
+        // and before the variables — a dataset placed in none of the rule's scenarios (or whose
+        // placement is not inferable) never runs the rule. The placement is non-null whenever a
+        // considered rule carries the axis (doGenerate).
+        if (scenarioPlacement != null)
+        {
+            reason = ScopeMatcher.describeScenarioMismatch(r, scenarioPlacement);
+            if (reason != null)
+            {
+                return reason;
+            }
         }
         // Fix #124: `scopeForeign` lets a qualified entry (DM.ARM) be decided against the foreign
         // dataset. It is null when this generator has no inventory-capable resolver — and since
