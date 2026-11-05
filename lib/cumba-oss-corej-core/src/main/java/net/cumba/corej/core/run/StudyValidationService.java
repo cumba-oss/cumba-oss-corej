@@ -1192,6 +1192,26 @@ public final class StudyValidationService
 
 
     /**
+     * UG-D3 (PLAN-engine-corpus-unowned-gaps UG-5): the remedy a basis line names for an LLT /
+     * LLTCD gap of a MedDRA file below house format 3 — the LLT levels came with format 3, so a
+     * re-install adds them; empty for any other gap (a format-3 file without the level, another
+     * type).
+     */
+    private static String predatesLltLevelNote(
+            net.cumba.datatable.dictionary.house.RuntimeDictionaryProvider aDict, String aType,
+            Set<String> aLevels)
+    {
+        net.cumba.datatable.dictionary.house.@Nullable ValueMapDictionary file = aDict
+                .dictionaryOf(aType);
+        boolean lltGap = aLevels.contains("LLT") || aLevels.contains("LLTCD");
+        return lltGap && "meddra".equalsIgnoreCase(aType) && file != null && file
+                .houseFormat() < net.cumba.datatable.dictionary.house.ValueMapDictionary.HOUSE_FORMAT_3
+                        ? ": installed before house format 3 \u2014 re-install the MedDRA dictionary"
+                        : "";
+    }
+
+
+    /**
      * The one up-front line about what this run cannot check — {@code §6.1} gap 2 of
      * {@code plans/PLAN-metadata-cache-unification.md}.
      *
@@ -1248,12 +1268,13 @@ public final class StudyValidationService
      * <p>
      * Runbook W4 DI2 ({@code PLAN-engine-gap-dict-unsupported} Q3): a hierarchy rule on a LOADED
      * dictionary that cannot answer at its child's level — a meddra house file converted before DI1
-     * (no {@code hierarchy_by_level}), or a level no file carries (LLT) — SKIPs too, so it counts
-     * as not answerable, and the file is named in {@code Loaded:} with the remedy. Its hierarchy
-     * calls are read from the bindings and the Check levels alike (the capability arm gates both).
-     * {@code PLAN-meddra-code-term-pairs}: a code&harr;term pair rule on a LOADED meddra file that
-     * cannot answer at its code column's level (house format 1: no {@code decodes.PTCD}) likewise —
-     * it counts as not answerable and the file is named with the re-install remedy.
+     * (no {@code hierarchy_by_level}), or one installed before house format 3 (no LLT level, UG-5:
+     * the line names the re-install) — SKIPs too, so it counts as not answerable, and the file is
+     * named in {@code Loaded:} with the remedy. Its hierarchy calls are read from the bindings and
+     * the Check levels alike (the capability arm gates both). {@code PLAN-meddra-code-term-pairs}:
+     * a code&harr;term pair rule on a LOADED meddra file that cannot answer at its code column's
+     * level (house format 1: no {@code decodes.PTCD}) likewise — it counts as not answerable and
+     * the file is named with the re-install remedy.
      * </p>
      *
      * @param dict
@@ -1321,7 +1342,8 @@ public final class StudyValidationService
                 if (levels != null)
                 {
                     basis.append(dict.hasHierarchyByLevel(type)
-                            ? " (no " + String.join(",", levels) + " level in hierarchy_by_level)"
+                            ? " (no " + String.join(",", levels) + " level in hierarchy_by_level"
+                                    + predatesLltLevelNote(dict, type, levels) + ")"
                             : " (no hierarchy_by_level \u2014 re-convert it to answer the hierarchy"
                                     + " rules)");
                 }

@@ -74,8 +74,9 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
      * Runbook W4 DI2 ({@code PLAN-engine-gap-dict-unsupported} Q3): a CAPABILITY need beyond the
      * type — a {@code valid_external_dictionary_hierarchy} call reads its dictionary at the level
      * its child column names, and a loaded dictionary may still be unable to answer there (a house
-     * file converted before DI1 has no {@code hierarchy_by_level}; no file carries LLT). The runner
-     * SKIPs such a rule with the reason ({@code RuntimeDictionaryProvider.answersHierarchyAt}).
+     * file converted before DI1 has no {@code hierarchy_by_level}; a MedDRA file installed before
+     * house format 3 has no LLT level). The runner SKIPs such a rule with the reason
+     * ({@code RuntimeDictionaryProvider.answersHierarchyAt}).
      *
      * @param type
      *            the dictionary type, as written

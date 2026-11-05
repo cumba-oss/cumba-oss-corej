@@ -22,6 +22,9 @@ import net.cumba.datatable.dictionary.house.ValueMapDictionary;
  * name — the cross-level hazard, a mis-coded PT that an unscoped read of every {@code decodes}
  * level would pass;</li>
  * <li>the LLT {@code 50000005 Epsilon}: an LLT-only pair;</li>
+ * <li>both non-self LLTs sit under the PT {@code Alpha}: house format 3's LLT level names that PT
+ * (PLAN-engine-corpus-unowned-gaps UG-5), so a converter writing an LLT under itself is told
+ * apart;</li>
  * <li>the HLT {@code 20000003 Beta}: an HLT code whose name is also a PT name.</li>
  * </ul>
  */
@@ -39,7 +42,7 @@ public final class MedDraMiniDistribution
      * @param aRawDir
      *            an empty directory
      * @return the converter's document, with the installer's header fields ({@code type},
-     *         {@code version}, {@code house_format} 2) in front, as an installed file carries them
+     *         {@code version}, {@code house_format} 3) in front, as an installed file carries them
      * @throws IOException
      *             on a write or conversion failure
      */
@@ -64,7 +67,7 @@ public final class MedDraMiniDistribution
         ObjectNode installed = new ObjectMapper().createObjectNode();
         installed.put("type", "meddra");
         installed.put("version", "27.0");
-        installed.put(ValueMapDictionary.HOUSE_FORMAT, ValueMapDictionary.HOUSE_FORMAT_2);
+        installed.put(ValueMapDictionary.HOUSE_FORMAT, ValueMapDictionary.HOUSE_FORMAT_3);
         installed.setAll(converted);
         return installed;
     }

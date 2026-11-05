@@ -192,7 +192,24 @@ class DictionaryBasisTest
                 List.of(hierarchyRule("R3", "AELLT, AESOC")));
         assertNotNull(llt);
         assertTrue(llt.contains("0 of 1 dictionary rules"), llt);
-        assertTrue(llt.contains("Loaded: meddra 27.0 (no LLT level in hierarchy_by_level)."), llt);
+        assertTrue(llt.contains("Loaded: meddra 27.0 (no LLT level in hierarchy_by_level:"
+                + " installed before house format 3 \u2014 re-install the MedDRA dictionary)."),
+                llt);
+
+        // UG-D3: the remedy is a MedDRA file's below house format 3 only — a format-3 file without
+        // the level is named by level, without it
+        Path three = Files.createDirectory(dir.resolve("three"));
+        Files.writeString(three.resolve("meddra.json"),
+                "{\"type\":\"meddra\",\"version\":\"28.0\","
+                        + "\"house_format\":3,\"levels\":{\"PT\":{\"HEADACHE\":\"Headache\"}},"
+                        + "\"hierarchy_by_level\":{\"HLT\":{\"Headaches NEC\":{\"SOC\":"
+                        + "[\"Nervous system disorders\"]}}}}");
+        String noLevel = StudyValidationService.dictionaryBasis(
+                RuntimeDictionaryProvider.loadDirectory(three),
+                List.of(hierarchyRule("R4", "AELLT, AESOC")));
+        assertNotNull(noLevel);
+        assertTrue(noLevel.contains("Loaded: meddra 28.0 (no LLT level in hierarchy_by_level)."),
+                noLevel);
     }
 
 

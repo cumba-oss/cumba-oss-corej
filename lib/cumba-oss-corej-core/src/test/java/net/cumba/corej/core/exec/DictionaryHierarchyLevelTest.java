@@ -41,10 +41,11 @@ import org.junit.jupiter.api.io.TempDir;
  * <p>
  * Runbook W4 DI2 ({@code PLAN-engine-gap-dict-unsupported} Q3, coordinator W4-D11): the bare-name
  * legacy arm is gone. A house file without the level-scoped section (every file converted before
- * DI1), or whose section lacks the level the child column reads (LLT / LLTCD — never written since
- * PB-M1), cannot answer: the hierarchy rule SKIPs with the reason, binding or inline, while the
- * file stays loaded for the other MedDRA functions. A column whose name maps to no MedDRA level is
- * the rule's load error (F2) — there is no bare map left to read it through.
+ * DI1), or whose section lacks the level the child column reads (LLT / LLTCD on a MedDRA file
+ * installed before house format 3), cannot answer: the hierarchy rule SKIPs with the reason,
+ * binding or inline, while the file stays loaded for the other MedDRA functions. A column whose
+ * name maps to no MedDRA level is the rule's load error (F2) — there is no bare map left to read it
+ * through.
  * </p>
  */
 class DictionaryHierarchyLevelTest
@@ -112,22 +113,31 @@ class DictionaryHierarchyLevelTest
 
 
     /**
-     * Runbook W4 DI2: the converter writes no LLT level (PB-M1), so an {@code AELLT} child cannot
-     * be answered — the rule SKIPs with the reason. Until DI2 it took the bare-name map, keyed by
-     * HLT and HLGT names, and fired on every row (PB-L1).
+     * UG-5 (house format 3): the converter writes the LLT level, each LLT under its one PT, so an
+     * {@code AELLT} child is answered through the chain — the LLT {@code Gamma} (under the PT
+     * {@code Alpha}) sits under Soc One, not under the PT {@code Gamma}'s Soc Two. A MedDRA file
+     * below house format 3 (a format-2 copy without the level) SKIPs with UG-D3's reason, the
+     * re-install remedy. Until DI2 the bare-name map, keyed by HLT and HLGT names, fired on every
+     * row (PB-L1).
      */
     @Test
-    void anLltReadSkipsWithTheReason() throws IOException
+    void anLltReadAnswersOnFormat3AndSkipsWithTheRemedyBelowIt() throws IOException
     {
         IDataTable ae = RealTables.of("AE").str("USUBJID", "1", "2", "3")
                 .str("AELLT", "Gamma", "Gamma", "Alpha")
                 .str("AESOC", "Soc One", "Soc Two", "Soc One").build();
-        RuleExecutionResult result = run(ae, "AELLT, AESOC", converted);
+        assertEquals(List.of(2L), fired(ae, "AELLT, AESOC", converted));
+        ObjectNode formatTwo = converted.deepCopy();
+        ObjectNode byLevel = (ObjectNode) formatTwo.path(ValueMapDictionary.HIERARCHY_BY_LEVEL);
+        byLevel.remove("LLT");
+        byLevel.remove("LLTCD");
+        formatTwo.put(ValueMapDictionary.HOUSE_FORMAT, ValueMapDictionary.HOUSE_FORMAT_2);
+        RuleExecutionResult result = run(ae, "AELLT, AESOC", formatTwo);
         assertEquals(RuleExecutionStatus.SKIPPED, result.getStatus(), result.getStatusMessage());
         assertEquals(
                 "Rule skipped \u2014 external dictionary meddra cannot answer the LLT \u2192 SOC"
-                        + " hierarchy: its house file carries no LLT level in hierarchy_by_level \u2014 the"
-                        + " converter writes PT, HLT and HLGT and their codes (the rule needs this external"
+                        + " hierarchy: its house file was installed before house format 3 \u2014"
+                        + " re-install the MedDRA dictionary (the rule needs this external"
                         + " dictionary)",
                 result.getStatusMessage());
     }
@@ -145,8 +155,11 @@ class DictionaryHierarchyLevelTest
 
 
     /**
-     * Q2: the code variables read the code levels (PT code → primary SOC code); an LLT code child
-     * SKIPs since DI2 (no LLTCD level since PB-M1; before DI2 the bare-name map fired both rows).
+     * Q2: the code variables read the code levels (PT code → primary SOC code). An LLT code child
+     * reads the LLTCD level house format 3 writes (UG-5: the LLT code under its PT code, the SOC
+     * code by the chain); on a format-2 copy of the same file (no LLT / LLTCD level, house_format 2
+     * set explicitly — the converter's output carries no header) it SKIPs with UG-D3's reason, the
+     * re-install remedy.
      */
     @Test
     void theCodeVariablesReadTheCodeLevels() throws IOException
@@ -158,11 +171,51 @@ class DictionaryHierarchyLevelTest
         IDataTable llt = RealTables.of("AE").str("USUBJID", "1", "2")
                 .str("AELLTCD", "50000003", "50000003").str("AESOCCD", "40000001", "40000002")
                 .build();
-        RuleExecutionResult skipped = run(llt, "AELLTCD, AESOCCD", converted);
+        ObjectNode formatThree = converted.deepCopy();
+        formatThree.put(ValueMapDictionary.HOUSE_FORMAT, ValueMapDictionary.HOUSE_FORMAT_3);
+        assertEquals(List.of(2L), fired(llt, "AELLTCD, AESOCCD", formatThree),
+                "50000003 is the LLT of the PT 10000001, under Soc One (40000001)");
+        ObjectNode formatTwo = converted.deepCopy();
+        ObjectNode byLevel = (ObjectNode) formatTwo.path(ValueMapDictionary.HIERARCHY_BY_LEVEL);
+        byLevel.remove("LLT");
+        byLevel.remove("LLTCD");
+        formatTwo.put(ValueMapDictionary.HOUSE_FORMAT, ValueMapDictionary.HOUSE_FORMAT_2);
+        RuleExecutionResult skipped = run(llt, "AELLTCD, AESOCCD", formatTwo);
         assertEquals(RuleExecutionStatus.SKIPPED, skipped.getStatus(), skipped.getStatusMessage());
-        assertTrue(skipped.getStatusMessage().contains("cannot answer the LLTCD \u2192 SOCCD"
-                + " hierarchy: its house file carries no LLTCD level in hierarchy_by_level"),
+        assertTrue(skipped.getStatusMessage()
+                .contains("cannot answer the LLTCD \u2192 SOCCD"
+                        + " hierarchy: its house file was installed before house format 3 \u2014"
+                        + " re-install the MedDRA dictionary"),
                 skipped.getStatusMessage());
+    }
+
+
+    /**
+     * UG-5 on {@link MedDraMiniDistribution}'s non-self LLTs ({@code 50000003 Gamma} and
+     * {@code 50000005 Epsilon}, both under the PT {@code 10000001 Alpha}), converted by the real
+     * converter: LLT → PT, LLTCD → PTCD, and LLT → SOC by the chain. {@code Gamma} is also a PT
+     * name (under Soc Two): the LLT {@code Gamma} answers at the LLT level only, so its PT is
+     * {@code Alpha}, never {@code Gamma}, and its SOC is Soc One. A converter writing each LLT
+     * under itself fails rows 1, 2 and 4 here.
+     */
+    @Test
+    void anLltReadsItsOnePtAndChainsToTheSoc() throws IOException
+    {
+        ObjectNode mini = MedDraMiniDistribution.convert(raw.resolve("mini"));
+        IDataTable pt = RealTables.of("AE").str("USUBJID", "1", "2", "3", "4")
+                .str("AELLT", "Gamma", "Epsilon", "Gamma", "Epsilon")
+                .str("AEDECOD", "Alpha", "Alpha", "Gamma", "Epsilon").build();
+        assertEquals(List.of(3L, 4L), fired(pt, "AELLT, AEDECOD", mini),
+                "an LLT whose --DECOD is not its PT fires, the cross-level name included");
+        IDataTable code = RealTables.of("AE").str("USUBJID", "1", "2", "3")
+                .str("AELLTCD", "50000003", "50000005", "50000003")
+                .str("AEPTCD", "10000001", "10000001", "10000003").build();
+        assertEquals(List.of(3L), fired(code, "AELLTCD, AEPTCD", mini));
+        IDataTable soc = RealTables.of("AE").str("USUBJID", "1", "2", "3")
+                .str("AELLT", "Gamma", "Gamma", "Epsilon")
+                .str("AESOC", "Soc One", "Soc Two", "Soc One").build();
+        assertEquals(List.of(2L), fired(soc, "AELLT, AESOC", mini),
+                "Soc Two is the PT Gamma's SOC, not the LLT Gamma's");
     }
 
 

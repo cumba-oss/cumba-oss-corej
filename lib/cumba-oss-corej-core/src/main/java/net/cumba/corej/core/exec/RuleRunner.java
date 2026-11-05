@@ -1177,10 +1177,11 @@ public final class RuleRunner
      * <b>capability</b> arm. A {@code valid_external_dictionary_hierarchy} call reads its
      * dictionary at the level its child column names ({@code ProviderNeeds.HierarchyRead}); a
      * LOADED dictionary whose house file cannot answer there — converted before DI1 (no
-     * {@code hierarchy_by_level}), or a child level no file carries (LLT / LLTCD) — SKIPs the rule
-     * with the reason before any row is read, in a binding or inline in a Check level alike (the
-     * inline gate {@code dictionary_available(type)} is per type only). The file stays loaded, so
-     * the other dictionary rules on it still answer. A dictionary that is NOT loaded is left to the
+     * {@code hierarchy_by_level}), or a child level the file lacks (LLT / LLTCD on a MedDRA file
+     * installed before house format 3) — SKIPs the rule with the reason before any row is read, in
+     * a binding or inline in a Check level alike (the inline gate
+     * {@code dictionary_available(type)} is per type only). The file stays loaded, so the other
+     * dictionary rules on it still answer. A dictionary that is NOT loaded is left to the
      * unavailability arms ({@link #noProviderSkip}, the inline gate), which answer first and name
      * that state; with no provider at all every dictionary rule SKIPs there, so nothing is walked.
      *
