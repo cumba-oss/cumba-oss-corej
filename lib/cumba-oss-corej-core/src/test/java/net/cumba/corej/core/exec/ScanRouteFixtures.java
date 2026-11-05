@@ -1,5 +1,7 @@
 package net.cumba.corej.core.exec;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -7,6 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.cumba.corej.core.expr.eval.CaseFold;
 import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.datatable.IColumnReader;
+import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
@@ -138,6 +141,126 @@ final class ScanRouteFixtures
             out.add(spread(type, 400, 3, extra));
         }
         return out;
+    }
+
+
+    /**
+     * The expected figure of the twin this runs over, told by its {@link DataValueType} roster —
+     * eight constants in the internal datatable, six in the OSS one (no {@code COMPLEX}, no
+     * {@code VARIABLE}) — so a byte-identical instrument pins its population <b>exactly</b> per
+     * twin (review M2: a floor with slack let the population shrink silently).
+     *
+     * @param internal
+     *            the figure over the internal datatable
+     * @param oss
+     *            the figure over the OSS datatable
+     * @return the running twin's figure
+     */
+    static int perTwin(int internal, int oss)
+    {
+        int types = DataValueType.values().length;
+        if (types == 8)
+        {
+            return internal;
+        }
+        if (types == 6)
+        {
+            return oss;
+        }
+        throw new AssertionError(types + " DataValueType constants: neither twin's roster,"
+                + " re-derive the pinned figures");
+    }
+
+    /** What a sweep's table builds came to: each (type, content, layout) built or refused. */
+    static final class Builds
+    {
+
+        int total;
+
+        int built;
+
+        int refused;
+
+        /**
+         * Every build accounted for, and the refusals exactly the twin's: 12 of 528 internal (a
+         * DOUBLE buffer refuses a String, Boolean or List cell), 41 of 396 OSS (its DOUBLE / LONG
+         * buffers also refuse a raw null, the other numeric class and a LONG's NaN).
+         */
+        void assertAccounted()
+        {
+            assertEquals(total, built + refused,
+                    "builds: " + built + " built + " + refused + " refused of " + total);
+            assertEquals(perTwin(528, 396), total, "table builds attempted");
+            assertEquals(perTwin(12, 41), refused, "contents the typed buffers refuse");
+        }
+    }
+
+    /**
+     * The real table of one (type, content, layout) of the sweeps, or {@code null} when — and only
+     * when — the datatable names the content a typed buffer cannot store (review M2: the catch was
+     * every {@code RuntimeException}, so any build defect shrank the population in silence). The
+     * raw layout refuses nothing; a buffer refusal is admitted only as an
+     * {@link IllegalArgumentException} thrown by a {@code net.cumba.datatable.impl.databuffer}
+     * class for a DOUBLE or LONG column whose content holds a cell of another class
+     * ({@link #isBufferRefusal}). Anything else is rethrown.
+     *
+     * @param builds
+     *            the tally
+     * @param type
+     *            the declared type
+     * @param content
+     *            the cells
+     * @param raw
+     *            the raw (overlay) layout instead of the buffer one
+     * @return the table, or {@code null} for a named refusal
+     */
+    static @Nullable IDataTable tableOf(Builds builds, DataValueType type, Object[] content,
+            boolean raw)
+    {
+        builds.total++;
+        RealTables b = RealTables.of("T").typed("C", type, content);
+        IDataTable table;
+        if (raw)
+        {
+            table = b.buildRaw();
+        }
+        else
+        {
+            try
+            {
+                table = b.build();
+            }
+            catch (IllegalArgumentException refusal)
+            {
+                if (!isBufferRefusal(type, content, refusal))
+                {
+                    throw refusal;
+                }
+                builds.refused++;
+                return null;
+            }
+        }
+        builds.built++;
+        return table;
+    }
+
+
+    /**
+     * The named refusal: a numeric buffer ({@code net.cumba.datatable.impl.databuffer}, both twins)
+     * refusing a DOUBLE / LONG column whose content holds a cell that is neither a
+     * {@link MissingValue} nor the type's own class — a raw {@code null}, a text, a boolean, a
+     * list, the other numeric class.
+     */
+    static boolean isBufferRefusal(DataValueType type, Object[] content,
+            IllegalArgumentException refusal)
+    {
+        StackTraceElement[] at = refusal.getStackTrace();
+        return (type == DataValueType.DOUBLE || type == DataValueType.LONG) && at.length > 0
+                && at[0].getClassName().startsWith("net.cumba.datatable.impl.databuffer.")
+                && Arrays.stream(content)
+                        .anyMatch(cell -> !(cell instanceof MissingValue)
+                                && !(type == DataValueType.DOUBLE ? cell instanceof Double
+                                        : cell instanceof Long));
     }
 
 
@@ -722,7 +845,10 @@ final class ScanRouteFixtures
     /**
      * T1's design, written out independently of the engine: whether an
      * {@link net.cumba.corej.core.expr.eval.Primitives#equality} call against {@code t} reads a
-     * reader of this kind and type without a box (ST-3, decided once per call).
+     * reader of this kind and type without a box (ST-3, decided once per call). A DOUBLE / LONG
+     * reader is read in plain mode (neither case- nor type-insensitive) whether or not the target
+     * has a double (review L2: without one, every present row is unequal — a number's rendering
+     * parses, the target's text does not); a case- or type-insensitive call over it stays boxed.
      */
     static boolean equalityReadsTyped(IColumnReader.Kind kind, DataValueType type, Target t,
             boolean caseInsensitive, boolean typeInsensitive, boolean forceNumeric)
@@ -740,7 +866,7 @@ final class ScanRouteFixtures
         {
             return !(numericMode && (forceNumeric || headIsNumberPayload(t)));
         }
-        return numericMode && headTargetAsDouble(t) != null;
+        return numericMode;
     }
 
 

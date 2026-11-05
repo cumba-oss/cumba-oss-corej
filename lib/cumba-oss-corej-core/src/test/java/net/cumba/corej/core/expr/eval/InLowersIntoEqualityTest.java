@@ -16,6 +16,7 @@ import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.DataValueDouble;
 import net.cumba.datatable.values.DataValueLong;
 import net.cumba.datatable.values.DataValueString;
+import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
@@ -357,6 +358,18 @@ class InLowersIntoEqualityTest
      * rendering, as {@code ==} does) can match only a rendering that does not parse — and every
      * present numeric rendering parses, so for a numeric probe that arm is in effect dead. Pinned
      * so a rendering change that makes it live is seen.
+     *
+     * <p>
+     * ⭐ Two reader routes rest on it ({@code PLAN-merged-table-scan-operators}): membership's
+     * DOUBLE / LONG route never reads the rendering (ST-12), and equality's route answers a DOUBLE
+     * / LONG column against a target without a double as unequal on every present row (review L2).
+     * So it is pinned as a <b>property of the renderings themselves</b> (review L3) — the DOUBLE
+     * box's text {@link DataValueSupport#toCleanText} and the LONG box's
+     * {@link Long#toString(long)}, each also read through its value class — over the edges
+     * (±Infinity, {@code Long.MIN_VALUE}, {@code 1e20}, {@code Double.MIN_VALUE}, {@code -0.0}, the
+     * sub-floor values, {@code 2^53 + 1}), every power of ten with its neighbours, and a seeded
+     * sweep of raw bit patterns and of everyday magnitudes; and over the fixture columns' cells.
+     * </p>
      */
     @Test
     void everyNumericRenderingParses()
@@ -372,6 +385,70 @@ class InLowersIntoEqualityTest
                 assertFalse(parsed.isNaN(), colName + "[" + row + "] parses to a number");
             }
         }
+        List<Double> doubles = new ArrayList<>(List.of(Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY, (double) Long.MIN_VALUE, (double) Long.MAX_VALUE, 1e20,
+                -1e20, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MIN_NORMAL, Double.MAX_VALUE,
+                -Double.MAX_VALUE, -0.0, 0.0, 5e-14, -5e-14, 9.9e-14, 1e-13, -1e-13,
+                Math.nextDown(1e-13), Math.nextUp(1e-13), 0x1p53, Math.nextUp(0x1p53),
+                (double) 9_007_199_254_740_993L, 0.1 + 0.2, 4.9999999999991, 1e12 + 0.5,
+                10_000_000_000_005.5, 0x1p63, -0x1p63, Math.nextDown(0x1p63)));
+        for (int e = -324; e <= 308; e++)
+        {
+            double p = Double.parseDouble("1e" + e);
+            for (double d : new double[]
+            {
+                    p, Math.nextUp(p), Math.nextDown(p), 5 * p, 9.99 * p
+            })
+            {
+                doubles.add(d);
+                doubles.add(-d);
+            }
+        }
+        java.util.SplittableRandom random = new java.util.SplittableRandom(20_261_105L);
+        for (int i = 0; i < 20_000; i++)
+        {
+            double bits = Double.longBitsToDouble(random.nextLong());
+            if (!Double.isNaN(bits))
+            {
+                doubles.add(bits);
+            }
+            doubles.add((random.nextBoolean() ? 1 : -1) * random.nextDouble()
+                    * Math.pow(10, random.nextInt(-16, 17)));
+        }
+        List<String> wrong = new ArrayList<>();
+        for (double d : doubles)
+        {
+            for (String text : List.of(DataValueSupport.toCleanText(d),
+                    new DataValueDouble(d).getValueAsString()))
+            {
+                Double parsed = parseOrNull(text);
+                if (parsed == null || parsed.isNaN())
+                {
+                    wrong.add(d + " renders \"" + text + "\"");
+                }
+            }
+        }
+        List<Long> longs = new ArrayList<>(List.of(Long.MIN_VALUE, Long.MAX_VALUE,
+                9_007_199_254_740_993L, -9_007_199_254_740_993L, 0L, -1L, 1L));
+        for (int i = 0; i < 2_000; i++)
+        {
+            longs.add(random.nextLong());
+        }
+        for (long l : longs)
+        {
+            for (String text : List.of(Long.toString(l), new DataValueLong(l).getValueAsString()))
+            {
+                Double parsed = parseOrNull(text);
+                if (parsed == null || parsed.isNaN())
+                {
+                    wrong.add(l + "L renders \"" + text + "\"");
+                }
+            }
+        }
+        assertTrue(doubles.size() > 40_000 && longs.size() > 2_000,
+                doubles.size() + " doubles, " + longs.size() + " longs probed");
+        assertTrue(wrong.isEmpty(), () -> wrong.size() + " renderings that do not parse, first "
+                + wrong.subList(0, Math.min(5, wrong.size())));
     }
 
 

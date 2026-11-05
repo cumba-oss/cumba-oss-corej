@@ -68,10 +68,10 @@ class MembershipRouteEquivalenceTest
     }
 
     /**
-     * Floor of the (column, kind, set, negate) calls compared over real tables — 40 per (column,
-     * kind): 768 of them over the internal datatable, 512 over the OSS one.
+     * The (column, kind, set, negate) calls compared over real tables, exactly per twin (review M2)
+     * — 40 per (column, kind): 768 of them over the internal datatable, 512 over the OSS one.
      */
-    private static final int MIN_CALLS = 20_000;
+    private static final int CALLS = ScanRouteFixtures.perTwin(30_720, 20_480);
 
     /** What one sweep saw. */
     private static final class Tally
@@ -82,6 +82,8 @@ class MembershipRouteEquivalenceTest
         final TreeSet<String> routes = new TreeSet<>();
 
         final Set<String> typedLayouts = new TreeSet<>();
+
+        final ScanRouteFixtures.Builds builds = new ScanRouteFixtures.Builds();
 
         int calls;
     }
@@ -101,15 +103,11 @@ class MembershipRouteEquivalenceTest
                 })
                 {
                     String layout = raw ? "raw" : "buffer";
-                    IDataTable table;
-                    try
+                    IDataTable table = ScanRouteFixtures.tableOf(tally.builds, type,
+                            contents.get(k), raw);
+                    if (table == null)
                     {
-                        RealTables b = RealTables.of("T").typed("C", type, contents.get(k));
-                        table = raw ? b.buildRaw() : b.build();
-                    }
-                    catch (RuntimeException refusedContent)
-                    {
-                        continue; // the datatable refuses this content: no column to read
+                        continue; // a typed buffer refuses this content, by name: no column
                     }
                     IDataTableColumn real = table.getColumn(0);
                     IColumnReader readerOf = real.reader();
@@ -131,7 +129,8 @@ class MembershipRouteEquivalenceTest
                 tally.typedLayouts
                         .containsAll(Set.of("STRING/buffer", "DOUBLE/buffer", "LONG/buffer")),
                 "the reader route ran for " + tally.typedLayouts);
-        assertTrue(tally.calls >= MIN_CALLS, tally.calls + " calls compared");
+        tally.builds.assertAccounted();
+        assertEquals(CALLS, tally.calls, "calls compared");
     }
 
 

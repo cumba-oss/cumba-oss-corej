@@ -183,17 +183,8 @@ public final class Primitives
         ComputedVector.prepareFullScan(rhs, rowCount);
         if (rhs instanceof ConstVector constant)
         {
-            ConstTarget target = new ConstTarget(constant.typed(), caseInsensitive, typeInsensitive,
-                    forceNumeric);
-            if (lhs instanceof ColumnVector column)
-            {
-                IColumnReader reader = column.column().reader();
-                if (reader.kind() == IColumnReader.Kind.DIRECT && target.readsTyped(reader.type()))
-                {
-                    return equalityRows(reader, target, rowCount, negate);
-                }
-            }
-            return scan(lhs, rowCount, (dv, _) -> negate != target.equalsCell(dv));
+            return equality(lhs, new ConstTarget(constant.typed(), caseInsensitive, typeInsensitive,
+                    forceNumeric), rowCount, negate);
         }
         return scan(lhs, rowCount, (dv, r) ->
         {
@@ -202,6 +193,36 @@ public final class Primitives
             return negate != equalsTypedAware(dv, dvMissing, target, caseInsensitive,
                     typeInsensitive, forceNumeric);
         });
+    }
+
+
+    /**
+     * {@link #equality} against a constant, decoded once ({@link ConstTarget}): the reader route
+     * ({@link #equalityRows}) over a {@code DIRECT} reader whose type the call's mode covers, else
+     * the boxed scan. Package-private so a test can hand in the target and read what the call
+     * decoded ({@link ConstTarget#isDecoded}).
+     *
+     * @param lhs
+     *            the probed vector
+     * @param target
+     *            the constant side, local to this call (ST-11)
+     * @param rowCount
+     *            the row count
+     * @param negate
+     *            {@code !=}
+     * @return the firing rows
+     */
+    static BitSet equality(Vector lhs, ConstTarget target, int rowCount, boolean negate)
+    {
+        if (lhs instanceof ColumnVector column)
+        {
+            IColumnReader reader = column.column().reader();
+            if (reader.kind() == IColumnReader.Kind.DIRECT && target.readsTyped(reader.type()))
+            {
+                return equalityRows(reader, target, rowCount, negate);
+            }
+        }
+        return scan(lhs, rowCount, (dv, _) -> negate != target.equalsCell(dv));
     }
 
 
@@ -240,20 +261,19 @@ public final class Primitives
      * {@link #equalsTypedAware} derives from the carrier on every row —
      * {@link TypedValue#missing()}, {@link #isNumberPayload}, {@link #targetAsDouble},
      * {@link #targetString} — which for a {@link ConstVector} is the same carrier on every row, so
-     * each per-row derivation was the same value every time. ⚠ Local to one call (ST-11): never a
-     * field of a compiled plan, never shared between rules or threads.
+     * each per-row derivation was the same value every time. The double is decoded only when a row
+     * needs it ({@link #targetDouble}, review L1): a target text that does not parse costs a
+     * {@code NumberFormatException}, which a STRING column's call never needs. ⚠ Local to one call
+     * (ST-11): never a field of a compiled plan, never shared between rules or threads.
      */
-    private static final class ConstTarget
+    static final class ConstTarget
     {
+
+        private final TypedValue target;
 
         private final @Nullable MissingValue identity;
 
         private final boolean numberPayload;
-
-        private final @Nullable Double asDouble;
-
-        /** {@link #asDouble} unboxed, NaN where it is {@code null}. */
-        private final double numeric;
 
         private final String asString;
 
@@ -263,17 +283,55 @@ public final class Primitives
 
         private final boolean forceNumeric;
 
+        /** Whether {@link #asDouble} / {@link #numeric} hold the decode ({@link #targetDouble}). */
+        private boolean decoded;
+
+        private @Nullable Double asDouble;
+
+        /** {@link #asDouble} unboxed, NaN where it is {@code null}. */
+        private double numeric = Double.NaN;
+
         ConstTarget(TypedValue target, boolean caseInsensitive, boolean typeInsensitive,
                 boolean forceNumeric)
         {
+            this.target = target;
             this.identity = target.missing();
             this.numberPayload = isNumberPayload(target);
-            this.asDouble = targetAsDouble(target);
-            this.numeric = asDouble != null ? asDouble : Double.NaN;
             this.asString = targetString(target);
             this.caseInsensitive = caseInsensitive;
             this.typeInsensitive = typeInsensitive;
             this.forceNumeric = forceNumeric;
+        }
+
+
+        /**
+         * {@link #targetAsDouble} of the target, decoded on the first call (review L1) and kept,
+         * with {@link #numeric} set alongside.
+         *
+         * @return the target's double, or {@code null} when it has none
+         */
+        private @Nullable Double targetDouble()
+        {
+            if (!decoded)
+            {
+                Double d = targetAsDouble(target);
+                asDouble = d;
+                numeric = d != null ? d : Double.NaN;
+                decoded = true;
+            }
+            return asDouble;
+        }
+
+
+        /**
+         * Whether this call has decoded the target's double — a STRING column's call never does
+         * (review L1).
+         *
+         * @return whether {@link #targetDouble} ran
+         */
+        boolean isDecoded()
+        {
+            return decoded;
         }
 
 
@@ -286,9 +344,19 @@ public final class Primitives
          * its identity alone, whatever the mode — any typed read;</li>
          * <li>STRING: the literal fold over the cell's text, unless numeric mode can be entered
          * ({@code forceNumeric} or a number payload, neither case- nor type-insensitive);</li>
-         * <li>DOUBLE / LONG: numeric mode against a target that has a double — a present numeric
-         * cell enters it whenever the comparison is neither case- nor type-insensitive; the literal
-         * fold over a number's rendering stays boxed.</li>
+         * <li>DOUBLE / LONG, neither case- nor type-insensitive: a present numeric cell enters
+         * numeric mode — against a target that has a double, {@code numericEquals}; against one
+         * that has none (review L2, an exact extension of ST-3), the literal fold of the cell's
+         * rendering against the target's text, which is false on every such row: every rendering of
+         * a present number parses ({@code DataValueSupport.toCleanText}, {@code Long.toString} —
+         * {@code InLowersIntoEqualityTest.everyNumericRenderingParses}), and a target without a
+         * double is one whose text does not ({@link #targetAsDouble} parses exactly
+         * {@link #targetString}'s text when the carrier holds no double; a {@link Number} payload
+         * always has one), so the two texts differ;</li>
+         * <li>DOUBLE / LONG, case- or type-insensitive: the literal fold over a number's rendering
+         * stays boxed — ⚠ under the case fold a rendering CAN equal a text that does not parse
+         * ({@code +Infinity} renders {@code "Infinity"}, which folds equal to
+         * {@code "INFINITY"}).</li>
          * </ul>
          *
          * @param type
@@ -310,7 +378,7 @@ public final class Primitives
             {
                 return !(numericMode && (forceNumeric || numberPayload));
             }
-            return numericMode && asDouble != null;
+            return numericMode;
         }
 
 
@@ -334,7 +402,7 @@ public final class Primitives
                     && (forceNumeric || isNumericTypedCell(dv) || numberPayload))
             {
                 double lhsD = dv.getValueAsDouble();
-                if (!Double.isNaN(lhsD) && asDouble != null)
+                if (!Double.isNaN(lhsD) && targetDouble() != null)
                 {
                     return ScalarSemantics.numericEquals(lhsD, numeric);
                 }
@@ -361,8 +429,9 @@ public final class Primitives
          * classes of that type answer the tree's reads from the raw value alone — a STRING box's
          * text is the string and its double is NaN (numeric mode, which {@link #readsTyped}
          * excludes, could not decide); a DOUBLE / LONG box is numeric-typed, its double is the raw
-         * value and its text never empty, so numeric mode decides ({@code numericEquals} against
-         * the target's double);</li>
+         * value and its text a rendering that parses (so never empty), so numeric mode decides:
+         * {@code numericEquals} against the target's double, or — the target having none — the
+         * literal fold, false ({@link #readsTyped}, review L2);</li>
          * <li>a contradicting box (the typed read's {@link IllegalStateException}), and a present
          * NaN no value class holds, are judged from {@code value(row)} — exactly the box — by
          * {@link #equalsCell}.</li>
@@ -416,7 +485,9 @@ public final class Primitives
             {
                 return equalsCell(reader.value(row)); // a present NaN, which no value class holds
             }
-            return identity == null && ScalarSemantics.numericEquals(d, numeric);
+            // a target without a double: the rendering's literal fold, false (review L2)
+            return identity == null && targetDouble() != null
+                    && ScalarSemantics.numericEquals(d, numeric);
         }
     }
 
@@ -2267,12 +2338,12 @@ public final class Primitives
      *
      * <p>
      * ⭐ {@code PLAN-merged-table-scan-operators} T3: the members are prepared once per call
-     * ({@link MemberProbe}: the numeric arm's texts parsed once into a {@code double[]}, no parse
-     * per row and member), and over a {@link ColumnVector} whose {@link IColumnReader} is
-     * {@code DIRECT} with a typed read the rows are read without a value box
-     * ({@link MemberProbe#memberRow}); every other operand keeps the boxed scan over the prepared
-     * members ({@link #isMember(IDataValue, MemberProbe)}). Proven row by row, verdict and route,
-     * against the unchanged {@link #isMember(IDataValue, MemberSet)} by
+     * ({@link MemberProbe}: the numeric arm's texts parsed once into a {@code double[]} when the
+     * first probe enters that arm, no parse per row and member), and over a {@link ColumnVector}
+     * whose {@link IColumnReader} is {@code DIRECT} with a typed read the rows are read without a
+     * value box ({@link MemberProbe#memberRow}); every other operand keeps the boxed scan over the
+     * prepared members ({@link #isMember(IDataValue, MemberProbe)}). Proven row by row, verdict and
+     * route, against the unchanged {@link #isMember(IDataValue, MemberSet)} by
      * {@code MembershipRouteEquivalenceTest}.
      * </p>
      */
@@ -2280,7 +2351,28 @@ public final class Primitives
     {
         // PLAN-merged-table-scan-operators T3: the members prepared once per call (no parse per
         // row and member), a DIRECT typed column read without a value box
-        MemberProbe probe = new MemberProbe(set);
+        return membership(v, new MemberProbe(set), rowCount, negate);
+    }
+
+
+    /**
+     * {@link #membership} against members prepared for this call ({@link MemberProbe}): the reader
+     * route ({@link #membershipRows}) over a {@code DIRECT} STRING, DOUBLE or LONG reader, else the
+     * boxed scan. Package-private so a test can hand in the probe and read what the call prepared
+     * ({@link MemberProbe#isPrepared}).
+     *
+     * @param v
+     *            the probed vector
+     * @param probe
+     *            the members, local to this call (ST-11)
+     * @param rowCount
+     *            the row count
+     * @param negate
+     *            {@code not in}
+     * @return the firing rows
+     */
+    static BitSet membership(Vector v, MemberProbe probe, int rowCount, boolean negate)
+    {
         if (v instanceof ColumnVector column)
         {
             IColumnReader reader = column.column().reader();
@@ -2938,11 +3030,18 @@ public final class Primitives
      * {@link #parseOrNull} into a primitive {@code double[]}, the texts that do not parse kept
      * apart for the textual comparison. {@link #isNumericMember}'s confirmed fast path is the
      * member-wise rule's own case (a hit whose parse equals the probe is that member's numeric
-     * match), so the member-wise rule alone decides, without a parse per row and member. ⚠ Local to
-     * one call (ST-11): never a field of a compiled plan, never shared between rules or threads.
+     * match), so the member-wise rule alone decides, without a parse per row and member. The texts
+     * are parsed on the first probe that enters the numeric arm ({@link #prepare}, review M1): a
+     * text that does not parse costs a {@code NumberFormatException}, which a STRING column's call
+     * never needs. ⚠ Local to one call (ST-11): never a field of a compiled plan, never shared
+     * between rules or threads.
      */
     static final class MemberProbe
     {
+
+        private static final double[] NO_NUMBERS = {};
+
+        private static final String[] NO_TEXTS = {};
 
         private final Set<String> present;
 
@@ -2950,17 +3049,46 @@ public final class Primitives
 
         private final CellNumbers cells;
 
-        /** The numeric arm's texts that parse, parsed. */
-        private final double[] numbers;
+        /** Whether {@link #numbers} / {@link #texts} hold the parse ({@link #prepare}). */
+        private boolean prepared;
 
-        /** The numeric arm's texts that do not parse. */
-        private final String[] texts;
+        /** The numeric arm's texts that parse, parsed (empty until {@link #prepare}). */
+        private double[] numbers = NO_NUMBERS;
+
+        /** The numeric arm's texts that do not parse (empty until {@link #prepare}). */
+        private String[] texts = NO_TEXTS;
 
         MemberProbe(MemberSet set)
         {
             this.present = set.present();
             this.missing = set.missing();
             this.cells = set.cellNumbers();
+        }
+
+
+        /**
+         * Whether this call has parsed the numeric arm's texts — a call whose probes never enter
+         * the numeric arm (a STRING column's) never does (review M1).
+         *
+         * @return whether {@link #prepare} ran
+         */
+        boolean isPrepared()
+        {
+            return prepared;
+        }
+
+
+        /**
+         * Parses the numeric arm's texts on the first probe that needs them, once per call (review
+         * M1): a present, numeric-typed probe that is not NaN.
+         */
+        private void prepare()
+        {
+            if (prepared)
+            {
+                return;
+            }
+            prepared = true;
             Set<String> view = cells.isEmpty() ? present : cells.numericTexts();
             double[] parsed = new double[view.size()];
             List<String> unparsed = new java.util.ArrayList<>();
@@ -2996,6 +3124,7 @@ public final class Primitives
          */
         boolean numericMember(double lhs, IDataValue dv)
         {
+            prepare();
             if (anyNumber(lhs))
             {
                 return true;
@@ -3091,6 +3220,7 @@ public final class Primitives
             {
                 return isMember(reader.value(row), this); // a present NaN no value class holds
             }
+            prepare();
             return anyNumber(lhs) || cells.matches(lhs);
         }
     }

@@ -44,14 +44,18 @@ import org.junit.jupiter.api.Test;
 class EqualityRouteEquivalenceTest
 {
 
-    /** The targets of section 8 (a): literals, number payloads, cell-backed values, missings. */
+    /**
+     * The targets of section 8 (a): literals, number payloads, cell-backed values, missings — and
+     * (review L2) texts without a double that a number's rendering folds equal to under the case
+     * fold ({@code "INFINITY"}, {@code "infinity"} against {@code +Infinity}'s {@code "Infinity"}).
+     */
     private static List<Target> targets()
     {
         return List.of(Target.literal(""), Target.literal("A"), Target.literal("a"),
-                Target.literal("0"), Target.literal("1"), Target.literal("1.0"), Target.literal(0L),
-                Target.literal(1L), Target.literal(1.0), Target.literal(-0.0),
-                Target.literal(9_007_199_254_740_993L), Target.literal(5e-14),
-                Target.cell(DataValueType.DOUBLE, new DataValueDouble(1.5)),
+                Target.literal("INFINITY"), Target.literal("infinity"), Target.literal("0"),
+                Target.literal("1"), Target.literal("1.0"), Target.literal(0L), Target.literal(1L),
+                Target.literal(1.0), Target.literal(-0.0), Target.literal(9_007_199_254_740_993L),
+                Target.literal(5e-14), Target.cell(DataValueType.DOUBLE, new DataValueDouble(1.5)),
                 Target.cell(DataValueType.STRING, new DataValueString("A")),
                 Target.cell(DataValueType.LONG, new DataValueLong(5L)),
                 Target.cell(DataValueType.MISSING, new DataValueMissing(MissingValue.MIS)),
@@ -89,11 +93,11 @@ class EqualityRouteEquivalenceTest
     };
 
     /**
-     * Floor of the (column, kind, target, flags, negate) calls compared over real tables — 288 per
-     * (column, kind): 768 of them over the internal datatable, 512 over the OSS one, which refuses
-     * more contents.
+     * The (column, kind, target, flags, negate) calls compared over real tables, exactly per twin
+     * (review M2) — 320 per (column, kind): 768 of them over the internal datatable, 512 over the
+     * OSS one (two fewer types, more contents refused).
      */
-    private static final int MIN_CALLS = 140_000;
+    private static final int CALLS = ScanRouteFixtures.perTwin(245_760, 163_840);
 
     /** What one sweep saw: disagreements and the routes / arms that ran. */
     private static final class Tally
@@ -106,6 +110,8 @@ class EqualityRouteEquivalenceTest
         final Set<String> typedLayouts = new TreeSet<>();
 
         final Set<String> arms = new TreeSet<>();
+
+        final ScanRouteFixtures.Builds builds = new ScanRouteFixtures.Builds();
 
         int calls;
     }
@@ -125,15 +131,11 @@ class EqualityRouteEquivalenceTest
                 })
                 {
                     String layout = raw ? "raw" : "buffer";
-                    IDataTable table;
-                    try
+                    IDataTable table = ScanRouteFixtures.tableOf(tally.builds, type,
+                            contents.get(k), raw);
+                    if (table == null)
                     {
-                        RealTables b = RealTables.of("T").typed("C", type, contents.get(k));
-                        table = raw ? b.buildRaw() : b.build();
-                    }
-                    catch (RuntimeException refusedContent)
-                    {
-                        continue; // the datatable refuses this content: no column to read
+                        continue; // a typed buffer refuses this content, by name: no column
                     }
                     IDataTableColumn real = table.getColumn(0);
                     IColumnReader readerOf = real.reader();
@@ -162,7 +164,12 @@ class EqualityRouteEquivalenceTest
                         + tally.arms);
         assertTrue(tally.arms.contains("call-boxed DIRECT STRING"),
                 "a DIRECT STRING column kept the boxed scan under numeric mode: " + tally.arms);
-        assertTrue(tally.calls >= MIN_CALLS, tally.calls + " calls compared");
+        assertTrue(
+                tally.arms.containsAll(
+                        Set.of("no-double typed DOUBLE/buffer", "no-double typed LONG/buffer")),
+                "the reader route answered a target without a double (review L2): " + tally.arms);
+        tally.builds.assertAccounted();
+        assertEquals(CALLS, tally.calls, "calls compared");
     }
 
 
@@ -188,6 +195,11 @@ class EqualityRouteEquivalenceTest
                     if (typed && !layout.contains("SLOW"))
                     {
                         tally.typedLayouts.add(reader.type() + "/" + layout);
+                        if (reader.type() != DataValueType.STRING && t.missing() == null
+                                && ScanRouteFixtures.headTargetAsDouble(t) == null)
+                        {
+                            tally.arms.add("no-double typed " + reader.type() + "/" + layout);
+                        }
                     }
                     if (!typed && reader.kind() == IColumnReader.Kind.DIRECT
                             && ScanRouteFixtures.hasTypedRead(reader.type()))
@@ -322,7 +334,8 @@ class EqualityRouteEquivalenceTest
         else
         {
             out.addAll(List.of(Target.literal(0L), Target.literal(1.5), Target.literal("0"),
-                    Target.literal(9_007_199_254_740_993L)));
+                    Target.literal(9_007_199_254_740_993L), Target.literal("A"), Target.literal(""),
+                    Target.literal("INFINITY"), Target.literal("infinity")));
         }
         return out;
     }
