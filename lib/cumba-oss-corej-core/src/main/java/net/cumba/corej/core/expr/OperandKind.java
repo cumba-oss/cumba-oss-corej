@@ -45,8 +45,9 @@ public enum OperandKind
 
     /**
      * Engine-provided metadata/library name from the closed {@link BuiltinRegistry}, e.g.
-     * {@code variable_name}, {@code library_variable_role}. Identified syntactically by a
-     * lowercase-leading or underscore-containing token.
+     * {@code variable_name}, {@code library_variable_role}. Identified by the registry itself: a
+     * registered name is a built-in whatever it looks like; an unregistered lowercase-led token is
+     * a load error, and an upper-case-led one a column, underscores included (pack review L5).
      */
     BUILTIN
 

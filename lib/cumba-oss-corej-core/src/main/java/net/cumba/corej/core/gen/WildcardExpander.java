@@ -1736,9 +1736,9 @@ public final class WildcardExpander
      *
      * <p>
      * {@link OperandClassifier#classify} enforces <em>authoring</em> rules on rule text: a
-     * lowercase-leading or underscore-bearing operand must be a registered built-in, and a dotted
-     * reference must be upper case. Neither applies to a name the expansion bound to a real column,
-     * so the result is decided here:
+     * lowercase-leading operand must be a registered built-in, and a dotted reference must be upper
+     * case. Neither applies to a name the expansion bound to a real column, so the result is
+     * decided here:
      * </p>
      * <ul>
      * <li>a dotted binding in any letter case is {@link OperandKind#DOTTED_REF} — the kind every

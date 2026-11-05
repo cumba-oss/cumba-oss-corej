@@ -9185,9 +9185,9 @@ public final class ExprCompiler
      * operand (refused on the authored tree by the loader's seam pass), the non-executable
      * {@code dataset_metadata} — so a plan reading one is refused when it is BUILT
      * ({@link #refuseUnsuppliedBuiltin}), which through the loader is the rule's load error. The
-     * parser admits a lowercase or underscore-containing word only as a registered built-in
-     * ({@code OperandClassifier}: column names are upper case), so this set decides class (ii)
-     * statically wherever it can be decided.
+     * parser admits a lowercase-led word only as a registered built-in ({@code OperandClassifier}:
+     * column names are upper-case led), so this set decides class (ii) statically wherever it can
+     * be decided.
      */
     public static final Set<String> CONTEXT_SUPPLIED_BUILTINS = Set.of("variable_name",
             "library_variable_label_values", "library_variable_data_type_values");

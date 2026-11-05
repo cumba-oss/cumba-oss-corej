@@ -452,17 +452,16 @@ class ExprPrefixResolverTest
 
 
     /**
-     * CJ-2 W5 (RETVAL): a resolved name keeps its source kind when the resolved spelling does not
-     * classify — an underscore-bearing column the classifier would take for an unknown built-in —
-     * and is re-classified when it does ({@code --STDTC} becomes a plain column).
+     * CJ-2 W5 (RETVAL): a resolved name is re-classified ({@code --STDTC} becomes a plain column).
+     * An underscore-bearing resolved name kept its source kind until pack review L5 (owner
+     * 2026-11-05): the classifier took it for an unknown built-in; it is a plain column now.
      */
     @Test
-    void aResolvedNameThatDoesNotClassifyKeepsItsSourceKind()
+    void aResolvedNameIsReclassified_anUnderscoreBearingOneToo()
     {
         Expr.Ref odd = new Expr.Ref("--ORRES_X",
                 net.cumba.corej.core.expr.OperandKind.WILDCARD_COLUMN);
-        assertEquals(
-                new Expr.Ref("AEORRES_X", net.cumba.corej.core.expr.OperandKind.WILDCARD_COLUMN),
+        assertEquals(new Expr.Ref("AEORRES_X", net.cumba.corej.core.expr.OperandKind.COLUMN),
                 ExprPrefixResolver.resolve(odd, "AE", "AE"));
         assertEquals(new Expr.Ref("AESTDTC", net.cumba.corej.core.expr.OperandKind.COLUMN),
                 ExprPrefixResolver.resolve(

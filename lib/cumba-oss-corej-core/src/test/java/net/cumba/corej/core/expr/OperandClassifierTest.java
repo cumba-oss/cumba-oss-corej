@@ -103,11 +103,52 @@ class OperandClassifierTest
     {
         // Lowercase-leading, not registered.
         assertThrows(ExpressionException.class, () -> kind("foo"));
-        // Underscore-containing, not registered.
+        // lower-case led with underscores, not registered.
         assertThrows(ExpressionException.class, () -> kind("not_a_real_builtin"));
         // the last lowercase letter leads a built-in shape too (Pack CJ-2 W7, the 'z' bound)
         assertThrows(ExpressionException.class, () -> kind("zeta"));
         assertSame(OperandKind.COLUMN, kind("ZETA"));
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-cdash-scenarios} pack review L5 (owner 2026-11-05: upper-case
+     * underscore names are plain column names): the closed built-in list decides first, then a
+     * lower-case-led unregistered word is a load error, and every other name is a column.
+     */
+    @Test
+    void anUpperCaseNameWithAnUnderscoreIsAColumn()
+    {
+        assertSame(OperandKind.COLUMN, kind("INTP_EGORRES"), "a CDASHIG template field");
+        assertSame(OperandKind.COLUMN, kind("SYSBP_VSORRES"));
+        assertSame(OperandKind.COLUMN, kind("AEORRES_X"));
+        assertSame(OperandKind.COLUMN, kind("A_B_C"));
+    }
+
+
+    @Test
+    void theClosedListDecidesFirst_aRegisteredBuiltinStaysABuiltin()
+    {
+        for (String name : BuiltinRegistry.names())
+        {
+            assertSame(OperandKind.BUILTIN, kind(name), name);
+        }
+    }
+
+
+    @Test
+    void aMistypedBuiltinStaysALoadErrorNamingTheNearestRegisteredOne()
+    {
+        ExpressionException ex = assertThrows(ExpressionException.class, () -> kind("datset_name"));
+        assertTrue(ex.getMessage().contains("Unknown built-in reference: 'datset_name'"),
+                ex.getMessage());
+        assertTrue(ex.getMessage().contains("did you mean 'dataset_name'?"), ex.getMessage());
+        // nothing within two edits: no suggestion, still an error
+        ExpressionException far = assertThrows(ExpressionException.class,
+                () -> kind("completely_unknown"));
+        assertTrue(!far.getMessage().contains("did you mean"), far.getMessage());
+        // an underscore-led word is no column either
+        assertThrows(ExpressionException.class, () -> kind("_X"));
     }
 
 

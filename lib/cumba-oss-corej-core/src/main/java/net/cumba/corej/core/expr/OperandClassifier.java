@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr;
 
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Classifies a bare (unquoted) expression operand token into its {@link OperandKind}. This is the
@@ -13,6 +14,18 @@ import java.util.regex.Pattern;
  * Order is significant — <strong>wildcard precedes built-in</strong> so that an ADaM template name
  * such as {@code AyIND} (which contains a lowercase capture letter {@code y}) is recognised as a
  * wildcard column rather than misclassified as a built-in.
+ * </p>
+ *
+ * <p>
+ * ⭐ <b>The closed built-in list decides, not the token's shape</b> ({@code PLAN-corej-engine-cdash-
+ * scenarios} pack review L5, owner 2026-11-05: <i>"Upper-case underscore names: yes should be
+ * accepted as plain column names."</i>): a name {@link BuiltinRegistry} registers is a built-in,
+ * whatever it looks like; any other name led by a lower-case letter (or an underscore) is a load
+ * error — built-ins are lower_snake and no CDISC column name is lower-case led, so a mistyped
+ * built-in stays loud, naming the nearest registered one; every other name is a column, underscores
+ * included ({@code INTP_EGORRES}, a CDASHIG template field). Until the ruling an upper-case name
+ * holding an underscore was refused as an unregistered built-in and had to be read through
+ * {@code colref("…")}.
  * </p>
  */
 public final class OperandClassifier
@@ -32,8 +45,8 @@ public final class OperandClassifier
 
     /**
      * The join-match flag {@code <DATASET>._matched_} (spec §3.3, D88), its qualifier in any letter
-     * case (P-19). Must be tested before the built-in test: the token contains {@code _}, so
-     * {@link #looksBuiltin} would otherwise demand a registry entry and throw.
+     * case (P-19). Must be tested before the built-in test: its name half is led by {@code _}, so
+     * the built-in step would otherwise demand a registry entry and throw.
      */
     private static final Pattern MATCHED_FLAG = Pattern
             .compile("^[A-Za-z][A-Za-z0-9]*\\._matched_$");
@@ -57,8 +70,8 @@ public final class OperandClassifier
      *            0-based source offset for error reporting, or {@code -1}
      * @return the operand kind
      * @throws ExpressionException
-     *             if the token looks like a built-in (lowercase-leading or underscore-containing)
-     *             but is not in the closed {@link BuiltinRegistry}
+     *             if the token is led by a lower-case letter or an underscore and is not in the
+     *             closed {@link BuiltinRegistry}
      */
     public static OperandKind classify(String token, int position)
     {
@@ -78,7 +91,7 @@ public final class OperandClassifier
         }
         // 3. The join-match flag (spec §3.3, D88): DATASET._matched_. Before the dotted test for
         // reading order (the DOTTED pattern requires an upper-case column start and cannot match),
-        // and necessarily before the built-in test, which would throw on the underscores.
+        // and necessarily before the column fallback, which would take it for a column.
         if (MATCHED_FLAG.matcher(token).matches())
         {
             return OperandKind.MATCHED_FLAG;
@@ -88,18 +101,22 @@ public final class OperandClassifier
         {
             return OperandKind.DOTTED_REF;
         }
-        // 4. Built-in: lowercase-leading or underscore-containing -> must be registered.
-        if (looksBuiltin(token))
+        // 4. Built-in: the closed registry decides first, whatever the token looks like (L5).
+        if (BuiltinRegistry.isBuiltin(token))
         {
-            if (BuiltinRegistry.isBuiltin(token))
-            {
-                return OperandKind.BUILTIN;
-            }
-            throw new ExpressionException("Unknown built-in reference: '" + token
-                    + "' (a lowercase or underscore-containing operand must be a registered "
-                    + "built-in; column names are upper-case)", position);
+            return OperandKind.BUILTIN;
         }
-        // 5. Otherwise an ordinary column reference.
+        // 5. Not registered and led like a built-in (lower case, or an underscore): a mistyped
+        // built-in, never a column — no CDISC column name is lower-case led.
+        if (ledLikeABuiltin(token))
+        {
+            String nearest = nearestBuiltin(token);
+            throw new ExpressionException("Unknown built-in reference: '" + token + "'"
+                    + (nearest == null ? "" : " (did you mean '" + nearest + "'?)")
+                    + " — an operand led by a lower-case letter or an underscore must be a"
+                    + " registered built-in; column names are upper-case led", position);
+        }
+        // 6. Otherwise an ordinary column reference — underscores included (INTP_EGORRES).
         return OperandKind.COLUMN;
     }
 
@@ -115,10 +132,78 @@ public final class OperandClassifier
     }
 
 
-    private static boolean looksBuiltin(String token)
+    /**
+     * Whether {@code token} — or, for a dotted token no earlier step took, its name half
+     * ({@code AE._matched}, a misspelt join-match flag) — is led by a lower-case letter or an
+     * underscore: the built-in shape, never a column's.
+     */
+    private static boolean ledLikeABuiltin(String token)
     {
-        char c = token.charAt(0);
-        return (c >= 'a' && c <= 'z') || token.indexOf('_') >= 0;
+        int dot = token.lastIndexOf('.');
+        char c = dot >= 0 && dot + 1 < token.length() ? token.charAt(dot + 1) : token.charAt(0);
+        char first = token.charAt(0);
+        return (first >= 'a' && first <= 'z') || first == '_' || (c >= 'a' && c <= 'z') || c == '_';
+    }
+
+
+    /**
+     * The registered built-in nearest to {@code token} — at most two single-character edits away,
+     * the first in name order on a tie — or {@code null}; read only on the error path.
+     */
+    static @Nullable String nearestBuiltin(String token)
+    {
+        String best = null;
+        int bestDistance = MAX_SUGGESTION_DISTANCE + 1;
+        for (String name : new java.util.TreeSet<>(BuiltinRegistry.names()))
+        {
+            int d = editDistance(token, name, bestDistance);
+            if (d < bestDistance)
+            {
+                best = name;
+                bestDistance = d;
+            }
+        }
+        return best;
+    }
+
+    /** The farthest a suggested built-in may be from the mistyped token (edits). */
+    private static final int MAX_SUGGESTION_DISTANCE = 2;
+
+    /**
+     * The Levenshtein distance of {@code a} and {@code b}, or {@code aBound} when it is at least
+     * that (the lengths alone, or a row whose minimum reaches it, end the walk).
+     */
+    private static int editDistance(String a, String b, int aBound)
+    {
+        if (Math.abs(a.length() - b.length()) >= aBound)
+        {
+            return aBound;
+        }
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++)
+        {
+            previous[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++)
+        {
+            current[0] = i;
+            int rowMin = current[0];
+            for (int j = 1; j <= b.length(); j++)
+            {
+                int substitution = previous[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);
+                current[j] = Math.min(substitution, Math.min(previous[j], current[j - 1]) + 1);
+                rowMin = Math.min(rowMin, current[j]);
+            }
+            if (rowMin >= aBound)
+            {
+                return aBound;
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return Math.min(previous[b.length()], aBound);
     }
 
 }

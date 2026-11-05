@@ -6,14 +6,15 @@ import java.util.Set;
  * The closed set of engine-provided built-in reference names recognised in expression operand
  * position. Seeded from a read-only audit of all 12 shipped rule packages (see
  * {@code plans/done/PLAN-expression-rule-format.md}, Appendix A): every {@code name}/{@code value}
- * token that is lowercase-leading or underscore-containing and is <em>not</em> a column/wildcard
- * resolves to one of these.
+ * token that is lowercase-leading and is <em>not</em> a column/wildcard resolves to one of these;
+ * the classifier consults this list FIRST (pack review L5, 2026-11-05), so an upper-case name
+ * holding an underscore ({@code INTP_EGORRES}) is a column.
  *
  * <p>
- * The registry is intentionally <em>closed</em>: an operand that looks built-in (lowercase or
- * underscore) but is not listed here is a {@link ExpressionException}, not a silent unknown. This
- * is what turns the legacy "looks like a literal" trap (e.g. {@code library_variable_role}) into a
- * checked reference.
+ * The registry is intentionally <em>closed</em>: an operand that looks built-in (led by a lowercase
+ * letter or an underscore) but is not listed here is a {@link ExpressionException}, not a silent
+ * unknown. This is what turns the legacy "looks like a literal" trap (e.g.
+ * {@code library_variable_role}) into a checked reference.
  * </p>
  *
  * <p>

@@ -2057,8 +2057,9 @@ public final class RulePackageLoader
                             + " be true");
         }
         // ⭐ NO case folding, and that is measured rather than assumed. The expression parser
-        // refuses a lowercase operand outright — *"a lowercase or underscore-containing operand
-        // must be a registered built-in; column names are upper-case"* — so a mixed-case column
+        // refuses a lowercase-led operand outright — *"an operand led by a lower-case letter or an
+        // underscore must be a registered built-in; column names are upper-case led"* — so a
+        // lowercase-led column
         // name never reaches this method, and a fold here could not fire. It was written, and
         // review round 1's test for it failed at the PARSER, proving the fold dead. A guard whose
         // branches cannot execute is how a guard quietly stops meaning anything.
