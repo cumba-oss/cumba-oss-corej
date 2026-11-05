@@ -16,6 +16,7 @@ import net.cumba.cdisc.define.CheckValue;
 import net.cumba.cdisc.define.CodeList;
 import net.cumba.cdisc.define.CodeListItem;
 import net.cumba.cdisc.define.CodeListRef;
+import net.cumba.cdisc.define.Decode;
 import net.cumba.cdisc.define.EnumeratedItem;
 import net.cumba.cdisc.define.ItemDef;
 import net.cumba.cdisc.define.ItemGroupDef;
@@ -23,6 +24,7 @@ import net.cumba.cdisc.define.ItemRef;
 import net.cumba.cdisc.define.MetaDataVersion;
 import net.cumba.cdisc.define.Origin;
 import net.cumba.cdisc.define.RangeCheck;
+import net.cumba.cdisc.define.TranslatedText;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.ValueListRef;
 import net.cumba.cdisc.define.WhereClauseDef;
@@ -735,5 +737,66 @@ class VlmResolverTest
         assertSame(first, second);
         assertSame(first,
                 VlmResolver.resolve(r.lookup("LB", "LBSTRESC"), row(Map.of("LBTESTCD", "GLUC"))));
+    }
+
+
+    /** A CodeListItem with {@code coded} and a one-language Decode {@code decode}. */
+    private static CodeListItem decoded(String coded, String decode)
+    {
+        TranslatedText tt = new TranslatedText();
+        tt.setValue(decode);
+        Decode d = new Decode();
+        d.setTranslatedTexts(List.of(tt));
+        return CodeListItem.builder().codedValue(coded).decode(d).build();
+    }
+
+
+    /**
+     * PLAN-vlm-matcher-shared VM-3 (a) amended (review T2 L2): the codelist collections of a match
+     * are built once per CodeList and shared by every match naming it, so the heap stays
+     * O(codelists + ItemRefs), not O(ItemRefs x codelist size). Two value-level ItemDefs name one
+     * CodeList; their matches are distinct but carry the same collection instances.
+     */
+    @Test
+    void theCodelistCollectionsAreSharedPerCodeList()
+    {
+        ItemDef t = ItemDef.builder().oid("IT.T").name("T").dataType("text").build();
+        ItemDef parent = ItemDef.builder().oid("IT.P").name("P").dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL.P").build()).build();
+        CodeListRef unit = CodeListRef.builder().codeListOID("CL.U").build();
+        ItemDef a = ItemDef.builder().oid("IT.A").name("A").dataType("integer").codeListRef(unit)
+                .build();
+        ItemDef b = ItemDef.builder().oid("IT.B").name("B").dataType("float").codeListRef(unit)
+                .build();
+        CodeList cl = CodeList.builder().oid("CL.U")
+                .codeListItems(List.of(decoded("mg/dL", "Milligram per Deciliter"),
+                        decoded("mmol/L", "Millimole per Liter")))
+                .build();
+        ItemGroupDef ig = ItemGroupDef.builder().oid("IG.D").name("D").domain("D")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.P").build(),
+                        ItemRef.builder().itemOID("IT.T").build()))
+                .build();
+        VlmResolver r = VlmResolver
+                .from(MetaDataVersion.builder().itemGroupDefs(List.of(ig))
+                        .itemDefs(List.of(parent, t, a, b))
+                        .valueListDefs(List.of(ValueListDef.builder().oid("VL.P")
+                                .itemRefs(List.of(slicesRef("IT.A", 1, "WC.X"),
+                                        slicesRef("IT.B", 2, "WC.Y")))
+                                .build()))
+                        .whereClauseDefs(List.of(whereT("WC.X", "X"), whereT("WC.Y", "Y")))
+                        .codeLists(List.of(cl)).build());
+        assertNotNull(r);
+
+        VlmResolver.VlmMatch m1 = r.resolve("D", "P", row(Map.of("T", "X")));
+        VlmResolver.VlmMatch m2 = r.resolve("D", "P", row(Map.of("T", "Y")));
+        assertNotNull(m1);
+        assertNotNull(m2);
+        assertEquals("integer", m1.dataType());
+        assertEquals("float", m2.dataType(), "two ItemRefs, two matches");
+        assertEquals(List.of("mg/dL", "mmol/L"), m1.codedValues());
+        assertEquals(Map.of("mg/dL", "Milligram per Deciliter", "mmol/L", "Millimole per Liter"),
+                m1.codeDecodeMap());
+        assertSame(m1.codedValues(), m2.codedValues(), "coded values shared per CodeList");
+        assertSame(m1.codeDecodeMap(), m2.codeDecodeMap(), "code/decode map shared per CodeList");
     }
 }
