@@ -41,10 +41,10 @@ class GroupSemanticsBoundaryTest
         List<SortKeys.ResolvedKey> byDate = List
                 .of(new SortKeys.ResolvedKey("AESTDTC", false, null));
         assertEquals(new BitSet(), GroupSemantics.targetIsNotSortedByViolations(ae, 2, "AESEQ",
-                byDate, "USUBJID", GroupKeyPolicy.DROP_MISSING_KEYS));
-        assertEquals(
-                rows(0, 1), GroupSemantics.targetIsNotSortedByViolations(ae, 2, "AESEQ", byDate,
-                        "USUBJID", GroupKeyPolicy.KEEP_MISSING_KEYS),
+                byDate, List.of("USUBJID"), GroupKeyPolicy.DROP_MISSING_KEYS));
+        assertEquals(rows(0, 1),
+                GroupSemantics.targetIsNotSortedByViolations(ae, 2, "AESEQ", byDate,
+                        List.of("USUBJID"), GroupKeyPolicy.KEEP_MISSING_KEYS),
                 "the control: kept, a violation");
     }
 

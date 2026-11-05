@@ -940,19 +940,20 @@ public final class GroupSemantics
 
 
     /**
-     * The {@code target_is_not_sorted_by} verdict: groups rows by {@code withinColName}'s
-     * {@link KeyPart} identity (one whole-table bucket when the column is {@code null} or absent;
-     * under the shipped {@link GroupKeyPolicy#FOLD_BLANK_KEYS} blank within values are kept, each
-     * blank kind its own bucket — {@code W38-A1}), and within each group of &ge; 2 rows orders by
-     * the {@code keys} — {@link CellOrder} per key, classified over the group's cells (a numeric
-     * key by value, any other ISO-then-text; runbook W2 SB2, the total order {@code sequence}
-     * reads), each key in its own direction, a blank or missing key cell placed by the key's
-     * {@code nulls=} — first unless {@code nulls="last"}, whatever the direction, two of them tied
-     * (runbook W2 SB1; {@link SortKeys#sortRowsPlacingNulls}); if the {@code targetCol} is then not
-     * monotonically non-decreasing — compared numeric-first, string-fallback (so
-     * {@code "2" < "10"}) — every row of that group is flagged. Empty {@code keys}, a missing
-     * target column, or {@code rowCount <= 1} yields no violations; an absent key column orders
-     * nothing.
+     * The {@code target_is_not_sorted_by} verdict: groups rows by the composite {@link KeyPart}
+     * tuple of the {@code withinCols} present in the table ({@code PLAN-engine-corpus-unowned-gaps}
+     * UG-1, UG-D1: one column or several; an absent member drops out, EC-44 — one whole-table
+     * bucket when the list is empty or no member is present; under the shipped
+     * {@link GroupKeyPolicy#FOLD_BLANK_KEYS} blank within values are kept, each blank kind its own
+     * bucket — {@code W38-A1}), and within each group of &ge; 2 rows orders by the {@code keys} —
+     * {@link CellOrder} per key, classified over the group's cells (a numeric key by value, any
+     * other ISO-then-text; runbook W2 SB2, the total order {@code sequence} reads), each key in its
+     * own direction, a blank or missing key cell placed by the key's {@code nulls=} — first unless
+     * {@code nulls="last"}, whatever the direction, two of them tied (runbook W2 SB1;
+     * {@link SortKeys#sortRowsPlacingNulls}); if the {@code targetCol} is then not monotonically
+     * non-decreasing — compared numeric-first, string-fallback (so {@code "2" < "10"}) — every row
+     * of that group is flagged. Empty {@code keys}, a missing target column, or
+     * {@code rowCount <= 1} yields no violations; an absent key column orders nothing.
      *
      * <p>
      * This deliberately uses its own value-keyed grouping (not {@link #group}) because blank within
@@ -974,12 +975,14 @@ public final class GroupSemantics
      * finding delta attributable.
      * </p>
      *
+     * @param withinCols
+     *            the {@code within=} members (empty = no partition)
      * @param policy
-     *            what a blank {@code within} key means
+     *            what a blank {@code within} key component means
      */
     public static BitSet targetIsNotSortedByViolations(IDataTable table, int rowCount,
-            @Nullable String targetCol, List<SortKeys.ResolvedKey> keys,
-            @Nullable String withinColName, GroupKeyPolicy policy)
+            @Nullable String targetCol, List<SortKeys.ResolvedKey> keys, List<String> withinCols,
+            GroupKeyPolicy policy)
     {
         if (targetCol == null || keys.isEmpty())
         {
@@ -991,13 +994,13 @@ public final class GroupSemantics
         {
             return new BitSet();
         }
-        int withinColIdx = withinColName != null ? meta.getColumnIndex(withinColName) : -1;
-
-        Map<KeyPart, List<Integer>> groups = new LinkedHashMap<>();
-        int[] withinKeyIdx = withinColIdx >= 0 ? new int[]
-        {
-                withinColIdx
-        } : new int[0];
+        // UG-1 (UG-D1): the within key is the composite tuple of the members present (EC-44: an
+        // absent member drops out; none left = the whole table one group), built by the one tuple
+        // builder — an array of nulls, never null: foldedKey reads colPattern[i] unguarded
+        int[] withinKeyIdx = presentColumnIds(meta, withinCols);
+        @Nullable
+        Pattern[] verbatim = new Pattern[withinKeyIdx.length];
+        Map<List<KeyPart>, List<Integer>> groups = new LinkedHashMap<>();
         for (int r = 0; r < rowCount; r++)
         {
             if (rowKeyDiscarded(table, withinKeyIdx, r, policy))
@@ -1006,9 +1009,8 @@ public final class GroupSemantics
                 // blank-keyed rows. Never reached under the shipped FOLD_BLANK_KEYS default.
                 continue;
             }
-            KeyPart key = withinColIdx >= 0 ? keyComponent(table.getColumn(withinColIdx), r, policy)
-                    : KeyPart.EMPTY;
-            groups.computeIfAbsent(key, _ -> new ArrayList<>()).add(r);
+            groups.computeIfAbsent(foldedKey(table, withinKeyIdx, verbatim, r, policy),
+                    _ -> new ArrayList<>()).add(r);
         }
 
         BitSet result = new BitSet(rowCount);

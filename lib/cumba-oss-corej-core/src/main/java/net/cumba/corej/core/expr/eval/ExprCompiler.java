@@ -4442,8 +4442,10 @@ public final class ExprCompiler
      * == true}) and the Q1-spelled {@code not present_on_multiple_rows_within(…)}
      * ({@code flagMultiple == false}, the {@code not_present_on_multiple_rows_within} surface).
      * Partitions on the composite {@code (within, NAME)} key and flags rows by group size through
-     * the shared {@link GroupSemantics}. Single-column {@code within} only; anything else is
-     * rejected as unsupported.
+     * the shared {@link GroupSemantics}. {@code within=} is one column or a list — one composite
+     * partition key ({@code PLAN-engine-corpus-unowned-gaps} UG-1, UG-D1 = ENG-D27), each member a
+     * written column or a {@code $} / computed member spliced at evaluation; an absent member drops
+     * out of the key (EC-44).
      */
     private static ExprProgram.BoolPlan compileMultipleRowsWithin(Expr.Call c, boolean flagMultiple)
     {
@@ -4452,18 +4454,22 @@ public final class ExprCompiler
             throw unsupported("present_on_multiple_rows_within requires a name operand");
         }
         String rawName = groupOperandName(c.args().get(0));
-        List<net.cumba.corej.core.exec.GroupSplice.Member> within = singleColumnMembers(c.name(),
-                "within", c.kwargs().get("within"), "requires a single within column");
+        List<net.cumba.corej.core.exec.GroupSplice.Member> within = compositeMembers(c, "within",
+                c.kwargs().get("within"), true);
         GroupKeyPolicy policy = groupKeyPolicy(c, GroupKeyPolicy.DROP_MISSING_KEYS);
         return run ->
         {
             String name = resolveDomainPrefix(rawName, run.ctx());
-            String withinCol = resolveDomainPrefix(
-                    spliceSingle(c.name(), "within", within, run.ctx()), run.ctx());
-            IDataTable table = GroupReadTable.of(run.ctx(), name, withinCol);
+            List<String> withinCols = resolveDomainPrefixes(
+                    spliceMembers(c.name(), "within", within, run.ctx()), run.ctx());
+            List<String> keyCols = new ArrayList<>(withinCols.size() + 1);
+            keyCols.addAll(withinCols);
+            keyCols.add(name);
+            IDataTable table = GroupReadTable.of(run.ctx(), keyCols);
             DataTableMeta meta = table.getMetaData();
-            // EC-44 (Fix #134): an absent `within` is dropped by partition() and the composite
-            // key falls back to NAME alone — "this NAME value appears on more than one row",
+            // EC-44 (Fix #134): an absent `within` member is dropped by partition() and the
+            // composite key falls back to the members left and NAME (NAME alone when none is left)
+            // — "this NAME value appears on more than one row",
             // which is what "within" means once nothing can tell the rows apart.
             //
             // NAME still bails, though it is a partition column too (flagGroupsBySize reads only
@@ -4476,7 +4482,7 @@ public final class ExprCompiler
             {
                 return new BitSet();
             }
-            List<int[]> groups = GroupSemantics.group(table, List.of(withinCol, name), policy);
+            List<int[]> groups = GroupSemantics.group(table, keyCols, policy);
             BitSet result = new BitSet(run.rowCount());
             GroupSemantics.flagGroupsBySize(groups, flagMultiple, result);
             return result;
@@ -4696,47 +4702,32 @@ public final class ExprCompiler
 
 
     /**
-     * The members of a single-reference slot ({@code within=} of
-     * {@code present_on_multiple_rows_within} / {@code has_next_corresponding_record},
-     * {@code empty_within_except_last_row}'s {@code group}): a column reference, a one-element list
-     * of one, or a {@code $} / computed member spliced at evaluation ({@link #spliceSingle}). A
-     * written list of two or more columns declines at load with {@code message}.
+     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-401 and
+     * {@code PLAN-engine-corpus-unowned-gaps} UG-1 (ENG-D27, UG-D1): the members of a partition
+     * slot of the grouped family — {@code within=} of {@code has_next_corresponding_record},
+     * {@code present_on_multiple_rows_within} and {@code is_sorted_by}, the positional
+     * {@code group} of {@code empty_within_except_last_row}: one column reference, or a list of one
+     * or more (ONE composite partition key), each member a written column or a {@code $} / computed
+     * member spliced at evaluation ({@link #spliceMembers}). An empty list declines at load
+     * ({@link #rejectEmptyPartition} is the loader's twin); an absent operand declines too when
+     * {@code required}, else answers no member ({@code is_sorted_by}: the whole table one group).
      */
-    private static List<net.cumba.corej.core.exec.GroupSplice.Member> singleColumnMembers(
-            String function, String parameter, @Nullable Expr e, String message)
+    private static List<net.cumba.corej.core.exec.GroupSplice.Member> compositeMembers(Expr.Call c,
+            String parameter, @Nullable Expr e, boolean required)
     {
         if (e == null)
         {
-            throw unsupported(function + " requires " + parameter + "=, one column");
-        }
-        List<net.cumba.corej.core.exec.GroupSplice.Member> members = withinColumns(e);
-        if (members.size() != 1)
-        {
-            throw unsupported(function + " " + message);
-        }
-        return members;
-    }
-
-
-    /**
-     * {@code PLAN-corej-engine-sdtm-increment-gaps} G-401 (ENG-D27): the members of
-     * {@code has_next_corresponding_record}'s {@code within=} — one column reference, or a list of
-     * one or more (a composite partition key), each member a written column or a {@code $} /
-     * computed member spliced at evaluation ({@link #spliceMembers}). Absent or an empty list
-     * declines at load. Its three siblings keep {@link #singleColumnMembers}.
-     */
-    private static List<net.cumba.corej.core.exec.GroupSplice.Member> compositeWithinMembers(
-            Expr.Call c)
-    {
-        Expr e = c.kwargs().get("within");
-        if (e == null)
-        {
-            throw unsupported(c.name() + " requires within=, one column or a list of columns");
+            if (!required)
+            {
+                return List.of();
+            }
+            throw unsupported(
+                    c.name() + " requires " + parameter + "=, one column or a list of columns");
         }
         List<net.cumba.corej.core.exec.GroupSplice.Member> members = withinColumns(e);
         if (members.isEmpty())
         {
-            throw unsupported(c.name() + " requires at least one within column");
+            throw unsupported(c.name() + " requires at least one " + parameter + " column");
         }
         return members;
     }
@@ -4843,10 +4834,11 @@ public final class ExprCompiler
 
     /**
      * Native plan for {@code empty_within_except_last_row(NAME, GROUP, by=ORDER)}: partitions by
-     * the {@code GROUP} column, orders each group by {@code ORDER} ({@code CellOrder}: a numeric
-     * key by value, an ISO key part by part, UTC first — {@code PLAN-by-key-numeric-order}), and
-     * fires every row except the last whose {@code NAME} is missing/empty — via the shared
-     * {@link GroupSemantics}.
+     * {@code GROUP} — one column or a list, one composite key
+     * ({@code PLAN-engine-corpus-unowned-gaps} UG-1, UG-D1), orders each group by {@code ORDER}
+     * ({@code CellOrder}: a numeric key by value, an ISO key part by part, UTC first —
+     * {@code PLAN-by-key-numeric-order}), and fires every row except the last whose {@code NAME} is
+     * missing/empty — via the shared {@link GroupSemantics}.
      */
     private static ExprProgram.BoolPlan compileEmptyWithinExceptLastRow(Expr.Call c)
     {
@@ -4855,8 +4847,8 @@ public final class ExprCompiler
             throw unsupported("empty_within_except_last_row requires a name and a group operand");
         }
         String rawName = groupOperandName(c.args().get(0));
-        List<net.cumba.corej.core.exec.GroupSplice.Member> groupMembers = singleColumnMembers(
-                c.name(), "group", c.args().get(1), "takes one group column");
+        List<net.cumba.corej.core.exec.GroupSplice.Member> groupMembers = compositeMembers(c,
+                "group", c.args().get(1), true);
         net.cumba.corej.core.exec.SortKeys.Key orderKey = orderingMember(c);
         net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderKey.member();
         boolean numericOrder = orderKey.numeric();
@@ -4864,24 +4856,28 @@ public final class ExprCompiler
         return run ->
         {
             String name = resolveDomainPrefix(rawName, run.ctx());
-            String group = resolveDomainPrefix(
-                    spliceSingle(c.name(), "group", groupMembers, run.ctx()), run.ctx());
+            List<String> groupCols = resolveDomainPrefixes(
+                    spliceMembers(c.name(), "group", groupMembers, run.ctx()), run.ctx());
             String order = resolveDomainPrefix(
                     spliceSingle(c.name(), "by", List.of(orderMember), run.ctx()), run.ctx());
-            IDataTable table = GroupReadTable.of(run.ctx(), name, group, order);
+            List<@Nullable String> read = new ArrayList<>(groupCols.size() + 2);
+            read.add(name);
+            read.addAll(groupCols);
+            read.add(order);
+            IDataTable table = GroupReadTable.of(run.ctx(), read);
             DataTableMeta meta = table.getMetaData();
             int nameIdx = meta.getColumnIndex(name);
             int orderIdx = meta.getColumnIndex(order);
             // EC-44 (Fix #134): the subject (`name`) and ordering columns still bail when absent —
-            // there is nothing to read or order by — but an absent `group` is dropped by
-            // partition(), which then treats the whole dataset as one group.
+            // there is nothing to read or order by — but an absent `group` member is dropped by
+            // partition(), which treats the whole dataset as one group once none is left.
             if (nameIdx < 0 || orderIdx < 0)
             {
                 return new BitSet();
             }
             IDataTableColumn nameCol = table.getColumn(nameIdx);
             IDataTableColumn orderCol = table.getColumn(orderIdx);
-            List<int[]> groups = GroupSemantics.group(table, List.of(group), policy);
+            List<int[]> groups = GroupSemantics.group(table, groupCols, policy);
             BitSet result = new BitSet(run.rowCount());
             for (int[] rows : groups)
             {
@@ -4932,7 +4928,8 @@ public final class ExprCompiler
         String rawValue = groupOperandName(
                 valueMarked ? ((Expr.Call) valueArg).args().get(0) : valueArg);
         // G-401 (ENG-D27): within= is one column or a list — ONE composite partition key
-        List<net.cumba.corej.core.exec.GroupSplice.Member> within = compositeWithinMembers(c);
+        List<net.cumba.corej.core.exec.GroupSplice.Member> within = compositeMembers(c, "within",
+                c.kwargs().get("within"), true);
         net.cumba.corej.core.exec.SortKeys.Key orderKey = orderingMember(c);
         net.cumba.corej.core.exec.GroupSplice.Member orderMember = orderKey.member();
         boolean numericOrder = orderKey.numeric();
@@ -5342,7 +5339,8 @@ public final class ExprCompiler
      * only under {@code not} (the {@code target_is_not_sorted_by} surface, Q1). Extracts the
      * target, the ordered sort keys of {@code by=} — each with its direction and its {@code nulls=}
      * placement (runbook W2 SB1; a blank or missing key first unless {@code nulls="last"}) — and
-     * the optional single {@code within} column, then delegates to the shared
+     * the optional {@code within=} — one column or a list, one composite key
+     * ({@code PLAN-engine-corpus-unowned-gaps} UG-1, UG-D1) — then delegates to the shared
      * {@link GroupSemantics#targetIsNotSortedByViolations}. {@code keep_missings=} without
      * {@code within=} is refused ({@link #rejectKeepMissingsWithoutWithin},
      * {@code PLAN-w4-parked-engine-refusals} KM-S): the verdict reads the disposition only through
@@ -5357,7 +5355,6 @@ public final class ExprCompiler
         try
         {
             rejectKeepMissingsWithoutWithin(c);
-            rejectIsSortedByWithinSize(c);
         }
         catch (ExpressionException ex)
         {
@@ -5381,9 +5378,9 @@ public final class ExprCompiler
         {
             throw unsupported(messageOf(ex));
         }
-        Expr withinArg = c.kwargs().get("within");
-        List<net.cumba.corej.core.exec.GroupSplice.Member> within = withinColumns(withinArg);
-        // (a present within= of any size but one was refused above, rejectIsSortedByWithinSize)
+        // UG-1: optional — absent, the whole table is one group; a written empty list declines
+        List<net.cumba.corej.core.exec.GroupSplice.Member> within = compositeMembers(c, "within",
+                c.kwargs().get("within"), false);
         // ⚠ FOLD_BLANK_KEYS is this operator's SHIPPED default, and it is the questionable one for
         // an ordering operator — keeping blank keys chains one subject's last row to another's
         // first within each blank kind ("" its own bucket, each missing marker its own since
@@ -5406,11 +5403,11 @@ public final class ExprCompiler
                         key.descending(), key.nulls(), key.numeric()));
                 sortVars.add(column);
             }
-            String withinCol = within.isEmpty() ? null
-                    : resolveDomainPrefix(spliceSingle(c.name(), "within", within, ctx), ctx);
+            List<String> withinCols = within.isEmpty() ? List.of()
+                    : resolveDomainPrefixes(spliceMembers(c.name(), "within", within, ctx), ctx);
             return GroupSemantics.targetIsNotSortedByViolations(
-                    groupReadTable(ctx, List.of(sortVars), target, withinCol), run.rowCount(),
-                    target, sortKeys, withinCol, policy);
+                    groupReadTable(ctx, List.of(sortVars, withinCols), target), run.rowCount(),
+                    target, sortKeys, withinCols, policy);
         };
     }
 
@@ -6242,73 +6239,40 @@ public final class ExprCompiler
 
 
     /**
-     * W4 review LOW-1 (PACK H fold): {@code is_sorted_by}'s {@code within=}, when present, is
-     * exactly one column (a single reference or a one-element list) — the ordering plan partitions
-     * by ONE column, and a longer list used to compile to "no within" while an empty
-     * {@code within=[]} did the same (combined review of runbook W2–W8, round 2 (corpus M4);
-     * confirmation look L-b): the call loaded and ran UNGROUPED, silently. Shared by the compiler
-     * arm ({@link #compileTargetIsNotSortedBy}) and the loader's tailored reader
-     * ({@code SortKeys.checkSortKeyCall}), because the compiler's refusal only degrades an INLINE
-     * Check — a binding reports it as the load error, an inline Check does not.
+     * The load seam of the grouped family's partition slots
+     * ({@code PLAN-engine-corpus-unowned-gaps} UG-1, UG-D1; W4 review LOW-1 before it):
+     * {@code within=} of {@code is_sorted_by}, {@code present_on_multiple_rows_within} and
+     * {@code has_next_corresponding_record}, and {@code empty_within_except_last_row}'s
+     * {@code group} (positional, or by keyword), take one column or a list (one composite key);
+     * only an EMPTY list is refused, with the compiler's message ({@link #compositeMembers}).
+     * Called by the loader's tailored readers ({@code SortKeys.checkSingleKeyCall},
+     * {@code SortKeys.checkSortKeyCall}, {@code RulePackageLoader}), because the compiler's refusal
+     * only degrades an INLINE Check — a binding reports it as the load error, an inline Check would
+     * not. An absent operand passes: it is the compiler arm's own refusal (or, on
+     * {@code is_sorted_by}, one group).
      *
      * @param c
      *            a call
      * @throws ExpressionException
-     *             for a present {@code within=} of any size but one
+     *             for a written empty list in a partition slot
      */
-    public static void rejectIsSortedByWithinSize(Expr.Call c)
+    public static void rejectEmptyPartition(Expr.Call c)
     {
-        Expr withinArg = c.kwargs().get("within");
-        if (withinArg == null)
+        Expr within = c.kwargs().get("within");
+        if (within != null && withinColumns(within).isEmpty())
         {
-            return;
+            throw new ExpressionException(c.name() + " requires at least one within column");
         }
-        List<net.cumba.corej.core.exec.GroupSplice.Member> within = withinColumns(withinArg);
-        if (within.size() != 1)
+        if ("empty_within_except_last_row".equals(c.name()))
         {
-            throw new ExpressionException(
-                    "is_sorted_by's within= takes one column (or a one-element list), not "
-                            + within);
-        }
-    }
-
-
-    /**
-     * W4 review LOW-1, the siblings: the single-column {@code within=} of
-     * {@code present_on_multiple_rows_within} (and, until G-401, of
-     * {@code has_next_corresponding_record}, whose list is now a composite key and whose only
-     * refusal here is an empty list) — refused by {@link #singleColumnMembers} in the compiler arm,
-     * which only degrades an inline Check; the loader's tailored readers call this so a two-column
-     * list is the load error on every path, with the compiler's message. A present {@code within=}
-     * of one column (a reference or a one-element list) passes; an absent one is the compiler arm's
-     * own refusal.
-     *
-     * @param c
-     *            a call
-     * @throws ExpressionException
-     *             for a present {@code within=} of any size but one
-     */
-    public static void rejectSingleColumnWithinSize(Expr.Call c)
-    {
-        Expr withinArg = c.kwargs().get("within");
-        if (withinArg == null)
-        {
-            return;
-        }
-        int size = withinColumns(withinArg).size();
-        if ("has_next_corresponding_record".equals(c.name()))
-        {
-            // G-401 (ENG-D27): a composite partition key — one column or a list; only an empty
-            // list is refused
-            if (size == 0)
+            // only the written empty list: any other malformed group (a quoted name, R1) stays the
+            // compiler arm's refusal, as before UG-1
+            Expr group = c.args().size() > 1 ? c.args().get(1) : c.kwargs().get("group");
+            if (group instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST
+                    && ((List<?>) lit.value()).isEmpty())
             {
-                throw new ExpressionException(c.name() + " requires at least one within column");
+                throw new ExpressionException(c.name() + " requires at least one group column");
             }
-            return;
-        }
-        if (size != 1)
-        {
-            throw new ExpressionException(c.name() + " requires a single within column");
         }
     }
 

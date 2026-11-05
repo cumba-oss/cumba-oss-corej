@@ -130,7 +130,7 @@ public final class GroupSemanticsCalls
             keys.add(new SortKeys.ResolvedKey(column, false));
         }
         return GroupSemantics.targetIsNotSortedByViolations(table, rowCount, targetCol, keys,
-                withinColName, policy);
+                withinColName == null ? List.of() : List.of(withinColName), policy);
     }
 
 

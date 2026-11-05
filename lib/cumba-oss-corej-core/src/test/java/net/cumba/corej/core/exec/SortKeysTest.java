@@ -443,11 +443,11 @@ class SortKeysTest
 
 
     /**
-     * CJ-2 W3: both load-time seams refuse a {@code within=} of more than one column with the
-     * compiler arm's message, so a two-column list is the load error on every path —
-     * {@code checkSingleKeyCall} for {@code has_next_corresponding_record},
-     * {@code checkSortKeyCall} for {@code is_sorted_by} — and both pass a one-element list (the
-     * control).
+     * CJ-2 W3, since G-401 / UG-1: both load-time seams pass a composite partition list and refuse
+     * an EMPTY one with the compiler arm's message, so it is the load error on every path —
+     * {@code checkSingleKeyCall} for {@code has_next_corresponding_record} and
+     * {@code empty_within_except_last_row}'s {@code group}, {@code checkSortKeyCall} for
+     * {@code is_sorted_by} — and both pass a one-element list (the control).
      */
     @Test
     void theLoadTimeSeamsRefuseAMultiColumnWithin()
@@ -463,16 +463,20 @@ class SortKeysTest
                 single.getMessage());
         SortKeys.checkSingleKeyCall(call(
                 "has_next_corresponding_record(AEENDTC, AESTDTC, within=[USUBJID], by=AESEQ)"));
-        ExpressionException sorted = assertThrows(ExpressionException.class,
-                () -> SortKeys.checkSortKeyCall(
-                        call("is_sorted_by(SESEQ, by=[SESTDTC], within=[USUBJID, SEGRPID])")));
-        String message = String.valueOf(sorted.getMessage());
-        assertTrue(
-                message.startsWith(
-                        "is_sorted_by's within= takes one column (or a one-element list), not "),
-                message);
-        assertTrue(message.contains("USUBJID") && message.contains("SEGRPID"), message);
+        // UG-1 (UG-D1): is_sorted_by's within= and empty_within_except_last_row's group are
+        // composite keys too — a list passes, only an empty list is refused
+        SortKeys.checkSortKeyCall(
+                call("is_sorted_by(SESEQ, by=[SESTDTC], within=[USUBJID, SEGRPID])"));
+        ExpressionException sorted = assertThrows(ExpressionException.class, () -> SortKeys
+                .checkSortKeyCall(call("is_sorted_by(SESEQ, by=[SESTDTC], within=[])")));
+        assertEquals("is_sorted_by requires at least one within column", sorted.getMessage());
         SortKeys.checkSortKeyCall(call("is_sorted_by(SESEQ, by=[SESTDTC], within=[USUBJID])"));
+        SortKeys.checkSingleKeyCall(
+                call("empty_within_except_last_row(SEENDTC, [USUBJID, SEGRPID], by=SESEQ)"));
+        ExpressionException group = assertThrows(ExpressionException.class, () -> SortKeys
+                .checkSingleKeyCall(call("empty_within_except_last_row(SEENDTC, [], by=SESEQ)")));
+        assertEquals("empty_within_except_last_row requires at least one group column",
+                group.getMessage());
     }
 
 

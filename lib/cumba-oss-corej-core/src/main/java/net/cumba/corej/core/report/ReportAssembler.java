@@ -1017,7 +1017,10 @@ public final class ReportAssembler
     }
 
 
-    /** The arm 1–3 states of one skip reason, each after a {@code codetable_terms: } lead. */
+    /**
+     * The arm 1–3 states of one skip reason, each after a {@code codetable_terms: } lead, and
+     * UG-4's newer-build reason up to its closing {@code ")"} (both revisions).
+     */
     private static void collectCodetableStates(String aReason, Set<String> aStates)
     {
         String lead = CodetableTerms.NAME + ": ";
@@ -1031,6 +1034,15 @@ public final class ReportAssembler
             else if (aReason.startsWith(CodetableAnswer.OUTDATED, from))
             {
                 aStates.add(CodetableAnswer.OUTDATED);
+            }
+            else if (aReason.startsWith(CodetableAnswer.NEWER_READER, from))
+            {
+                // PLAN-engine-corpus-unowned-gaps UG-4 (F4-6): "… (reader revision n > m)"
+                int close = aReason.indexOf(')', from + CodetableAnswer.NEWER_READER.length());
+                if (close > 0)
+                {
+                    aStates.add(aReason.substring(from, close + 1));
+                }
             }
             else if (aReason.startsWith(CodetableAnswer.NO_EDITION, from))
             {

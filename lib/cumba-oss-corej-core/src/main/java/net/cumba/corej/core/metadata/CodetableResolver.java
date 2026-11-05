@@ -100,7 +100,13 @@ final class CodetableResolver
     {
         if (!(codetables instanceof StoredCodetables.Seeded seeded))
         {
-            return new CodetableAnswer.Unservable(NOT_SEEDED);
+            // UG-4 (UG-D2): a part a newer build's reader wrote is named as such, never "not
+            // seeded" (re-seeding would not help this build; the seed paths leave it alone)
+            java.util.OptionalInt newer = codetables.newerReaderRevision();
+            return new CodetableAnswer.Unservable(newer.isPresent() ? CodetableAnswer.NEWER_READER
+                    + newer.getAsInt() + " > "
+                    + net.cumba.cdisc.metadata.store.seed.codetable.CodetableFolderReader.REVISION
+                    + "), which this build cannot read" : NOT_SEEDED);
         }
         if (seeded.state() == net.cumba.cdisc.metadata.store.CodetableState.OUTDATED)
         {

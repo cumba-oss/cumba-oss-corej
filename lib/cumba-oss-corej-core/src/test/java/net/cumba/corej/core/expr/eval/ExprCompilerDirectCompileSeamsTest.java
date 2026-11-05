@@ -63,11 +63,11 @@ class ExprCompilerDirectCompileSeamsTest
 
 
     /**
-     * {@code rejectKeepMissingsWithoutWithin} / {@code rejectIsSortedByWithinSize} on the compiler
-     * arms (Pack CJ-2 W3): the loader refuses the same calls first (its inline-call-shape pass), so
-     * only a direct compile reaches the compiler's twin — a {@code keep_missings=} with no
-     * {@code within=} on both grouped readers, and an {@code is_sorted_by} {@code within=} of two
-     * columns.
+     * {@code rejectKeepMissingsWithoutWithin} / {@code rejectEmptyPartition} on the compiler arms
+     * (Pack CJ-2 W3): the loader refuses the same calls first (its inline-call-shape pass), so only
+     * a direct compile reaches the compiler's twin — a {@code keep_missings=} with no
+     * {@code within=} on both grouped readers, and an empty {@code is_sorted_by} {@code within=}
+     * (since UG-1 a list is a composite key).
      */
     @Test
     void keepMissingsWithoutWithinAndATwoColumnWithinAreRefusedByTheCompiler()
@@ -86,11 +86,9 @@ class ExprCompilerDirectCompileSeamsTest
                             + " requires `within=`; with no grouping key it would have no effect"),
                     error);
         }
-        String within = compileError("not is_sorted_by(A, within=[B, C])");
-        assertTrue(
-                within.contains(
-                        "is_sorted_by's within= takes one column (or a one-element list), not "),
-                within);
+        // UG-1: a list is a composite key; only an empty within= is refused
+        String within = compileError("not is_sorted_by(A, by=[asc(B)], within=[])");
+        assertTrue(within.contains("is_sorted_by requires at least one within column"), within);
     }
 
 

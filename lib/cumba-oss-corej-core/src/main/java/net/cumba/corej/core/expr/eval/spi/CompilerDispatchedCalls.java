@@ -205,6 +205,7 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         // SortKeys.rejectRetiredOrdering), one ascending key (ExprCompiler reads it through
         // SortKeys.single); at ordering's position, but read BY KEYWORD only — a positional key is
         // a load error naming by= (SortKeys.checkSingleKeyCall, W4 fold R5 P1-M1)
+        // UG-1 (UG-D1): group is one column or a list — one composite partition key
         bool(fns, "empty_within_except_last_row", req("name"), req("group"), by(), keepMissings());
         // Wave 1 (PLAN-function-surface-wave1 D-W1-4): the two grouped callables ported from the
         // Operation surface. Column parameters are declared COLUMN references (a quoted name is a
@@ -534,10 +535,10 @@ public final class CompilerDispatchedCalls implements FunctionProvider
 
 
     /**
-     * A required {@code within=}: exactly one partition column for
-     * {@code present_on_multiple_rows_within}; one column or a list (a composite key) for
+     * A required {@code within=}: one column or a list (one composite partition key) for
+     * {@code present_on_multiple_rows_within} ({@code PLAN-engine-corpus-unowned-gaps} UG-1) and
      * {@code has_next_corresponding_record} ({@code PLAN-corej-engine-sdtm-increment-gaps} G-401,
-     * ENG-D27) — the compiler arm decides, the declared type admits both.
+     * ENG-D27); only an empty list is refused — the declared type admits both shapes.
      */
     private static Parameter reqWithin()
     {

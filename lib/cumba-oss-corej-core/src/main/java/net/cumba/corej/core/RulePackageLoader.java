@@ -1440,10 +1440,10 @@ public final class RulePackageLoader
                             net.cumba.corej.core.exec.SortKeys::checkSingleKeyCall),
                     Map.entry("has_next_corresponding_record",
                             net.cumba.corej.core.exec.SortKeys::checkSingleKeyCall),
-                    // W4 review LOW-1 (PACK H fold): a two-column within= is the load error
+                    // W4 review LOW-1 (PACK H fold), UG-1: an empty within= is the load error
                     // inline too (the compiler's refusal would only degrade an inline Check)
                     Map.entry("present_on_multiple_rows_within",
-                            net.cumba.corej.core.expr.eval.ExprCompiler::rejectSingleColumnWithinSize),
+                            net.cumba.corej.core.expr.eval.ExprCompiler::rejectEmptyPartition),
                     // runbook W4 SB3: is_sorted_by's by= meets the one sort-key reader at load (an
                     // unknown nulls= value or descriptor keyword); the compiler's refusal would
                     // only degrade an inline Check

@@ -32,11 +32,11 @@ class GroupSemanticsNoOperandTest
         IDataTable ae = ae();
         assertEquals(NONE,
                 GroupSemantics.targetIsNotSortedByViolations(ae, 2, null,
-                        List.of(new SortKeys.ResolvedKey("AESEQ", false)), null,
+                        List.of(new SortKeys.ResolvedKey("AESEQ", false)), List.of(),
                         GroupKeyPolicy.FOLD_BLANK_KEYS),
                 "no target");
         assertEquals(NONE, GroupSemantics.targetIsNotSortedByViolations(ae, 2, "AESEQ", List.of(),
-                null, GroupKeyPolicy.FOLD_BLANK_KEYS), "no sort key");
+                List.of(), GroupKeyPolicy.FOLD_BLANK_KEYS), "no sort key");
         assertEquals(NONE,
                 GroupSemantics.relationshipNotUniqueViolations(ae, 2, null, List.of("AETERM")));
         assertEquals(NONE,

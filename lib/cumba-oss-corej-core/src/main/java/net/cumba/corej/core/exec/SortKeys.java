@@ -621,10 +621,10 @@ public final class SortKeys
     public static void checkSingleKeyCall(Expr.Call call)
     {
         rejectRetiredOrdering(call);
-        // W4 review LOW-1 (PACK H fold): a malformed within= is refused at load on every path —
-        // since G-401 only an empty list for has_next_corresponding_record, whose list is a
-        // composite key (a no-op for the readers without a within=)
-        net.cumba.corej.core.expr.eval.ExprCompiler.rejectSingleColumnWithinSize(call);
+        // W4 review LOW-1 (PACK H fold), G-401 / UG-1: a partition slot (within=, or
+        // empty_within_except_last_row's group) is one column or a composite list; an empty list is
+        // refused at load on every path
+        net.cumba.corej.core.expr.eval.ExprCompiler.rejectEmptyPartition(call);
         Expr by = boundBy(call);
         if (by != null && KEYWORD_ONLY_READERS.contains(call.name())
                 && !call.kwargs().containsKey(PARAMETER))
@@ -651,12 +651,12 @@ public final class SortKeys
      */
     public static void checkSortKeyCall(Expr.Call call)
     {
-        // W4 review LOW-1 (PACK H fold): the within= size refusal reaches an inline Check only
-        // through this seam (the compiler's refusal would only degrade it) — after the
+        // W4 review LOW-1 (PACK H fold), UG-1: the empty-within= refusal reaches an inline Check
+        // only through this seam (the compiler's refusal would only degrade it) — after the
         // keep_missings refusal, in the compiler arm's order, so `within=[], keep_missings=`
         // keeps naming keep_missings (KeepMissingsWithinLoadTest)
         net.cumba.corej.core.expr.eval.ExprCompiler.rejectKeepMissingsWithoutWithin(call);
-        net.cumba.corej.core.expr.eval.ExprCompiler.rejectIsSortedByWithinSize(call);
+        net.cumba.corej.core.expr.eval.ExprCompiler.rejectEmptyPartition(call);
         Expr by = boundBy(call);
         if (by != null && !call.kwargs().containsKey(PARAMETER))
         {

@@ -23,8 +23,9 @@ import org.junit.jupiter.api.Test;
  * {@code $} binding of names (or a string) and the expression such a binding holds, written in
  * place, exactly as the written names: the two spellings load alike and answer alike. A per-row
  * member is refused at load with the one splice sentence; a spliced list of two names in a
- * single-reference slot is the rule's ERROR. The declared parameter types stay {@code unknown}:
- * stage A and the loader twin ask the splice roster ({@code GroupSplice.SPLICE_SLOTS}).
+ * single-reference slot (a {@code by=}) is the rule's ERROR, in a partition slot (G-401, UG-1) the
+ * composite key. The declared parameter types stay {@code unknown}: stage A and the loader twin ask
+ * the splice roster ({@code GroupSplice.SPLICE_SLOTS}).
  */
 class WithinOrderingSpliceTest
 {
@@ -229,10 +230,17 @@ class WithinOrderingSpliceTest
         // G-401 (ENG-D27): a computed two-name list spliced into has_next_corresponding_record's
         // within= is its composite partition key — the rule runs (it was the rule's ERROR)
         String two = "minus([\"USUBJID\", \"AESEQ\", \"X\"], subtract=[\"X\"])";
-        RuleExecutionResult result = run(
-                "not has_next_corresponding_record(AEENDTC, AESTDTC, within=$t, by=AESEQ)", "$t",
-                two);
-        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), result.getStatusMessage());
+        // PLAN-engine-corpus-unowned-gaps UG-1 (UG-D1): the same for empty_within_except_last_row's
+        // group and is_sorted_by's within= (they were the rule's ERROR)
+        for (String check : List.of(
+                "not has_next_corresponding_record(AEENDTC, AESTDTC, within=$t, by=AESEQ)",
+                "empty_within_except_last_row(AEENDTC, $t, by=AESEQ)",
+                "not is_sorted_by(AESEQ, by=[asc(AESTDTC)], within=$t)"))
+        {
+            RuleExecutionResult result = run(check, "$t", two);
+            assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(),
+                    () -> check + " -> " + result.getStatusMessage());
+        }
     }
 
 
@@ -246,10 +254,8 @@ class WithinOrderingSpliceTest
         // composite key — WithinOrderingSpliceTest#aSplicedNameListIsHasNextsCompositeWithin)
         for (String check : List.of(
                 "not has_next_corresponding_record(AEENDTC, AESTDTC, within=USUBJID, by=$t)",
-                "empty_within_except_last_row(AEENDTC, $t, by=AESEQ)",
                 "empty_within_except_last_row(AEENDTC, USUBJID, by=$t)",
-                "is_last_in_group(by=$t, group=[USUBJID])",
-                "not is_sorted_by(AESEQ, by=[asc(AESTDTC)], within=$t)"))
+                "is_last_in_group(by=$t, group=[USUBJID])"))
         {
             RuleExecutionResult result = run(check, "$t", two);
             assertEquals(RuleExecutionStatus.ERROR, result.getStatus(),

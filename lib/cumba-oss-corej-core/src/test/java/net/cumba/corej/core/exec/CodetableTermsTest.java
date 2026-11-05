@@ -180,6 +180,17 @@ class CodetableTermsTest
         assertTrue(outdated.isSkipped());
         assertEquals("Rule skipped — codetable_terms: " + CodetableAnswer.OUTDATED,
                 outdated.getStatusMessage());
+        // PLAN-engine-corpus-unowned-gaps UG-4: a part a newer build's reader wrote is not bound
+        // and the reason says so, naming both revisions, never "not seeded"
+        int newer = net.cumba.cdisc.metadata.store.seed.codetable.CodetableFolderReader.REVISION
+                + 1;
+        RuleExecutionResult fromNewer = RuleRunnerCalls.execute(rule, dd, _ -> null, "DD",
+                provider(StoredCodetables.fromNewerReader(newer)));
+        assertTrue(fromNewer.isSkipped());
+        assertEquals(
+                "Rule skipped — codetable_terms: " + CodetableAnswer.NEWER_READER + newer + " > "
+                        + (newer - 1) + "), which this build cannot read",
+                fromNewer.getStatusMessage());
         // no library provider at all (arm 0): SKIPPED too, never an empty pass
         assertTrue(RuleRunnerCalls.execute(rule, dd, _ -> null, "DD").isSkipped());
         // an empty dataset SKIPs as loudly

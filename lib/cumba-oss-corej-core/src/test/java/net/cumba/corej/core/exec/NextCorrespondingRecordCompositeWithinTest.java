@@ -132,14 +132,10 @@ class NextCorrespondingRecordCompositeWithinTest
 
 
     @Test
-    void theSiblingsKeepTheirOneColumnWithin() throws Exception
+    void anEmptyWithinDoesNotLoad() throws Exception
     {
-        for (String check : List.of(
-                "present_on_multiple_rows_within(A, within=[USUBJID, VISITNUM])",
-                "not is_sorted_by(ORD, by=[asc(A)], within=[USUBJID, VISITNUM])",
-                "not has_next_corresponding_record(A, B, by=ORD, within=[])"))
-        {
-            assertNotNull(load(check).getLoadError(), check + " must not load");
-        }
+        // the siblings' lists are composite keys too since UG-1 (CompositeWithinPartitionTest)
+        assertNotNull(
+                load("not has_next_corresponding_record(A, B, by=ORD, within=[])").getLoadError());
     }
 }

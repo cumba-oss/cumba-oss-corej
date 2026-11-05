@@ -34,6 +34,24 @@ class ReportAssemblerCodetablesTest
     }
 
 
+    /**
+     * {@code PLAN-engine-corpus-unowned-gaps} UG-4 (F4-6): the newer-build reason is a store state
+     * too — the header names it up to its closing parenthesis (both revisions), never the clause
+     * after it; without the arm the header was absent while the rules SKIPped.
+     */
+    @Test
+    void aPartOfANewerBuildIsNamedWithBothRevisions()
+    {
+        String reason = CodetableAnswer.NEWER_READER + "2 > 1), which this build cannot read";
+        Map<String, Object> m = header(PREFIX + reason, PREFIX + reason);
+        assertEquals(CodetableAnswer.NEWER_READER + "2 > 1)", m.get("Codetables"));
+        // with another arm, in first-seen order
+        assertEquals(CodetableAnswer.NEWER_READER + "2 > 1); " + CodetableAnswer.NO_EDITION + "DD",
+                header(PREFIX + reason, PREFIX + CodetableAnswer.NO_EDITION + "DD")
+                        .get("Codetables"));
+    }
+
+
     @Test
     void outdatedAndAMissingEditionAreJoinedInFirstSeenOrder()
     {

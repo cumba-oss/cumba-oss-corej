@@ -25,6 +25,16 @@ public sealed interface CodetableAnswer
     String OUTDATED = "the codetables were read by an older build: re-seed with the codetables"
             + " folder";
 
+    /**
+     * {@code PLAN-engine-corpus-unowned-gaps} UG-4 (UG-D2): the part a newer build's reader wrote,
+     * which this build does not bind — a reason, not a state (the store answers NOT_SEEDED). The
+     * newer revision n follows, then {@code " > "}, this build's own revision m and {@code ")"}
+     * (the report header's arm, {@code ReportAssembler.collectCodetableStates}, keeps the reason up
+     * to that {@code ")"}).
+     */
+    String NEWER_READER = "the metadata store's codetables were written by a newer build (reader"
+            + " revision ";
+
     /** ENG-D23 arm 3's reason, before the codetable id: the part holds no edition of it (V3). */
     String NO_EDITION = "the metadata store holds no edition of codetable ";
 

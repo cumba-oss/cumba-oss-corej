@@ -70,15 +70,13 @@ class StrictColumnOperandTest
 
 
     @Test
-    void aMultiColumnWithinOnIsSortedByIsALoadError() throws Exception
+    void aMultiColumnWithinOnIsSortedByIsACompositeKey() throws Exception
     {
-        // Combined review of runbook W2–W8, round 2 (corpus M4): the plan reads ONE within
-        // column, and a multi-element list used to compile to within=null — the call loaded and
-        // ran UNGROUPED, chaining one subject's last row to the next subject's first.
+        // Combined review of runbook W2–W8, round 2 (corpus M4): a multi-element list used to
+        // compile to within=null and ran UNGROUPED, so it was refused; since UG-1 (UG-D1) it is
+        // one composite partition key (CompositeWithinPartitionTest) and loads.
         Rule rule = load("not is_sorted_by(SEQ, by=[asc(STDTC)], within=[STUDYID, USUBJID])");
-        assertNotNull(rule.getLoadError(), "a two-column within= must not load");
-        assertTrue(rule.getLoadError().contains("is_sorted_by's within= takes one column"),
-                rule.getLoadError());
+        assertNull(rule.getLoadError(), rule.getLoadError());
     }
 
 
@@ -90,7 +88,7 @@ class StrictColumnOperandTest
         // (present_on_multiple_rows_within, has_next_corresponding_record) refuse size() != 1.
         Rule rule = load("not is_sorted_by(SEQ, by=[asc(STDTC)], within=[])");
         assertNotNull(rule.getLoadError(), "an empty within= must not load");
-        assertTrue(rule.getLoadError().contains("is_sorted_by's within= takes one column"),
+        assertTrue(rule.getLoadError().contains("is_sorted_by requires at least one within column"),
                 rule.getLoadError());
     }
 
@@ -118,23 +116,20 @@ class StrictColumnOperandTest
      * Check too. Stage A compiles a binding and reports the compiler's refusal as the load error,
      * but an inline Check's compiler refusal only DEGRADES the rule, so until the fold
      * {@code is_sorted_by(…, within=[])} and a two-column {@code within=} loaded clean inline and
-     * ran ungrouped; the tailored reader ({@code SortKeys.checkSortKeyCall}) now refuses them with
-     * the compiler's message on every path.
+     * ran ungrouped; the tailored reader ({@code SortKeys.checkSortKeyCall}) refuses the empty list
+     * with the compiler's message on every path, and since UG-1 a list is a composite key.
      */
     @Test
     void anEmptyOrMultiColumnWithinOnIsSortedByIsALoadErrorInAnInlineCheck() throws Exception
     {
-        for (String check : List.of("not is_sorted_by(SEQ, by=[asc(STDTC)], within=[])",
-                "not is_sorted_by(SEQ, by=[asc(STDTC)], within=[STUDYID, USUBJID])"))
-        {
-            Rule rule = loadInline(check);
-            assertNotNull(rule.getLoadError(), check + " must not load inline either");
-            assertTrue(rule.getLoadError().contains("is_sorted_by's within= takes one column"),
-                    rule.getLoadError());
-        }
-        // the control: the one-column spellings load inline as they do in a binding
+        Rule rule = loadInline("not is_sorted_by(SEQ, by=[asc(STDTC)], within=[])");
+        assertNotNull(rule.getLoadError(), "an empty within= must not load inline either");
+        assertTrue(rule.getLoadError().contains("is_sorted_by requires at least one within column"),
+                rule.getLoadError());
+        // the control: one column and (UG-1) a composite list load inline as in a binding
         for (String check : List.of("not is_sorted_by(SEQ, by=[asc(STDTC)], within=USUBJID)",
-                "not is_sorted_by(SEQ, by=[asc(STDTC)], within=[USUBJID])"))
+                "not is_sorted_by(SEQ, by=[asc(STDTC)], within=[USUBJID])",
+                "not is_sorted_by(SEQ, by=[asc(STDTC)], within=[STUDYID, USUBJID])"))
         {
             assertNull(loadInline(check).getLoadError(), check);
         }
@@ -142,17 +137,20 @@ class StrictColumnOperandTest
 
 
     /**
-     * W4 review LOW-1, the sibling measurement: the two other single-column {@code within=} readers
-     * refuse a two-column list in the compiler only ({@code singleColumnMembers}); their tailored
-     * reader ({@code SortKeys.checkSingleKeyCall}) reads {@code by=}. Measured here inline.
+     * W4 review LOW-1, the sibling measurement, since G-401 / UG-1: the two other {@code within=}
+     * readers take a composite list and refuse only an empty one, at load ({@code
+     * ExprCompiler.rejectEmptyPartition} through their tailored readers). Measured here inline.
      */
     @Test
     void theSiblingSingleColumnWithinReadersRefuseAListInlineToo() throws Exception
     {
-        Rule sibling = loadInline(
-                "present_on_multiple_rows_within(AETERM, within=[STUDYID, USUBJID])");
-        assertNotNull(sibling.getLoadError(), "present_on_multiple_rows_within must not load");
-        assertTrue(sibling.getLoadError().contains("requires a single within column"),
+        // UG-1 (UG-D1): present_on_multiple_rows_within's list is a composite key and loads; an
+        // empty list is refused inline
+        assertNull(loadInline("present_on_multiple_rows_within(AETERM, within=[STUDYID, USUBJID])")
+                .getLoadError());
+        Rule sibling = loadInline("present_on_multiple_rows_within(AETERM, within=[])");
+        assertNotNull(sibling.getLoadError(), "an empty within= must not load");
+        assertTrue(sibling.getLoadError().contains("requires at least one within column"),
                 sibling.getLoadError());
         // G-401 (ENG-D27): has_next_corresponding_record's list is a composite key and loads;
         // only an empty list is refused
