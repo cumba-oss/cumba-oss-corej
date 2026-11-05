@@ -29,19 +29,16 @@ import org.junit.jupiter.params.provider.CsvSource;
  * <h2>What the IGs say</h2>
  * <ul>
  * <li><b>IV1 — the interval with a duration half.</b> SDTMIG 3.4 &sect;4.4.3.2 (p. 41; 3.3 p. 42,
- * 3.2 &sect;4.1.4.3.2 p. 43): <i>"the correct ISO 8601 usage to represent this interval is
- * {@code YYYY-MM-DDThh:mm:ss/PnYnMnDTnHnMnS}"</i>, and {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss}
- * for a duration measured before an end. Never two durations, never a third component, never a bare
- * duration (that is a {@code --DUR} value, &sect;4.4.3.1), and the duration half is <b>unsigned</b>
- * (&sect;4.4.3.1: <i>"[n] represents a positive number or zero"</i>).</li>
+ * 3.2 &sect;4.1.4.3.2 p. 43) gives the interval as {@code YYYY-MM-DDThh:mm:ss/PnYnMnDTnHnMnS}, and
+ * {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss} for a duration measured before an end. Never two
+ * durations, never a third component, never a bare duration (that is a {@code --DUR} value,
+ * &sect;4.4.3.1), and the duration half is <b>unsigned</b> (&sect;4.4.3.1 allows {@code [n]} to be
+ * zero or positive only).</li>
  * <li><b>IV2 — omitted components.</b> SDTMIG 3.4 &sect;4.4.3 (p. 40; 3.2 p. 41, 3.3 p. 41, SENDIG
- * 3.1 p. 27, 3.1.1 p. 29): <i>"ISO 8601 represents missing intermediate components through the use
- * of a hyphen where the missing component would normally be represented. This may be used in
- * addition to 'appropriate right truncations' … the expected delimiters must still be kept in place
- * and only a single hyphen is to be used to indicate an omitted component."</i> The printed rows: 2
- * {@code 2003-12-15T-:15} <i>"Unknown hour with known minutes"</i>, 3 {@code 2003-12-15T13:-:17}
- * <i>"Unknown minutes with known date, hours, and seconds"</i>, 6 {@code -----T07:15} <i>"Unknown
- * date with known hour and minute"</i>. The rule, not the table, is the authority (IV2 (c)), so the
+ * 3.1 p. 27, 3.1.1 p. 29): an unknown intermediate component is written as a single hyphen in its
+ * place, the delimiters kept, alongside ISO 8601 right truncation. The printed rows: 2
+ * {@code 2003-12-15T-:15} (hour unknown), 3 {@code 2003-12-15T13:-:17} (minute unknown), 6
+ * {@code -----T07:15} (date unknown). The rule, not the table, is the authority (IV2 (c)), so the
  * other shapes it admits are rows here too, and its near-misses are rejected.</li>
  * </ul>
  */

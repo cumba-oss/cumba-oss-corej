@@ -461,7 +461,7 @@ class CtKindsTest
                 level: "term"
                 """), context);
         // F carries its alias; M is a CT member without one; X is not a CT term at all
-        // (not "defined in CDISC Controlled Terminology" - out of reach).
+        // (no CDISC Controlled Terminology term - out of reach).
         assertEquals(List.of("Offending value [M]."), messages(result));
     }
 

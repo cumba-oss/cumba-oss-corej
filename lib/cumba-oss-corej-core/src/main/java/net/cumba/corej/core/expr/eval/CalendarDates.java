@@ -99,8 +99,8 @@ public final class CalendarDates
      * {@code YYYY-MM-DDThh:mm:ss/PnYnMnDTnHnMnS}"</i>, and
      * {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss} for a duration measured before an end) — one
      * calendar-valid date/time and one <b>unsigned</b> ISO-8601 duration
-     * ({@code PLAN-invalid-date-iso-forms} IV1; &sect;4.4.3.1: <i>"[n] represents a positive number
-     * or zero"</i>, so {@code 2003-12-15/-P1D} is rejected). Never two durations, and a bare
+     * ({@code PLAN-invalid-date-iso-forms} IV1; &sect;4.4.3.1 allows {@code [n]} to be zero or
+     * positive only, so {@code 2003-12-15/-P1D} is rejected). Never two durations, and a bare
      * duration is a {@code --DUR} value, not a date. There is no ordering to test: the duration
      * half fixes the other end.</li>
      * </ul>
@@ -123,7 +123,7 @@ public final class CalendarDates
         // halves are calendar-valid AND the pair runs forward — or (IV1, SDTMIG 3.4 §4.4.3.2) one
         // half is a calendar-valid date/time and the other an unsigned duration.
         // ⚠ Fix #212 / EC-73 — the ordering conjunct is a coreJ-only divergence. The IG frames the
-        // two components as "the beginning and the end of the interval of uncertainty", so a
+        // two components as the interval's start and end, so a
         // backwards pair is a wrong data value; Python's date_regex is purely syntactic and
         // accepts it. Reported through not is_valid_date (D9) rather than a new rule, because no
         // conformance sheet carries a row to author one from.
@@ -201,9 +201,8 @@ public final class CalendarDates
     /**
      * The duration half of a &sect;4.4.3.2 interval: a valid ISO-8601 duration <b>without</b> a
      * sign. {@code is_valid_duration(x, negative=true)} accepts a leading {@code -} (EC-20); the
-     * IG's {@code [n]} is <i>"a positive number or zero"</i>, and a signed half would make the
-     * interval's direction ambiguous, so the unsigned grammar is the one asked here (IV1, review
-     * M4).
+     * IG's {@code [n]} is zero or positive only, and a signed half would make the interval's
+     * direction ambiguous, so the unsigned grammar is the one asked here (IV1, review M4).
      */
     private static boolean isUnsignedDuration(String half)
     {
@@ -278,9 +277,9 @@ public final class CalendarDates
      * string shorter than {@value #DATE_PART_LENGTH} can be a complete date.
      *
      * <p>
-     * This is the predicate SDTMIG §4.4.4's study-day derivation actually needs (<i>"comparing the
-     * <b>date portion</b> of the respective date/time variables"</i>). It differs from the other
-     * three on exactly one class of value: a complete date carrying a <b>truncated time</b>, e.g.
+     * This is the predicate SDTMIG §4.4.4's study-day derivation actually needs (it compares the
+     * <b>date portion</b> of the two date/time variables). It differs from the other three on
+     * exactly one class of value: a complete date carrying a <b>truncated time</b>, e.g.
      * {@code 2020-01-01T10} (length 13), which {@link #isCompleteDate(String)} rejects and
      * {@link #isPartialDate(String)} accepts, but whose date portion is complete.
      * </p>

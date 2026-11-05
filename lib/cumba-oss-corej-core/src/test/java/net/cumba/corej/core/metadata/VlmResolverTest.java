@@ -381,9 +381,9 @@ class VlmResolverTest
     }
 
     // ------------------------------------------------------------------
-    // Several WhereClauseRefs on one ItemRef are OR-ed slices (Define-XML 2.1 section 5.3.9.2.1:
-    // "interpreted as a logical OR"; 2.0 section 5.3.8.2: the value list "applies for multiple
-    // Slices"; review LO-FU2 L7, aligned with cumba-datatable-cdisc's DefineValueLevel)
+    // Several WhereClauseRefs on one ItemRef are OR-ed slices (Define-XML 2.1 section 5.3.9.2.1
+    // combines them with OR; 2.0 section 5.3.8.2 lets one value list cover several slices; review
+    // LO-FU2 L7, aligned with cumba-datatable-cdisc's DefineValueLevel)
     // ------------------------------------------------------------------
 
 

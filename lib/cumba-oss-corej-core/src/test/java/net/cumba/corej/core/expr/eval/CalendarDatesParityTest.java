@@ -21,10 +21,9 @@ import org.junit.jupiter.api.Test;
  * <p>
  * Python's {@code date_regex} is purely <b>syntactic</b> about an interval: it accepts
  * {@code 2003-12-10/2003-12-01} as readily as the forward spelling. coreJ does not — SDTMIG
- * &sect;4.4.2 frames the two components as <i>"the beginning and the end of the interval of
- * uncertainty"</i>, so a backwards pair is a wrong data value and {@code invalid_date} fires on it.
- * That is a deliberate <b>Java-only</b> divergence, pinned by
- * {@link #validDate_rejectsInvertedInterval_javaOnlyDivergence()}.
+ * &sect;4.4.2 frames the two components as the interval's start and end, so a backwards pair is a
+ * wrong data value and {@code invalid_date} fires on it. That is a deliberate <b>Java-only</b>
+ * divergence, pinned by {@link #validDate_rejectsInvertedInterval_javaOnlyDivergence()}.
  * </p>
  * <p>
  * &#9873; Every {@code INTERVAL} constant below runs <b>forward</b>, so the parity assertions in

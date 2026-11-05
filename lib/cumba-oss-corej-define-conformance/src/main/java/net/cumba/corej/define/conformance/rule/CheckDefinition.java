@@ -777,8 +777,8 @@ public sealed interface CheckDefinition
      * nci:ExtCodeID alias presence keyed off the library's per-variable CT requirement
      * ({@code Requires: library}, CDISC 97/98/99): a CodeList is in reach when at least one
      * {@code ItemGroupDef/ItemRef}-bound variable referencing it has a library-assigned CT codelist
-     * ({@code variableCodelistCCode} present) — the sheets' "variable that requires CDISC
-     * Controlled Terminology according to the standard".
+     * ({@code variableCodelistCCode} present) — the sheets' variable that the standard binds to
+     * CDISC Controlled Terminology.
      *
      * <ul>
      * <li>{@code level: "codelist"} (97): the CodeList itself must carry an

@@ -25,11 +25,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * {@code PLAN-iso-masked-date-bounds} — the IG's masked date-time forms get the hull of their
  * possible instants, the engine's one partial-date rule (EC-46: {@code 2012---15} is bounded by
  * January 15 and December 15). SDTMIG 3.4 &sect;4.4.2 p. 40 (3.3 &sect;4.4.2, 3.2 &sect;4.1.4.2,
- * SENDIG 3.1 / 3.1.1 &sect;4.4.2): <i>"Other uncertainty intervals may be represented by the
- * omission of components of the date when these components are unknown or missing"</i> — row 2
- * {@code 2003-12-15T-:15} <i>"Unknown hour with known minutes"</i>, row 3
- * {@code 2003-12-15T13:-:17} <i>"Unknown minutes with known date, hours, and seconds"</i>, row 6
- * {@code -----T07:15} <i>"Unknown date with known hour and minute"</i>.
+ * SENDIG 3.1 / 3.1.1 &sect;4.4.2) also expresses uncertainty by leaving out the unknown components
+ * of a date — row 2 {@code 2003-12-15T-:15} (hour unknown), row 3 {@code 2003-12-15T13:-:17}
+ * (minute unknown), row 6 {@code -----T07:15} (date unknown).
  *
  * <p>
  * Decisions (the plan's table 1): MB1 every unknown component, omitted or right-truncated, at its

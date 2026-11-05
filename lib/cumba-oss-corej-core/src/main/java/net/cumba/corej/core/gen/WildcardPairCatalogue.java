@@ -11,9 +11,9 @@ import java.util.Set;
  * Used by {@link WildcardExpander} when a rule sets {@code wildcardPairCatalogue: true} (Group B /
  * B4, rule PMDA-AD1012A): an empty-suffix pairing template (bare {@code *} primary co-anchored by a
  * {@code *N} / {@code *C} secondary) only emits an expansion when the concrete secondary column is
- * a catalogued pair. This realises the AD1012A requirement to look "explicitly at variable pairs
- * defined in the CDISC standard documents" — a whitelist, in contrast to the
- * {@code wildcardExclude} blacklist used by AD0376 / AD1011.
+ * a catalogued pair. This realises the AD1012A requirement to look only at the variable pairs the
+ * CDISC standards define — a whitelist, in contrast to the {@code wildcardExclude} blacklist used
+ * by AD0376 / AD1011.
  * <p>
  * <strong>Provenance &amp; scope of the starter set.</strong> The entries below are the common,
  * high-certainty analysis pairs from the ADaMIG 1.0–1.3 variable tables (treatment, parameter,

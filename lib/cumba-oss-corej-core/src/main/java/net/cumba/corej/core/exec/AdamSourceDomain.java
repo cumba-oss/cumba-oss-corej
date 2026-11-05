@@ -24,18 +24,17 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * An OCCDS structure publishes its topic and identifier variables as {@code --} templates
- * ({@code --SEQ}, {@code --TERM}: <i>"copied from the SDTM domain XX"</i>), which only the dataset
- * can fill in. ADaMIG-OCCDS v1.1 §3 says where the domain comes from: <i>"The 2-letter prefix of the
- * variable name is the SDTM domain name"</i> — the prefix of the occurrence variables the dataset
- * carries, never its name (§4.2: <i>"ADAE is not a required dataset name"</i>). The evidence is a
+ * ({@code --SEQ}, {@code --TERM}, copied from an SDTM domain), which only the dataset can fill in.
+ * ADaMIG-OCCDS v1.1 §3 says where the domain comes from: a variable's two-letter prefix names its
+ * SDTM domain — the prefix of the occurrence variables the dataset
+ * carries, never its name (§4.2 does not require the name ADAE). The evidence is a
  * column named a two-letter prefix plus one of {@link #EVIDENCE_SUFFIXES} — the domain's
  * {@code --SEQ} or its topic variable ({@code AESEQ}, {@code AETERM}, {@code CMTRT}; letter case
  * ignored, the prefix upper-cased) — and the dataset's domains are the set of those prefixes (D1,
  * as narrowed by owner ruling MED-1 (a)), read with the IG's own precedence
- * ({@code PLAN-bugfix-engine-define} BD2 (a), owner 2026-10-15 — ADaMIG-OCCDS v1.1 §3: <i>"--SEQ
- * provides all of the row identifier … The 2-letter prefix of the variable name is the SDTM domain
- * name"</i>, and a multi-domain dataset adds <i>"the --SEQ variable from each domain … or the
- * variables SRCDOM and SRCSEQ"</i>): exactly <b>one</b> {@code --SEQ} prefix and no {@code SRCDOM}
+ * ({@code PLAN-bugfix-engine-define} BD2 (a), owner 2026-10-15 — ADaMIG-OCCDS v1.1 §3: {@code --SEQ}
+ * identifies the source row and its prefix names the domain, and a multi-domain dataset adds either
+ * each domain's {@code --SEQ} or {@code SRCDOM} / {@code SRCSEQ}): exactly <b>one</b> {@code --SEQ} prefix and no {@code SRCDOM}
  * ⇒ that is the one domain, whatever topic columns are copied beside it ({@code ADAE} with
  * {@code AESEQ}, {@code AETERM} and a copied {@code EXTRT} is AE); <b>two or more</b> {@code --SEQ}
  * prefixes <b>or</b> an {@code SRCDOM} column ⇒ multi-domain, with every evidence prefix as its

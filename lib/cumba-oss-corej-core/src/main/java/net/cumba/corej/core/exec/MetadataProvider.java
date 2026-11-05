@@ -135,8 +135,8 @@ public interface MetadataProvider
      *
      * <p>
      * ⚠ The distinction this predicate carries is <b>semantic, not merely operational</b>: a rule
-     * whose {@code Description} says <em>"a variable that the ADaM standard designates as
-     * Required"</em> has not answered that question if the answer came from a sponsor's Define-XML
+     * whose {@code Description} asks for a variable the ADaM standard makes Required has not
+     * answered that question if the answer came from a sponsor's Define-XML
      * {@code ItemRef/@Mandatory}. Every Library-backed function therefore maps {@code true} here to
      * its unusable-answer signal ({@code UnusableProviderAnswerException}) — a loud SKIP —
      * <b>without</b> first testing whether some other tier could have produced a value.

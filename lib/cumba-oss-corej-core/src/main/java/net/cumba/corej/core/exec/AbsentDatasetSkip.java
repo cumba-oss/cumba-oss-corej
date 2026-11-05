@@ -139,11 +139,10 @@ public final class AbsentDatasetSkip
      * things the rule <em>tests</em>, so SKIP must never apply (§5.1 / {@code K5c}).
      *
      * <p>
-     * These four encode a <b>disjunctive-availability</b> requirement: SENDIG-DART v1.2 §7.2 —
-     * <i>"If this variable is excluded in the DM domain, the information must be present at a
-     * higher level (either Trial Sets or Trial Summary)"</i>. A TS presence rule reports <i>"TS is
-     * missing"</i>; it does <b>not</b> report <i>"the species of the study animals is unknown"</i>,
-     * and the second is the finding a reviewer needs.
+     * These four encode a <b>disjunctive-availability</b> requirement: SENDIG-DART v1.2 §7.2 lets a
+     * variable left out of DM be supplied at a higher level instead, in Trial Sets or Trial
+     * Summary. A TS presence rule reports <i>"TS is missing"</i>; it does <b>not</b> report <i>"the
+     * species of the study animals is unknown"</i>, and the second is the finding a reviewer needs.
      * </p>
      *
      * <p>

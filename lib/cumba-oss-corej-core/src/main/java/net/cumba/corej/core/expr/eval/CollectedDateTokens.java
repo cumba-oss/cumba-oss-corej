@@ -10,9 +10,9 @@ import java.util.Set;
  * case-insensitively ({@code PLAN-corej-engine-cdash-dates-scenarios} DS-Q1 (a), owner 2026-11-04).
  *
  * <p>
- * ⭐ <b>A house convention, documented as such.</b> CDASHIG 2.3 p. 23 item 9 leaves a partial date
- * to <i>"a consistent method or convention"</i>; {@code UN} / {@code UNK} appear in no CDASHIG
- * text. The defaults are therefore lenient — day {@code {UN, UNK}}, month {@code {UN, UNK}}, year
+ * ⭐ <b>A house convention, documented as such.</b> CDASHIG 2.3 p. 23 item 9 leaves the recording of
+ * a partial date to a sponsor convention; {@code UN} / {@code UNK} appear in no CDASHIG text. The
+ * defaults are therefore lenient — day {@code {UN, UNK}}, month {@code {UN, UNK}}, year
  * {@code {UNK, UNKN}} — and a run states its own sponsor convention through
  * {@code StudyValidationParams.collectedDateTokens} (the CLI's {@code --date-unknown-token}).
  * </p>

@@ -1153,7 +1153,7 @@ public class Rule
      * {@code *} primary co-anchored by a {@code *N} / {@code *C} secondary) only emits expansions
      * for secondary columns that appear in the curated CDISC-standard pair catalogue
      * ({@link net.cumba.corej.core.gen.WildcardPairCatalogue}). This implements the AD1012A
-     * requirement to look "explicitly at variable pairs defined in the CDISC standard documents".
+     * requirement to look only at the variable pairs the CDISC standards define.
      * <p>
      * Engine extension beyond the upstream rule format; specified in
      * {@code corej-rules/documentation/CORE-RULES-SPECIFICATION.md}, Engine Fields &#167;

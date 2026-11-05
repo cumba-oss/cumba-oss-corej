@@ -1330,15 +1330,12 @@ public final class ScalarSemantics
      * {@code -} / {@code T} / {@code :} separators between them — or one of the <b>masked</b>
      * shapes {@link #isMaskedDate} accepts: the SDTM masked dates, and (since
      * {@code PLAN-invalid-date-iso-forms} IV2) every shape of the IG's <b>omitted-component
-     * rule</b> — SDTMIG 3.4 &sect;4.4.3, p. 40: <i>"ISO 8601 represents missing intermediate
-     * components through the use of a hyphen where the missing component would normally be
-     * represented. This may be used in addition to 'appropriate right truncations' … the expected
-     * delimiters must still be kept in place and only a single hyphen is to be used to indicate an
-     * omitted component"</i> — so {@code 2003-12-15T-:15} (unknown hour),
-     * {@code 2003-12-15T13:-:17} (unknown minute) and {@code -----T07:15} (unknown date) decode,
-     * see {@link #omittedComponentLayout}. No calendar validation: {@code 2026-02-30},
-     * {@code 2012---32} and {@code 2003-12-15T-:60} all decode happily and are
-     * {@code CalendarDates}' business to reject.
+     * rule</b> — SDTMIG 3.4 &sect;4.4.3, p. 40: an unknown intermediate component is written as a
+     * single hyphen in its place, the delimiters kept, alongside ISO 8601 right truncation — so
+     * {@code 2003-12-15T-:15} (unknown hour), {@code 2003-12-15T13:-:17} (unknown minute) and
+     * {@code -----T07:15} (unknown date) decode, see {@link #omittedComponentLayout}. No calendar
+     * validation: {@code 2026-02-30}, {@code 2012---32} and {@code 2003-12-15T-:60} all decode
+     * happily and are {@code CalendarDates}' business to reject.
      *
      * <p>
      * &#9888; <b>{@code s} must already be normalised</b>: no {@code a/b} interval, and any

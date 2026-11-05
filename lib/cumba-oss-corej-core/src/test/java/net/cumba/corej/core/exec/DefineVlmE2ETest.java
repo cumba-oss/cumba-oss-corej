@@ -148,10 +148,10 @@ class DefineVlmE2ETest
     /**
      * CJ-2 W2 (SCAN), C18 (RULED 2026-10-23, the Define-XML 2.1 reading) — SD1231's measured length
      * of a {@code float} value (GLUC): Define-XML 2.1 (the data-type mapping table) defines a
-     * float's Length as "the largest allowable whole number width plus the maximum number of
-     * decimal digits" — the whole number's width (leading zeros stripped, a zero whole part one
-     * digit wide) plus the decimal digits, the point not counted, a minus sign counted (the integer
-     * note). {@code 0.50} is 3, {@code 0} is 1.
+     * float's Length as its widest whole-number part plus its most decimal digits — the whole
+     * number's width (leading zeros stripped, a zero whole part one digit wide) plus the decimal
+     * digits, the point not counted, a minus sign counted (the integer note). {@code 0.50} is 3,
+     * {@code 0} is 1.
      */
     @ParameterizedTest
     @CsvSource(

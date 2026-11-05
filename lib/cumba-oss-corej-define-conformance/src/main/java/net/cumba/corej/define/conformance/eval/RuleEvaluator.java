@@ -836,7 +836,8 @@ public final class RuleEvaluator
             }
             if ("codelist".equals(aCheck.level()))
             {
-                // "Defined in CDISC CT" without the alias that would name it: identified by the
+                // A CodeList the CT defines, without the alias that would name it: identified by
+                // the
                 // CodeList's Name (CtProvider.codelistByName); no name match ⇒ no finding.
                 Optional<String> name = node.attribute("Name").filter(v -> !v.isBlank());
                 if (name.isPresent() && provider.codelistByName(name.get()).isPresent())
@@ -891,7 +892,7 @@ public final class RuleEvaluator
 
 
         /**
-         * The looser CDISC-sheet family test ("def:Standard/@Name beginning with 'SDTM' or 'SEND'",
+         * The looser CDISC-sheet family test (a def:Standard whose Name starts with SDTM or SEND,
          * CDISC 67) — also admits the model standards, whose lookups the provider simply answers
          * empty for.
          */
@@ -1242,8 +1243,8 @@ public final class RuleEvaluator
 
     /**
      * The CodeList elements referenced (via CodeListRef) by at least one ItemGroupDef/ItemRef-bound
-     * variable to which the library assigns a CT codelist — the sheets' "variable that requires
-     * CDISC Controlled Terminology according to the standard" (CDISC 97/98/99).
+     * variable to which the library assigns a CT codelist — the sheets' variable that the standard
+     * binds to CDISC Controlled Terminology (CDISC 97/98/99).
      */
     private static Set<ElementNode> ctRequiredCodeLists(DocumentContext aContext)
     {

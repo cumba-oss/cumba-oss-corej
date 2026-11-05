@@ -37,12 +37,12 @@ public final class IsoDateCorpus
     /**
      * {@code PLAN-invalid-date-iso-forms} IV2 — the omitted-component forms the IGs license beyond
      * right truncation and the SDTM masked dates. SDTMIG 3.4 &sect;4.4.3 (p. 40; identical in
-     * SDTMIG 3.2 p. 41, 3.3 p. 41, SENDIG 3.1 p. 27, 3.1.1 p. 29) states the rule — <i>"only a
-     * single hyphen is to be used to indicate an omitted component"</i>, delimiters kept, <i>"in
-     * addition to appropriate right truncations"</i> — and prints rows 2, 3 and 6 of its table as
-     * examples: {@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17}, {@code -----T07:15}. The
-     * remaining entries are the other shapes the same rule admits (a second omitted time component,
-     * a masked date carrying a time, a day of an unknown month and year).
+     * SDTMIG 3.2 p. 41, 3.3 p. 41, SENDIG 3.1 p. 27, 3.1.1 p. 29) states the rule — one hyphen per
+     * omitted component, delimiters kept, alongside right truncation — and prints rows 2, 3 and 6
+     * of its table as examples: {@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17},
+     * {@code -----T07:15}. The remaining entries are the other shapes the same rule admits (a
+     * second omitted time component, a masked date carrying a time, a day of an unknown month and
+     * year).
      */
     public static final List<String> OMITTED_COMPONENT_FORMS = List.of("2003-12-15T-:15",
             "2003-12-15T13:-:17", "-----T07:15", "2003-12-15T-:15:17", "2003-12-15T-:-:17",
@@ -62,9 +62,9 @@ public final class IsoDateCorpus
     /**
      * {@code PLAN-invalid-date-iso-forms} IV1 — SDTMIG 3.4 &sect;4.4.3.2 (p. 41) <i>"Interval with
      * Uncertainty"</i>: {@code YYYY-MM-DDThh:mm:ss/PnYnMnDTnHnMnS} and
-     * {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss}, <i>"the correct ISO 8601 usage"</i>. The first
-     * eight are licensed; the rest are the rejected shapes — two durations, three components, a
-     * bare duration (a {@code --DUR} value, &sect;4.4.3.1), a signed half, a malformed duration.
+     * {@code PnYnMnDTnHnMnS/YYYY-MM-DDThh:mm:ss}, the forms the IG accepts. The first eight are
+     * licensed; the rest are the rejected shapes — two durations, three components, a bare duration
+     * (a {@code --DUR} value, &sect;4.4.3.1), a signed half, a malformed duration.
      */
     public static final List<String> DURATION_INTERVALS = List.of("2003-12-15T10:00/PT2H",
             "PT2H/2003-12-15T10:00", "2003-12-15/P1D", "P1D/2003-12-15", "2003/P1Y",

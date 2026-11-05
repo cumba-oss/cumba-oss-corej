@@ -136,9 +136,9 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
 
     /**
      * Whether EVERY value-level entry of a variable carries a method, a comment and an origin — the
-     * variable-level reading of Define-XML 2.1 §5.3.12.3 ("each ItemDef element referenced in the
-     * corresponding def:ValueListDef includes a def:Origin element"), backing
-     * {@code var_vlm_has_method} / {@code var_vlm_has_comment} / {@code var_vlm_has_origin}
+     * variable-level reading of Define-XML 2.1 §5.3.12.3 (a def:Origin on every ItemDef the
+     * def:ValueListDef references), backing {@code var_vlm_has_method} /
+     * {@code var_vlm_has_comment} / {@code var_vlm_has_origin}
      * ({@code PLAN-stopped-rule-engine-fixes} SR1 / T1) — plus the distinct origin types of the
      * entries in value-list order ({@code ""} for an entry without an origin or whose
      * {@code ItemDef} does not resolve), backing {@code var_vlm_origin_types}

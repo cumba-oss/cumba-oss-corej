@@ -120,10 +120,9 @@ public final class IntervalPrecision
      * {@code PLAN-iso-duration-interval-bounds} DI-Q2 (a), owner 2026-11-03: a half that is an
      * unsigned ISO 8601 duration (IV1's test — {@code 2003-12-15T10:00/PT2H}, SDTMIG 3.4
      * &sect;4.4.3.2) makes the value a start or an end plus the time elapsed, not a beginning and
-     * an end. The SEND sheet's Rule — <i>"the level of completeness for the beginning and the end
-     * of the interval of uncertainty are the same"</i> — has nothing to compare there; read as text
-     * the two lengths fired or stayed silent by coincidence ({@code …T10:00/PT2H} 16 vs 4 fired,
-     * {@code 2003/PT2H} 4 vs 4 did not).
+     * an end. The SEND sheet's Rule — both ends of an interval of uncertainty carry the same level
+     * of completeness — has nothing to compare there; read as text the two lengths fired or stayed
+     * silent by coincidence ({@code …T10:00/PT2H} 16 vs 4 fired, {@code 2003/PT2H} 4 vs 4 did not).
      */
     private static boolean isUnsignedDuration(String half)
     {

@@ -311,8 +311,8 @@ public final class LibraryLists
      * of the occurrence variables it carries ({@link AdamSourceDomain#domainsOf}: {@code AESEQ},
      * {@code AETERM} → {@code AE}), never its name:
      * <ol>
-     * <li>a {@code --} name ({@code --SEQ}, {@code --TERM}: an OCCDS structure's "copied from the
-     * SDTM domain XX" variables) resolves to the dataset's domain when there is exactly one
+     * <li>a {@code --} name ({@code --SEQ}, {@code --TERM}: an OCCDS structure's variables copied
+     * from an SDTM domain) resolves to the dataset's domain when there is exactly one
      * ({@link AdamSourceDomain#singleDomainOf}; one {@code --SEQ} prefix outranks copied topic
      * columns, {@code PLAN-bugfix-engine-define} BD2 (a)) and is then demanded, present or not — an
      * {@code ADAE} with {@code AETERM} and no {@code AESEQ} is asked for {@code AESEQ} (D2); with

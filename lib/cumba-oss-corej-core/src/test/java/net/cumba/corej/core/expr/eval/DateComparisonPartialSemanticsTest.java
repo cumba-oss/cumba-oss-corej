@@ -354,9 +354,9 @@ class DateComparisonPartialSemanticsTest
 
 
     /**
-     * &sect;2.2b's worked example — {@code CDISC-CG0079}, <i>"raise an error when MHSTDTC is
-     * populated and is the same as or later than RFSTDTC"</i>, with a month-precision history date.
-     * The operator's own reading is "definitely"; the author can write the "possibly" reading.
+     * &sect;2.2b's worked example — {@code CDISC-CG0079} (a populated MHSTDTC must fall before
+     * RFSTDTC), with a month-precision history date. The operator's own reading is "definitely";
+     * the author can write the "possibly" reading.
      */
     @Test
     void theBoundBuiltinsExposeBothReadingsOfTheSameComparison()

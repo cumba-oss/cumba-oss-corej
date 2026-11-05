@@ -30,10 +30,9 @@ public final class LabelTemplateMatch
      * resolved label template, the IG's own rule read as a grammar (ADaMIG §3, the same in 1.1 and
      * 1.3):
      * <ul>
-     * <li><b>{@code {phrase}}</b> — <i>"labels containing a word or phrase in brackets should be
-     * replaced by the producer with appropriate text that contains the bracketed word or phrase
-     * somewhere in the text"</i>: every brace phrase must occur in the label; the label is
-     * otherwise free. A template with a phrase is judged by this clause alone.</li>
+     * <li><b>{@code {phrase}}</b> — the IG lets the producer replace a bracketed word or phrase
+     * with free text that still contains it: every brace phrase must occur in the label; the label
+     * is otherwise free. A template with a phrase is judged by this clause alone.</li>
      * <li><b>{@code ...}</b> — any text, including none (D11: the IG's ellipsis, and the
      * descriptive tail a {@code y}/{@code zz} name is allowed, D8); the whitespace beside it is
      * optional, so {@code Analysis Category 1 ...} accepts {@code Analysis Category 1}. ⚠ <b>Where

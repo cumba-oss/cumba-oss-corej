@@ -18,11 +18,10 @@ import org.jspecify.annotations.Nullable;
  * The reference order behind {@code get_permitted_column_order()}
  * ({@code PLAN-permitted-addition-position}): the dataset's model order {@code O}
  * ({@code get_model_column_order()}) with every role-known additional variable the dataset carries
- * placed where SDTMIG sec. 4.1.1.4 puts it — <i>"Variables for the three general observation
- * classes must be ordered with Identifiers first, followed by the Topic, Qualifier, and Timing
- * variables. Within each role, variables must be ordered as shown in SDTM: Tables 2.2.1 …
- * 2.2.5."</i> — which the IG applies to the additions of the special-purpose datasets too (DM
- * Assumption 9; SENDIG sec. 4.1.2, not contrary, owner N4).
+ * placed where SDTMIG sec. 4.1.1.4 puts it — by role (identifiers, then topic, qualifier and timing
+ * variables) and, within a role, in the order of the SDTM tables 2.2.1 to 2.2.5 — which the IG
+ * applies to the additions of the special-purpose datasets too (DM Assumption 9; SENDIG sec. 4.1.2,
+ * not contrary, owner N4).
  *
  * <h2>The composition ({@link #resolve})</h2>
  * <ol>
