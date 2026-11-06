@@ -77,7 +77,7 @@ class OperandCarrierAllocationTest
     /** Row reads per subject inside the measured window. */
     static final int ROWS = 1_000_000;
 
-    /** The fewest rows the mixed warm-up reads before any measurement. */
+    /** The fewest rows the mixed warm-up's producers produce before any measurement. */
     static final int WARM_UP_ROWS = 200_000;
 
     /** The rows of each warm-up vector: above the scan freeze's threshold, so it is warmed too. */
@@ -168,11 +168,15 @@ class OperandCarrierAllocationTest
             assertTrue(Long.parseLong(warmUp.get(producerKind)) >= 3,
                     producerKind + ": at least three distinct producer lambda classes");
         }
-        assertTrue(Long.parseLong(warmUp.get("predicates")) >= 3, "at least three scan predicates");
+        // recorded at each call site, never a constant (pack review lane 2 L2)
+        assertEquals(Set.of("isCompleteDatePart", "starts_with", "contains", "empty", "membership"),
+                Set.of(warmUp.get("predicates").split(",", -1)),
+                "the scan predicates the subjects reach");
         assertEquals(Set.of("upper", "lower", "len", "dy", "date_diff_days"),
                 Set.of(warmUp.get("functions").split(",", -1)), "the kernels the subjects reach");
+        // the producers' own row count, not a product of constants
         assertTrue(Long.parseLong(warmUp.get("rows")) >= WARM_UP_ROWS,
-                () -> "warm-up rows " + warmUp.get("rows"));
+                () -> "warm-up rows produced " + warmUp.get("rows"));
     }
 
 
@@ -333,6 +337,9 @@ class OperandCarrierAllocationTest
                 .requireNonNull(Objects.requireNonNull(FunctionRegistry.descriptor("len")).fn());
 
         private static long sink;
+
+        /** The warm-up producers' calls: each producer lambda counts the rows it produces. */
+        private static long warmUpProduced;
 
         /** A4's productions in its last run: one per row. */
         private static long a4Productions;
@@ -621,20 +628,55 @@ class OperandCarrierAllocationTest
                     .typed("D", DataValueType.DOUBLE, d).typed("L", DataValueType.LONG, l).build();
             List<IDataTableColumn> columns = List.of(table.getColumn(0), table.getColumn(1),
                     table.getColumn(2));
-            List<ComputedVector.CellProducer> lookups = List.of(r -> dates[r & 63],
-                    r -> dates[(r * 7) & 63], r -> dates[r % 61]);
-            List<ComputedVector.CellProducer> typeds = List.of(r -> dates[(r + 3) & 63],
-                    r -> dates[(r * 5) & 63], r -> dates[r % 59]);
-            List<ComputedVector.Producer> untypeds = List.of(r -> DATE_TEXTS[r % 12],
-                    r -> r % 11 == 0 ? dates[5] : DATE_TEXTS[r * 3 % 12], r -> DATE_TEXTS[r % 7]);
+            // every producer counts its own rows (pack review lane 2 L2); each stays a lambda class
+            // of its own, so the call sites stay mixed
+            List<ComputedVector.CellProducer> lookups = List.of(r ->
+            {
+                warmUpProduced++;
+                return dates[r & 63];
+            }, r ->
+            {
+                warmUpProduced++;
+                return dates[(r * 7) & 63];
+            }, r ->
+            {
+                warmUpProduced++;
+                return dates[r % 61];
+            });
+            List<ComputedVector.CellProducer> typeds = List.of(r ->
+            {
+                warmUpProduced++;
+                return dates[(r + 3) & 63];
+            }, r ->
+            {
+                warmUpProduced++;
+                return dates[(r * 5) & 63];
+            }, r ->
+            {
+                warmUpProduced++;
+                return dates[r % 59];
+            });
+            List<ComputedVector.Producer> untypeds = List.of(r ->
+            {
+                warmUpProduced++;
+                return DATE_TEXTS[r % 12];
+            }, r ->
+            {
+                warmUpProduced++;
+                return r % 11 == 0 ? dates[5] : DATE_TEXTS[r * 3 % 12];
+            }, r ->
+            {
+                warmUpProduced++;
+                return DATE_TEXTS[r % 7];
+            });
             Set<String> kinds = new TreeSet<>();
             Set<String> functions = new LinkedHashSet<>();
+            Set<String> predicates = new TreeSet<>();
             Set<Class<?>> lookupClasses = new java.util.HashSet<>();
             Set<Class<?>> typedClasses = new java.util.HashSet<>();
             Set<Class<?>> untypedClasses = new java.util.HashSet<>();
             Set<DataValueType> columnTypes = java.util.EnumSet.noneOf(DataValueType.class);
-            long rows = 0;
-            int predicates = 0;
+            warmUpProduced = 0;
             for (int round = 0; round < 3; round++)
             {
                 List<Vector> vectors = new ArrayList<>();
@@ -663,19 +705,22 @@ class OperandCarrierAllocationTest
                     untypedClasses.add(p.getClass());
                 }
                 vectors.add(ConstVector.of("2012-06-15"));
-                predicates = 0;
                 for (Vector v : vectors)
                 {
                     kinds.add(v.getClass().getSimpleName());
-                    sink += Primitives.isCompleteDatePart(v, n).cardinality();
-                    sink += Primitives.startsWith(v, ConstVector.of("2012"), n).cardinality();
-                    sink += Primitives.contains(v, ConstVector.of("-"), n).cardinality();
-                    sink += Primitives.empty(v, n).cardinality();
-                    sink += Primitives.membership(v,
-                            Primitives.MemberSet.ofStrings(Set.of("2012-06-15")), n, false)
-                            .cardinality();
-                    predicates = 5;
-                    rows += 5L * n;
+                    // each predicate records its name in the expression that calls it (pack
+                    // review lane 2 L2): a call removed takes its record with it
+                    sink += ran(predicates, "isCompleteDatePart",
+                            Primitives.isCompleteDatePart(v, n).cardinality());
+                    sink += ran(predicates, "starts_with",
+                            Primitives.startsWith(v, ConstVector.of("2012"), n).cardinality());
+                    sink += ran(predicates, "contains",
+                            Primitives.contains(v, ConstVector.of("-"), n).cardinality());
+                    sink += ran(predicates, "empty", Primitives.empty(v, n).cardinality());
+                    sink += ran(predicates, "membership",
+                            Primitives.membership(v,
+                                    Primitives.MemberSet.ofStrings(Set.of("2012-06-15")), n, false)
+                                    .cardinality());
                 }
                 // the kernels over fresh vectors of every kind (a computed vector is per
                 // evaluation)
@@ -685,30 +730,37 @@ class OperandCarrierAllocationTest
                     Vector y = fresh(vectors.get((i + 4) % vectors.size()), lookups, typeds,
                             untypeds, (i + 4) % vectors.size(), n);
                     EvalRun run = EvalRun.ofRowCount(n);
-                    sink += Primitives.empty((Vector) UPPER.apply(run, List.of(x)), n)
-                            .cardinality();
+                    sink += ran(functions, "upper", Primitives
+                            .empty((Vector) UPPER.apply(run, List.of(x)), n).cardinality());
                     x = fresh(vectors.get(i), lookups, typeds, untypeds, i, n);
-                    sink += Primitives.empty((Vector) LOWER.apply(run, List.of(x)), n)
-                            .cardinality();
+                    sink += ran(functions, "lower", Primitives
+                            .empty((Vector) LOWER.apply(run, List.of(x)), n).cardinality());
                     x = fresh(vectors.get(i), lookups, typeds, untypeds, i, n);
-                    sink += Primitives.empty((Vector) LEN.apply(run, List.of(x)), n).cardinality();
+                    sink += ran(functions, "len",
+                            Primitives.empty((Vector) LEN.apply(run, List.of(x)), n).cardinality());
                     x = fresh(vectors.get(i), lookups, typeds, untypeds, i, n);
-                    sink += Primitives.empty(StudyDay.evaluate(run, List.of(x, y)), n)
-                            .cardinality();
+                    sink += ran(functions, "dy", Primitives
+                            .empty(StudyDay.evaluate(run, List.of(x, y)), n).cardinality());
                     x = fresh(vectors.get(i), lookups, typeds, untypeds, i, n);
                     y = fresh(vectors.get((i + 4) % vectors.size()), lookups, typeds, untypeds,
                             (i + 4) % vectors.size(), n);
-                    sink += Primitives.empty(DateDiffDays.evaluate(run, List.of(x, y)), n)
-                            .cardinality();
-                    rows += 5L * n;
+                    sink += ran(functions, "date_diff_days", Primitives
+                            .empty(DateDiffDays.evaluate(run, List.of(x, y)), n).cardinality());
                 }
-                functions.addAll(List.of("upper", "lower", "len", "dy", "date_diff_days"));
             }
             return "# warmup kinds=" + String.join(",", kinds) + " columnTypes="
                     + columnTypes.size() + " lookupLambdas=" + lookupClasses.size()
                     + " typedLambdas=" + typedClasses.size() + " untypedLambdas="
-                    + untypedClasses.size() + " predicates=" + predicates + " functions="
-                    + String.join(",", functions) + " rows=" + rows;
+                    + untypedClasses.size() + " predicates=" + String.join(",", predicates)
+                    + " functions=" + String.join(",", functions) + " rows=" + warmUpProduced;
+        }
+
+
+        /** Records {@code name} as run and answers {@code result}: one expression with the call. */
+        private static long ran(Set<String> names, String name, long result)
+        {
+            names.add(name);
+            return result;
         }
 
 

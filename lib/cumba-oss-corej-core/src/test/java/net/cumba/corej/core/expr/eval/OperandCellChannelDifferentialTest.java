@@ -405,12 +405,52 @@ class OperandCellChannelDifferentialTest
                 () -> ComputedVector.storeForm(
                         ComputedVector.typed(ROWS, DataValueType.STRING, r -> storedTyped[r]))
                         .vector()));
+        out.add(frozenTyped(++salt));
         out.add(new Operand("const date", () -> ConstVector.of("2012-06-15")));
         out.add(new Operand("const long", () -> ConstVector.of(5L)));
         out.add(new Operand("const missing cell", () -> ConstVector.ofCell(DataValueType.STRING,
                 new DataValueMissing(MissingValue.MIS_A))));
         out.add(new Operand("const computed missing", ConstVector::computedMissing));
         return out;
+    }
+
+
+    /**
+     * A typed vector of {@code 2 × FULL_SCAN_FREEZE_MIN_ROWS} rows FROZEN by a full scan
+     * ({@link ComputedVector#prepareFullScan}, then every row read in order): its carriers are the
+     * frozen levels' {@code typedCell}s, so it still {@linkplain Vector#carriesCells() carries
+     * cells} and the CC-2 kernels read it through {@code cell(row)} — the frozen-level route (pack
+     * review lane 1 L2). Cells interned by the freeze only: strings (incl. {@code ""}) and
+     * missings. The supplier refuses a vector whose freeze did not publish, so the operand cannot
+     * silently fall back to the memoised form.
+     */
+    private static Operand frozenTyped(long salt)
+    {
+        int n = 2 * ComputedVector.FULL_SCAN_FREEZE_MIN_ROWS;
+        Random rnd = new Random(SEED + salt);
+        IDataValue[] cells = new IDataValue[ROWS];
+        for (int r = 0; r < ROWS; r++)
+        {
+            int k = rnd.nextInt(8);
+            cells[r] = k == 0 ? new DataValueMissing(MISSINGS[rnd.nextInt(MISSINGS.length)])
+                    : k == 1 ? new DataValueDouble(
+                            MISSINGS[rnd.nextInt(MISSINGS.length)].asDouble())
+                            : new DataValueString(TEXTS[rnd.nextInt(TEXTS.length)]);
+        }
+        return new Operand("typed frozen by a full scan", () ->
+        {
+            ComputedVector v = ComputedVector.typed(n, DataValueType.STRING, r -> cells[r % ROWS]);
+            ComputedVector.prepareFullScan(v, n);
+            for (int r = 0; r < n; r++)
+            {
+                v.value(r);
+            }
+            if (v.scanForm() == null || !v.carriesCells())
+            {
+                throw new IllegalStateException("the full scan did not freeze the typed operand");
+            }
+            return v;
+        });
     }
 
 
@@ -964,6 +1004,21 @@ class OperandCellChannelDifferentialTest
         return first == second;
     }
 
+
+    /**
+     * The CC-2 row category of an input carrier: {@code "missing"}, {@code "present empty"} (a
+     * present {@code ""}, D34 #1: folded and measured, never handed through as a missing — pack
+     * review lane 1 L1) or {@code "present"}.
+     */
+    private static String presence(TypedValue in)
+    {
+        if (in.missing() != null)
+        {
+            return "missing";
+        }
+        return in.cell().getValueAsString().isEmpty() ? "present empty" : "present";
+    }
+
     /** What a CC-2 comparison saw, per category. */
     static final class Tally
     {
@@ -1054,7 +1109,7 @@ class OperandCellChannelDifferentialTest
                     TypedValue out = folded.value(r);
                     TypedValue in = x.value(r);
                     boolean identity = in.missing() != null && stable(x, r);
-                    t.count(in.missing() != null ? "missing" : "present", identity);
+                    t.count(presence(in), identity);
                     t.compare(op.name() + (toLower ? " lower" : " upper") + " / row " + r, out,
                             startHeadFoldValue(in, toLower), identity);
                 }
@@ -1063,6 +1118,7 @@ class OperandCellChannelDifferentialTest
         t.assertClean();
         assertTrue(t.rows.getOrDefault("missing", 0) >= 10_000, () -> "rows: " + t.rows);
         assertTrue(t.rows.getOrDefault("present", 0) >= 10_000, () -> "rows: " + t.rows);
+        assertTrue(t.rows.getOrDefault("present empty", 0) >= 100, () -> "rows: " + t.rows);
         assertTrue(t.identityChecked.getOrDefault("missing", 0) >= 5_000,
                 () -> "identity-checked: " + t.identityChecked);
     }
@@ -1094,7 +1150,7 @@ class OperandCellChannelDifferentialTest
                     TypedValue out = len.value(r);
                     TypedValue in = x.value(r);
                     boolean identity = in.missing() != null && stable(x, r);
-                    t.count(in.missing() != null ? "missing" : "present", identity);
+                    t.count(presence(in), identity);
                     t.compare(op.name() + " len " + charset + " / row " + r, out,
                             startHeadLen(in, charset), identity);
                 }
@@ -1103,6 +1159,7 @@ class OperandCellChannelDifferentialTest
         t.assertClean();
         assertTrue(t.rows.getOrDefault("missing", 0) >= 10_000, () -> "rows: " + t.rows);
         assertTrue(t.rows.getOrDefault("present", 0) >= 10_000, () -> "rows: " + t.rows);
+        assertTrue(t.rows.getOrDefault("present empty", 0) >= 100, () -> "rows: " + t.rows);
         assertTrue(t.identityChecked.getOrDefault("missing", 0) >= 5_000,
                 () -> "identity-checked: " + t.identityChecked);
     }
