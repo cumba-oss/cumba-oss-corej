@@ -62,6 +62,7 @@ class SubFloorMembershipDigitsTest
             assertEquals(l[4], l[5], "in agrees with ==: " + where);
             assertEquals("false", l[6], "== is false with the value as a member cell: " + where);
             assertEquals(l[6], l[7], "in agrees with == for a member CELL: " + where);
+            assertEquals(l[4], l[8], "the vector operator agrees with ==: " + where);
         }
     }
 
@@ -86,6 +87,7 @@ class SubFloorMembershipDigitsTest
         {
             assertEquals(l[6], l[7], "in agrees with == for a member CELL: " + String.join(" ", l));
             assertEquals(l[4], l[5], "in agrees with ==: " + String.join(" ", l));
+            assertEquals(l[4], l[8], "the vector operator agrees with ==: " + String.join(" ", l));
         }
     }
 
@@ -125,7 +127,9 @@ class SubFloorMembershipDigitsTest
 
     /**
      * The verdicts, in a JVM started with the tolerance property: per pair one line
-     * {@code digits, value, rendering, member, ==, in}, tab-separated.
+     * {@code digits, value, rendering, member, ==, in, == cell, in cell, membership}, tab-separated
+     * — the last the vector operator {@link Primitives#membership}, the production route of a
+     * literal and a {@code $} set (T2 fold L3), so a textual fast path there reds at 14 digits.
      */
     static final class Probe
     {
@@ -160,6 +164,9 @@ class SubFloorMembershipDigitsTest
                 BitSet eq = Primitives.equality(col, ConstVector.of(member), n, false, false, false,
                         false);
                 boolean in = Primitives.isMember(col.value(i).cell(), Set.of(member));
+                boolean vectorIn = Primitives
+                        .membership(col, Primitives.MemberSet.ofStrings(Set.of(member)), n, false)
+                        .get(i);
                 // the pair reversed (PLAN-in-cell-member-exact-value): the member is the CELL,
                 // the probe its rendered text's number — 5.0 in [cell 4.9999999999991]
                 IDataTable reversed = MockTable.of().colDouble("P", Double.parseDouble(member))
@@ -172,7 +179,7 @@ class SubFloorMembershipDigitsTest
                         Primitives.MemberSet.of(List.of(col.value(i).cell())));
                 out.add(ScalarSemantics.toleranceDigits() + "\t" + PAIRS[2 * i] + "\t"
                         + col.value(i).cell().getValueAsString() + "\t" + member + "\t" + eq.get(i)
-                        + "\t" + in + "\t" + eqCell + "\t" + inCell);
+                        + "\t" + in + "\t" + eqCell + "\t" + inCell + "\t" + vectorIn);
             }
             // one "\n" per line, never the platform separator (EngineLineEndingGuardTest)
             Files.writeString(Path.of(args[0]), String.join("\n", out) + "\n",

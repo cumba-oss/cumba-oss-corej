@@ -354,4 +354,23 @@ class TextFunctionsTest
         assertEquals(Long.MIN_VALUE, lowest.longValue());
         assertNull(TextFunctions.integral(TypedValue.resolved(DataValueType.DOUBLE, 0x1p63)));
     }
+
+
+    /**
+     * T2 fold M2 of {@code PLAN-retire-untyped-resolved-view}: {@code text()} of a missing carrier
+     * is refused like {@code present()} — a cell-sourced one too, whose cell branch read the
+     * missing cell's marker text silently. Every caller answers the missing case first.
+     */
+    @Test
+    void textRefusesAMissingCarrierCellSourcedOrNot()
+    {
+        assertThrows(IllegalStateException.class, () -> TextFunctions.text(
+                TypedValue.typedCell(DataValueType.STRING, DataValues.of(MissingValue.MIS_A))));
+        assertThrows(IllegalStateException.class,
+                () -> TextFunctions.text(TypedValue.typedCell(DataValueType.MISSING,
+                        net.cumba.corej.core.exec.ScalarSemantics.computedMissing())));
+        assertEquals("abc", TextFunctions.text(TypedValue.column(DataValueType.STRING,
+                new net.cumba.datatable.values.DataValueString("abc"))));
+        assertEquals("5", TextFunctions.text(TypedValue.resolved(DataValueType.DOUBLE, 5.0)));
+    }
 }

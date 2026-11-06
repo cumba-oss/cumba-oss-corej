@@ -118,12 +118,10 @@ public final class TextFunctions
      */
     static @Nullable String text(TypedValue tv)
     {
-        IDataValue cell = tv.sourceCell();
-        if (cell != null)
-        {
-            return cell.getValueAsString();
-        }
-        // a carrier without a source cell holds a present payload (NF §1)
+        // present() answers a cell-sourced value's cell text and a payload carrier's payload, and
+        // refuses a missing carrier (every caller answers that case first; T2 fold M2 of
+        // PLAN-retire-untyped-resolved-view: a cell branch of its own read a missing cell's marker
+        // text silently)
         Object payload = tv.present();
         if (payload instanceof Number n)
         {

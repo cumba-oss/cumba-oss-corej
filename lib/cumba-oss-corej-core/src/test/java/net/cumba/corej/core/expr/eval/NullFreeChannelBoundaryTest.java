@@ -141,7 +141,8 @@ class NullFreeChannelBoundaryTest
                 assertEquals(DataValueType.MISSING, carrier.cell().getType(),
                         site.name() + ": the cell is a missing, never a present STRING");
                 assertTrue(carrier.cell().isMissingOrInvalid(), site.name());
-                assertTrue(carrier.isMissing(), site.name() + ": the projection of a missing");
+                assertThrows(IllegalStateException.class, carrier::present,
+                        site.name() + ": present() refuses the missing");
                 assertEquals(site.declared(), v.declaredType(),
                         site.name() + ": the declared type is kept (typed-number T4a)");
                 assertNull(v.definiteKind(), site.name() + ": no definite kind");

@@ -320,12 +320,12 @@ InternKey.of | row:l:[a, .A] | s'null'
 InternKey.of | const:l:[a, .A] | s'null'
 InternKey.of | row:l:[] | s'null'
 InternKey.of | const:l:[] | s'null'
-TextFunctions.text | row:MIS | s'.'
-TextFunctions.text | const:MIS | s'.'
-TextFunctions.text | row:.A | s'.A'
-TextFunctions.text | const:.A | s'.A'
-TextFunctions.text | row:NaN | s'NaN'
-TextFunctions.text | const:NaN | s'NaN'
+TextFunctions.text | row:MIS | !refusedMissing
+TextFunctions.text | const:MIS | !refusedMissing
+TextFunctions.text | row:.A | !refusedMissing
+TextFunctions.text | const:.A | !refusedMissing
+TextFunctions.text | row:NaN | !refusedMissing
+TextFunctions.text | const:NaN | !refusedMissing
 TextFunctions.text | row:cS:abc | s'abc'
 TextFunctions.text | const:cS:abc | s'abc'
 TextFunctions.text | row:cS:. | s'.'

@@ -41,7 +41,8 @@ class TypedValueTest
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS_A, tv.missing());
         assertSame(cell, tv.cell(), "the cell travels verbatim");
-        assertTrue(tv.isMissing(), "legacy channel: a missing resolves to null");
+        assertThrows(IllegalStateException.class, tv::present,
+                "present() refuses a missing carrier");
     }
 
 
@@ -114,7 +115,8 @@ class TypedValueTest
     {
         TypedValue tv = TypedValue.column(DataValueType.DOUBLE, new DataValueDouble(Double.NaN));
         assertTrue(tv.isMissing());
-        assertTrue(tv.isMissing());
+        assertThrows(IllegalStateException.class, tv::present,
+                "present() refuses a missing carrier");
         assertNull(Primitives.targetAsDouble(tv), "a missing target has no numeric read");
         assertEquals("", Primitives.targetString(tv), "a missing target folds to \"\"");
     }
@@ -153,7 +155,8 @@ class TypedValueTest
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS, tv.missing(), "a computed missing is always MIS (D36 #8)");
         assertTrue(tv.cell().isMissingOrInvalid());
-        assertTrue(tv.isMissing());
+        assertThrows(IllegalStateException.class, tv::present,
+                "present() refuses a missing carrier");
         assertNull(Primitives.targetAsDouble(tv));
     }
 
@@ -220,7 +223,8 @@ class TypedValueTest
                 net.cumba.corej.core.exec.ScalarSemantics.computedMissing());
         assertTrue(tv.isMissing());
         assertSame(MissingValue.MIS, tv.missing());
-        assertTrue(tv.isMissing(), "the projection of a carried missing (NV9)");
+        assertThrows(IllegalStateException.class, tv::present,
+                "present() refuses a missing carrier");
         assertTrue(tv.cell().isMissingOrInvalid());
         assertEquals(DataValueType.MISSING, tv.cell().getType(), "never a present STRING");
     }
@@ -234,15 +238,18 @@ class TypedValueTest
     @DisplayName("the untyped null projections are retired (PLAN-retire-untyped-resolved-view P7)")
     void theUntypedNullProjectionsAreRetired()
     {
-        assertThrows(NoSuchMethodException.class, () -> TypedValue.class.getMethod("resolved"));
-        assertThrows(NoSuchMethodException.class, () -> ConstVector.class.getMethod("memberValue"));
-        assertThrows(NoSuchMethodException.class, () -> ConstVector.class.getMethod("value"));
+        assertThrows(NoSuchMethodException.class,
+                () -> TypedValue.class.getDeclaredMethod("resolved"));
+        assertThrows(NoSuchMethodException.class,
+                () -> ConstVector.class.getDeclaredMethod("memberValue"));
+        assertThrows(NoSuchMethodException.class,
+                () -> ConstVector.class.getDeclaredMethod("value"));
         assertEquals(List.of("declaredType", "typed", "definiteKind"),
                 java.util.Arrays.stream(ConstVector.class.getRecordComponents())
                         .map(java.lang.reflect.RecordComponent::getName).toList(),
                 "the broadcast record is its carrier: no untyped value component");
         assertThrows(NoSuchMethodException.class, () -> net.cumba.corej.core.exec.Minus.class
-                .getMethod("rawOperand", Vector.class, int.class));
+                .getDeclaredMethod("rawOperand", Vector.class, int.class));
     }
 
 

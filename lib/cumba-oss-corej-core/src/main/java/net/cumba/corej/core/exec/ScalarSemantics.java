@@ -418,15 +418,17 @@ public final class ScalarSemantics
      * </p>
      *
      * <p>
-     * ⚑ <b>Two {@code null}s remain, and neither is a value.</b> The untyped transport projection
-     * {@code TypedValue.resolved()} (and {@code ConstVector.value} / {@code memberValue()}) answers
-     * {@code null} exactly when the carrier holds a {@code MissingValue} — asserted; its consumers
-     * are ratcheted down by {@code UntypedProjectionConsumerCensusTest} and the view retires in its
-     * own plan (owner {@code NV10} (a)). And {@code ExprCompiler.ValuePlan.eval} answers no vector
-     * for an operand that does not exist at all (a {@code $} not in the context, a non-column
-     * bareword) — no value is read from it, but the answer depends on the operand's position: on
-     * the left of a comparison the operator answers no row, on the right the operand is the
-     * computed missing and is judged ({@code AESEV != $sev} fires on every row), {@code not}
+     * ⚑ <b>One {@code null} remains, and it is not a value.</b> The untyped transport projection
+     * that answered {@code null} for a missing carrier ({@code TypedValue.resolved()},
+     * {@code ConstVector.value}, {@code memberValue()}) is retired ({@code
+     * PLAN-retire-untyped-resolved-view}, owner {@code NV10} (a)): a consumer reads the carrier's
+     * {@code cell()} or {@code present()}, which refuses a missing one, and
+     * {@code UntypedProjectionConsumerCensusTest} keeps the projection banned and the
+     * {@code present()} readers on an exact roster. {@code ExprCompiler.ValuePlan.eval} answers no
+     * vector for an operand that does not exist at all (a {@code $} not in the context, a
+     * non-column bareword) — no value is read from it, but the answer depends on the operand's
+     * position: on the left of a comparison the operator answers no row, on the right the operand
+     * is the computed missing and is judged ({@code AESEV != $sev} fires on every row), {@code not}
      * inverts and {@code empty} fires (the per-position dispositions are listed on
      * {@code ExprCompiler.ValuePlan}; open with the owner as {@code NV11}). ⛔ Never buy a green by
      * re-adding {@code @Nullable}, by {@code @SuppressWarnings}, or by a {@code requireNonNull}

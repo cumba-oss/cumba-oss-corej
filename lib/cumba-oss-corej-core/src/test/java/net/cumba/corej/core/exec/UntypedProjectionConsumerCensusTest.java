@@ -75,20 +75,10 @@ class UntypedProjectionConsumerCensusTest
     /** {@code .memberValue()} code lines, per file: BANNED, empty since P7 (2026-11-04). */
     private static final Map<String, Integer> MEMBER_VALUE_CEILING = Map.of();
 
-    /**
-     * {@code ConstVector.value()} code lines, per file — BANNED, empty since P7 (2026-11-04;
-     * null-free terminal review L2: the same projection, read on the broadcast form). Counted on a
-     * receiver the file declares as a {@code ConstVector} and as no other type
-     * ({@link #constValueScan}).
-     */
-    private static final Map<String, Integer> CONST_VALUE_CEILING = Map.of();
-
     /** The totals the rosters add up to — asserted, so a roster edit cannot drift from them. */
     private static final int RESOLVED_TOTAL = 0;
 
     private static final int MEMBER_VALUE_TOTAL = 0;
-
-    private static final int CONST_VALUE_TOTAL = 0;
 
     /**
      * ⭐ {@code PLAN-retire-untyped-resolved-view} (RV-T4): {@code .present()} — the non-null
@@ -96,19 +86,38 @@ class UntypedProjectionConsumerCensusTest
      * ({@code TypedValue.present()}, which refuses a missing carrier) — or its reference. Its
      * readers are the named untyped-transport residue the typed descriptor model (SPEC §1.6)
      * retires: an EXACT roster, so a new reader reds (read {@code cell()} / {@code missing()}
-     * first) and a retired one lowers it. ⚠ The scan is textual: the roster also holds the other
-     * accessors named {@code present()} at {@code d275606e} ({@code Primitives.MemberSet} and the
-     * like — 15 lines: {@code GroupSemantics} 7, {@code IndexHelper} 2, {@code Primitives} 3,
-     * {@code RulePackageLoader} 3).
+     * first) and a retired one lowers it. Each read is classified by its receiver
+     * ({@link #presentScan}, T2 fold L1): the record accessors that share the name
+     * ({@link #ACCESSOR_TYPES}) are a roster of their own, so a carrier read added beside a retired
+     * accessor read moves both rosters instead of keeping one per-file count.
      */
     private static final Pattern PRESENT = Pattern
             .compile("\\.\\s*present\\s*\\(\\s*\\)|::\\s*present\\b");
 
-    /** The exact roster of {@code .present()} code lines, per file. */
-    private static final Map<String, Integer> PRESENT_ROSTER = ceiling("RulePackageLoader.java=3",
-            "exec/BindingValue.java=2", "exec/DictionaryFunctions.java=1", "exec/FindVars.java=2",
+    /**
+     * One {@code present()} read and its receiver: a call whose answer it reads ({@code keyPart(…)}
+     * , {@code x.value(row)}), a name, a nested call, or the type of a method reference.
+     */
+    private static final Pattern PRESENT_READ = Pattern.compile(
+            "(?:\\b(\\w+)\\s*\\([^()]*\\)|\\b([A-Za-z_]\\w*)|\\))\\s*\\.\\s*present\\s*\\(\\s*\\)"
+                    + "|\\b(\\w+)\\s*::\\s*present\\b");
+
+    /**
+     * The record types with a component named {@code present} that are not the carrier: a receiver
+     * declared as one of them (its nearest preceding declaration in the file) reads an accessor.
+     */
+    static final java.util.Set<String> ACCESSOR_TYPES = java.util.Set.of("KeyPart", "Grouping",
+            "MemberSet", "UnknownStandardKey", "StrayElementKey");
+
+    /**
+     * The calls whose answer is one of {@link #ACCESSOR_TYPES} ({@code GroupSemantics.keyPart}).
+     */
+    static final java.util.Set<String> ACCESSOR_CALLS = java.util.Set.of("keyPart");
+
+    /** The exact roster of the carrier's {@code .present()} code lines, per file. */
+    private static final Map<String, Integer> PRESENT_ROSTER = ceiling("exec/BindingValue.java=2",
+            "exec/DictionaryFunctions.java=1", "exec/FindVars.java=2",
             "exec/FindingIdentity.java=1", "exec/GroupReadTable.java=1",
-            "exec/GroupSemantics.java=7", "exec/IndexHelper.java=2",
             "exec/ListFunctionSupport.java=5", "exec/Minus.java=1", "exec/OrderedLists.java=1",
             "exec/ReferencedDatasetVariables.java=1", "exec/RuleRunner.java=2",
             "exec/ScalarMetadataFunctions.java=1", "expr/eval/CaseFold.java=1",
@@ -116,8 +125,14 @@ class UntypedProjectionConsumerCensusTest
             "expr/eval/DynamicColumnRead.java=2", "expr/eval/ElementwiseLift.java=4",
             "expr/eval/ExprCompiler.java=17", "expr/eval/InternKey.java=1",
             "expr/eval/ListArgument.java=2", "expr/eval/ListVector.java=1",
-            "expr/eval/Primitives.java=18", "expr/eval/TextFunctions.java=3",
+            "expr/eval/Primitives.java=14", "expr/eval/TextFunctions.java=3",
             "expr/eval/spi/BuiltinFunctions.java=6");
+
+    /** The exact roster of the record accessors' {@code .present()} code lines, per file. */
+    private static final Map<String, Integer> ACCESSOR_ROSTER = ceiling("RulePackageLoader.java=3",
+            "exec/GroupSemantics.java=7", "exec/IndexHelper.java=2", "expr/eval/Primitives.java=4");
+
+    private static final int ACCESSOR_TOTAL = 16;
 
     /**
      * {@code PLAN-in-cell-member-exact-value} (C7) lowered it by one: the per-row bound member
@@ -125,9 +140,10 @@ class UntypedProjectionConsumerCensusTest
      * cell through one {@code memberItem}, which falls back to {@code present()} for a payload.
      * {@code PLAN-merged-table-scan-operators} T3 raised it by one: {@code Primitives.MemberProbe}
      * reads the member set's {@code MemberSet.present()} (the record accessor, not the carrier's)
-     * once per membership call, to prepare its members.
+     * once per membership call, to prepare its members. The T2 fold (L1) split the 87 lines by
+     * receiver: 71 carrier reads, 16 record accessors ({@link #ACCESSOR_ROSTER}).
      */
-    private static final int PRESENT_TOTAL = 87;
+    private static final int PRESENT_TOTAL = 71;
 
     /**
      * ⭐ {@code PLAN-retire-untyped-resolved-view} P7 (RV-T2): the retired wrapper
@@ -158,32 +174,6 @@ class UntypedProjectionConsumerCensusTest
 
     private static final int HAND_OVER_TOTAL = 49;
 
-    /** A no-argument {@code x.value()} read on a lower-case receiver. */
-    private static final Pattern VALUE_READ = Pattern
-            .compile("\\b([a-z]\\w*)\\s*\\.\\s*value\\s*\\(\\s*\\)");
-
-    /** A {@code ConstVector} type name, simple or fully qualified. */
-    private static final String CONST_VECTOR = "(?:[a-z]\\w*\\.)*ConstVector";
-
-    /**
-     * The receiver-free forms of {@code ConstVector.value()} (review B LOW-4): a cast read
-     * {@code ((ConstVector) v).value()}, a method reference {@code ConstVector::value}, and a
-     * record deconstruction binding the {@code value} component ({@code instanceof} /
-     * {@code case ConstVector(var x, …)}; an {@code _} first component reads nothing).
-     */
-    private static final List<Pattern> CONST_VALUE_FORMS = List.of(
-            Pattern.compile(
-                    "\\(\\s*" + CONST_VECTOR + "\\s*\\)[^;\\n]*?\\)\\s*\\.\\s*value\\s*\\(\\s*\\)"),
-            Pattern.compile("\\b" + CONST_VECTOR + "\\s*::\\s*value\\b"), Pattern.compile(
-                    "\\b(?:instanceof|case)\\s+" + CONST_VECTOR + "\\s*\\(\\s*(?!_\\s*[,)])"));
-
-    /**
-     * What a {@code var x = …} initialiser that yields a {@code ConstVector} starts with: a cast, a
-     * {@code new}, or a static factory call.
-     */
-    private static final String CONST_VECTOR_INITIALISER = "(?:\\(\\s*" + CONST_VECTOR
-            + "\\s*\\)|new\\s+" + CONST_VECTOR + "\\b|" + CONST_VECTOR + "\\s*\\.)";
-
     private static Map<String, Integer> ceiling(String... entries)
     {
         Map<String, Integer> out = new TreeMap<>();
@@ -213,68 +203,80 @@ class UntypedProjectionConsumerCensusTest
                 "the untyped projection's consumers moved");
         assertEquals(List.of(), movement(MEMBER_VALUE_CEILING, memberValue, ".memberValue()"),
                 "the member projection's consumers moved");
-        assertEquals(CONST_VALUE_TOTAL, sum(CONST_VALUE_CEILING),
-                "the ConstVector.value() roster's total");
-        assertEquals(List.of(),
-                movement(CONST_VALUE_CEILING, constValueScan(MAIN), "ConstVector.value()"),
-                "the broadcast projection's consumers moved");
     }
 
 
     /**
-     * The code lines reading {@code x.value()} where the NEAREST preceding declaration of {@code x}
-     * in the file ({@code Type x}, a pattern variable or a qualified type included, or a
-     * {@code var x} initialised by a cast, a {@code new} or a factory of {@code ConstVector})
-     * declares a {@code ConstVector} — so an {@code Expr.Lit list} read beside a
-     * {@code ConstVector list} elsewhere in one file is not counted — plus the receiver-free forms
-     * ({@link #CONST_VALUE_FORMS}: a cast read, a method reference, a deconstruction). The scan is
-     * textual: a heuristic, held to the roster exactly and to the sensitivity arms below.
+     * The {@code present()} code lines per {@code root}-relative file, split by receiver: [0] the
+     * carrier's, [1] a record accessor's — a read whose receiver is a call in
+     * {@link #ACCESSOR_CALLS}, a method reference of a type in {@link #ACCESSOR_TYPES}, or a name
+     * whose NEAREST preceding declaration in the file has such a type; every other read (a
+     * {@code TypedValue}, a {@code var}, a chained call, an undeclared name) counts as the
+     * carrier's. A line holding both counts in both. Textual: held to the rosters exactly and to
+     * the sensitivity arm below.
      */
-    static Map<String, Integer> constValueScan(Path root) throws IOException
+    static List<Map<String, Integer>> presentScan(Path root) throws IOException
     {
-        Map<String, Integer> out = new TreeMap<>();
+        Map<String, Integer> carrier = new TreeMap<>();
+        Map<String, Integer> accessor = new TreeMap<>();
         try (Stream<Path> files = Files.walk(root))
         {
             for (Path p : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
             {
                 String code = stripComments(Files.readString(p, StandardCharsets.UTF_8));
-                java.util.Set<Integer> lines = new java.util.TreeSet<>();
-                java.util.regex.Matcher read = VALUE_READ.matcher(code);
+                java.util.Set<Integer> carrierLines = new java.util.TreeSet<>();
+                java.util.Set<Integer> accessorLines = new java.util.TreeSet<>();
+                java.util.regex.Matcher read = PRESENT_READ.matcher(code);
                 while (read.find())
                 {
-                    String name = read.group(1);
-                    // a declared type (simple or qualified: the match starts at its simple name)
-                    // or a `var` whose initialiser yields a ConstVector (review B LOW-4)
-                    java.util.regex.Matcher decl = Pattern
-                            .compile("\\b([A-Z][\\w.]*(?:<[^>]*>)?)\\s+" + name + "\\b|\\bvar\\s+"
-                                    + name + "\\s*=\\s*(" + CONST_VECTOR_INITIALISER + ")?")
-                            .matcher(code.substring(0, read.start()));
-                    String type = null;
-                    while (decl.find())
+                    boolean isAccessor;
+                    if (read.group(3) != null)
                     {
-                        type = decl.group(1) != null ? decl.group(1)
-                                : decl.group(2) != null ? "ConstVector" : "var";
+                        isAccessor = ACCESSOR_TYPES.contains(read.group(3));
                     }
-                    if ("ConstVector".equals(type))
+                    else if (read.group(1) != null)
                     {
-                        lines.add(lineOf(code, read.start()));
+                        isAccessor = ACCESSOR_CALLS.contains(read.group(1));
                     }
+                    else
+                    {
+                        isAccessor = read.group(2) != null && ACCESSOR_TYPES.contains(
+                                declaredType(code.substring(0, read.start()), read.group(2)));
+                    }
+                    (isAccessor ? accessorLines : carrierLines).add(lineOf(code, read.start()));
                 }
-                for (Pattern form : CONST_VALUE_FORMS)
+                String rel = root.relativize(p).toString().replace('\\', '/');
+                if (!carrierLines.isEmpty())
                 {
-                    java.util.regex.Matcher m = form.matcher(code);
-                    while (m.find())
-                    {
-                        lines.add(lineOf(code, m.start()));
-                    }
+                    carrier.put(rel, carrierLines.size());
                 }
-                if (!lines.isEmpty())
+                if (!accessorLines.isEmpty())
                 {
-                    out.put(root.relativize(p).toString().replace('\\', '/'), lines.size());
+                    accessor.put(rel, accessorLines.size());
                 }
             }
         }
-        return out;
+        return List.of(carrier, accessor);
+    }
+
+
+    /**
+     * The simple name of the type {@code name}'s nearest declaration in {@code code} declares
+     * ({@code Type name}, qualified or generic), {@code "var"} for a {@code var}, else {@code ""}.
+     */
+    private static String declaredType(String code, String name)
+    {
+        java.util.regex.Matcher decl = Pattern.compile("\\b([A-Z][\\w.]*(?:<[^>]*>)?)\\s+"
+                + Pattern.quote(name) + "\\b|\\bvar\\s+" + Pattern.quote(name) + "\\b")
+                .matcher(code);
+        String type = "";
+        while (decl.find())
+        {
+            type = decl.group(1) == null ? "var" : decl.group(1);
+        }
+        int generic = type.indexOf('<');
+        String raw = generic < 0 ? type : type.substring(0, generic);
+        return raw.substring(raw.lastIndexOf('.') + 1);
     }
 
 
@@ -321,66 +323,68 @@ class UntypedProjectionConsumerCensusTest
     }
 
 
-    /** RV-T4: the {@code present()} readers, exactly — they may only fall. */
+    /**
+     * RV-T4: the carrier's {@code present()} readers, exactly — they may only fall — and the record
+     * accessors of the same name, exactly (T2 fold L1); together every {@code present()} line.
+     */
     @Test
     void thePresentReadersAreExactlyTheRoster() throws IOException
     {
         assertEquals(PRESENT_TOTAL, sum(PRESENT_ROSTER), "the .present() roster's total");
-        assertEquals(List.of(),
-                movement(PRESENT_ROSTER, scan(MAIN, PRESENT, new int[1]), ".present()"),
+        assertEquals(ACCESSOR_TOTAL, sum(ACCESSOR_ROSTER), "the accessor roster's total");
+        List<Map<String, Integer>> found = presentScan(MAIN);
+        assertEquals(List.of(), movement(PRESENT_ROSTER, found.get(0), ".present()"),
                 "the present() readers moved");
-    }
-
-
-    /** L2's sensitivity arm: the broadcast scan counts a planted reader, not a same-named other. */
-    @Test
-    void theConstValueScanCountsAPlantedReaderAndNotAnotherType(@TempDir Path fixture)
-        throws IOException
-    {
-        Path pkg = Files.createDirectories(fixture.resolve("expr/eval"));
-        Files.writeString(pkg.resolve("Planted.java"), String.join("\n", "package x;",
-                "class Planted {",
-                "  Object a(Vector v) { return v instanceof ConstVector cv ? cv.value() : null; }",
-                "  // cv.value() in a comment", "}"), StandardCharsets.UTF_8);
-        Files.writeString(pkg.resolve("Shadowed.java"),
-                String.join("\n", "package x;", "class Shadowed {",
-                        "  void a() { ConstVector list = null; }",
-                        "  Object b(Expr.Lit list) { return list.value(); }", "}"),
-                StandardCharsets.UTF_8);
-        assertEquals(Map.of("expr/eval/Planted.java", 1), constValueScan(fixture));
+        assertEquals(List.of(), movement(ACCESSOR_ROSTER, found.get(1), "an accessor present()"),
+                "the record accessors named present() moved");
+        Map<String, Integer> every = scan(MAIN, PRESENT, new int[1]);
+        assertEquals(PRESENT_TOTAL + ACCESSOR_TOTAL, sum(every),
+                "every present() line is classified once (no line carries both kinds today)");
     }
 
 
     /**
-     * Review B LOW-4's sensitivity arm: the forms the receiver-and-declaration scan was blind to —
-     * a cast read (simple and qualified), a {@code var} initialised by a cast or a factory, a
-     * qualified declaration, a deconstruction binding the {@code value} component and a method
-     * reference — each count once; a deconstruction that discards the component, a {@code var} of
-     * another type and a comment do not. The method references of the two other projections count
-     * too.
+     * L1's sensitivity arm: the receiver decides — a carrier read, a chained read, a {@code var}
+     * and the carrier's method reference count as the carrier's; a {@code MemberSet} /
+     * {@code KeyPart} receiver, a {@code keyPart(…)} call and the accessor's method reference as an
+     * accessor; a comment as neither.
      */
     @Test
-    void theConstValueScanCountsEveryReadingForm(@TempDir Path fixture) throws IOException
+    void thePresentScanSplitsCarrierFromAccessorReads(@TempDir Path fixture) throws IOException
+    {
+        Path pkg = Files.createDirectories(fixture.resolve("exec"));
+        Files.writeString(pkg.resolve("Readers.java"), String.join("\n", "package x;",
+                "class Readers {", "  Object a(TypedValue tv) { return tv.present(); }",
+                "  boolean b(MemberSet set) { return set.present().isEmpty(); }",
+                "  boolean c(GroupKeyPolicy.KeyPart part) { return part.present(); }",
+                "  Object d(Vector v) { return v.value(0).present(); }",
+                "  boolean e(Object col) { return keyPart(col, 0).present(); }",
+                "  java.util.function.Function<TypedValue, Object> f = TypedValue::present;",
+                "  java.util.function.Function<MemberSet, Object> g = MemberSet::present;",
+                "  Object h() { var x = make(); return x.present(); }",
+                "  // tv.present() and set.present() in a comment", "}"), StandardCharsets.UTF_8);
+        List<Map<String, Integer>> found = presentScan(fixture);
+        assertEquals(Map.of("exec/Readers.java", 4), found.get(0),
+                "a, d, f and h read the carrier");
+        assertEquals(Map.of("exec/Readers.java", 4), found.get(1),
+                "b, c, e and g read an accessor");
+    }
+
+
+    /**
+     * The method references of the two banned projections count (the scan's second alternative); a
+     * comment does not.
+     */
+    @Test
+    void theMethodReferencesOfTheBannedProjectionsCount(@TempDir Path fixture) throws IOException
     {
         Path pkg = Files.createDirectories(fixture.resolve("expr/eval"));
-        Files.writeString(pkg.resolve("Forms.java"), String.join("\n", "package x;",
-                "class Forms {", "  Object a(Vector v) { return ((ConstVector) v).value(); }",
-                "  Object b(Vector v) { return ((net.cumba.corej.core.expr.eval.ConstVector) v).value(); }",
-                "  Object c(Vector v) { var cv = (ConstVector) v; return cv.value(); }",
-                "  Object d() { var made = ConstVector.of(\"x\"); return made.value(); }",
-                "  Object e(net.cumba.corej.core.expr.eval.ConstVector full) { return full.value(); }",
-                "  Object f(Vector v) { return v instanceof ConstVector(var payload, var t, var tv) ? payload : null; }",
-                "  Object g(Vector v) { return v instanceof ConstVector(_, var t, var tv) ? t : null; }",
-                "  java.util.function.Function<ConstVector, Object> h = ConstVector::value;",
-                "  Object i(Vector v) { var other = v.toString(); return other.value(); }",
-                "  // ((ConstVector) v).value() and ConstVector::value in a comment",
+        Files.writeString(pkg.resolve("Refs.java"), String.join("\n", "package x;", "class Refs {",
                 "  java.util.function.Function<TypedValue, Object> r = TypedValue::resolved;",
                 "  java.util.function.Function<ConstVector, Object> m = ConstVector::memberValue;",
-                "}"), StandardCharsets.UTF_8);
-        assertEquals(Map.of("expr/eval/Forms.java", 7), constValueScan(fixture),
-                "a, b, c, d, e, f and h read ConstVector.value(); g, i and the comment do not");
-        assertEquals(Map.of("expr/eval/Forms.java", 1), scan(fixture, RESOLVED, new int[1]));
-        assertEquals(Map.of("expr/eval/Forms.java", 1), scan(fixture, MEMBER_VALUE, new int[1]));
+                "  // TypedValue::resolved in a comment", "}"), StandardCharsets.UTF_8);
+        assertEquals(Map.of("expr/eval/Refs.java", 1), scan(fixture, RESOLVED, new int[1]));
+        assertEquals(Map.of("expr/eval/Refs.java", 1), scan(fixture, MEMBER_VALUE, new int[1]));
     }
 
 

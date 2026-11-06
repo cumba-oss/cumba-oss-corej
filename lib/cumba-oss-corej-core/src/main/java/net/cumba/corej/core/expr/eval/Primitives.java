@@ -1316,12 +1316,13 @@ public final class Primitives
      * through its cleaned text, never its raw double — and a resolved literal / computed value's
      * payload itself, so a {@link Number} stays a number ({@link #isIsoText} / {@link #isTimeText}
      * read a number's type, not its digits). ⛔ Only for a present carrier: every caller answers the
-     * missing case first ({@link TypedValue#present()} refuses one).
+     * missing case first, and {@link TypedValue#present()} refuses one — for a cell-sourced carrier
+     * too, which answers its cell's text through it (T2 fold M2: the former {@code sourceCell()}
+     * branch read a missing cell's marker text silently).
      */
     private static Object comparand(TypedValue target)
     {
-        IDataValue source = target.sourceCell();
-        return source != null ? source.getValueAsString() : target.present();
+        return target.present();
     }
 
 
@@ -2758,9 +2759,15 @@ public final class Primitives
                     missing.add(mv);
                     continue;
                 }
-                // Never null (NNL §1) — the list passed the ListValueGuard at its birth site.
+                // Never null (NNL §1) — the list passed the ListValueGuard at its birth site. A
+                // number PAYLOAD (a $-list literal, a computed value) is its canonical text, as ==
+                // renders it (ExprCompiler.canonicalNumberText: 1.0 is "1", 1e-5 "0.00001"), never
+                // Double.toString's "1.0" / "1.0E-5" — D81 (T2 fold of
+                // PLAN-in-subfloor-double-membership L4). The text parses back to the same double,
+                // so a numeric probe's verdict does not move.
                 String text = item instanceof IDataValue cell ? cell.getValueAsString()
-                        : item.toString();
+                        : item instanceof Number number ? ExprCompiler.canonicalNumberText(number)
+                                : item.toString();
                 present.add(text);
                 // P1b (CM-1 (b′)): a distinct member that is a numeric cell (NumberMember) is
                 // classified as the cell itself is — its text (unchanged) and its exact value. A

@@ -264,6 +264,85 @@ class InLowersIntoEqualityTest
     }
 
     /**
+     * Number PAYLOAD members — the values a {@code $}-list or a computed set holds (a list literal
+     * in a binding is {@code Double} per {@code CheckExpressionParser}) — beside a cell and a text.
+     */
+    private static final List<Object> PAYLOAD_MEMBERS = List.of(1.0, 1e-5, 5.0, 5L, 5e-14,
+            0.1 + 0.2, 1e300, "5");
+
+    /** Character probes spelling the payloads both ways ({@code "1"} and {@code "1.0"}). */
+    private static final IDataTable TEXTS = MockTable.of().col("C", "1", "1.0", "0.00001", "1.0E-5",
+            "5", "5.0", "0", "5.0E-14", "0.30000000000000004", "1E+300", "abc", "").build();
+
+    /**
+     * ⭐ T2 fold of {@code PLAN-in-subfloor-double-membership} L4 (and the member-side twin of
+     * {@code PLAN-in-cell-member-exact-value}): D81 over a set of number PAYLOADS. {@code ==}
+     * renders a payload through {@code canonicalNumberText} ({@code 1.0} reads {@code "1"},
+     * {@code 1e-5} reads {@code "0.00001"}); {@code MemberSet.of} rendered it with
+     * {@code toString()} ({@code "1.0"}, {@code "1.0E-5"}), so the character cell {@code "1"} was
+     * {@code == 1} but not {@code in [1]} — and {@code "1.0"} the other way round. For every
+     * non-empty subset of {@link #PAYLOAD_MEMBERS} and every probe of the character and the numeric
+     * fixture, {@link Primitives#isMember} and {@link Primitives#membership} answer the member-wise
+     * OR of {@link Primitives#equality} against each member as a {@code ConstVector} payload.
+     */
+    @Test
+    void aNumberPayloadMemberIsAMemberExactlyWhenItEqualsTheProbe()
+    {
+        List<String> wrong = new ArrayList<>();
+        for (Object[] probeSet : new Object[][]
+        {
+                {
+                        TEXTS, "C", 12
+                },
+                {
+                        NUM, "D", NUM_ROWS
+                },
+                {
+                        NUM, "L", NUM_ROWS
+                }
+        })
+        {
+            IDataTable table = (IDataTable) probeSet[0];
+            String colName = (String) probeSet[1];
+            int rows = (Integer) probeSet[2];
+            Vector col = VectorLayerTest.col(table, colName);
+            BitSet[] eq = new BitSet[PAYLOAD_MEMBERS.size()];
+            for (int m = 0; m < eq.length; m++)
+            {
+                eq[m] = Primitives.equality(col, ConstVector.of(PAYLOAD_MEMBERS.get(m)), rows,
+                        false, false, false, false);
+            }
+            for (int mask = 1; mask < 1 << PAYLOAD_MEMBERS.size(); mask++)
+            {
+                List<Object> members = new ArrayList<>();
+                BitSet expected = new BitSet(rows);
+                for (int m = 0; m < eq.length; m++)
+                {
+                    if ((mask & 1 << m) != 0)
+                    {
+                        members.add(PAYLOAD_MEMBERS.get(m));
+                        expected.or(eq[m]);
+                    }
+                }
+                Primitives.MemberSet set = Primitives.MemberSet.of(members);
+                BitSet vector = Primitives.membership(col, set, rows, false);
+                for (int row = 0; row < rows; row++)
+                {
+                    boolean in = Primitives.isMember(col.value(row).cell(), set);
+                    if (in != expected.get(row) || vector.get(row) != expected.get(row))
+                    {
+                        wrong.add(colName + "[" + row + "] in " + members + ": isMember " + in
+                                + ", vector " + vector.get(row) + ", == " + expected.get(row));
+                    }
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(),
+                () -> wrong.size() + " (probe, payload set) disagreements, first "
+                        + wrong.subList(0, Math.min(5, wrong.size())));
+    }
+
+    /**
      * The members of the reader-route case: string members, members a number payload renders
      * ({@code "0"}, {@code "5"}, {@code "17"}), the sub-floor and boundary texts, and texts that do
      * not parse.
