@@ -2,7 +2,6 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -81,52 +80,135 @@ class FindingValuesTypedDefaultTest
 
 
     /**
-     * G-514 CS-D17 ({@code PLAN-corej-engine-cdash-codelist-synonyms} section 4 row 11c): an output
-     * entry of a list-valued attribute types as a list whatever its name's suffix — the reverse
-     * operand of an {@code isList()} attribute, never its provider key — so where the attribute is
-     * absent the entry reports as {@code …_coded_values} does, never {@code ""}: the two new term
-     * lists, the {@code define_variable_vlm_origin_types} family and
-     * {@code define_dataset_subclass} (the reverse operand of {@code ds_subclass}, whose provider
-     * key is {@code subclasses}).
+     * G-514 CS-D17 ({@code PLAN-corej-engine-cdash-codelist-synonyms} section 4 row 11c, code
+     * review M1): an output entry of a list-valued attribute types as a list whatever its name's
+     * suffix — the reverse operand of an {@code isList()} attribute, never its provider key — and
+     * where the attribute is absent the finding reports the value the Check compared against: the
+     * empty list {@code []}, exactly as {@code …_coded_values} does (M3, {@link OutputEntryKind}'s
+     * one-type-source promise). The two new term lists, the
+     * {@code define_variable_vlm_origin_types} family and {@code define_dataset_subclass} (the
+     * reverse operand of {@code ds_subclass}, whose provider key is {@code subclasses}), with the
+     * dataset undeclared and declared without a subclass.
      */
     @Test
-    void s1AnAbsentListAttributeOfAnySuffixReportsAsCodedValues() throws Exception
+    void s1AnAbsentListAttributeOfAnySuffixReportsTheEmptyList() throws Exception
     {
-        Rule rule = load("""
-                {"Core":{"Id":"R1"},"Sensitivity":"Record",
-                 "Check":{"all":[{"expression": "not empty(var_role(\\"LIBRARY\\"))"},
-                                 {"expression": "not empty(var_role(\\"DEFINE\\"))"}]},
-                 "Outcome":{"Message":"m","Output_Variables":["variable_name",
-                   "library_variable_codelist_coded_values",
-                   "library_variable_codelist_term_synonyms",
-                   "library_variable_codelist_term_pref_terms",
-                   "define_variable_vlm_origin_types",
-                   "define_variable_vlm_origin_types_without_method",
-                   "define_variable_vlm_origin_types_unexplained",
-                   "define_dataset_subclass"]}}""");
+        Rule rule = load(LIST_ENTRIES_RULE);
         MetadataProvider library = new StubMetadataProvider().variable("DM",
                 Map.of("name", "SEX", "role", "Identifier"));
-        MetadataProvider define = new StubMetadataProvider().variable("DM",
+        IDataTable dm = MockTable.of().name("DM").col("SEX", "F").build();
+        MetadataProvider undeclared = new StubMetadataProvider().variable("DM",
                 Map.of("name", "SEX", "role", "Qualifier"));
+        MetadataProvider noSubclass = new StubMetadataProvider()
+                .variable("DM", Map.of("name", "SEX", "role", "Qualifier"))
+                .declares("DM", "SPECIAL PURPOSE");
+
+        for (MetadataProvider define : List.of(undeclared, noSubclass))
+        {
+            Map<String, String> v = single(
+                    RuleRunnerCalls.execute(rule, dm, _ -> null, "DM", library, null, define));
+            assertEquals("[]", v.get("library_variable_codelist_coded_values"), v.toString());
+            for (String entry : LIST_ENTRIES)
+            {
+                assertEquals(OutputEntryKind.LIST, OutputEntryKind.of(entry), entry);
+                assertEquals("[]", v.get(entry), entry + ": the empty list the Check read — " + v);
+            }
+            assertNullFree(v);
+        }
+    }
+
+
+    /**
+     * G-514 code review M1: a present list attribute reports the canonical list form the
+     * per-variable projection prints ({@code [a, b]}, sorted, no inner quotes), never the raw JSON
+     * of the provider channel ({@code ["a","b"]}) — the variable-scope entries and the
+     * dataset-scope {@code define_dataset_subclass} alike.
+     */
+    @Test
+    void s1APresentListAttributeReportsTheCanonicalList() throws Exception
+    {
+        Rule rule = load(LIST_ENTRIES_RULE);
+        MetadataProvider library = new StubMetadataProvider().variable("DM",
+                Map.of("name", "SEX", "role", "Identifier"));
+        MetadataProvider define = new StubMetadataProvider()
+                .variable("DM",
+                        Map.of("name", "SEX", "role", "Qualifier", "vlm_origin_types",
+                                "[\"Derived\",\"Assigned\"]", "vlm_origin_types_without_method",
+                                "[\"Derived\"]"))
+                .declares("DM", "SPECIAL PURPOSE", "TIME-TO-EVENT", "ADVERSE EVENT");
         IDataTable dm = MockTable.of().name("DM").col("SEX", "F").build();
 
         Map<String, String> v = single(
                 RuleRunnerCalls.execute(rule, dm, _ -> null, "DM", library, null, define));
 
-        String codedValues = v.get("library_variable_codelist_coded_values");
-        assertNotEquals("", codedValues, v.toString());
-        for (String entry : List.of("library_variable_codelist_term_synonyms",
-                "library_variable_codelist_term_pref_terms", "define_variable_vlm_origin_types",
-                "define_variable_vlm_origin_types_without_method",
-                "define_variable_vlm_origin_types_unexplained", "define_dataset_subclass"))
-        {
-            assertEquals(OutputEntryKind.LIST, OutputEntryKind.of(entry), entry);
-            assertTrue(v.containsKey(entry), entry + " is reported: " + v);
-            assertNotEquals("", v.get(entry), entry + ": a list, never \"\" — " + v);
-        }
+        assertEquals("[ADVERSE EVENT, TIME-TO-EVENT]", v.get("define_dataset_subclass"),
+                v.toString());
+        assertEquals("[Assigned, Derived]", v.get("define_variable_vlm_origin_types"),
+                v.toString());
+        assertEquals("[Derived]", v.get("define_variable_vlm_origin_types_without_method"),
+                v.toString());
+        assertEquals("[]", v.get("define_variable_vlm_origin_types_unexplained"), v.toString());
         assertNullFree(v);
     }
 
+
+    /**
+     * G-514 code review M1, the dataset-level path ({@code extractOutputValues}): a dataset-level
+     * finding on the subclass arm of {@code COREJ-ADAM-0051}'s Check (verbatim) reports the
+     * declared subclass list in the canonical form (before the fold the entry was omitted on this
+     * path), and one on a dataset whose define declares no subclass — or in a run with no define at
+     * all — reports the empty list the Check read: never {@code ""}, never {@code .}, never an
+     * omitted entry.
+     */
+    @Test
+    void s5ADatasetLevelFindingReportsTheSubclassListAsTheCheckReadIt() throws Exception
+    {
+        Rule tte = load("""
+                {"Core":{"Id":"R1"},"Sensitivity":"Dataset",
+                 "Check":{"expression": "\\"TIME-TO-EVENT\\" in upper(ds_subclass(\\"DEFINE\\"))"},
+                 "Outcome":{"Message":"m","Output_Variables":["define_dataset_subclass"]}}""");
+        Rule any = load("""
+                {"Core":{"Id":"R1"},"Sensitivity":"Dataset",
+                 "Check":{"expression": "record_count() > 0"},
+                 "Outcome":{"Message":"m","Output_Variables":["define_dataset_subclass"]}}""");
+        IDataTable adtte = MockTable.of().name("ADTTE").col("USUBJID", "S1").build();
+        MetadataProvider tteDefine = new StubMetadataProvider().declares("ADTTE",
+                "OCCURRENCE DATA STRUCTURE", "TIME-TO-EVENT");
+        MetadataProvider noSubclass = new StubMetadataProvider().declares("ADTTE",
+                "BASIC DATA STRUCTURE");
+
+        Map<String, String> fired = single(
+                RuleRunnerCalls.execute(tte, adtte, _ -> null, "ADTTE", null, null, tteDefine));
+        assertEquals("[TIME-TO-EVENT]", fired.get("define_dataset_subclass"), fired.toString());
+        assertNullFree(fired);
+        Map<String, String> declaredNone = single(
+                RuleRunnerCalls.execute(any, adtte, _ -> null, "ADTTE", null, null, noSubclass));
+        assertEquals("[]", declaredNone.get("define_dataset_subclass"), declaredNone.toString());
+        assertNullFree(declaredNone);
+        Map<String, String> noDefine = single(
+                RuleRunnerCalls.execute(any, adtte, _ -> null, "ADTTE", null, null, null));
+        assertEquals("[]", noDefine.get("define_dataset_subclass"), noDefine.toString());
+        assertNullFree(noDefine);
+    }
+
+    /** The list-valued entries of row 11c, the coded values beside them as the reference. */
+    private static final String LIST_ENTRIES_RULE = """
+            {"Core":{"Id":"R1"},"Sensitivity":"Record",
+             "Check":{"all":[{"expression": "not empty(var_role(\\"LIBRARY\\"))"},
+                             {"expression": "not empty(var_role(\\"DEFINE\\"))"}]},
+             "Outcome":{"Message":"m","Output_Variables":["variable_name",
+               "library_variable_codelist_coded_values",
+               "library_variable_codelist_term_synonyms",
+               "library_variable_codelist_term_pref_terms",
+               "define_variable_vlm_origin_types",
+               "define_variable_vlm_origin_types_without_method",
+               "define_variable_vlm_origin_types_unexplained",
+               "define_dataset_subclass"]}}""";
+
+    private static final List<String> LIST_ENTRIES = List.of(
+            "library_variable_codelist_term_synonyms", "library_variable_codelist_term_pref_terms",
+            "define_variable_vlm_origin_types", "define_variable_vlm_origin_types_without_method",
+            "define_variable_vlm_origin_types_unexplained", "define_dataset_subclass");
 
     @Test
     void s1AuthoredAndDerivedCharAttributesWithNoValueBothReportTheEmptyString() throws Exception

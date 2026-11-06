@@ -1402,9 +1402,10 @@ public final class StageAChecker
             return Primitive.NUMBER;
         }
         // G-514 CS-D17 (PLAN-corej-engine-cdash-codelist-synonyms E5): an operand of a list-valued
-        // attribute types as a list whatever its suffix, so an absent entry reports `.` as
-        // ..._coded_values does — library_variable_codelist_term_synonyms / _pref_terms, the
-        // define_variable_vlm_origin_types family, define_dataset_subclass
+        // attribute types as a list whatever its suffix — library_variable_codelist_term_synonyms
+        // / _pref_terms, the define_variable_vlm_origin_types family, define_dataset_subclass. An
+        // absent attribute still reports the empty list [] its accessor answers (code review M1);
+        // the list default `.` is left for an accessor that answers missing
         if (ListAttributeOperands.NAMES.contains(name))
         {
             return new ListOf(Primitive.STRING);

@@ -2,6 +2,7 @@ package net.cumba.corej.core.metadata;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -95,6 +96,25 @@ public final class DefineMetadataListCodec
             }
         }
         return List.of(value);
+    }
+
+
+    /**
+     * The report form of an encoded list — the canonical {@code [a, b, c]}: the decoded elements
+     * ({@link #decode}, so {@code null} / blank is the empty list {@code []}), sorted, no inner
+     * quotes. The one rendering of a list-valued metadata attribute in a finding, at variable and
+     * at dataset scope alike, so a reported list never shows the raw JSON of the provider channel
+     * ({@code PLAN-corej-engine-cdash-codelist-synonyms} code review M1).
+     *
+     * @param value
+     *            the encoded list, may be {@code null}
+     * @return the report form, never {@code null}
+     */
+    public static String reported(@Nullable String value)
+    {
+        List<String> items = new ArrayList<>(decode(value));
+        items.sort(null);
+        return "[" + String.join(", ", items) + "]";
     }
 
 

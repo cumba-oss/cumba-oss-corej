@@ -10406,7 +10406,11 @@ public final class ExprCompiler
      * equals the evaluated one (EC-37 Phase 3, {@code PLAN-auto-output-variables}). Returns
      * {@code null} when {@code operand} is not a dataset-scope operand name, names an
      * attribute/level cell that does not exist, or resolves to nothing at its level — callers omit
-     * the entry rather than reporting a {@code null} value.
+     * the entry rather than reporting a {@code null} value. A list attribute
+     * ({@code define_dataset_subclass}) always answers, in the canonical list form
+     * ({@link DefineMetadataListCodec#reported}): its absent value is the empty list {@code []} the
+     * Check compares against, a declared one {@code [a, b]}, never the raw JSON of the provider
+     * channel ({@code PLAN-corej-engine-cdash-codelist-synonyms} code review M1).
      */
     public static @Nullable String datasetScopeOperandValue(EvaluationContext ctx, String operand)
     {
@@ -10415,7 +10419,8 @@ public final class ExprCompiler
         {
             return null;
         }
-        return attr.normalize(readMetadata(ctx, attr, datasetScopeLevel(operand), null));
+        String raw = readMetadata(ctx, attr, datasetScopeLevel(operand), null);
+        return attr.isList() ? DefineMetadataListCodec.reported(raw) : attr.normalize(raw);
     }
 
 
@@ -10468,12 +10473,13 @@ public final class ExprCompiler
         }
         MetadataAttribute attr = MetadataAttribute
                 .fromFunction("ds_" + ("data_type".equals(suffix) ? "type" : suffix));
-        if (attr == null || attr.scope() != MetadataAttribute.Scope.DATASET || !attr.supports(level)
-                || attr.isList())
+        if (attr == null || attr.scope() != MetadataAttribute.Scope.DATASET
+                || !attr.supports(level))
         {
-            // J-a fold R2 LOW: the alias family is scalar — a LIST attribute (ds_subclass) has no
-            // define_dataset_* / library_dataset_* operand; through here it rendered its raw JSON
-            // list into a finding. The list is read through its function.
+            // A LIST attribute (ds_subclass, DEFINE only) is an operand too: the reverse operand
+            // mapping names define_dataset_subclass, and datasetScopeOperandValue renders it in
+            // the canonical list form (J-a fold R2 LOW removed the alias for printing the raw
+            // JSON; G-514 code review M1 restores it without that).
             return null;
         }
         return attr;

@@ -26,6 +26,7 @@ import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleExecutionStatus;
 import net.cumba.corej.core.exec.RuleRunnerCalls;
+import net.cumba.corej.core.exec.StubMetadataProvider;
 import net.cumba.corej.core.expr.CheckExpressionParser;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.corej.core.model.Rule;
@@ -214,18 +215,39 @@ class DatasetScopeLibraryAccessorTest
 
 
     /**
-     * J-a fold R2 LOW: a LIST attribute ({@code ds_subclass}) has no dataset-scope operand alias —
-     * {@code define_dataset_subclass} resolved through the same table and rendered the raw JSON
-     * list into a finding. The alias family is scalar; the list is read through its function.
+     * A LIST attribute's dataset-scope operand ({@code define_dataset_subclass}, the reverse
+     * operand of {@code ds_subclass}) reports what the Check compared, in the canonical list form:
+     * the empty list {@code []} where the define declares no subclass, does not know the dataset or
+     * is absent (the list channel decodes each to {@code []}), and {@code [a, b]} — sorted, no
+     * inner quotes — for a declared list, never the raw JSON of the provider channel (J-a fold R2
+     * LOW, which first removed the alias for printing that JSON;
+     * {@code PLAN-corej-engine-cdash-codelist-synonyms} code review M1, which restores it in the
+     * canonical form). {@code ds_subclass} has no LIBRARY level, so
+     * {@code library_dataset_subclass} is no operand.
      */
     @Test
-    void aListAttributeHasNoDatasetScopeOperandAlias()
+    void aListAttributeOperandReportsTheCanonicalList()
     {
-        assertFalse(ExprCompiler.isDatasetScopeOperand("define_dataset_subclass"));
+        assertTrue(ExprCompiler.isDatasetScopeOperand("define_dataset_subclass"));
         assertFalse(ExprCompiler.isDatasetScopeOperand("library_dataset_subclass"));
-        IDataTable lb = MockTable.of().name("LB").col("LBTESTCD", "ALB").build();
-        assertNull(ExprCompiler.datasetScopeOperandValue(ctx(lb, null, library()),
-                "define_dataset_subclass"));
+        IDataTable adtte = MockTable.of().name("ADTTE").col("USUBJID", "S1").build();
+        assertEquals("[]", ExprCompiler.datasetScopeOperandValue(ctx(adtte, null, library()),
+                "define_dataset_subclass"), "no define");
+        MetadataProvider unknown = new StubMetadataProvider().declares("ADSL", "ADSL");
+        assertEquals("[]", ExprCompiler.datasetScopeOperandValue(ctx(adtte, unknown, null),
+                "define_dataset_subclass"), "the define does not know the dataset");
+        MetadataProvider none = new StubMetadataProvider().declares("ADTTE",
+                "BASIC DATA STRUCTURE");
+        assertEquals("[]", ExprCompiler.datasetScopeOperandValue(ctx(adtte, none, null),
+                "define_dataset_subclass"), "declared without a subclass");
+        MetadataProvider two = new StubMetadataProvider().declares("ADTTE", "BASIC DATA STRUCTURE",
+                "TIME-TO-EVENT", "ADVERSE EVENT");
+        assertEquals(
+                "[ADVERSE EVENT, TIME-TO-EVENT]", ExprCompiler
+                        .datasetScopeOperandValue(ctx(adtte, two, null), "define_dataset_subclass"),
+                "sorted, never [\"…\",\"…\"]");
+        assertNull(ExprCompiler.datasetScopeOperandValue(ctx(adtte, two, null),
+                "library_dataset_subclass"));
         // the scalar neighbours stay aliases
         assertTrue(ExprCompiler.isDatasetScopeOperand("define_dataset_class"));
         assertTrue(ExprCompiler.isDatasetScopeOperand("library_dataset_label"));

@@ -4116,10 +4116,7 @@ public final class RuleRunner
         {
             return value;
         }
-        List<String> codes = new ArrayList<>(
-                net.cumba.corej.core.metadata.DefineMetadataListCodec.decode(value));
-        codes.sort(null);
-        return "[" + String.join(", ", codes) + "]";
+        return net.cumba.corej.core.metadata.DefineMetadataListCodec.reported(value);
     }
 
 
