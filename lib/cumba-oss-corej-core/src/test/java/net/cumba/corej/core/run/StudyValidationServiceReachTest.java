@@ -312,7 +312,7 @@ class StudyValidationServiceReachTest
 
         assertTrue(
                 String.valueOf(unavailable)
-                        .startsWith("unavailable — the CDISC Library could not be consulted"),
+                        .startsWith("unavailable — no metadata store is configured"),
                 String.valueOf(unavailable));
         assertTrue(String.valueOf(fallback).startsWith("Define-XML (sponsor declarations)"),
                 String.valueOf(fallback));

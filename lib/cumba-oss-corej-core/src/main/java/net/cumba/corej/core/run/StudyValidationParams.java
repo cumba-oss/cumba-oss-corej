@@ -941,11 +941,16 @@ public final class StudyValidationParams
          * @return this builder
          * @throws IllegalArgumentException
          *             when a key or a value is blank, a value contains whitespace, or two keys that
-         *             differ only in letter case name different domains
+         *             differ only in letter case or a file extension name different domains
          */
         public Builder datasetDomainAliases(@Nullable Map<String, String> aAliases)
         {
             Map<String, String> normalised = new LinkedHashMap<>();
+            // E9 T2 review L3: two keys are one member when they match alike — the extension
+            // ignored, as the run matches them (StudyValidationService.DomainAliases) — so
+            // "AE_EXPORT.xpt"=AE and "ae_export"=CM conflict here instead of the run silently
+            // keeping the first
+            Map<String, String> byMember = new LinkedHashMap<>();
             if (aAliases != null)
             {
                 for (Map.Entry<String, String> e : aAliases.entrySet())
@@ -962,12 +967,14 @@ public final class StudyValidationParams
                     }
                     String key = name.toUpperCase(Locale.ROOT);
                     String value = domain.toUpperCase(Locale.ROOT);
-                    String earlier = normalised.putIfAbsent(key, value);
+                    String earlier = byMember.putIfAbsent(StudyValidationService.stripExtUpper(key),
+                            value);
                     if (earlier != null && !earlier.equals(value))
                     {
                         throw new IllegalArgumentException("dataset " + key
                                 + " is aliased to two domains: " + earlier + " and " + value);
                     }
+                    normalised.putIfAbsent(key, value);
                 }
             }
             datasetDomainAliases = normalised;
@@ -1031,6 +1038,9 @@ public final class StudyValidationParams
                 java.util.Collection<Map.Entry<String, String>> aScenarios)
         {
             Map<String, DeclaredScenario> normalised = new LinkedHashMap<>();
+            // the twin of datasetDomainAliases' member key (E9 T2 review L3): matched as the run
+            // matches it, the extension ignored
+            Map<String, DeclaredScenario> byMember = new LinkedHashMap<>();
             for (Map.Entry<String, String> e : aScenarios)
             {
                 String name = e.getKey() == null ? "" : e.getKey().strip();
@@ -1049,13 +1059,15 @@ public final class StudyValidationParams
                 String key = name.toUpperCase(Locale.ROOT);
                 DeclaredScenario declared = new DeclaredScenario(domain.toUpperCase(Locale.ROOT),
                         scenario);
-                DeclaredScenario earlier = normalised.putIfAbsent(key, declared);
+                DeclaredScenario earlier = byMember
+                        .putIfAbsent(StudyValidationService.stripExtUpper(key), declared);
                 if (earlier != null && !earlier.equals(declared))
                 {
                     throw new IllegalArgumentException("dataset " + key
                             + " is declared in two CDASH scenarios: " + earlier.domain() + ":"
                             + earlier.scenario() + " and " + domain + ":" + scenario);
                 }
+                normalised.putIfAbsent(key, declared);
             }
             datasetCdashScenarios = normalised;
             return this;

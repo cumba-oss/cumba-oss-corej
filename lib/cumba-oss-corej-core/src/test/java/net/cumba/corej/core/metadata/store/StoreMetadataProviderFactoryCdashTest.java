@@ -196,4 +196,32 @@ class StoreMetadataProviderFactoryCdashTest
         assertTrue(assertInstanceOf(CodetableAnswer.Unservable.class, none).reason()
                 .contains("no SDTM CT package is bound"), none.toString());
     }
+
+
+    @Test
+    void aDomainWithNeitherFieldsNorScenariosIsNotSaidToHaveScenarios() throws IOException
+    {
+        // E9 T2 review L4: CDASHIG 1.1.1 publishes CO with no field table AND no scenario; its
+        // refusal must not send the author to a scenario that does not exist
+        net.cumba.cdisc.metadata.store.StoredProduct v111 = net.cumba.cdisc.metadata.store.StoredProduct
+                .builder().key("standards/cdashig/1-1-1").name("CDASHIG v1.1.1").version("1-1-1")
+                .classes(
+                        List.of(new net.cumba.cdisc.metadata.store.StoredClass("Special-Purpose",
+                                "Special-Purpose", "1", List.of(), List.of(), null,
+                                List.of(new net.cumba.cdisc.metadata.store.StoredDomain("CO",
+                                        "Comments", "1", null, List.of())),
+                                List.of(), List.of())))
+                .build();
+        Path file = temp.resolve("store-111.zip");
+        MetadataStoreFixtures.populatedWriterWithCdash().addProduct(v111).write(file);
+        MetadataProvider p = StoreMetadataProviderFactory.open(file)
+                .forCdash("cdashig", "1-1-1", List.of(), List.of()).orElseThrow();
+        String co = p.libraryReadRefusal(LibraryRead.DOMAIN_FIELDS, "CO");
+        assertNotNull(co);
+        assertTrue(co.contains("publishes no field for CO") && !co.contains("placed in no scenario")
+                && !co.contains("exist only in scenarios"), co);
+        // the scenario-only domain keeps its sentence
+        String dm = cdash23().libraryReadRefusal(LibraryRead.DOMAIN_FIELDS, "DM");
+        assertTrue(dm != null && dm.contains("placed in no scenario"), dm);
+    }
 }

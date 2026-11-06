@@ -442,25 +442,48 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      */
     public static MetadataLibraryProvider degraded(IMetadataLibrary aLibrary, Throwable aCause)
     {
+        return degraded(aLibrary, aCause, null);
+    }
+
+
+    /**
+     * {@link #degraded(IMetadataLibrary, Throwable)} naming its cause (E9 T2 review L1): the R2 run
+     * with no metadata store configured at all says so — <em>"no metadata store is configured"</em>
+     * — in every skipped rule's reason and the report's {@code Library_Metadata_Basis}, as
+     * {@link #notServed} names its own; {@code null} keeps the generic clause
+     * ({@code LibraryAnswerability.LIBRARY_NOT_CONSULTED}: a configured store that cannot be opened
+     * or lacks the product).
+     *
+     * @param aLibrary
+     *            the study's metadata library (its data-level answers stay available)
+     * @param aCause
+     *            what the log line reports
+     * @param aNamedCause
+     *            the cause clause the SKIP reasons quote, or {@code null} for the generic one
+     * @return the degraded provider
+     */
+    public static MetadataLibraryProvider degraded(IMetadataLibrary aLibrary, Throwable aCause,
+            @Nullable String aNamedCause)
+    {
         // CE-D1 (PLAN-corej-engine-cdash-metadata): the cause leads; "product fetch failed" named
         // the network fetch that cache P4 cut, which no run performs any more.
         LOGGER.log(System.Logger.Level.WARNING,
                 "The CDISC Library metadata is not available for this run; library-dependent "
                         + "rules SKIP. Cause: {0}",
                 aCause != null ? String.valueOf(aCause) : "<null>");
-        return new MetadataLibraryProvider(aLibrary, null, null, List.of(), null, null, true, null,
-                null, null);
+        return new MetadataLibraryProvider(aLibrary, null, null, true, null, Source.DECLARED, null,
+                null, aNamedCause);
     }
 
 
     /**
      * {@code PLAN-corej-engine-cdash-metadata} CE-D1 / E-4 — the provider of a run whose standard
      * the metadata store <b>never</b> serves (an {@code UNKNOWN}-kind run: a sponsor standard, a
-     * TIG package selection; a CDASH run until the store serves CDASH): degraded exactly as
-     * {@link #degraded} — the library-dependent answers SKIP, the data-level ones are the study
-     * library's — but its cause is named: <em>"standard {@code <std> <ver>} is not served by the
-     * metadata store"</em> ({@link #libraryUnavailableCause()}), in the log line, every skipped
-     * rule's reason and the report's {@code Library_Metadata_Basis}.
+     * TIG package selection): degraded exactly as {@link #degraded} — the library-dependent answers
+     * SKIP, the data-level ones are the study library's — but its cause is named: <em>"standard
+     * {@code <std> <ver>} is not served by the metadata store"</em>
+     * ({@link #libraryUnavailableCause()}), in the log line, every skipped rule's reason and the
+     * report's {@code Library_Metadata_Basis}.
      *
      * <p>
      * Until this factory such a run got the plain study-only provider, which answered
@@ -555,8 +578,9 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
-     * CE-D1 — the named cause of a {@link #notServed} provider; {@code null} for every other one
-     * (the generic clause, {@code LibraryAnswerability.LIBRARY_NOT_CONSULTED}).
+     * CE-D1 — the named cause of a {@link #notServed} provider, or of a {@link #degraded} one built
+     * with a named cause (no metadata store configured, E9 T2 review L1); {@code null} for every
+     * other one (the generic clause, {@code LibraryAnswerability.LIBRARY_NOT_CONSULTED}).
      */
     @Override
     public @Nullable String libraryUnavailableCause()
@@ -667,7 +691,8 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * (CE-Q1, catalog {@code Q361});</li>
      * <li>{@link LibraryRead#DOMAIN_FIELDS} — a domain the IG publishes no domain-level field table
      * for (its fields exist only in scenarios: CDASHIG 2.3's DM, DS, EG, GF, LB, MB, MI, MS, PC,
-     * PE, SA) and a domain the IG does not define (a CDASH run binds no model to walk);</li>
+     * PE, SA), a domain with neither a field table nor a scenario (CDASHIG 1.1.1's CO) and a domain
+     * the IG does not define (a CDASH run binds no model to walk);</li>
      * <li>{@link LibraryRead#MODEL} — a CDASH run binds no SDTM model (CE-D3).</li>
      * </ul>
      */
@@ -692,7 +717,15 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                 yield ig + " defines no domain " + aDomain
                         + ", and a CDASH run reads no model to walk";
             }
-            yield domain.get().hasFieldTable() ? null
+            if (domain.get().hasFieldTable())
+            {
+                yield null;
+            }
+            // E9 T2 review L4: a domain with no scenario either (CDASHIG 1.1.1's CO) has no field
+            // anywhere — never send the author to a scenario that does not exist
+            yield domain.get().scenarios().isEmpty()
+                    ? ig + " publishes no field for " + domain.get().code()
+                            + ": neither a domain-level field table nor a scenario"
                     : ig + " publishes no domain-level field table for " + domain.get().code()
                             + " (its fields exist only in scenarios), and the dataset is placed in"
                             + " no scenario";

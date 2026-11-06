@@ -358,14 +358,19 @@ class CdashRunKindTest
     }
 
 
-    /** SKIPPED on AE, no finding, R2's reason: the store that serves this kind is absent. */
+    /**
+     * SKIPPED on AE, no finding, R2's reason: the store that serves this kind is absent — named
+     * since the E9 T2 review L1 ("no metadata store is configured"), no longer the generic "could
+     * not be consulted" a configured store that cannot serve the run keeps.
+     */
     private static void assertSkipsR2(StudyValidationResult result, String coreId)
     {
         DatasetExecutionSummary.RuleExecution e = onAe(result, coreId);
         assertEquals("SKIPPED", e.status(), () -> coreId + " must SKIP: " + e);
         assertEquals(0, findings(result, coreId), coreId + " must produce no finding");
         String reason = String.valueOf(e.notExecutedReason());
-        assertTrue(reason.contains("could not be consulted") && !reason.contains(NOT_SERVED),
+        assertTrue(reason.contains("no metadata store is configured")
+                && !reason.contains("could not be consulted") && !reason.contains(NOT_SERVED),
                 () -> coreId + ": R2's reason, got: " + reason);
     }
 

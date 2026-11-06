@@ -1000,14 +1000,21 @@ public final class StudyValidationService
         acquired.add(refLibrary);
         LOGGER.log(System.Logger.Level.INFO, "Loading reference library: {0}", refPath);
 
+        // E9 T2 review L2: a member the run's alias map names (--dataset-domain AE_EXPORT=AE)
+        // counts as its declared domain too — a reference AE loaded beside it would shadow it,
+        // because a cross-dataset read of AE resolves the exact name first
+        // (SplitDomainResolution.byName). The alias is known before any load; a row-0 DOMAIN cell
+        // that overrides it is not (the member is not read here), and the user named the domain.
         Set<String> alreadyKnown = new LinkedHashSet<>();
         for (DatasetEntry d : targetDatasets)
         {
             alreadyKnown.add(d.domain().toUpperCase(Locale.ROOT));
+            aliases.aliasedDomain(d.domain()).ifPresent(alreadyKnown::add);
         }
         for (ReferenceDataset r : inLibraryRefs.references())
         {
             alreadyKnown.add(r.domain().toUpperCase(Locale.ROOT));
+            aliases.aliasedDomain(r.domain()).ifPresent(alreadyKnown::add);
         }
 
         List<ReferenceDataset> out = new ArrayList<>();
@@ -1515,8 +1522,39 @@ public final class StudyValidationService
                         + net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_ENV
                         + " / "
                         + net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_PROPERTY
-                        + " and seed it); library-dependent rules will SKIP"));
+                        + " and seed it); library-dependent rules will SKIP"),
+                r2Cause(params));
         return maybeWrapCompanion(degraded, params, kind, effectiveProducts);
+    }
+
+
+    /**
+     * E9 T2 review L1 — the named cause of an R2 run: {@code "no metadata store is configured"}
+     * when no tier names one (the run's own parameter, {@code CDISC_METADATA_STORE},
+     * {@code cdisc.metadata.store}), {@code "the configured metadata store is not an existing
+     * file"} when one is named but resolves to no file, else {@code null} — a store was opened and
+     * cannot serve this run, the generic {@code LibraryAnswerability.LIBRARY_NOT_CONSULTED}.
+     */
+    static @Nullable String r2Cause(StudyValidationParams params)
+    {
+        if (net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory
+                .resolveConfiguredFile(params.metadataStore()) != null)
+        {
+            return null;
+        }
+        boolean named = isSet(params.metadataStore())
+                || isSet(System.getenv(
+                        net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_ENV))
+                || isSet(System.getProperty(
+                        net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory.STORE_PROPERTY));
+        return named ? net.cumba.corej.core.exec.LibraryAnswerability.STORE_NOT_A_FILE
+                : net.cumba.corej.core.exec.LibraryAnswerability.NO_STORE_CONFIGURED;
+    }
+
+
+    private static boolean isSet(@Nullable String aValue)
+    {
+        return aValue != null && !aValue.isBlank();
     }
 
 
@@ -3098,6 +3136,24 @@ public final class StudyValidationService
             {
                 scenarioByMember.putIfAbsent(stripExtUpper(e.getKey()), e.getValue().scenario());
             }
+        }
+
+
+        /**
+         * The domain the alias map declares for member {@code aMember}, upper case — empty when no
+         * alias names it, or when it is a supplemental / relationship data set (whose alias is
+         * ignored, {@link #declaring}). Read by the reference library's precedence (E9 T2 review
+         * L2) without marking the alias matched.
+         */
+        Optional<String> aliasedDomain(@Nullable String aMember)
+        {
+            String key = stripExtUpper(aMember == null ? "" : aMember);
+            String domain = byMember.get(key);
+            if (domain == null || key.startsWith("SUPP") || key.startsWith("SQ"))
+            {
+                return Optional.empty();
+            }
+            return Optional.of(domain.toUpperCase(Locale.ROOT));
         }
 
 

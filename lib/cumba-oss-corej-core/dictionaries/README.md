@@ -23,8 +23,8 @@ supports to a map lookup.
 > (`PLAN-meddra-code-term-pairs`, 2026-10-25): it is the `MedDraConverter`
 > output of the synthetic `MedAscii` distribution under
 > `src/test/resources/net/cumba/corej/core/dictionaries/meddra-dummy/`, plus
-> the installer's `type` and `house_format` 2 header fields (house format 2,
-> with `decodes`). `DummyMeddraFixtureTest` fails when the two disagree; to
+> the installer's `type` and `house_format` 3 header fields (house format 3,
+> with `decodes` and the `LLT` / `LLTCD` levels). `DummyMeddraFixtureTest` fails when the two disagree; to
 > change the dummy, edit the `*.asc` files and regenerate (the command is in
 > that directory's `README.md`). Its codes are illustrative.
 
@@ -104,12 +104,10 @@ under one key, can answer with another level's ancestors (a wrong SOC
 passes). `hierarchy_by_level` keys the **primary** path per level: a PT
 (name, and its code under `PTCD`) → its one primary HLT, HLGT and SOC; an HLT /
 HLGT → the set of HLGTs / SOCs it reaches on primary rows; codes sit at their
-own `*CD` levels. **No LLT level is written**: it would be about three
-quarters of the section and no shipped rule reads `--LLT` — a hierarchy rule
-reading `--LLT` / `--LLTCD` reports SKIPPED. ⚠ When a rule comes to
-read `--LLT`, the converter must add the level back (an LLT name and code → its
-PT, `llt.asc` field 2): a PT name can also be an LLT name, which the bare-name
-map cannot tell apart.
+own `*CD` levels. **The LLT level** (house format 3): an LLT name and code →
+its **one PT** (`llt.asc` field 2), never the full path — an LLT read reaches
+HLT, HLGT and SOC through the PT's own entry. Keyed per level because a PT
+name can also be an LLT name, which the bare-name map cannot tell apart.
 `valid_external_dictionary_hierarchy` reads it at the levels of **both**
 columns it names, derived from their names at load (`--DECOD` → `PT`,
 `--PTCD` → `PTCD`, `--LLT`, `--HLT`, `--HLGT`, `--SOC` and their `CD` forms);
@@ -131,9 +129,11 @@ columns it names, derived from their names at load (`--DECOD` → `PT`,
 > `MedDraConverter` writes both sections; the bare-name `hierarchy` stays in
 > the file for older engine releases sharing the directory.
 
-A hierarchy rule whose child level the section does not carry (`--LLT` /
-`--LLTCD` — no converter writes the LLT level) also reports SKIPPED, with the
-reason. A call naming a column that maps to no MedDRA level (`--BODSYS`, a
+A hierarchy rule whose child level the section does not carry also reports
+SKIPPED, with the reason — for `--LLT` / `--LLTCD` on a MedDRA file installed
+before house format 3: *"its house file was installed before house format 3 —
+re-install the MedDRA dictionary"* (`RuntimeDictionaryProvider`). Re-install it
+**without** `--skip-installed`; a skip of such a file says so. A call naming a column that maps to no MedDRA level (`--BODSYS`, a
 `$`-binding, a computed operand) fails to load. ⚠ The level-scoped read, that
 load error and the SKIP are **MedDRA-only**: every other type (`whodrug`, …)
 answers `valid_external_dictionary_hierarchy` from its bare-name `hierarchy`
@@ -233,7 +233,7 @@ and `rules-src/checks/**/*.yaml` — the two populations name the same
 
 | `type`     | required `levels` keys                                                   | other sections | rules |
 |------------|--------------------------------------------------------------------------|---|-------|
-| `meddra`   | `PT` `PTCD` `LLT` `LLTCD` `HLT` `HLTCD` `HLGT` `HLGTCD` `SOC` `SOCCD` | `hierarchy`, keyed at **HLT + HLGT only**, each carrying its SOC; `hierarchy_by_level` (PT / HLT / HLGT names and codes → primary path) — required for the hierarchy rules (`PT` `PTCD` `HLT` `HLTCD` `HLGT` `HLGTCD`; a missing level is an install warning, and the hierarchy rules reading it SKIP) | 51 |
+| `meddra`   | `PT` `PTCD` `LLT` `LLTCD` `HLT` `HLTCD` `HLGT` `HLGTCD` `SOC` `SOCCD` | `hierarchy`, keyed at **HLT + HLGT only**, each carrying its SOC; `hierarchy_by_level` (PT / HLT / HLGT names and codes → primary path; LLT / LLTCD → its one PT, house format 3) — required for the hierarchy rules (`PT` `PTCD` `HLT` `HLTCD` `HLGT` `HLGTCD`; a missing level is an install warning, and the hierarchy rules reading it SKIP; a file below house format 3 SKIPs the LLT reads with the re-install reason) | 51 |
 | `unii`     | `UNII` `SRS`                                                             | `pairs.unii` | 24 |
 | `snomed`   | `SNOMED` `SNOMEDCD`                                                      | `pairs.snomed` | 8 |
 | `medrt`    | `MEDRT` `MEDRTCD`                                                        | `pairs.medrt` | 8 |
@@ -253,10 +253,17 @@ and the rule its first fixtures.)
 > dictionary types and `cdiscct` is not among them, so a `cdiscct.json`
 > would load cleanly and answer nothing.
 
-### 1.4 House format 2 — header first, `decodes` (2026-10-10)
+### 1.4 House format 2 — header first, `decodes` (2026-10-10); house format 3 — MedDRA's LLT levels
 
-Every file the installer writes since 2026-10-10 is **house format 2**. A file without the field is house format 1
-and is still read; no reader rejects either version.
+Every file the installer writes since 2026-10-10 is **house format 2**; since
+MedDRA's LLT levels landed it is **house format 3**, one format stamped for
+every type: format 3 adds MedDRA's `LLT` / `LLTCD` levels to
+`hierarchy_by_level` (each LLT under its one PT), the rest of the shape below
+is unchanged. A file without the field is house format 1 and is still read; no
+reader rejects any version. ⚠ Format is **not** verdict-neutral for MedDRA: a
+file below format 3 SKIPs the hierarchy rules reading `--LLT` / `--LLTCD` (e.g.
+`COREJ-SDTM-3950` / `3951`) with the re-install reason. A file declaring a
+newer format than a reader knows loads the sections it knows.
 
 ```jsonc
 {
@@ -264,7 +271,7 @@ and is still read; no reader rejects either version.
   "version": "27.1",
   "source": "/path/to/meddra/MedAscii",  // the raw distribution's provenance
   "retrieved": "2026-10-10",             // UTC date
-  "house_format": 2,                     // absent ⇒ house format 1
+  "house_format": 3,                     // absent ⇒ house format 1
   "levels": { … }, "hierarchy": { … }, "hierarchy_by_level": { … },
   "decodes": {                           // code level -> code -> published name, verbatim
     "PTCD": { "10019211": "Headache" },
@@ -291,16 +298,17 @@ and is still read; no reader rejects either version.
   Files written before that change are still read, just to their end.
 - **Written atomically**: `<name>.tmp`, then an atomic move — a killed
   install leaves the previous file intact, never a truncated one.
-- **Validator** (`HouseFormatValidator`): a house-format-2 file must have
+- **Validator** (`HouseFormatValidator`): a house-format-2 (or 3) file must have
   every `decodes` key a member of its code level and every decode a name its
   name level publishes (`PTCD → PT`, `ATCCD → ATC`; a WHODrug drug code
   ending `01001` decodes to a `PT`); a missing or empty `decodes` level the
   converter writes is reported as an advisory gap.
 - **A house-format-1 MedDRA / WHODrug install** carries no labels for its
   codes and makes `CdiscValidate --install-dictionaries` print one WARNING
-  per such file. Re-installing the same distribution rewrites it as house format 2.
+  per such file. Re-installing the same distribution rewrites it as house format 3.
   A house-format-1 **MedDRA** install also SKIPs its code↔term pair rules
-  until it is re-installed (§1); no other finding changes.
+  until it is re-installed (§1), and a format-1 or format-2 MedDRA install its
+  `--LLT` / `--LLTCD` hierarchy reads (above); no other finding changes.
 
 ---
 

@@ -88,16 +88,29 @@ public final class LibraryAnswerability
 
     /**
      * The generic cause clause of a degraded provider: the store could not serve a standard it
-     * normally serves (no store configured, or the configured one lacks the product — cache P4
-     * ruling R2).
+     * normally serves (the configured store cannot be opened, or lacks the product — cache P4
+     * ruling R2). A run with no store at all names its own cause, {@link #NO_STORE_CONFIGURED}.
      */
     public static final String LIBRARY_NOT_CONSULTED = "the CDISC Library could not be consulted";
+
+    /**
+     * The named cause of the R2 run with no metadata store configured (E9 T2 review L1): neither
+     * the run's own store parameter nor {@code CDISC_METADATA_STORE} nor
+     * {@code cdisc.metadata.store} names one.
+     */
+    public static final String NO_STORE_CONFIGURED = "no metadata store is configured";
+
+    /**
+     * The named cause of the R2 run whose configured metadata store names no existing file (E9 T2
+     * review L1, the twin of {@link #NO_STORE_CONFIGURED}).
+     */
+    public static final String STORE_NOT_A_FILE = "the configured metadata store is not an existing file";
 
     /**
      * {@code PLAN-corej-engine-cdash-metadata} CE-D1 — why {@code provider}'s library is
      * unavailable, as the clause every library SKIP reason and the report's basis line quote: the
      * provider's own {@link LibraryUnavailableCause} when it names one (a standard the metadata
-     * store never serves), else {@link #LIBRARY_NOT_CONSULTED}.
+     * store never serves, no store configured), else {@link #LIBRARY_NOT_CONSULTED}.
      *
      * @param provider
      *            the run's library provider

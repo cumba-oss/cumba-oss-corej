@@ -491,6 +491,37 @@ class StudyValidationServiceLogTest
     }
 
 
+    /**
+     * E9 T2 review L2: a target aliased to a domain ({@code --dataset-domain AE_EXPORT=AE}) is that
+     * domain for the reference library's precedence too — the reference {@code AE} is skipped, as a
+     * target named {@code AE} would skip it. Loaded, it would shadow the target: a cross-dataset
+     * read of {@code AE} resolves the exact name first ({@code SplitDomainResolution.byName}).
+     */
+    @Test
+    void anAliasedTargetsDomainTakesPrecedenceOverAReferenceOfThatName() throws IOException
+    {
+        Path rules = customRules();
+        Path refDir = Files.createDirectory(tempDir.resolve("reference-aliased"));
+        IDataTableManager manager = Fake.manager(Map.of(refDir, List.of("AE", "EX")), "AE_EXPORT");
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            run(log, customRun(manager, rules).datasetDomainAliases(Map.of("AE_EXPORT", "AE"))
+                    .referenceData(List.of(refDir.toString())).build());
+
+            assertArrayEquals(new Object[]
+            {
+                    "AE"
+            }, at(Level.INFO, only(log, "domain already loaded from primary library"))
+                    .getParameters());
+            assertArrayEquals(new Object[]
+            {
+                    "EX"
+            }, at(Level.INFO, only(log, "  [reference-data] {0} (loaded only if needed)"))
+                    .getParameters());
+        }
+    }
+
+
     @Test
     void designatedRuleFilesAreSkippedAsDataAndTheirSelectionNarrated() throws IOException
     {

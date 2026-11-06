@@ -237,9 +237,37 @@ class WithinOrderingSpliceTest
                 "empty_within_except_last_row(AEENDTC, $t, by=AESEQ)",
                 "not is_sorted_by(AESEQ, by=[asc(AESTDTC)], within=$t)"))
         {
-            RuleExecutionResult result = run(check, "$t", two);
-            assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(),
+            // E7 T2 review L3: the spliced list answers as the written composite key, and that
+            // answer is not the one-column key's — the splice made the composite partition
+            String written = check.replace("$t", "[USUBJID, AESEQ]");
+            String single = check.replace("$t", "USUBJID");
+            assertEquals(fired(written), fired(check, "$t", two), check);
+            assertTrue(!fired(written).equals(fired(single)),
+                    () -> "premise: the composite key answers otherwise than USUBJID alone: "
+                            + check);
+        }
+    }
+
+
+    @Test
+    void anEmptySplicedPartitionKeyIsTheRulesError()
+    {
+        // E7 T2 review L3: a spliced member resolving to NO name in a partition slot would make
+        // the whole table one group (a duplicate across subjects fires); a written empty list is a
+        // load error (UG-D1), so the spliced one is the rule's ERROR — never the whole-table group
+        String none = "minus([\"USUBJID\"], subtract=[\"USUBJID\"])";
+        for (String check : List.of("present_on_multiple_rows_within(AETERM, within=$k)",
+                "not present_on_multiple_rows_within(AETERM, within=$k)",
+                "not has_next_corresponding_record(AEENDTC, AESTDTC, within=$k, by=AESEQ)",
+                "empty_within_except_last_row(AEENDTC, $k, by=AESEQ)",
+                "not is_sorted_by(AESEQ, by=[asc(AESTDTC)], within=$k)",
+                "present_on_multiple_rows_within(AETERM, within=" + none + ")"))
+        {
+            RuleExecutionResult result = run(check, "$k", none);
+            assertEquals(RuleExecutionStatus.ERROR, result.getStatus(),
                     () -> check + " -> " + result.getStatusMessage());
+            assertTrue(String.valueOf(result.getStatusMessage()).contains("at least one column"),
+                    result.getStatusMessage());
         }
     }
 

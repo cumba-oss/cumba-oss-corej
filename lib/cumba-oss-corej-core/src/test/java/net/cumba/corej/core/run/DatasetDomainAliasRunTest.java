@@ -359,6 +359,22 @@ class DatasetDomainAliasRunTest
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> StudyValidationParams.builder().datasetDomainAliases(twoDomains));
         assertTrue(e.getMessage().contains("AE_EXPORT"), e.getMessage());
+        // E9 T2 review L3: a key's file extension is ignored when matched, so two spellings of one
+        // member are one key — the run kept the first and dropped CM silently
+        Map<String, String> extension = new LinkedHashMap<>();
+        extension.put("AE_EXPORT.xpt", "AE");
+        extension.put("ae_export", "CM");
+        IllegalArgumentException ext = assertThrows(IllegalArgumentException.class,
+                () -> StudyValidationParams.builder().datasetDomainAliases(extension));
+        assertTrue(ext.getMessage().contains("AE_EXPORT") && ext.getMessage().contains("CM"),
+                ext.getMessage());
+        // the declared-scenario map is matched the same way (its twin)
+        Map<String, String> scenarios = new LinkedHashMap<>();
+        scenarios.put("dm.xpt", "DM:Birth date collection using a single date field");
+        scenarios.put("DM", "DM:Birth date collection using three date fields");
+        IllegalArgumentException sc = assertThrows(IllegalArgumentException.class,
+                () -> StudyValidationParams.builder().datasetCdashScenarios(scenarios));
+        assertTrue(sc.getMessage().contains("two CDASH scenarios"), sc.getMessage());
         // the same alias twice is no conflict
         Map<String, String> same = new LinkedHashMap<>();
         same.put("ae_export", "ae");

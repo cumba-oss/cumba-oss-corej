@@ -500,11 +500,22 @@ class CdashStoreRunTest
     @Test
     void aCdashRunWithoutAStoreDegrades_theR2Cause() throws IOException
     {
-        // P2: a CDASH run is one the store serves, so without a store it is R2 — "could not be
-        // consulted" — no longer P1's "not served" (CdashRunKindTest re-pinned the same way)
+        // P2: a CDASH run is one the store serves, so without a store it is R2 — named "no
+        // metadata store is configured" since the E9 T2 review L1 (it was the generic "could not
+        // be consulted") — no longer P1's "not served" (CdashRunKindTest re-pinned the same way)
         StudyValidationResult result = run(null, List.of());
-        assertSkips(result, "AE", "P-ORDER", "could not be consulted");
-        assertSkips(result, "AE", "P-9908", "could not be consulted");
+        assertSkips(result, "AE", "P-ORDER", "no metadata store is configured");
+        assertSkips(result, "AE", "P-9908", "no metadata store is configured");
+        // a store named but missing is its own named cause, and a store that opens but lacks the
+        // run's CDASH IG keeps the generic clause
+        StudyValidationResult missing = run(tempDir.resolve("no-such-store.zip"), List.of());
+        assertSkips(missing, "AE", "P-ORDER",
+                "the configured metadata store is not an existing file");
+        Path noCdash = tempDir.resolve("no-cdash-store.zip");
+        new MetadataStoreWriter().addCtPackage(new StoredCtPackage(SDTMCT, List.of()))
+                .publishedCtPackages(List.of(SDTMCT)).write(noCdash);
+        StudyValidationResult lacking = run(noCdash, List.of());
+        assertSkips(lacking, "AE", "P-ORDER", "could not be consulted");
         assertFires(result, "P-9901", 1);
     }
 }

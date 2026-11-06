@@ -4495,7 +4495,7 @@ public final class ExprCompiler
         {
             String name = resolveDomainPrefix(rawName, run.ctx());
             List<String> withinCols = resolveDomainPrefixes(
-                    spliceMembers(c.name(), "within", within, run.ctx()), run.ctx());
+                    splicePartition(c.name(), "within", within, run.ctx()), run.ctx());
             List<String> keyCols = new ArrayList<>(withinCols.size() + 1);
             keyCols.addAll(withinCols);
             keyCols.add(name);
@@ -4736,15 +4736,41 @@ public final class ExprCompiler
 
 
     /**
+     * The names a partition slot of the grouped family reads for this run
+     * ({@link #compositeMembers}: {@code within=} of {@code present_on_multiple_rows_within},
+     * {@code has_next_corresponding_record} and {@code is_sorted_by}, the {@code group} of
+     * {@code empty_within_except_last_row}) — {@link #spliceMembers}, with a spliced result of NO
+     * name the rule's ERROR ({@code PLAN-engine-corpus-unowned-gaps} T2 review L3). An empty key
+     * would make the whole table one group — a duplicate across subjects would fire — where the
+     * written empty list is a load error ({@link #rejectEmptyPartition}, UG-D1); before UG-1 the
+     * spliced one was {@link #spliceSingle}'s ERROR.
+     */
+    private static List<String> splicePartition(String function, String parameter,
+            List<net.cumba.corej.core.exec.GroupSplice.Member> members, EvaluationContext ctx)
+    {
+        List<String> names = spliceMembers(function, parameter, members, ctx);
+        if (names.isEmpty())
+        {
+            throw new net.cumba.corej.core.exec.GroupSplice.GroupSpliceException("["
+                    + ctx.getRuleId() + "] " + function + ": " + parameter
+                    + "= takes at least one column, but the spliced member resolves to [] — an"
+                    + " empty partition key would make the whole table one group");
+        }
+        return names;
+    }
+
+
+    /**
      * {@code PLAN-corej-engine-sdtm-increment-gaps} G-401 and
      * {@code PLAN-engine-corpus-unowned-gaps} UG-1 (ENG-D27, UG-D1): the members of a partition
      * slot of the grouped family — {@code within=} of {@code has_next_corresponding_record},
      * {@code present_on_multiple_rows_within} and {@code is_sorted_by}, the positional
      * {@code group} of {@code empty_within_except_last_row}: one column reference, or a list of one
      * or more (ONE composite partition key), each member a written column or a {@code $} / computed
-     * member spliced at evaluation ({@link #spliceMembers}). An empty list declines at load
-     * ({@link #rejectEmptyPartition} is the loader's twin); an absent operand declines too when
-     * {@code required}, else answers no member ({@code is_sorted_by}: the whole table one group).
+     * member spliced at evaluation ({@link #splicePartition}). An empty list declines at load
+     * ({@link #rejectEmptyPartition} is the loader's twin), a spliced one resolving to no name at
+     * evaluation (the rule's ERROR); an absent operand declines too when {@code required}, else
+     * answers no member ({@code is_sorted_by}: the whole table one group).
      */
     private static List<net.cumba.corej.core.exec.GroupSplice.Member> compositeMembers(Expr.Call c,
             String parameter, @Nullable Expr e, boolean required)
@@ -4891,7 +4917,7 @@ public final class ExprCompiler
         {
             String name = resolveDomainPrefix(rawName, run.ctx());
             List<String> groupCols = resolveDomainPrefixes(
-                    spliceMembers(c.name(), "group", groupMembers, run.ctx()), run.ctx());
+                    splicePartition(c.name(), "group", groupMembers, run.ctx()), run.ctx());
             String order = resolveDomainPrefix(
                     spliceSingle(c.name(), "by", List.of(orderMember), run.ctx()), run.ctx());
             List<@Nullable String> read = new ArrayList<>(groupCols.size() + 2);
@@ -4979,7 +5005,7 @@ public final class ExprCompiler
             String name = resolveDomainPrefix(rawName, run.ctx());
             String value = resolveDomainPrefix(rawValue, run.ctx());
             List<String> withinCols = resolveDomainPrefixes(
-                    spliceMembers(c.name(), "within", within, run.ctx()), run.ctx());
+                    splicePartition(c.name(), "within", within, run.ctx()), run.ctx());
             String order = resolveDomainPrefix(
                     spliceSingle(c.name(), "by", List.of(orderMember), run.ctx()), run.ctx());
             List<@Nullable String> read = new ArrayList<>(withinCols.size() + 3);
@@ -5438,7 +5464,7 @@ public final class ExprCompiler
                 sortVars.add(column);
             }
             List<String> withinCols = within.isEmpty() ? List.of()
-                    : resolveDomainPrefixes(spliceMembers(c.name(), "within", within, ctx), ctx);
+                    : resolveDomainPrefixes(splicePartition(c.name(), "within", within, ctx), ctx);
             return GroupSemantics.targetIsNotSortedByViolations(
                     groupReadTable(ctx, List.of(sortVars, withinCols), target), run.rowCount(),
                     target, sortKeys, withinCols, policy);
