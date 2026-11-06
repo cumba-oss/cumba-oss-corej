@@ -174,6 +174,22 @@ class UntypedProjectionConsumerCensusTest
 
     private static final int HAND_OVER_TOTAL = 49;
 
+    /**
+     * T2 fold L5 (coordinator ruling by precedent: residue (4)'s roster above) —
+     * {@code ListFunctionSupport.staticString}, the reader of a static string argument that answers
+     * {@code null} for an absent optional argument AND for a missing value (RV-T2's target would
+     * retire that second {@code null}), is kept: its code lines (the two declarations and every
+     * call) are an EXACT roster that may only fall.
+     */
+    private static final Pattern STATIC_STRING = Pattern.compile("\\bstaticString\\s*\\(");
+
+    /** The exact {@code staticString} roster, per file, at the T2 fold (18 lines). */
+    private static final Map<String, Integer> STATIC_STRING_ROSTER = ceiling(
+            "exec/LibraryLists.java=9", "exec/ListFunctionSupport.java=2",
+            "exec/ScalarMetadataFunctions.java=7");
+
+    private static final int STATIC_STRING_TOTAL = 18;
+
     private static Map<String, Integer> ceiling(String... entries)
     {
         Map<String, Integer> out = new TreeMap<>();
@@ -303,6 +319,12 @@ class UntypedProjectionConsumerCensusTest
         assertEquals(HAND_OVER_TOTAL, sum(HAND_OVER_ROSTER), "the hand-over roster's total");
         assertEquals(List.of(), movement(HAND_OVER_ROSTER, scan(MAIN, HAND_OVER, new int[1]),
                 "the hand-over chain"), "the hand-over chain (residue (4)) moved");
+        assertEquals(STATIC_STRING_TOTAL, sum(STATIC_STRING_ROSTER),
+                "the staticString roster's total");
+        assertEquals(List.of(),
+                movement(STATIC_STRING_ROSTER, scan(MAIN, STATIC_STRING, new int[1]),
+                        "staticString"),
+                "the null-answering static string reader moved (it may only fall)");
     }
 
 
