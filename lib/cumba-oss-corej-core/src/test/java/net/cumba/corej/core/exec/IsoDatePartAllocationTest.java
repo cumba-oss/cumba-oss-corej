@@ -11,7 +11,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import net.cumba.corej.core.expr.eval.CalendarDates;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,6 +43,9 @@ class IsoDatePartAllocationTest
 
     /** Calls per subject before the measured window (JIT warm-up). */
     static final int WARM_UP = 200_000;
+
+    /** A {@code Long} box: object header and {@code long} value, eight-byte aligned. */
+    static final long BOX_BYTES = 24;
 
     /**
      * The fixed mixed input: complete dates with and without time parts, intervals, partial, masked
@@ -122,16 +127,28 @@ class IsoDatePartAllocationTest
 
 
     @Test
-    void studyDayAllocatesAtMostItsResultBox()
+    void studyDayAllocatesAtMostItsResultBoxes()
     {
-        assertPerCall("studyDay", 24);
+        assertResultBoxesOnly("studyDay", boxes(IsoDatePartDifferentialTest::headStudyDay));
     }
 
 
     @Test
-    void daysBetweenAllocatesAtMostItsResultBox()
+    void daysBetweenAllocatesAtMostItsResultBoxes()
     {
-        assertPerCall("daysBetween", 24);
+        assertResultBoxesOnly("daysBetween",
+                boxes((d, r) -> IsoDatePartDifferentialTest.headDaysBetween(r, d)));
+    }
+
+
+    @Test
+    void theResultBoxCountIsNotVacuous()
+    {
+        // both outcomes in the measured window: boxes, and calls that answer null (the reject
+        // path a planted allocation would hide in under a flat per-call bound)
+        long boxes = boxes(IsoDatePartDifferentialTest::headStudyDay);
+        assertTrue(boxes >= CALLS / 4 && boxes <= CALLS - CALLS / 4,
+                () -> boxes + " result boxes in " + CALLS + " calls");
     }
 
 
@@ -142,13 +159,39 @@ class IsoDatePartAllocationTest
     }
 
 
-    private static void assertPerCall(String subject, long maxBytesPerCall)
+    /**
+     * The result boxes {@link Probe#run} allocates in its measured window: the calls whose answer,
+     * by the start HEAD oracle (never the code under test), is a value outside the {@code Long}
+     * cache. {@code run} pairs {@code DATES[i % size]} with {@code REFERENCES[i % size]}.
+     */
+    private static long boxes(BiFunction<String, String, @Nullable Long> oracle)
+    {
+        boolean[][] boxed = new boolean[DATES.size()][REFERENCES.size()];
+        for (int d = 0; d < DATES.size(); d++)
+        {
+            for (int r = 0; r < REFERENCES.size(); r++)
+            {
+                Long v = oracle.apply(DATES.get(d), REFERENCES.get(r));
+                boxed[d][r] = v != null && (v < Byte.MIN_VALUE || v > Byte.MAX_VALUE);
+            }
+        }
+        long boxes = 0;
+        for (int i = 0; i < CALLS; i++)
+        {
+            boxes += boxed[i % DATES.size()][i % REFERENCES.size()] ? 1 : 0;
+        }
+        return boxes;
+    }
+
+
+    private static void assertResultBoxesOnly(String subject, long boxes)
     {
         long bytes = measured.get(subject);
-        assertTrue(bytes <= maxBytesPerCall * CALLS,
-                () -> subject + " allocated " + bytes + " B in " + CALLS + " calls ("
-                        + bytes / CALLS + " B per call; at most " + maxBytesPerCall
-                        + " B per call, the result box, is allowed)");
+        long allowed = boxes * BOX_BYTES + 1024;
+        assertTrue(bytes <= allowed,
+                () -> subject + " allocated " + bytes + " B in " + CALLS + " calls; at most "
+                        + allowed + " B (" + boxes + " result boxes of " + BOX_BYTES
+                        + " B, plus 1 KB) is allowed");
     }
 
 
@@ -177,6 +220,13 @@ class IsoDatePartAllocationTest
     {
 
         private static long sink;
+
+        /**
+         * The last result box, kept so it escapes: without it C2 may scalar-replace an inlined
+         * call's box, the measured bytes fall below the box count and hide an allocation elsewhere
+         * on the path (measured: a planted 16 B on the reject path lowered the total).
+         */
+        private static @Nullable Long kept;
 
         private Probe()
         {
@@ -211,7 +261,8 @@ class IsoDatePartAllocationTest
                 long allocated = mx.getCurrentThreadAllocatedBytes() - before;
                 out.append(subject).append(' ').append(allocated).append('\n');
             }
-            Files.writeString(Path.of(args[0]), out.toString() + "# sink " + sink + "\n");
+            Files.writeString(Path.of(args[0]),
+                    out.toString() + "# sink " + sink + " " + kept + "\n");
         }
 
 
@@ -229,11 +280,13 @@ class IsoDatePartAllocationTest
                 case "studyDay" ->
                 {
                     Long v = StudyDay.studyDay(d, r);
+                    kept = v;
                     acc += v == null ? 7 : v;
                 }
                 case "daysBetween" ->
                 {
                     Long v = DateDiffDays.daysBetween(r, d);
+                    kept = v;
                     acc += v == null ? 7 : v;
                 }
                 case "isCompleteDatePart" -> acc += CalendarDates.isCompleteDatePart(d) ? 1 : 0;

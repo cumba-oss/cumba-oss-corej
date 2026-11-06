@@ -88,10 +88,18 @@ public final class DateDiffDays
      * {@code yyyy-MM-dd}: {@code DAYS.between(reference, date)}, no {@code +1}. {@code null} when
      * either side lacks a complete date prefix ({@link IsoDatePart#epochDay}).
      *
+     * <p>
+     * Both texts are never {@code null}: the caller hands a missing cell through before it reads
+     * one (D85c). A {@code null} throws {@link NullPointerException} whatever the other side holds;
+     * the {@code LocalDate.parse} body before {@code PLAN-engine-date-parse-hotspots} instead
+     * answered {@code null} for a {@code null} reference beside a date shorter than ten characters
+     * (it tested the date's length first). No caller can pass one, so no verdict moves.
+     * </p>
+     *
      * @param aReference
-     *            the reference (subtrahend) date text
+     *            the reference (subtrahend) date text, never {@code null}
      * @param aDate
-     *            the record's (minuend) date text
+     *            the record's (minuend) date text, never {@code null}
      * @return the day count, or {@code null} when it cannot be computed
      */
     static @Nullable Long daysBetween(String aReference, String aDate)

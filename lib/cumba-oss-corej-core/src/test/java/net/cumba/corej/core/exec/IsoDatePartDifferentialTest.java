@@ -1,5 +1,6 @@
 package net.cumba.corej.core.exec;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
@@ -66,6 +67,12 @@ class IsoDatePartDifferentialTest
 
     private static final int RANDOM_STRINGS = 500_000;
 
+    /** The size of input (1): the days of 0000-01-01 … 9999-12-31. */
+    private static final long EVERY_DATE = 3_652_425L;
+
+    /** The size of the whole single-input population (1)–(5), measured and pinned. */
+    private static final long TOTAL_INPUTS = 5_531_401L;
+
     private static final int PAIRS = 200_000;
 
     private static final int FIRST_EPOCH_DAY = (int) LocalDate.of(0, 1, 1).toEpochDay();
@@ -93,7 +100,7 @@ class IsoDatePartDifferentialTest
             try
             {
                 Singles s = new Singles();
-                inputs(s);
+                s.everyDate = inputs(s);
                 Pairs p = new Pairs();
                 p.run();
                 singles = s;
@@ -148,8 +155,11 @@ class IsoDatePartDifferentialTest
     @Test
     void theSingleInputPopulationIsNotVacuous()
     {
-        assertTrue(singles.accepted >= 3_652_425L,
-                () -> "accepted inputs: " + singles.accepted + " < 3 652 425");
+        // the accepted floor alone cannot see a shrunken (1): (2) and (5) feed accepted dates too
+        assertEquals(EVERY_DATE, singles.everyDate,
+                "input (1): every date 0000-01-01 … 9999-12-31");
+        assertTrue(singles.accepted >= EVERY_DATE,
+                () -> "accepted inputs: " + singles.accepted + " < " + EVERY_DATE);
         assertTrue(singles.rejectedAtLeastTen >= 100_000L,
                 () -> "rejected inputs of length >= 10: " + singles.rejectedAtLeastTen);
         for (int k = 0; k < NON_ASCII_DIGITS.length(); k++)
@@ -158,9 +168,10 @@ class IsoDatePartDifferentialTest
             assertTrue(singles.nonAsciiDigitRows[k] >= 10, () -> "rows with the non-ASCII digit U+"
                     + Integer.toHexString(c) + " in a digit position");
         }
-        // (1) + (2) + (5)'s random strings, plus the non-empty (3), (4) and the shared corpus
-        assertTrue(singles.total > 3_652_425L + 1_300_000L + RANDOM_STRINGS,
-                () -> "inputs: " + singles.total);
+        // the generators are deterministic, so the population is pinned exactly: (1) 3 652 425,
+        // (2) 1 300 000, (3), (4), the shared IsoDateCorpus and (5)'s random strings; a change to
+        // a generator or to IsoDateCorpus moves this figure and must re-pin it on purpose
+        assertEquals(TOTAL_INPUTS, singles.total, "inputs (1)–(5)");
     }
 
     // ---------------------------------------------------------------- the pair arms
@@ -266,10 +277,17 @@ class IsoDatePartDifferentialTest
     // ---------------------------------------------------------------- the population
 
 
-    /** Feeds §8 (a) inputs (1)–(5) to {@code sink}. */
-    static void inputs(Consumer<String> sink)
+    /**
+     * Feeds §8 (a) inputs (1)–(5) to {@code sink}.
+     *
+     * @param sink
+     *            the consumer of every input
+     * @return the number of inputs (1) fed, every date {@code 0000-01-01} … {@code 9999-12-31}
+     */
+    static long inputs(Consumer<String> sink)
     {
         // (1) every date 0000-01-01 … 9999-12-31
+        long everyDate = 0;
         for (int y = 0; y <= 9999; y++)
         {
             for (int m = 1; m <= 12; m++)
@@ -278,6 +296,7 @@ class IsoDatePartDifferentialTest
                 for (int d = 1; d <= length; d++)
                 {
                     sink.accept(date(y, m, d));
+                    everyDate++;
                 }
             }
         }
@@ -335,6 +354,7 @@ class IsoDatePartDifferentialTest
             }
             sink.accept(new String(buffer, 0, n));
         }
+        return everyDate;
     }
 
 
@@ -426,6 +446,8 @@ class IsoDatePartDifferentialTest
     {
 
         long total;
+
+        long everyDate;
 
         long accepted;
 

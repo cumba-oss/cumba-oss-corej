@@ -88,10 +88,18 @@ public final class StudyDay
      * {@code daysBetween(reference, date)} (negative, no day 0). {@code null} when either side
      * lacks a complete {@code yyyy-MM-dd} prefix ({@link IsoDatePart#epochDay}).
      *
+     * <p>
+     * Both texts are never {@code null}: the caller hands a missing cell through before it reads
+     * one (D85c). A {@code null} throws {@link NullPointerException} whatever the other side holds;
+     * the {@code LocalDate.parse} body before {@code PLAN-engine-date-parse-hotspots} instead
+     * answered {@code null} for a {@code null} reference beside a date shorter than ten characters
+     * (it tested the date's length first). No caller can pass one, so no verdict moves.
+     * </p>
+     *
      * @param aDate
-     *            the record's date text
+     *            the record's date text, never {@code null}
      * @param aReference
-     *            the reference date text
+     *            the reference date text, never {@code null}
      * @return the study day, or {@code null} when it cannot be computed
      */
     static @Nullable Long studyDay(String aDate, String aReference)
