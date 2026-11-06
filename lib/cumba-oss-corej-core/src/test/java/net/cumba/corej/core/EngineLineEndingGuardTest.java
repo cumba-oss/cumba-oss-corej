@@ -103,10 +103,16 @@ class EngineLineEndingGuardTest
 
     private static final String FILES_WRITE_SHAPE = "Files.write(";
 
-    /** Shapes that end lines with the platform separator, in whitespace-free form. */
+    /**
+     * Shapes that end lines with the platform separator, in whitespace-free form:
+     * {@code JsonNode.toPrettyString()} prints through Jackson's default printer, and
+     * {@code DefaultIndenter.SYS_LF} is the platform separator itself (a static import reads the
+     * bare name).
+     */
     static final List<String> FORBIDDEN = List.of(PRETTY, "withDefaultPrettyPrinter(",
             "useDefaultPrettyPrinter(", SYSTEM_EOL, "newDefaultIndenter()", LINE_SEPARATOR,
-            "getProperty(\"line.separator\"", ".newLine()", "OutputKeys.INDENT");
+            "getProperty(\"line.separator\"", ".newLine()", "OutputKeys.INDENT", "toPrettyString(",
+            "SYS_LF");
 
     /** The accepted printer forms, whitespace-free. */
     private static final String LF_PRINTER_CALL = "PrettyPrinter(LfJson.prettyPrinter())";
@@ -591,7 +597,8 @@ class EngineLineEndingGuardTest
                 "MAPPER.writer().withDefaultPrettyPrinter()", "g.useDefaultPrettyPrinter()",
                 "DefaultIndenter.SYSTEM_LINEFEED_INSTANCE", "new DefaultIndenter()",
                 "System.lineSeparator()", "System.getProperty(\"line.separator\")", "w.newLine()",
-                "t.setOutputProperty(OutputKeys.INDENT, \"yes\")");
+                "t.setOutputProperty(OutputKeys.INDENT, \"yes\")", "root.toPrettyString()",
+                "new DefaultIndenter(\"  \", DefaultIndenter.SYS_LF)");
         assertEquals(FORBIDDEN.size(), sources.size());
         for (int k = 0; k < sources.size(); k++)
         {
@@ -607,6 +614,14 @@ class EngineLineEndingGuardTest
         assertEquals(List.of(NEW_PRINTER), violationsOf(ANY,
                 "class A { Object p = new DefaultPrettyPrinter().withObjectIndenter(INDENTER); }"),
                 "the bare INDENTER is accepted in LfJson.java only");
+        assertEquals(List.of("SYS_LF"), violationsOf(ANY,
+                "class A { Object p = LfJson.prettyPrinter().withObjectIndenter(new DefaultIndenter("
+                        + "\"  \", DefaultIndenter.SYS_LF)); }"),
+                "the platform separator inside an accepted statement");
+        assertEquals(List.of("SYS_LF"), violationsOf(LF_JSON,
+                "class A { static final DefaultIndenter INDENTER = new DefaultIndenter(\"  \","
+                        + " SYS_LF); }"),
+                "LfJson's own indenter on the (static-imported) platform separator");
     }
 
 

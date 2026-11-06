@@ -20,7 +20,6 @@ class LfJsonTest
     @Test
     void theIndenterEndsLinesWithLf()
     {
-        assertEquals("\n", LfJson.EOL);
         assertEquals("\n", LfJson.INDENTER.getEol());
         assertNotSame(LfJson.prettyPrinter(), LfJson.prettyPrinter(), "a fresh printer per call");
     }

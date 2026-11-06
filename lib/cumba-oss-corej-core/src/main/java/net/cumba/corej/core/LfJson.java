@@ -12,9 +12,6 @@ import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 public final class LfJson
 {
 
-    /** The line end of every pretty-printed engine file. */
-    public static final String EOL = "\n";
-
     /** Two spaces per level, as Jackson's default, ending lines with {@code \n}. */
     public static final DefaultIndenter INDENTER = new DefaultIndenter("  ", "\n");
 
