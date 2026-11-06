@@ -7973,7 +7973,9 @@ public final class RulePackageLoader
      * UNARMED kind (reported, never parking), and Stage A does not read the grouping at all. The
      * readers' own refusal of a qualified member with a {@code --} inside is a load error of the
      * binding / Check compile, before this gate runs (a member without {@code domain=} is a column
-     * of the one table since W3c / MQ8, and {@code regex=} aligns since QK11).
+     * of the one table since W3c / MQ8, and {@code regex=} aligns since QK11). The qualified LEFT
+     * side of a sided {@code group=} member ({@code {left: J.X, right: Y}}) is judged the same way
+     * ({@code PLAN-engine-two-hop-sided-group-key} SK-D4).
      *
      * @param rule
      *            the rule to check.
@@ -8032,6 +8034,16 @@ public final class RulePackageLoader
                                         && ref.kind() == net.cumba.corej.core.expr.OperandKind.DOTTED_REF)
                                 {
                                     judged.add(ref.name());
+                                }
+                                // a sided member's qualified LEFT is judged as a bare qualified
+                                // member is (PLAN-engine-two-hop-sided-group-key SK-D4): a typo'd
+                                // qualifier must not degrade to a one-side drop at run time
+                                else if (item instanceof net.cumba.corej.core.expr.ast.Expr.Lit sided
+                                        && sided.value() instanceof net.cumba.corej.core.expr.ast.Expr.SidedKey key
+                                        && key.left() instanceof net.cumba.corej.core.expr.ast.Expr.Ref left
+                                        && left.kind() == net.cumba.corej.core.expr.OperandKind.DOTTED_REF)
+                                {
+                                    judged.add(left.name());
                                 }
                             }
                         }

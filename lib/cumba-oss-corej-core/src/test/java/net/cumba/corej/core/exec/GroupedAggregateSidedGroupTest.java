@@ -65,10 +65,15 @@ class GroupedAggregateSidedGroupTest
                 "max(TAETORD, domain=\"TA\", group=[{left: --ARMCD, right: ARMCD}])")
                         .contains("--"),
                 "a `--` side");
-        assertTrue(loadError("$m == 3", "$m",
-                "max(TAETORD, domain=\"TA\", group=[{left: DM.ARMCD, right: ARMCD}])")
-                        .contains("DM.ARMCD"),
-                "a qualified side");
+        // A qualified LEFT is legal since PLAN-engine-two-hop-sided-group-key (SK-D1, its own test
+        // GroupedAggregateQualifiedSidedGroupTest) — but never naming the right side's column:
+        // that is the bare qualified member DM.ARMCD's one spelling (SK-D3, RPR C2). The wording
+        // is asserted, not only the name: the D-SRC gate refuses DM.ARMCD here too (this rule
+        // declares no entry DM) and its message names it as well (review round 1 L3).
+        String sameName = loadError("$m == 3", "$m",
+                "max(TAETORD, domain=\"TA\", group=[{left: DM.ARMCD, right: ARMCD}])");
+        assertTrue(sameName.contains("names ARMCD on both sides — write the qualified member"
+                + " DM.ARMCD bare: its grouped side is ARMCD"), sameName);
         assertTrue(loadError("$m == 3", "$m",
                 "max(TAETORD, domain=\"TA\", group=[{left: $x, right: ARMCD}])").contains("$x"),
                 "a bound side is never spliced");

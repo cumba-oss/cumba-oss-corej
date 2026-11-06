@@ -246,10 +246,13 @@ public final class GroupSplice
     /**
      * The sided {@code group=} member {@code {left: X, right: Y}} of a {@code domain=} grouped call
      * (runbook W1b RO, R3; coordinator D9): this row's {@code left} column keys the other table's
-     * {@code right} groups. Never spliced; carried through the group-name lists as its
-     * {@link #encoded() encoded name}, which {@code GroupedAggregate}'s record-side helpers read
-     * back ({@link #isEncoded}, {@link #leftOf}, {@link #rightOf}) exactly as they read a qualified
-     * {@code DS.VAR} member.
+     * {@code right} groups. The left side may be a qualified {@code J.X} of a declared
+     * {@code Match_Datasets} entry ({@code PLAN-engine-two-hop-sided-group-key} SK-D1), the encoded
+     * name then {@code J.X->Y}: ⚠ ask {@code MatchDataset.qualifierOf} of {@link #leftOf}, never of
+     * the encoded name, which holds the left side's one dot (SK-D6). Never spliced; carried through
+     * the group-name lists as its {@link #encoded() encoded name}, which {@code GroupedAggregate}'s
+     * record-side helpers read back ({@link #isEncoded}, {@link #leftOf}, {@link #rightOf}) before
+     * they read a qualified {@code DS.VAR} member.
      */
     public record Sided(String left, String right) implements Member
     {

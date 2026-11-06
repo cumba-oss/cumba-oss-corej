@@ -69,7 +69,9 @@ public sealed interface Expr
      * The sided group member {@code {left: X, right: Y}}: this row's {@code left} column keys the
      * {@code domain=} table's {@code right} groups (runbook W1b RO, R3 — the {@code {left, right}}
      * shape of {@code Match_Datasets.Keys}, carried onto {@code group=}). Both sides are column
-     * references; the reader ({@code GroupedAggregate.readGroup}) holds them to plain columns.
+     * references; the reader ({@code GroupedAggregate.readGroup}) holds the right side to a plain
+     * column, the left to a plain column or a qualified {@code J.X} of a declared
+     * {@code Match_Datasets} entry ({@code PLAN-engine-two-hop-sided-group-key}).
      */
     record SidedKey(Expr left, Expr right)
     {

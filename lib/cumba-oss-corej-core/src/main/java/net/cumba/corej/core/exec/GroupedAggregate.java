@@ -823,9 +823,15 @@ public final class GroupedAggregate
 
     /**
      * The sided member {@code {left: X, right: Y}} (runbook W1b RO, R3; coordinator D9): legal
-     * under {@code domain=} only — without it the two sides would name the same table — and each
-     * side a plain column (no {@code --}, no qualifier, no {@code $}: a side is never spliced, and
-     * resolves on its own table).
+     * under {@code domain=} only — without it the two sides would name the same table. The right
+     * side is a plain column of the {@code domain=} table; the left side a plain column of this
+     * row's table or a qualified {@code J.X} of a declared {@code Match_Datasets} entry, read from
+     * the row's bound {@code J} record exactly as a bare qualified member is ({@code RPR C2}, QK6;
+     * {@code PLAN-engine-two-hop-sided-group-key} SK-D1: {@code {left: RELSPEC.PARENT, right:
+     * BEREFID}} keys this row's parent, taken from its joined RELSPEC record, against the
+     * {@code domain=} table's own {@code BEREFID}). No side is {@code --}, {@code $}, a list or a
+     * call, and no column name carries a stray dot (SK-D7). A qualified left naming the right
+     * side's own column is the bare qualified member's one spelling, never a sided one (SK-D3).
      */
     private static GroupSplice.Member sidedMember(String fn, Expr.SidedKey key,
             @Nullable String dataset)
@@ -838,21 +844,53 @@ public final class GroupedAggregate
                     + " names this row's column on the left and the domain= table's on the"
                     + " right; without domain= write the one column");
         }
-        return new GroupSplice.Sided(sidedColumn(fn, printed, key.left(), "left"),
-                sidedColumn(fn, printed, key.right(), "right"));
+        String left = sidedColumn(fn, printed, key.left(), true);
+        String right = sidedColumn(fn, printed, key.right(), false);
+        String qualifier = MatchDataset.qualifierOf(left);
+        if (qualifier != null)
+        {
+            String bare = left.substring(qualifier.length() + 1);
+            // SK-D3 (RPR C2, owner 2026-09-29: "I don't want this group=[{left: DM.RPATHCD,
+            // right: RPATHCD}, RPHASE] but only a single group=[DM.RPATHCD, RPHASE]"): one
+            // spelling per meaning. Letter case is ignored, as the column lookup ignores it.
+            if (bare.equalsIgnoreCase(right))
+            {
+                throw new ExpressionException("argument '" + GROUP_PARAMETER + "' of '" + fn
+                        + "': the sided member " + printed + " names " + bare
+                        + " on both sides — write the qualified member " + left
+                        + " bare: its grouped side is " + bare
+                        + " (a qualified member has no sided spelling)");
+            }
+        }
+        return new GroupSplice.Sided(left, right);
     }
 
 
-    private static String sidedColumn(String fn, String printed, Expr side, String which)
+    private static String sidedColumn(String fn, String printed, Expr side, boolean left)
     {
-        if (side instanceof Expr.Ref ref && ref.kind() == OperandKind.COLUMN)
+        if (side instanceof Expr.Ref ref)
         {
-            return ref.name();
+            // a COLUMN may still carry a dot (`AE.`, `A.B.C`: the lexer admits it, the DOTTED
+            // classification wants exactly one with text on both sides) — never a column name
+            // (CJ-2 C128 / C129, SK-D7)
+            if (ref.kind() == OperandKind.COLUMN && ref.name().indexOf('.') < 0)
+            {
+                return ref.name();
+            }
+            if (left && ref.kind() == OperandKind.DOTTED_REF)
+            {
+                return ref.name();
+            }
         }
         throw new ExpressionException("argument '" + GROUP_PARAMETER + "' of '" + fn + "': the "
-                + which + " side of " + printed + " must be a plain column, not "
-                + ExpressionPrinter.print(side) + " — a side is read on its own table, never"
-                + " spliced, prefixed or qualified");
+                + (left ? "left side of " + printed
+                        + " must be a plain column or a qualified J.X of a declared"
+                        + " Match_Datasets entry, not " + ExpressionPrinter.print(side)
+                        + " — the left side is read on this row's table, never spliced or"
+                        + " prefixed"
+                        : "right side of " + printed + " must be a plain column, not "
+                                + ExpressionPrinter.print(side) + " — the right side is read on"
+                                + " the domain= table, never spliced, prefixed or qualified"));
     }
 
 
@@ -907,9 +945,10 @@ public final class GroupedAggregate
      * bare name the primary's column (or the SUPP qualifier it delivers), a qualified {@code J.X}
      * the merged column of entry {@code J} (an unmatched row its type default, {@code D72a-1}; an
      * unresolvable name is simply absent), a sided {@code {left, right}} member its left column
-     * (QK6). The grouped side reads the unqualified name ({@code X}), a sided member's right
-     * column. Decided once per evaluation, inside the per-execution memo, so the WARNING is logged
-     * once per rule, dataset and call.
+     * (QK6) — a qualified left {@code J.X} the merged column of its entry
+     * ({@code PLAN-engine-two-hop-sided-group-key}). The grouped side reads the unqualified name
+     * ({@code X}), a sided member's right column. Decided once per evaluation, inside the
+     * per-execution memo, so the WARNING is logged once per rule, dataset and call.
      * </p>
      */
     static final class SidedKey
@@ -1154,15 +1193,22 @@ public final class GroupedAggregate
         List<@Nullable String> qualifiers = new ArrayList<>(n);
         for (String name : groupNames)
         {
-            String qualifier = MatchDataset.qualifierOf(name);
-            qualifiers.add(qualifier);
-            if (qualifier == null && GroupSplice.Sided.isEncoded(name))
+            if (GroupSplice.Sided.isEncoded(name))
             {
-                recordAll.add(GroupSplice.Sided.leftOf(name));
+                // SK-D6 (PLAN-engine-two-hop-sided-group-key): a sided member is decoded FIRST and
+                // its qualifier taken from its left side — the encoded `RELSPEC.PARENT->BEREFID`
+                // holds exactly one dot, so asking qualifierOf of the whole name reads RELSPEC off
+                // it, and both sides (`RELSPEC.PARENT->BEREFID` / `PARENT->BEREFID`) are absent:
+                // the member would key "" on both and the key silently degrade.
+                String left = GroupSplice.Sided.leftOf(name);
+                qualifiers.add(MatchDataset.qualifierOf(left));
+                recordAll.add(left);
                 groupedAll.add(GroupSplice.Sided.rightOf(name));
             }
             else
             {
+                String qualifier = MatchDataset.qualifierOf(name);
+                qualifiers.add(qualifier);
                 recordAll.add(name);
                 groupedAll.add(qualifier == null ? name : name.substring(qualifier.length() + 1));
             }

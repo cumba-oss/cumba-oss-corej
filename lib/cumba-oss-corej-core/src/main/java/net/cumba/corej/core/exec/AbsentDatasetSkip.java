@@ -919,6 +919,13 @@ public final class AbsentDatasetSkip
                     }
                 }
             }
+            else if (lit.value() instanceof Expr.SidedKey key)
+            {
+                // a sided group= member's left side is read on this row's table: a qualified
+                // J.X there reads J (PLAN-engine-two-hop-sided-group-key E6); the right side is
+                // the domain= table's own column
+                collectDotted(key.left(), out);
+            }
         }
         case Expr.Ref ref ->
         {
@@ -986,8 +993,12 @@ public final class AbsentDatasetSkip
     {
         return switch (expr)
         {
-        case Expr.Lit lit -> lit.value() instanceof List<?> elements && elements.stream()
-                .anyMatch(e -> e instanceof Expr nested && readsAny(nested, rule, datasets, seen));
+        case Expr.Lit lit -> lit.value() instanceof List<?> elements
+                ? elements.stream().anyMatch(
+                        e -> e instanceof Expr nested && readsAny(nested, rule, datasets, seen))
+                // a sided member's left side, as collectDotted reads it (E6)
+                : lit.value() instanceof Expr.SidedKey key
+                        && readsAny(key.left(), rule, datasets, seen);
         case Expr.Ref ref -> refReads(ref, rule, datasets, seen);
         case Expr.Not not -> readsAny(not.inner(), rule, datasets, seen);
         case Expr.And and -> and.parts().stream().anyMatch(p -> readsAny(p, rule, datasets, seen));

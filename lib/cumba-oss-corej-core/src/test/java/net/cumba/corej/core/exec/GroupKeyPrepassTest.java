@@ -472,6 +472,68 @@ class GroupKeyPrepassTest
     }
 
 
+    /**
+     * A BE rule joining RELSPEC on {@code [USUBJID, {left: BEREFID, right: REFID}]} whose binding
+     * {@code $v} holds {@code call}, under a Check that fires on no row (nothing reads it).
+     */
+    private static Rule unreadOverRelspec(String call)
+    {
+        String json = "{\"rules\":{\"T\":{\"Core\":{\"Id\":\"" + RULE_ID + "\"},"
+                + "\"Sensitivity\":\"Record\",\"Requirements\":{\"Variables\":{\"All\":"
+                + "[\"USUBJID\",\"BEREFID\"],\"All_Or_None\":[[\"USUBJID\",\"RELSPEC.USUBJID\"],"
+                + "[\"BEREFID\",\"RELSPEC.REFID\"]]}},\"Match_Datasets\":[{\"Name\":\"RELSPEC\","
+                + "\"Keys\":[\"USUBJID\",{\"left\":\"BEREFID\",\"right\":\"REFID\"}]}],"
+                + "\"Bindings\":[{\"name\":\"$v\",\"expression\":\"" + esc(call) + "\"}],"
+                + "\"Check\":{\"expression\":\"empty(USUBJID)\"},\"Outcome\":{\"Message\":\"m\","
+                + "\"Output_Variables\":[\"USUBJID\"]}}}}";
+        try
+        {
+            Rule rule = RulePackageLoader.loadFromString(json).getRules().get("T");
+            assertNull(rule.getLoadError(), rule.getLoadError());
+            return rule;
+        }
+        catch (java.io.IOException e)
+        {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+
+    /**
+     * {@code PLAN-engine-two-hop-sided-group-key} T4: the prepass decides a sided member's
+     * QUALIFIED left once (SK-D5, QK14 / QK16) — RELSPEC without PARENT drops the member with one
+     * WARNING though nothing reads the call; with USUBJID dropped too (the {@code domain=} table
+     * {@code XB} lacks it) no member is left and the rule ERRORs.
+     */
+    @Test
+    void aSidedQualifiedLeftIsDecidedByThePrepass()
+    {
+        IDataTable be = RealTables.of("BE").str("USUBJID", "P1", "P1").str("BEREFID", "S1", "S2")
+                .build();
+        IDataTable relspecNoParent = RealTables.of("RELSPEC").str("USUBJID", "P1", "P1")
+                .str("REFID", "S1", "S2").build();
+        IDataTable relspec = RealTables.of("RELSPEC").str("USUBJID", "P1", "P1")
+                .str("REFID", "S1", "S2").str("PARENT", "", "S1").build();
+        String overBe = "record_count(domain=\"BE\", group=[USUBJID, {left: RELSPEC.PARENT,"
+                + " right: BEREFID}])";
+        Run dropped = run(unreadOverRelspec(overBe), be, relspecNoParent);
+        dropped.assertExecuted();
+        assertEquals(1, dropped.warnings().size(), dropped.warnings().toString());
+        assertTrue(dropped.warnings().get(0).contains("RELSPEC.PARENT/BEREFID"),
+                dropped.warnings().get(0));
+        run(unreadOverRelspec(overBe), be, relspec).assertExecuted();
+        IDataTable xb = RealTables.of("XB").str("BEREFID", "S1", "S2").build();
+        String overXb = "record_count(domain=\"XB\", group=[USUBJID, {left: RELSPEC.PARENT,"
+                + " right: BEREFID}])";
+        assertDegenerate(run(unreadOverRelspec(overXb), be, relspecNoParent, xb), "record_count",
+                "XB");
+        // CONTROL: the parent present, the qualified left joins and only USUBJID is dropped
+        Run joins = run(unreadOverRelspec(overXb), be, relspec, xb);
+        joins.assertExecuted();
+        assertEquals(1, joins.warnings().size(), joins.warnings().toString());
+    }
+
+
     /** A nested pool reader: the inner key is decided first, gated by the outer dataset. */
     @Test
     void aNestedCallIsDecidedOnTheOuterTargetTable()

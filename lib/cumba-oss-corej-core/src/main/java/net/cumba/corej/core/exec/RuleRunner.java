@@ -4944,6 +4944,12 @@ public final class RuleRunner
                     }
                 }
             }
+            else if (lit.value() instanceof Expr.SidedKey key)
+            {
+                // a sided group= member's left side is a static read of this row's table — a
+                // qualified J.X a merged column (PLAN-engine-two-hop-sided-group-key E7)
+                collectNames(key.left(), out);
+            }
         }
         case Expr.Ref ref ->
         {
