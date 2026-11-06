@@ -588,7 +588,9 @@ public final class BuiltinFunctions implements FunctionProvider
 
         // -- VALUE composite key (T3; native-only) ---------------------------
         // tuple(c1, c2, ...): the current row's composite key as a List<Object> cell of key
-        // components (one per argument column: a present cell's text, a missing cell as its
+        // components (one per argument column: a present character cell's text, a present
+        // numeric cell's exact value as a Primitives.NumberMember — P1b, so a numeric key never
+        // meets a character one and a rule converts with str(AESEQ) — a missing cell as its
         // Primitives.MissingMember identity, a present blank as ""). Used as the left operand of
         // the
         // composite cross-dataset membership `tuple(c1, c2) [not] in distinct([c1, c2],
@@ -1195,10 +1197,19 @@ public final class BuiltinFunctions implements FunctionProvider
             // MissingMember, exactly as evalDistinctTuples builds the reference side; only a
             // present blank folds to "". An ABSENT column arrives already folded to its type
             // default by the operand plan ("" for character, the all-missing constant — i.e.
-            // MIS — for a numeric expectation), the same rule evalDistinctTuples applies.
-            MissingValue m = TypedValue.missingIdentityOf(arg.value(row).cell());
-            key.add(m != null ? new Primitives.MissingMember(m)
-                    : arg.isMissing(row) ? "" : arg.asString(row));
+            // MIS — for a numeric expectation), the same rule evalDistinctTuples applies. A
+            // present NUMERIC component is its exact value (PLAN-in-cell-member-exact-value P1b,
+            // CM-1 (b'): a NumberMember, keyed as a GroupKey keys it), as Distinct's tuple set
+            // builds it — never its rendering; str(AESEQ) is the authored text conversion.
+            IDataValue cell = arg.value(row).cell();
+            MissingValue m = TypedValue.missingIdentityOf(cell);
+            if (m != null)
+            {
+                key.add(new Primitives.MissingMember(m));
+                continue;
+            }
+            Primitives.NumberMember number = Primitives.NumberMember.of(cell);
+            key.add(number != null ? number : arg.isMissing(row) ? "" : arg.asString(row));
         }
         return java.util.Collections.unmodifiableList(key);
     }

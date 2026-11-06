@@ -26,12 +26,13 @@ import org.junit.jupiter.api.Test;
 /**
  * {@code distinct} through the loader and {@link RuleRunner} (runbook W7,
  * {@code PLAN-distinct-function} §2.2 / §2.3 / §4.2): the value set (D-W7-2 — a missing or blank
- * cell is not a member, a numeric cell its canonical text, an expression target), the tuple set
- * (D-W7-3 — {@code MissingMember} identity, the {@code IDVARVAL} join token, an absent column's
- * default, the inline right-hand side), the filter shapes, {@code domain=} both spellings and the
- * empty answers, the grouped per-row lists (no group ⇒ empty, both {@code keep_missings}, the
- * key-type ERROR, {@code contains} over a per-row list), the memo, and the strict reader's load
- * errors (a list target with {@code group=}, {@code keep_missings} without one, R1).
+ * cell is not a member, a numeric cell its exact value rendered as its canonical text — P1b — an
+ * expression target), the tuple set (D-W7-3 — {@code MissingMember} identity, the {@code IDVARVAL}
+ * join token, an absent column's default, the inline right-hand side), the filter shapes,
+ * {@code domain=} both spellings and the empty answers, the grouped per-row lists (no group ⇒
+ * empty, both {@code keep_missings}, the key-type ERROR, {@code contains} over a per-row list), the
+ * memo, and the strict reader's load errors (a list target with {@code group=},
+ * {@code keep_missings} without one, R1).
  */
 class DistinctFunctionTest
 {
@@ -144,6 +145,13 @@ class DistinctFunctionTest
     }
 
 
+    /** The members as rendered — a numeric member (P1b) renders its cell's text. */
+    private static List<String> texts(List<?> members)
+    {
+        return members.stream().map(String::valueOf).toList();
+    }
+
+
     private static Primitives.MissingMember mis()
     {
         return new Primitives.MissingMember(MissingValue.MIS);
@@ -240,7 +248,11 @@ class DistinctFunctionTest
         IDataTable tv = RealTableFixture.of("TV").str("DOMAIN", "TV", "TV", "TV")
                 .dbl("VISITNUM", 1.0, Double.NaN, 1.0).build();
         EvaluationContext ctx = EvaluationContext.builder().table(tv).build();
-        assertEquals(List.of("1", mis()), list("distinct(VISITNUM)", ctx));
+        List<?> members = list("distinct(VISITNUM)", ctx);
+        assertEquals(List.of("1", "."), texts(members));
+        assertInstanceOf(Primitives.NumberMember.class, members.get(0),
+                "a present numeric cell is its exact value (P1b)");
+        assertEquals(mis(), members.get(1));
         IDataTable sv = RealTableFixture.of("SV").str("DOMAIN", "SV", "SV", "SV")
                 .str("USUBJID", "A", "B", "C").dbl("VISITNUM", 1.0, Double.NaN, 2.0).build();
         assertEquals(1, fires("distinct(VISITNUM, domain=TV)", "VISITNUM not in $v", sv, tv),
@@ -265,8 +277,11 @@ class DistinctFunctionTest
     void aNumericColumnContributesItsCanonicalText()
     {
         EvaluationContext ctx = EvaluationContext.builder().table(sv()).build();
-        assertEquals(List.of("1", "2"), list("distinct(VISITNUM)", ctx),
+        List<?> members = list("distinct(VISITNUM)", ctx);
+        assertEquals(List.of("1", "2"), texts(members),
                 "an integral double renders without the .0, as the retired evaluator's text did");
+        assertInstanceOf(Primitives.NumberMember.class, members.get(0),
+                "P1b (CM-1 (b′)): the member is the cell's exact value, rendered as its text");
         // the probe side compares as == does (D81): a numeric LB cell meets the text member
         assertEquals(1, fires("distinct(VISITNUM, domain=SV)", "VISITNUM not in $v", lb(), sv()),
                 "only visit 3 (S2) is absent from SV's study-wide {1, 2}");
@@ -381,8 +396,12 @@ class DistinctFunctionTest
         // D-W7-3: one unmodifiable list of components per distinct kept row; a missing cell is
         // its MissingMember — never "", never ".", never 0.
         EvaluationContext ctx = EvaluationContext.builder().table(pc()).build();
-        assertEquals(List.of(List.of("1", "Day 1"), List.of(mis(), "Day 0"), List.of("7", "Day 7")),
-                list("distinct([PCNOMDY, PCTPTREF])", ctx));
+        List<?> tuples = list("distinct([PCNOMDY, PCTPTREF])", ctx);
+        assertEquals(List.of(List.of("1", "Day 1"), List.of(".", "Day 0"), List.of("7", "Day 7")),
+                tuples.stream().map(t -> texts((List<?>) t)).toList());
+        assertEquals(mis(), ((List<?>) tuples.get(1)).get(0), "the missing keeps its identity");
+        assertInstanceOf(Primitives.NumberMember.class, ((List<?>) tuples.get(0)).get(0),
+                "a numeric component is its exact value (P1b)");
         IDataTable pp = RealTableFixture.of("PP").str("DOMAIN", "PP", "PP", "PP", "PP")
                 .str("USUBJID", "A", "B", "C", "D").dbl("PPNOMDY", 1.0, 0.0, Double.NaN, 7.0)
                 .str("PPTPTREF", "Day 1", "Day 0", "Day 0", "Day 7").build();
@@ -424,13 +443,19 @@ class DistinctFunctionTest
                 .str("USUBJID", "001", "001").str("IDVARVAL", " H-14 ", "H-15").build();
         assertEquals(List.of(List.of("001", "H-14"), List.of("001", "H-15")), list(
                 "distinct([USUBJID, IDVARVAL])", EvaluationContext.builder().table(chars).build()));
-        // end to end: the probe side's numeric AESEQ renders "1" and meets the token
+        // end to end: the probe converts its numeric AESEQ with str(AESEQ), "1", and meets the
+        // token (CM-1 re-ruled 2026-11-05: a numeric key component never meets the character
+        // IDVARVAL token on its own — P1b, char != num)
         IDataTable ae = RealTableFixture.of("AE").str("DOMAIN", "AE", "AE", "AE")
                 .str("USUBJID", "001", "002", "003").dbl("AESEQ", 1.0, 1.0, 1.0).build();
         assertEquals(1,
                 fires("distinct([USUBJID, IDVARVAL], domain=SUPPAE, filter=(RDOMAIN == " + q("AE")
-                        + "))", "tuple(USUBJID, AESEQ) not in $v", ae, suppae),
+                        + "))", "tuple(USUBJID, str(AESEQ)) not in $v", ae, suppae),
                 "003 has no SUPPAE key; 001 / 002 meet their padded tokens");
+        assertEquals(3,
+                fires("distinct([USUBJID, IDVARVAL], domain=SUPPAE, filter=(RDOMAIN == " + q("AE")
+                        + "))", "tuple(USUBJID, AESEQ) not in $v", ae, suppae),
+                "the numeric AESEQ itself is never the text token");
     }
 
 
@@ -467,10 +492,12 @@ class DistinctFunctionTest
                 "a list is never missing: `empty` holds on S3's EMPTY list only");
         EvaluationContext ctx = EvaluationContext.builder().table(sv()).build();
         assertEquals(List.of(List.of("1", "2"), List.of("1", "2"), List.of("1")),
-                rows("distinct(VISITNUM, group=[USUBJID])", ctx));
+                rows("distinct(VISITNUM, group=[USUBJID])", ctx).stream()
+                        .map(DistinctFunctionTest::texts).toList());
         // with a filter: S1 keeps visit 2 only
         assertEquals(List.of(List.of("2"), List.of("2"), List.of()),
-                rows("distinct(VISITNUM, group=[USUBJID], filter=(VISITNUM > 1))", ctx));
+                rows("distinct(VISITNUM, group=[USUBJID], filter=(VISITNUM > 1))", ctx).stream()
+                        .map(DistinctFunctionTest::texts).toList());
     }
 
 

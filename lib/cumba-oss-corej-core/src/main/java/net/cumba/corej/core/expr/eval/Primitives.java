@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.IColumnReader;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
@@ -2456,12 +2457,149 @@ public final class Primitives
         }
     }
 
+
+    /**
+     * A present <b>numeric</b> cell standing as a member of a {@code distinct} value set or as a
+     * component of a tuple key — kept as its <b>exact</b> value, never as its rendering.
+     *
+     * <p>
+     * ⭐ {@code PLAN-in-cell-member-exact-value} P1b, CM-1 (b′) (owner 2026-11-03: <i>"(b′) exact
+     * key identity" is agreed</i>; re-ruled 2026-11-05: <i>"CM-1: agreed to (b′) and str(AESEQ) in
+     * a rule."</i>). A numeric cell used to become its text ({@code getValueAsString()}, the
+     * cleaned rendering), so {@code 4.9999999999994} and {@code 5} were one tuple key and a member
+     * {@code 5e-14} (rendered {@code "0"}) met the probe {@code 0.0}, where {@code ==} says no.
+     * Equality is the cell's {@code GroupKey} identity ({@link GroupKeyPolicy#keyIdentity}): exact
+     * (register {@code D64h}), {@code -0.0} and {@code 0.0} one key ({@code D84}), a {@code LONG 2}
+     * and a {@code DOUBLE 2.0} one key ({@code D99b}), a {@code long} beyond 2^53 its exact
+     * {@code Long}. A {@code NumberMember} never equals a {@code String}: a numeric key component
+     * and a character one do not meet (char ≠ num, {@code D4-R1}) — a rule reading a numeric
+     * {@code --SEQ} against the character {@code IDVARVAL} writes the conversion,
+     * {@code str(AESEQ)}.
+     * </p>
+     *
+     * <p>
+     * {@link #toString()} is the cell's text exactly as the member rendered before (its
+     * {@code getValueAsString()}), so every <b>text</b> reader — the report's rendering of a set,
+     * {@link #keyComponent} and the set operations, {@code contains}, a STRING probe, the
+     * case-folded members — sees what it saw before. Two readers read the number: the classifier of
+     * {@link MemberSet#of} (the exact double into {@link CellNumbers}, so a single-column
+     * {@code in} answers as {@code ==}, D81) and {@link #tupleComponent} (the identity, so a tuple
+     * key is exact).
+     * </p>
+     */
+    public static final class NumberMember
+    {
+
+        private final Object identity;
+
+        private final double value;
+
+        private final String text;
+
+        private NumberMember(Object identity, double value, String text)
+        {
+            this.identity = identity;
+            this.value = value;
+            this.text = text;
+        }
+
+
+        /**
+         * The member a present numeric cell stands as, or {@code null} for any other cell (a
+         * missing one, a character one).
+         *
+         * @param cell
+         *            the cell
+         * @return the member, or {@code null}
+         */
+        public static @Nullable NumberMember of(IDataValue cell)
+        {
+            if (TypedValue.missingIdentityOf(cell) != null || !(cell.getValue() instanceof Number))
+            {
+                return null;
+            }
+            Object identity = GroupKeyPolicy.FOLD_BLANK_KEYS.keyIdentity(cell);
+            if (!(identity instanceof Double) && !(identity instanceof Long))
+            {
+                return null;
+            }
+            String text = cell.getValueAsString();
+            return new NumberMember(identity, cell.getValueAsDouble(), text == null ? "" : text);
+        }
+
+
+        /**
+         * The cell's exact value, as {@code ==} reads a cell-backed target.
+         *
+         * @return the value
+         */
+        public double value()
+        {
+            return value;
+        }
+
+
+        @Override
+        public boolean equals(@Nullable Object other)
+        {
+            return this == other
+                    || (other instanceof NumberMember member && identity.equals(member.identity));
+        }
+
+
+        @Override
+        public int hashCode()
+        {
+            return identity.hashCode();
+        }
+
+
+        /** The cell's text, exactly as the member rendered before — never its identity. */
+        @Override
+        public String toString()
+        {
+            return text;
+        }
+    }
+
+    /**
+     * The tuple-key component of a raw member ({@code tuple(…) [not] in …}, site 4 of
+     * {@code PLAN-in-cell-member-exact-value}): a {@link NumberMember} as itself — compared by its
+     * exact identity, never its text (CM-1 (b′)) — a {@link List} component by component, any other
+     * member as its {@linkplain #keyComponent key component}.
+     *
+     * @param item
+     *            a raw member, never {@code null} (register {@code NNL §1})
+     * @return the component — a {@link NumberMember}, a {@link MissingMember}, a {@code String} or
+     *         a list of them
+     */
+    public static Object tupleComponent(Object item)
+    {
+        if (item instanceof NumberMember)
+        {
+            return item;
+        }
+        if (item instanceof List<?> tuple)
+        {
+            List<Object> components = new java.util.ArrayList<>(tuple.size());
+            for (Object component : net.cumba.corej.core.exec.ListValueGuard.elements(tuple))
+            {
+                components.add(tupleComponent(component));
+            }
+            return java.util.Collections.unmodifiableList(components);
+        }
+        return keyComponent(item);
+    }
+
+
     /**
      * The composite-key component of a raw member: a missing member (see
      * {@link MemberSet#missingIdentityOfMember}) as its {@link MissingMember}, a {@link List} (a
      * tuple) as the list of its components' key components (structural, runbook W7 — I6), any other
-     * member as {@code toString()}. A member is never {@code null} (register {@code NNL §1}: the
-     * list it came from passed the {@code ListValueGuard} at its birth site).
+     * member as {@code toString()} — a {@link NumberMember} as its text: the set operations compare
+     * texts, only a tuple key reads the identity ({@link #tupleComponent}). A member is never
+     * {@code null} (register {@code NNL §1}: the list it came from passed the
+     * {@code ListValueGuard} at its birth site).
      *
      * @param item
      *            a raw member
@@ -2624,14 +2762,21 @@ public final class Primitives
                 String text = item instanceof IDataValue cell ? cell.getValueAsString()
                         : item.toString();
                 present.add(text);
-                if (item instanceof IDataValue cell && isNumericTypedCell(cell))
+                // P1b (CM-1 (b′)): a distinct member that is a numeric cell (NumberMember) is
+                // classified as the cell itself is — its text (unchanged) and its exact value. A
+                // present numeric value is never NaN (a NaN cell is a missing, classified above).
+                double exact = item instanceof NumberMember number ? number.value()
+                        : (item instanceof IDataValue cell && isNumericTypedCell(cell))
+                                ? cell.getValueAsDouble()
+                                : Double.NaN;
+                if (!Double.isNaN(exact))
                 {
                     if (numbers == null || cellTexts == null)
                     {
                         numbers = new java.util.ArrayList<>();
                         cellTexts = new java.util.HashSet<>();
                     }
-                    numbers.add(cell.getValueAsDouble());
+                    numbers.add(exact);
                     cellTexts.add(text);
                 }
                 else

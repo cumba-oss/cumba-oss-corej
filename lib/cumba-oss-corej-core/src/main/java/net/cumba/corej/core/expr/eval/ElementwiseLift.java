@@ -542,10 +542,11 @@ final class ElementwiseLift
         {
             return TypedValue.typedCell(declaredType, DataValues.of(missing));
         }
-        if (item instanceof Collection<?>)
+        if (item instanceof Collection<?> || item instanceof Primitives.NumberMember)
         {
             // a nested list: its rendering — reached by the membership and contains_any readers
-            // only; the lift refuses it first (liftedElement, Q7 / E7a)
+            // only; the lift refuses it first (liftedElement, Q7 / E7a). A distinct value set's
+            // numeric member (P1b) is its text here, exactly as the set carried it before.
             return TypedValue.resolved(declaredType, item.toString());
         }
         return TypedValue.resolved(declaredType, item);

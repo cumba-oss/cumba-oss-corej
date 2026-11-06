@@ -54,22 +54,29 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * <b>The value set</b> ({@code SVY OQ7}, owner 2026-10-16;
  * {@code PLAN-value-semantics-ruled-unbuilt} VS2) keeps every value of the kept rows, as the tuple
- * set does: a present cell as its text ({@code getValueAsString()}), a blank cell as {@code ""} (a
- * value is a value, D34 #1), a missing cell as its {@link Primitives.MissingMember} (D11 / D34
- * #5-2), in first-seen row order — so one column answers the same whether it is spelled
- * {@code distinct(X)} or {@code distinct([X])}. A rule whose authority counts VALUES declares the
- * exception itself ({@code filter=(not empty(X))}, GMK §4 pt 2). Until 2026-10-25 the set dropped
- * both, the retired executor's {@code evalDistinct} carried verbatim (D-W7-2). <b>The tuple set</b>
- * is the retired {@code evalDistinctTuples}, verbatim (D-W7-3;
- * {@code PLAN-member-set-identity-hardening}): one unmodifiable {@code List} of components per
- * distinct kept row, in list order — a present cell as its text, a missing cell as its
- * {@link Primitives.MissingMember} (D11 / D34 #5-2, never {@code ""} nor {@code "."}), an ABSENT
- * column as the NVE constant of its type's default ({@code ""} for character, {@code MIS} for a
- * column the rule expects numeric), and an {@code IDVARVAL} component as its SUPP-- / RELREC join
- * token ({@link net.cumba.datatable.merge.JoinToken#normalize}, numeric — review H1 of 2026-08-19;
- * the datatable's one rule since T1 of {@code PLAN-merged-evaluation-table}, the token the merged
- * view's SUPP / RELREC matching compares) — exactly the components the {@code tuple(…)} probe side
- * builds, so a row tuple and a reference tuple compare {@link List#equals List-equal}.
+ * set does: a present character cell as its text ({@code getValueAsString()}), a present numeric
+ * cell as its exact value ({@link Primitives.NumberMember}: keyed as a {@code GroupKey} keys it —
+ * exact, {@code ±0} one key, rendered as its text; {@code PLAN-in-cell-member-exact-value} P1b,
+ * CM-1 (b′), owner 2026-11-03 / 2026-11-05), a blank cell as {@code ""} (a value is a value, D34
+ * #1), a missing cell as its {@link Primitives.MissingMember} (D11 / D34 #5-2), in first-seen row
+ * order — so one column answers the same whether it is spelled {@code distinct(X)} or
+ * {@code distinct([X])}. A rule whose authority counts VALUES declares the exception itself
+ * ({@code filter=(not empty(X))}, GMK §4 pt 2). Until 2026-10-25 the set dropped both, the retired
+ * executor's {@code evalDistinct} carried verbatim (D-W7-2). <b>The tuple set</b> is the retired
+ * {@code evalDistinctTuples}, verbatim (D-W7-3; {@code PLAN-member-set-identity-hardening}): one
+ * unmodifiable {@code List} of components per distinct kept row, in list order — a present
+ * character cell as its text, a present numeric cell as its {@link Primitives.NumberMember} (its
+ * exact value, P1b), a missing cell as its {@link Primitives.MissingMember} (D11 / D34 #5-2, never
+ * {@code ""} nor {@code "."}), an ABSENT column as the NVE constant of its type's default
+ * ({@code ""} for character, {@code MIS} for a column the rule expects numeric), and an
+ * {@code IDVARVAL} component as its SUPP-- / RELREC join token
+ * ({@link net.cumba.datatable.merge.JoinToken#normalize}, numeric — review H1 of 2026-08-19; the
+ * datatable's one rule since T1 of {@code PLAN-merged-evaluation-table}, the token the merged
+ * view's SUPP / RELREC matching compares; a character token whatever the column's type) — exactly
+ * the components the {@code tuple(…)} probe side builds, so a row tuple and a reference tuple
+ * compare {@link List#equals List-equal}. A numeric probe component never meets the character
+ * {@code IDVARVAL} token (char ≠ num, {@code D4-R1}): the rule converts it, {@code str(AESEQ)}
+ * (owner 2026-11-05).
  * </p>
  *
  * <p>
@@ -405,8 +412,9 @@ public final class Distinct
 
     /**
      * A cell as a value-set member: a missing cell is its {@link Primitives.MissingMember} (its
-     * identity, exactly as the tuple set and {@code BuiltinFunctions.tupleKey} build it), any other
-     * cell its text — {@code ""} for a blank.
+     * identity, exactly as the tuple set and {@code BuiltinFunctions.tupleKey} build it), a present
+     * numeric cell its {@link Primitives.NumberMember} (its exact value, P1b), any other cell its
+     * text — {@code ""} for a blank.
      */
     private static Object member(IDataValue dv)
     {
@@ -415,6 +423,11 @@ public final class Distinct
         {
             return new Primitives.MissingMember(missing);
         }
+        Primitives.NumberMember number = Primitives.NumberMember.of(dv);
+        if (number != null)
+        {
+            return number;
+        }
         String val = dv.getValueAsString();
         return val == null ? "" : val;
     }
@@ -422,7 +435,9 @@ public final class Distinct
 
     /**
      * The distinct values of the target over {@code rows} (those the filter keeps), each as its
-     * member ({@link #member}: text, {@code ""} or a {@code MissingMember}), in first-seen order.
+     * member ({@link #member}: text, a {@code NumberMember}, {@code ""} or a
+     * {@code MissingMember}), in first-seen order — distinct by the member's identity, so two
+     * numbers that render alike are two members (register {@code D64h}).
      */
     private static List<Object> valueSet(IntFunction<Object> memberAt, IndexHelper.Rows rows,
             @Nullable BitSet keep)
@@ -487,6 +502,15 @@ public final class Distinct
                 if (missing != null)
                 {
                     tuple.add(new Primitives.MissingMember(missing));
+                    continue;
+                }
+                // P1b (CM-1 (b′)): a numeric component is its exact value, as the probe side's
+                // numeric component is; the IDVARVAL join token stays a character token
+                Primitives.NumberMember number = joinToken[c] ? null
+                        : Primitives.NumberMember.of(dv);
+                if (number != null)
+                {
+                    tuple.add(number);
                     continue;
                 }
                 String cell = dv.getValueAsString();

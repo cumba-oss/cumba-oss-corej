@@ -1676,7 +1676,8 @@ public final class ExprCompiler
         // The left operand is the per-row composite key (the `tuple` value function's List cell)
         // and
         // the right operand a list-target `distinct` operation resolving to a Set<List<Object>> of
-        // the reference dataset's row-tuples (key components: text, or a MissingMember identity).
+        // the reference dataset's row-tuples (key components: text, a NumberMember — a numeric
+        // cell's exact value, P1b — or a MissingMember identity).
         // Detected from the `tuple(...)` LHS and handled as a
         // whole-tuple set membership (NOT the element-wise list-membership of listMembership).
         if (b.left() instanceof Expr.Call tupleCall && "tuple".equals(tupleCall.name()))
@@ -2081,10 +2082,14 @@ public final class ExprCompiler
 
     /**
      * Normalises a tuple cell (the {@code tuple} function's {@code List} cell, or a reference-set
-     * {@code List} element) to a list of {@linkplain Primitives#keyComponent key components} — a
-     * present element as its text, a missing element as its {@link Primitives.MissingMember}
+     * {@code List} element) to a list of {@linkplain Primitives#tupleComponent tuple components} —
+     * a present numeric element as its {@link Primitives.NumberMember} (its exact {@code GroupKey}
+     * identity: {@code 4.9999999999994} and {@code 5} are two keys, {@code -0.0} and {@code 0.0}
+     * one, a number never a text — {@code PLAN-in-cell-member-exact-value} P1b, CM-1 (b′)), any
+     * other present element as its text, a missing element as its {@link Primitives.MissingMember}
      * identity (D11 / D34 #5-2, never its {@code "."} display string); no element is {@code null}
-     * (register {@code NNL §1}) — or {@code null} when the value is not a {@link List}.
+     * (register {@code NNL §1}) — or {@code null} when the value is not a {@link List}. Still one
+     * hash lookup per row: the components hash by their identity.
      */
     static @Nullable List<Object> toTupleKey(@Nullable Object value)
     {
@@ -2095,7 +2100,7 @@ public final class ExprCompiler
         List<Object> out = new ArrayList<>(list.size());
         for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(list))
         {
-            out.add(Primitives.keyComponent(item));
+            out.add(Primitives.tupleComponent(item));
         }
         return out;
     }

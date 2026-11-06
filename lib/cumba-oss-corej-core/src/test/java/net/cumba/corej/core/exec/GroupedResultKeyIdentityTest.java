@@ -244,8 +244,13 @@ class GroupedResultKeyIdentityTest
         IDataTable t = vs(aRaw);
         List<String> noise = List.of("10", "11");
         List<String> zero = List.of("1", "2", "3");
+        // a numeric member is its exact value (PLAN-in-cell-member-exact-value P1b), rendered as
+        // its cell's text — the claim here is which group each row reads
         assertEquals(List.of(noise, noise, List.of("99"), zero, zero, zero),
-                lists("distinct(VSSTRESN, group=[USUBJID, VISITNUM])", t));
+                lists("distinct(VSSTRESN, group=[USUBJID, VISITNUM])", t).stream()
+                        .map(members -> ((List<?>) java.util.Objects.requireNonNull(members))
+                                .stream().map(String::valueOf).toList())
+                        .toList());
     }
 
 
