@@ -41,6 +41,7 @@ import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
+import net.cumba.corej.core.exec.QualifierName;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -110,6 +111,12 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 {
 
     private static final String ATTR_NAME = "name";
+
+    /**
+     * The SDTM role of the Events / Interventions topic variables ({@code --TERM}, {@code --TRT}),
+     * which the model qualifier walk skips ({@code PLAN-engine-model-qualifier-fragment} FQ-D16).
+     */
+    private static final String TOPIC_ROLE = "Topic";
 
     private static final String ATTR_ROLE = "role";
 
@@ -191,6 +198,12 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
     /** Memoised {@link #getModelQualifierLabel} answers per fragment. */
     private final Map<String, QualifierLabel> qualifierLabelCache = new ConcurrentHashMap<>();
+
+    /**
+     * Memoised {@link #getModelQualifierName} answers per label
+     * ({@code PLAN-engine-model-qualifier-fragment} G-414).
+     */
+    private final Map<String, QualifierName> qualifierNameCache = new ConcurrentHashMap<>();
 
     /**
      * DS-D3: the CDASH scenario roster, built on first use ({@link #cdashScenarioRoster}); a benign
@@ -1913,14 +1926,13 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
     /**
      * The engine's own model walk (ENG-D8, confirmation look N1): the bound view's SDTM model
-     * product, its Events and Interventions class variables named {@code --<fragment>} with a
-     * label, kept only where the FA domain may borrow the root
-     * ({@link UsageRestrictions#allowsDomain} for {@code FA}, class {@code FINDINGS ABOUT}, as
-     * {@code StoreLabels.qualifierVariableLabel} judges it). One distinct label answers it; none,
-     * or two different ones (the two-class disagreement of {@code DECOD} / {@code LOC} /
-     * {@code MODIFY}, ENG-D7), is not a qualifier; no view or no model product bound is
-     * {@link QualifierLabel#UNSERVABLE}. ⚠ Deliberately not {@code StoreLabels}: it answers empty
-     * both for "no model" and "not a qualifier", and only the first class's label.
+     * product, its Events and Interventions qualifiers named {@code --<fragment>}
+     * ({@link #modelQualifiers}: a label, a root the FA domain may borrow, no Topic variable). One
+     * distinct label answers it; none, or two different ones (the two-class disagreement of
+     * {@code DECOD} / {@code LOC} / {@code MODIFY}, ENG-D7), is not a qualifier; no view or no
+     * model product bound is {@link QualifierLabel#UNSERVABLE}. ⚠ Deliberately not
+     * {@code StoreLabels}: it answers empty both for "no model" and "not a qualifier", only the
+     * first class's label, and keeps the Topic variables (Define-XML DD0116 needs their labels).
      */
     @Override
     public QualifierLabel getModelQualifierLabel(String aFragment)
@@ -1936,31 +1948,97 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         }
         return qualifierLabelCache.computeIfAbsent(aFragment, fragment ->
         {
-            String wanted = "--" + fragment;
             Set<String> labels = new LinkedHashSet<>();
-            for (StoredClass clazz : model.classes())
+            for (ModelQualifier qualifier : modelQualifiers(model))
             {
-                String name = clazz.name();
-                if (name == null || !(name.equalsIgnoreCase(SdtmObservationClasses.EVENTS)
-                        || name.equalsIgnoreCase(SdtmObservationClasses.INTERVENTIONS)))
+                if (fragment.equals(qualifier.name()))
                 {
-                    continue;
-                }
-                for (StoredVariable variable : clazz.classVariables())
-                {
-                    String label = variable.label();
-                    if (wanted.equals(variable.name()) && label != null && !label.isBlank()
-                            && (variable.usageRestrictions() == null || UsageRestrictions
-                                    .parse(variable.usageRestrictions())
-                                    .allowsDomain("FA", SdtmObservationClasses.FINDINGS_ABOUT)))
-                    {
-                        labels.add(label);
-                    }
+                    labels.add(qualifier.label());
                 }
             }
             return labels.size() == 1 ? new QualifierLabel.Label(labels.iterator().next())
                     : QualifierLabel.NOT_A_QUALIFIER;
         });
+    }
+
+
+    /**
+     * {@code PLAN-engine-model-qualifier-fragment} G-414 — the reverse of
+     * {@link #getModelQualifierLabel} over the same walk ({@link #modelQualifiers}, FQ-D2): the
+     * distinct names whose label equals {@code aLabel} exactly (FQ-D4); exactly one answers it, so
+     * a two-class name answers for each of its class labels; none, or two or more, is not a
+     * qualifier label (FQ-D3); no view or no model product bound is
+     * {@link QualifierName#UNSERVABLE}.
+     */
+    @Override
+    public QualifierName getModelQualifierName(String aLabel)
+    {
+        StoredProduct model = view == null ? null : view.sdtmModelProduct();
+        if (model == null)
+        {
+            return QualifierName.UNSERVABLE;
+        }
+        if (aLabel.isBlank())
+        {
+            return QualifierName.NOT_A_QUALIFIER_LABEL;
+        }
+        return qualifierNameCache.computeIfAbsent(aLabel, label ->
+        {
+            Set<String> names = new LinkedHashSet<>();
+            for (ModelQualifier qualifier : modelQualifiers(model))
+            {
+                if (label.equals(qualifier.label()))
+                {
+                    names.add(qualifier.name());
+                }
+            }
+            return names.size() == 1 ? new QualifierName.Name(names.iterator().next())
+                    : QualifierName.NOT_A_QUALIFIER_LABEL;
+        });
+    }
+
+    /** One qualifier of the walk: its name without {@code --}, and its non-blank label. */
+    private record ModelQualifier(String name, String label)
+    {
+    }
+
+    /**
+     * The one walk both directions read ({@code PLAN-engine-model-qualifier-fragment} FQ-D2, so
+     * roots and filters cannot drift between them): every class named {@code EVENTS} /
+     * {@code INTERVENTIONS}, every class variable named {@code --<name>} with a non-empty
+     * {@code <name>} and a non-blank label, kept only where the FA domain may borrow the root
+     * ({@link UsageRestrictions#allowsDomain} for {@code FA}, class {@code FINDINGS ABOUT}, as
+     * {@code StoreLabels.qualifierVariableLabel} judges it) and whose role is not {@code Topic}
+     * (FQ-D16: {@code --TERM} / {@code --TRT} are the Topic, no qualifier — a variable without a
+     * role is kept). Each answer is memoised by its caller, so the walk runs once per distinct
+     * argument.
+     */
+    private static List<ModelQualifier> modelQualifiers(StoredProduct aModel)
+    {
+        List<ModelQualifier> out = new ArrayList<>();
+        for (StoredClass clazz : aModel.classes())
+        {
+            String className = clazz.name();
+            if (className == null || !(className.equalsIgnoreCase(SdtmObservationClasses.EVENTS)
+                    || className.equalsIgnoreCase(SdtmObservationClasses.INTERVENTIONS)))
+            {
+                continue;
+            }
+            for (StoredVariable variable : clazz.classVariables())
+            {
+                String name = variable.name();
+                String label = variable.label();
+                if (name != null && name.length() > 2 && name.startsWith("--") && label != null
+                        && !label.isBlank() && !TOPIC_ROLE.equalsIgnoreCase(variable.role())
+                        && (variable.usageRestrictions() == null
+                                || UsageRestrictions.parse(variable.usageRestrictions())
+                                        .allowsDomain("FA", SdtmObservationClasses.FINDINGS_ABOUT)))
+                {
+                    out.add(new ModelQualifier(name.substring(2), label));
+                }
+            }
+        }
+        return out;
     }
 
 

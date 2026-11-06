@@ -739,7 +739,9 @@ public interface MetadataProvider
      * domain may use answers ({@code UsageRestrictions.allowsDomain("FA", FINDINGS ABOUT)}); a
      * fragment whose Events and Interventions roots carry <b>different</b> labels ({@code DECOD},
      * {@code LOC}, {@code MODIFY}) is {@link QualifierLabel.NotAQualifier}: the record's claim
-     * cannot be decided against one label.
+     * cannot be decided against one label. The Topic variables {@code --TERM} / {@code --TRT} are
+     * no qualifiers ({@code PLAN-engine-model-qualifier-fragment} FQ-D16): their names are
+     * {@link QualifierLabel.NotAQualifier}.
      *
      * <p>
      * ⚠ Three states, never {@code null}: a label; not a qualifier (incl. the two-class
@@ -750,12 +752,43 @@ public interface MetadataProvider
      * </p>
      *
      * @param aFragment
-     *            the qualifier fragment without its {@code --} prefix (e.g. {@code SEV})
+     *            the qualifier's name without its {@code --} prefix (e.g. {@code SEV})
      * @return the three-state answer, never {@code null}
      */
     default QualifierLabel getModelQualifierLabel(String aFragment)
     {
         return QualifierLabel.UNSERVABLE;
+    }
+
+
+    /**
+     * The reverse of {@link #getModelQualifierLabel}: the name of the SDTM model's Events or
+     * Interventions qualifier whose label {@code aLabel} is, for the run's bound IG — what an FA
+     * record whose {@code FATEST} is that label must carry as {@code FATESTCD} (SDTMIG FA; backs
+     * {@code model_qualifier_name(<label>)}, {@code PLAN-engine-model-qualifier-fragment} G-414).
+     * The same walk as the forward: only a root the FA domain may use answers
+     * ({@code UsageRestrictions.allowsDomain("FA", FINDINGS ABOUT)}), and the Topic variables
+     * {@code --TERM} / {@code --TRT} are no qualifiers (FQ-D16). The label is compared exactly
+     * (FQ-D4). A label carried by two or more different qualifiers is
+     * {@link QualifierName.NotAQualifierLabel} (FQ-D3); a two-class qualifier ({@code DECOD},
+     * {@code LOC}, {@code MODIFY}) answers for each of its class labels, because each names that
+     * one qualifier.
+     *
+     * <p>
+     * ⚠ Three states, never {@code null}: a name; not a qualifier label, which the function answers
+     * as a MissingValue; and {@link QualifierName.Unservable} — no model product bound, or this
+     * provider has no lookup — which SKIPs the rule. The default is {@code Unservable}, so a
+     * provider without the lookup SKIPs loudly instead of reading as "no finding". A decorator must
+     * forward it.
+     * </p>
+     *
+     * @param aLabel
+     *            the label (e.g. {@code Severity/Intensity})
+     * @return the three-state answer, never {@code null}
+     */
+    default QualifierName getModelQualifierName(String aLabel)
+    {
+        return QualifierName.UNSERVABLE;
     }
 
 

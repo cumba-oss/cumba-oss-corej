@@ -2034,12 +2034,19 @@ public final class BuiltinFunctions implements FunctionProvider
                 List.of(p("name", Primitive.COLUMN_REFERENCE)), FunctionKind.VALUE,
                 net.cumba.corej.core.exec.ParentModelColumnOrder::evaluate).withProvider(library));
         // model_qualifier_label(FATESTCD) — PLAN-corej-engine-sdtm-increment-gaps G-400: a per-row
-        // STRING value (the fragment is an ordinary value operand, so its ROW demand makes the
-        // call per-row); a MissingValue for a non-qualifier, SKIPPED when no model is served.
+        // STRING value (the name is an ordinary value operand, so its ROW demand makes the call
+        // per-row); a MissingValue for a non-qualifier, SKIPPED when no model is served.
         fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ModelQualifierLabel.NAME,
-                List.of(p(net.cumba.corej.core.exec.ModelQualifierLabel.FRAGMENT_PARAMETER,
+                List.of(p(net.cumba.corej.core.exec.ModelQualifierLabel.NAME_PARAMETER,
                         Primitive.STRING)),
                 FunctionKind.VALUE, net.cumba.corej.core.exec.ModelQualifierLabel::evaluate)
+                        .withProvider(library));
+        // model_qualifier_name(FATEST) — PLAN-engine-model-qualifier-fragment G-414: the reverse,
+        // per row as its forward; a MissingValue where no qualifier, or two, carry the label.
+        fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ModelQualifierName.NAME,
+                List.of(p(net.cumba.corej.core.exec.ModelQualifierName.LABEL_PARAMETER,
+                        Primitive.STRING)),
+                FunctionKind.VALUE, net.cumba.corej.core.exec.ModelQualifierName::evaluate)
                         .withProvider(library));
         // the DEFINE walks
         listFn(fns, net.cumba.corej.core.exec.DefineLists.DEFINE_VARIABLE_NAMES, List.of(),

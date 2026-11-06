@@ -11,6 +11,7 @@ import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
+import net.cumba.corej.core.exec.QualifierName;
 import net.cumba.corej.core.gen.DefineXMLProvider;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -497,6 +498,18 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
     {
         return fallback != null ? fallback.getModelQualifierLabel(aFragment)
                 : QualifierLabel.UNSERVABLE;
+    }
+
+
+    /**
+     * The model's qualifier name of a label ({@code PLAN-engine-model-qualifier-fragment} G-414): a
+     * Define-XML carries no model labels, so only the library fallback answers; without one it is
+     * unservable (the rule SKIPs).
+     */
+    @Override
+    public QualifierName getModelQualifierName(String aLabel)
+    {
+        return fallback != null ? fallback.getModelQualifierName(aLabel) : QualifierName.UNSERVABLE;
     }
 
 

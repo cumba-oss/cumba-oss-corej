@@ -104,7 +104,8 @@ max_date(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<co
 max_value_length(name:unknown@name?, unit:string?, encoding:string?) kind=value
 min_date(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<column-reference>, keep_missings:boolean?, missing_values:string?, ties:string?) kind=value
 minus(value:list<unknown>, subtract:list<unknown>) kind=value aggregate
-model_qualifier_label(fragment:string) kind=value provider=library
+model_qualifier_label(name:string) kind=value provider=library
+model_qualifier_name(label:string) kind=value provider=library
 month(x:unknown) kind=value elementwise
 natural_key_variables() kind=value aggregate provider=library
 none(list:list<boolean>) kind=boolean

@@ -157,6 +157,9 @@ class MetadataProviderDecoratorForwardingTest
                         .map(ICodeList::getName).toList());
         assertEquals(new net.cumba.corej.core.exec.QualifierLabel.Label("FB:SEV"),
                 p.getModelQualifierLabel("SEV"));
+        // PLAN-engine-model-qualifier-fragment G-414
+        assertEquals(new net.cumba.corej.core.exec.QualifierName.Name("FB:Dose"),
+                p.getModelQualifierName("Dose"));
         assertEquals(codetableAnswer("FB"), p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
     }
@@ -212,6 +215,8 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(List.of(), p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9"));
         assertEquals(net.cumba.corej.core.exec.QualifierLabel.UNSERVABLE,
                 p.getModelQualifierLabel("SEV"), "a Define-XML carries no model labels");
+        assertEquals(net.cumba.corej.core.exec.QualifierName.UNSERVABLE,
+                p.getModelQualifierName("Dose"), "nor their names");
         assertEquals(net.cumba.corej.core.exec.CodetableAnswer.NO_LOOKUP,
                 p.getCodetableTerms("ONCOLOGY", "RS", List.of("RSCAT", "RSTESTCD"),
                         net.cumba.cdisc.metadata.store.CodetableRole.UNIT),
@@ -294,6 +299,8 @@ class MetadataProviderDecoratorForwardingTest
                         .map(ICodeList::getName).toList());
         assertEquals(new net.cumba.corej.core.exec.QualifierLabel.Label("BASE:SEV"),
                 p.getModelQualifierLabel("SEV"));
+        assertEquals(new net.cumba.corej.core.exec.QualifierName.Name("BASE:Dose"),
+                p.getModelQualifierName("Dose"));
         assertEquals(codetableAnswer("BASE"), p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
         assertEquals("BASE:define-version", p.getDefineVersion());
@@ -401,6 +408,13 @@ class MetadataProviderDecoratorForwardingTest
         public net.cumba.corej.core.exec.QualifierLabel getModelQualifierLabel(String aFragment)
         {
             return new net.cumba.corej.core.exec.QualifierLabel.Label(tag + ":" + aFragment);
+        }
+
+
+        @Override
+        public net.cumba.corej.core.exec.QualifierName getModelQualifierName(String aLabel)
+        {
+            return new net.cumba.corej.core.exec.QualifierName.Name(tag + ":" + aLabel);
         }
 
 

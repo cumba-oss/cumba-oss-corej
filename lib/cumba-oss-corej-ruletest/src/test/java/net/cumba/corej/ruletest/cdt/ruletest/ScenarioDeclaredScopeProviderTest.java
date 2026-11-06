@@ -114,6 +114,11 @@ class ScenarioDeclaredScopeProviderTest
             // G-400 (PLAN-corej-engine-sdtm-increment-gaps): a distinct, tagged answer
             return new net.cumba.corej.core.exec.QualifierLabel.Label(tag);
         }
+        if (type == net.cumba.corej.core.exec.QualifierName.class)
+        {
+            // G-414 (PLAN-engine-model-qualifier-fragment): a distinct, tagged answer
+            return new net.cumba.corej.core.exec.QualifierName.Name(tag);
+        }
         if (type == net.cumba.corej.core.exec.CodetableAnswer.class)
         {
             // G-350: a distinct, tagged answer

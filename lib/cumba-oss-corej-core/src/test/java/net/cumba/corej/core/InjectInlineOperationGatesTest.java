@@ -201,6 +201,12 @@ class InjectInlineOperationGatesTest
         assertNull(rule.getLoadError());
         assertEquals("library_available()", preconditionText(rule));
         assertEquals("library_available()", rule.getInjectedPreconditionGates());
+        // PLAN-engine-model-qualifier-fragment FQ-D9: its reverse inherits the same gate
+        Rule converse = load("{\"Core\":{\"Id\":\"X-1\"}," + "\"Check\":{\"expression\":"
+                + "\"not empty(model_qualifier_name(FATEST)) and FATESTCD != model_qualifier_name(FATEST)\"}}");
+        assertNull(converse.getLoadError());
+        assertEquals("library_available()", preconditionText(converse));
+        assertEquals("library_available()", converse.getInjectedPreconditionGates());
         // the control: a dataset-level library call in the same position keeps its term
         Rule dataset = load("{\"Core\":{\"Id\":\"X-1\"},"
                 + "\"Check\":{\"expression\":\"DOMAIN != dataset_class_from_library()\"}}");

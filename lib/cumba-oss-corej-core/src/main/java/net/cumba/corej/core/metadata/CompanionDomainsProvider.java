@@ -8,6 +8,7 @@ import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
+import net.cumba.corej.core.exec.QualifierName;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
 import org.jspecify.annotations.Nullable;
@@ -348,6 +349,14 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     public QualifierLabel getModelQualifierLabel(String aFragment)
     {
         return base.getModelQualifierLabel(aFragment);
+    }
+
+
+    /** Forwards to the base (G-414; {@code PLAN-engine-model-qualifier-fragment}). */
+    @Override
+    public QualifierName getModelQualifierName(String aLabel)
+    {
+        return base.getModelQualifierName(aLabel);
     }
 
 

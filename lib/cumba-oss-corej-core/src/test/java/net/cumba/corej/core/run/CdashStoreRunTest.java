@@ -289,6 +289,10 @@ class CdashStoreRunTest
                                 + " level=\"term\", returntype=\"value\")"),
                 // a model walk: no SDTM model on a CDASH run
                 rule("P-MODEL", "AE", "get_model_column_order()", "count($list) > 0"),
+                // PLAN-engine-model-qualifier-fragment FQ-D6: the per-row model qualifier
+                // lookup refuses with the same CDASH reason
+                rule("P-QLABEL", "AE", "", "not empty(model_qualifier_label(AETERM))"),
+                rule("P-QNAME", "AE", "", "not empty(model_qualifier_name(AETERM))"),
                 // DM 2.3 has no domain-level field table: the field reads SKIP
                 rule("P-DM-ORDER", "DM", "get_column_order_from_library()", "count($list) > 0"),
                 rule("P-DM-LIB", "DM", "",
@@ -315,7 +319,7 @@ class CdashStoreRunTest
         String fileName = "rules-corej-cdashig-2-3.json";
         Files.writeString(dir.resolve(fileName), "{ \"rules\": {\n" + rules() + "\n} }");
         new RulePackageManifest("test",
-                List.of(new RulePackageManifest.Entry(fileName, "COREJ", "CDASHIG", "2.3", 12,
+                List.of(new RulePackageManifest.Entry(fileName, "COREJ", "CDASHIG", "2.3", 14,
                         List.of(new StandardRef("cdashig/2-3", StandardRef.Role.PRIMARY)))))
                                 .writeTo(dir);
         StudyValidationParams.Builder params = StudyValidationParams.builder().manager(manager())
@@ -402,6 +406,8 @@ class CdashStoreRunTest
         assertSkips(result, "AE", "P-9908", CORE_REFUSED);
         assertSkips(result, "AE", "P-9907", CORE_REFUSED);
         assertSkips(result, "AE", "P-MODEL", "binds no SDTM model");
+        assertSkips(result, "AE", "P-QLABEL", "binds no SDTM model");
+        assertSkips(result, "AE", "P-QNAME", "binds no SDTM model");
         // … while the same provider answers the field order in the same run
         assertFires(result, "P-ORDER", 1);
     }

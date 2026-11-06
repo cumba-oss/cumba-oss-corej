@@ -14,6 +14,7 @@ import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
+import net.cumba.corej.core.exec.QualifierName;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.datatable.IDataTable;
@@ -154,6 +155,14 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     private final Map<String, String> modelQualifierLabels;
 
     /**
+     * {@link #modelQualifierLabels} inverted, built once
+     * ({@code PLAN-engine-model-qualifier-fragment} FQ-D8): label &rarr; every name declared with
+     * it, the input of {@link MetadataProvider#getModelQualifierName}. A label of one name answers
+     * it; of two or more, none.
+     */
+    private final Map<String, Set<String>> modelQualifierNames;
+
+    /**
      * Per-CT-package attribute values ({@code #library codelist-attributes PKG "ATTRIBUTE" V ...}):
      * package id &rarr; attribute name &rarr; values, served by
      * {@link #getCodelistAttribute(String, String)} — what the {@code get_codelist_attributes}
@@ -213,6 +222,11 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         });
         this.codelistTermSynonyms = Collections.unmodifiableMap(synonyms);
         this.modelQualifierLabels = Map.copyOf(b.modelQualifierLabels);
+        Map<String, Set<String>> names = new HashMap<>();
+        b.modelQualifierLabels.forEach(
+                (name, label) -> names.computeIfAbsent(label, _ -> new HashSet<>()).add(name));
+        names.replaceAll((label, set) -> Set.copyOf(set));
+        this.modelQualifierNames = Map.copyOf(names);
         this.codelistMeta = deepCopyLeaf(b.codelistMeta);
         Map<String, Map<String, List<String>>> attributes = new LinkedHashMap<>();
         b.codelistAttributes.forEach((pkg, byAttribute) ->
@@ -696,6 +710,27 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         String label = modelQualifierLabels.get(aFragment);
         return label == null || label.isBlank() ? QualifierLabel.NOT_A_QUALIFIER
                 : new QualifierLabel.Label(label);
+    }
+
+
+    /**
+     * G-414 ({@code PLAN-engine-model-qualifier-fragment} FQ-D8): the declared labels inverted —
+     * the one name declared with {@code aLabel}; a label declared for two or more names, or for
+     * none, is not a qualifier label — unless the scenario declares no label at all, which serves
+     * no model ({@code Unservable}, the rule SKIPs). ⚠ A declared line is a qualifier by
+     * declaration: neither the FA usage filter nor the Topic filter applies here.
+     */
+    @Override
+    public QualifierName getModelQualifierName(String aLabel)
+    {
+        if (modelQualifierLabels.isEmpty())
+        {
+            return QualifierName.UNSERVABLE;
+        }
+        Set<String> names = modelQualifierNames.getOrDefault(aLabel, Set.of());
+        return names.size() == 1 && !aLabel.isBlank()
+                ? new QualifierName.Name(names.iterator().next())
+                : QualifierName.NOT_A_QUALIFIER_LABEL;
     }
 
     /** The {@link ICodeList} materialisation behind {@link #getCodelist}. */
@@ -1246,6 +1281,9 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
         /**
          * Declares the model's label of the Events / Interventions qualifier {@code --<fragment>}
          * (G-400, {@code #library model-qualifier-label}); declaring a fragment twice replaces it.
+         * The same lines serve {@code model_qualifier_name} inverted (G-414). ⚠ One label per name,
+         * so no two-class name ({@code DECOD}, {@code LOC}, {@code MODIFY}) can be declared: a
+         * two-class case runs on the real store ({@code #library-ref}).
          */
         public Builder modelQualifierLabel(String aFragment, String aLabel)
         {

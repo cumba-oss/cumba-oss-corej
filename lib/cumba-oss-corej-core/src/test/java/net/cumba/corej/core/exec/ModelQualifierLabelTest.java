@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import net.cumba.cdisc.metadata.store.MetadataStoreFixtures;
 import net.cumba.cdisc.metadata.store.StoredClass;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredProduct;
@@ -24,12 +26,14 @@ import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
+import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.study.CdiscLibraryMetadataLibrary;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@code model_qualifier_label(<fragment>)} — {@code PLAN-corej-engine-sdtm-increment-gaps} G-400
@@ -103,6 +107,59 @@ class ModelQualifierLabelTest
         assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel(""));
         assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("sev"),
                 "compared exactly");
+    }
+
+
+    /**
+     * {@code PLAN-engine-model-qualifier-fragment} FQ-D16 (T6 (b), red at the start HEAD): the
+     * Topic variables {@code --TERM} / {@code --TRT} are no qualifiers — the IG's "qualifier
+     * variable" does not cover them — while a role-less variable, as this class's {@link #MODEL},
+     * is kept.
+     */
+    @Test
+    void theTopicVariablesAreNoQualifiers()
+    {
+        StoredProduct model = StoredProduct.builder().key("sdtm/2-0").name("SDTM").version("2-0")
+                .classes(List.of(
+                        modelClass("Events", var("--TERM", "Reported Term", null, "Topic"),
+                                var("--SEV", "Severity/Intensity", null, "Record Qualifier")),
+                        modelClass("Interventions",
+                                var("--TRT", "Name of Treatment", null, "topic"),
+                                var("--DOSE", "Dose", null, "Record Qualifier"))))
+                .build();
+        MetadataProvider p = provider(model);
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("TERM"),
+                "--TERM is the Events Topic, no qualifier");
+        assertSame(QualifierLabel.NOT_A_QUALIFIER, p.getModelQualifierLabel("TRT"),
+                "--TRT is the Interventions Topic, compared case-insensitively");
+        assertEquals(new QualifierLabel.Label("Severity/Intensity"),
+                p.getModelQualifierLabel("SEV"));
+        assertEquals(new QualifierLabel.Label("Dose"), p.getModelQualifierLabel("DOSE"));
+    }
+
+
+    /**
+     * {@code PLAN-engine-model-qualifier-fragment} FQ-D6 (T6 (a), red at the start HEAD): a CDASH
+     * run binds no SDTM model, and the rule SKIPs with the provider's own reason — the per-call
+     * refusal {@link LibraryRead#MODEL} — not the generic "cannot be served" text.
+     */
+    @Test
+    void aCdashRunSkipsWithTheCdashRefusal(@TempDir Path aTemp) throws Exception
+    {
+        Path file = aTemp.resolve("store.zip");
+        MetadataStoreFixtures.populatedWriterWithCdash().write(file);
+        StoreMetadataProviderFactory factory = StoreMetadataProviderFactory.open(file);
+        MetadataProvider cdash = factory.forCdash("cdashig", "2-3",
+                List.of(MetadataStoreFixtures.PKG_CDASH), List.of(MetadataStoreFixtures.PKG_SDTM_1))
+                .orElseThrow();
+        Rule rule = load("not empty(model_qualifier_label(FATESTCD))"
+                + " and FATEST != model_qualifier_label(FATESTCD)");
+        IDataTable fa = RealTables.of("FA").str("FATESTCD", "SEV")
+                .str("FATEST", "Severity/Intensity").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, fa, _ -> null, "FA", cdash);
+        assertTrue(r.isSkipped(), r.getStatusMessage());
+        assertTrue(String.valueOf(r.getStatusMessage()).contains("binds no SDTM model"),
+                r.getStatusMessage());
     }
 
 
@@ -324,5 +381,13 @@ class ModelQualifierLabelTest
     {
         return StoredVariable.builder().name(aName).label(aLabel).usageRestrictions(aRestriction)
                 .build();
+    }
+
+
+    private static StoredVariable var(String aName, String aLabel, @Nullable String aRestriction,
+            String aRole)
+    {
+        return StoredVariable.builder().name(aName).label(aLabel).usageRestrictions(aRestriction)
+                .role(aRole).build();
     }
 }

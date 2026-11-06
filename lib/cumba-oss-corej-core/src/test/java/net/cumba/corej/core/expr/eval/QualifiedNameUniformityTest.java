@@ -219,7 +219,8 @@ class QualifiedNameUniformityTest
             get_model_filtered_variables | model_class | - | static string
             get_permitted_column_order | - | - | nullary
             get_parent_model_column_order | name | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:count(get_parent_model_column_order(@S))
-            model_qualifier_label | fragment | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:model_qualifier_label(@S)
+            model_qualifier_label | name | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:model_qualifier_label(@S)
+            model_qualifier_name | label | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:model_qualifier_name(@S)
             has_alpha | x | N | B:has_alpha(@S)
             has_digit | x | N | B:has_digit(@D)
             has_mixed_emptiness_within_group | name | N | B:has_mixed_emptiness_within_group(@S, group=[#G])
@@ -880,7 +881,7 @@ class QualifiedNameUniformityTest
     {
         // +1 descriptor / +2 parameters / +1 accessor since PLAN-library-template-label-resolution
         // (matches_label_template(label, template) and label_template(…, "LIBRARY")).
-        assertEquals(169, FunctionRegistry.all().size(),
+        assertEquals(170, FunctionRegistry.all().size(),
                 "registered descriptors (165 + any / all / none / joined, PLAN-cg0218; + 2"
                         + " column-status predicates, PLAN-present-empty-column-fold; + the nullary"
                         + " get_permitted_column_order, PLAN-permitted-addition-position; + union,"
@@ -898,8 +899,9 @@ class QualifiedNameUniformityTest
                         + " phase 3b; + is_increasing_by_date, PLAN-engine-limits-unowned EL5;"
                         + " + put / putn, PLAN-feature-engine-language EL3; + model_qualifier_label,"
                         + " PLAN-corej-engine-sdtm-increment-gaps G-400; + codetable_terms, G-350;"
-                        + " + date_from_parts, PLAN-corej-engine-cdash-dates-scenarios P2)");
-        assertEquals(315,
+                        + " + date_from_parts, PLAN-corej-engine-cdash-dates-scenarios P2;"
+                        + " + model_qualifier_name, PLAN-engine-model-qualifier-fragment G-414)");
+        assertEquals(316,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -926,12 +928,13 @@ class QualifiedNameUniformityTest
                         + " PLAN-corej-landing-engine-gaps G-303; + five for is_increasing_by_date,"
                         + " PLAN-engine-limits-unowned EL5; + two each for put / putn,"
                         + " PLAN-feature-engine-language EL3; + instrument= on ct_class_terms and"
-                        + " fragment on model_qualifier_label, PLAN-corej-engine-sdtm-increment-gaps"
+                        + " name on model_qualifier_label, PLAN-corej-engine-sdtm-increment-gaps"
                         + " G-351 / G-400; + codetable / key / role of codetable_terms, G-350; + core="
                         + " on get_column_order_from_library, PLAN-corej-engine-cdash-metadata"
                         + " CE-Q1; + format= on date / time / is_valid_date / is_complete_date /"
                         + " is_partial_date, PLAN-corej-engine-cdash-dates-scenarios C-2; + year /"
-                        + " month / day of date_from_parts, P2)");
+                        + " month / day of date_from_parts, P2; + label on model_qualifier_name,"
+                        + " PLAN-engine-model-qualifier-fragment G-414)");
         assertEquals(36, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
@@ -947,7 +950,7 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(264, nameClass,
+        assertEquals(265, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -965,9 +968,10 @@ class QualifiedNameUniformityTest
                         + " key / date / group / filter, PLAN-engine-limits-unowned EL5; + put /"
                         + " putn's x, PLAN-feature-engine-language EL3; + var_vlm_origin_types_"
                         + "unexplained's name, EL6-VLM; + ct_class_terms' instrument and"
-                        + " model_qualifier_label's fragment, PLAN-corej-engine-sdtm-increment-gaps"
+                        + " model_qualifier_label's name, PLAN-corej-engine-sdtm-increment-gaps"
                         + " G-351 / G-400; + codetable_terms' key, G-350; + date_from_parts' year / month / day,"
-                        + " PLAN-corej-engine-cdash-dates-scenarios P2)");
+                        + " PLAN-corej-engine-cdash-dates-scenarios P2; + model_qualifier_name's"
+                        + " label, PLAN-engine-model-qualifier-fragment G-414)");
         assertEquals(206, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
@@ -987,7 +991,7 @@ class QualifiedNameUniformityTest
                 unprobed.add(r.id());
             }
         }
-        assertEquals(58, unprobed.size(), "unprobed name-bearing rows (53 + the three"
+        assertEquals(59, unprobed.size(), "unprobed name-bearing rows (53 + the three"
                 + " provider-backed var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
                 + " + var_vlm_origin_types, PLAN-vlm-origin-value-accessor VO1;"
                 + " + var_vlm_origin_types_without_method, PLAN-vlm-unmethoded-origin-accessor"
@@ -995,9 +999,10 @@ class QualifiedNameUniformityTest
                 + " + var_vlm_origin_types_unexplained, PLAN-feature-engine-language EL6-VLM;"
                 + " - the five list-valued / binding-only rows of the retired names,"
                 + " PLAN-language-retirements; + ct_class_terms/instrument and"
-                + " model_qualifier_label/fragment, LIBRARY-provider rows of"
+                + " model_qualifier_label/name, LIBRARY-provider rows of"
                 + " PLAN-corej-engine-sdtm-increment-gaps G-351 / G-400; + codetable_terms/key,"
-                + " G-350): " + unprobed);
+                + " G-350; + model_qualifier_name/label, PLAN-engine-model-qualifier-fragment"
+                + " G-414): " + unprobed);
         // T2 r2 L5: the non-name class is pinned too — a row that flips to '-' to dodge a probe
         // moves this count. +1 for label_template's stem= keyword (R2-3), a static selector.
         // +4 for the quantifier family (PLAN-cg0218): any / all / none take joined(…), joined

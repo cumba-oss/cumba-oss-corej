@@ -29,8 +29,9 @@ public enum LibraryRead
 
     /**
      * The SDTM model walks ({@code get_model_column_order()}, {@code get_model_filtered_variables},
-     * {@code get_permitted_column_order()}, {@code get_parent_model_column_order}). A CDASH
-     * provider binds no SDTM model (CE-D3) and refuses them.
+     * {@code get_permitted_column_order()}, {@code get_parent_model_column_order},
+     * {@code model_qualifier_label}, {@code model_qualifier_name}). A CDASH provider binds no SDTM
+     * model (CE-D3) and refuses them.
      */
     MODEL
 }

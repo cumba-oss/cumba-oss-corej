@@ -404,6 +404,10 @@ class MetadataProviderDecoratorDelegationGuardTest
             // inheriting decorator would SKIP every FA label rule its base could answer.
             capability("getModelQualifierLabel(String)",
                     "(?<![\\w.])(?:[\\w.]+\\.)?QualifierLabel\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*\\)"),
+            // PLAN-engine-model-qualifier-fragment G-414: its reverse, the same default
+            // (UNSERVABLE), so an inheriting decorator would SKIP every converse FA rule.
+            capability("getModelQualifierName(String)",
+                    "(?<![\\w.])(?:[\\w.]+\\.)?QualifierName\\s+%s\\s*\\(\\s*String\\s+(\\w+)\\s*\\)"),
             // G-350 (U2-20): the codetable answer. The default is NO_LOOKUP (a SKIP), so an
             // inheriting decorator would SKIP every codetable rule its base could answer.
             capability("getCodetableTerms(String, String, List<String>, CodetableRole)",
@@ -474,7 +478,7 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 39;
+    private static final int MIN_CAPABILITIES = 40;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
     private static final int MIN_INTERFACE_DEFAULTS = 32;

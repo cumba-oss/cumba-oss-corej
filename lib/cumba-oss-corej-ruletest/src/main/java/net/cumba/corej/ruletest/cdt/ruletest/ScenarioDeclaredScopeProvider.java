@@ -11,6 +11,7 @@ import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
+import net.cumba.corej.core.exec.QualifierName;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -751,6 +752,14 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     public QualifierLabel getModelQualifierLabel(String aFragment)
     {
         return base.getModelQualifierLabel(aFragment);
+    }
+
+
+    /** Forwards to the base (G-414; {@code PLAN-engine-model-qualifier-fragment}). */
+    @Override
+    public QualifierName getModelQualifierName(String aLabel)
+    {
+        return base.getModelQualifierName(aLabel);
     }
 
 

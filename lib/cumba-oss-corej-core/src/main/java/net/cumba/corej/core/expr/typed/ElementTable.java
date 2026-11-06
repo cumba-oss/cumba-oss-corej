@@ -107,8 +107,10 @@ public final class ElementTable
             Map.entry("min_date", Primitive.DATE), Map.entry("max_date", Primitive.DATE),
             Map.entry("earliest_date", Primitive.DATE), Map.entry("latest_date", Primitive.DATE),
             Map.entry("date_diff_days", Primitive.NUMBER),
-            // PLAN-corej-engine-sdtm-increment-gaps G-400: the model qualifier's label, per row
+            // PLAN-corej-engine-sdtm-increment-gaps G-400: the model qualifier's label, per row;
+            // PLAN-engine-model-qualifier-fragment G-414: its reverse, the qualifier's name
             Map.entry("model_qualifier_label", Primitive.STRING),
+            Map.entry("model_qualifier_name", Primitive.STRING),
             // collection results
             Map.entry("split_by", new ListOf(Primitive.STRING)),
             // wave 0's list-valued exemplar (PLAN-binding-expressions): one list of CT attribute

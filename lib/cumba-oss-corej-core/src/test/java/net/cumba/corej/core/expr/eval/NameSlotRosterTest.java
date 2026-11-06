@@ -221,6 +221,8 @@ class NameSlotRosterTest
         BASE.put("get_parent_model_column_order", "get_parent_model_column_order(RDOMAIN)");
         // PLAN-corej-engine-sdtm-increment-gaps G-400: a LIBRARY function over a value operand
         BASE.put("model_qualifier_label", "model_qualifier_label(X)");
+        // PLAN-engine-model-qualifier-fragment G-414: its reverse, the same shape
+        BASE.put("model_qualifier_name", "model_qualifier_name(X)");
         // G-350: every parameter is static (codetable= / role= closed vocabularies, key= a column
         // name read by the strict reader), so the auto-built call cannot find an evaluating one
         BASE.put("codetable_terms", "codetable_terms(\"DD\", X)");
@@ -1207,6 +1209,14 @@ class NameSlotRosterTest
         public net.cumba.corej.core.exec.QualifierLabel getModelQualifierLabel(String aFragment)
         {
             return new net.cumba.corej.core.exec.QualifierLabel.Label("label of " + aFragment);
+        }
+
+
+        /** G-414: every label names a qualifier, the name naming the label (world-independent). */
+        @Override
+        public net.cumba.corej.core.exec.QualifierName getModelQualifierName(String aLabel)
+        {
+            return new net.cumba.corej.core.exec.QualifierName.Name("name of " + aLabel);
         }
 
 

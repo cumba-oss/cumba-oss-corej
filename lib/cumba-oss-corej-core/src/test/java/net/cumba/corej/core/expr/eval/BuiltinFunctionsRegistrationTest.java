@@ -65,9 +65,10 @@ class BuiltinFunctionsRegistrationTest
             "get_dataset_filtered_variables/0-2/VALUE", "get_model_column_order/0/VALUE",
             "get_permitted_column_order/0/VALUE", "get_model_filtered_variables/0-3/VALUE",
             "get_parent_model_column_order/1/VALUE",
-            // PLAN-corej-engine-sdtm-increment-gaps G-400: the per-row model qualifier label
-            "model_qualifier_label/1/VALUE", "minus/2/VALUE", "union/2+/VALUE",
-            "natural_key_variables/0/VALUE", "required_variables/0/VALUE",
+            // PLAN-corej-engine-sdtm-increment-gaps G-400: the per-row model qualifier label;
+            // PLAN-engine-model-qualifier-fragment G-414: its reverse
+            "model_qualifier_label/1/VALUE", "model_qualifier_name/1/VALUE", "minus/2/VALUE",
+            "union/2+/VALUE", "natural_key_variables/0/VALUE", "required_variables/0/VALUE",
             "split_sibling_length_mismatch/0/VALUE", "standard_domains/0/VALUE",
             "study_domains/0/VALUE", "valid_codelist_dates/0-1/VALUE", "variable_names/0/VALUE",
             "interval_uncertainty_precision_mismatch/1-2/BOOLEAN", "is_complete_date/1-2/BOOLEAN",
