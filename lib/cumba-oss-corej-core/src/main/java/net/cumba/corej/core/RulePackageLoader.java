@@ -1468,6 +1468,11 @@ public final class RulePackageLoader
                     // inline too (the compiler's refusal would only degrade an inline Check)
                     Map.entry("present_on_multiple_rows_within",
                             net.cumba.corej.core.expr.eval.ExprCompiler::rejectEmptyPartition),
+                    // PLAN-engine-corpus-unowned-gaps T2 review: has_multiple_values_for's empty
+                    // within= (or an empty coalesce group in it) read as no within= — the whole
+                    // table one group; the same load error inline
+                    Map.entry("has_multiple_values_for",
+                            net.cumba.corej.core.expr.eval.ExprCompiler::rejectEmptyPartition),
                     // runbook W4 SB3: is_sorted_by's by= meets the one sort-key reader at load (an
                     // unknown nulls= value or descriptor keyword); the compiler's refusal would
                     // only degrade an inline Check

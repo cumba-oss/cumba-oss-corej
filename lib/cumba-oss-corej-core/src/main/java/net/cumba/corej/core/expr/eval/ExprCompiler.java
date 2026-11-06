@@ -4410,6 +4410,10 @@ public final class ExprCompiler
      * Java-only, default {@code false}) disables the D.13 emptiness-exclusion so a blank key or
      * dependent participates as a real value. Operands that are not plain columns (wildcard /
      * {@code ${…}} / {@code $}-op) are declined (the deferred Phase-N operand-resolution residual).
+     * A written empty {@code within=} (or an empty coalesce group in it) declines, as in the
+     * partition slots ({@link #rejectEmptyPartition}, the loader's twin); a {@code within=} whose
+     * spliced members resolve to no key component, or a coalesce group to no name, is the rule's
+     * ERROR at evaluation ({@link #spliceComponents}) — never the whole table as one group.
      */
     private static ExprProgram.BoolPlan compileHasMultipleValuesFor(Expr.Call c)
     {
@@ -4422,13 +4426,13 @@ public final class ExprCompiler
         try
         {
             rejectKeepMissingsWithoutWithin(c);
+            rejectEmptyPartition(c);
         }
         catch (ExpressionException ex)
         {
             throw unsupported(messageOf(ex));
         }
-        List<List<net.cumba.corej.core.exec.GroupSplice.Member>> withinMembers = withinComponents(
-                c.kwargs().get("within"));
+        List<WithinComponent> withinMembers = withinComponents(c.kwargs().get("within"));
         boolean includeEmpty = includeEmptyKwarg(c);
         GroupKeyPolicy policy = groupKeyPolicy(c, GroupKeyPolicy.DROP_MISSING_KEYS);
         return run ->
@@ -4833,30 +4837,45 @@ public final class ExprCompiler
     /**
      * The {@code within=} components of a run ({@link #withinComponents}): a spliced top-level
      * member contributes one singleton component per name it holds (as the written
-     * {@code within=[A, B]} does), a spliced member inside an EC-24 coalesce group its names into
-     * that group.
+     * {@code within=[A, B]} does) — so one resolving to NO name contributes none, as
+     * {@link #splicePartition}'s concatenation reads {@code [A, $k]} as {@code [A]} — and the
+     * members of an EC-24 coalesce group (a nested list) splice their names into that one group.
+     * {@code PLAN-engine-corpus-unowned-gaps} T2 review: a coalesce group of no name, and a run
+     * left with no component although {@code within=} was written, are the rule's ERROR (as
+     * {@link #splicePartition}'s empty key is) — an empty component made the whole table one group.
      */
     private static List<List<String>> spliceComponents(String function,
-            List<List<net.cumba.corej.core.exec.GroupSplice.Member>> components,
-            EvaluationContext ctx)
+            List<WithinComponent> components, EvaluationContext ctx)
     {
         List<List<String>> out = new ArrayList<>(components.size());
-        for (List<net.cumba.corej.core.exec.GroupSplice.Member> component : components)
+        for (WithinComponent component : components)
         {
-            List<String> names = spliceMembers(function, "within", component, ctx);
-            if (component.size() == 1
-                    && !(component.get(0) instanceof net.cumba.corej.core.exec.GroupSplice.Name)
-                    && names.size() > 1)
+            List<String> names = spliceMembers(function, "within", component.members(), ctx);
+            if (!component.coalesce())
             {
                 for (String name : names)
                 {
                     out.add(List.of(name));
                 }
             }
+            else if (names.isEmpty())
+            {
+                throw new net.cumba.corej.core.exec.GroupSplice.GroupSpliceException("["
+                        + ctx.getRuleId() + "] " + function + ": a within= coalesce group takes at"
+                        + " least one column, but the spliced member resolves to [] — an empty"
+                        + " coalesce group would make the whole table one group");
+            }
             else
             {
                 out.add(names);
             }
+        }
+        if (out.isEmpty() && !components.isEmpty())
+        {
+            throw new net.cumba.corej.core.exec.GroupSplice.GroupSpliceException("["
+                    + ctx.getRuleId() + "] " + function + ": within= takes at least one column,"
+                    + " but the spliced member resolves to [] — an empty partition key would make"
+                    + " the whole table one group");
         }
         return out;
     }
@@ -6285,7 +6304,9 @@ public final class ExprCompiler
         // below); on is_sorted_by a positional within is refused on its own, naming the keyword
         // (rejectPositionalKeywordOnly). W4 fold (R5 P1-L2): an empty within=[] groups by nothing
         // (the ungrouped arm), so it counts as no within= — the non-empty check
-        // is_last_in_group's group= has.
+        // is_last_in_group's group= has. (Since the T2 review of
+        // PLAN-engine-corpus-unowned-gaps the empty list is refused on its own too,
+        // rejectEmptyPartition; this check runs first, so the message names keep_missings.)
         Expr within = c.kwargs().get("within");
         boolean noWithin = within == null || (within instanceof Expr.Lit lit
                 && lit.kind() == Expr.LitKind.LIST && ((List<?>) lit.value()).isEmpty());
@@ -6304,8 +6325,12 @@ public final class ExprCompiler
      * {@code within=} of {@code is_sorted_by}, {@code present_on_multiple_rows_within} and
      * {@code has_next_corresponding_record}, and {@code empty_within_except_last_row}'s
      * {@code group} (positional, or by keyword), take one column or a list (one composite key);
-     * only an EMPTY list is refused, with the compiler's message ({@link #compositeMembers}).
-     * Called by the loader's tailored readers ({@code SortKeys.checkSingleKeyCall},
+     * only an EMPTY list is refused, with the compiler's message ({@link #compositeMembers}). The
+     * same for {@code has_multiple_values_for}'s {@code within=}
+     * ({@code PLAN-engine-corpus-unowned-gaps} T2 review), whose components may nest (EC-24): its
+     * empty list, or an empty coalesce group in it, read as no {@code within=} — the whole table
+     * one group ({@link #compileHasMultipleValuesFor} refuses the same call). Called by the
+     * loader's tailored readers ({@code SortKeys.checkSingleKeyCall},
      * {@code SortKeys.checkSortKeyCall}, {@code RulePackageLoader}), because the compiler's refusal
      * only degrades an INLINE Check — a binding reports it as the load error, an inline Check would
      * not. An absent operand passes: it is the compiler arm's own refusal (or, on
@@ -6314,11 +6339,36 @@ public final class ExprCompiler
      * @param c
      *            a call
      * @throws ExpressionException
-     *             for a written empty list in a partition slot
+     *             for a written empty list in a partition slot, or an empty coalesce group in
+     *             {@code has_multiple_values_for}'s {@code within=}
      */
     public static void rejectEmptyPartition(Expr.Call c)
     {
         Expr within = c.kwargs().get("within");
+        if ("has_multiple_values_for".equals(c.name()))
+        {
+            // its within= components may nest (EC-24 coalesce groups), which withinColumns does
+            // not read: the empty list, or an empty group in it, is refused by its literal shape
+            if (within instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.LIST)
+            {
+                List<?> items = (List<?>) lit.value();
+                if (items.isEmpty())
+                {
+                    throw new ExpressionException(
+                            c.name() + " requires at least one within column");
+                }
+                for (Object item : items)
+                {
+                    if (item instanceof Expr.Lit inner && inner.kind() == Expr.LitKind.LIST
+                            && ((List<?>) inner.value()).isEmpty())
+                    {
+                        throw new ExpressionException(c.name() + " requires at least one column"
+                                + " in each within= coalesce group");
+                    }
+                }
+            }
+            return;
+        }
         if (within != null && withinColumns(within).isEmpty())
         {
             throw new ExpressionException(c.name() + " requires at least one within column");
@@ -6567,16 +6617,32 @@ public final class ExprCompiler
                 : new net.cumba.corej.core.exec.GroupSplice.Name(groupOperandName(item));
     }
 
+    /**
+     * One {@code within=} key component of {@code has_multiple_values_for} (EC-24,
+     * {@link #withinComponents}): a top-level member ({@code coalesce == false}: each name it
+     * splices is its own component) or a nested coalesce group ({@code coalesce == true}: its
+     * members' names are one first-populated component, however many it lists).
+     *
+     * @param members
+     *            the component's members, written or spliced
+     * @param coalesce
+     *            whether the component was written as a nested list
+     */
+    private record WithinComponent(List<net.cumba.corej.core.exec.GroupSplice.Member> members,
+            boolean coalesce)
+    {
+    }
 
     /**
      * Normalises the {@code within=} kwarg to a list of key <b>components</b> (EC-24). Each
      * top-level entry is one component: a column reference / string literal is a singleton
      * component, while a nested {@code [C0, C1, …]} list is a coalesce-group (first-populated
      * column). Mirrors the retired leaf model's {@code getWithinComponents()} normalisation, so the
-     * partition semantics survived the v1 model's retirement unchanged.
+     * partition semantics survived the v1 model's retirement unchanged. The nesting is kept
+     * ({@link WithinComponent#coalesce}): a nested group of ONE spliced member is still one
+     * coalesce group ({@link #spliceComponents}).
      */
-    private static List<List<net.cumba.corej.core.exec.GroupSplice.Member>> withinComponents(
-            @Nullable Expr within)
+    private static List<WithinComponent> withinComponents(@Nullable Expr within)
     {
         if (within == null)
         {
@@ -6586,8 +6652,7 @@ public final class ExprCompiler
         {
             @SuppressWarnings("unchecked")
             List<Expr> items = (List<Expr>) lit.value();
-            List<List<net.cumba.corej.core.exec.GroupSplice.Member>> components = new ArrayList<>(
-                    items.size());
+            List<WithinComponent> components = new ArrayList<>(items.size());
             for (Expr item : items)
             {
                 if (item instanceof Expr.Lit inner && inner.kind() == Expr.LitKind.LIST)
@@ -6600,16 +6665,16 @@ public final class ExprCompiler
                     {
                         comp.add(withinMember(g));
                     }
-                    components.add(comp);
+                    components.add(new WithinComponent(comp, true));
                 }
                 else
                 {
-                    components.add(List.of(withinMember(item)));
+                    components.add(new WithinComponent(List.of(withinMember(item)), false));
                 }
             }
             return components;
         }
-        return List.of(List.of(withinMember(within)));
+        return List.of(new WithinComponent(List.of(withinMember(within)), false));
     }
 
     /**

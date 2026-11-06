@@ -272,6 +272,125 @@ class WithinOrderingSpliceTest
     }
 
 
+    /**
+     * {@code has_multiple_values_for}'s {@code within=} key components (EC-24) splice through
+     * {@code ExprCompiler.spliceComponents}, not the partition slots' {@code splicePartition}: a
+     * spliced member resolving to NO name left an empty key component (the whole table one group,
+     * or an empty coalesce group). A key of no component although {@code within=} was written, and
+     * a coalesce group of no name, are the rule's ERROR, as in the partition slots.
+     */
+    @Test
+    void anEmptySplicedWithinKeyOfHasMultipleValuesForIsTheRulesError()
+    {
+        String none = "minus([\"USUBJID\"], subtract=[\"USUBJID\"])";
+        // (the key is left with no component / a nested coalesce group splices no name)
+        for (String[] probe : List.of(new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=$k)", "within="
+        }, new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=[$k])", "within="
+        }, new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=[$k, $k])", "within="
+        }, new String[]
+        {
+                "not has_multiple_values_for(AEDECOD, AETERM, within=$k)", "within="
+        }, new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=" + none + ")", "within="
+        }, new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=[[$k]])", "coalesce group"
+        }, new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=[USUBJID, [$k]])", "coalesce group"
+        }, new String[]
+        {
+                "has_multiple_values_for(AEDECOD, AETERM, within=[[" + none + "]])",
+                "coalesce group"
+        }))
+        {
+            String check = probe[0];
+            RuleExecutionResult result = run(check, "$k", none);
+            assertEquals(RuleExecutionStatus.ERROR, result.getStatus(),
+                    () -> check + " -> " + result.getStatusMessage());
+            String message = String.valueOf(result.getStatusMessage());
+            assertTrue(message.contains(probe[1] + " takes at least one column, but the spliced"
+                    + " member resolves to []"), check + " -> " + message);
+        }
+    }
+
+
+    /**
+     * The splice of a name list concatenates ({@code splicePartition} reads {@code [A, $k]} with
+     * {@code $k} → [] as {@code [A]}): beside a written name the empty member contributes no key
+     * component, inside a coalesce group no name to the group — the written key's answer.
+     */
+    @Test
+    void anEmptySplicedMemberBesideANameLeavesTheWrittenKey()
+    {
+        String none = "minus([\"USUBJID\"], subtract=[\"USUBJID\"])";
+        List<Long> bySubject = fired("has_multiple_values_for(AEDECOD, DOMAIN, within=[USUBJID])");
+        assertEquals(List.of(1L, 2L, 3L), bySubject, "S1 maps AE to D1 and D2, S2 only to D3");
+        assertEquals(List.of(1L, 2L, 3L, 4L, 5L), fired("has_multiple_values_for(AEDECOD, DOMAIN)"),
+                "premise: the whole table as one group answers otherwise");
+        assertEquals(bySubject, fired(
+                "has_multiple_values_for(AEDECOD, DOMAIN, within=[USUBJID, $k])", "$k", none));
+        assertEquals(bySubject, fired(
+                "has_multiple_values_for(AEDECOD, DOMAIN, within=[$k, USUBJID])", "$k", none));
+        assertEquals(bySubject, fired(
+                "has_multiple_values_for(AEDECOD, DOMAIN, within=[[$k, USUBJID]])", "$k", none));
+    }
+
+
+    /**
+     * A nested list is ONE EC-24 coalesce group whatever it splices: a spliced member of two names
+     * alone in a nested group coalesces them (it was split into two key components, as a top-level
+     * splice is), as the written nested pair does.
+     */
+    @Test
+    void aSplicedPairAloneInANestedGroupIsOneCoalesceGroup()
+    {
+        String pair = "minus([\"USUBJID\", \"AETERM\", \"X\"], subtract=[\"X\"])";
+        List<Long> coalesced = fired(
+                "has_multiple_values_for(AEDECOD, DOMAIN, within=[[USUBJID, AETERM]])");
+        List<Long> composite = fired(
+                "has_multiple_values_for(AEDECOD, DOMAIN, within=[USUBJID, AETERM])");
+        assertEquals(List.of(1L, 2L, 3L), coalesced, "the coalesce group reads USUBJID");
+        assertEquals(List.of(1L, 3L), composite, "(S1, A) maps AE to D1 and D2");
+        assertEquals(coalesced,
+                fired("has_multiple_values_for(AEDECOD, DOMAIN, within=[[" + pair + "]])"));
+        assertEquals(composite,
+                fired("has_multiple_values_for(AEDECOD, DOMAIN, within=" + pair + ")"));
+    }
+
+
+    /**
+     * A WRITTEN empty {@code within=} of {@code has_multiple_values_for} — the list, or an empty
+     * coalesce group in it — is the rule's load error, as in the partition slots (UG-D1,
+     * {@code ExprCompiler.rejectEmptyPartition}): it read as no {@code within=} (the whole table
+     * one group).
+     */
+    @Test
+    void aWrittenEmptyWithinOfHasMultipleValuesForIsALoadError()
+    {
+        for (String check : List.of("has_multiple_values_for(AEDECOD, AETERM, within=[])",
+                "not has_multiple_values_for(AEDECOD, AETERM, within=[])",
+                "has_multiple_values_for(AEDECOD, AETERM, within=[[]])",
+                "has_multiple_values_for(AEDECOD, AETERM, within=[USUBJID, []])"))
+        {
+            String error = loadError(check);
+            assertTrue(error.contains("has_multiple_values_for requires at least one"),
+                    check + " -> " + error);
+            String bound = String.valueOf(
+                    SequenceFunctionTest.loadBesideNeutralCheck("$b", check).getLoadError());
+            assertTrue(bound.contains("has_multiple_values_for requires at least one"),
+                    check + " (bound) -> " + bound);
+        }
+    }
+
+
     @Test
     void twoNamesInASingleReferenceSlotAreTheRulesError()
     {

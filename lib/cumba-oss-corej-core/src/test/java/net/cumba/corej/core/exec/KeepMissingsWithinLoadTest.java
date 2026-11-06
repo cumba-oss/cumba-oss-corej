@@ -85,7 +85,9 @@ class KeepMissingsWithinLoadTest
      * W4 fold (R5 P1-L2): an empty {@code within=[]} groups by nothing — the ungrouped arm runs and
      * never reads the disposition — so it meets the same refusal as no {@code within=} (the
      * non-empty check {@code is_last_in_group}'s {@code group=} has). Without
-     * {@code keep_missings=} it loads as before.
+     * {@code keep_missings=} it is the empty-within load error since the T2 review of
+     * {@code PLAN-engine-corpus-unowned-gaps} (it read as no {@code within=}, the whole table one
+     * group; {@code WithinOrderingSpliceTest}).
      */
     @Test
     void keepMissingsWithAnEmptyWithinIsTheSameLoadError()
@@ -95,7 +97,9 @@ class KeepMissingsWithinLoadTest
         Rule checkless = SequenceFunctionTest.loadBesideNeutralCheck("$b",
                 "has_multiple_values_for(AEDECOD, AETERM, within=[], keep_missings=false)");
         assertKm(String.valueOf(checkless.getLoadError()));
-        assertEquals("null", loadError("has_multiple_values_for(AEDECOD, AETERM, within=[])"));
+        String empty = loadError("has_multiple_values_for(AEDECOD, AETERM, within=[])");
+        assertTrue(empty.contains("has_multiple_values_for requires at least one within column"),
+                empty);
     }
 
 
