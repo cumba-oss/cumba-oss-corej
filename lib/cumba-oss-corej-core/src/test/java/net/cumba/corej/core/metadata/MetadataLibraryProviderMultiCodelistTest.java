@@ -28,6 +28,7 @@ import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
 import net.cumba.datatable.metadata.ICodelistEntry;
 import net.cumba.datatable.metadata.IColumnMetadata;
+import net.cumba.datatable.metadata.IDataTableMetadata;
 import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.values.DataValueType;
@@ -532,5 +533,116 @@ class MetadataLibraryProviderMultiCodelistTest
         }
         assertEquals(p.getCodelistCodeMap("AE", "AESEV"), p.getCodelistCodeMap("APAE", "AESEV"));
         assertEquals(Set.of("A", "B", "C", "P"), p.getCodelistCodeMap("APAE", "AESEV").keySet());
+    }
+
+    // ------------------------------------------------------------------
+    // The resolved members are memoised per reference list (code review L2)
+    // ------------------------------------------------------------------
+
+    /**
+     * The fixture library, counting {@link #getCodelists()}: a reference that names no codelist
+     * ({@code ZZZ}) costs {@code findCodelist} two full scans (concept id, then submission value).
+     */
+    private static final class ScanCountingLibrary implements IMetadataLibrary
+    {
+
+        private final IMetadataLibrary delegate;
+
+        private int scans;
+
+        ScanCountingLibrary(IMetadataLibrary aDelegate)
+        {
+            delegate = aDelegate;
+        }
+
+
+        @Override
+        public String getName()
+        {
+            return delegate.getName();
+        }
+
+
+        @Override
+        public String getVersion()
+        {
+            return delegate.getVersion();
+        }
+
+
+        @Override
+        public boolean isColumnNameCaseSensitive()
+        {
+            return delegate.isColumnNameCaseSensitive();
+        }
+
+
+        @Override
+        public List<IDataTableMetadata> getDataTables()
+        {
+            return delegate.getDataTables();
+        }
+
+
+        @Override
+        public Optional<IDataTableMetadata> getDataTable(String aDomainName)
+        {
+            return delegate.getDataTable(aDomainName);
+        }
+
+
+        @Override
+        public List<ICodeList> getCodelists()
+        {
+            scans++;
+            return delegate.getCodelists();
+        }
+
+
+        @Override
+        public Optional<ICodeList> getCodelist(String aName)
+        {
+            return delegate.getCodelist(aName);
+        }
+
+
+        @Override
+        public Set<String> getMetaKeys()
+        {
+            return delegate.getMetaKeys();
+        }
+
+
+        @Override
+        public Optional<Object> getMetaValue(String aKey)
+        {
+            return delegate.getMetaValue(aKey);
+        }
+    }
+
+    /**
+     * Code review L2: a reference the bound CT does not carry — a later member ({@code V6} =
+     * {@code [PAR, ZZZ]}) or an unresolved first one ({@code V9} = {@code [ZZZ, PAR]}) — is
+     * resolved once per provider, not rescanned over the whole library on every read; the code map
+     * shares the memo. The first read must scan (the instrument sees the scans), every later read
+     * of the same reference list none, and the answers stay equal.
+     */
+    @Test
+    void anUnresolvableReferenceIsScannedOncePerProvider()
+    {
+        ScanCountingLibrary counting = new ScanCountingLibrary(library());
+        MetadataLibraryProvider p = new MetadataLibraryProvider(counting);
+        for (String variable : List.of("V6", "V9"))
+        {
+            int before = counting.scans;
+            Map<String, String> first = p.getVariableMetadata("D", variable);
+            int afterFirst = counting.scans;
+            assertTrue(afterFirst > before, variable + ": the first read resolves ZZZ by scanning");
+            Map<String, String> second = p.getVariableMetadata("D", variable);
+            p.getCodelistCodeMap("D", variable);
+            assertEquals(afterFirst, counting.scans,
+                    variable + ": later reads and the code map rescan the library");
+            assertEquals(first, second, variable);
+        }
     }
 }

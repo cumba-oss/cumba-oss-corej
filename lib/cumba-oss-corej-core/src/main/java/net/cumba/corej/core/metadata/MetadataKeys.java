@@ -44,7 +44,18 @@ public final class MetadataKeys
     /** {@link net.cumba.datatable.study.MetadataKeys#CODELIST}. */
     public static final String CODELIST = net.cumba.datatable.study.MetadataKeys.CODELIST;
 
-    /** {@link net.cumba.datatable.study.MetadataKeys#CODELISTS}. */
+    /**
+     * {@link net.cumba.datatable.study.MetadataKeys#CODELISTS} — a <b>column</b> meta value whose
+     * type is {@code List<String>}, not {@code String}: every codelist the column's metadata row
+     * binds, in the row's order, served only for two or more, its head equal to
+     * {@code getCodelist()}. A consumer reads it with {@code getMetaValue}, never through a string
+     * accessor, and falls back to {@code [getCodelist()]} where it is absent (a one-codelist
+     * column, every other producer). {@link MetadataLibraryProvider} is its one consumer: it takes
+     * the list only when its head equals the column's codelist, answers the codelist keys from the
+     * members the run's CT carries, and reports {@code codelist} / {@code ccode} as the first
+     * (engine gap G-515, {@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D5, MC-D7; code
+     * review L3).
+     */
     public static final String CODELISTS = net.cumba.datatable.study.MetadataKeys.CODELISTS;
 
     /** {@link net.cumba.datatable.study.MetadataKeys#CODELIST_CONCEPT_ID}. */

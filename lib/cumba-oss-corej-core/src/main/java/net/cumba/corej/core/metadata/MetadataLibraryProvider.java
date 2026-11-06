@@ -211,6 +211,16 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     private final Map<List<String>, TermLists> termListsCache = new ConcurrentHashMap<>();
 
     /**
+     * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} code review L2): the resolved
+     * members per codelist reference list ({@link #resolveMembers}), keyed as
+     * {@link #termListsCache}. The library is fixed per provider, so a reference list always
+     * resolves to the same members; without the memo a reference the bound CT does not carry — a
+     * later member, or an unresolved first one — costs {@link #findCodelistIn} two scans of every
+     * codelist (concept id, then submission value) on every read of the column and of its code map.
+     */
+    private final Map<List<String>, List<ICodeList>> membersCache = new ConcurrentHashMap<>();
+
+    /**
      * Memoised {@link #getModelQualifierName} answers per label
      * ({@code PLAN-engine-model-qualifier-fragment} G-414).
      */
@@ -2409,7 +2419,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * G-515 (MC-D4, MC-D9): the resolved members of a reference list, in order, a codelist two
      * references resolve to kept once (by identity). Empty when the FIRST reference does not
      * resolve — the field is then unresolved, as a single unresolved codelist is; a later reference
-     * the bound CT does not carry is left out.
+     * the bound CT does not carry is left out. Memoised per reference list ({@link #membersCache}).
      */
     private List<ICodeList> resolveMembers(List<String> aRefs)
     {
@@ -2417,6 +2427,13 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         {
             return List.of();
         }
+        return membersCache.computeIfAbsent(aRefs, this::resolveMembersOnce);
+    }
+
+
+    /** {@link #resolveMembers} for a non-empty reference list, unmemoised. */
+    private List<ICodeList> resolveMembersOnce(List<String> aRefs)
+    {
         ICodeList first = findCodelist(aRefs.get(0)).orElse(null);
         if (first == null)
         {
