@@ -39,6 +39,27 @@ public final class CdashCtRuleTexts
             + " or value() in var_codelist_term_synonyms(\"LIBRARY\")"
             + " or value() in var_codelist_term_pref_terms(\"LIBRARY\"))";
 
+    /**
+     * {@code COREJ-SDTM-0125} (ERROR, published), its Check verbatim (G-515,
+     * {@code PLAN-corej-engine-cdash-multi-codelist-fields} section 4 rows 11 and 23): a variable
+     * bound to a non-extensible codelist holding a non-term.
+     */
+    public static final String RULE_SDTM_0125 = "not ends_with(upper(varname()), \"STRF\")"
+            + " and not ends_with(upper(varname()), \"ENRF\")"
+            + " and not ends_with(upper(varname()), \"STRTPT\")"
+            + " and not ends_with(upper(varname()), \"ENRTPT\")"
+            + " and var_codelist_extensible(\"LIBRARY\") == false"
+            + " and not empty(var_codelist_coded_values(\"LIBRARY\"))" + " and not empty(value())"
+            + " and value() not in var_codelist_coded_values(\"LIBRARY\")";
+
+    /**
+     * {@code COREJ-CDASH-1050} (ERROR, published), its Check verbatim (G-515 section 4 rows 14a, 21
+     * and 24): an SU field bound to a non-extensible codelist holding a non-term.
+     */
+    public static final String RULE_CDASH_1050 = "var_codelist_extensible(\"LIBRARY\") == false"
+            + " and not empty(var_codelist_coded_values(\"LIBRARY\"))" + " and not empty(value())"
+            + " and value() not in var_codelist_coded_values(\"LIBRARY\")";
+
     private CdashCtRuleTexts()
     {
     }

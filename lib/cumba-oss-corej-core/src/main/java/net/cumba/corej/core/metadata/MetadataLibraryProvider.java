@@ -202,12 +202,13 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
     /**
      * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D8): the JSON-encoded term
-     * synonyms and preferred terms per resolved codelist, keyed by the codelist reference the
-     * column names. The library is fixed per provider, so a reference always resolves to the same
-     * codelist; {@code columnToMap} is rebuilt per read, and the largest lists (LBTESTCD's
-     * synonyms) are about 100 KB of JSON, so they are encoded once per provider.
+     * synonyms and preferred terms per resolved codelist set, keyed by the column's codelist
+     * reference list ({@link #codelistRefsOf}; G-515 MC-D9 re-keyed it from the one reference). The
+     * library is fixed per provider, so a reference list always resolves to the same members;
+     * {@code columnToMap} is rebuilt per read, and the largest lists (LBTESTCD's synonyms) are
+     * about 100 KB of JSON, so they are encoded once per provider.
      */
-    private final Map<String, TermLists> termListsCache = new ConcurrentHashMap<>();
+    private final Map<List<String>, TermLists> termListsCache = new ConcurrentHashMap<>();
 
     /**
      * Memoised {@link #getModelQualifierName} answers per label
@@ -2218,19 +2219,22 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
     /**
      * The findColumn-keyed half of {@link #getCodelistCodeMap}, before Fix #373's canonical leg.
+     * G-515 (MC-D8): over the column's resolved codelist set ({@link #resolveMembers}), in member
+     * order, the first member winning a value two members carry; empty when the first member does
+     * not resolve (MC-D4), as a single unresolved codelist answered.
      */
     private Map<String, String> codelistCodeMapOf(String aDomain, String aVariable)
     {
         return findColumn(aDomain, aVariable).map(col ->
         {
-            String name = codelistOf(col);
-            if (name == null)
+            List<ICodeList> members = resolveMembers(codelistRefsOf(col, codelistOf(col)));
+            if (members.isEmpty())
             {
                 return Map.<String, String> of();
             }
-            return findCodelist(name).map(cl ->
+            Map<String, String> map = new LinkedHashMap<>();
+            for (ICodeList cl : members)
             {
-                Map<String, String> map = new LinkedHashMap<>();
                 for (ICodelistEntry entry : cl.getEntries())
                 {
                     if (entry.getCodeValue() != null && entry.getConceptId() != null)
@@ -2238,8 +2242,8 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                         map.putIfAbsent(entry.getCodeValue(), entry.getConceptId());
                     }
                 }
-                return Collections.<String, String> unmodifiableMap(map);
-            }).orElse(Map.of());
+            }
+            return Collections.<String, String> unmodifiableMap(map);
         }).orElse(Map.of());
     }
 
@@ -2255,31 +2259,57 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         putIfPresent(map, "role", roleOf(aCol));
         // The codelist family (LibraryVariableAttributes.CODELIST_ATTRIBUTES — keep the two in
         // sync: its consumers withCanonicalCodelist and LibraryTemplates.resolve copy only the keys
-        // it lists). G-514 CS-D7: the bound codelist is resolved ONCE, and the six keys beside
-        // `codelist` — ccode, codelist_coded_values, codelist_coded_codes, codelist_extensible,
-        // codelist_term_synonyms, codelist_term_pref_terms — all derive from that one ICodeList,
-        // so the lists, the C-code and the flag can never come from two different codelists. A
-        // bound but unresolvable codelist leaves all six absent while `codelist` is emitted: the
-        // F-corej-ct-02 signature the evaluator turns into a SKIP on var_codelist_extensible.
+        // it lists). G-514 CS-D7, generalised by G-515 MC-D9: the column's codelist SET is
+        // resolved ONCE (resolveMembers), and the six keys beside `codelist` — ccode,
+        // codelist_coded_values, codelist_coded_codes, codelist_extensible,
+        // codelist_term_synonyms, codelist_term_pref_terms — all derive from that one member list,
+        // so the lists, the C-code and the flag can never come from two different sets. A column
+        // with one codelist (no CODELISTS meta value) takes the list-of-one path, which answers
+        // exactly as before. Several (G-515, PLAN-corej-engine-cdash-multi-codelist-fields):
+        // - `codelist` and `ccode` name the first member (MC-D7);
+        // - the lists are the ordered, de-duplicated unions of the members that resolve, member
+        // order then each member's term order (MC-D1, MC-D2: the represented arm reads the
+        // field's union);
+        // - a member every submission value of which is a value of ONE earlier resolved member is
+        // that member's subset (a CDASH subset of its SDTM parent) and takes no part in the
+        // flag; the field is extensible iff any other member is (MC-D3, extensibleOf);
+        // - a later member the bound CT does not carry is left out; an unresolved FIRST member
+        // leaves the field unresolved (MC-D4, never worse than today). Accepted blind spot: a
+        // partial field whose missing member is extensible and independent can read
+        // non-extensible (ADaM --SEV before SEVRS existed), which is exactly today's verdict.
+        // An unresolved field leaves all six absent while `codelist` is emitted: the F-corej-ct-02
+        // signature the evaluator turns into a SKIP on var_codelist_extensible, its reason naming
+        // `codelist` — the first reference, which is then always the unresolved one.
         String codelist = codelistOf(aCol);
         putIfPresent(map, "codelist", codelist);
-        ICodeList bound = codelist == null ? null : findCodelist(codelist).orElse(null);
-        if (bound != null)
+        List<String> refs = codelistRefsOf(aCol, codelist);
+        List<ICodeList> members = resolveMembers(refs);
+        if (!members.isEmpty())
         {
-            // The bound codelist's NCI C-code (CODELIST_CONCEPT_ID). Backs var_ccode(…,"LIBRARY")
+            ICodeList first = members.get(0);
+            // The first member's NCI C-code (CODELIST_CONCEPT_ID). Backs var_ccode(…,"LIBRARY")
             // / library_variable_ccode (Java↔Python parity — Python materialises ccode at the
             // library level in dataset_builders/base_dataset_builder.py).
-            putIfPresent(map, "ccode", ccodeOf(bound));
+            putIfPresent(map, "ccode", ccodeOf(first));
             // Codelist term submission values, codes and extensibility. Back the
             // var_codelist_coded_values / _coded_codes / var_codelist_extensible accessors
             // (value-check-against-library, NRI-008). A no-codelist variable leaves them absent →
             // the rule's guards no-fire.
-            putIfPresent(map, "codelist_coded_values", codelistCodedValues(bound));
-            putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(bound));
-            map.put("codelist_extensible", String.valueOf(extensibleOf(bound)));
+            if (members.size() == 1)
+            {
+                putIfPresent(map, "codelist_coded_values", codelistCodedValues(first));
+                putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(first));
+                map.put("codelist_extensible", String.valueOf(extensibleOf(first)));
+            }
+            else
+            {
+                putIfPresent(map, "codelist_coded_values", codelistCodedValues(members));
+                putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(members));
+                map.put("codelist_extensible", String.valueOf(extensibleOf(members)));
+            }
             // G-514: the terms' CDISC synonyms and NCI preferred terms (CS-D5), memoised per
-            // codelist reference (CS-D8); present ("[]" when the codelist publishes none)
-            TermLists terms = termListsCache.computeIfAbsent(codelist, _ -> termListsOf(bound));
+            // reference list (CS-D8, MC-D9); present ("[]" when no member publishes any)
+            TermLists terms = termListsCache.computeIfAbsent(refs, _ -> termListsOf(members));
             map.put("codelist_term_synonyms", terms.synonyms());
             map.put("codelist_term_pref_terms", terms.prefTerms());
         }
@@ -2345,6 +2375,120 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
+     * G-515 (MC-D5): the column's codelist references — its {@link MetadataKeys#CODELISTS} list
+     * when the library serves one (two or more, in the row's order) whose head is {@code aCodelist}
+     * (the column's codelist), else {@code [aCodelist]}, else none. A list whose head is another
+     * codelist is not taken: the codelist and ccode keys must name the same first member (MC-D7,
+     * CS-D7).
+     */
+    private static List<String> codelistRefsOf(IColumnMetadata aCol, @Nullable String aCodelist)
+    {
+        if (aCodelist == null)
+        {
+            return List.of();
+        }
+        Object served = aCol.getMetaValue(MetadataKeys.CODELISTS).orElse(null);
+        if (served instanceof List<?> refs && refs.size() >= 2
+                && aCodelist.equals(String.valueOf(refs.get(0))))
+        {
+            List<String> out = new ArrayList<>(refs.size());
+            for (Object ref : refs)
+            {
+                if (ref != null)
+                {
+                    out.add(ref.toString());
+                }
+            }
+            return List.copyOf(out);
+        }
+        return List.of(aCodelist);
+    }
+
+
+    /**
+     * G-515 (MC-D4, MC-D9): the resolved members of a reference list, in order, a codelist two
+     * references resolve to kept once (by identity). Empty when the FIRST reference does not
+     * resolve — the field is then unresolved, as a single unresolved codelist is; a later reference
+     * the bound CT does not carry is left out.
+     */
+    private List<ICodeList> resolveMembers(List<String> aRefs)
+    {
+        if (aRefs.isEmpty())
+        {
+            return List.of();
+        }
+        ICodeList first = findCodelist(aRefs.get(0)).orElse(null);
+        if (first == null)
+        {
+            return List.of();
+        }
+        if (aRefs.size() == 1)
+        {
+            return List.of(first);
+        }
+        List<ICodeList> members = new ArrayList<>(aRefs.size());
+        members.add(first);
+        for (String ref : aRefs.subList(1, aRefs.size()))
+        {
+            ICodeList member = findCodelist(ref).orElse(null);
+            if (member != null && members.stream().noneMatch(m -> m == member))
+            {
+                members.add(member);
+            }
+        }
+        return List.copyOf(members);
+    }
+
+
+    /**
+     * G-515 (MC-D3): a field's extensibility over its resolved members. A member every submission
+     * value of which is a submission value of ONE earlier member (not merely of their union) is
+     * that member's subset — a CDASH subset cut from its SDTM parent (CDASHIG 2.3 p. 21:16-21) —
+     * and its parent's extensibility governs it; the field is extensible iff any other member is
+     * ({@link #extensibleOf(ICodeList)}: an unspecified flag counts extensible). The first member
+     * always governs. The classification is measured in the bound CT, never read from the IG column
+     * a reference came from.
+     */
+    private static boolean extensibleOf(List<ICodeList> aMembers)
+    {
+        List<Set<String>> earlier = new ArrayList<>(aMembers.size());
+        for (ICodeList member : aMembers)
+        {
+            Set<String> values = submissionValues(member);
+            boolean subset = false;
+            for (Set<String> parent : earlier)
+            {
+                if (parent.containsAll(values))
+                {
+                    subset = true;
+                    break;
+                }
+            }
+            if (!subset && extensibleOf(member))
+            {
+                return true;
+            }
+            earlier.add(values);
+        }
+        return false;
+    }
+
+
+    private static Set<String> submissionValues(ICodeList aCodelist)
+    {
+        Set<String> values = new HashSet<>();
+        for (ICodelistEntry entry : aCodelist.getEntries())
+        {
+            if (entry.getCodeValue() != null)
+            {
+                values.add(entry.getCodeValue());
+            }
+        }
+        return values;
+    }
+
+
+    /**
      * The resolved codelist's NCI C-code ({@code MetadataKeys.CODELIST_CONCEPT_ID}), or
      * {@code null} when it exposes no concept id. Backs the {@code var_ccode(…,"LIBRARY")} /
      * {@code library_variable_ccode} accessor.
@@ -2378,32 +2522,79 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         return codes.isEmpty() ? null : DefineMetadataListCodec.encode(codes);
     }
 
+
+    /**
+     * G-515 (MC-D1): the members' term submission values — their union, member order then term
+     * order, first occurrence kept — as a JSON-encoded list.
+     */
+    private static String codelistCodedValues(List<ICodeList> aMembers)
+    {
+        Set<String> values = new LinkedHashSet<>();
+        for (ICodeList member : aMembers)
+        {
+            for (ICodelistEntry entry : member.getEntries())
+            {
+                if (entry.getCodeValue() != null)
+                {
+                    values.add(entry.getCodeValue());
+                }
+            }
+        }
+        return DefineMetadataListCodec.encode(List.copyOf(values));
+    }
+
+
+    /**
+     * G-515 (MC-D1): the members' term concept ids, a union kept apart from the values' (a value
+     * two members carry under two codes lists both codes), or {@code null} when no term exposes
+     * one.
+     */
+    private static @Nullable String codelistCodedCodes(List<ICodeList> aMembers)
+    {
+        Set<String> codes = new LinkedHashSet<>();
+        for (ICodeList member : aMembers)
+        {
+            for (ICodelistEntry entry : member.getEntries())
+            {
+                if (entry.getConceptId() != null)
+                {
+                    codes.add(entry.getConceptId());
+                }
+            }
+        }
+        return codes.isEmpty() ? null : DefineMetadataListCodec.encode(List.copyOf(codes));
+    }
+
     /** The two JSON-encoded term lists of one resolved codelist (G-514, CS-D8). */
     private record TermLists(String synonyms, String prefTerms)
     {
     }
 
     /**
-     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D5): the resolved codelist's term
+     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D5): the resolved codelists' term
      * synonyms ({@link #termSynonyms}: present, non-blank, stored order) and term NCI preferred
      * terms ({@link ICodelistEntry#getDecodeValue()}, a blank one absent — a builder with no
      * preferred term substitutes {@code ""}, as {@code LibraryLists}' {@code blankToNull}
-     * documents), each flattened in stored term order, de-duplicated with the first occurrence
-     * kept, verbatim (no case folding, no trimming). Term level only: the codelist's own synonyms
-     * and preferred term are not included. The same projection as
-     * {@code codelist_terms(…, level="term", returntype="synonym" | "pref_term")}.
+     * documents), each flattened in member order then stored term order (G-515 MC-D2: the field's
+     * union), de-duplicated with the first occurrence kept, verbatim (no case folding, no
+     * trimming). Term level only: the codelists' own synonyms and preferred terms are not included.
+     * The same projection as {@code codelist_terms(codelists=[members…], level="term",
+     * returntype="synonym" | "pref_term")}.
      */
-    private static TermLists termListsOf(ICodeList aCodelist)
+    private static TermLists termListsOf(List<ICodeList> aMembers)
     {
         Set<String> synonyms = new LinkedHashSet<>();
         Set<String> prefTerms = new LinkedHashSet<>();
-        for (ICodelistEntry entry : aCodelist.getEntries())
+        for (ICodeList member : aMembers)
         {
-            synonyms.addAll(termSynonyms(entry));
-            String prefTerm = entry.getDecodeValue();
-            if (prefTerm != null && !prefTerm.isBlank())
+            for (ICodelistEntry entry : member.getEntries())
             {
-                prefTerms.add(prefTerm);
+                synonyms.addAll(termSynonyms(entry));
+                String prefTerm = entry.getDecodeValue();
+                if (prefTerm != null && !prefTerm.isBlank())
+                {
+                    prefTerms.add(prefTerm);
+                }
             }
         }
         return new TermLists(DefineMetadataListCodec.encode(List.copyOf(synonyms)),

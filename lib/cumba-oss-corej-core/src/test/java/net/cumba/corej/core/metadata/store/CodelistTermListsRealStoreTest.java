@@ -54,7 +54,9 @@ import org.junit.jupiter.api.io.TempDir;
  * resolution, over every column of SDTMIG 3.4 AE / CM / DM / EX and CDASHIG 2.3 AE / CM / PR (CS-D5
  * / CS-D7); the SUPP / AP back-fill and the ADaM stem leg carrying both keys (CS-D16, the
  * {@code cumba-cdisc} roster); the CDASH extensibility flag, the retired-codelist SKIP under the
- * section 0 texts, and the first-codelist limitation G-515 (RS.RSCAT), pinned as a documented gap.
+ * section 0 texts, and RS.RSCAT judged against both of its codelists (G-515 closed by
+ * {@code PLAN-corej-engine-cdash-multi-codelist-fields}, which replaced this class's limitation
+ * pin).
  *
  * <p>
  * Skipped, with the named reason, only where the corpus is absent everywhere; where it exists the
@@ -146,8 +148,20 @@ class CodelistTermListsRealStoreTest
      * The by-name form {@code codelist_terms(codelists=[name], level="term", returntype=…)}; its
      * empty-union SKIP reads {@code []} here (the field-bound form never SKIPs, CS-D6).
      */
-    @SuppressWarnings("unchecked")
     private static List<String> byName(MetadataProvider aProvider, String aCodelist,
+            String aReturntype)
+    {
+        return byName(aProvider, List.of(aCodelist), aReturntype);
+    }
+
+
+    /**
+     * The by-name form over a field's whole member list
+     * ({@code codelist_terms(codelists=[members…],
+     * …)}, G-515 T4).
+     */
+    @SuppressWarnings("unchecked")
+    private static List<String> byName(MetadataProvider aProvider, List<String> aCodelists,
             String aReturntype)
     {
         IDataTable one = MockTable.of().name("X").col("X", "x").build();
@@ -155,7 +169,7 @@ class CodelistTermListsRealStoreTest
                 .libraryProvider(aProvider).datasetResolver(NO_RESOLVER).build());
         try
         {
-            Vector v = LibraryLists.codelistTerms(run, List.of(ConstVector.of(List.of(aCodelist)),
+            Vector v = LibraryLists.codelistTerms(run, List.of(ConstVector.of(aCodelists),
                     ConstVector.of("term"), ConstVector.of(aReturntype)));
             return ((List<Object>) v.value(0).present()).stream().map(Object::toString).toList();
         }
@@ -203,13 +217,22 @@ class CodelistTermListsRealStoreTest
     void row15_everyColumn_agreesWithTheByNameFormAndOneResolution()
     {
         int judged = 0;
-        judged += agreement(sdtm34(), List.of("AE", "CM", "DM", "EX"));
-        judged += agreement(cdash("2-3", CDASHCT_2025, SDTMCT_2025), List.of("AE", "CM", "PR"));
+        judged += agreement(sdtm34(), List.of("AE", "CM", "DM", "EX"), Map.of());
+        judged += agreement(cdash("2-3", CDASHCT_2025, SDTMCT_2025), List.of("AE", "CM", "PR"),
+                CDASH_23_CM_MEMBERS);
         assertTrue(judged >= 30, "codelist-bound columns judged: " + judged);
     }
 
+    /**
+     * G-515 (T4): the CDASHIG 2.3 CM fields bound to a parent and its CDASH subset, with their
+     * members (P0); every other column reads binds one codelist.
+     */
+    private static final Map<String, List<String>> CDASH_23_CM_MEMBERS = Map.of("CM.CMDOSU",
+            List.of("UNIT", "CMDOSU"), "CM.CMDOSFRM", List.of("FRM", "CMDOSFRM"), "CM.CMDOSFRQ",
+            List.of("FREQ", "CMDOSFRQ"), "CM.CMROUTE", List.of("ROUTE", "CMROUTE"));
 
-    private static int agreement(MetadataProvider aProvider, List<String> aDomains)
+    private static int agreement(MetadataProvider aProvider, List<String> aDomains,
+            Map<String, List<String>> aMembers)
     {
         int judged = 0;
         for (String domain : aDomains)
@@ -229,11 +252,14 @@ class CodelistTermListsRealStoreTest
                     continue;
                 }
                 judged++;
-                assertEquals(byName(aProvider, codelist, "synonym"), list(m, SYN), where);
-                assertEquals(byName(aProvider, codelist, "pref_term"), list(m, PT), where);
-                assertEquals(byName(aProvider, codelist, "value"), list(m, "codelist_coded_values"),
+                // G-515 (T4): the by-name form names the column's member list
+                List<String> members = aMembers.getOrDefault(domain + "." + name,
+                        List.of(codelist));
+                assertEquals(byName(aProvider, members, "synonym"), list(m, SYN), where);
+                assertEquals(byName(aProvider, members, "pref_term"), list(m, PT), where);
+                assertEquals(byName(aProvider, members, "value"), list(m, "codelist_coded_values"),
                         where);
-                assertEquals(byName(aProvider, codelist, "code"),
+                assertEquals(byName(aProvider, members, "code"),
                         Objects.requireNonNullElse(list(m, "codelist_coded_codes"), List.of()),
                         where);
                 assertEquals(String.valueOf(aProvider.isCodelistExtensible(codelist).orElseThrow()),
@@ -360,21 +386,25 @@ class CodelistTermListsRealStoreTest
 
 
     /**
-     * Row 21: RS.RSCAT binds {@code [CCCAT, ONCRSCAT]}; only the first is served (G-515, OPEN —
-     * PACK L E13 serves the union and flips this pin). <i>RECIST 1.0</i> is an ONCRSCAT term, so
-     * the Info twin reports a published term and 4254 is silent. Pinned as the documented
-     * limitation, not as intent.
+     * Row 21 (G-515 closed, {@code PLAN-corej-engine-cdash-multi-codelist-fields} section 4 row
+     * 20): RS.RSCAT binds {@code [CCCAT, ONCRSCAT]} and is answered from both. <i>RECIST 1.0</i> is
+     * an ONCRSCAT term, so it is a term of the field: 4254 and its Info twin are both silent. (This
+     * replaces E12's limitation pin, under which only CCCAT was served and the twin fired.)
      */
     @Test
-    void row21_rsRscat_onlyTheFirstBoundCodelistIsServed_theG515Limitation()
+    void row21_rsRscat_bothBoundCodelistsAreServed_bothRulesSilent()
     {
         MetadataProvider p = cdash("2-3", CDASHCT_2025, SDTMCT_2025);
         Map<String, String> rscat = p.getVariableMetadata("RS", "RSCAT");
         assertEquals("CCCAT", rscat.get("codelist"), rscat.toString());
-        assertEquals(byName(p, "CCCAT", "synonym"), list(rscat, SYN));
-        assertEquals(byName(p, "CCCAT", "pref_term"), list(rscat, PT));
+        List<String> members = List.of("CCCAT", "ONCRSCAT");
+        assertEquals(byName(p, members, "value"), list(rscat, "codelist_coded_values"));
+        assertEquals(byName(p, members, "synonym"), list(rscat, SYN));
+        assertEquals(byName(p, members, "pref_term"), list(rscat, PT));
         assertTrue(byName(p, "ONCRSCAT", "value").contains("RECIST 1.0"),
                 "precondition: RECIST 1.0 is an ONCRSCAT term");
+        assertFalse(byName(p, "CCCAT", "value").contains("RECIST 1.0"),
+                "precondition: RECIST 1.0 is no CCCAT term (the first-only reading missed it)");
         IDataTable rs = MockTable.of().name("RS").col("RSCAT", "RECIST 1.0").build();
         List<Long> fired = new ArrayList<>();
         for (String check : List.of(CdashCtRuleTexts.RULE_4254, CdashCtRuleTexts.RULE_TWIN))
@@ -384,7 +414,7 @@ class CodelistTermListsRealStoreTest
             assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
             fired.add((long) r.getViolationCount());
         }
-        assertEquals(List.of(0L, 1L), fired, "4254 silent, the Info twin fires (G-515)");
+        assertEquals(List.of(0L, 0L), fired, "4254 and the Info twin both silent (G-515 closed)");
     }
 
     // ------------------------------------------------------------------

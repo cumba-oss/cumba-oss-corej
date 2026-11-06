@@ -75,6 +75,11 @@ public enum MetadataAttribute
     VAR_ROLE("var_role", Scope.VARIABLE, "role", Normalization.ROLE, DEFINE, LIBRARY),
     VAR_CORE("var_core", Scope.VARIABLE, "core", Normalization.CORE, DEFINE, LIBRARY),
     VAR_MANDATORY("var_mandatory", Scope.VARIABLE, "mandatory", Normalization.MANDATORY, DEFINE),
+    /**
+     * The variable's codelist name. At {@code LIBRARY} the first codelist the metadata row binds
+     * (G-515 MC-D7: a row binding several still names the first here; the list accessors answer
+     * their union, {@link #VAR_CODELIST_CODED_VALUES}).
+     */
     VAR_CODELIST("var_codelist", Scope.VARIABLE, "codelist", Normalization.RAW, DEFINE, LIBRARY),
     VAR_ORDINAL("var_ordinal", Scope.VARIABLE, "ordinal", Normalization.NUMERIC, DATA, DEFINE, LIBRARY),
     /**
@@ -83,7 +88,8 @@ public enum MetadataAttribute
      * {@code define_variable_ccode} (CDISC-CG0001). At {@code LIBRARY} the bound codelist's NCI
      * C-code ({@code MetadataKeys.CODELIST_CONCEPT_ID}), materialised by the library provider to
      * back {@code library_variable_ccode} (Java↔Python parity). Populated only by providers that
-     * expose it.
+     * expose it. A row binding several codelists answers the first one's C-code whenever the first
+     * resolves (G-515 MC-D7).
      */
     VAR_CCODE("var_ccode", Scope.VARIABLE, "ccode", Normalization.RAW, DEFINE, LIBRARY),
     /**
@@ -91,18 +97,43 @@ public enum MetadataAttribute
      * provider's {@code codelist_coded_codes} key; at {@code LIBRARY} the published codelist's term
      * C-codes — the ADaM-facing code accessor (NRI-008 / value-check-against-library plan; library
      * population pending an {@code ICodelistEntry} conceptId getter).
+     *
+     * <p>
+     * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D1 - MC-D4): at
+     * {@code LIBRARY} a variable whose metadata row binds several codelists (a CDASH field and its
+     * CDASH subset; RSCAT's CCCAT and ONCRSCAT; DSDECOD's NCOMPLT, PROTMLST and OTHEVENT) answers
+     * the union of those the run's CT carries, in the row's order, first occurrence kept. It is
+     * unresolved only when its first codelist is.
+     * </p>
      */
     VAR_CODELIST_CODED_CODES("var_codelist_coded_codes", Scope.VARIABLE, "codelist_coded_codes", Normalization.RAW, DEFINE, LIBRARY),
     /**
      * Coded-values list: each codelist term's submission value. At {@code LIBRARY} the published
      * codelist's terms (backs the value-check-against-library rule, NRI-008); at {@code DEFINE} the
      * define's enumerated coded values (NRI-007 CT-004).
+     *
+     * <p>
+     * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D1 - MC-D4): at
+     * {@code LIBRARY} a variable whose metadata row binds several codelists (a CDASH field and its
+     * CDASH subset; RSCAT's CCCAT and ONCRSCAT; DSDECOD's NCOMPLT, PROTMLST and OTHEVENT) answers
+     * the union of those the run's CT carries, in the row's order, first occurrence kept. It is
+     * unresolved only when its first codelist is.
+     * </p>
      */
     VAR_CODELIST_CODED_VALUES("var_codelist_coded_values", Scope.VARIABLE, "codelist_coded_values", Normalization.RAW, DEFINE, LIBRARY),
     /**
      * Whether the variable's codelist is extensible. Library-level only; a non-extensible codelist
      * (and only that) makes the value-check-against-library rule fire. Missing / no-codelist ⇒
      * absent ⇒ treated extensible ⇒ no fire (D4).
+     *
+     * <p>
+     * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D3, MC-D4): a variable whose
+     * metadata row binds several codelists — a codelist every term of which is a term of ONE
+     * earlier codelist (a CDASH subset) takes that codelist's extensibility; otherwise the variable
+     * is extensible if any of them is. A later codelist the run's CT does not carry is left out; if
+     * the CT lacks the first, the variable is unresolved (the key absent while {@code codelist} is
+     * present), and a rule that reads this flag first is SKIPPED.
+     * </p>
      */
     VAR_CODELIST_EXTENSIBLE("var_codelist_extensible", Scope.VARIABLE, "codelist_extensible", Normalization.BOOLEAN, LIBRARY),
     /**
@@ -124,6 +155,15 @@ public enum MetadataAttribute
      * non-extensible codelist not a term, on an extensible one not a lawful addition. It never
      * admits a value.
      * </p>
+     *
+     * <p>
+     * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D1 - MC-D4): at
+     * {@code LIBRARY} a variable whose metadata row binds several codelists (a CDASH field and its
+     * CDASH subset; RSCAT's CCCAT and ONCRSCAT; DSDECOD's NCOMPLT, PROTMLST and OTHEVENT) answers
+     * the union of those the run's CT carries, in the row's order, first occurrence kept (MC-D2:
+     * "represented in that list" means represented in the variable's list). It is unresolved only
+     * when its first codelist is.
+     * </p>
      */
     VAR_CODELIST_TERM_SYNONYMS("var_codelist_term_synonyms", Scope.VARIABLE, "codelist_term_synonyms", Normalization.RAW, LIBRARY),
     /**
@@ -134,6 +174,14 @@ public enum MetadataAttribute
      * term absent, {@code []} when unbound or unresolved, never a SKIP). The third spelling of the
      * IG's "represented … as a CDISC Submission Value, a synonym, or an NCI preferred term"; the
      * same projection as {@code codelist_terms(…, level="term", returntype="pref_term")}.
+     *
+     * <p>
+     * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D1 - MC-D4): at
+     * {@code LIBRARY} a variable whose metadata row binds several codelists (a CDASH field and its
+     * CDASH subset; RSCAT's CCCAT and ONCRSCAT; DSDECOD's NCOMPLT, PROTMLST and OTHEVENT) answers
+     * the union of those the run's CT carries, in the row's order, first occurrence kept. It is
+     * unresolved only when its first codelist is.
+     * </p>
      */
     VAR_CODELIST_TERM_PREF_TERMS("var_codelist_term_pref_terms", Scope.VARIABLE, "codelist_term_pref_terms", Normalization.RAW, LIBRARY),
 

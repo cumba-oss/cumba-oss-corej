@@ -1064,7 +1064,10 @@ public interface MetadataProvider
      * The default is an empty map so datatable / Define providers need not implement it. The
      * Library provider ({@code MetadataLibraryProvider}) resolves the variable's bound codelist and
      * builds the map from its entries; an unbound variable or an unloaded codelist yields an empty
-     * map.
+     * map. A variable whose metadata row binds several codelists maps the terms of every one the CT
+     * carries, in the row's order, and a value two of them carry keeps the first one's concept id;
+     * it is empty when the CT lacks the first codelist (G-515,
+     * {@code PLAN-corej-engine-cdash-multi-codelist-fields} MC-D8).
      * </p>
      *
      * @param domain

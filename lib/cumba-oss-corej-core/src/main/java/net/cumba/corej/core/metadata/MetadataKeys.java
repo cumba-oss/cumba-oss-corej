@@ -44,6 +44,9 @@ public final class MetadataKeys
     /** {@link net.cumba.datatable.study.MetadataKeys#CODELIST}. */
     public static final String CODELIST = net.cumba.datatable.study.MetadataKeys.CODELIST;
 
+    /** {@link net.cumba.datatable.study.MetadataKeys#CODELISTS}. */
+    public static final String CODELISTS = net.cumba.datatable.study.MetadataKeys.CODELISTS;
+
     /** {@link net.cumba.datatable.study.MetadataKeys#CODELIST_CONCEPT_ID}. */
     public static final String CODELIST_CONCEPT_ID = net.cumba.datatable.study.MetadataKeys.CODELIST_CONCEPT_ID;
 
