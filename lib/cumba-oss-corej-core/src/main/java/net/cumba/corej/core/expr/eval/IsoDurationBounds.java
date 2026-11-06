@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -221,6 +220,16 @@ public final class IsoDurationBounds
      * second stands for every instant in it, so a fraction moves the bound one second further.
      *
      * <p>
+     * &#9873; <b>Backward, the earlier of the two orders</b> (T2 fold L2, coordinator ruling by the
+     * hull definition DI-1, veto-able): {@code end − d} is not the inverse of the forward addition
+     * when a month clamps — {@code P1MT2H/2003-03-01T01:00}: months then time gives
+     * {@code 2003-01-31T23:00}, but every start from {@code 2003-01-28T23:00} on reaches that end
+     * ({@code + P1M} clamps 28–31 January to 28 February). The hull must hold every consistent
+     * start, so the backward bound is the earlier of months-then-time and time-then-months — the
+     * earliest start a forward search finds.
+     * </p>
+     *
+     * <p>
      * Package-private (DI-13): {@link IsoDateBounds}' interval arm is its one caller. Only
      * {@code d}'s longest reading matters there (Fix #212 D1 reads the earliest start and the
      * latest end), and with an anchor the duration has one length anyway.
@@ -257,15 +266,19 @@ public final class IsoDurationBounds
                     .add(months.subtract(wholeMonths).multiply(MONTH_UPPER));
             long fixed = seconds.setScale(0, RoundingMode.CEILING).longValueExact();
             LocalDateTime t = LocalDateTime.parse(bound);
-            if (calendarMonths != 0)
+            ZoneOffset offset = offsetOf(rawDateHalf);
+            if (forward)
             {
-                ZoneOffset offset = offsetOf(rawDateHalf);
-                OffsetDateTime local = t.atOffset(ZoneOffset.UTC).withOffsetSameInstant(offset);
-                local = forward ? local.plusMonths(calendarMonths)
-                        : local.minusMonths(calendarMonths);
-                t = local.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+                t = plusMonths(t, calendarMonths, offset).plusSeconds(fixed);
             }
-            t = forward ? t.plusSeconds(fixed) : t.minusSeconds(fixed);
+            else
+            {
+                LocalDateTime monthsFirst = plusMonths(t, Math.negateExact(calendarMonths), offset)
+                        .minusSeconds(fixed);
+                LocalDateTime timeFirst = plusMonths(t.minusSeconds(fixed),
+                        Math.negateExact(calendarMonths), offset);
+                t = timeFirst.isBefore(monthsFirst) ? timeFirst : monthsFirst;
+            }
             if (t.getYear() < 0 || t.getYear() > MAX_YEAR)
             {
                 return null;
@@ -276,6 +289,21 @@ public final class IsoDurationBounds
         {
             return null;
         }
+    }
+
+
+    /**
+     * {@code t} (UTC) moved by {@code months} calendar months in the date half's {@code offset}
+     * (DI-6), java.time's rule clamping the day-of-month.
+     */
+    private static LocalDateTime plusMonths(LocalDateTime t, long months, ZoneOffset offset)
+    {
+        if (months == 0)
+        {
+            return t;
+        }
+        return t.atOffset(ZoneOffset.UTC).withOffsetSameInstant(offset).plusMonths(months)
+                .withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 
 

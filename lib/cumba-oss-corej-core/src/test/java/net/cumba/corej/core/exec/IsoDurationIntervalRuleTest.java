@@ -148,6 +148,52 @@ class IsoDurationIntervalRuleTest
     }
 
 
+    /**
+     * T2 fold L3 (section 7 item 4): {@code date_contains} and {@code date_overlaps} read a
+     * duration interval's hull ({@code TemporalPredicates} over {@code IsoDateBounds}) — through
+     * the rule, on either side; the last row reads the earlier backward order of L2 (the hull
+     * reaches 28 January).
+     */
+    @ParameterizedTest(name = "{0}({1}, {2}): {3}")
+    @CsvSource(delimiter = '|', value =
+    {
+            "date_contains | 2003-12-15T10:00/PT2H   | 2003-12-15T11:00 | true",
+            "date_contains | 2003-12-15T10:00/PT2H   | 2003-12-15       | false",
+            "date_contains | 2003-12-15              | 2003-12-15T10:00/PT2H | true",
+            "date_contains | PT2H/2003-12-15T10:00   | 2003-12-15T08:30 | true",
+            "date_overlaps | 2003-12-15T10:00/PT2H   | 2003-12-15T12:00 | true",
+            "date_overlaps | 2003-12-15T10:00/PT2H   | 2003-12-15T13:00 | false",
+            "date_overlaps | P1MT2H/2003-03-01T01:00 | 2003-01-29       | true"
+    })
+    void containmentAndOverlapReadTheHull(String fn, String a, String b, boolean fires)
+    {
+        IDataTable table = MockTable.of().name("CM").col("CMSTDTC", a.trim())
+                .col("CMENDTC", b.trim()).build();
+        RuleExecutionResult result = run(table, fn.trim() + "(CMSTDTC, CMENDTC)");
+        assertEquals(fires, result.hasViolations(), () -> result.getViolations().toString());
+    }
+
+
+    /**
+     * T2 fold L3 (T2 of the plan): {@code max_date} through a rule leaf, not
+     * {@code Extremes.DateExtreme} directly — a duration interval bounds the extreme (DI-8), and
+     * one that may end after every other value leaves it indeterminate (a missing).
+     */
+    @Test
+    void maxDateBoundsADurationIntervalThroughTheRule()
+    {
+        IDataTable bounded = MockTable.of().name("CM").col("USUBJID", "S1", "S1")
+                .col("CMSTDTC", "2003-12-15T10:00/PT2H", "2003-12-20").build();
+        RuleExecutionResult placed = run(bounded, "empty(max_date(CMSTDTC, group=[USUBJID]))");
+        assertEquals(false, placed.hasViolations(), () -> placed.getViolations().toString());
+        IDataTable open = MockTable.of().name("CM").col("USUBJID", "S1", "S1")
+                .col("CMSTDTC", "2003-12-15T10:00/P10D", "2003-12-20").build();
+        RuleExecutionResult indeterminate = run(open, "empty(max_date(CMSTDTC, group=[USUBJID]))");
+        assertEquals(2, indeterminate.getViolations().size(),
+                () -> indeterminate.getViolations().toString());
+    }
+
+
     /** DI-8 / O24: {@code start/dur} by its start half, {@code dur/end} by its lower bound. */
     @Test
     void cellOrderPlacesADurationInterval()

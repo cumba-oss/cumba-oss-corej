@@ -72,7 +72,14 @@ class IsoDurationIntervalBoundsTest
                 "20 | 2003-12-15T10:00/PT0S             | 2003-12-15T10:00:00 | 2003-12-15T10:00:59 | 2003-12-15T10:00    | 2003-12-15T10:00",
                 "21 | 2003-12-15T10:00:00/PT0.5S        | 2003-12-15T10:00:00 | 2003-12-15T10:00:01 | 2003-12-15T10:00:00 | 2003-12-15T10:00:01",
                 "22 | 2003-12-15T10:00:59/PT30.5S       | 2003-12-15T10:00:59 | 2003-12-15T10:01:30 | 2003-12-15T10:00:59 | 2003-12-15T10:01:30",
-                "23 | PT0.5S/2003-12-15T10:00:00        | 2003-12-15T09:59:59 | 2003-12-15T10:00:00 | 2003-12-15T09:59:59 | 2003-12-15T10:00:00"
+                "23 | PT0.5S/2003-12-15T10:00:00        | 2003-12-15T09:59:59 | 2003-12-15T10:00:00 | 2003-12-15T09:59:59 | 2003-12-15T10:00:00",
+                // T2 fold L1: an hour with a half-hour offset is minute-tier (EB1), on the end half
+                // too
+                "24 | PT2H/2003-12-15T10+05:30          | 2003-12-15T02:30:00 | 2003-12-15T05:29:59 | 2003-12-15T02:30    | 2003-12-15T05:29",
+                "25 | 2003-12-15T04:40/2003-12-15T10+05:30 | 2003-12-15T04:40:00 | 2003-12-15T05:29:59 | 2003-12-15T04:40 | 2003-12-15T05:29",
+                // T2 fold L2: dur/end takes the earlier of the two backward orders (28-31 Jan + P1M
+                // = 28 Feb)
+                "26 | P1MT2H/2003-03-01T01:00           | 2003-01-28T23:00:00 | 2003-03-01T01:00:59 | 2003-01-28T23:00    | 2003-03-01T01:00"
         })
         void placed(int row, String value, String lower, String upper, String earliest,
                 String latest)
@@ -157,7 +164,10 @@ class IsoDurationIntervalBoundsTest
                 "20 | 2003-12-15T10:00/PT0S           | 2003-12-15T10:00:00 | 2003-12-15T10:00:59 | Z      | true  | P0D     | PT0S",
                 "21 | 2003-12-15T10:00:00/PT0.5S      | 2003-12-15T10:00:00 | 2003-12-15T10:00:00 | Z      | true  | P0D     | PT0.5S",
                 "22 | 2003-12-15T10:00:59/PT30.5S     | 2003-12-15T10:00:59 | 2003-12-15T10:00:59 | Z      | true  | P0D     | PT30.5S",
-                "23 | PT0.5S/2003-12-15T10:00:00      | 2003-12-15T10:00:00 | 2003-12-15T10:00:00 | Z      | false | P0D     | PT0.5S"
+                "23 | PT0.5S/2003-12-15T10:00:00      | 2003-12-15T10:00:00 | 2003-12-15T10:00:00 | Z      | false | P0D     | PT0.5S",
+                // T2 fold L3: dur/end with an offset; a masked date half with an offset
+                "24 | P1M/2003-03-01T02:00+05:00      | 2003-03-01T02:00:00 | 2003-03-01T02:00:59 | +05:00 | false | P1M     | PT0S",
+                "25 | 2003-12--T07:15+05:00/P1M      | 2003-12-01T07:15:00 | 2003-12-31T07:15:59 | +05:00 | true  | P1M     | PT0S"
         })
         void theEngineHullIsTheOracleHull(int row, String value, String first, String last,
                 String offset, boolean forward, String period, String duration)
@@ -187,6 +197,42 @@ class IsoDurationIntervalBoundsTest
             }
             assertEquals(SECOND.format(lo), IsoDateBounds.lower(value), "lower #" + row);
             assertEquals(SECOND.format(hi), IsoDateBounds.upper(value), "upper #" + row);
+        }
+
+
+        /**
+         * T2 fold L2 — an oracle independent of the engine's backward arithmetic: the earliest
+         * start a FORWARD search finds whose {@code + period + duration} lands in the end half's
+         * candidate range (UTC, minute steps from five days before the naive inverse). The old
+         * oracle above subtracts in the engine's own order and was blind to the clamp.
+         */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value =
+        {
+                "P1MT2H/2003-03-01T01:00 | 2003-03-01T01:00:00 | 2003-03-01T01:00:59 | P1M | PT2H",
+                "P1M/2003-03-15          | 2003-03-15T00:00:00 | 2003-03-15T23:59:59 | P1M | PT0S",
+                "P1Y/2005-02-28          | 2005-02-28T00:00:00 | 2005-02-28T23:59:59 | P1Y | PT0S"
+        })
+        void theDurEndLowerIsTheEarliestStartAForwardSearchReaches(String value, String first,
+                String last, String period, String duration)
+        {
+            LocalDateTime lo = LocalDateTime.parse(first);
+            LocalDateTime hi = LocalDateTime.parse(last).plusNanos(999_999_999L);
+            Period p = Period.parse(period);
+            Duration d = Duration.parse(duration);
+            LocalDateTime earliest = null;
+            for (LocalDateTime t = lo.minus(p).minus(d).minusDays(5); !t.isAfter(hi); t = t
+                    .plusMinutes(1))
+            {
+                LocalDateTime end = t.plus(p).plus(d);
+                if (!end.isBefore(lo) && !end.isAfter(hi))
+                {
+                    earliest = t;
+                    break;
+                }
+            }
+            assertNotNull(earliest, "the search found a start");
+            assertEquals(SECOND.format(earliest), IsoDateBounds.lower(value), value);
         }
 
 
@@ -248,7 +294,15 @@ class IsoDurationIntervalBoundsTest
                 "2003-12-15/P1D        | <  | 2003-12-17            | true",
                 // DI-2: no year, no hull — keeps saturating (H1b)
                 "-----T07:15/PT2H      | != | 2003-12-15            | true",
-                "-----T07:15/PT2H      | == | 2003-12-15            | false"
+                "-----T07:15/PT2H      | == | 2003-12-15            | false",
+                // T2 fold L1: the end half keeps the minute (hull 02:30-05:29 UTC): not certainly
+                // <= 05
+                "PT2H/2003-12-15T10+05:30 | <= | 2003-12-15T05     | false",
+                "2003-12-15T04:40/2003-12-15T10+05:30 | <= | 2003-12-15T05 | false",
+                "PT2H/2003-12-15T10+05:30 | <= | 2003-12-15T06     | true",
+                // T2 fold L2: the hull reaches 28 January, so 30 January is not certainly earlier
+                "P1MT2H/2003-03-01T01:00  | >  | 2003-01-30        | false",
+                "P1MT2H/2003-03-01T01:00  | >  | 2003-01-27        | true"
         })
         void d71a(String a, String op, String b, boolean fires)
         {

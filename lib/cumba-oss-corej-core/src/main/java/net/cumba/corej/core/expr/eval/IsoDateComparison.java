@@ -657,7 +657,11 @@ public final class IsoDateComparison
         {
             return DAY_PRECISION;
         }
-        String @Nullable [] halves = IsoDateBounds.intervalHalves(core);
+        // the RAW halves, each normalised by halfPrecision as IsoDateBounds bounds it (T2 fold L1):
+        // the whole value's core normalises only its LAST offset, so an end half like
+        // 2003-12-15T10+05:30 lost the minute an hour-and-a-half-hour offset is known to (EB1) and
+        // read as the hour — in the duration branches and, the same root, the date/date one
+        String @Nullable [] halves = IsoDateBounds.intervalHalves(text);
         int tier;
         if (halves == null)
         {
