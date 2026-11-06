@@ -284,8 +284,7 @@ public final class RecordCount
             return null;
         }
         List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
-        IDataTable table = names.isEmpty() ? null
-                : GroupedAggregate.resolveTarget(ctx, spec.dataset(), names);
+        IDataTable table = names.isEmpty() ? null : keyedTable(ctx, spec, names);
         return table == null ? null
                 : new GroupedAggregate.KeyInputs(NAME, table, names,
                         GroupedAggregate.memoKey(spec.canonical(), spec.members(), names));
@@ -307,12 +306,23 @@ public final class RecordCount
     }
 
 
+    /**
+     * The structural prelude of the grouped count, shared by {@code countPerGroup} and
+     * {@link GroupKeyPrepass}: the target table, or {@code null} for an absent dataset (Q17-a).
+     */
+    private static @Nullable IDataTable keyedTable(EvaluationContext ctx, Spec spec,
+            List<String> names)
+    {
+        return GroupedAggregate.resolveTarget(ctx, spec.dataset(), names);
+    }
+
+
     /** The grouped count over the target table: one value per group key. */
     private static GroupedAggregate.Grouped countPerGroup(EvaluationContext ctx, Spec spec,
             List<String> names, String memoKey)
     {
         boolean foreign = spec.dataset() != null;
-        IDataTable table = GroupedAggregate.resolveTarget(ctx, spec.dataset(), names);
+        IDataTable table = keyedTable(ctx, spec, names);
         if (table == null)
         {
             return new GroupedAggregate.Grouped(Map.of(), DataValueType.LONG, null);

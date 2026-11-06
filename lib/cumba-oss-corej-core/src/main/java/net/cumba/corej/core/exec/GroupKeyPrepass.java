@@ -45,11 +45,16 @@ import org.jspecify.annotations.Nullable;
  * <li><b>Memo and WARNING</b> (SG-2): the decided key is the call's own memo entry, so the read
  * finds it and logs nothing; the one-side WARNINGs go to the caller's list, which the runner logs
  * once on {@code GroupedAggregate}'s logger.</li>
- * <li><b>Nested sites</b>: a call inside another grouped call over another dataset is read on that
- * call's target table; it is decided only when the outer {@code domain=} dataset is present, before
- * the outer key (the read's order), and stores no memo entry and no WARNING — the read, if any,
- * decides and logs as before. A nested call with a {@code $}-spliced member is left to its read
- * (its splice would need the outer call's pre-resolved bindings).</li>
+ * <li><b>Nested sites</b>: a call inside the arguments of another call over another dataset (a
+ * grouped family's {@code domain=} call, with or without {@code group=}) is read on the NEAREST
+ * such call's target table, and only when EVERY enclosing one finds its dataset — each named as its
+ * family reads it, quoted or bare ({@link GroupedAggregate#readDataset}), and resolved in its own
+ * enclosing call's context. It is decided before the outer key (the read's order) and stores no
+ * memo entry and no WARNING — the read, if any, decides and logs as before. A nested call with a
+ * {@code $}-spliced member is left to its read (its splice would need the outer call's pre-resolved
+ * bindings).</li>
+ * <li><b>No runnable level</b> (SG-8, D40): a multi-level rule whose every level is collapsed or
+ * provider-skipped reports SKIPPED, so it has no site — not even a binding nothing references.</li>
  * </ul>
  */
 final class GroupKeyPrepass
@@ -75,11 +80,18 @@ final class GroupKeyPrepass
      *            the function name (one of {@link #FAMILIES})
      * @param call
      *            the authored call
-     * @param outer
-     *            the grouped call over another dataset whose arguments hold it, or {@code null}
+     * @param scopes
+     *            the calls over another dataset whose arguments hold it, outermost first (the read
+     *            evaluates it on the last one's target table); empty for a call read on the
+     *            evaluated dataset
      */
-    record GroupKeySite(String fn, Expr.Call call, Expr.@Nullable Call outer)
+    record GroupKeySite(String fn, Expr.Call call, List<Expr.Call> scopes)
     {
+
+        GroupKeySite
+        {
+            scopes = List.copyOf(scopes);
+        }
     }
 
     /**
@@ -118,6 +130,12 @@ final class GroupKeyPrepass
                 {
                     roots.add(level.expr());
                 }
+            }
+            if (roots.isEmpty())
+            {
+                // no level runs: the rule reports SKIPPED, and a declared skip beats a structural
+                // refusal (SG-8, D40) — no binding is read either
+                return List.of();
             }
         }
         List<CompiledBinding> bindings = rule.bindingOrder();
@@ -190,13 +208,13 @@ final class GroupKeyPrepass
         Set<GroupKeySite> out = new LinkedHashSet<>();
         for (Expr root : roots)
         {
-            collect(root, null, out);
+            collect(root, List.of(), out);
         }
         for (CompiledBinding binding : bindings)
         {
             if (read.contains(binding.name()))
             {
-                collect(binding.expression(), null, out);
+                collect(binding.expression(), List.of(), out);
             }
         }
         return List.copyOf(out);
@@ -220,8 +238,7 @@ final class GroupKeyPrepass
     {
         for (GroupKeySite site : sites)
         {
-            Expr.Call outer = site.outer();
-            if (outer == null)
+            if (site.scopes().isEmpty())
             {
                 GroupedAggregate.KeyInputs in = keyInputs(ctx, site.fn(), site.call());
                 if (in != null)
@@ -231,16 +248,14 @@ final class GroupKeyPrepass
                 }
                 continue;
             }
-            // nested: gated by the outer call's absent-dataset exit, read on its target table
-            IDataTable outerTable = GroupedAggregate.resolveTarget(ctx, datasetOf(outer));
-            if (outerTable == null || spliced(site.call()))
+            // nested: gated by every enclosing call's absent-dataset exit, read on the nearest
+            // one's target table
+            EvaluationContext inner = spliced(site.call()) ? null
+                    : scopeContext(ctx, site.scopes());
+            if (inner == null)
             {
                 continue;
             }
-            // RunFacts: the run's providers, tokens and shared cache, as the Check's
-            EvaluationContext inner = RunFacts.from(ctx).table(outerTable).ruleId(ctx.getRuleId())
-                    .suppMerge(false).domainName(outerTable.getMetaData().getName())
-                    .datasetResolver(ctx.getDatasetResolver()).build();
             GroupedAggregate.KeyInputs in = keyInputs(inner, site.fn(), site.call());
             if (in != null)
             {
@@ -270,11 +285,31 @@ final class GroupKeyPrepass
     }
 
 
-    /** The authored {@code domain=} literal of a site call (its family's reader validated it). */
-    private static @Nullable String datasetOf(Expr.Call call)
+    /**
+     * The context the read evaluates a nested site in: each enclosing call's {@code domain=}
+     * dataset, outermost first, named as its family reads it (quoted or bare) and resolved in the
+     * context of the call around it (a {@code SUPP--} against that call's table), or {@code null}
+     * when one is absent — that call's absent-dataset exit, so the read never reaches the site.
+     */
+    private static @Nullable EvaluationContext scopeContext(EvaluationContext ctx,
+            List<Expr.Call> scopes)
     {
-        return call.kwargs().get(GroupedAggregate.DOMAIN_PARAMETER) instanceof Expr.Lit lit
-                && lit.value() instanceof String s ? s : null;
+        EvaluationContext at = ctx;
+        for (Expr.Call scope : scopes)
+        {
+            String dataset = GroupedAggregate.readDataset(scope.name(),
+                    scope.kwargs().get(GroupedAggregate.DOMAIN_PARAMETER));
+            IDataTable table = dataset == null ? null : GroupedAggregate.resolveTarget(at, dataset);
+            if (table == null)
+            {
+                return null;
+            }
+            // RunFacts: the run's providers, tokens and shared cache, as the Check's
+            at = RunFacts.from(at).table(table).ruleId(ctx.getRuleId()).suppMerge(false)
+                    .domainName(table.getMetaData().getName())
+                    .datasetResolver(ctx.getDatasetResolver()).build();
+        }
+        return at;
     }
 
 
@@ -291,29 +326,41 @@ final class GroupKeyPrepass
     }
 
 
-    private static boolean isSite(Expr.Call call)
+    /** Whether a call reads its arguments on its {@code domain=} dataset's table. */
+    private static boolean isScope(Expr.Call call)
     {
         return FAMILIES.contains(call.name())
-                && call.kwargs().containsKey(GroupedAggregate.DOMAIN_PARAMETER)
-                && call.kwargs().containsKey(GroupedAggregate.GROUP_PARAMETER);
+                && call.kwargs().containsKey(GroupedAggregate.DOMAIN_PARAMETER);
     }
 
 
-    /** Collects the sites of {@code e}; {@code outer} is the nearest enclosing site call. */
-    private static void collect(Expr e, Expr.@Nullable Call outer, Set<GroupKeySite> out)
+    private static boolean isSite(Expr.Call call)
     {
+        return isScope(call) && call.kwargs().containsKey(GroupedAggregate.GROUP_PARAMETER);
+    }
+
+
+    /**
+     * Collects the sites of {@code e} (post-order: an inner site before its outer one, the read's
+     * order); {@code scopes} are the enclosing calls over another dataset, outermost first.
+     */
+    private static void collect(Expr e, List<Expr.Call> scopes, Set<GroupKeySite> out)
+    {
+        List<Expr.Call> inner = scopes;
+        if (e instanceof Expr.Call call && isScope(call))
+        {
+            List<Expr.Call> widened = new ArrayList<>(scopes.size() + 1);
+            widened.addAll(scopes);
+            widened.add(call);
+            inner = widened;
+        }
         for (Expr child : children(e))
         {
-            Expr.Call enclosing = outer;
-            if (e instanceof Expr.Call call && isSite(call))
-            {
-                enclosing = call;
-            }
-            collect(child, enclosing, out);
+            collect(child, inner, out);
         }
         if (e instanceof Expr.Call call && isSite(call))
         {
-            out.add(new GroupKeySite(call.name(), call, outer));
+            out.add(new GroupKeySite(call.name(), call, scopes));
         }
     }
 

@@ -161,12 +161,21 @@ class GroupKeyPrepassTest
 
     private static Run run(Rule rule, IDataTable primary, IDataTable... others)
     {
+        return run(rule, Set.of(), primary, others);
+    }
+
+
+    /** {@link #run} in a run that already reports the absence of {@code reported} (K5). */
+    private static Run run(Rule rule, Set<String> reported, IDataTable primary,
+            IDataTable... others)
+    {
         IDataTable[] all = new IDataTable[others.length + 1];
         all[0] = primary;
         System.arraycopy(others, 0, all, 1, others.length);
         List<RuleExecutionResult> res = new ArrayList<>();
         List<String> warnings = JoinKeyDropWarningTest.warnings(GroupedAggregate.class,
-                () -> res.add(RuleRunnerCalls.execute(rule, primary, RealTables.inventoryOf(all))));
+                () -> res.add(RuleRunnerCalls.execute(rule, primary, RealTables.inventoryOf(all),
+                        null, null, null, null, Integer.MAX_VALUE, null, null, null, reported)));
         return new Run(res.get(0), warnings);
     }
 
@@ -554,6 +563,149 @@ class GroupKeyPrepassTest
         assertEquals(1, ok.warnings().size(),
                 "the inner SETCD drop, logged once by the read: " + ok.warnings());
         assertTrue(ok.warnings().get(0).contains("SETCD"), ok.warnings().get(0));
+    }
+
+
+    /**
+     * T2 fold M1: an outer dataset named BARE ({@code domain=POOLDEF}, the form ten shipped rules
+     * use) gates and places the inner site as the quoted name does. The pass read it as no dataset:
+     * the inner key was decided against the evaluated dataset {@code P} (no {@code POOLID}) and the
+     * outer-absent gate was lost — a false ERROR where the read is valid, and where it never runs.
+     */
+    @Test
+    void aNestedCallUnderABareOuterDatasetIsDecidedOnTheOuterTargetTable()
+    {
+        Rule rule = rule("",
+                List.of("$first",
+                        "min_date(min_date(EXSTDTC, domain=EX, group=[POOLID]), domain=POOLDEF,"
+                                + " group=[USUBJID])"),
+                "not empty($first)");
+        IDataTable pooldef = RealTables.of("POOLDEF").str("USUBJID", "S1").str("POOLID", "P1")
+                .build();
+        IDataTable exPool = RealTables.of("EX").str("POOLID", "P1").str("EXSTDTC", "2020-01-01")
+                .build();
+        IDataTable exNoPool = RealTables.of("EX").str("EXSTDTC", "2020-01-01").build();
+        run(rule, p(), pooldef, exPool).assertExecuted();
+        run(rule, p(), exPool).assertExecuted();
+        assertDegenerate(run(rule, p(), pooldef, exNoPool), "min_date", "EX");
+    }
+
+
+    /**
+     * T2 fold M1, the same root: a site is gated by EVERY enclosing {@code domain=} call (the read
+     * reaches it only when each finds its dataset) and placed on the nearest one's table. Three
+     * levels: {@code X} absent, so the read never reaches the innermost call over {@code Z}; the
+     * pass judged it on {@code Y}'s table (its nearest outer was present) and ERRORed.
+     */
+    @Test
+    void aThreeLevelNestedCallIsGatedByEveryEnclosingDataset()
+    {
+        Rule rule = rule("", List.of("$v",
+                "max(max(max(VAL, domain=\"Z\", group=[K]), domain=\"Y\", group=[K]), domain=\"X\","
+                        + " group=[USUBJID])"),
+                "not empty($v)");
+        IDataTable x = RealTables.of("X").str("USUBJID", "S1").lng("VAL", 1L).build();
+        IDataTable y = RealTables.of("Y").str("K", "k1").lng("VAL", 2L).build();
+        IDataTable zNoKey = RealTables.of("Z").lng("VAL", 3L).build();
+        run(rule, p(), y, zNoKey).assertExecuted();
+        assertDegenerate(run(rule, p(), x, y, zNoKey), "max", "Z");
+    }
+
+
+    /**
+     * T2 fold M1, the same root: a site in the arguments of a {@code domain=} call WITHOUT
+     * {@code group=} (no site itself) is read on that call's table and gated by its dataset. The
+     * pass took it for a top-level site and judged it against the evaluated dataset {@code P}.
+     */
+    @Test
+    void aSiteUnderAnUngroupedDomainCallIsReadOnItsTable()
+    {
+        Rule rule = rule("",
+                List.of("$v", "distinct(max(VAL, domain=\"Z\", group=[K]), domain=\"X\")"),
+                "not empty($v)");
+        IDataTable xWithKey = RealTables.of("X").str("K", "k1").build();
+        IDataTable z = RealTables.of("Z").str("K", "k1").lng("VAL", 3L).build();
+        run(rule, p(), xWithKey, z).assertExecuted();
+        run(rule, p(), z).assertExecuted();
+        IDataTable xNoKey = RealTables.of("X").str("OTHER", "o").build();
+        assertDegenerate(run(rule, p(), xNoKey, z), "max", "Z");
+    }
+
+
+    /**
+     * T2 fold L3 (SG-8, D40): a rule whose every level is collapsed or provider-skipped reports
+     * SKIPPED, so not even a binding nothing references is a site — a declared skip beats a
+     * structural refusal. While a level runs, the unreferenced binding is one (case 6).
+     */
+    @Test
+    void noRunnableLevelLeavesNoSiteNotEvenAnUnreferencedBinding()
+    {
+        Rule rule = rule("", List.of("$v", DEGENERATE.get("record_count")), "empty(USUBJID)");
+        net.cumba.corej.core.expr.ast.Expr check = java.util.Objects
+                .requireNonNull(rule.getCheckExpr());
+        EvaluationContext ctx = EvaluationContext.builder().table(p()).ruleId(RULE_ID).build();
+        CheckLevelPlan collapsed = new CheckLevelPlan(Severity.ERROR,
+                new CheckConditionExpression(check, "c"), check, true, new Domain(false, false),
+                List.of(), null);
+        CheckLevelPlan skipped = new CheckLevelPlan(Severity.ERROR,
+                new CheckConditionExpression(check, "c"), check, false, new Domain(false, false),
+                List.of(), "no dictionary");
+        CheckLevelPlan runnable = new CheckLevelPlan(Severity.ERROR,
+                new CheckConditionExpression(check, "c"), check, false, new Domain(false, false),
+                List.of(), null);
+        assertEquals(List.of(), GroupKeyPrepass.sites(rule, ctx, List.of(collapsed, skipped)));
+        assertEquals(1, GroupKeyPrepass.sites(rule, ctx, List.of(collapsed, runnable)).size());
+    }
+
+
+    /**
+     * T2 fold L4 (§7 case 9): a plain qualified {@code DM.X} member is judged on its two tables —
+     * the joined {@code DM} on the record side, the {@code domain=} dataset on the other.
+     */
+    @Test
+    void aQualifiedMemberIsJudgedOnTheJoinedAndTheDomainTables()
+    {
+        String json = "{\"rules\":{\"T\":{\"Core\":{\"Id\":\"" + RULE_ID + "\"},"
+                + "\"Sensitivity\":\"Record\",\"Requirements\":{\"Variables\":{\"All\":"
+                + "[\"USUBJID\"],\"All_Or_None\":[[\"USUBJID\",\"DM.USUBJID\"]]}},"
+                + "\"Match_Datasets\":[{\"Name\":\"DM\","
+                + "\"Keys\":[\"USUBJID\"]}],\"Bindings\":[{\"name\":\"$v\",\"expression\":\""
+                + esc("record_count(domain=\"D\", group=[DM.ARMCD])") + "\"}],"
+                + "\"Check\":{\"expression\":\"empty(USUBJID)\"},\"Outcome\":{\"Message\":\"m\","
+                + "\"Output_Variables\":[\"USUBJID\"]}}}}";
+        Rule rule;
+        try
+        {
+            rule = RulePackageLoader.loadFromString(json).getRules().get("T");
+        }
+        catch (java.io.IOException e)
+        {
+            throw new IllegalArgumentException(e);
+        }
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        IDataTable dm = RealTables.of("DM").str("USUBJID", "S1", "S2").str("ARMCD", "A", "B")
+                .build();
+        IDataTable dArm = RealTables.of("D").str("ARMCD", "A").lng("VAL", 1L).build();
+        run(rule, p(), dm, dArm).assertExecuted();
+        assertDegenerate(run(rule, p(), dm, dNoKey()), "record_count", "D");
+    }
+
+
+    /**
+     * T2 fold L4 (§7 case 7, end to end): TS absent and its absence reported by the run (K5), the
+     * {@code Fix #222} suppression drops the branch that reads {@code $grp}, so the degenerate key
+     * is no site and the rule runs. Unreported, the branch stays and the key ERRORs (no row reaches
+     * {@code $grp}: TS counts 0); TS present but empty, likewise.
+     */
+    @Test
+    void anAbsentReportedDatasetSuppressesItsBranchEndToEnd()
+    {
+        Rule rule = rule("", List.of("$grp", DEGENERATE.get("record_count"), "$ts",
+                "record_count(domain=\"TS\")"), "($ts > 0 and $grp < 1) or empty(USUBJID)");
+        run(rule, Set.of("TS"), p(), dNoKey()).assertExecuted();
+        assertDegenerate(run(rule, p(), dNoKey()), "record_count", "D");
+        IDataTable ts = RealTables.of("TS").str("TSPARMCD").build();
+        assertDegenerate(run(rule, Set.of("TS"), p(), dNoKey(), ts), "record_count", "D");
     }
 
     // ----------------------------------------------------------------------------- case 10

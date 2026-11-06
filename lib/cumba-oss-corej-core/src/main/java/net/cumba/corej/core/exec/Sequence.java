@@ -299,10 +299,24 @@ public final class Sequence
         }
         List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
         IDataTable table = names.isEmpty() ? null
-                : GroupedAggregate.resolveTarget(ctx, spec.dataset());
+                : keyedTable(ctx, spec, GroupedAggregate.targetNames(spec.target(), names));
         return table == null ? null
                 : new GroupedAggregate.KeyInputs(NAME, table, names,
                         GroupedAggregate.memoKey(spec.canonical(), spec.members(), names));
+    }
+
+
+    /**
+     * The structural prelude of the grouped read, shared by {@code perGroup} and
+     * {@link GroupKeyPrepass}: the target table, or {@code null} for an absent dataset
+     * ({@code NONE}). {@code read} (the columns the call reads) places the table only without
+     * {@code domain=} ({@code GroupReadTable}); under {@code domain=} it is the named dataset
+     * whatever is read, so the pass hands no {@code by=} columns.
+     */
+    private static @Nullable IDataTable keyedTable(EvaluationContext ctx, Spec spec,
+            List<String> read)
+    {
+        return GroupedAggregate.resolveTarget(ctx, spec.dataset(), read);
     }
 
 
@@ -313,7 +327,7 @@ public final class Sequence
         boolean foreign = spec.dataset() != null;
         List<String> read = new ArrayList<>(GroupedAggregate.targetNames(spec.target(), names));
         read.addAll(SortKeys.columns(keys));
-        IDataTable table = GroupedAggregate.resolveTarget(ctx, spec.dataset(), read);
+        IDataTable table = keyedTable(ctx, spec, read);
         if (table == null)
         {
             return GroupedAggregate.KeyedLists.NONE;
