@@ -234,4 +234,65 @@ class DistinctExactMemberTest
                 "a character probe meets a numeric member's text, as == compares a STRING probe"
                         + " with a numeric cell");
     }
+
+
+    /**
+     * T2 fold M1: a tuple that went through a set operation keeps its numeric component as the
+     * tuple key's member ({@code Minus.setElement}), so {@code tuple(…) [not] in} meets it — the
+     * probe tuple builds a {@code NumberMember}, the set's text component never met it ({@code not
+     * in} fired on every row). {@code minus} and {@code union} (the unplanned-visit shape), and
+     * {@code is_prefix_of} ({@code OrderedLists}): two 12-digit neighbours are two tuples there
+     * too, as tuple keys are (D64h). A scalar set element stays its text (the pin in
+     * {@link #aNumericMemberRendersAndReadsAsItsTextEverywhereElse}).
+     */
+    @Test
+    void aTupleThroughASetOperationKeepsItsNumericComponent()
+    {
+        IDataTable sv = RealTableFixture.of("SV").str("DOMAIN", "SV", "SV")
+                .str("USUBJID", "S1", "S1").dbl("VISITNUM", 1.0, 2.0).build();
+        IDataTable tv = RealTableFixture.of("TV").str("USUBJID", "S1").dbl("VISITNUM", 1.0).build();
+        assertEquals(1,
+                fires("minus(distinct([USUBJID, VISITNUM]), distinct([USUBJID, VISITNUM],"
+                        + " domain=TV))", "tuple(USUBJID, VISITNUM) in $v", sv, tv),
+                "(S1, 2) is the one visit TV does not plan");
+        assertEquals(1,
+                fires("minus(distinct([USUBJID, VISITNUM]), distinct([USUBJID, VISITNUM],"
+                        + " domain=TV))", "tuple(USUBJID, VISITNUM) not in $v", sv, tv),
+                "(S1, 1) is planned: not in fires once, not on every row");
+        assertEquals(1,
+                fires("union(distinct([USUBJID, VISITNUM], domain=TV), distinct([USUBJID,"
+                        + " VISITNUM], domain=TV))", "tuple(USUBJID, VISITNUM) in $v", sv, tv),
+                "(S1, 1) is in the union");
+        IDataTable ref = RealTableFixture.of("RF").str("USUBJID", "S1").dbl("XSEQ", 5.0).build();
+        IDataTable xx = RealTableFixture.of("XX").str("DOMAIN", "XX").str("USUBJID", "S1")
+                .dbl("XSEQ", 4.9999999999994).build();
+        assertEquals(0,
+                fires("distinct([USUBJID, XSEQ], domain=RF)",
+                        "is_prefix_of(distinct([USUBJID, XSEQ]), $v)", xx, ref),
+                "(S1, 4.9999999999994) is no prefix of [(S1, 5)]");
+        assertEquals(1,
+                fires("distinct([USUBJID, XSEQ], domain=RF)",
+                        "is_prefix_of(distinct([USUBJID, XSEQ], domain=RF), $v)", xx, ref),
+                "the control: [(S1, 5)] is a prefix of itself");
+    }
+
+
+    /**
+     * T2 fold L4: a lifted numeric kernel reads a numeric member's EXACT value
+     * ({@code ElementwiseLift.element}), not its cleaned text — {@code abs(distinct(D))} over the
+     * sub-floor {@code 5e-14} answered {@code 0}.
+     */
+    @Test
+    void aLiftedKernelReadsANumericMembersExactValue()
+    {
+        IDataTable dd = RealTableFixture.of("DD").str("DOMAIN", "DD", "DD")
+                .str("USUBJID", "S1", "S2").dbl("D", 5e-14, -2.5).build();
+        List<?> lifted = list("abs(distinct(D))", dd);
+        assertEquals(2, lifted.size(), String.valueOf(lifted));
+        assertEquals(5e-14,
+                ((net.cumba.datatable.values.IDataValue) lifted.get(0)).getValueAsDouble(),
+                "abs of the exact value, not of its rendering \"0\"");
+        assertEquals(2.5,
+                ((net.cumba.datatable.values.IDataValue) lifted.get(1)).getValueAsDouble());
+    }
 }

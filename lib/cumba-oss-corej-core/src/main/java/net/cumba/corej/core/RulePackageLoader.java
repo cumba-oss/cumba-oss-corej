@@ -5839,6 +5839,7 @@ public final class RulePackageLoader
         // too.
         List<String> warnings = new ArrayList<>();
         checkDomainWildcardPrefix(rule, warnings);
+        TupleJoinTokenLint.check(rule, warnings);
         checkCardinality(rule, errors, warnings);
         checkSuppKeys(rule, errors);
         checkGroupSensitivityConsistency(rule, errors);

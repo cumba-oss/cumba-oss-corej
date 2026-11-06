@@ -2683,6 +2683,17 @@ public final class ExprCompiler
                 // a missing row is no member set (the empty set)
                 set = EMPTY_MEMBERS;
             }
+            else if (!listLhs && !(memberItem(row) instanceof Collection<?>))
+            {
+                // CM-7 (T2 fold L5): a scalar row is the one-member set {row}, and `in` over one
+                // member IS `==` (D81) — answered so, without a member set and its numeric view
+                // built per row
+                if (negate != Primitives.isMemberOfOne(v.value(r).cell(), row))
+                {
+                    out.set(r);
+                }
+                continue;
+            }
             else
             {
                 Object cell = memberItem(row);

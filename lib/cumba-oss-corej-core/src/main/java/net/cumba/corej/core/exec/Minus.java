@@ -199,9 +199,19 @@ public final class Minus
     /**
      * A set-operation element: a missing member as its {@link MissingValue} identity, a tuple as
      * the list of its components (each a set element itself — structural equality, the I6 fix),
-     * anything else as its text.
+     * anything else as its text — except a numeric component of a tuple, which stays its
+     * {@link Primitives.NumberMember} (T2 fold M1 of {@code PLAN-in-cell-member-exact-value}): the
+     * probe tuple keys it so ({@link Primitives#tupleComponent}), so a tuple that went through a
+     * set operation meets the probe exactly as a tuple straight from {@code distinct} does. A
+     * scalar element stays its text ({@code count(minus($v, ["1"]))} compares texts, as before).
      */
     static Object setElement(Object item)
+    {
+        return setElement(item, false);
+    }
+
+
+    private static Object setElement(Object item, boolean component)
     {
         MissingValue missing = Primitives.MemberSet.missingIdentityOfMember(item);
         if (missing != null)
@@ -211,13 +221,13 @@ public final class Minus
         if (item instanceof List<?> tuple)
         {
             List<Object> components = new ArrayList<>(tuple.size());
-            for (Object component : ListValueGuard.elements(tuple))
+            for (Object each : ListValueGuard.elements(tuple))
             {
-                components.add(setElement(component));
+                components.add(setElement(each, true));
             }
             return List.copyOf(components);
         }
-        return item.toString();
+        return component && item instanceof Primitives.NumberMember ? item : item.toString();
     }
 
 }

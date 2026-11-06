@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -57,7 +58,7 @@ class NumberMemberIdentityTest
         assertNotEquals(member(9007199254740993L, DataValueType.LONG),
                 member(9007199254740992L, DataValueType.LONG),
                 "a long beyond 2^53 keeps its exact value");
-        assertNotEquals("5", member(5.0, DataValueType.DOUBLE), "a number never equals a text");
+        assertFalse(member(5.0, DataValueType.DOUBLE).equals("5"), "a number never equals a text");
         assertEquals(0.00000000000005, member(5e-14, DataValueType.DOUBLE).value());
         assertEquals("0", member(5e-14, DataValueType.DOUBLE).toString());
     }

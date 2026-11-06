@@ -2555,6 +2555,19 @@ public final class Primitives
         }
 
 
+        /**
+         * The member as a cell for a reader that computes on it (a lifted kernel, T2 fold L4): its
+         * exact number (the identity: a {@code Double}, or a {@code Long} beyond 2^53 kept exactly)
+         * with the member's text — never the cleaned text read back as a number.
+         *
+         * @return the cell
+         */
+        IDataValue cell()
+        {
+            return DataValues.rendered((Number) identity, text);
+        }
+
+
         /** The cell's text, exactly as the member rendered before — never its identity. */
         @Override
         public String toString()
@@ -2667,21 +2680,19 @@ public final class Primitives
      * here is gone with the {@code null}s.
      * </p>
      *
-     * @param present
-     *            the members that are real values, folded for case-insensitivity by the caller
-     *            <p>
-     *            ⭐ <b>A numeric cell member keeps its exact value</b>
-     *            ({@code PLAN-in-cell-member-exact-value}, D81 / D84). {@code ==} compares a
-     *            numeric probe against a cell-backed target's exact double, never its rendering
-     *            (the cleaned text: {@code 5e-14} renders {@code "0"}). So a present numeric cell
-     *            contributes its text to {@link #present()} — every textual reader sees exactly
-     *            what it saw before — <b>and</b> its exact double to {@link #cellNumbers()}, whose
-     *            {@linkplain CellNumbers#numericTexts numeric view} is {@code present} <b>minus</b>
-     *            the texts contributed only by numeric cells: the numeric arm of
-     *            {@link #isMember(IDataValue, MemberSet)} compares the probe against the cells'
-     *            values and the remaining texts, never against a cell's text (whose parse is the
-     *            lossy round-trip D84 forbids).
-     *            </p>
+     * <p>
+     * ⭐ <b>A numeric cell member keeps its exact value</b>
+     * ({@code PLAN-in-cell-member-exact-value}, D81 / D84). {@code ==} compares a numeric probe
+     * against a cell-backed target's exact double, never its rendering (the cleaned text:
+     * {@code 5e-14} renders {@code "0"}). So a present numeric cell contributes its text to
+     * {@link #present()} — every textual reader sees exactly what it saw before — <b>and</b> its
+     * exact double to {@link #cellNumbers()}, whose {@linkplain CellNumbers#numericTexts numeric
+     * view} is {@code present} <b>minus</b> the texts contributed only by numeric cells: the
+     * numeric arm of {@link #isMember(IDataValue, MemberSet)} compares the probe against the cells'
+     * values and the remaining texts, never against a cell's text (whose parse is the lossy
+     * round-trip D84 forbids). A number PAYLOAD member is its canonical text, as {@code ==} renders
+     * it; that text parses back to the same double.
+     * </p>
      *
      * @param present
      *            the members that are real values, folded for case-insensitivity by the caller —
@@ -2915,9 +2926,25 @@ public final class Primitives
          */
         static CellNumbers of(Collection<Double> values, Set<String> numericTexts)
         {
-            double[] sorted = values.stream().mapToDouble(Double::doubleValue).sorted().distinct()
-                    .toArray();
-            return new CellNumbers(sorted, numericTexts);
+            // T2 fold L5: sorted and deduplicated in place, no boxed stream (distinct() boxed every
+            // value into a LinkedHashSet); Double.compare keeps -0.0 and 0.0 apart as before
+            double[] sorted = new double[values.size()];
+            int n = 0;
+            for (Double value : values)
+            {
+                sorted[n++] = value;
+            }
+            java.util.Arrays.sort(sorted);
+            int kept = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (kept == 0 || Double.compare(sorted[i], sorted[kept - 1]) != 0)
+                {
+                    sorted[kept++] = sorted[i];
+                }
+            }
+            return new CellNumbers(kept == n ? sorted : java.util.Arrays.copyOf(sorted, kept),
+                    numericTexts);
         }
 
 
@@ -2987,6 +3014,24 @@ public final class Primitives
             return "CellNumbers" + java.util.Arrays.toString(values) + numericTexts;
         }
     }
+
+    /**
+     * {@code in} over the one-member set {@code {target}}: {@code ==} itself (D81: {@code in} IS a
+     * disjunction of {@code ==}), with no member set built — the per-row arm of a bound membership
+     * whose row is a scalar (T2 fold L5 of {@code PLAN-in-cell-member-exact-value}, CM-7).
+     * Package-private for {@code ExprCompiler.boundMembership}.
+     *
+     * @param dv
+     *            the probe
+     * @param target
+     *            the one member, present
+     * @return whether the probe {@code ==} the member
+     */
+    static boolean isMemberOfOne(IDataValue dv, TypedValue target)
+    {
+        return equalsTypedAware(dv, ScalarSemantics.isMissing(dv), target, false, false, false);
+    }
+
 
     /**
      * {@code in} over a member set that can contain a {@link MissingValue} — the ruled equality,

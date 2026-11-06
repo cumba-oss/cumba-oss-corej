@@ -40,6 +40,23 @@ public final class DataValues
         return new NumberCell(value, ExprCompiler.canonicalNumberText(value));
     }
 
+
+    /**
+     * A number with the text it rendered as — a distinct member's cell for a reader that computes
+     * on its exact value ({@code Primitives.NumberMember}, T2 fold L4 of
+     * {@code PLAN-in-cell-member-exact-value}), its text kept as the member rendered it.
+     *
+     * @param value
+     *            the exact number
+     * @param text
+     *            its rendering
+     * @return the cell
+     */
+    static IDataValue rendered(Number value, String text)
+    {
+        return new NumberCell(value, text);
+    }
+
     /**
      * {@link #number}'s cell. ⚠ Equal by its canonical text — a list of them is compared by value
      * wherever lists are (a dataset-level binding's uniformity proof, set operations, memo keys),

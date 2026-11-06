@@ -263,6 +263,49 @@ class InLowersIntoEqualityTest
                 + wrong.subList(0, Math.min(5, wrong.size())));
     }
 
+
+    /**
+     * T2 fold L5 of {@code PLAN-in-cell-member-exact-value} (CM-7): a per-row bound membership
+     * whose row is a scalar answers by {@code ==} itself, with no member set built per row
+     * ({@code ExprCompiler.boundMembership}). Row by row and for every probe x member column pair,
+     * the verdict is the one the per-row set route gave ({@code isMember} over the row's one-member
+     * set; a missing row is the empty set), and on a present row the {@code ==} verdict (D81).
+     */
+    @Test
+    void aPerRowScalarMemberAnswersAsItsOneMemberSetAndAsEquality()
+    {
+        IDataTable t = MockTable.of()
+                .colDouble("D", 5e-14, 0.0, 5.0, 4.9999999999991, null, 1.0, 10.0)
+                .col("S", "0", "0", "5", "5", null, "1.0", "010")
+                .colLong("L", 0L, 0L, 5L, 5L, null, 1L, 10L).build();
+        int rows = 7;
+        List<String> wrong = new ArrayList<>();
+        for (String probeName : List.of("D", "S", "L"))
+        {
+            for (String memberName : List.of("D", "S", "L"))
+            {
+                Vector probe = VectorLayerTest.col(t, probeName);
+                Vector member = VectorLayerTest.col(t, memberName);
+                BitSet route = ExprCompiler.boundMembership(probe, member, rows, false, false);
+                BitSet eq = Primitives.equality(probe, member, rows, false, false, false, false);
+                for (int r = 0; r < rows; r++)
+                {
+                    TypedValue row = member.value(r);
+                    boolean oneMemberSet = row.missing() == null && Primitives.isMember(
+                            probe.value(r).cell(), Primitives.MemberSet.of(List.of(row.cell())));
+                    if (route.get(r) != oneMemberSet
+                            || (row.missing() == null && route.get(r) != eq.get(r)))
+                    {
+                        wrong.add(probeName + " in " + memberName + "[" + r + "]: route "
+                                + route.get(r) + ", one-member set " + oneMemberSet + ", == "
+                                + eq.get(r));
+                    }
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), () -> String.join("; ", wrong));
+    }
+
     /**
      * Number PAYLOAD members — the values a {@code $}-list or a computed set holds (a list literal
      * in a binding is {@code Double} per {@code CheckExpressionParser}) — beside a cell and a text.
