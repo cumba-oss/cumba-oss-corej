@@ -147,10 +147,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
     /**
      * The model qualifier labels a scenario declares ({@code #library model-qualifier-label
-     * FRAGMENT "LABEL"}, {@code PLAN-corej-engine-sdtm-increment-gaps} G-400): the input of
+     * NAME "LABEL"}, {@code PLAN-corej-engine-sdtm-increment-gaps} G-400): the input of
      * {@link MetadataProvider#getModelQualifierLabel}. None declared ⇒ the model is not served
-     * ({@code Unservable}, the rule SKIPs); some declared ⇒ an undeclared fragment is not a
-     * qualifier. Fragments are kept verbatim (case-sensitive, as the model's names are).
+     * ({@code Unservable}, the rule SKIPs); some declared ⇒ an undeclared name is not a qualifier.
+     * Names are kept verbatim (case-sensitive, as the model's names are).
      */
     private final Map<String, String> modelQualifierLabels;
 
@@ -697,7 +697,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
 
     /**
-     * G-400: the declared label; an undeclared fragment is not a qualifier — unless the scenario
+     * G-400: the declared label; an undeclared name is not a qualifier — unless the scenario
      * declares no label at all, which serves no model ({@code Unservable}, the rule SKIPs).
      */
     @Override
@@ -905,7 +905,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     }
 
 
-    /** The {@code model-qualifier-label} declarations: fragment → label. */
+    /** The {@code model-qualifier-label} declarations: name → label. */
     public Map<String, String> getModelQualifierLabelsMap()
     {
         return modelQualifierLabels;
@@ -1279,10 +1279,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
 
         /**
-         * Declares the model's label of the Events / Interventions qualifier {@code --<fragment>}
-         * (G-400, {@code #library model-qualifier-label}); declaring a fragment twice replaces it.
-         * The same lines serve {@code model_qualifier_name} inverted (G-414). ⚠ One label per name,
-         * so no two-class name ({@code DECOD}, {@code LOC}, {@code MODIFY}) can be declared: a
+         * Declares the model's label of the Events / Interventions qualifier {@code --<name>}
+         * (G-400, {@code #library model-qualifier-label}); declaring a name twice replaces it. The
+         * same lines serve {@code model_qualifier_name} inverted (G-414). ⚠ One label per name, so
+         * no two-class name ({@code DECOD}, {@code LOC}, {@code MODIFY}) can be declared: a
          * two-class case runs on the real store ({@code #library-ref}).
          */
         public Builder modelQualifierLabel(String aFragment, String aLabel)

@@ -19,8 +19,8 @@ import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.ScenarioRunResult;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code #library model-qualifier-label FRAGMENT "LABEL"} — the {@code .cdt} channel behind
- * {@code model_qualifier_label(<fragment>)} ({@code PLAN-corej-engine-sdtm-increment-gaps} G-400,
+ * {@code #library model-qualifier-label NAME "LABEL"} — the {@code .cdt} channel behind
+ * {@code model_qualifier_label(<name>)} ({@code PLAN-corej-engine-sdtm-increment-gaps} G-400,
  * unit-1 review (ii) M1): the parser and its refusals, the three answers (a declared label, an
  * undeclared fragment is not a qualifier, no line at all serves no model), the writer round trip,
  * and the end-to-end run of the {@code FA:R-FA-013} authoring form, which SKIPs without a line.
@@ -122,8 +122,8 @@ class RuleTestCdtModelQualifierLabelTest
         {
             RuleTestCdtException e = assertThrows(RuleTestCdtException.class,
                     () -> parse("#test COREJ-XX0013 expect=violation domain=FA\n" + line), line);
-            assertTrue(String.valueOf(e.getMessage()).contains(
-                    "model-qualifier-label: expected FRAGMENT \"LABEL\""), e.getMessage());
+            assertTrue(String.valueOf(e.getMessage())
+                    .contains("model-qualifier-label: expected NAME \"LABEL\""), e.getMessage());
         }
     }
 

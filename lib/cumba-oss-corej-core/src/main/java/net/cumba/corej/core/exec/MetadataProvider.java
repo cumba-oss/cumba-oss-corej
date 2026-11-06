@@ -732,9 +732,9 @@ public interface MetadataProvider
 
 
     /**
-     * The label of the SDTM model's Events or Interventions qualifier {@code --<fragment>} for the
+     * The label of the SDTM model's Events or Interventions qualifier {@code --<name>} for the
      * run's bound IG — what an FA record whose {@code FATESTCD} borrows that qualifier must carry
-     * as {@code FATEST} (SDTMIG FA; backs {@code model_qualifier_label(<fragment>)},
+     * as {@code FATEST} (SDTMIG FA; backs {@code model_qualifier_label(<name>)},
      * {@code PLAN-corej-engine-sdtm-increment-gaps} G-400, ENG-D7 / ENG-D8). Only a root the FA
      * domain may use answers ({@code UsageRestrictions.allowsDomain("FA", FINDINGS ABOUT)}); a
      * fragment whose Events and Interventions roots carry <b>different</b> labels ({@code DECOD},

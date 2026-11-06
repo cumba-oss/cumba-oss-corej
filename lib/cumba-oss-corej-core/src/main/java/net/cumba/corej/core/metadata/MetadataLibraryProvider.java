@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -196,7 +197,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     /** Memoised {@link #getCodelistsOfInstrument} answers per (class, role, category value). */
     private final Map<List<String>, List<ICodeList>> codelistsByInstrumentCache = new ConcurrentHashMap<>();
 
-    /** Memoised {@link #getModelQualifierLabel} answers per fragment. */
+    /** Memoised {@link #getModelQualifierLabel} answers per name. */
     private final Map<String, QualifierLabel> qualifierLabelCache = new ConcurrentHashMap<>();
 
     /**
@@ -204,6 +205,17 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * ({@code PLAN-engine-model-qualifier-fragment} G-414).
      */
     private final Map<String, QualifierName> qualifierNameCache = new ConcurrentHashMap<>();
+
+    /**
+     * The bound model's qualifiers ({@link #modelQualifiers(StoredProduct)}), walked on first use
+     * and shared by every argument of both directions ({@link #boundModelQualifiers}); a benign
+     * race walks twice into two equal immutable lists, so a volatile publish suffices (as
+     * {@link #cdashScenarioRoster}).
+     */
+    private volatile @Nullable List<ModelQualifier> boundQualifiers;
+
+    /** How often {@link #boundModelQualifiers} walked the model: the counting seam of its test. */
+    private final AtomicInteger modelQualifierWalks = new AtomicInteger();
 
     /**
      * DS-D3: the CDASH scenario roster, built on first use ({@link #cdashScenarioRoster}); a benign
@@ -1926,7 +1938,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
     /**
      * The engine's own model walk (ENG-D8, confirmation look N1): the bound view's SDTM model
-     * product, its Events and Interventions qualifiers named {@code --<fragment>}
+     * product, its Events and Interventions qualifiers named {@code --<name>}
      * ({@link #modelQualifiers}: a label, a root the FA domain may borrow, no Topic variable). One
      * distinct label answers it; none, or two different ones (the two-class disagreement of
      * {@code DECOD} / {@code LOC} / {@code MODIFY}, ENG-D7), is not a qualifier; no view or no
@@ -1949,7 +1961,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         return qualifierLabelCache.computeIfAbsent(aFragment, fragment ->
         {
             Set<String> labels = new LinkedHashSet<>();
-            for (ModelQualifier qualifier : modelQualifiers(model))
+            for (ModelQualifier qualifier : boundModelQualifiers(model))
             {
                 if (fragment.equals(qualifier.name()))
                 {
@@ -1985,7 +1997,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         return qualifierNameCache.computeIfAbsent(aLabel, label ->
         {
             Set<String> names = new LinkedHashSet<>();
-            for (ModelQualifier qualifier : modelQualifiers(model))
+            for (ModelQualifier qualifier : boundModelQualifiers(model))
             {
                 if (label.equals(qualifier.label()))
                 {
@@ -1995,6 +2007,33 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             return names.size() == 1 ? new QualifierName.Name(names.iterator().next())
                     : QualifierName.NOT_A_QUALIFIER_LABEL;
         });
+    }
+
+
+    /**
+     * The bound model's qualifiers, walked once per provider and published to
+     * {@link #boundQualifiers}: each distinct argument of {@link #getModelQualifierLabel} and
+     * {@link #getModelQualifierName} filters this one list, so N distinct arguments cost one walk,
+     * not N (the per-argument caches still memoise each answer). The model is the final view's, so
+     * one list per provider is exact.
+     */
+    private List<ModelQualifier> boundModelQualifiers(StoredProduct aModel)
+    {
+        List<ModelQualifier> qualifiers = boundQualifiers;
+        if (qualifiers == null)
+        {
+            modelQualifierWalks.incrementAndGet();
+            qualifiers = modelQualifiers(aModel);
+            boundQualifiers = qualifiers;
+        }
+        return qualifiers;
+    }
+
+
+    /** How often this provider walked the model for its qualifiers (test seam). */
+    int modelQualifierWalks()
+    {
+        return modelQualifierWalks.get();
     }
 
     /** One qualifier of the walk: its name without {@code --}, and its non-blank label. */
@@ -2010,8 +2049,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * ({@link UsageRestrictions#allowsDomain} for {@code FA}, class {@code FINDINGS ABOUT}, as
      * {@code StoreLabels.qualifierVariableLabel} judges it) and whose role is not {@code Topic}
      * (FQ-D16: {@code --TERM} / {@code --TRT} are the Topic, no qualifier — a variable without a
-     * role is kept). Each answer is memoised by its caller, so the walk runs once per distinct
-     * argument.
+     * role is kept). Immutable; {@link #boundModelQualifiers} runs it once per provider.
      */
     private static List<ModelQualifier> modelQualifiers(StoredProduct aModel)
     {
@@ -2038,7 +2076,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                 }
             }
         }
-        return out;
+        return List.copyOf(out);
     }
 
 

@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code model_qualifier_label(<fragment>)} — {@code PLAN-corej-engine-sdtm-increment-gaps} G-400
+ * {@code model_qualifier_label(<name>)} — {@code PLAN-corej-engine-sdtm-increment-gaps} G-400
  * (ENG-D7, ENG-D8). The provider is the production one over a synthetic SDTM model product: the
  * engine's own walk of the Events and Interventions class roots, filtered as the FA domain may
  * borrow them.

@@ -48,7 +48,10 @@ public final class RuleTestCdt
     /** The {@code #library} kind that declares one term's CDISC synonyms. */
     private static final String CODELIST_TERM_SYNONYMS = "codelist-term-synonyms";
 
-    /** G-400: {@code #library model-qualifier-label FRAGMENT "LABEL"}. */
+    /**
+     * G-400: {@code #library model-qualifier-label NAME "LABEL"}, NAME the qualifier's name without
+     * its {@code --} prefix; the same lines serve {@code model_qualifier_name} inverted (G-414).
+     */
     private static final String MODEL_QUALIFIER_LABEL = "model-qualifier-label";
 
     /** The {@code #define} directive's label, as {@link #buildLibrary} hands it to the parser. */
@@ -1743,7 +1746,7 @@ public final class RuleTestCdt
      * #library domain-variables      DOMAIN NAME:ROLE NAME:ROLE ...
      * #library model-variables       DOMAIN NAME:ROLE NAME:ROLE ...
      * #library model-class-variables CLASS NAME:ROLE NAME:ROLE ...
-     * #library model-qualifier-label FRAGMENT "LABEL"
+     * #library model-qualifier-label NAME "LABEL"
      * #library codelist-codes        DOMAIN VARIABLE TERM=Cxxxxxx TERM=Cxxxxxx ...
      * }</pre>
      */
@@ -1846,14 +1849,15 @@ public final class RuleTestCdt
         case "model-class-variables" -> applyVarList(aBuilder::modelClassVariables, rest, aSource,
                 aLineIdx, kind);
         // G-400 (PLAN-corej-engine-sdtm-increment-gaps): the label of the model's Events /
-        // Interventions qualifier --FRAGMENT, behind model_qualifier_label(). Declaring none
-        // serves no model (the rule SKIPs); an undeclared fragment is then not a qualifier.
+        // Interventions qualifier --NAME, behind model_qualifier_label(); the same lines serve
+        // model_qualifier_name() inverted (G-414). Declaring none serves no model (the rule
+        // SKIPs); an undeclared name is then not a qualifier, an undeclared label names none.
         case MODEL_QUALIFIER_LABEL ->
         {
             if (rest.size() != 2 || rest.get(0).isEmpty() || rest.get(1).isBlank())
             {
                 throw error(aSource, aLineIdx,
-                        aLabel + " " + MODEL_QUALIFIER_LABEL + ": expected FRAGMENT \"LABEL\"");
+                        aLabel + " " + MODEL_QUALIFIER_LABEL + ": expected NAME \"LABEL\"");
             }
             aBuilder.modelQualifierLabel(rest.get(0), rest.get(1));
         }
