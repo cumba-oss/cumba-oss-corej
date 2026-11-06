@@ -55,6 +55,10 @@ class BindingReaderCensusTest
             Map.entry("core/exec/ProviderRequirements.java",
                     "R20 surface 1 via ProviderNeeds.ofBindings, surface 2b over compiled"
                             + " expressions"),
+            Map.entry("core/TupleJoinTokenLint.java",
+                    "reads compiled binding EXPRESSIONS to find the distinct([...]) a tuple"
+                            + " membership's $ name holds, for a load warning; never evaluates a"
+                            + " binding (PLAN-in-cell-member-exact-value T2 fold M2)"),
             Map.entry("core/exec/GroupKeyPrepass.java",
                     "QK19 (b): walks compiled binding EXPRESSIONS for domain= grouped call"
                             + " sites (the effective Check's closure + unreferenced bindings);"

@@ -995,7 +995,11 @@ class ScalarSemanticsComputedMissingTest
     // 46 -> 47 (PLAN-engine-operand-carrier-allocation P1 CC-2): the cell-and-identity overload of
     // ArithmeticSemantics.carrierCell (+1) — READ: one operand's own cell or computedMissing(), the
     // selection of the TypedValue form; never null. foldCell and len's cell lambda return Object.
-    private static final int EXPECTED_VALUE_PRODUCERS = 47;
+    // 47 -> 49 (PLAN-in-cell-member-exact-value T2 fold L4): Primitives.NumberMember.cell (+1) and
+    // DataValues.rendered (+1) — READ: the member's exact number with its text, a present
+    // NumberCell built from the member's non-null identity and text; never null, never a default
+    // (DistinctExactMemberTest.aLiftedKernelReadsANumericMembersExactValue).
+    private static final int EXPECTED_VALUE_PRODUCERS = 49;
 
     private static Method declared(Class<?> owner, String name)
     {
