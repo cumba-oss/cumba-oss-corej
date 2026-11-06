@@ -67,6 +67,27 @@ public final class DateDiffDays
     {
         Vector date = args.get(0);
         Vector reference = args.get(1);
+        if (date.carriesCells() && reference.carriesCells())
+        {
+            // PLAN-engine-operand-carrier-allocation CC-2: both operands carry cells, so each row's
+            // cells and the identities decoded from them are what the carrier lambda below reads —
+            // the same selection (ArithmeticSemantics.carrierCell's order), no carrier per row
+            return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG,
+                    net.cumba.corej.core.expr.eval.ColumnTypeGate.Kind.NUMERIC, null, row ->
+                    {
+                        IDataValue cd = date.cell(row);
+                        IDataValue cr = reference.cell(row);
+                        MissingValue md = TypedValue.missingIdentityOf(cd);
+                        MissingValue mr = TypedValue.missingIdentityOf(cr);
+                        MissingValue missing = ArithmeticSemantics.combineIdentities(md, mr);
+                        if (missing != null)
+                        {
+                            return ArithmeticSemantics.carrierCell(missing, cd, md, cr, mr);
+                        }
+                        Long days = daysBetween(text(cr), text(cd));
+                        return days != null ? days : ScalarSemantics.computedMissing();
+                    });
+        }
         return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG,
                 net.cumba.corej.core.expr.eval.ColumnTypeGate.Kind.NUMERIC, null, row ->
                 {

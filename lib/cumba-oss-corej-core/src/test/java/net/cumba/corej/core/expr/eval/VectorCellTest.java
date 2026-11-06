@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -261,6 +262,8 @@ class VectorCellTest
                 ConstVector.ofCell(DataValueType.STRING, new DataValueMissing(MissingValue.MIS_B)),
                 ConstVector.computedMissing(),
                 ComputedVector.typed(rows, DataValueType.STRING, r -> produced[r]),
+                ComputedVector.typedLookup(rows, DataValueType.STRING, r -> produced[r], "DM.X",
+                        () -> false),
                 ComputedVector.ofKind(rows, DataValueType.STRING, null, null, r -> "c" + r),
                 ComputedVector.remapped(columnVector, rows, r -> rows - 1 - r),
                 ListVector.unmemoised(rows, List.of(ConstVector.of("a"), columnVector)),
@@ -273,6 +276,17 @@ class VectorCellTest
             disagreements.addAll(compare(v, rows, v.getClass().getSimpleName(), new TreeSet<>()));
         }
         assertEquals(List.of(), disagreements);
+        // PLAN-engine-operand-carrier-allocation CC-1: a joined dotted reference (typedLookup)
+        // hands its producer's very cell over without a carrier; a memoised typed vector its
+        // memo's carrier's cell, which is that same cell
+        ComputedVector lookup = ComputedVector.typedLookup(rows, DataValueType.STRING,
+                r -> produced[r], "DM.X", () -> false);
+        ComputedVector typed = ComputedVector.typed(rows, DataValueType.STRING, r -> produced[r]);
+        for (int r = 0; r < rows; r++)
+        {
+            assertSame(produced[r], lookup.cell(r), "typed lookup row " + r);
+            assertSame(produced[r], typed.cell(r), "memoised typed row " + r);
+        }
         Set<String> permitted = new TreeSet<>();
         for (Class<?> kind : Vector.class.getPermittedSubclasses())
         {

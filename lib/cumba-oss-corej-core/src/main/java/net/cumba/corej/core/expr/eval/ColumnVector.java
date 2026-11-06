@@ -15,6 +15,9 @@ import org.jspecify.annotations.Nullable;
  * {@code Primitives.equality} against a constant, {@code membership} and {@code regexFind}
  * ({@code PLAN-merged-table-scan-operators} T1 / T3 / T4) read the column's
  * {@link IDataTableColumn#reader()} instead where it is a {@code DIRECT} reader of a typed read.
+ * The kernels that need a row's cell and its missing identity only ({@code upper} / {@code lower},
+ * {@code len}, {@code dy}, {@code date_diff_days}) read {@link #cell(int)} too, because this vector
+ * {@linkplain #carriesCells() carries cells} ({@code PLAN-engine-operand-carrier-allocation} CC-2).
  *
  * <p>
  * The carrier keeps the cell verbatim and decodes its missing identity ({@link TypedValue#column});
@@ -109,6 +112,17 @@ public record ColumnVector(@Nullable String name, IDataTableColumn column,
     public IDataValue cell(int row)
     {
         return Objects.requireNonNull(column.getDataValue(row), "a column's cell is never null");
+    }
+
+
+    /**
+     * {@inheritDoc} {@code true}: every carrier is {@link TypedValue#column}, which keeps the cell
+     * verbatim and decodes its missing identity from it.
+     */
+    @Override
+    public boolean carriesCells()
+    {
+        return true;
     }
 
 

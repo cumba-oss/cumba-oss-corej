@@ -180,6 +180,44 @@ public final class ArithmeticSemantics
 
 
     /**
+     * {@link #carrierCell(MissingValue, TypedValue, TypedValue, TypedValue)} over two operands read
+     * as cells with the identities decoded from them ({@link TypedValue#missingIdentityOf}) — the
+     * same selection, in the same order: the first operand whose own missing {@code combined} is
+     * (identity kept, D85c — its cell verbatim), else the second, else
+     * {@link ScalarSemantics#computedMissing()} for two distinct identities collapsed to
+     * {@code MIS}. The two-operand kernels whose operands carry cells read it without a carrier per
+     * row ({@code StudyDay}, {@code DateDiffDays}; {@code PLAN-engine-operand-carrier-allocation}
+     * CC-2). Never {@code null}, a value producer {@code ScalarSemanticsComputedMissingTest}
+     * counts.
+     *
+     * @param combined
+     *            the identity {@link #combineIdentities} answered for {@code ma} and {@code mb}
+     * @param a
+     *            the first operand's cell
+     * @param ma
+     *            its missing identity, or {@code null} when it holds a value
+     * @param b
+     *            the second operand's cell
+     * @param mb
+     *            its missing identity, or {@code null} when it holds a value
+     * @return the operand cell carrying {@code combined}, or the computed missing
+     */
+    public static IDataValue carrierCell(MissingValue combined, IDataValue a,
+            @Nullable MissingValue ma, IDataValue b, @Nullable MissingValue mb)
+    {
+        if (ma == combined)
+        {
+            return a;
+        }
+        if (mb == combined)
+        {
+            return b;
+        }
+        return ScalarSemantics.computedMissing();
+    }
+
+
+    /**
      * {@code a + b}.
      *
      * @param a

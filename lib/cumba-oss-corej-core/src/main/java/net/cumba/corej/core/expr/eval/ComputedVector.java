@@ -386,6 +386,8 @@ public final class ComputedVector implements Vector
      * evaluation ({@code PLAN-corej-memory-footprint-followups} unit 2: the joined
      * {@code DM.RFSTDTC} that {@code dy(--DTC, DM.RFSTDTC)} reads held 13.5 M carriers on
      * sdtm-big's FT). Every read answers what the memoised vector's first read of the row answers.
+     * A scan reads such a vector's {@link #cell(int)}, which hands the producer's cell over without
+     * building a carrier for it ({@code PLAN-engine-operand-carrier-allocation} CC-1).
      *
      * @param rowCount
      *            the number of rows the vector spans
@@ -635,6 +637,43 @@ public final class ComputedVector implements Vector
 
 
     /**
+     * {@inheritDoc} For a {@link #typedLookup} vector — unmemoised and typed, so it holds no
+     * frozen, scanned or memoised form and every {@link #value} read produces the row anew — the
+     * producer's own cell, without the {@link TypedValue#typedCell} carrier
+     * {@code value(row).cell()} built only to hand that very cell back
+     * ({@code PLAN-engine-operand-carrier-allocation} CC-1, after {@code ColumnVector.cell}'s MP-T5
+     * (a)). Building the carrier had no other effect: its missing-identity decode only reads the
+     * cell, and none of the datatable's value classes throws there. A {@code null} from the
+     * producer is refused by the same {@link #requireRow}, with the same message. Every other
+     * vector — a memoised one keeps its memo, freeze and frozen form — answers
+     * {@code value(row).cell()}.
+     */
+    @Override
+    public IDataValue cell(int row)
+    {
+        CellProducer typed = typedProducer;
+        if (!memoised && typed != null)
+        {
+            return requireRow(typed, typed.apply(row), row);
+        }
+        return value(row).cell();
+    }
+
+
+    /**
+     * {@inheritDoc} {@code true} for a typed vector ({@link #typed}, {@link #typedOfKind},
+     * {@link #typedLookup}): its every carrier is {@link TypedValue#typedCell}, memoised or not,
+     * and a frozen level of it is that carrier too. A store form has no producer left and answers
+     * {@code false}, as an untyped, a carried or a remapped vector does.
+     */
+    @Override
+    public boolean carriesCells()
+    {
+        return typedProducer != null;
+    }
+
+
+    /**
      * The row's carrier: the scan's or the memo's when present, else produced — never memoised
      * here.
      */
@@ -680,6 +719,17 @@ public final class ComputedVector implements Vector
      * {@link #FULL_SCAN_FREEZE_MIN_ROWS} rows is left as it is.
      *
      * <p>
+     * A row of an untyped producer whose payload is a {@code String}, {@code Long} or
+     * {@code Boolean} is coded through a probe keyed on the payload itself: a payload already seen
+     * answers its level with neither a carrier nor an {@link InternKey} built for the row
+     * ({@code PLAN-engine-operand-carrier-allocation} FZ-1, OC-Q1 (a)); a new one builds its
+     * carrier from the payload already produced and takes the dictionary path below. The probe
+     * partitions exactly as the dictionary does: within one vector the carrier's type is constant
+     * and its missing identity {@code null}, so two such carriers' keys are equal iff their
+     * payloads are of the same final class and {@code equals}, which is the probe's own equality.
+     * </p>
+     *
+     * <p>
      * &#9888; What it does not keep: the once-per-row holds for {@link #value} reads only. A
      * {@link #storeForm} of the vector while its freeze is armed but incomplete takes the coded
      * rows from the freeze and produces the others without coding them, so a later {@link #value}
@@ -719,6 +769,14 @@ public final class ComputedVector implements Vector
 
         private final HashMap<InternKey, Integer> dict = new HashMap<>();
 
+        /**
+         * The payload probe (FZ-1, OC-Q1 (a)): a {@code String}, {@code Long} or {@code Boolean}
+         * payload of an untyped producer → the code its row was given — the same partition as
+         * {@link #dict}'s keys for those carriers, without building a carrier or a key for a
+         * payload already seen. One entry per such level.
+         */
+        private final HashMap<Object, Integer> payloadCodes = new HashMap<>();
+
         private final List<TypedValue> levelList = new ArrayList<>();
 
         private final int[] codeOfRow = new int[rowCount];
@@ -746,7 +804,30 @@ public final class ComputedVector implements Vector
                 toMemo(null);
                 return value(row);
             }
-            TypedValue tv = produce(row);
+            TypedValue tv;
+            Object payload = null;
+            if (carrierProducer == null && typedProducer == null)
+            {
+                // the untyped producer, produced once: a String / Long / Boolean payload seen
+                // before answers its level without a carrier or a key; a new one, or any other
+                // payload, takes its carrier from this very production (never a second produce)
+                Object produced = requireRowValue(producer, producer.apply(row), row);
+                if (produced instanceof String || produced instanceof Long
+                        || produced instanceof Boolean)
+                {
+                    Integer seen = payloadCodes.get(produced);
+                    if (seen != null)
+                    {
+                        return coded(row, seen);
+                    }
+                    payload = produced;
+                }
+                tv = carrier(declaredType, produced);
+            }
+            else
+            {
+                tv = produce(row);
+            }
             InternKey key = InternKey.of(tv);
             Integer code = key == null ? null : dict.get(key);
             if (code == null)
@@ -760,6 +841,17 @@ public final class ComputedVector implements Vector
                 levelList.add(canonical(tv));
                 dict.put(key, code);
             }
+            if (payload != null)
+            {
+                payloadCodes.put(payload, code);
+            }
+            return coded(row, code);
+        }
+
+
+        /** Codes {@code row} (the next one) with {@code code}; the last row publishes the form. */
+        private TypedValue coded(int row, int code)
+        {
             codeOfRow[row] = code;
             next++;
             TypedValue level = levelList.get(code);

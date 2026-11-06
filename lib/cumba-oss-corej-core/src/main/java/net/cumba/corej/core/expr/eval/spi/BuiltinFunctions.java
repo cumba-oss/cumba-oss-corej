@@ -174,6 +174,24 @@ public final class BuiltinFunctions implements FunctionProvider
             {
                 return ConstVector.computedMissing();
             }
+            if (x.carriesCells())
+            {
+                // PLAN-engine-operand-carrier-allocation CC-2 (review L3): every carrier of x is a
+                // cell carrier, so the row's cell and the identity decoded from it are what the
+                // carrier lambda below reads — without a carrier per row
+                return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG, NUMERIC, null,
+                        row ->
+                        {
+                            IDataValue cell = x.cell(row);
+                            if (TypedValue.missingIdentityOf(cell) != null)
+                            {
+                                return cell;
+                            }
+                            String text = cell.getValueAsString();
+                            return charset == null ? (long) text.codePointCount(0, text.length())
+                                    : (long) text.getBytes(charset).length;
+                        });
+            }
             return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG, NUMERIC, null, row ->
             {
                 TypedValue tv = x.value(row);
@@ -1593,8 +1611,34 @@ public final class BuiltinFunctions implements FunctionProvider
             TypedValue tv = constant.value(0);
             return tv.missing() != null ? constant : ConstVector.of(foldValue(tv, toLower));
         }
+        if (x.carriesCells())
+        {
+            // PLAN-engine-operand-carrier-allocation CC-2: every carrier of x is a cell carrier, so
+            // the row's cell and the identity decoded from it are the carrier's — no carrier per
+            // row
+            return new ComputedVector(rowCount, DataValueType.STRING,
+                    row -> foldCell(x.cell(row), toLower));
+        }
         return new ComputedVector(rowCount, DataValueType.STRING,
                 row -> foldValue(x.value(row), toLower));
+    }
+
+
+    /**
+     * {@link #foldValue} over a row of a vector that {@linkplain Vector#carriesCells() carries
+     * cells}: its cell and the identity decoded from it are the carrier's, so a missing cell is
+     * handed through (D36 / D85c) and a present one folded, without a carrier. Returns
+     * {@code Object}, as {@link #foldValue} does (review M2: an {@code IDataValue}-returning
+     * declaration is a value producer {@code ScalarSemanticsComputedMissingTest} counts).
+     */
+    private static Object foldCell(IDataValue cell, boolean toLower)
+    {
+        if (TypedValue.missingIdentityOf(cell) != null)
+        {
+            return cell;
+        }
+        String s = cell.getValueAsString();
+        return toLower ? s.toLowerCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT);
     }
 
 

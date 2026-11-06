@@ -2044,6 +2044,10 @@ public final class Primitives
     private static BitSet substring(Vector v, Vector targets, int rowCount, SubstringMode mode,
             boolean caseInsensitive)
     {
+        // PLAN-engine-operand-carrier-allocation CC-3: only a CONTAINS probe of an operand that
+        // can hold a collection reads the row a second time (membershipOperand); a vector that
+        // carries cells answers its cell's text there, never a collection, so its row is read once
+        boolean collectionCapable = mode == SubstringMode.CONTAINS && !v.carriesCells();
         return scan(v, rowCount, (dv, r) ->
         {
             TypedValue needleValue = targets.value(r);
@@ -2069,7 +2073,7 @@ public final class Primitives
             // contains(CODE, 100) probes "100" (not "100.0"). A String needle (column / quoted
             // literal) is unchanged — canonicalNeedle returns it verbatim.
             String needle = canonicalNeedle(raw);
-            Collection<?> asCollection = membershipOperand(v, r, mode);
+            Collection<?> asCollection = collectionCapable ? membershipOperand(v, r, mode) : null;
             if (asCollection != null)
             {
                 return containsElement(asCollection, needle, caseInsensitive);
@@ -2129,6 +2133,14 @@ public final class Primitives
      * on both sides ({@code upper(X) in upper($v)}, SVY OQ6), each fold applied element-wise by
      * {@code BuiltinFunctions.caseFold} before the values meet here, so a plain {@code equals}
      * against the needle is the whole comparison.
+     * </p>
+     *
+     * <p>
+     * {@link #substring} asks only when {@code v} can hold a collection: a vector that
+     * {@linkplain Vector#carriesCells() carries cells} has a cell carrier on every row, whose
+     * {@code present()} is the cell's text — a {@code String}, never a {@code Collection} — so this
+     * answered {@code null} for it after reading the row a second time
+     * ({@code PLAN-engine-operand-carrier-allocation} CC-3).
      * </p>
      *
      * @return the collection to test membership against, or {@code null} when this row's operand is

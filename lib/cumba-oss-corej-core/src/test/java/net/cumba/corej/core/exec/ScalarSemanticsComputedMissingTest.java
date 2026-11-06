@@ -988,7 +988,14 @@ class ScalarSemanticsComputedMissingTest
     // (the wrapper only adds the declared-domain metadata entry); whatever the base answers — a
     // real value or a MissingValue — never null, never a default of its own (non-@Nullable,
     // NullAway-checked; DeclaredDomainTableTest asserts the forwarded cell).
-    private static final int EXPECTED_VALUE_PRODUCERS = 45;
+    // 45 -> 46 (PLAN-engine-operand-carrier-allocation P1 CC-1, review M2): ComputedVector.cell
+    // (+1) — READ: a typed lookup's producer cell through requireRow (a null throws naming the
+    // producer), every other vector value(row).cell(); never null, never a default of its own
+    // (OperandCellChannelDifferentialTest arm 1).
+    // 46 -> 47 (PLAN-engine-operand-carrier-allocation P1 CC-2): the cell-and-identity overload of
+    // ArithmeticSemantics.carrierCell (+1) — READ: one operand's own cell or computedMissing(), the
+    // selection of the TypedValue form; never null. foldCell and len's cell lambda return Object.
+    private static final int EXPECTED_VALUE_PRODUCERS = 47;
 
     private static Method declared(Class<?> owner, String name)
     {

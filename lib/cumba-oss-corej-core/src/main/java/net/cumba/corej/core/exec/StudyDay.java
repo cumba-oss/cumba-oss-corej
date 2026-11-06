@@ -41,6 +41,13 @@ import org.jspecify.annotations.Nullable;
  * {@code null}. The result renders as the retired operation's {@code Long} did
  * ({@code $value_dy_algorithm=1}, not {@code 1.0}).
  * </p>
+ * <p>
+ * When both operands {@linkplain Vector#carriesCells() carry cells} — a column date and the joined
+ * reference, the common shape — a row reads each operand's cell and decodes its missing identity
+ * itself, with no carrier per row and the same selection
+ * ({@link ArithmeticSemantics#carrierCell(MissingValue, IDataValue, MissingValue, IDataValue, MissingValue)};
+ * {@code PLAN-engine-operand-carrier-allocation} CC-2); {@link DateDiffDays} does the same.
+ * </p>
  */
 public final class StudyDay
 {
@@ -67,6 +74,27 @@ public final class StudyDay
     {
         Vector date = args.get(0);
         Vector reference = args.get(1);
+        if (date.carriesCells() && reference.carriesCells())
+        {
+            // PLAN-engine-operand-carrier-allocation CC-2: both operands carry cells, so each row's
+            // cells and the identities decoded from them are what the carrier lambda below reads —
+            // the same selection (ArithmeticSemantics.carrierCell's order), no carrier per row
+            return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG,
+                    net.cumba.corej.core.expr.eval.ColumnTypeGate.Kind.NUMERIC, null, row ->
+                    {
+                        IDataValue cd = date.cell(row);
+                        IDataValue cr = reference.cell(row);
+                        MissingValue md = TypedValue.missingIdentityOf(cd);
+                        MissingValue mr = TypedValue.missingIdentityOf(cr);
+                        MissingValue missing = ArithmeticSemantics.combineIdentities(md, mr);
+                        if (missing != null)
+                        {
+                            return ArithmeticSemantics.carrierCell(missing, cd, md, cr, mr);
+                        }
+                        Long day = studyDay(text(cd), text(cr));
+                        return day != null ? day : ScalarSemantics.computedMissing();
+                    });
+        }
         return ComputedVector.ofKind(run.rowCount(), DataValueType.LONG,
                 net.cumba.corej.core.expr.eval.ColumnTypeGate.Kind.NUMERIC, null, row ->
                 {

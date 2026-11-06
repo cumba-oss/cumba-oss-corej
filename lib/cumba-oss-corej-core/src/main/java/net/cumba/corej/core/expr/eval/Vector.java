@@ -57,6 +57,32 @@ public sealed interface Vector
 
 
     /**
+     * Whether every row's carrier is a <b>cell carrier</b>: {@code value(row).cell()} is the cell
+     * the row was read or produced as, and {@code value(row).missing()} is
+     * {@link TypedValue#missingIdentityOf}{@code (cell(row))} — so a reader that needs a row's cell
+     * and its missing identity only may read {@link #cell(int)} and decode the identity itself,
+     * building no carrier per row ({@code PLAN-engine-operand-carrier-allocation} CC-2: the case
+     * folds, {@code len}, {@code dy} and {@code date_diff_days}).
+     *
+     * <p>
+     * {@link ColumnVector} answers {@code true} (its carrier is {@link TypedValue#column}), and so
+     * does a typed {@link ComputedVector} (its carrier is {@link TypedValue#typedCell}, memoised or
+     * not; a frozen level of it is such a carrier too). Every other vector answers {@code false},
+     * which is always correct, merely not optimised: a resolved payload's derived cell need not
+     * decode the identity its carrier reports (a raw {@code MissingValue} payload is present on
+     * {@link TypedValue#missing()} and missing on its derived cell), and a list's present payload
+     * is the collection, not a cell's text.
+     * </p>
+     *
+     * @return {@code true} only when every row's carrier is a cell carrier
+     */
+    default boolean carriesCells()
+    {
+        return false;
+    }
+
+
+    /**
      * The authored column name this vector stands for, or {@code null} when it is not an authored
      * column reference.
      *
