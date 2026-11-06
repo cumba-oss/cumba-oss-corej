@@ -201,6 +201,15 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     private final Map<String, QualifierLabel> qualifierLabelCache = new ConcurrentHashMap<>();
 
     /**
+     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D8): the JSON-encoded term
+     * synonyms and preferred terms per resolved codelist, keyed by the codelist reference the
+     * column names. The library is fixed per provider, so a reference always resolves to the same
+     * codelist; {@code columnToMap} is rebuilt per read, and the largest lists (LBTESTCD's
+     * synonyms) are about 100 KB of JSON, so they are encoded once per provider.
+     */
+    private final Map<String, TermLists> termListsCache = new ConcurrentHashMap<>();
+
+    /**
      * Memoised {@link #getModelQualifierName} answers per label
      * ({@code PLAN-engine-model-qualifier-fragment} G-414).
      */
@@ -2092,15 +2101,23 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     {
         // F-corej-ct-02: an unresolvable codelist answers empty — a defaulted `true` here fails
         // open (every shipped consumer gates on == false, so the rule silently never fires).
-        // The var_codelist_extensible attribute channel (codelistExtensible below) shares this
-        // miss behaviour; the engine surfaces the unresolvable case as a rule SKIP.
-        return findCodelist(aCodelistName).map(cl ->
-        {
-            Boolean extensible = cl.isExtensible();
-            // Per the ICodeList contract, null means "unknown" — a FOUND codelist with an
-            // unspecified flag is treated extensible (a real answer, not an absence).
-            return extensible == null || extensible;
-        });
+        // The var_codelist_extensible attribute channel (columnToMap's codelist block) shares this
+        // miss behaviour and extensibleOf: a FOUND codelist with an unspecified flag answers
+        // "true", an unresolvable one leaves the key absent while `codelist` is emitted — the
+        // signature the engine surfaces as a rule SKIP.
+        return findCodelist(aCodelistName).map(MetadataLibraryProvider::extensibleOf);
+    }
+
+
+    /**
+     * A resolved codelist's extensibility. Per the {@link ICodeList} contract {@code null} means
+     * "unknown" — a FOUND codelist with an unspecified flag is treated extensible (a real answer,
+     * not an absence).
+     */
+    private static boolean extensibleOf(ICodeList aCodelist)
+    {
+        Boolean extensible = aCodelist.isExtensible();
+        return extensible == null || extensible;
     }
 
     // ------------------------------------------------------------------
@@ -2236,17 +2253,36 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         map.put(ATTR_ORDINAL, Integer.toString(aCol.getIndex()));
         putIfPresent(map, "core", coreOf(aCol));
         putIfPresent(map, "role", roleOf(aCol));
-        putIfPresent(map, "codelist", codelistOf(aCol));
-        // The bound codelist's NCI C-code (CODELIST_CONCEPT_ID). Backs var_ccode(…,"LIBRARY") /
-        // library_variable_ccode (Java↔Python parity — Python materialises ccode at the library
-        // level in dataset_builders/base_dataset_builder.py). Absent when there's no codelist.
-        putIfPresent(map, "ccode", ccodeOf(aCol));
-        // Codelist term submission values and extensibility, resolved from the bound codelist. Back
-        // the var_codelist_coded_values / var_codelist_extensible accessors (value-check-against-
-        // library, NRI-008). A no-codelist variable leaves both absent → the rule's guards no-fire.
-        putIfPresent(map, "codelist_coded_values", codelistCodedValues(aCol));
-        putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(aCol));
-        putIfPresent(map, "codelist_extensible", codelistExtensible(aCol));
+        // The codelist family (LibraryVariableAttributes.CODELIST_ATTRIBUTES — keep the two in
+        // sync: its consumers withCanonicalCodelist and LibraryTemplates.resolve copy only the keys
+        // it lists). G-514 CS-D7: the bound codelist is resolved ONCE, and the six keys beside
+        // `codelist` — ccode, codelist_coded_values, codelist_coded_codes, codelist_extensible,
+        // codelist_term_synonyms, codelist_term_pref_terms — all derive from that one ICodeList,
+        // so the lists, the C-code and the flag can never come from two different codelists. A
+        // bound but unresolvable codelist leaves all six absent while `codelist` is emitted: the
+        // F-corej-ct-02 signature the evaluator turns into a SKIP on var_codelist_extensible.
+        String codelist = codelistOf(aCol);
+        putIfPresent(map, "codelist", codelist);
+        ICodeList bound = codelist == null ? null : findCodelist(codelist).orElse(null);
+        if (bound != null)
+        {
+            // The bound codelist's NCI C-code (CODELIST_CONCEPT_ID). Backs var_ccode(…,"LIBRARY")
+            // / library_variable_ccode (Java↔Python parity — Python materialises ccode at the
+            // library level in dataset_builders/base_dataset_builder.py).
+            putIfPresent(map, "ccode", ccodeOf(bound));
+            // Codelist term submission values, codes and extensibility. Back the
+            // var_codelist_coded_values / _coded_codes / var_codelist_extensible accessors
+            // (value-check-against-library, NRI-008). A no-codelist variable leaves them absent →
+            // the rule's guards no-fire.
+            putIfPresent(map, "codelist_coded_values", codelistCodedValues(bound));
+            putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(bound));
+            map.put("codelist_extensible", String.valueOf(extensibleOf(bound)));
+            // G-514: the terms' CDISC synonyms and NCI preferred terms (CS-D5), memoised per
+            // codelist reference (CS-D8); present ("[]" when the codelist publishes none)
+            TermLists terms = termListsCache.computeIfAbsent(codelist, _ -> termListsOf(bound));
+            map.put("codelist_term_synonyms", terms.synonyms());
+            map.put("codelist_term_pref_terms", terms.prefTerms());
+        }
         // Display format and Mandatory (Define-XML ItemDef/ItemRef): absent at the Library level,
         // so
         // gated non-empty. These back the var_format / var_mandatory accessors (the operands never
@@ -2309,84 +2345,69 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
-     * The bound codelist's NCI C-code ({@code MetadataKeys.CODELIST_CONCEPT_ID}), or {@code null}
-     * when the variable has no codelist, the codelist is not found in the loaded CT, or it exposes
-     * no concept id. Backs the {@code var_ccode(…,"LIBRARY")} / {@code library_variable_ccode}
-     * accessor.
+     * The resolved codelist's NCI C-code ({@code MetadataKeys.CODELIST_CONCEPT_ID}), or
+     * {@code null} when it exposes no concept id. Backs the {@code var_ccode(…,"LIBRARY")} /
+     * {@code library_variable_ccode} accessor.
      */
-    private @Nullable String ccodeOf(IColumnMetadata aCol)
+    private static @Nullable String ccodeOf(ICodeList aCodelist)
     {
-        String name = codelistOf(aCol);
-        if (name == null)
-        {
-            return null;
-        }
-        return findCodelist(name).flatMap(cl -> metaString(cl, MetadataKeys.CODELIST_CONCEPT_ID))
-                .orElse(null);
+        return metaString(aCodelist, MetadataKeys.CODELIST_CONCEPT_ID).orElse(null);
     }
 
 
     /**
-     * The bound codelist's term submission values as a JSON-encoded list (the {@code isList()}
-     * channel decoded by {@code ExprCompiler}), or {@code null} when the variable has no codelist
-     * or the codelist is not found in the loaded CT.
+     * The resolved codelist's term submission values as a JSON-encoded list (the {@code isList()}
+     * channel decoded by {@code ExprCompiler}).
      */
-    private @Nullable String codelistCodedValues(IColumnMetadata aCol)
+    private static String codelistCodedValues(ICodeList aCodelist)
     {
-        String name = codelistOf(aCol);
-        if (name == null)
-        {
-            return null;
-        }
-        return findCodelist(name)
-                .map(cl -> DefineMetadataListCodec.encode(cl.getEntries().stream()
-                        .map(ICodelistEntry::getCodeValue).filter(Objects::nonNull).toList()))
-                .orElse(null);
+        return DefineMetadataListCodec.encode(aCodelist.getEntries().stream()
+                .map(ICodelistEntry::getCodeValue).filter(Objects::nonNull).toList());
     }
 
 
     /**
-     * The bound codelist's term concept ids (NCI C-codes) as a JSON-encoded list, or {@code null}
-     * when the variable has no codelist, the codelist is not found, or no term exposes a concept
-     * id. Backs the {@code var_codelist_coded_codes("LIBRARY")} ADaM code accessor.
+     * The resolved codelist's term concept ids (NCI C-codes) as a JSON-encoded list, or
+     * {@code null} when no term exposes a concept id. Backs the
+     * {@code var_codelist_coded_codes("LIBRARY")} ADaM code accessor.
      */
-    private @Nullable String codelistCodedCodes(IColumnMetadata aCol)
+    private static @Nullable String codelistCodedCodes(ICodeList aCodelist)
     {
-        String name = codelistOf(aCol);
-        if (name == null)
-        {
-            return null;
-        }
-        return findCodelist(name).map(cl ->
-        {
-            List<String> codes = cl.getEntries().stream().map(ICodelistEntry::getConceptId)
-                    .filter(Objects::nonNull).toList();
-            return codes.isEmpty() ? null : DefineMetadataListCodec.encode(codes);
-        }).orElse(null);
+        List<String> codes = aCodelist.getEntries().stream().map(ICodelistEntry::getConceptId)
+                .filter(Objects::nonNull).toList();
+        return codes.isEmpty() ? null : DefineMetadataListCodec.encode(codes);
     }
 
+    /** The two JSON-encoded term lists of one resolved codelist (G-514, CS-D8). */
+    private record TermLists(String synonyms, String prefTerms)
+    {
+    }
 
     /**
-     * Lower-case {@code "true"} / {@code "false"} for the bound codelist's extensibility, or
-     * {@code null} when the variable has no codelist (no fire, D4) or the bound codelist cannot be
-     * resolved.
-     *
-     * <p>
-     * F-corej-ct-02: this is one resolution shared with {@link #isCodelistExtensible(String)} — a
-     * FOUND codelist with an unspecified flag answers {@code "true"} (extensible, a real answer),
-     * while an unresolvable one leaves the key absent. Because {@code codelist} is emitted
-     * regardless, "codelist present but codelist_extensible absent" is the unresolvable signature
-     * the evaluator turns into a rule SKIP — never a silent no-fire.
-     * </p>
+     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D5): the resolved codelist's term
+     * synonyms ({@link #termSynonyms}: present, non-blank, stored order) and term NCI preferred
+     * terms ({@link ICodelistEntry#getDecodeValue()}, a blank one absent — a builder with no
+     * preferred term substitutes {@code ""}, as {@code LibraryLists}' {@code blankToNull}
+     * documents), each flattened in stored term order, de-duplicated with the first occurrence
+     * kept, verbatim (no case folding, no trimming). Term level only: the codelist's own synonyms
+     * and preferred term are not included. The same projection as
+     * {@code codelist_terms(…, level="term", returntype="synonym" | "pref_term")}.
      */
-    private @Nullable String codelistExtensible(IColumnMetadata aCol)
+    private static TermLists termListsOf(ICodeList aCodelist)
     {
-        String name = codelistOf(aCol);
-        if (name == null)
+        Set<String> synonyms = new LinkedHashSet<>();
+        Set<String> prefTerms = new LinkedHashSet<>();
+        for (ICodelistEntry entry : aCodelist.getEntries())
         {
-            return null;
+            synonyms.addAll(termSynonyms(entry));
+            String prefTerm = entry.getDecodeValue();
+            if (prefTerm != null && !prefTerm.isBlank())
+            {
+                prefTerms.add(prefTerm);
+            }
         }
-        return isCodelistExtensible(name).map(String::valueOf).orElse(null);
+        return new TermLists(DefineMetadataListCodec.encode(List.copyOf(synonyms)),
+                DefineMetadataListCodec.encode(List.copyOf(prefTerms)));
     }
 
 

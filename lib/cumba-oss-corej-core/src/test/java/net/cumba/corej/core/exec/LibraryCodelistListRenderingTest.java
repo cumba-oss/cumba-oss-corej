@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -156,6 +157,78 @@ class LibraryCodelistListRenderingTest
                 null, null);
         assertEquals("[C62166, C62167]",
                 firstValues(r).get("library_variable_codelist_coded_codes"));
+    }
+
+
+    /** G-514: VS.VSPOS also carries its codelist's term synonyms and preferred terms, unsorted. */
+    private static StubMetadataProvider libraryWithTermLists()
+    {
+        return new StubMetadataProvider().variable("VS",
+                Map.of("name", "VSPOS", "codelist_coded_values", VALUES, "codelist_term_synonyms",
+                        "[\"Upright\",\"Lying\",\"Flat\"]", "codelist_term_pref_terms",
+                        "[\"Supine Position\",\"Standing\"]"));
+    }
+
+
+    /**
+     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} section 4 row 11): the two term-list
+     * attributes are list-valued ({@code isList()}), so a finding reports them in the canonical
+     * sorted form, as {@code coded_values}.
+     */
+    @Test
+    @DisplayName("G-514 row 11: the term synonyms and preferred terms render sorted")
+    void termListsRenderSorted() throws Exception
+    {
+        Rule rule = rule("Dataset",
+                "not empty(var_codelist_term_synonyms(\"LIBRARY\"))"
+                        + " and not empty(var_codelist_term_pref_terms(\"LIBRARY\"))",
+                "[\"variable_name\",\"library_variable_codelist_term_synonyms\","
+                        + "\"library_variable_codelist_term_pref_terms\"]");
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, vs(), _ -> null, "VS",
+                libraryWithTermLists(), null, null);
+        Map<String, String> values = firstValues(r);
+        assertEquals("[Flat, Lying, Upright]",
+                values.get("library_variable_codelist_term_synonyms"));
+        assertEquals("[Standing, Supine Position]",
+                values.get("library_variable_codelist_term_pref_terms"));
+    }
+
+
+    /**
+     * G-514 row 11b (CS-D9 (i)): the Check reads both term lists, so they are derived Output
+     * Variables and every finding carries them (the payload: UNIT's two lists are about 44 700
+     * characters per finding); the authored {@code !X} exclusions remove both while
+     * {@code coded_values} stays reported (the FDA-CT2001 precedent).
+     */
+    @Test
+    @DisplayName("G-514 row 11b: the ! exclusions drop the term lists, coded_values stays")
+    void theExclusionsDropTheTermLists() throws Exception
+    {
+        String check = "not empty(var_codelist_coded_values(\"LIBRARY\"))"
+                + " and value() not in var_codelist_term_synonyms(\"LIBRARY\")"
+                + " and value() not in var_codelist_term_pref_terms(\"LIBRARY\")"
+                + " and value() == \"SUPINE\"";
+        Rule derived = rule("Record", check, "[\"variable_name\",\"variable_value\"]");
+        Map<String, String> carried = firstValues(RuleRunnerCalls.execute(derived, vs(), _ -> null,
+                "VS", libraryWithTermLists(), null, null));
+        assertEquals("[Flat, Lying, Upright]",
+                carried.get("library_variable_codelist_term_synonyms"),
+                "precondition: without the exclusions the derived lists ride the finding: "
+                        + carried);
+        assertEquals("[Standing, Supine Position]",
+                carried.get("library_variable_codelist_term_pref_terms"), carried.toString());
+        Rule excluded = rule("Record", check,
+                "[\"variable_name\",\"variable_value\","
+                        + "\"!library_variable_codelist_term_synonyms\","
+                        + "\"!library_variable_codelist_term_pref_terms\"]");
+        Map<String, String> values = firstValues(RuleRunnerCalls.execute(excluded, vs(), _ -> null,
+                "VS", libraryWithTermLists(), null, null));
+        assertFalse(values.containsKey("library_variable_codelist_term_synonyms"),
+                values.toString());
+        assertFalse(values.containsKey("library_variable_codelist_term_pref_terms"),
+                values.toString());
+        assertEquals("[STANDING, SUPINE]", values.get("library_variable_codelist_coded_values"),
+                "coded_values stays reported: " + values);
     }
 
 

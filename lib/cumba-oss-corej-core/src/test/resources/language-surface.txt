@@ -185,6 +185,8 @@ var_codelist_coded_values scope=variable levels=DEFINE,LIBRARY result=list<strin
 var_codelist_extended_values scope=variable levels=DEFINE result=list<string>
 var_codelist_extensible scope=variable levels=LIBRARY result=boolean
 var_codelist_has_blank_value scope=variable levels=DEFINE result=boolean
+var_codelist_term_pref_terms scope=variable levels=LIBRARY result=list<string>
+var_codelist_term_synonyms scope=variable levels=LIBRARY result=list<string>
 var_core scope=variable levels=DEFINE,LIBRARY result=string
 var_external_dictionary scope=variable levels=DEFINE result=string
 var_external_dictionary_version scope=variable levels=DEFINE result=string

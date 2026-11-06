@@ -115,8 +115,8 @@ class CdashStoreRunTest
     {
         Path file = tempDir.resolve("store.zip");
         StoredCodelist ny = new StoredCodelist("NY", "C66742", "No Yes Response", null, null, null,
-                Boolean.FALSE, List.of(new StoredTerm("N", "C49487", "No", null, null),
-                        new StoredTerm("Y", "C49488", "Yes", null, null)));
+                Boolean.FALSE, List.of(new StoredTerm("N", "C49487", "No", null, List.of("No")),
+                        new StoredTerm("Y", "C49488", "Yes", null, List.of("Yes", "YES"))));
         StoredCodelist cdashOnly = new StoredCodelist("CDASHONLY", "C900100", null, null, null,
                 null, Boolean.FALSE, List.of(new StoredTerm("ALPHA", "C900101", null, null, null)));
         new MetadataStoreWriter().addProduct(cdashig())
@@ -287,6 +287,18 @@ class CdashStoreRunTest
                 rule("P-9905", "AE", "",
                         "not empty(AEYN) and AEYN not in codelist_terms(codelists=[\"NY\"],"
                                 + " level=\"term\", returntype=\"value\")"),
+                // G-514 (PLAN-corej-engine-cdash-codelist-synonyms T6): the field's codelist's term
+                // synonyms and preferred terms, served from the bound sdtmct on a CDASH run
+                rule("P-SYN", "AE", "",
+                        "var_name() == \"AEYN\" and value() == \"Y\""
+                                + " and \"YES\" in var_codelist_term_synonyms(\"LIBRARY\")"),
+                rule("P-PT", "AE", "",
+                        "var_name() == \"AEYN\" and value() == \"N\""
+                                + " and \"No\" in var_codelist_term_pref_terms(\"LIBRARY\")"),
+                // section 4 row 18 / 2.4: the extensibility flag is served on a CDASH run (a pin)
+                rule("P-EXT", "AE", "",
+                        "var_name() == \"AEYN\" and value() == \"X\""
+                                + " and var_codelist_extensible(\"LIBRARY\") == false"),
                 // a model walk: no SDTM model on a CDASH run
                 rule("P-MODEL", "AE", "get_model_column_order()", "count($list) > 0"),
                 // PLAN-engine-model-qualifier-fragment FQ-D6: the per-row model qualifier
@@ -391,6 +403,10 @@ class CdashStoreRunTest
         assertFires(result, "P-9905", 1);
         // kept: the data-only probe
         assertFires(result, "P-9901", 1);
+        // G-514: the term lists and the flag of AEYN's NY, one finding each
+        assertFires(result, "P-SYN", 1);
+        assertFires(result, "P-PT", 1);
+        assertFires(result, "P-EXT", 1);
         Object basis = result.sections().conformanceDetails().get("Library_Metadata_Basis");
         assertFalse(String.valueOf(basis).contains("not served"),
                 () -> "a served CDASH run states no not-served cause, got: " + basis);

@@ -99,11 +99,20 @@ class CdashScenarioReadsTest
     private static final String GROUPED = "record_count(filter=(var_codelist(\"LBFAST\", \"LIBRARY\")"
             + " == \"NY\"), group=[SUBJID]) == 1";
 
+    /**
+     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} section 4 row 16): the new list
+     * accessor inherits the per-call scenario refusal of every LIBRARY variable read — answered in
+     * a declared scenario, SKIPPED with the reason otherwise; no refusal was edited for it.
+     */
+    private static final String TERM_LIST = "not empty(var_codelist_term_pref_terms(\"LBFAST\","
+            + " \"LIBRARY\"))";
+
     private List<Rule> lbRules() throws IOException
     {
         return List.of(rule("T-ROW", "\"LB\"",
                 ",\"Scenarios\":[{\"Domain\":\"LB\",\"Scenario\":\"" + LB_CENTRAL + "\"}]", ROW),
-                rule("T-FILTER", "\"LB\"", "", FILTER), rule("T-GROUPED", "\"LB\"", "", GROUPED));
+                rule("T-FILTER", "\"LB\"", "", FILTER), rule("T-GROUPED", "\"LB\"", "", GROUPED),
+                rule("T-TERMS", "\"LB\"", "", TERM_LIST));
     }
 
 
@@ -113,7 +122,8 @@ class CdashScenarioReadsTest
         Map<String, DatasetExecutionSummary.RuleExecution> r = run(lbRules(), "LB",
                 lb(Map.of(CdashPlacement.DECLARED_SCENARIO_KEY, LB_CENTRAL)), Map.of());
         // a dataset-constant check fires once, the grouped count once per subject group
-        Map<String, Integer> expected = Map.of("T-ROW", 1, "T-FILTER", 1, "T-GROUPED", 2);
+        Map<String, Integer> expected = Map.of("T-ROW", 1, "T-FILTER", 1, "T-GROUPED", 2, "T-TERMS",
+                1);
         expected.forEach((id, n) ->
         {
             assertEquals("EXECUTED", r.get(id).status(), id + ": " + r.get(id).notExecutedReason());
@@ -131,7 +141,7 @@ class CdashScenarioReadsTest
         assertEquals("SKIPPED", r.get("T-ROW").status());
         assertTrue(r.get("T-ROW").notExecutedReason().contains("only a declared scenario"),
                 r.get("T-ROW").notExecutedReason());
-        for (String id : List.of("T-FILTER", "T-GROUPED"))
+        for (String id : List.of("T-FILTER", "T-GROUPED", "T-TERMS"))
         {
             assertEquals("SKIPPED", r.get(id).status(), id);
             assertTrue(r.get(id).notExecutedReason().contains("placed in no scenario"),

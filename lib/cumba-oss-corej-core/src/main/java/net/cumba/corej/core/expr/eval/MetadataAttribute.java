@@ -105,6 +105,37 @@ public enum MetadataAttribute
      * absent ⇒ treated extensible ⇒ no fire (D4).
      */
     VAR_CODELIST_EXTENSIBLE("var_codelist_extensible", Scope.VARIABLE, "codelist_extensible", Normalization.BOOLEAN, LIBRARY),
+    /**
+     * {@code var_codelist_term_synonyms([name,] "LIBRARY")} — G-514
+     * ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D4 / CS-D5 / CS-D6): every CDISC
+     * synonym of every term of the codelist the Library binds to the variable — the same codelist
+     * resolution as {@link #VAR_CODELIST_CODED_VALUES} — in stored term order, flattened and
+     * de-duplicated (first occurrence kept), verbatim; a blank synonym is absent, and the
+     * codelist's own synonyms are not included (term level only). A synonym equal to a submission
+     * value, or shared by two terms, is kept as published. List-valued, LIBRARY only (a Define-XML
+     * codelist publishes no CDISC synonyms). No codelist bound, or a bound codelist the CT cannot
+     * resolve, reads {@code []}: the accessor never SKIPs — the unresolved signal is
+     * {@link #VAR_CODELIST_EXTENSIBLE}'s, and a rule reading this list leads with that flag
+     * (otherwise it fails open, silent instead of SKIPPED).
+     *
+     * <p>
+     * Use (CDASHIG conformance rule 4b and the extensibility sentence): a synonym <b>identifies</b>
+     * a value that is represented in the codelist but is not its submission value — on a
+     * non-extensible codelist not a term, on an extensible one not a lawful addition. It never
+     * admits a value.
+     * </p>
+     */
+    VAR_CODELIST_TERM_SYNONYMS("var_codelist_term_synonyms", Scope.VARIABLE, "codelist_term_synonyms", Normalization.RAW, LIBRARY),
+    /**
+     * {@code var_codelist_term_pref_terms([name,] "LIBRARY")} — G-514
+     * ({@code PLAN-corej-engine-cdash-codelist-synonyms} CS-D2 / CS-D5): every term's NCI preferred
+     * term of the codelist the Library binds to the variable, under the same contract as
+     * {@link #VAR_CODELIST_TERM_SYNONYMS} (stored order, de-duplicated, verbatim, a blank preferred
+     * term absent, {@code []} when unbound or unresolved, never a SKIP). The third spelling of the
+     * IG's "represented … as a CDISC Submission Value, a synonym, or an NCI preferred term"; the
+     * same projection as {@code codelist_terms(…, level="term", returntype="pref_term")}.
+     */
+    VAR_CODELIST_TERM_PREF_TERMS("var_codelist_term_pref_terms", Scope.VARIABLE, "codelist_term_pref_terms", Normalization.RAW, LIBRARY),
 
     /**
      * The subset of the define codelist's coded values the sponsor flagged as extensions
@@ -413,7 +444,8 @@ public enum MetadataAttribute
         return this == VAR_CODELIST_CODED_CODES || this == VAR_CODELIST_CODED_VALUES
                 || this == VAR_CODELIST_EXTENDED_VALUES || this == VAR_VLM_ORIGIN_TYPES
                 || this == VAR_VLM_ORIGIN_TYPES_WITHOUT_METHOD
-                || this == VAR_VLM_ORIGIN_TYPES_UNEXPLAINED || this == DS_SUBCLASS;
+                || this == VAR_VLM_ORIGIN_TYPES_UNEXPLAINED || this == DS_SUBCLASS
+                || this == VAR_CODELIST_TERM_SYNONYMS || this == VAR_CODELIST_TERM_PREF_TERMS;
     }
 
 

@@ -314,6 +314,27 @@ class MetadataProviderDecoratorForwardingTest
                 p.getPublishedVariablesByName("AETERM"));
     }
 
+
+    /**
+     * G-514 ({@code PLAN-corej-engine-cdash-codelist-synonyms} section 4 row 12, T7): the variable
+     * map — the two term-list keys with the rest of the codelist family — reaches the caller whole
+     * through the decorator; no {@code MetadataProvider} method was added for them, so a decorator
+     * that copied only the keys it knew would drop them silently. Green at HEAD (whole-map
+     * forwarding), a pin; PC6 proves it bites.
+     */
+    @Test
+    void companionProvider_forwardsTheWholeVariableMapIncludingTheTermLists()
+    {
+        Map<String, String> attrs = Map.of("name", "AESEV", "codelist", "AESEV",
+                "codelist_coded_values", "[\"MILD\"]", "codelist_extensible", "false",
+                "codelist_term_synonyms", "[\"1\",\"Grade 1\"]", "codelist_term_pref_terms",
+                "[\"Mild Adverse Event\"]");
+        CompanionDomainsProvider p = new CompanionDomainsProvider(
+                new net.cumba.corej.core.exec.StubMetadataProvider().variable("AE", attrs),
+                new Tagged("COMP", true));
+        assertEquals(attrs, p.getVariableMetadata("AE", "AESEV"));
+    }
+
     static final class Tagged implements MetadataProvider
     {
 

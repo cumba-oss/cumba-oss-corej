@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import net.cumba.corej.core.exec.JoinedRowFold;
 import net.cumba.corej.core.expr.ExpressionException;
+import net.cumba.corej.core.expr.MetadataOperandMapping;
 import net.cumba.corej.core.expr.SubstitutionReplacement;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.convert.BindingInliner;
@@ -1380,10 +1381,11 @@ public final class StageAChecker
      * {@code define_variable_has_comment}, … — and therefore the <b>one type source</b> of a
      * finding's typed default for an entry that resolves to no value ({@code OutputEntryKind},
      * {@code PLAN-output-variable-null-key-provenance} §2.1 / H3): {@link #NUMERIC_BUILTINS} are
-     * numbers, a {@code _values} / {@code _codes} suffix is a list of strings, an
-     * {@code _extensible} / {@code _has_} / {@code _matches} / {@code _conforms} name is a boolean,
-     * {@code variable_name} a column reference, {@code variable_value} unknown (the cell's own
-     * type), everything else a string.
+     * numbers, the operand of a list-valued metadata attribute ({@link ListAttributeOperands}) and
+     * a {@code _values} / {@code _codes} suffix are a list of strings, an {@code _extensible} /
+     * {@code _has_} / {@code _matches} / {@code _conforms} name is a boolean, {@code variable_name}
+     * a column reference, {@code variable_value} unknown (the cell's own type), everything else a
+     * string.
      */
     public static ExprType builtinOperandType(String name)
     {
@@ -1399,6 +1401,14 @@ public final class StageAChecker
         {
             return Primitive.NUMBER;
         }
+        // G-514 CS-D17 (PLAN-corej-engine-cdash-codelist-synonyms E5): an operand of a list-valued
+        // attribute types as a list whatever its suffix, so an absent entry reports `.` as
+        // ..._coded_values does — library_variable_codelist_term_synonyms / _pref_terms, the
+        // define_variable_vlm_origin_types family, define_dataset_subclass
+        if (ListAttributeOperands.NAMES.contains(name))
+        {
+            return new ListOf(Primitive.STRING);
+        }
         if (name.endsWith("_values") || name.endsWith("_codes"))
         {
             return new ListOf(Primitive.STRING);
@@ -1411,10 +1421,52 @@ public final class StageAChecker
         return Primitive.STRING;
     }
 
+    /**
+     * The operand names of every list-valued metadata attribute
+     * ({@link MetadataAttribute#isList()}) at every level it supports, derived through the reverse
+     * operand mapping ({@link MetadataOperandMapping#reverseToOperand}:
+     * {@code operandPrefix(scope, level) +
+     * operandSuffix(functionName)}), never the provider key — {@code ds_subclass} reports as
+     * {@code define_dataset_subclass}, not {@code …_subclasses} (G-514 CS-D17, confirmation look
+     * M-2). Built once, in a holder so the derivation runs on first use.
+     */
+    static final class ListAttributeOperands
+    {
+
+        static final Set<String> NAMES = build();
+
+        private ListAttributeOperands()
+        {
+        }
+
+
+        private static Set<String> build()
+        {
+            Set<String> names = new HashSet<>();
+            for (MetadataAttribute attribute : MetadataAttribute.values())
+            {
+                if (!attribute.isList())
+                {
+                    continue;
+                }
+                for (MetadataLevel level : attribute.supportedLevels())
+                {
+                    String operand = MetadataOperandMapping.reverseToOperand(new Expr.Call(
+                            attribute.functionName(),
+                            List.of(new Expr.Lit(Expr.LitKind.STRING, level.name())), Map.of()));
+                    if (operand != null)
+                    {
+                        names.add(operand);
+                    }
+                }
+            }
+            return Set.copyOf(names);
+        }
+    }
+
     // ------------------------------------------------------------------
     // Calls — classification mirrors DomainScan.call
     // ------------------------------------------------------------------
-
 
     private TypedExpr call(Expr.Call c)
     {

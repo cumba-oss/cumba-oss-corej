@@ -467,6 +467,10 @@ class QualifiedNameUniformityTest
             var_codelist_coded_values | level | - | static level
             var_codelist_extensible | name | N | X:provider — LIBRARY level only ; C4:V:var_codelist_extensible("@S", "LIBRARY")
             var_codelist_extensible | level | - | static level
+            var_codelist_term_synonyms | name | N | X:provider — LIBRARY level only ; C4:V:count(var_codelist_term_synonyms("@S", "LIBRARY"))
+            var_codelist_term_synonyms | level | - | static level
+            var_codelist_term_pref_terms | name | N | X:provider — LIBRARY level only ; C4:V:count(var_codelist_term_pref_terms("@S", "LIBRARY"))
+            var_codelist_term_pref_terms | level | - | static level
             var_codelist_extended_values | name | N | X:provider — DEFINE level only ; C4:V:count(var_codelist_extended_values("@S", "DEFINE"))
             var_codelist_extended_values | level | - | static level
             var_origin_type | name | N | X:provider — DEFINE level only ; C4:V:var_origin_type("@S", "DEFINE")
@@ -935,14 +939,16 @@ class QualifiedNameUniformityTest
                         + " is_partial_date, PLAN-corej-engine-cdash-dates-scenarios C-2; + year /"
                         + " month / day of date_from_parts, P2; + label on model_qualifier_name,"
                         + " PLAN-engine-model-qualifier-fragment G-414)");
-        assertEquals(36, MetadataAttribute.values().length,
+        assertEquals(38, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
                         + " PLAN-vlm-origin-value-accessor VO1; + var_vlm_origin_types_without_method,"
                         + " PLAN-vlm-unmethoded-origin-accessor VU1; + ds_subclass,"
                         + " PLAN-corej-engine-followups-0e EF5 (a); + var_codelist_has_blank_value,"
                         + " PLAN-corej-engine-gaps-send G-205 (GS2 (b)); +"
-                        + " var_vlm_origin_types_unexplained, PLAN-feature-engine-language EL6-VLM)");
+                        + " var_vlm_origin_types_unexplained, PLAN-feature-engine-language EL6-VLM;"
+                        + " + var_codelist_term_synonyms / var_codelist_term_pref_terms,"
+                        + " PLAN-corej-engine-cdash-codelist-synonyms G-514)");
         assertEquals(Set.of("date", "date_part", "duration", "num", "time", "time_part"),
                 new TreeSet<>(ExprCompiler.comparisonMarkers()),
                 "comparison markers (+ duration, runbook W1b DO)");
@@ -950,7 +956,7 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(265, nameClass,
+        assertEquals(267, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -971,7 +977,9 @@ class QualifiedNameUniformityTest
                         + " model_qualifier_label's name, PLAN-corej-engine-sdtm-increment-gaps"
                         + " G-351 / G-400; + codetable_terms' key, G-350; + date_from_parts' year / month / day,"
                         + " PLAN-corej-engine-cdash-dates-scenarios P2; + model_qualifier_name's"
-                        + " label, PLAN-engine-model-qualifier-fragment G-414)");
+                        + " label, PLAN-engine-model-qualifier-fragment G-414; + the names of"
+                        + " var_codelist_term_synonyms / _pref_terms,"
+                        + " PLAN-corej-engine-cdash-codelist-synonyms G-514)");
         assertEquals(206, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
@@ -991,7 +999,7 @@ class QualifiedNameUniformityTest
                 unprobed.add(r.id());
             }
         }
-        assertEquals(59, unprobed.size(), "unprobed name-bearing rows (53 + the three"
+        assertEquals(61, unprobed.size(), "unprobed name-bearing rows (53 + the three"
                 + " provider-backed var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
                 + " + var_vlm_origin_types, PLAN-vlm-origin-value-accessor VO1;"
                 + " + var_vlm_origin_types_without_method, PLAN-vlm-unmethoded-origin-accessor"
@@ -1002,7 +1010,8 @@ class QualifiedNameUniformityTest
                 + " model_qualifier_label/name, LIBRARY-provider rows of"
                 + " PLAN-corej-engine-sdtm-increment-gaps G-351 / G-400; + codetable_terms/key,"
                 + " G-350; + model_qualifier_name/label, PLAN-engine-model-qualifier-fragment"
-                + " G-414): " + unprobed);
+                + " G-414; + var_codelist_term_synonyms / _pref_terms, LIBRARY-provider rows of"
+                + " PLAN-corej-engine-cdash-codelist-synonyms G-514): " + unprobed);
         // T2 r2 L5: the non-name class is pinned too — a row that flips to '-' to dodge a probe
         // moves this count. +1 for label_template's stem= keyword (R2-3), a static selector.
         // +4 for the quantifier family (PLAN-cg0218): any / all / none take joined(…), joined
@@ -1030,7 +1039,9 @@ class QualifiedNameUniformityTest
         // contains_all (PLAN-corej-case-insensitive-compare CI-Q6 / CI-Q9).
         // +5 for format= on date / time / is_valid_date / is_complete_date / is_partial_date
         // (PLAN-corej-engine-cdash-dates-scenarios C-2).
-        assertEquals(181, rows.stream().filter(r -> !r.name()).count(),
+        // +2 for the levels of var_codelist_term_synonyms / _pref_terms
+        // (PLAN-corej-engine-cdash-codelist-synonyms G-514).
+        assertEquals(183, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 2 put / putn format, PLAN-feature-engine-language EL3;"
                         + " + 1 var_vlm_origin_types_unexplained level, EL6-VLM;"
@@ -1044,7 +1055,8 @@ class QualifiedNameUniformityTest
                         + " - 14 of the retired names, + 1 is_valid_duration negative=,"
                         + " PLAN-language-retirements; - invalid_duration's negative=, phase 3b;"
                         + " + is_increasing_by_date's keep_missings, EL5;"
-                        + " + codetable_terms' codetable / role, G-350)");
+                        + " + codetable_terms' codetable / role, G-350;"
+                        + " + 2 var_codelist_term_synonyms / _pref_terms levels, G-514)");
     }
 
     // ------------------------------------------------------------------

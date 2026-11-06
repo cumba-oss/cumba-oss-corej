@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -77,6 +78,54 @@ class FindingValuesTypedDefaultTest
     }
 
     // ------------------------------------------------------------------ S1 / S4
+
+
+    /**
+     * G-514 CS-D17 ({@code PLAN-corej-engine-cdash-codelist-synonyms} section 4 row 11c): an output
+     * entry of a list-valued attribute types as a list whatever its name's suffix — the reverse
+     * operand of an {@code isList()} attribute, never its provider key — so where the attribute is
+     * absent the entry reports as {@code …_coded_values} does, never {@code ""}: the two new term
+     * lists, the {@code define_variable_vlm_origin_types} family and
+     * {@code define_dataset_subclass} (the reverse operand of {@code ds_subclass}, whose provider
+     * key is {@code subclasses}).
+     */
+    @Test
+    void s1AnAbsentListAttributeOfAnySuffixReportsAsCodedValues() throws Exception
+    {
+        Rule rule = load("""
+                {"Core":{"Id":"R1"},"Sensitivity":"Record",
+                 "Check":{"all":[{"expression": "not empty(var_role(\\"LIBRARY\\"))"},
+                                 {"expression": "not empty(var_role(\\"DEFINE\\"))"}]},
+                 "Outcome":{"Message":"m","Output_Variables":["variable_name",
+                   "library_variable_codelist_coded_values",
+                   "library_variable_codelist_term_synonyms",
+                   "library_variable_codelist_term_pref_terms",
+                   "define_variable_vlm_origin_types",
+                   "define_variable_vlm_origin_types_without_method",
+                   "define_variable_vlm_origin_types_unexplained",
+                   "define_dataset_subclass"]}}""");
+        MetadataProvider library = new StubMetadataProvider().variable("DM",
+                Map.of("name", "SEX", "role", "Identifier"));
+        MetadataProvider define = new StubMetadataProvider().variable("DM",
+                Map.of("name", "SEX", "role", "Qualifier"));
+        IDataTable dm = MockTable.of().name("DM").col("SEX", "F").build();
+
+        Map<String, String> v = single(
+                RuleRunnerCalls.execute(rule, dm, _ -> null, "DM", library, null, define));
+
+        String codedValues = v.get("library_variable_codelist_coded_values");
+        assertNotEquals("", codedValues, v.toString());
+        for (String entry : List.of("library_variable_codelist_term_synonyms",
+                "library_variable_codelist_term_pref_terms", "define_variable_vlm_origin_types",
+                "define_variable_vlm_origin_types_without_method",
+                "define_variable_vlm_origin_types_unexplained", "define_dataset_subclass"))
+        {
+            assertEquals(OutputEntryKind.LIST, OutputEntryKind.of(entry), entry);
+            assertTrue(v.containsKey(entry), entry + " is reported: " + v);
+            assertNotEquals("", v.get(entry), entry + ": a list, never \"\" — " + v);
+        }
+        assertNullFree(v);
+    }
 
 
     @Test
@@ -791,6 +840,15 @@ class FindingValuesTypedDefaultTest
         assertEquals(OutputEntryKind.LIST,
                 OutputEntryKind.of("library_variable_codelist_coded_values"));
         assertEquals(OutputEntryKind.LIST, OutputEntryKind.of("library_variable_label_values"));
+        // G-514 CS-D17: the reverse operand of an isList() attribute, whatever its suffix
+        assertEquals(OutputEntryKind.LIST,
+                OutputEntryKind.of("library_variable_codelist_term_synonyms"));
+        assertEquals(OutputEntryKind.LIST,
+                OutputEntryKind.of("library_variable_codelist_term_pref_terms"));
+        assertEquals(OutputEntryKind.LIST, OutputEntryKind.of("define_variable_vlm_origin_types"));
+        assertEquals(OutputEntryKind.LIST, OutputEntryKind.of("define_dataset_subclass"));
+        assertEquals(OutputEntryKind.CHAR, OutputEntryKind.of("define_dataset_subclasses"),
+                "the provider key spelling is no operand: it keeps the heuristic's answer");
         assertEquals("", OutputEntryKind.CHAR.defaultValue());
         for (OutputEntryKind k : List.of(OutputEntryKind.NUM, OutputEntryKind.BOOLEAN,
                 OutputEntryKind.LIST))
