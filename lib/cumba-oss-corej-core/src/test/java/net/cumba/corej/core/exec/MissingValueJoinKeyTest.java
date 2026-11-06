@@ -54,8 +54,9 @@ import org.junit.jupiter.api.Test;
  * on real data: an {@code .rds} join-key character column carrying an R {@code NA}. A factor's
  * {@code NA} level ({@code factor(..., exclude = NULL)}) was stored by
  * {@code RdataTableProvider.copyFactorData} as a raw null, so a {@code MIS} key, until
- * {@code PLAN-rds-reader-factor-na-integer64}; it now reads as {@code MissingValue.NA}, as every
- * other R missing does, and joins only another {@code NA} key.
+ * {@code PLAN-rds-reader-factor-na-integer64}; it now reads as {@code MissingValue.NA}, as R's
+ * other {@code NA}s do, and joins only another {@code NA} key (an R {@code NaN} reads as
+ * {@code MissingValue.R_NAN} since {@code PLAN-rds-reader-alignment}: its own key).
  * </p>
  *
  * <p>
