@@ -1554,12 +1554,13 @@ public final class ScopeMatcher
      * this class's Domains/Classes matchers.</li>
      * </ul>
      * <b>Both deviations are conditional on {@code Data_Structures.Exclude}, and shipped rules do
-     * author it</b> (since 2026-11-07, census of both corpora that day). The 64 PMDA ADaM rules
-     * that scope every domain carry an <b>Exclude-only</b> {@code Data_Structures} scope (owner
-     * ruling 2026-11-07), so the first deviation is load-bearing: an Exclude-only list excludes
-     * <em>exactly</em> the structures it names and keeps every other structure in scope, and those
-     * rules depend on that reading. "Aligning" it to upstream, where an Exclude-only scope matches
-     * no dataset at all, would silently switch every one of them off. {@code COREJ} rules pair
+     * author it</b> (Include and Exclude since 2026-10-26, the COREJ family landing; Exclude-only
+     * since 2026-11-07; census of both corpora 2026-11-07). The 64 PMDA ADaM rules that scope every
+     * domain carry an <b>Exclude-only</b> {@code Data_Structures} scope (owner ruling 2026-11-07),
+     * so the first deviation is load-bearing: an Exclude-only list excludes <em>exactly</em> the
+     * structures it names and keeps every other structure in scope, and those rules depend on that
+     * reading. "Aligning" it to upstream, where an Exclude-only scope matches no dataset at all,
+     * would silently switch every one of them off. {@code COREJ} rules pair
      * {@code Include:[BASIC DATA STRUCTURE]} with an Exclude, the ordinary Include-and-Exclude
      * case. The second deviation still diverges from upstream only on a rule carrying <em>both</em>
      * {@code ALL} in Include and an Exclude, and no shipped rule does: the first such rule makes it
