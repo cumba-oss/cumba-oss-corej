@@ -1553,17 +1553,21 @@ public final class ScopeMatcher
      * <li>{@code ALL} in Include still honours Exclude (upstream returns early), consistent with
      * this class's Domains/Classes matchers.</li>
      * </ul>
-     * <b>Both deviations are conditional on {@code Data_Structures.Exclude}, which no shipped rule
-     * authors</b>, so neither is corpus-exercised today: the first needs an Exclude-only scope, and
-     * the second only diverges from upstream on a rule carrying <em>both</em> {@code ALL} and an
-     * Exclude. {@code ALL}-in-Include <em>is</em> authored (the PMDA ADaM rules) but behaves
-     * identically to upstream while Exclude is unused. ⚠ The conclusion therefore rests on one
-     * remaining zero, not two — the first rule to author an Exclude makes both deviations live, and
-     * that is the change to look for here. (The clause this replaced said "no shipped rule authors
-     * the field yet"; the field itself has been authored in bulk since — the ADaM migration — while
-     * Exclude stayed at zero. Triage finding S3.) Tokens are compared via {@link #normalize}
-     * (case/separator-insensitive), consistent with the class matcher. Lifted over the set exactly
-     * as {@link #describeSubclassMismatch(Rule, List)} lifts the subclass gate:
+     * <b>Both deviations are conditional on {@code Data_Structures.Exclude}, and shipped rules do
+     * author it</b> (since 2026-11-07, census of both corpora that day). The 64 PMDA ADaM rules
+     * that scope every domain carry an <b>Exclude-only</b> {@code Data_Structures} scope (owner
+     * ruling 2026-11-07), so the first deviation is load-bearing: an Exclude-only list excludes
+     * <em>exactly</em> the structures it names and keeps every other structure in scope, and those
+     * rules depend on that reading. "Aligning" it to upstream, where an Exclude-only scope matches
+     * no dataset at all, would silently switch every one of them off. {@code COREJ} rules pair
+     * {@code Include:[BASIC DATA STRUCTURE]} with an Exclude, the ordinary Include-and-Exclude
+     * case. The second deviation still diverges from upstream only on a rule carrying <em>both</em>
+     * {@code ALL} in Include and an Exclude, and no shipped rule does: the first such rule makes it
+     * live, and that is the change to look for here. (Earlier forms of this clause said "no shipped
+     * rule authors the field yet" and then "no shipped rule authors Exclude"; both zeros are gone.
+     * Triage finding S3.) Tokens are compared via {@link #normalize} (case/separator-insensitive),
+     * consistent with the class matcher. Lifted over the set exactly as
+     * {@link #describeSubclassMismatch(Rule, List)} lifts the subclass gate:
      * <ul>
      * <li>{@code Include} (without {@code ALL}) is satisfied when <b>any</b> detected token is in
      * the list — so an {@code Include:[BASIC DATA STRUCTURE]} rule covers a device BDS dataset,
