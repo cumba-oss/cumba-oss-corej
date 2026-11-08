@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import net.cumba.cdisc.define.MetaDataVersion;
 import net.cumba.cdisc.metadata.store.CtStandardRef;
+import net.cumba.corej.core.exec.DefineStandardReference;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -58,6 +59,23 @@ public interface DefineXMLProvider
     default List<String> getDeclaredSubClasses(String datasetName)
     {
         return List.of();
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P4 (EG-FSC-01, EP-D5): what the define states about the
+     * dataset's standard — its Define-XML 2.1 {@code ItemGroupDef} {@code def:IsNonStandard} /
+     * {@code def:StandardOID}, or {@link DefineStandardReference#NO_STANDARDS} for a define without
+     * {@code def:Standards} (the Define-XML 2.0 shape). Backs {@code ds_is_nonstandard("DEFINE")}.
+     * The default reads nothing ({@link DefineStandardReference#NOT_SERVED}), which SKIPs the rule.
+     *
+     * @param datasetName
+     *            the dataset name
+     * @return the define's statement
+     */
+    default DefineStandardReference getStandardReference(String datasetName)
+    {
+        return DefineStandardReference.NOT_SERVED;
     }
 
 

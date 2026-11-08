@@ -85,7 +85,7 @@ class ExpansionSurfacesTest
                "Datasets": {"Include": ["AE"], "Exclude": ["CM"]},
                "Use_Case": "INDH",
                "Data_Structures": {"Include": ["D"], "Exclude": ["D2"]},
-               "Subclasses": {"Include": ["S"], "Exclude": ["S2"]},
+               "Subclasses": {"Include": ["S"], "Exclude": ["S2"], "Within": ["W"]},
                "Scenarios": [{"Domain": "EG", "Scenario": "SC"}]},
              "Requirements": {"Variables": {"All": ["A"], "Any": ["B", "C"], "None": ["N"],
                                             "All_Or_None": ["P", "Q"]},
@@ -541,8 +541,8 @@ class ExpansionSurfacesTest
                 "Scope.Datasets.Include", "Scope.Datasets.Exclude", "Scope.Classes.Include",
                 "Scope.Classes.Exclude", "Scope.Data_Structures.Include",
                 "Scope.Data_Structures.Exclude", "Scope.Subclasses.Include",
-                "Scope.Subclasses.Exclude", "Scope.Scenarios.Domain", "Scope.Scenarios.Scenario"),
-                List.copyOf(multi));
+                "Scope.Subclasses.Exclude", "Scope.Subclasses.Within", "Scope.Scenarios.Domain",
+                "Scope.Scenarios.Scenario"), List.copyOf(multi));
 
         Rule single = read("""
                 {"Core": {"Id": "SURF-2"},

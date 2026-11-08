@@ -183,7 +183,7 @@ class BoundKeysRosterTest
                             r(CLASSIFIER, "getExclude"))),
             Map.entry(net.cumba.corej.core.model.SubclassScope.class,
                     Map.of("Include", r(CLASSIFIER, "getInclude"), "Exclude",
-                            r(CLASSIFIER, "getExclude"))),
+                            r(CLASSIFIER, "getExclude"), "Within", r(SCOPE_MATCHER, "getWithin"))),
             Map.entry(net.cumba.corej.core.model.ScenarioScope.class,
                     Map.of("Domain", r(SCOPE_MATCHER, "getDomain"), "Scenario",
                             r(SCOPE_MATCHER, "getScenario"))),

@@ -815,4 +815,58 @@ class MapBackedLibraryMetadataProviderTest
             assertEquals(List.of("NEW-1"), p.getPublishedCtPackages());
         }
     }
+
+    /**
+     * G-516 ({@code PLAN-corej-engine-pack-l-gaps} EP-D3): the scenario library answers the union
+     * read with the engine's G-515 rule, and a member that declares no flag leaves it unresolved,
+     * as the single-name read does.
+     */
+    @Test
+    void codelistListExtensible_followsTheUnionRuleAndMissesOnAnUndeclaredFlag()
+    {
+        MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                .codelistTerms("NE1", "X").codelistExtensible("NE1", false)
+                .codelistTerms("NES", "X").codelistExtensible("NES", true)
+                .codelistTerms("EXT", "X", "Y").codelistExtensible("EXT", true)
+                .codelistTerms("NOFLAG", "Z").build();
+
+        assertEquals(Optional.of(false), p.isCodelistListExtensible(List.of("NE1")));
+        assertEquals(Optional.of(false), p.isCodelistListExtensible(List.of("NE1", "NES")),
+                "NES holds only NE1's terms: NE1 governs");
+        assertEquals(Optional.of(true), p.isCodelistListExtensible(List.of("NE1", "EXT")));
+        assertEquals(Optional.empty(), p.isCodelistListExtensible(List.of("NE1", "NOFLAG")));
+        assertEquals(Optional.empty(), p.isCodelistListExtensible(List.of("NE1", "ZZZ")));
+    }
+
+
+    /**
+     * U4 ({@code PLAN-corej-engine-pack-l-gaps} P8): the scenario's bound CT is every codelist it
+     * declares on any channel, by name, each as {@code getCodelist} serves it — the preferred term
+     * of {@code codelist-meta} rides along, so {@code pk_unit_terms} classes a scenario's unit
+     * codelists as it classes the store's. A scenario that declares none enumerates none.
+     */
+    @Test
+    void boundCtCodelists_areTheDeclaredCodelistsByName()
+    {
+        MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                .codelistTerms("PKUNIT", "h*ug/L", "L/h")
+                .codelistMeta("PKUNIT",
+                        Map.of("pref",
+                                "CDISC SDTM Pharmacokinetic Parameter Unit of Measure Terminology"))
+                .codelistTerms("PKPARMCD", "CMAX")
+                .codelistTermCcodes("PKPARMCD", Map.of("CMAX", "C70918"))
+                .codelistMeta("PKUDMG", Map.of("ccode", "C128685")).build();
+
+        List<ICodeList> all = p.getBoundCtCodelists();
+        assertEquals(List.of("PKPARMCD", "PKUDMG", "PKUNIT"),
+                all.stream().map(ICodeList::getName).toList());
+        assertEquals(List.of("h*ug/L", "L/h"),
+                all.get(2).getEntries().stream().map(ICodelistEntry::getCodeValue).toList());
+        assertEquals(
+                Optional.of("CDISC SDTM Pharmacokinetic Parameter Unit of Measure Terminology"),
+                all.get(2).getMetaValue(MetadataKeys.CODELIST_PREFERRED_TERM));
+        assertEquals("C70918", all.get(0).getEntries().get(0).getConceptId());
+        assertEquals(List.of(),
+                MapBackedLibraryMetadataProvider.builder().build().getBoundCtCodelists());
+    }
 }

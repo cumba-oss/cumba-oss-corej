@@ -116,6 +116,40 @@ class RuleRunnerStructureScopeTest
     }
 
 
+    /**
+     * EG-SCOPE-01: {@code RuleRunner} hands the subclass gate the structure set it derived for the
+     * structure gate, so a {@code Scope.Subclasses.Within} rule skips an occurrence dataset of
+     * another subclass and runs on every other structure.
+     */
+    @Test
+    void subclassWithin_skipsAnOccurrenceDatasetOfAnotherSubclassOnly()
+    {
+        Rule rule = rule(null, List.of("ADVERSE EVENT"));
+        rule.getScope().getSubclasses().setWithin(List.of("OCCURRENCE DATA STRUCTURE"));
+        RuleExecutionResult adcm = RuleRunnerCalls.execute(rule, MockTable.of().name("ADCM")
+                .col("STUDYID", "S1").col("CMTRT", "T").col("CMDECOD", "D").build(), NO_DATASETS);
+        assertTrue(adcm.isSkipped());
+        assertEquals(
+                "Rule skipped — no subclass detected but rule has Scope.Subclasses.Include"
+                        + " [ADVERSE EVENT] (data structure OCCURRENCE DATA STRUCTURE is in"
+                        + " Scope.Subclasses.Within [OCCURRENCE DATA STRUCTURE])",
+                adcm.getStatusMessage());
+        for (IDataTable judged : List.of(
+                MockTable.of().name("ADAE").col("STUDYID", "S1").col("AETERM", "T")
+                        .col("AEDECOD", "D").col("AESEQ", "1").build(),
+                MockTable.of().name("ADSL").col("STUDYID", "S1").build(),
+                MockTable.of().name("ADLBC").col("STUDYID", "S1").col("PARAMCD", "P1")
+                        .col("AVAL", "1").build(),
+                MockTable.of().name("ADXX").col("STUDYID", "S1").build()))
+        {
+            RuleExecutionResult result = RuleRunnerCalls.execute(rule, judged, NO_DATASETS);
+            assertFalse(result.isSkipped(),
+                    judged.getMetaData().getName() + ": " + result.getStatusMessage());
+            assertFalse(result.isError(), result::getStatusMessage);
+        }
+    }
+
+
     @Test
     void noStructureScopes_detectorsNotConsulted()
     {

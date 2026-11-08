@@ -398,6 +398,11 @@ class MetadataProviderDecoratorDelegationGuardTest
             capability("getCodelistsOfClass(String, String)",
                     "(?<![\\w.])List<(?:[\\w.]+\\.)?ICodeList>\\s+%s\\s*\\(\\s*String\\s+(\\w+)"
                             + "\\s*,\\s*String\\s+(\\w+)\\s*\\)"),
+            // PLAN-corej-engine-pack-l-gaps U4 (P8): every codelist of the bound CT, behind
+            // pk_unit_terms; its default THROWS (no silent "cannot answer"), so a decorator that
+            // inherited it would fail every PK unit read it wraps
+            capability("getBoundCtCodelists()",
+                    "(?<![\\w.])List<(?:[\\w.]+\\.)?ICodeList>\\s+%s\\s*\\(\\s*\\)"),
             // PLAN-corej-engine-sdtm-increment-gaps G-351: the instrument-keyed lookup. Empty is
             // an answer, so a decorator inheriting it silently turns every instrument rule off.
             capability("getCodelistsOfInstrument(String, String, String)",
@@ -433,6 +438,12 @@ class MetadataProviderDecoratorDelegationGuardTest
             capability("getCodelist(String)",
                     "(?<![\\w.])(?:java\\.util\\.)?Optional<(?:[\\w.]+\\.)?ICodeList>\\s+%s\\s*"
                             + "\\(\\s*String\\s+(\\w+)\\s*\\)"),
+            // G-516 (PLAN-corej-engine-pack-l-gaps §10.1 M-b): the by-name extensibility of a
+            // codelist union; its default THROWS (no silent "cannot answer"), so a decorator that
+            // inherited it would fail every codelist_terms(…, returntype="extensible") it wraps
+            capability("isCodelistListExtensible(List<String>)",
+                    "(?<![\\w.])(?:java\\.util\\.)?Optional<Boolean>\\s+%s\\s*"
+                            + "\\(\\s*List<String>\\s+(\\w+)\\s*\\)"),
             capability("getStandardModelVariables(IDataTable, DatasetResolver)",
                     "(?<![\\w.])List<String>\\s+%s\\s*\\(\\s*IDataTable\\s+(\\w+)\\s*,"
                             + "\\s*DatasetResolver\\s+(\\w+)\\s*\\)"),
@@ -457,6 +468,9 @@ class MetadataProviderDecoratorDelegationGuardTest
             // default NONE would hide a CDASH provider's roster and SKIP every scenario-scoped rule
             capability("cdashScenarioRoster()",
                     "(?<![\\w.])(?:[\\w.]+\\.)?CdashScenarioRoster\\s+%s\\s*\\(\\s*\\)"),
+            // PLAN-corej-engine-pack-l-gaps G-513 (P3): the bound CDASH Model, whose default NONE
+            // would hide a CDASH provider's Model and SKIP every cdash_model_* read
+            capability("cdashModel()", "(?<![\\w.])(?:[\\w.]+\\.)?CdashModel\\s+%s\\s*\\(\\s*\\)"),
             // DS-D14: the placed forms of the field-list and variable reads, whose defaults ignore
             // the placement and would SKIP a placed scenario-only CDASH data set's reads
             capability("libraryReadRefusal(LibraryRead, String, CdashPlacement)",
@@ -481,7 +495,7 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 40;
+    private static final int MIN_CAPABILITIES = 43;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
     private static final int MIN_INTERFACE_DEFAULTS = 32;
@@ -580,7 +594,19 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "StatementNotTheMergedList and ScenarioDeclaredScopeProviderTest."
                             + "defineDeclaredSubclassesAnswerForThePrimaryAndDelegateTheRest "
                             + "(J-a fold R4; DatasetSubclassAccessorTest reads its own stub, not "
-                            + "the decorators)"));
+                            + "the decorators)"),
+            // PLAN-corej-engine-pack-l-gaps P4 (EG-FSC-01), classified the way its precedent
+            // getDefineDeclaredSubClasses is
+            inheritable("getDefineStandardReference(String)", Why.NOT_YET_ENFORCED,
+                    "not forwarded by DefineXmlMetadataProvider, deliberately: the accessor is the "
+                            + "define's OWN def:IsNonStandard / def:StandardOID statement behind "
+                            + "ds_is_nonstandard(\"DEFINE\"), which the datatable-backed fallback "
+                            + "does not carry, so it answers from its DefineXMLProvider. "
+                            + "CompanionDomainsProvider and the .cdt harness's "
+                            + "ScenarioDeclaredScopeProvider DO delegate it, pinned behaviourally: "
+                            + "DatasetNonStandardAccessorTest.theDefineProviderAnswersItsOwnDefine"
+                            + "AndTheDecoratorsForwardIt and ScenarioDeclaredScopeProviderTest."
+                            + "everyProviderMethodIsDelegatedWithItsArgumentsAndAnswer"));
 
     /**
      * One capability method, as its human-readable signature plus the pattern that proves a

@@ -6341,9 +6341,20 @@ public final class RulePackageLoader
                     + " call has no answer on a CDASH run — list the IG's fields by its own core"
                     + " with get_column_order_from_library(core=[...])");
         }
-        if (!net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY.equals(name))
+        boolean columnOrder = net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY
+                .equals(name);
+        if (!columnOrder && !net.cumba.corej.core.exec.ReferencedLibraryVariables.NAME.equals(name))
         {
             return java.util.Optional.empty();
+        }
+        if (aAdam && columnOrder && boundArgument(call,
+                net.cumba.corej.core.exec.LibraryLists.LIBRARY_DOMAIN_PARAMETER) != null)
+        {
+            // G-517 (EP-D4 (1)): refused on ADaM as core= is — a structure-keyed product keys its
+            // field lists by data structure, never by a named domain
+            return java.util.Optional.of(name + "(library_domain=...) in a package of standard "
+                    + aPrimary + ": library_domain= is served on SDTM-family and CDASH runs only,"
+                    + " not on a structure-keyed (ADaM) run");
         }
         net.cumba.corej.core.expr.ast.Expr core = boundArgument(call,
                 net.cumba.corej.core.exec.LibraryLists.CORE_PARAMETER);
@@ -9675,8 +9686,51 @@ public final class RulePackageLoader
             checkTokenList(scope.getSubclasses().getExclude(),
                     net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS,
                     "Subclasses", "Exclude", rule, errors);
+            checkSubclassWithin(scope.getSubclasses(), rule, errors);
         }
         checkScenarioList(scope.getScenarios(), rule, errors);
+    }
+
+
+    /**
+     * EG-SCOPE-01 ({@code PLAN-corej-engine-pack-l-gaps} §3.9, EP-Q3 (a)): {@code Scope.Subclasses.
+     * Within} names <b>data-structure</b> tokens, so its entries are checked against
+     * {@code AdamDataStructureDetector.STRUCTURE_TOKENS} — a subclass token there is the likeliest
+     * slip and can never match a detected structure. Every shape that would make it change nothing
+     * is refused, as the unknown-keys gate refuses a key that does nothing: an empty list, an
+     * {@code ALL} entry (every dataset would be within it), and a {@code Within} with no
+     * {@code Include} or {@code Exclude} that restricts anything ({@code Include: [ALL]} restricts
+     * nothing).
+     */
+    private static void checkSubclassWithin(net.cumba.corej.core.model.SubclassScope subclasses,
+            Rule rule, List<String> errors)
+    {
+        List<String> within = subclasses.getWithin();
+        if (within == null)
+        {
+            return;
+        }
+        if (within.isEmpty())
+        {
+            errors.add("[" + ruleId(rule) + "] Scope.Subclasses.Within is empty: an empty list puts"
+                    + " no dataset within it, so it would change nothing; remove it or name a"
+                    + " data structure.");
+            return;
+        }
+        checkTokenList(within,
+                net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.STRUCTURE_TOKENS,
+                "Subclasses", "Within", rule, errors);
+        List<String> include = subclasses.getInclude();
+        List<String> exclude = subclasses.getExclude();
+        boolean restrictsInclude = include != null && !include.isEmpty()
+                && !include.contains("ALL");
+        boolean restrictsExclude = exclude != null && !exclude.isEmpty();
+        if (!restrictsInclude && !restrictsExclude)
+        {
+            errors.add("[" + ruleId(rule) + "] Scope.Subclasses.Within needs an Include or an"
+                    + " Exclude beside it: alone it qualifies no subclass list and changes nothing;"
+                    + " remove it or add the subclass list it qualifies.");
+        }
     }
 
 
@@ -9769,8 +9823,13 @@ public final class RulePackageLoader
             if ("ALL".equals(entry) && !isInclude)
             {
                 errors.add("[" + ruleId(rule) + "] Scope." + element + "." + which
-                        + " must not contain the ALL sentinel (it can never match a detected"
-                        + " token — the exclusion would be a silent no-op)");
+                        + ("Within".equals(which)
+                                ? " must not contain the ALL sentinel (every dataset would be"
+                                        + " within it, so it would change nothing; remove Within"
+                                        + " instead)"
+                                : " must not contain the ALL sentinel (it can never match a"
+                                        + " detected token — the exclusion would be a silent"
+                                        + " no-op)"));
                 continue;
             }
             if (!"ALL".equals(entry) && !knownTokens.contains(entry))

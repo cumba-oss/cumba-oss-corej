@@ -120,6 +120,17 @@ public final class LibraryLists
      */
     public static final String CORE_PARAMETER = "core";
 
+    /**
+     * The optional {@code library_domain} parameter of {@link #GET_COLUMN_ORDER_FROM_LIBRARY}
+     * (G-517, {@code PLAN-corej-engine-pack-l-gaps} EP-D4 (1), §10.1 M-a): read the field list of
+     * the NAMED domain (the parallel subject domain of an Associated Persons dataset) instead of
+     * the dataset's own. A per-call parameter ({@code ListOperandLevel.PER_CALL_PARAMETERS}): a
+     * literal or a dataset-level expression. ⚠ Never {@code domain=}: {@code AbsentDatasetSkip}
+     * reads that keyword as "the rule reads dataset X" and would suppress this Library read
+     * whenever the named dataset is absent and reported.
+     */
+    public static final String LIBRARY_DOMAIN_PARAMETER = "library_domain";
+
     /** The core values an SDTM-family IG serves ({@code Req} / {@code Exp} / {@code Perm}). */
     public static final Set<String> SDTM_CORES = Set.of("Req", "Exp", "Perm");
 
@@ -185,9 +196,17 @@ public final class LibraryLists
      */
     public static final String RETURNTYPE_SYNONYM = "synonym";
 
+    /**
+     * The {@code returntype} {@code "extensible"} of {@link #CODELIST_TERMS} at
+     * {@code level="codelist"} (G-516, {@code PLAN-corej-engine-pack-l-gaps} EP-D3): the union's
+     * extensibility flag, a one-element list holding {@code "true"} or {@code "false"}. With
+     * {@code level="term"} it is a load error ({@code ExprCompiler}).
+     */
+    public static final String RETURNTYPE_EXTENSIBLE = "extensible";
+
     /** The {@code returntype} vocabulary of {@link #CODELIST_TERMS}. */
     public static final Set<String> RETURNTYPES = Set.of("value", "code", "pref_term",
-            RETURNTYPE_SYNONYM);
+            RETURNTYPE_SYNONYM, RETURNTYPE_EXTENSIBLE);
 
     private static final System.Logger LOGGER = System.getLogger(LibraryLists.class.getName());
 
@@ -423,21 +442,41 @@ public final class LibraryLists
      * does not define) before any read.
      * </p>
      *
+     * <p>
+     * {@code library_domain=} (G-517, {@code PLAN-corej-engine-pack-l-gaps} EP-D4 (1)): the field
+     * list of the NAMED domain — an Associated Persons dataset's parallel subject domain,
+     * {@code library_domain=substring(ds_domain(), 3)} — refused / placed by that domain, with
+     * {@code core=} composing as above. A per-call parameter (a literal or a dataset-level
+     * expression); a missing or blank value and a structure-keyed (ADaM) run SKIP.
+     * </p>
+     *
      * @param run
      *            the evaluation run
      * @param args
-     *            the bound {@code core} list, or none
+     *            the bound {@code core} list and {@code library_domain}, either absent
      * @return the broadcast list; empty only for a {@code core=} filter that keeps nothing
      */
     public static Vector columnOrderFromLibrary(EvalRun run, List<Vector> args)
     {
         IDataTable table = run.ctx().getTable();
-        String domain = CdiscDomainResolver.cdiscDomainOf(table);
-        // DS-D14 (PLAN-corej-engine-cdash-scenarios): a scenario-only CDASH domain's order is the
-        // dataset's one placed scenario's — placed once here, read by the refusal and the reads
         MetadataProvider provider = ListFunctionSupport.library(run, GET_COLUMN_ORDER_FROM_LIBRARY);
-        CdashPlacement placement = ListFunctionSupport.placementOf(run.ctx(), table, domain,
-                provider);
+        Vector named = args.size() > 1 ? args.get(1) : null;
+        String domain;
+        CdashPlacement placement;
+        if (named != null)
+        {
+            // G-517 (EP-D4 (1)): the NAMED domain's field list; no fall-back to the dataset's own
+            domain = namedLibraryDomain(run, provider, named);
+            placement = CdashPlacement.undeclared(domain);
+        }
+        else
+        {
+            domain = CdiscDomainResolver.cdiscDomainOf(table);
+            // DS-D14 (PLAN-corej-engine-cdash-scenarios): a scenario-only CDASH domain's order is
+            // the dataset's one placed scenario's — placed once here, read by the refusal and the
+            // reads
+            placement = ListFunctionSupport.placementOf(run.ctx(), table, domain, provider);
+        }
         ListFunctionSupport.refuseOrAnswer(run, GET_COLUMN_ORDER_FROM_LIBRARY, provider,
                 LibraryRead.DOMAIN_FIELDS, domain, placement);
         Set<String> cores = args.isEmpty() || args.get(0) == null ? Set.of()
@@ -481,8 +520,8 @@ public final class LibraryLists
                     ListFunctionSupport.ruleId(run), GET_COLUMN_ORDER_FROM_LIBRARY,
                     table.getMetaData().getName());
             throw ListFunctionSupport.unusable(GET_COLUMN_ORDER_FROM_LIBRARY,
-                    ProviderNeed.Kind.LIBRARY,
-                    "no library column order for domain " + table.getMetaData().getName());
+                    ProviderNeed.Kind.LIBRARY, "no library column order for domain "
+                            + (named != null ? domain : table.getMetaData().getName()));
         }
         if (!cores.isEmpty())
         {
@@ -490,6 +529,45 @@ public final class LibraryLists
                     provider.getColumnOrderOfCores(domain, cores, placement));
         }
         return ListFunctionSupport.broadcast(GET_COLUMN_ORDER_FROM_LIBRARY, order);
+    }
+
+
+    /**
+     * G-517: the domain {@code library_domain=} names, case-folded — SKIPs on a structure-keyed
+     * (ADaM) provider, which keys its field lists by data structure, and on a missing or blank
+     * value, which names no domain (never the dataset's own read in its place).
+     */
+    private static String namedLibraryDomain(EvalRun run, MetadataProvider provider, Vector named)
+    {
+        if (provider.supportsStructureKeyedVariables())
+        {
+            throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
+                    GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                    "library_domain= is not served on a structure-keyed (ADaM) run");
+        }
+        // read the carrier's cell, never a null-answering projection (the census ratchet)
+        DataValueType type = named.declaredType();
+        if (type == DataValueType.LONG || type == DataValueType.DOUBLE
+                || type == DataValueType.BOOLEAN)
+        {
+            throw new net.cumba.corej.core.expr.RuleDefinitionException("argument '"
+                    + LIBRARY_DOMAIN_PARAMETER + "' of '" + GET_COLUMN_ORDER_FROM_LIBRARY
+                    + "' takes a string, not a " + type.name().toLowerCase(Locale.ROOT));
+        }
+        net.cumba.corej.core.expr.eval.TypedValue carried = Minus.operandValue(named,
+                run.rowCount());
+        IDataValue cell = carried == null ? null : carried.cell();
+        String text = cell == null || cell.isMissingOrInvalid() ? null : cell.getValueAsString();
+        if (text == null || text.isBlank())
+        {
+            LOGGER.log(System.Logger.Level.INFO,
+                    "[{0}] {1}: library_domain= names no domain — rule will be skipped",
+                    ListFunctionSupport.ruleId(run), GET_COLUMN_ORDER_FROM_LIBRARY);
+            throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
+                    GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                    "library_domain= names no domain");
+        }
+        return text.strip().toUpperCase(Locale.ROOT);
     }
 
 
@@ -947,6 +1025,15 @@ public final class LibraryLists
      * no CT package, an unknown codelist, a shape the provider declines — SKIPs: the downstream
      * {@code X not in $terms} would otherwise flag every row.
      *
+     * <p>
+     * ⭐ {@code (codelist, extensible)} (G-516, EP-D3): the extensibility of the union of the named
+     * codelists ({@link MetadataProvider#isCodelistListExtensible}, the G-515 semantics of
+     * {@code var_codelist_extensible} on a field bound to several codelists), answered as the
+     * one-element list {@code ["true"]} / {@code ["false"]} — strings, as every
+     * {@code codelist_terms} answer (§10.1 L-a). Fail-closed: a named codelist the bound CT does
+     * not hold SKIPs the read, where every other shape lets it contribute nothing to the union.
+     * </p>
+     *
      * @param run
      *            the evaluation run
      * @param args
@@ -961,6 +1048,10 @@ public final class LibraryLists
                 CODELIST_TERMS, CODELISTS_PARAMETER);
         String level = ListFunctionSupport.staticString(args.get(1), run.rowCount());
         String returntype = ListFunctionSupport.staticString(args.get(2), run.rowCount());
+        if (RETURNTYPE_EXTENSIBLE.equals(returntype))
+        {
+            return extensibleFlag(run, provider, names, level);
+        }
         List<String> values;
         if ("term".equals(level) && "value".equals(returntype))
         {
@@ -984,6 +1075,30 @@ public final class LibraryLists
                     "no codelist terms for " + names);
         }
         return ListFunctionSupport.broadcast(CODELIST_TERMS, values);
+    }
+
+
+    /**
+     * The {@code (codelist, extensible)} arm of {@link #codelistTerms} (G-516, EP-D3): the union's
+     * flag as {@code ["true"]} / {@code ["false"]}; an unresolvable member (or a level other than
+     * {@code codelist}, which the loader refuses) SKIPs.
+     */
+    private static Vector extensibleFlag(EvalRun run, MetadataProvider provider, List<String> names,
+            @Nullable String level)
+    {
+        Optional<Boolean> flag = "codelist".equals(level)
+                ? provider.isCodelistListExtensible(names.stream().distinct().toList())
+                : Optional.empty();
+        if (flag.isEmpty())
+        {
+            LOGGER.log(System.Logger.Level.INFO,
+                    "[{0}] {1} resolved no extensibility for {2} — rule will be skipped",
+                    ListFunctionSupport.ruleId(run), CODELIST_TERMS, names);
+            throw ListFunctionSupport.unusable(CODELIST_TERMS, ProviderNeed.Kind.LIBRARY,
+                    "no extensibility for " + names
+                            + " (a codelist the bound CT does not hold, or none named)");
+        }
+        return ListFunctionSupport.broadcast(CODELIST_TERMS, List.of(String.valueOf(flag.get())));
     }
 
 

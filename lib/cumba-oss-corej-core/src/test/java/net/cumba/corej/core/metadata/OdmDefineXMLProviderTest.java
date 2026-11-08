@@ -361,6 +361,8 @@ class OdmDefineXMLProviderTest
                         Map.entry("codelist_has_blank_value", "false"),
                         Map.entry("codelist_extended_values", "[]"),
                         Map.entry("codelist_code_decode", "{\"F\":\"Female\",\"M\":\"Male\"}"),
+                        // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): each term's own C-code
+                        Map.entry("codelist_term_codes", "{\"F\":\"C16576\",\"M\":\"C20197\"}"),
                         Map.entry("origin_type", "Collected"), Map.entry("has_comment", "false"),
                         Map.entry("has_method", "false"), Map.entry("has_value_list", "false"),
                         Map.entry("vlm_has_method", "false"), Map.entry("vlm_has_comment", "false"),

@@ -148,6 +148,9 @@ public final class ListOperandLevel
                     Set.of(net.cumba.corej.core.exec.LibraryLists.KEY_VALUE_PARAMETER)),
             Map.entry(net.cumba.corej.core.exec.LibraryLists.CODELIST_TERMS,
                     Set.of(net.cumba.corej.core.exec.LibraryLists.CODELISTS_PARAMETER)),
+            // PLAN-corej-engine-pack-l-gaps G-517 (EP-D4 (1)): the named library domain
+            Map.entry(net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY,
+                    Set.of(net.cumba.corej.core.exec.LibraryLists.LIBRARY_DOMAIN_PARAMETER)),
             Map.entry(net.cumba.corej.core.exec.LibraryLists.VALID_CODELIST_DATES,
                     Set.of(net.cumba.corej.core.exec.LibraryLists.CT_PACKAGE_TYPES_PARAMETER)),
             Map.entry(net.cumba.corej.core.exec.DictionaryFunctions.HAS_DECODE,

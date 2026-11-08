@@ -148,6 +148,15 @@ class NameSlotRosterTest
         BASE.put("codelist_terms", "codelist_terms([\"C1\"], \"term\", \"value\")");
         // PLAN-corej-engine-cdash-metadata CE-Q1: core= is a list literal of a closed vocabulary
         BASE.put("get_column_order_from_library", "get_column_order_from_library([\"HR\"])");
+        // PLAN-corej-engine-pack-l-gaps G-517: library_domain= after core= (both per call)
+        BASE.put("get_column_order_from_library.library_domain",
+                "get_column_order_from_library([\"HR\"], \"DM\")");
+        // EG-FSC-02: the per-row Library twin of referenced_dataset_variables (RDOMAIN names DM);
+        // core= a list literal of the closed vocabulary
+        BASE.put("referenced_library_variables",
+                "referenced_library_variables(RDOMAIN, [\"Perm\"])");
+        // G-513: the class is a closed literal (the world binds a CDASH Model, below)
+        BASE.put("cdash_model_roots", "cdash_model_roots(\"Findings\")");
         // PLAN-ct-class-exemption-data-rules CC1: both parameters are closed vocabularies
         BASE.put("ct_class_terms", "ct_class_terms(\"Clinical Classification\", \"Test Code\")");
         // runbook W1b BL1: unit= / encoding= are static literals with a closed vocabulary / a
@@ -223,6 +232,14 @@ class NameSlotRosterTest
         BASE.put("model_qualifier_label", "model_qualifier_label(X)");
         // PLAN-engine-model-qualifier-fragment G-414: its reverse, the same shape
         BASE.put("model_qualifier_name", "model_qualifier_name(X)");
+        // PLAN-corej-engine-pack-l-gaps U4: a LIBRARY function over a value operand (the world's
+        // PKPARMCD knows no code, so every row answers a MissingValue alike), and the unit terms
+        // of a class (normalization= a closed vocabulary, so the auto-built call cannot find one)
+        BASE.put("pk_normalization", "is_missing(pk_normalization(X))");
+        BASE.put("pk_unit_terms", "count(pk_unit_terms(normalization=\"none\"))");
+        // PLAN-corej-engine-pack-l-gaps P10b: the run's declared layouts (part= a closed
+        // vocabulary; both worlds' runs declare DD.MM.YYYY, so the call answers)
+        BASE.put("collected_date_convention", "count(collected_date_convention(\"layouts\"))");
         // G-350: every parameter is static (codetable= / role= closed vocabularies, key= a column
         // name read by the strict reader), so the auto-built call cannot find an evaluating one
         BASE.put("codetable_terms", "codetable_terms(\"DD\", X)");
@@ -1099,7 +1116,9 @@ class NameSlotRosterTest
                 .domainName("AE").domainPrefix("AE").variableWildcardPrefix("AE")
                 .className("EVENTS").defineProvider(w.metadata()).libraryProvider(w.metadata())
                 .vlmResolver(w.vlm()).dictionaryProvider(dictionary)
-                .variables(Map.of("variable_name", "X")).build();
+                // P10b: a run that declares a layout, the same in both worlds (no name in it)
+                .collectedDateTokens(DECLARED_DATES).variables(Map.of("variable_name", "X"))
+                .build();
     }
 
     /** The immutable parts of one world, shared by every evaluation in it. */
@@ -1109,6 +1128,10 @@ class NameSlotRosterTest
     }
 
     private static final Map<String, World> WORLDS = new HashMap<>();
+
+    /** P10b: the collected-date convention both worlds' runs declare — one layout, no name. */
+    private static final CollectedDateTokens DECLARED_DATES = CollectedDateTokens.DEFAULT
+            .withLayout("DD.MM.YYYY");
 
     private static World buildWorld(String n, boolean missing)
     {
@@ -1220,6 +1243,43 @@ class NameSlotRosterTest
         }
 
 
+        /**
+         * U4: the PK parameter codelists, each with one term that names no world's column, and one
+         * PK unit codelist (world-independent).
+         */
+        @Override
+        public Optional<net.cumba.datatable.metadata.ICodeList> getCodelist(String aCodelistName)
+        {
+            return switch (aCodelistName)
+            {
+            case "PKPARMCD" -> Optional.of(net.cumba.datatable.testkit.TestMetadataFixtures
+                    .codelist("PKPARMCD").entry("CMAX", "Max Conc", "C1").build());
+            case "PKPARM" -> Optional.of(net.cumba.datatable.testkit.TestMetadataFixtures
+                    .codelist("PKPARM").entry("Max Conc", "Max Conc", "C1").build());
+            default -> Optional.empty();
+            };
+        }
+
+
+        @Override
+        public List<net.cumba.datatable.metadata.ICodeList> getBoundCtCodelists()
+        {
+            return List.of(net.cumba.datatable.testkit.TestMetadataFixtures.codelist("PKUNIT")
+                    .meta(net.cumba.corej.core.metadata.MetadataKeys.CODELIST_PREFERRED_TERM,
+                            "CDISC SDTM Pharmacokinetic Parameter Unit of Measure Terminology")
+                    .entry("ng/mL", "ng/mL").build());
+        }
+
+
+        /** G-513: a CDASH Model of one Findings root and one timing field (world-independent). */
+        @Override
+        public net.cumba.corej.core.exec.CdashModel cdashModel()
+        {
+            return net.cumba.corej.core.exec.CdashModel.of("CDASH Model world",
+                    Map.of("Findings", List.of("--ORRES"), "Timing", List.of("--DAT")));
+        }
+
+
         /** G-350: a codetable that pairs nothing (world-independent): every row answers []. */
         @Override
         public net.cumba.corej.core.exec.CodetableAnswer getCodetableTerms(String aCodetable,
@@ -1320,6 +1380,11 @@ class NameSlotRosterTest
             // codelist_decode(<name>) answers and codelist_decode(<neutral>) is missing
             m.put("codelist_code_decode", net.cumba.corej.core.metadata.DefineMetadataListCodec
                     .encodeStringMap(Map.of("q1", "Decoded1", "q2", "Other")));
+            // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): the same codelist codes its terms, so
+            // define_variable_term_code(<name>) answers and define_variable_term_code(<neutral>) is
+            // missing
+            m.put("codelist_term_codes", net.cumba.corej.core.metadata.DefineMetadataListCodec
+                    .encodeStringMap(Map.of("q1", "C1", "q2", "C2")));
             return m;
         }
 

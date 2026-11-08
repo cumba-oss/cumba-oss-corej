@@ -80,6 +80,25 @@ public interface MetadataProvider
 
 
     /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P4 (EG-FSC-01, EP-D5): what the <b>define itself</b>
+     * states about the dataset's standard — its Define-XML 2.1 {@code ItemGroupDef}
+     * {@code def:IsNonStandard} / {@code def:StandardOID} ({@link DefineStandardReference}). Backs
+     * {@code ds_is_nonstandard([name,] "DEFINE")}. A provider that is no Define-XML (the library, a
+     * datatable-backed define view) cannot state it, so the default is
+     * {@link DefineStandardReference#NOT_SERVED}, which SKIPs the rule — never a plausible
+     * "standard". A decorator forwards it to the provider it wraps.
+     *
+     * @param datasetName
+     *            the dataset (member) name
+     * @return the define's statement, never {@code null}
+     */
+    default DefineStandardReference getDefineStandardReference(String datasetName)
+    {
+        return DefineStandardReference.NOT_SERVED;
+    }
+
+
+    /**
      * Returns the list of required variable names for the given domain.
      *
      * @param domain
@@ -356,6 +375,21 @@ public interface MetadataProvider
     default CdashScenarioRoster cdashScenarioRoster()
     {
         return CdashScenarioRoster.NONE;
+    }
+
+
+    /**
+     * G-513 ({@code PLAN-corej-engine-pack-l-gaps} P3, EP-D1) — the CDASH Model the bound CDASH
+     * IG's {@code modelHref} names, as the store holds it ({@link CdashModel}); the default — every
+     * provider that binds no CDASH IG — is {@link CdashModel#NONE}, which SKIPs the Model reads. ⚠
+     * A capability: a decorator that inherited the default would hide a CDASH provider's Model and
+     * SKIP every {@code cdash_model_*} read, so decorators forward it.
+     *
+     * @return the bound Model, or an unbound one carrying the reason
+     */
+    default CdashModel cdashModel()
+    {
+        return CdashModel.NONE;
     }
 
 
@@ -732,6 +766,31 @@ public interface MetadataProvider
 
 
     /**
+     * U4 ({@code PLAN-corej-engine-pack-l-gaps} P8, EP-Q2 (a)) — every codelist of the run's
+     * <b>bound</b> CT, in CT order, each as {@link #getCodelist} serves it (its attributes as meta
+     * keys, its terms as entries). Backs {@code pk_unit_terms(normalization=)}, which enumerates
+     * the PK unit codelists from the bound CT instead of naming them. No CT bound ⇒ empty, so no
+     * "newest package" can leak in (memory <i>bound CT only</i>).
+     *
+     * <p>
+     * ⚠⚠ <b>No silent default.</b> The default throws, as {@link #isCodelistListExtensible}'s: an
+     * inherited empty answer would SKIP every read over it on every run a decorator wraps (the Fix
+     * #368 shape), so a decorator must forward this method and a leaf that serves codelists must
+     * implement it.
+     * </p>
+     *
+     * @return the bound CT's codelists, possibly empty, never {@code null}
+     * @throws UnsupportedOperationException
+     *             from a provider that does not serve the read
+     */
+    default List<ICodeList> getBoundCtCodelists()
+    {
+        throw new UnsupportedOperationException(getClass().getName()
+                + " does not serve getBoundCtCodelists (U4): a decorator must forward it");
+    }
+
+
+    /**
      * The label of the SDTM model's Events or Interventions qualifier {@code --<name>} for the
      * run's bound IG — what an FA record whose {@code FATESTCD} borrows that qualifier must carry
      * as {@code FATEST} (SDTMIG FA; backs {@code model_qualifier_label(<name>)},
@@ -1049,6 +1108,40 @@ public interface MetadataProvider
      *         unspecified flag counts as extensible); empty when the codelist cannot be resolved
      */
     Optional<Boolean> isCodelistExtensible(String codelistName);
+
+
+    /**
+     * G-516 ({@code PLAN-corej-engine-pack-l-gaps} P1, EP-D3, §10.1 M-b) — the extensibility of the
+     * union of several codelists of the bound CT, named by submission value: the read behind
+     * {@code codelist_terms(codelists=[…], level="codelist", returntype="extensible")}. The
+     * semantics are those of {@code var_codelist_extensible} on a field bound to several codelists
+     * (G-515 MC-D3): a member every submission value of which is a value of ONE earlier member is
+     * that member's subset and takes no part; the union is extensible iff any other member is; a
+     * member with an unpublished flag reads extensible. A repeated name is one member.
+     *
+     * <p>
+     * Fail-closed: when <b>any</b> named codelist cannot be resolved — or none is named — the
+     * answer is {@link Optional#empty()}, which the function turns into a visible SKIP (never the
+     * flag of the members that do resolve).
+     * </p>
+     *
+     * <p>
+     * ⚠⚠ <b>No silent default.</b> The default throws: an inherited "cannot answer" would SKIP the
+     * read silently on every run a decorator wraps (the Fix #368 shape), so a decorator must
+     * forward this method and a leaf that serves codelists must implement it.
+     * </p>
+     *
+     * @param codelistNames
+     *            the codelist submission values, in member order
+     * @return the union's flag, or empty when a named codelist cannot be resolved
+     * @throws UnsupportedOperationException
+     *             from a provider that does not serve the read
+     */
+    default Optional<Boolean> isCodelistListExtensible(List<String> codelistNames)
+    {
+        throw new UnsupportedOperationException(getClass().getName()
+                + " does not serve isCodelistListExtensible (G-516): a decorator must forward it");
+    }
 
 
     /**

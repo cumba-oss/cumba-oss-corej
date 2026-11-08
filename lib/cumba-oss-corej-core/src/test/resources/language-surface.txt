@@ -5,6 +5,8 @@ all(list:list<boolean>) kind=boolean
 any(list:list<boolean>) kind=boolean
 available(x:unknown) kind=boolean
 between(x:number, lo:number, hi:number) kind=boolean
+cdash_model_roots(class:string) kind=value aggregate provider=library
+cdash_model_timing_fields() kind=value aggregate provider=library
 ceil(x:unknown) kind=value elementwise
 char(x:unknown) kind=value elementwise
 coalesce(a:unknown, b:unknown, c:unknown?) kind=value
@@ -12,6 +14,7 @@ codelist_decode(name:unknown@name?) kind=value
 codelist_terms(codelists:list<string>, level:string, returntype:string?) kind=value aggregate provider=library
 codetable_terms(codetable:string, key:unknown, role:string?) kind=value provider=library
 collapse_runs(list:list<unknown>) kind=value
+collected_date_convention(part:string) kind=value aggregate
 colref(x:unknown@name) kind=value perRow
 column_series_metadata(name:string@name?, name_pattern:string, min_length:number?) kind=value aggregate
 concat(a:unknown, b:unknown, c:unknown?) kind=value
@@ -34,6 +37,7 @@ define_dataset_names() kind=value aggregate provider=define
 define_key_variables() kind=value aggregate provider=define
 define_variable_decode_matches(name:unknown?) kind=value
 define_variable_names() kind=value aggregate provider=define
+define_variable_term_code(name:unknown@name?) kind=value
 dictionary_available(type:string) kind=boolean
 dictionary_has_decode(name:column-reference, external_dictionary_type:string, case_sensitive:boolean?) kind=boolean provider=dictionary<external_dictionary_type>
 distinct(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<column-reference>?, keep_missings:boolean?) kind=value
@@ -56,7 +60,7 @@ find_vars(entry:string@name) kind=value
 floor(x:unknown) kind=value elementwise
 get_codelist_attributes(name:unknown, version:unknown, ct_attribute:string) kind=value aggregate provider=library
 get_column_order_from_dataset() kind=value aggregate
-get_column_order_from_library(core:list<string>?) kind=value aggregate provider=library
+get_column_order_from_library(core:list<string>?, library_domain:string?) kind=value aggregate provider=library
 get_dataset_filtered_variables(key_name:string?, key_value:string?) kind=value aggregate provider=library
 get_model_column_order() kind=value aggregate provider=library
 get_model_filtered_variables(key_name:string?, key_value:string?, model_class:string?) kind=value aggregate provider=library
@@ -111,6 +115,8 @@ natural_key_variables() kind=value aggregate provider=library
 none(list:list<boolean>) kind=boolean
 normalize_space(x:unknown) kind=value elementwise
 num(x:unknown) kind=value elementwise
+pk_normalization(code:string) kind=value provider=library
+pk_unit_terms(normalization:string) kind=value aggregate provider=library
 prefix(x:unknown, n:number) kind=value elementwise
 present_on_multiple_rows_within(name:unknown, within:unknown, keep_missings:boolean?) kind=boolean
 printf(format:string, args:list<unknown>?...) kind=value
@@ -121,6 +127,7 @@ record_count(domain:dataset-reference?, filter:unknown?, group:list<column-refer
 referenced_dataset_variables(name:column-reference, qualifiers:boolean?) kind=value
 referenced_domain_class(name:column-reference) kind=value provider=library
 referenced_key_is_unique(dataset:unknown@name, key_variable:unknown, keys:list<column-reference>?, keep_missings:boolean?) kind=value
+referenced_library_variables(name:column-reference, core:list<string>?) kind=value provider=library
 referenced_record_count(dataset:unknown@name, value:unknown, key_variable:unknown, keys:list<column-reference>?, filter:unknown?) kind=value perRow
 required_variables() kind=value aggregate provider=library
 round(x:unknown) kind=value elementwise
@@ -173,6 +180,7 @@ year(x:unknown) kind=value elementwise
 accessors:
 ds_class scope=dataset levels=DATA,DEFINE,LIBRARY result=string default=DATA
 ds_domain scope=dataset levels=DATA result=string default=DATA
+ds_is_nonstandard scope=dataset levels=DEFINE result=boolean
 ds_label scope=dataset levels=DATA,DEFINE,LIBRARY result=string default=DATA
 ds_name scope=dataset levels=DATA,DEFINE,LIBRARY result=string default=DATA
 ds_structure scope=dataset levels=DEFINE,LIBRARY result=string
@@ -380,10 +388,12 @@ variable_size -> var_length()
 variable_value -> value()
 variable_value_length -> vlm_value_length()
 static-parameters:
+cdash_model_roots.class: literal {Associated Persons - Identifiers,Events,Findings,Findings About,Identifiers,Interventions,Special-Purpose,Timing}
 codelist_terms.level: literal {codelist,term}
-codelist_terms.returntype: literal {code,pref_term,synonym,value}
+codelist_terms.returntype: literal {code,extensible,pref_term,synonym,value}
 codetable_terms.codetable: literal {CV,DD,EG,GF,GI,IG,MK,ONCOLOGY,RE,RP,SC,SR,SS,TS,UR,VS}
 codetable_terms.role: literal {result,unit}
+collected_date_convention.part: literal {layouts,month_names}
 column_series_metadata.min_length: literal non-negative-integer plan-build
 column_series_metadata.name: literal
 column_series_metadata.name_pattern: literal
@@ -419,10 +429,12 @@ max_date.keep_missings: literal boolean plan-build
 max_value_length.encoding: literal
 max_value_length.unit: literal {bytes,chars}
 min_date.keep_missings: literal boolean plan-build
+pk_unit_terms.normalization: literal {dose,none,weight}
 present_on_multiple_rows_within.keep_missings: literal boolean plan-build
 read_value.keep_missings: literal boolean plan-build
 record_count.keep_missings: literal boolean plan-build
 referenced_key_is_unique.keep_missings: literal boolean plan-build
+referenced_library_variables.core: literal-list {Exp,HR,O,Perm,R/C,Req}
 row_max.name_pattern: literal
 sequence.keep_missings: literal boolean plan-build
 time.format: literal {HH,HH:MM,HH:MM:SS}
@@ -472,7 +484,7 @@ RULE_PACKAGE: rules,standards
 SCENARIO_SCOPE: Domain,Scenario
 SCOPE: Classes,Data_Structures,Datasets,Domains,Scenarios,Subclasses,Use_Case
 STANDARD_REF: id,role
-SUBCLASS_SCOPE: Exclude,Include
+SUBCLASS_SCOPE: Exclude,Include,Within
 VARIABLE_REQUIREMENT: All,All_Or_None,Any,None
 WILDCARD_FILTER: max,min
 enums:

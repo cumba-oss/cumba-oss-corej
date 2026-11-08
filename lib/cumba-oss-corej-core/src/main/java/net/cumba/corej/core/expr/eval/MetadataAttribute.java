@@ -363,7 +363,22 @@ public enum MetadataAttribute
      * accessor, never {@code getDatasetMetadata}'s map, so {@code providerKey} is never read for
      * this member.
      */
-    DS_SUBCLASS("ds_subclass", Scope.DATASET, "subclasses", Normalization.RAW, DEFINE);
+    DS_SUBCLASS("ds_subclass", Scope.DATASET, "subclasses", Normalization.RAW, DEFINE),
+    /**
+     * {@code ds_is_nonstandard([name,] "DEFINE")} — {@code PLAN-corej-engine-pack-l-gaps} P4
+     * (EG-FSC-01, EP-D5): whether the dataset's Define-XML 2.1 {@code ItemGroupDef} declares it
+     * non-standard ({@code def:IsNonStandard="Yes"}: {@code true}) or names its standard
+     * ({@code def:StandardOID}: {@code false}), the define's own statement
+     * ({@link net.cumba.corej.core.exec.MetadataProvider#getDefineStandardReference}); missing for
+     * a dataset the define does not declare. DEFINE only. ⚠ A define without {@code def:Standards}
+     * — the Define-XML 2.0 shape — states it for no dataset, so the read SKIPs the rule with that
+     * reason, as does an {@code ItemGroupDef} stating neither attribute and a define provider that
+     * cannot read them: no answer would be a plausible wrong value, and the read never falls back
+     * to the library's custom-domain test. ⚠⚠ Not a drop-in sibling ({@link #DS_SUBCLASS}): the
+     * DEFINE arm reads the provider's standard-reference accessor, never
+     * {@code getDatasetMetadata}'s map, so {@code providerKey} is never read for this member.
+     */
+    DS_IS_NONSTANDARD("ds_is_nonstandard", Scope.DATASET, "isNonStandard", Normalization.BOOLEAN, DEFINE);
 
     /**
      * Whether the accessor names a variable (two-arg core form) or the dataset (one-arg core form).

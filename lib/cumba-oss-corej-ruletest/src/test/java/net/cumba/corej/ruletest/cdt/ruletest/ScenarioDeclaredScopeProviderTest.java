@@ -130,6 +130,18 @@ class ScenarioDeclaredScopeProviderTest
             // DS-D3: a bound roster of its own, so a decorator answering NONE is seen
             return net.cumba.corej.core.exec.CdashScenarioRoster.of(tag, List.of());
         }
+        if (type == net.cumba.corej.core.exec.CdashModel.class)
+        {
+            // G-513 (PLAN-corej-engine-pack-l-gaps P3): a bound Model of its own, so a decorator
+            // answering NONE is seen
+            return net.cumba.corej.core.exec.CdashModel.of(tag, Map.of());
+        }
+        if (type == net.cumba.corej.core.exec.DefineStandardReference.class)
+        {
+            // EG-FSC-01 (PLAN-corej-engine-pack-l-gaps P4): an answer other than the interface
+            // default NOT_SERVED, so a decorator that inherits the default is seen
+            return net.cumba.corej.core.exec.DefineStandardReference.NON_STANDARD;
+        }
         throw new AssertionError("no answer for return type " + type + " of " + aMethod);
     }
 
@@ -255,10 +267,13 @@ class ScenarioDeclaredScopeProviderTest
         }
         // Sanity: the walk reached the declared-tier pair, abstract leaf reads and the defaults
         // whose omission was Fix #368 / #369 / the getCodelist miss.
-        assertTrue(checked.containsAll(List.of("getDeclaredDatasetClass", "getDeclaredSubClasses",
-                "getRequiredVariables", "supportsStructureKeyedVariables", "isLibraryUnavailable",
-                "getRequiredVariablesForStructure", "getCodelist", "getCodelistsOfClass",
-                "getDatasetClass")), checked.toString());
+        assertTrue(
+                checked.containsAll(List.of("getDeclaredDatasetClass", "getDeclaredSubClasses",
+                        "getRequiredVariables", "supportsStructureKeyedVariables",
+                        "isLibraryUnavailable", "getRequiredVariablesForStructure", "getCodelist",
+                        "getCodelistsOfClass", "getDatasetClass", "isCodelistListExtensible",
+                        "cdashModel", "getDefineStandardReference", "getBoundCtCodelists")),
+                checked.toString());
     }
 
 

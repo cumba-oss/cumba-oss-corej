@@ -801,7 +801,9 @@ public class DatasetRuleResolver
         {
             return reason;
         }
-        reason = ScopeMatcher.describeSubclassMismatch(r, detectedSubclasses);
+        // EG-SCOPE-01: the same structure set the structure gate read qualifies the subclass
+        // lists of a Scope.Subclasses.Within.
+        reason = ScopeMatcher.describeSubclassMismatch(r, detectedStructures, detectedSubclasses);
         if (reason != null)
         {
             return reason;

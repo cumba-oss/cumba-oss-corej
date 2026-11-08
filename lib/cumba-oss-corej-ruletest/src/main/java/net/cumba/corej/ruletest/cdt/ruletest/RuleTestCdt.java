@@ -195,6 +195,8 @@ public final class RuleTestCdt
         String expectCtMismatch = null;
         int expectCtMismatchLine = -1;
         String runProduct = null;
+        // #collected-dates: the run's declared collected-date convention (P10b, G-511)
+        net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDates = null;
         // #reported-absent: the datasets the scenario declares absent AND reported (Fix #222).
         List<String> reportedAbsent = null;
         int reportedAbsentLine = -1;
@@ -351,6 +353,14 @@ public final class RuleTestCdt
                 }
                 runProduct = parseRunProductPayload(tokens, aSource, d.lineIdx);
             }
+            case "collected-dates" ->
+            {
+                if (collectedDates != null)
+                {
+                    throw error(aSource, d.lineIdx, "duplicate #collected-dates directive");
+                }
+                collectedDates = parseCollectedDatesPayload(tokens, aSource, d.lineIdx);
+            }
             case "reported-absent" ->
             {
                 if (reportedAbsent != null)
@@ -368,7 +378,7 @@ public final class RuleTestCdt
                             + "#define, #define-include, #define-xml, #dictionaries, #runLevel, "
                             + "#ct-packages, #ct-available, #expect-abort, #expect-ct-mismatch, "
                             + "#expect-execution-error, #expect-skip-reason, #run-product, "
-                            + "#reported-absent, or #codetable)");
+                            + "#collected-dates, #reported-absent, or #codetable)");
             }
         }
         if (!sawTest)
@@ -586,7 +596,7 @@ public final class RuleTestCdt
                 .ctAvailable(ctAvailable).expectAbort(expectAbort)
                 .expectCtMismatch(expectCtMismatch).expectErrorMessage(expectErrorMessage)
                 .expectSkipReason(expectSkipReason).runProduct(runProduct)
-                .codetables(codetableLines)
+                .collectedDates(collectedDates).codetables(codetableLines)
                 .reportedAbsent(reportedAbsent == null ? List.of() : reportedAbsent).build();
     }
 
@@ -1129,6 +1139,13 @@ public final class RuleTestCdt
         {
             aOut.write("#run-product ");
             aOut.write(runProduct);
+            aOut.write('\n');
+        }
+        net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDates = aScenario
+                .getCollectedDates();
+        if (collectedDates != null)
+        {
+            aOut.write(collectedDatesDirective(collectedDates));
             aOut.write('\n');
         }
         List<String> reportedAbsent = aScenario.getReportedAbsent();
@@ -2125,6 +2142,117 @@ public final class RuleTestCdt
                     + "' is not a metadata product key (<group>/<version>, e.g. sendig/3-1-1)");
         }
         return key;
+    }
+
+    /** The {@code #collected-dates} key of a declared month-name table (one table per key). */
+    static final String MONTH_NAMES_KEY = "month-names";
+
+    /** The {@code #collected-dates} key of a declared collected layout (one layout per key). */
+    static final String LAYOUT_KEY = "layout";
+
+    /**
+     * Parse the {@code #collected-dates} payload ({@code PLAN-corej-engine-pack-l-gaps} P10b,
+     * G-511, EP-Q1 (a)): the study's collected-date convention, as the CLI declares it — one or
+     * more {@code key=value} tokens, each key repeatable:
+     * <ul>
+     * <li>{@code month-names=ENE,FEB,MAR,ABR,MAY,JUN,JUL,AGO,SEP,OCT,NOV,DIC} — one table of twelve
+     * names, January first ({@code --date-month-names});</li>
+     * <li>{@code layout=DD.MM.YYYY} — one collected layout ({@code --date-layout});</li>
+     * <li>{@code day=}, {@code month=}, {@code year=} — the part's unknown-part tokens, comma
+     * separated, replacing its default set; an empty value declares none
+     * ({@code --date-unknown-token}).</li>
+     * </ul>
+     * The value is the engine's own {@code CollectedDateTokens}, built from the house defaults in
+     * the order written; a declaration the engine refuses (a table not of twelve names, a name
+     * naming two months, a layout outside the vocabulary, a token holding a declared separator) is
+     * this directive's parse error, in the engine's words. An empty payload is refused: a scenario
+     * that declares nothing omits the directive.
+     */
+    private static net.cumba.corej.core.expr.eval.CollectedDateTokens parseCollectedDatesPayload(
+            List<String> aTokens, String aSource, int aLineIdx)
+    {
+        if (aTokens.size() < 2)
+        {
+            throw error(aSource, aLineIdx, "#collected-dates expects one or more key=value tokens"
+                    + " (month-names=, layout=, day=, month=, year=), e.g. '#collected-dates"
+                    + " layout=DD.MM.YYYY'");
+        }
+        net.cumba.corej.core.expr.eval.CollectedDateTokens out = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
+        for (String tok : aTokens.subList(1, aTokens.size()))
+        {
+            int eq = tok.indexOf('=');
+            if (eq <= 0)
+            {
+                throw error(aSource, aLineIdx,
+                        "#collected-dates: expected key=value, got '" + tok + "'");
+            }
+            String key = tok.substring(0, eq);
+            String value = tok.substring(eq + 1);
+            try
+            {
+                out = switch (key)
+                {
+                case MONTH_NAMES_KEY -> out.withMonthNames(commaList(value));
+                case LAYOUT_KEY -> out.withLayout(value);
+                case "day", "month", "year" -> out.with(key, Set.copyOf(commaList(value)));
+                default -> throw error(aSource, aLineIdx, "#collected-dates: unknown key '" + key
+                        + "' (expected month-names, layout, day, month or year)");
+                };
+            }
+            catch (IllegalArgumentException ex)
+            {
+                throw error(aSource, aLineIdx,
+                        "#collected-dates " + key + "=" + value + ": " + ex.getMessage(), ex);
+            }
+        }
+        return out;
+    }
+
+
+    /** The comma-separated items of {@code aValue}; an empty value is no item. */
+    private static List<String> commaList(String aValue)
+    {
+        return aValue.isEmpty() ? List.of() : List.of(aValue.split(",", -1));
+    }
+
+
+    /**
+     * The {@code #collected-dates} line that declares {@code aTokens} — month-name tables and
+     * layouts in their declared order, then each part whose tokens differ from the house defaults
+     * (sorted, so the line is deterministic) — parsing back to an equal value.
+     */
+    static String collectedDatesDirective(
+            net.cumba.corej.core.expr.eval.CollectedDateTokens aTokens)
+    {
+        StringBuilder line = new StringBuilder("#collected-dates");
+        for (List<String> table : aTokens.monthNames())
+        {
+            line.append(' ').append(MONTH_NAMES_KEY).append('=').append(String.join(",", table));
+        }
+        for (net.cumba.corej.core.expr.eval.CollectedDateLayout layout : aTokens.layouts())
+        {
+            line.append(' ').append(LAYOUT_KEY).append('=').append(layout.spelling());
+        }
+        net.cumba.corej.core.expr.eval.CollectedDateTokens house = net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
+        List<Set<String>> parts = List.of(aTokens.day(), aTokens.month(), aTokens.year());
+        List<Set<String>> defaults = List.of(house.day(), house.month(), house.year());
+        for (int i = 0; i < parts.size(); i++)
+        {
+            if (!parts.get(i).equals(defaults.get(i)))
+            {
+                line.append(' ')
+                        .append(net.cumba.corej.core.expr.eval.CollectedDateTokens.PARTS.get(i))
+                        .append('=')
+                        .append(String.join(",", new java.util.TreeSet<>(parts.get(i))));
+            }
+        }
+        if (line.length() == "#collected-dates".length())
+        {
+            // the house convention re-declared: written as one default token set, never an empty
+            // directive the parser refuses
+            line.append(" day=").append(String.join(",", new java.util.TreeSet<>(house.day())));
+        }
+        return line.toString();
     }
 
 

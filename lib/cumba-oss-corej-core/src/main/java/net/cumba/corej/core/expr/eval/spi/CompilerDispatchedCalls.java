@@ -295,6 +295,14 @@ public final class CompilerDispatchedCalls implements FunctionProvider
      */
     public static final String CODELIST_DECODE = "codelist_decode";
 
+    /**
+     * {@code define_variable_term_code(X)} — {@code PLAN-corej-engine-pack-l-gaps} P5 (EG-FSC-03,
+     * EP-D6): per record, the NCI C-code of the record's value through the Define-XML codelist
+     * bound to {@code X} (the term's alias, else the bound CT codelist the define codelist's alias
+     * names).
+     */
+    public static final String DEFINE_VARIABLE_TERM_CODE = "define_variable_term_code";
+
     private static List<FunctionDescriptor> buildValueCalls()
     {
         List<FunctionDescriptor> fns = new ArrayList<>();
@@ -327,6 +335,10 @@ public final class CompilerDispatchedCalls implements FunctionProvider
         namedValue(fns, "vlm_has_comment");
         namedValue(fns, "vlm_origin_type");
         namedValue(fns, CODELIST_DECODE);
+        // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): codelist_decode's sibling — the record's
+        // term
+        // C-code through the same Define-XML codelist; a name slot
+        namedValue(fns, DEFINE_VARIABLE_TERM_CODE);
         value(fns, "library_variable_code_pair_matches");
         value(fns, "define_variable_decode_matches");
         // PLAN-cg0218-transition-day-precision C1: joined(<boolean>) — the list<boolean> the

@@ -25,6 +25,9 @@ import org.junit.jupiter.api.Test;
 class ScopeMatcherStructureSubclassTest
 {
 
+    /** None of these rules carries a {@code Within}, so the structure set is not read. */
+    private static final List<String> UNREAD_STRUCTURES = ScopeMatcherCalls.UNREAD_STRUCTURES;
+
     private static Rule structureRule(List<String> include, List<String> exclude)
     {
         Rule rule = new Rule();
@@ -314,10 +317,10 @@ class ScopeMatcherStructureSubclassTest
     @Test
     void subclass_noScope_matches()
     {
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(new Rule(),
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(new Rule(), UNREAD_STRUCTURES,
                 AdamSubclassDetector.TIME_TO_EVENT));
         assertNull(ScopeMatcherCalls.describeSubclassMismatch(subclassRule(null, null),
-                (String) null));
+                UNREAD_STRUCTURES, (String) null));
     }
 
 
@@ -325,13 +328,13 @@ class ScopeMatcherStructureSubclassTest
     void subclass_includeRequiresPositiveDetection()
     {
         Rule rule = subclassRule(List.of("TIME-TO-EVENT"), null);
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule,
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES,
                 AdamSubclassDetector.TIME_TO_EVENT));
         // Q1 decision: a null-detected dataset (plain BDS) is skipped by an Include list.
         assertEquals("no subclass detected but rule has Scope.Subclasses.Include [TIME-TO-EVENT]",
-                ScopeMatcherCalls.describeSubclassMismatch(rule, (String) null));
+                ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES, (String) null));
         assertEquals("subclass ADVERSE EVENT not in Scope.Subclasses.Include [TIME-TO-EVENT]",
-                ScopeMatcherCalls.describeSubclassMismatch(rule,
+                ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES,
                         AdamSubclassDetector.ADVERSE_EVENT));
     }
 
@@ -341,11 +344,12 @@ class ScopeMatcherStructureSubclassTest
     {
         Rule rule = subclassRule(null, List.of("TIME-TO-EVENT"));
         // Q1 decision: null-detected passes an Exclude-only scope.
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule, (String) null));
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule,
+        assertNull(
+                ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES, (String) null));
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES,
                 AdamSubclassDetector.ADVERSE_EVENT));
         assertEquals("subclass TIME-TO-EVENT matches Scope.Subclasses.Exclude entry TIME-TO-EVENT",
-                ScopeMatcherCalls.describeSubclassMismatch(rule,
+                ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES,
                         AdamSubclassDetector.TIME_TO_EVENT));
     }
 
@@ -355,16 +359,17 @@ class ScopeMatcherStructureSubclassTest
     {
         // Fix #119: a dataset may declare several subclasses — Include matches on ANY of them.
         Rule include = subclassRule(List.of("TIME-TO-EVENT"), null);
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(include,
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(include, UNREAD_STRUCTURES,
                 List.of("ADVERSE EVENT", "TIME-TO-EVENT")));
         assertEquals("subclass ADVERSE EVENT not in Scope.Subclasses.Include [TIME-TO-EVENT]",
-                ScopeMatcherCalls.describeSubclassMismatch(include, List.of("ADVERSE EVENT")));
+                ScopeMatcherCalls.describeSubclassMismatch(include, UNREAD_STRUCTURES,
+                        List.of("ADVERSE EVENT")));
         assertEquals("no subclass detected but rule has Scope.Subclasses.Include [TIME-TO-EVENT]",
-                ScopeMatcherCalls.describeSubclassMismatch(include, List.of()));
+                ScopeMatcherCalls.describeSubclassMismatch(include, UNREAD_STRUCTURES, List.of()));
         // Exclude rejects when ANY detected token matches, naming the offender.
         Rule exclude = subclassRule(null, List.of("ADVERSE EVENT"));
         assertEquals("subclass ADVERSE EVENT matches Scope.Subclasses.Exclude entry ADVERSE EVENT",
-                ScopeMatcherCalls.describeSubclassMismatch(exclude,
+                ScopeMatcherCalls.describeSubclassMismatch(exclude, UNREAD_STRUCTURES,
                         List.of("TIME-TO-EVENT", "ADVERSE EVENT")));
     }
 
@@ -373,8 +378,9 @@ class ScopeMatcherStructureSubclassTest
     void subclass_allSentinel()
     {
         Rule rule = subclassRule(List.of("ALL"), null);
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule, (String) null));
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule,
+        assertNull(
+                ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES, (String) null));
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES,
                 AdamSubclassDetector.TIME_TO_EVENT));
     }
 
@@ -414,12 +420,13 @@ class ScopeMatcherStructureSubclassTest
         assertEquals(
                 "subclass TIME-TO-EVENT not in Scope.Subclasses.Include"
                         + " [NON-COMPARTMENTAL ANALYSIS]",
-                ScopeMatcherCalls.describeSubclassMismatch(ncaRule,
+                ScopeMatcherCalls.describeSubclassMismatch(ncaRule, UNREAD_STRUCTURES,
                         AdamSubclassDetector.resolve(plainBds, ambiguous, List.of(), true)),
                 "an NCA-scoped rule is SKIPPED on the ambiguous dataset");
         // Control: drop CNSR and the same rule matches — branch 3 was live all along.
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(ncaRule, AdamSubclassDetector
-                .resolve(plainBds, List.of("PARAMCD", "AVAL", "NFRLT", "AFRLT"), List.of(), true)));
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(ncaRule, UNREAD_STRUCTURES,
+                AdamSubclassDetector.resolve(plainBds, List.of("PARAMCD", "AVAL", "NFRLT", "AFRLT"),
+                        List.of(), true)));
         // The same shape under the popPK branch: the 6 popPK rules are skipped just as the 17 NCA
         // ones are.
         Rule popPkRule = subclassRule(List.of("POPULATION PHARMACOKINETIC ANALYSIS"), null);
@@ -427,9 +434,9 @@ class ScopeMatcherStructureSubclassTest
         assertEquals(
                 "subclass TIME-TO-EVENT not in Scope.Subclasses.Include"
                         + " [POPULATION PHARMACOKINETIC ANALYSIS]",
-                ScopeMatcherCalls.describeSubclassMismatch(popPkRule,
+                ScopeMatcherCalls.describeSubclassMismatch(popPkRule, UNREAD_STRUCTURES,
                         AdamSubclassDetector.resolve(plainBds, ambiguousPopPk, List.of(), true)));
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(popPkRule,
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(popPkRule, UNREAD_STRUCTURES,
                 AdamSubclassDetector.resolve(plainBds,
                         List.of("PARAMCD", "AVAL", "DV", "MDV", "AMT"), List.of(), true)));
     }
@@ -440,7 +447,7 @@ class ScopeMatcherStructureSubclassTest
     {
         // normalize() collapses case AND separators — "Time-To-Event" and "TIME TO EVENT" match.
         Rule rule = subclassRule(Arrays.asList("Time-To-Event"), null);
-        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule,
+        assertNull(ScopeMatcherCalls.describeSubclassMismatch(rule, UNREAD_STRUCTURES,
                 AdamSubclassDetector.TIME_TO_EVENT));
     }
 

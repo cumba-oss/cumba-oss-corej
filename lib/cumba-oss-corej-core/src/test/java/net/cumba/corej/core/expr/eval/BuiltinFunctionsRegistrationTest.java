@@ -57,23 +57,32 @@ class BuiltinFunctionsRegistrationTest
             "get_codelist_attributes/3/VALUE", "has_alpha/1/BOOLEAN", "has_digit/1/BOOLEAN",
             // wave 4 (PLAN-list-functions): the 21 dataset-level list functions
             "codelist_terms/2-3/VALUE",
+            // PLAN-corej-engine-pack-l-gaps G-513: the CDASH Model reads
+            "cdash_model_roots/1/VALUE", "cdash_model_timing_fields/0/VALUE",
             // PLAN-ct-class-exemption-data-rules CC1: the class-exemption lookup
             "ct_class_terms/2-3/VALUE", "dataset_names/0/VALUE", "define_dataset_names/0/VALUE",
             "define_key_variables/0/VALUE", "define_variable_names/0/VALUE",
             "duplicate_label_variables/0/VALUE", "expected_variables/0/VALUE",
-            "get_column_order_from_dataset/0/VALUE", "get_column_order_from_library/0-1/VALUE",
-            "get_dataset_filtered_variables/0-2/VALUE", "get_model_column_order/0/VALUE",
-            "get_permitted_column_order/0/VALUE", "get_model_filtered_variables/0-3/VALUE",
-            "get_parent_model_column_order/1/VALUE",
+            "get_column_order_from_dataset/0/VALUE",
+            // PLAN-corej-engine-pack-l-gaps G-517: library_domain=
+            "get_column_order_from_library/0-2/VALUE", "get_dataset_filtered_variables/0-2/VALUE",
+            "get_model_column_order/0/VALUE", "get_permitted_column_order/0/VALUE",
+            "get_model_filtered_variables/0-3/VALUE", "get_parent_model_column_order/1/VALUE",
             // PLAN-corej-engine-sdtm-increment-gaps G-400: the per-row model qualifier label;
             // PLAN-engine-model-qualifier-fragment G-414: its reverse
             "model_qualifier_label/1/VALUE", "model_qualifier_name/1/VALUE", "minus/2/VALUE",
-            "union/2+/VALUE", "natural_key_variables/0/VALUE", "required_variables/0/VALUE",
-            "split_sibling_length_mismatch/0/VALUE", "standard_domains/0/VALUE",
-            "study_domains/0/VALUE", "valid_codelist_dates/0-1/VALUE", "variable_names/0/VALUE",
-            "interval_uncertainty_precision_mismatch/1-2/BOOLEAN", "is_complete_date/1-2/BOOLEAN",
-            "is_complete_date_part/1/BOOLEAN", "is_integer/1/BOOLEAN", "is_missing/1/BOOLEAN",
-            "is_numeric/1/BOOLEAN", "is_partial_date/1-2/BOOLEAN", "is_valid_date/1-2/BOOLEAN",
+            // PLAN-corej-engine-pack-l-gaps U4: the PK normalisation class (per row) and the PK
+            // unit terms of a class (dataset level)
+            "pk_normalization/1/VALUE", "pk_unit_terms/1/VALUE", "union/2+/VALUE",
+            // PLAN-corej-engine-pack-l-gaps P10b (G-511): the run's declared collected-date
+            // convention
+            "collected_date_convention/1/VALUE", "natural_key_variables/0/VALUE",
+            "required_variables/0/VALUE", "split_sibling_length_mismatch/0/VALUE",
+            "standard_domains/0/VALUE", "study_domains/0/VALUE", "valid_codelist_dates/0-1/VALUE",
+            "variable_names/0/VALUE", "interval_uncertainty_precision_mismatch/1-2/BOOLEAN",
+            "is_complete_date/1-2/BOOLEAN", "is_complete_date_part/1/BOOLEAN",
+            "is_integer/1/BOOLEAN", "is_missing/1/BOOLEAN", "is_numeric/1/BOOLEAN",
+            "is_partial_date/1-2/BOOLEAN", "is_valid_date/1-2/BOOLEAN",
             "is_valid_duration/1-2/BOOLEAN",
             // PLAN-engine-gap-row-ordinal R2 / R4 / R6 (runbook W1b RO): the ordered-list functions
             "is_prefix_of/2/BOOLEAN", "is_increasing/1/BOOLEAN", "collapse_runs/1/VALUE",
@@ -83,9 +92,11 @@ class BuiltinFunctionsRegistrationTest
             "normalize_space/1/VALUE", "prefix/2/VALUE",
             // runbook W1b VA (V3): qualifiers=
             "referenced_dataset_variables/1-2/VALUE", "referenced_domain_class/1/VALUE",
-            "round/1/VALUE", "row_max/1/VALUE", "split_by/2/VALUE", "starts_with/2-3/BOOLEAN",
-            "substring/2-3/VALUE", "suffix/2/VALUE", "time_contains/2/BOOLEAN",
-            "time_overlaps/2/BOOLEAN", "trim/1/VALUE", "tuple/2+/VALUE", "upper/1/VALUE",
+            // PLAN-corej-engine-pack-l-gaps EG-FSC-02: the Library twin
+            "referenced_library_variables/1-2/VALUE", "round/1/VALUE", "row_max/1/VALUE",
+            "split_by/2/VALUE", "starts_with/2-3/BOOLEAN", "substring/2-3/VALUE", "suffix/2/VALUE",
+            "time_contains/2/BOOLEAN", "time_overlaps/2/BOOLEAN", "trim/1/VALUE", "tuple/2+/VALUE",
+            "upper/1/VALUE",
             // PLAN-dynamic-column-functions §2.1/§2.2 (owner Q2, Q10): the four conversions,
             // registered, and the two formatting functions
             "date/1-2/VALUE", "find_vars/1/VALUE", "lpad/2-3/VALUE", "num/1/VALUE",

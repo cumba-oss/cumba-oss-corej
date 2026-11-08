@@ -15,6 +15,7 @@ import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.core.exec.QualifierName;
+import net.cumba.corej.core.metadata.CodelistUnionExtensibility;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.datatable.IDataTable;
@@ -582,6 +583,37 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
 
     /**
+     * G-516 (EP-D3): the union's flag over the scenario's declared codelists, by the engine's own
+     * G-515 rule ({@link CodelistUnionExtensibility#of}); empty when a member declares no
+     * {@code codelist-extensible} flag — the single-name read's miss, kept for the list read.
+     */
+    @Override
+    public java.util.Optional<Boolean> isCodelistListExtensible(List<String> aCodelistNames)
+    {
+        List<ICodeList> members = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String name : aCodelistNames)
+        {
+            String key = up(name);
+            if (!seen.add(key))
+            {
+                continue;
+            }
+            java.util.Optional<ICodeList> member = codelistExtensible.containsKey(key)
+                    ? getCodelist(key)
+                    : java.util.Optional.empty();
+            if (member.isEmpty())
+            {
+                return java.util.Optional.empty();
+            }
+            members.add(member.get());
+        }
+        return members.isEmpty() ? java.util.Optional.empty()
+                : java.util.Optional.of(CodelistUnionExtensibility.of(members));
+    }
+
+
+    /**
      * Builds the full {@link ICodeList} view from the four codelist channels
      * ({@code codelist-terms} / {@code codelist-term-mappings} / {@code codelist-term-ccodes} /
      * {@code codelist-meta}, plus {@code codelist-extensible}). Present only when the scenario
@@ -653,6 +685,32 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
             {
                 getCodelist(cl.getKey()).ifPresent(out::add);
             }
+        }
+        return List.copyOf(out);
+    }
+
+
+    /**
+     * U4 ({@code PLAN-corej-engine-pack-l-gaps} P8): every codelist the scenario declares on any
+     * codelist channel, each materialised as {@link #getCodelist} does, ordered by codelist name so
+     * a scenario's answer is deterministic. No new directive: the scenario's library is its bound
+     * CT, and a PK unit codelist's class rides on its {@code codelist-meta pref="…"}, as in the
+     * store.
+     */
+    @Override
+    public List<ICodeList> getBoundCtCodelists()
+    {
+        Set<String> names = new java.util.TreeSet<>();
+        names.addAll(codelistTerms.keySet());
+        names.addAll(codelistTermMappings.keySet());
+        names.addAll(codelistTermCcodes.keySet());
+        names.addAll(codelistTermSynonyms.keySet());
+        names.addAll(codelistMeta.keySet());
+        names.addAll(codelistExtensible.keySet());
+        List<ICodeList> out = new ArrayList<>(names.size());
+        for (String name : names)
+        {
+            getCodelist(name).ifPresent(out::add);
         }
         return List.copyOf(out);
     }

@@ -111,6 +111,8 @@ public final class ElementTable
             // PLAN-engine-model-qualifier-fragment G-414: its reverse, the qualifier's name
             Map.entry("model_qualifier_label", Primitive.STRING),
             Map.entry("model_qualifier_name", Primitive.STRING),
+            // PLAN-corej-engine-pack-l-gaps U4: a PK parameter's normalisation class, per row
+            Map.entry("pk_normalization", Primitive.STRING),
             // collection results
             Map.entry("split_by", new ListOf(Primitive.STRING)),
             // wave 0's list-valued exemplar (PLAN-binding-expressions): one list of CT attribute
@@ -132,6 +134,9 @@ public final class ElementTable
             Map.entry("valid_codelist_dates", new ListOf(Primitive.STRING)),
             Map.entry("codelist_terms", new ListOf(Primitive.STRING)),
             Map.entry("ct_class_terms", new ListOf(Primitive.STRING)),
+            // PLAN-corej-engine-pack-l-gaps G-513: the CDASH Model reads (dataset-level lists)
+            Map.entry("cdash_model_roots", new ListOf(Primitive.STRING)),
+            Map.entry("cdash_model_timing_fields", new ListOf(Primitive.STRING)),
             Map.entry("get_parent_model_column_order", new ListOf(Primitive.STRING)),
             // G-350: one list of terms per record
             Map.entry("codetable_terms", new ListOf(Primitive.STRING)),
@@ -168,6 +173,12 @@ public final class ElementTable
             // the quantifiers any / all / none fold (StageAChecker pins the same type at the call)
             Map.entry("joined", new ListOf(Primitive.BOOLEAN)),
             Map.entry("referenced_dataset_variables", new ListOf(Primitive.STRING)),
+            // PLAN-corej-engine-pack-l-gaps EG-FSC-02: the Library twin, a per-row list too
+            Map.entry("referenced_library_variables", new ListOf(Primitive.STRING)),
+            // PLAN-corej-engine-pack-l-gaps U4: the PK unit terms of a class (dataset level)
+            Map.entry("pk_unit_terms", new ListOf(Primitive.STRING)),
+            // PLAN-corej-engine-pack-l-gaps P10b: the run's declared month names or layouts
+            Map.entry("collected_date_convention", new ListOf(Primitive.STRING)),
             // runbook W1b VA (PLAN-engine-gap-value-addressed V1 / V4): the value-addressed
             // record count (a LONG per row) and the key-uniqueness verdict (a boolean per row)
             Map.entry(net.cumba.corej.core.exec.ReferencedRecordCount.NAME, Primitive.NUMBER),
@@ -207,7 +218,9 @@ public final class ElementTable
             Map.entry("vlm_has_method", Primitive.BOOLEAN),
             Map.entry("vlm_has_comment", Primitive.BOOLEAN),
             Map.entry("vlm_origin_type", Primitive.STRING),
-            Map.entry("codelist_decode", Primitive.STRING));
+            Map.entry("codelist_decode", Primitive.STRING),
+            // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): the record's term C-code
+            Map.entry("define_variable_term_code", Primitive.STRING));
 
     /**
      * Result types of the value functions whose answer is the attribute their static key literal

@@ -287,10 +287,69 @@ public final class StoreMetadataProviderFactory
                             .fromStoredCdash(aStandard, aVersion, view.cdashDomains(),
                                     bound.ctPackages(), bound.sdtmCtPackages(),
                                     bound.publishedCtPackages());
-                    // CE-D5: the edition in force follows the sdtmct head, never the cdashct one
+                    // CE-D5: the edition in force follows the sdtmct head, never the cdashct one;
+                    // G-513 (EP-D1): the CDASH Model the IG's modelHref names
                     return MetadataLibraryProvider.overStore(library, view)
-                            .withCodetables(codetables(), head(bound.sdtmCtPackages()));
+                            .withCodetables(codetables(), head(bound.sdtmCtPackages()))
+                            .withCdashModel(cdashModelOf(view.cdashProduct()));
                 });
+    }
+
+
+    /**
+     * G-513 ({@code PLAN-corej-engine-pack-l-gaps} P3, EP-D1): the CDASH Model a CDASH IG product
+     * is built on — the store's own IG → model link ({@link StoreCatalogue#modelOf}, the
+     * {@code modelHref} through {@code MetadataProductKeys.modelKeyOf}), never a table of versions
+     * and never a run option; models are never composed. An IG that names no model, a link that
+     * names no CDASH Model, and a Model the store does not hold each answer an unbound Model whose
+     * reason the {@code cdash_model_*} reads SKIP with.
+     */
+    private net.cumba.corej.core.exec.CdashModel cdashModelOf(
+            net.cumba.cdisc.metadata.store.@Nullable StoredProduct aIg)
+    {
+        if (aIg == null)
+        {
+            return net.cumba.corej.core.exec.CdashModel.NONE;
+        }
+        String ig = "CDASHIG " + aIg.version();
+        if (aIg.modelHref() == null)
+        {
+            return net.cumba.corej.core.exec.CdashModel
+                    .unavailable(ig + " names no CDASH Model (its product carries no model link)");
+        }
+        Optional<net.cumba.cdisc.metadata.store.StoredProduct> model = catalogue.modelOf(aIg);
+        if (model.isEmpty() || !model.get().key().startsWith("models/cdash/"))
+        {
+            return net.cumba.corej.core.exec.CdashModel.unavailable("the metadata store holds no"
+                    + " CDASH Model for " + ig + " (its model link " + aIg.modelHref() + ")");
+        }
+        java.util.Map<String, List<String>> byClass = new java.util.LinkedHashMap<>();
+        for (net.cumba.cdisc.metadata.store.StoredClass c : model.get().classes())
+        {
+            if (c.name() != null)
+            {
+                byClass.put(c.name(), c.cdashModelFields().stream()
+                        .sorted(java.util.Comparator.comparingInt(f -> ordinal(f.ordinal())))
+                        .map(net.cumba.cdisc.metadata.store.StoredField::name)
+                        .filter(Objects::nonNull).toList());
+            }
+        }
+        return net.cumba.corej.core.exec.CdashModel.of("CDASH Model " + model.get().version(),
+                byClass);
+    }
+
+
+    /** A field's ordinal as a sort key; an unparsable one sorts last, stably. */
+    private static int ordinal(@Nullable String aOrdinal)
+    {
+        try
+        {
+            return aOrdinal == null ? Integer.MAX_VALUE : Integer.parseInt(aOrdinal.strip());
+        }
+        catch (NumberFormatException e)
+        {
+            return Integer.MAX_VALUE;
+        }
     }
 
 

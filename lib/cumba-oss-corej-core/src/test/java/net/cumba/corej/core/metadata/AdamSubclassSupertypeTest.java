@@ -189,10 +189,11 @@ class AdamSubclassSupertypeTest
                 List.of(), true);
 
         assertNull(
-                ScopeMatcherCalls.describeSubclassMismatch(subclassRule(List.of(TTE)), deviceTte),
+                ScopeMatcherCalls.describeSubclassMismatch(subclassRule(List.of(TTE)),
+                        ScopeMatcherCalls.UNREAD_STRUCTURES, deviceTte),
                 "a device time-to-event dataset IS a time-to-event dataset");
         assertNull(ScopeMatcherCalls.describeSubclassMismatch(subclassRule(List.of(MD_TTE)),
-                deviceTte));
+                ScopeMatcherCalls.UNREAD_STRUCTURES, deviceTte));
     }
 
 
@@ -203,7 +204,8 @@ class AdamSubclassSupertypeTest
                 List.of("PARAMCD", "AVAL", "CNSR"), List.of(), true);
 
         assertNotNull(
-                ScopeMatcherCalls.describeSubclassMismatch(subclassRule(List.of(MD_TTE)), plainTte),
+                ScopeMatcherCalls.describeSubclassMismatch(subclassRule(List.of(MD_TTE)),
+                        ScopeMatcherCalls.UNREAD_STRUCTURES, plainTte),
                 "is-a runs one way only; widening it both ways would silently grow every "
                         + "device-scoped rule's population");
     }

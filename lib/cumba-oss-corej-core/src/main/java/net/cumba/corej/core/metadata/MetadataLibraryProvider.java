@@ -178,6 +178,15 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      */
     private final @Nullable CodetableResolver codetableResolver;
 
+    /** The codetables {@link #withCodetables} bound, kept so a later {@code with…} keeps them. */
+    private final net.cumba.cdisc.metadata.store.@Nullable StoredCodetables codetables;
+
+    /** The CT precedence head {@link #withCodetables} bound. */
+    private final @Nullable String headCtPackageId;
+
+    /** G-513: the bound CDASH Model ({@link #withCdashModel}); {@code NONE} by default. */
+    private final net.cumba.corej.core.exec.CdashModel cdashModel;
+
     /**
      * Memoised {@link LibraryTemplates.Candidates} per {@code structures|subclasses} token set —
      * derived data only, so the instance stays effectively immutable and safe for concurrent use.
@@ -364,6 +373,22 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             net.cumba.cdisc.metadata.store.@Nullable StoredCodetables aCodetables,
             @Nullable String aHeadCtPackageId, @Nullable String aUnavailableCause)
     {
+        this(aLibrary, aStandardName, aStandardVersion, aLibraryFailed, aView, aTier1Source,
+                aCodetables, aHeadCtPackageId, aUnavailableCause,
+                net.cumba.corej.core.exec.CdashModel.NONE);
+    }
+
+
+    private MetadataLibraryProvider(IMetadataLibrary aLibrary, @Nullable String aStandardName,
+            @Nullable String aStandardVersion, boolean aLibraryFailed,
+            @Nullable StoreStandardsView aView, Source aTier1Source,
+            net.cumba.cdisc.metadata.store.@Nullable StoredCodetables aCodetables,
+            @Nullable String aHeadCtPackageId, @Nullable String aUnavailableCause,
+            net.cumba.corej.core.exec.CdashModel aCdashModel)
+    {
+        cdashModel = Objects.requireNonNull(aCdashModel, "cdashModel");
+        codetables = aCodetables;
+        headCtPackageId = aHeadCtPackageId;
         library = Objects.requireNonNull(aLibrary, "library");
         standardName = aStandardName;
         standardVersion = aStandardVersion;
@@ -395,7 +420,32 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             @Nullable String aHeadCtPackageId)
     {
         return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
-                view, tier1Source, aCodetables, aHeadCtPackageId, unavailableCause);
+                view, tier1Source, aCodetables, aHeadCtPackageId, unavailableCause, cdashModel);
+    }
+
+
+    /**
+     * This provider with the CDASH Model its CDASH IG names bound (G-513,
+     * {@code PLAN-corej-engine-pack-l-gaps} EP-D1): {@code StoreMetadataProviderFactory.forCdash}
+     * passes the store's Model of the IG product's {@code modelHref}, or an unbound one carrying
+     * why the store cannot serve it. Every other answer is this provider's.
+     *
+     * @param aCdashModel
+     *            the Model
+     * @return a provider that also answers {@link #cdashModel}
+     */
+    public MetadataLibraryProvider withCdashModel(net.cumba.corej.core.exec.CdashModel aCdashModel)
+    {
+        return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
+                view, tier1Source, codetables, headCtPackageId, unavailableCause, aCdashModel);
+    }
+
+
+    /** G-513 (EP-D1): the bound CDASH Model; {@code CdashModel.NONE} unless one was bound. */
+    @Override
+    public net.cumba.corej.core.exec.CdashModel cdashModel()
+    {
+        return cdashModel;
     }
 
 
@@ -1915,6 +1965,17 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
+     * U4 (P8): the library's codelists — it holds only the run's bound CT (no CT bound ⇒ no
+     * codelists ⇒ empty), in library order.
+     */
+    @Override
+    public List<ICodeList> getBoundCtCodelists()
+    {
+        return List.copyOf(library.getCodelists());
+    }
+
+
+    /**
      * One instrument's lists of a QRS class and role (ENG-D2, measured on
      * {@code sdtmct-2026-03-27}: 250 / 251 Questionnaire, 27 / 27 Functional Test and 80 / 80
      * Clinical Classification Test Code lists): the term whose submission value equals
@@ -2154,14 +2215,40 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
+     * G-516 (EP-D3): the union's flag by {@link #extensibleOf(List)}, the G-515 semantics of a
+     * field bound to several codelists; empty when a named codelist does not resolve (fail-closed,
+     * never the flag of the members that do) or none is named.
+     */
+    @Override
+    public Optional<Boolean> isCodelistListExtensible(List<String> aCodelistNames)
+    {
+        List<ICodeList> members = new ArrayList<>(aCodelistNames.size());
+        Set<String> seen = new HashSet<>();
+        for (String name : aCodelistNames)
+        {
+            if (name == null || !seen.add(name.toUpperCase(Locale.ROOT)))
+            {
+                continue;
+            }
+            Optional<ICodeList> member = findCodelist(name);
+            if (member.isEmpty())
+            {
+                return Optional.empty();
+            }
+            members.add(member.get());
+        }
+        return members.isEmpty() ? Optional.empty() : Optional.of(extensibleOf(members));
+    }
+
+
+    /**
      * A resolved codelist's extensibility. Per the {@link ICodeList} contract {@code null} means
      * "unknown" — a FOUND codelist with an unspecified flag is treated extensible (a real answer,
      * not an absence).
      */
     private static boolean extensibleOf(ICodeList aCodelist)
     {
-        Boolean extensible = aCodelist.isExtensible();
-        return extensible == null || extensible;
+        return CodelistUnionExtensibility.of(aCodelist);
     }
 
     // ------------------------------------------------------------------
@@ -2491,50 +2578,14 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
 
     /**
-     * G-515 (MC-D3): a field's extensibility over its resolved members. A member every submission
-     * value of which is a submission value of ONE earlier member (not merely of their union) is
-     * that member's subset — a CDASH subset cut from its SDTM parent (CDASHIG 2.3 p. 21:16-21) —
-     * and its parent's extensibility governs it; the field is extensible iff any other member is
-     * ({@link #extensibleOf(ICodeList)}: an unspecified flag counts extensible). The first member
-     * always governs. The classification is measured in the bound CT, never read from the IG column
-     * a reference came from.
+     * G-515 (MC-D3): a field's extensibility over its resolved members —
+     * {@link CodelistUnionExtensibility#of(List)}, shared since G-516 with the by-name read
+     * ({@link #isCodelistListExtensible}) and the scenario library, so the two reads can never
+     * disagree.
      */
     private static boolean extensibleOf(List<ICodeList> aMembers)
     {
-        List<Set<String>> earlier = new ArrayList<>(aMembers.size());
-        for (ICodeList member : aMembers)
-        {
-            Set<String> values = submissionValues(member);
-            boolean subset = false;
-            for (Set<String> parent : earlier)
-            {
-                if (parent.containsAll(values))
-                {
-                    subset = true;
-                    break;
-                }
-            }
-            if (!subset && extensibleOf(member))
-            {
-                return true;
-            }
-            earlier.add(values);
-        }
-        return false;
-    }
-
-
-    private static Set<String> submissionValues(ICodeList aCodelist)
-    {
-        Set<String> values = new HashSet<>();
-        for (ICodelistEntry entry : aCodelist.getEntries())
-        {
-            if (entry.getCodeValue() != null)
-            {
-                values.add(entry.getCodeValue());
-            }
-        }
-        return values;
+        return CodelistUnionExtensibility.of(aMembers);
     }
 
 

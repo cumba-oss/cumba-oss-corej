@@ -28,6 +28,22 @@ import org.jspecify.annotations.Nullable;
  * passes an Exclude-only scope.</li>
  * </ul>
  *
+ * <h2>{@code Within} — the structure-qualified subclass condition (EG-SCOPE-01)</h2>
+ * <p>
+ * {@code Within} lists <b>data-structure</b> tokens (the {@code Data_Structures} vocabulary,
+ * {@link net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector#STRUCTURE_TOKENS}).
+ * When it is present, {@code Include} / {@code Exclude} apply only to a dataset of a listed
+ * structure — any detected structure token in the list, with the structure set's is-a, as
+ * {@code Data_Structures.Include} matches — and a dataset of any other structure passes the
+ * subclass facet. That is how a rule says "the ADVERSE EVENT occurrence dataset, beside these other
+ * structures" ({@code Include: [ADVERSE EVENT], Within: [OCCURRENCE DATA STRUCTURE]}) without
+ * dropping the other structures' legs. An undetermined structure is not within (a positive-match
+ * guard, like {@code Exclude}). {@code Within} without an {@code Include} or {@code Exclude} that
+ * restricts something is a load error (it would change nothing), and so are an empty
+ * {@code Within}, an {@code ALL} entry and a token outside the structure vocabulary
+ * ({@code PLAN-corej-engine-pack-l-gaps} §3.9, EP-Q3 (a), owner 2026-11-07).
+ * </p>
+ *
  * <p>
  * Unlike {@code Data_Structures} this field has no Python-engine runtime counterpart upstream (the
  * CORE rule schema defines it, nothing consumes it).
@@ -43,6 +59,13 @@ public class SubclassScope
 
     @JsonProperty("Exclude")
     private @Nullable List<String> exclude;
+
+    /**
+     * The data structures {@code Include} / {@code Exclude} apply to (EG-SCOPE-01); {@code null}
+     * when they apply to every dataset. Read by {@code ScopeMatcher.describeSubclassMismatch}.
+     */
+    @JsonProperty("Within")
+    private @Nullable List<String> within;
 
     /**
      * JSON keys under a {@code Scope.Subclasses} block that bound to no modelled property. The

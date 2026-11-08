@@ -149,8 +149,15 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals("FB:standard", p.getStandard());
         assertEquals(Optional.of(Boolean.FALSE), p.isCodelistExtensible("C66769"));
         assertEquals("FB:C66769", p.getCodelist("C66769").map(ICodeList::getName).orElseThrow());
+        // G-513 (P3): the fallback's CDASH Model
+        assertEquals("FB", p.cdashModel().name());
+        // G-516 (§10.1 M-b): the union read reaches the fallback with the caller's list
+        assertEquals(Optional.of(Boolean.TRUE), p.isCodelistListExtensible(List.of("FB", "X")));
         assertEquals(List.of("FB:QRS/Instrument"), p.getCodelistsOfClass("QRS", "Instrument")
                 .stream().map(ICodeList::getName).toList());
+        // U4 (P8): the bound CT's codelists are the fallback's
+        assertEquals(List.of("FB:bound"),
+                p.getBoundCtCodelists().stream().map(ICodeList::getName).toList());
         // PLAN-corej-engine-sdtm-increment-gaps G-351 / G-400
         assertEquals(List.of("FB:QRS/Test Code/PHQ-9"),
                 p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9").stream()
@@ -213,6 +220,7 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(List.of(), p.getModelVariablesForClass("EVENTS"));
         assertEquals(List.of(), p.getCodelistsOfClass("QRS", "Instrument"));
         assertEquals(List.of(), p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9"));
+        assertEquals(List.of(), p.getBoundCtCodelists(), "no fallback: no bound CT");
         assertEquals(net.cumba.corej.core.exec.QualifierLabel.UNSERVABLE,
                 p.getModelQualifierLabel("SEV"), "a Define-XML carries no model labels");
         assertEquals(net.cumba.corej.core.exec.QualifierName.UNSERVABLE,
@@ -224,6 +232,8 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(Map.of(), p.getCodelistCodeMap("AE", "AESEV"));
         assertEquals(Optional.empty(), p.getCodelist("C66769"));
         assertEquals(Optional.empty(), p.isCodelistExtensible("C66769"));
+        assertEquals(Optional.empty(), p.isCodelistListExtensible(List.of("C66769")));
+        assertEquals(net.cumba.corej.core.exec.CdashModel.NONE, p.cdashModel());
         // null, never an empty list or "": "no library behind this provider", not "publishes
         // nothing"
         assertNull(p.getStandardVariableNames());
@@ -289,11 +299,18 @@ class MetadataProviderDecoratorForwardingTest
                 new Tagged("COMP", true));
 
         assertEquals("BASE:C66769", p.getCodelist("C66769").map(ICodeList::getName).orElseThrow());
+        assertEquals(Optional.of(Boolean.TRUE), p.isCodelistListExtensible(List.of("BASE", "X")));
+        assertEquals(Optional.of(Boolean.FALSE), p.isCodelistListExtensible(List.of("COMP")),
+                "forwarded to the base, never answered by the companion");
+        assertEquals("BASE", p.cdashModel().name(), "the base's CDASH Model");
         assertEquals(List.of("BASE:attr/sdtmct-2024-09-27/Codelist Value"),
                 p.getCodelistAttribute("sdtmct-2024-09-27", "Codelist Value"));
         assertEquals(Map.of("BASE", "AE.AESEV"), p.getCodelistCodeMap("AE", "AESEV"));
         assertEquals(List.of("BASE:QRS/Instrument"), p.getCodelistsOfClass("QRS", "Instrument")
                 .stream().map(ICodeList::getName).toList());
+        assertEquals(List.of("BASE:bound"),
+                p.getBoundCtCodelists().stream().map(ICodeList::getName).toList(),
+                "U4 (P8): forwarded to the base");
         assertEquals(List.of("BASE:QRS/Test Code/PHQ-9"),
                 p.getCodelistsOfInstrument("QRS", "Test Code", "PHQ-9").stream()
                         .map(ICodeList::getName).toList());
@@ -414,6 +431,13 @@ class MetadataProviderDecoratorForwardingTest
         public List<ICodeList> getCodelistsOfClass(String aQrsClass, String aRole)
         {
             return List.of(codelist(aQrsClass + "/" + aRole));
+        }
+
+
+        @Override
+        public List<ICodeList> getBoundCtCodelists()
+        {
+            return List.of(codelist("bound"));
         }
 
 
@@ -593,6 +617,22 @@ class MetadataProviderDecoratorForwardingTest
         public Optional<Boolean> isCodelistExtensible(String codelistName)
         {
             return Optional.of(Boolean.FALSE);
+        }
+
+
+        /** A CDASH Model named by this provider's tag. */
+        @Override
+        public net.cumba.corej.core.exec.CdashModel cdashModel()
+        {
+            return net.cumba.corej.core.exec.CdashModel.of(tag, Map.of());
+        }
+
+
+        /** Answers {@code true} only for a list headed by this provider's own tag. */
+        @Override
+        public Optional<Boolean> isCodelistListExtensible(List<String> codelistNames)
+        {
+            return Optional.of(!codelistNames.isEmpty() && tag.equals(codelistNames.get(0)));
         }
 
 

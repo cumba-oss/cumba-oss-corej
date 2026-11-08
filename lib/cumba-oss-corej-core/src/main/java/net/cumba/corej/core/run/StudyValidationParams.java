@@ -489,7 +489,9 @@ public final class StudyValidationParams
      * scenarios} DS-Q1 (a), DS-D13): the sponsor convention the collected-date reader
      * ({@code date(x, format=…)}, the date predicates' {@code format=}, {@code date_from_parts})
      * reads an unknown day, month or year by. A house convention — CDASHIG states none — with
-     * lenient defaults ({@link net.cumba.corej.core.expr.eval.CollectedDateTokens#DEFAULT}).
+     * lenient defaults ({@link net.cumba.corej.core.expr.eval.CollectedDateTokens#DEFAULT}). It
+     * also carries the study's declared month names and collected layouts
+     * ({@code PLAN-corej-engine-pack-l-gaps} P6, G-511, EP-Q1 (a)), none by default.
      */
     public net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens()
     {
@@ -1075,9 +1077,9 @@ public final class StudyValidationParams
 
 
         /**
-         * The run's unknown-part tokens of collected dates
-         * ({@link StudyValidationParams#collectedDateTokens()}); {@code null} restores the lenient
-         * defaults.
+         * The run's collected-date convention — its unknown-part tokens, declared month names and
+         * collected layouts ({@link StudyValidationParams#collectedDateTokens()}); {@code null}
+         * restores the lenient defaults, nothing declared.
          *
          * @param aTokens
          *            the token sets, or {@code null}

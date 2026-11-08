@@ -505,13 +505,15 @@ public final class RuleInsight
         {
             return mismatch;
         }
-        mismatch = ScopeMatcher.describeDataStructureMismatch(aRule, aStructure == null ? List.of()
-                : AdamDataStructureDetector.structureSet(aStructure));
+        List<String> structures = aStructure == null ? List.of()
+                : AdamDataStructureDetector.structureSet(aStructure);
+        mismatch = ScopeMatcher.describeDataStructureMismatch(aRule, structures);
         if (mismatch != null)
         {
             return mismatch;
         }
-        mismatch = ScopeMatcher.describeSubclassMismatch(aRule, aSubclasses);
+        // EG-SCOPE-01: a Scope.Subclasses.Within reads the same structure set.
+        mismatch = ScopeMatcher.describeSubclassMismatch(aRule, structures, aSubclasses);
         if (mismatch != null)
         {
             return mismatch;

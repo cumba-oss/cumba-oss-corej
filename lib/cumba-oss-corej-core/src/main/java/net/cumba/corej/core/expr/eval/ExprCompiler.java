@@ -24,6 +24,7 @@ import net.cumba.corej.core.exec.ArithmeticSemantics;
 import net.cumba.corej.core.exec.BindingValue;
 import net.cumba.corej.core.exec.DatasetIdentity;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.DefineStandardReference;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.ExpressionResultCache;
 import net.cumba.corej.core.exec.GroupReadTable;
@@ -7980,6 +7981,9 @@ public final class ExprCompiler
     /** Runbook W1b DV, Q3 (c): the per-record Define-XML codelist decode accessor. */
     static final String CODELIST_DECODE = net.cumba.corej.core.expr.eval.spi.CompilerDispatchedCalls.CODELIST_DECODE;
 
+    /** P5 (EG-FSC-03): the per-record Define-XML codelist term-code accessor. */
+    static final String DEFINE_VARIABLE_TERM_CODE = net.cumba.corej.core.expr.eval.spi.CompilerDispatchedCalls.DEFINE_VARIABLE_TERM_CODE;
+
     /**
      * {@code codelist_decode(X)} ({@code PLAN-engine-gap-define-vlm-method} Q3 (c), runbook W1b DV,
      * coordinator D14): per record, the Define-XML decode of the record's value of {@code X} in the
@@ -7994,44 +7998,13 @@ public final class ExprCompiler
      */
     private static ValuePlan compileCodelistDecode(Expr.Call c)
     {
-        Expr arg = NameSlots.nameArgument(c);
-        boolean fromCursor = arg == null || isCurrentVariableName(arg);
-        String literalName = null;
-        if (!fromCursor)
-        {
-            literalName = switch (Objects.requireNonNull(arg))
-            {
-            case Expr.Ref ref -> ref.name();
-            case Expr.Lit lit when lit.kind() == Expr.LitKind.STRING -> (String) lit.value();
-            default -> throw unsupported(CODELIST_DECODE
-                    + " expects a column reference, a string literal, or varname()");
-            };
-            if (literalName.indexOf('.') > 0)
-            {
-                throw new RuleDefinitionException(CODELIST_DECODE + "(" + literalName
-                        + ") reads the Define-XML codelist of a column of the dataset under"
-                        + " evaluation: write it bare ("
-                        + literalName.substring(literalName.indexOf('.') + 1)
-                        + "), never qualified — a joined dataset's define metadata is not served");
-            }
-        }
-        boolean cursor = fromCursor;
-        String captured = literalName;
+        DefineCodelistTarget target = DefineCodelistTarget.of(c, CODELIST_DECODE);
         return run ->
         {
             EvaluationContext ctx = run.ctx();
             MetadataProvider define = ctx.getDefineProvider();
             String domain = ctx.getDomainName();
-            String var;
-            if (cursor)
-            {
-                Object resolved = ctx.resolveVariable("variable_name");
-                var = resolved == null ? null : resolved.toString();
-            }
-            else
-            {
-                var = captured == null ? null : resolveDomainPrefix(captured, ctx);
-            }
+            String var = target.variable(ctx);
             if (define == null || domain == null || var == null)
             {
                 return ConstVector.computedMissing();
@@ -8053,6 +8026,146 @@ public final class ExprCompiler
                 return decoded == null ? ScalarSemantics.computedMissing() : decoded;
             });
         };
+    }
+
+    /**
+     * The variable a per-record Define-XML codelist read names ({@code codelist_decode},
+     * {@code define_variable_term_code}): the cursor ({@code varname()} or no argument), or a bare
+     * column / a string literal naming a column of the dataset under evaluation. A qualified name
+     * is refused at compile time — a joined dataset's define metadata is not served.
+     */
+    private record DefineCodelistTarget(boolean cursor, @Nullable String literal)
+    {
+
+        static DefineCodelistTarget of(Expr.Call c, String function)
+        {
+            Expr arg = NameSlots.nameArgument(c);
+            if (arg == null || isCurrentVariableName(arg))
+            {
+                return new DefineCodelistTarget(true, null);
+            }
+            String literalName = switch (arg)
+            {
+            case Expr.Ref ref -> ref.name();
+            case Expr.Lit lit when lit.kind() == Expr.LitKind.STRING -> (String) lit.value();
+            default -> throw unsupported(
+                    function + " expects a column reference, a string literal, or varname()");
+            };
+            if (literalName.indexOf('.') > 0)
+            {
+                throw new RuleDefinitionException(function + "(" + literalName
+                        + ") reads the Define-XML codelist of a column of the dataset under"
+                        + " evaluation: write it bare ("
+                        + literalName.substring(literalName.indexOf('.') + 1)
+                        + "), never qualified — a joined dataset's define metadata is not served");
+            }
+            return new DefineCodelistTarget(false, literalName);
+        }
+
+
+        @Nullable
+        String variable(EvaluationContext ctx)
+        {
+            if (cursor)
+            {
+                Object resolved = ctx.resolveVariable("variable_name");
+                return resolved == null ? null : resolved.toString();
+            }
+            return literal == null ? null : resolveDomainPrefix(literal, ctx);
+        }
+    }
+
+    /**
+     * {@code define_variable_term_code(X)} ({@code PLAN-corej-engine-pack-l-gaps} P5, EG-FSC-03,
+     * EP-D6): per record, the NCI C-code of the record's value of {@code X} through the codelist
+     * the <b>study's define</b> binds to the variable — the term's own {@code nci:ExtCodeID} alias
+     * ({@code codelist_term_codes}), else the term's concept id in the bound CT codelist the define
+     * codelist's own {@code nci:ExtCodeID} alias ({@code ccode}) names. {@code X} takes the forms
+     * {@code codelist_decode} takes ({@link DefineCodelistTarget}). Missing for an empty value, a
+     * value that is not a term of the define's codelist (the define governs — an out-of-codelist
+     * value is another rule's concern), a variable without a define codelist, and a term neither
+     * leg codes. Bound CT only: without a usable library the CT leg is inert, never a
+     * newest-package guess. A {@code null} define provider yields missing on every row and the rule
+     * SKIPs via the DEFINE provider gate ({@code MetadataExprScan.readsDefinePerRecord}).
+     * Everything is resolved once per evaluation (the define's variable map, the CT codelist's term
+     * map); a row is a map lookup.
+     */
+    private static ValuePlan compileDefineVariableTermCode(Expr.Call c)
+    {
+        DefineCodelistTarget target = DefineCodelistTarget.of(c, DEFINE_VARIABLE_TERM_CODE);
+        return run ->
+        {
+            EvaluationContext ctx = run.ctx();
+            MetadataProvider define = ctx.getDefineProvider();
+            String domain = ctx.getDomainName();
+            String var = target.variable(ctx);
+            if (define == null || domain == null || var == null)
+            {
+                return ConstVector.computedMissing();
+            }
+            Map<String, String> variable = define.getVariableMetadata(domain, var);
+            Set<String> terms = new HashSet<>(
+                    DefineMetadataListCodec.decode(variable.get("codelist_coded_values")));
+            if (terms.isEmpty())
+            {
+                return ConstVector.computedMissing();
+            }
+            Map<String, String> itemCodes = DefineMetadataListCodec
+                    .decodeStringMap(variable.get("codelist_term_codes"));
+            Map<String, String> ctCodes = boundCtTermCodes(ctx.getLibraryProvider(),
+                    variable.get("ccode"));
+            IDataTable table = ctx.getTable();
+            DataTableMeta meta = table.getMetaData();
+            String column = var;
+            return new ComputedVector(run.rowCount(), DataValueType.STRING, row ->
+            {
+                // NF §1: an empty cell, a value outside the define's codelist or an uncoded term
+                // is the computed missing
+                String value = cellString(table, meta, column, row);
+                if (value == null || value.isEmpty() || !terms.contains(value))
+                {
+                    return ScalarSemantics.computedMissing();
+                }
+                String code = itemCodes.get(value);
+                if (code == null)
+                {
+                    code = ctCodes.get(value);
+                }
+                return code == null ? ScalarSemantics.computedMissing() : code;
+            });
+        };
+    }
+
+
+    /**
+     * The bound CT codelist {@code codelistCode} names, as submission value &rarr; term concept id;
+     * empty without a library, on a library that cannot be asked, for a blank code and for a
+     * codelist the bound CT does not hold.
+     */
+    private static Map<String, String> boundCtTermCodes(@Nullable MetadataProvider library,
+            @Nullable String codelistCode)
+    {
+        if (library == null || codelistCode == null || codelistCode.isBlank()
+                || library.isLibraryUnavailable())
+        {
+            return Map.of();
+        }
+        java.util.Optional<net.cumba.datatable.metadata.ICodeList> codelist = library
+                .getCodelist(codelistCode.strip());
+        if (codelist.isEmpty())
+        {
+            return Map.of();
+        }
+        Map<String, String> codes = new java.util.HashMap<>();
+        for (net.cumba.datatable.metadata.ICodelistEntry entry : codelist.get().getEntries())
+        {
+            String concept = entry.getConceptId();
+            if (entry.getCodeValue() != null && concept != null && !concept.isBlank())
+            {
+                codes.putIfAbsent(entry.getCodeValue(), concept);
+            }
+        }
+        return codes;
     }
 
     /**
@@ -8626,6 +8739,10 @@ public final class ExprCompiler
             if (CODELIST_DECODE.equals(c.name()) && c.args().size() <= 1)
             {
                 yield compileCodelistDecode(c);
+            }
+            if (DEFINE_VARIABLE_TERM_CODE.equals(c.name()) && c.args().size() <= 1)
+            {
+                yield compileDefineVariableTermCode(c);
             }
             if (net.cumba.corej.core.exec.ReferencedRecordCount.NAME.equals(c.name()))
             {
@@ -10666,6 +10783,32 @@ public final class ExprCompiler
     }
 
 
+    /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P4 (EG-FSC-01, EP-D5):
+     * {@code ds_is_nonstandard("DEFINE")} — {@code "true"} / {@code "false"} for the define's own
+     * statement, {@code null} (missing) for a dataset it does not declare; every other statement
+     * SKIPs the rule with its reason (a 2.0 define, an {@code ItemGroupDef} stating neither
+     * attribute, a provider that cannot read them).
+     */
+    private static @Nullable String defineNonStandard(MetadataProvider provider,
+            MetadataAttribute attr, String dataset)
+    {
+        DefineStandardReference reference = provider.getDefineStandardReference(dataset);
+        String reason = reference.unanswerableReason(dataset);
+        if (reason != null)
+        {
+            throw UnusableProviderAnswerException.refusal(attr.functionName(),
+                    ProviderNeed.Kind.DEFINE, reason);
+        }
+        return switch (reference)
+        {
+        case NON_STANDARD -> "true";
+        case STANDARD -> "false";
+        default -> null;
+        };
+    }
+
+
     private static @Nullable String readProviderLevel(@Nullable MetadataProvider provider,
             EvaluationContext ctx, MetadataAttribute attr, @Nullable String name,
             MetadataLevel level, String providerKey, @Nullable String joinedDataset)
@@ -10693,6 +10836,10 @@ public final class ExprCompiler
                 // subclass. DEFINE only (the level mask).
                 List<String> declared = provider.getDefineDeclaredSubClasses(dataset);
                 return declared == null ? null : DefineMetadataListCodec.encode(declared);
+            }
+            if (attr == MetadataAttribute.DS_IS_NONSTANDARD)
+            {
+                return defineNonStandard(provider, attr, dataset);
             }
             meta = provider.getDatasetMetadata(dataset); // tier 1 — the name
             // Fix #370 — the CDISC Library publishes DOMAINS, never the sponsor's split-member file
@@ -12577,6 +12724,20 @@ public final class ExprCompiler
                                     net.cumba.corej.core.exec.LibraryLists.LEVELS,
                                     net.cumba.corej.core.exec.LibraryLists.RETURNTYPE_PARAMETER,
                                     net.cumba.corej.core.exec.LibraryLists.RETURNTYPES)),
+                    // PLAN-corej-engine-pack-l-gaps G-513 (EP-D2): the CDASH Model class
+                    Map.entry(net.cumba.corej.core.exec.CdashModelReads.ROOTS,
+                            map1(net.cumba.corej.core.exec.CdashModelReads.CLASS_PARAMETER,
+                                    net.cumba.corej.core.exec.CdashModelReads.CLASSES)),
+                    // PLAN-corej-engine-pack-l-gaps U4 (EP-Q2 (a)): the class a PK unit codelist
+                    // serves
+                    Map.entry(net.cumba.corej.core.exec.PkNormalization.UNIT_TERMS,
+                            map1(net.cumba.corej.core.exec.PkNormalization.NORMALIZATION_PARAMETER,
+                                    net.cumba.corej.core.exec.PkNormalization.UNIT_CLASSES)),
+                    // PLAN-corej-engine-pack-l-gaps P10b (G-511): the part of the declared
+                    // collected-date convention
+                    Map.entry(net.cumba.corej.core.exec.CollectedDateConvention.NAME,
+                            map1(net.cumba.corej.core.exec.CollectedDateConvention.PART_PARAMETER,
+                                    net.cumba.corej.core.exec.CollectedDateConvention.PARTS)),
                     // PLAN-ct-class-exemption-data-rules CC1: the QRS class and role
                     Map.entry(net.cumba.corej.core.exec.LibraryLists.CT_CLASS_TERMS,
                             map2(net.cumba.corej.core.exec.LibraryLists.CT_CLASS_PARAMETER,
@@ -12640,6 +12801,10 @@ public final class ExprCompiler
     private static final Map<String, Map<String, Set<String>>> STATIC_LIST_VOCABULARIES = Map.of(
             net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY,
             Map.of(net.cumba.corej.core.exec.LibraryLists.CORE_PARAMETER,
+                    net.cumba.corej.core.exec.LibraryLists.CORES),
+            // PLAN-corej-engine-pack-l-gaps EG-FSC-02: the same core= on the per-row Library read
+            net.cumba.corej.core.exec.ReferencedLibraryVariables.NAME,
+            Map.of(net.cumba.corej.core.exec.ReferencedLibraryVariables.CORE_PARAMETER,
                     net.cumba.corej.core.exec.LibraryLists.CORES));
 
     private static final Map<String, Set<String>> LIST_EXPRESSION_PARAMETERS = Map.of(
@@ -12920,6 +13085,47 @@ public final class ExprCompiler
                 // codelists / ct_package_types is the type half's
                 // (rejectWrongTypedLiteralsAtPerCallParameters, stage A where it walks).
             }
+        }
+        if (net.cumba.corej.core.exec.LibraryLists.CODELIST_TERMS.equals(descriptor.name()))
+        {
+            rejectTermLevelExtensible(params, bound);
+        }
+    }
+
+
+    /**
+     * G-516 ({@code PLAN-corej-engine-pack-l-gaps} EP-D3): {@code returntype="extensible"} is a
+     * codelist-level read — a codelist is extensible, a term is not — so with {@code level="term"}
+     * it is a load error rather than a silent projection. Both are literals by the vocabulary check
+     * above.
+     */
+    private static void rejectTermLevelExtensible(List<Parameter> params,
+            List<@Nullable Expr> bound)
+    {
+        String level = null;
+        String returntype = null;
+        for (int i = 0; i < bound.size() && i < params.size(); i++)
+        {
+            if (bound.get(i) instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING)
+            {
+                String name = params.get(i).name();
+                if (net.cumba.corej.core.exec.LibraryLists.LEVEL_PARAMETER.equals(name))
+                {
+                    level = String.valueOf(lit.value());
+                }
+                else if (net.cumba.corej.core.exec.LibraryLists.RETURNTYPE_PARAMETER.equals(name))
+                {
+                    returntype = String.valueOf(lit.value());
+                }
+            }
+        }
+        if (net.cumba.corej.core.exec.LibraryLists.RETURNTYPE_EXTENSIBLE.equals(returntype)
+                && !"codelist".equals(level))
+        {
+            throw unsupported("argument 'returntype' of '"
+                    + net.cumba.corej.core.exec.LibraryLists.CODELIST_TERMS
+                    + "' is \"extensible\", a codelist-level read: it takes level=\"codelist\","
+                    + " not level=\"" + level + "\"");
         }
     }
 

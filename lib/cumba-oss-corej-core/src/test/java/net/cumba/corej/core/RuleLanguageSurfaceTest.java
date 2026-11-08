@@ -257,9 +257,8 @@ class RuleLanguageSurfaceTest
                         "\nlibrary_variable_label_template -> label_template(\"LIBRARY\")\n"),
                 surface);
         assertTrue(surface.contains("\nstatic-parameters:\n"), surface);
-        assertTrue(
-                surface.contains(
-                        "\ncodelist_terms.returntype: literal {code,pref_term,synonym,value}\n"),
+        assertTrue(surface.contains(
+                "\ncodelist_terms.returntype: literal {code,extensible,pref_term,synonym,value}\n"),
                 surface);
         assertTrue(surface.contains("\nrow_max.name_pattern: literal\n"), surface);
         assertTrue(surface.contains("\ncolumn_series_metadata.name: literal\n"), surface);

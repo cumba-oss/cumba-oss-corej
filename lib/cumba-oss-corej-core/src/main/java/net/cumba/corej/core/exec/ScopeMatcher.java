@@ -1568,7 +1568,7 @@ public final class ScopeMatcher
      * rule authors the field yet" and then "no shipped rule authors Exclude"; both zeros are gone.
      * Triage finding S3.) Tokens are compared via {@link #normalize} (case/separator-insensitive),
      * consistent with the class matcher. Lifted over the set exactly as
-     * {@link #describeSubclassMismatch(Rule, List)} lifts the subclass gate:
+     * {@link #describeSubclassMismatch(Rule, List, List)} lifts the subclass gate:
      * <ul>
      * <li>{@code Include} (without {@code ALL}) is satisfied when <b>any</b> detected token is in
      * the list — so an {@code Include:[BASIC DATA STRUCTURE]} rule covers a device BDS dataset,
@@ -1686,22 +1686,69 @@ public final class ScopeMatcher
      * (decided 2026-07-26). No engine-side Python counterpart exists upstream (schema-only field).
      * Tokens compare via {@link #normalize}.
      *
+     * <p>
+     * EG-SCOPE-01 ({@code PLAN-corej-engine-pack-l-gaps} §3.9, EP-Q3 (a)): a
+     * {@code Scope.Subclasses.Within} list of data-structure tokens restricts the two lists to the
+     * datasets of a listed structure. A dataset is within when <b>any</b> detected structure token
+     * is in the list (the structure set's is-a included: a medical-device occurrence dataset is
+     * within {@code [OCCURRENCE DATA STRUCTURE]}), exactly as {@code Data_Structures.Include}
+     * matches; a dataset not within passes this facet, and so does an undetermined (empty)
+     * structure set — {@code Within} is a positive-match guard, like {@code Exclude}. A mismatch of
+     * a within dataset appends the structure and the list, so the skip reason says why the subclass
+     * was asked at all. Without {@code Within} the structures are not read and every reason is
+     * byte-identical to before. ⛔ There is deliberately no overload without the structures: a
+     * caller that could omit them would skip every {@code Within} silently.
+     * </p>
+     *
      * @param rule
      *            the rule to check
+     * @param detectedStructures
+     *            the dataset's detected structure set, most-specific first, as the
+     *            {@code Data_Structures} gate reads it; empty when undetermined
      * @param detectedSubclasses
      *            the dataset's detected/declared subclass tokens, empty when none
      * @return {@code null} when matching, otherwise the mismatch description
      */
     public static @Nullable String describeSubclassMismatch(Rule rule,
-            List<String> detectedSubclasses)
+            List<String> detectedStructures, List<String> detectedSubclasses)
     {
         Scope scope = rule.getScope();
         if (scope == null || scope.getSubclasses() == null)
         {
             return null;
         }
-        List<String> include = scope.getSubclasses().getInclude();
-        List<String> exclude = scope.getSubclasses().getExclude();
+        List<String> within = scope.getSubclasses().getWithin();
+        String withinNote = "";
+        if (within != null && !within.isEmpty())
+        {
+            String withinEntry = null;
+            for (String detected : detectedStructures)
+            {
+                withinEntry = firstNormalizedEntry(within, detected);
+                if (withinEntry != null)
+                {
+                    break;
+                }
+            }
+            if (withinEntry == null)
+            {
+                // EG-SCOPE-01: not of a Within structure (an undetermined structure included) —
+                // the subclass lists do not apply, the facet passes.
+                return null;
+            }
+            withinNote = " (data structure " + describeDetectedStructures(detectedStructures)
+                    + " is in Scope.Subclasses.Within " + within + ")";
+        }
+        String mismatch = describeSubclassListMismatch(scope.getSubclasses().getInclude(),
+                scope.getSubclasses().getExclude(), detectedSubclasses);
+        return mismatch == null ? null : mismatch + withinNote;
+    }
+
+
+    /** The {@code Include} / {@code Exclude} half of {@link #describeSubclassMismatch}. */
+    private static @Nullable String describeSubclassListMismatch(@Nullable List<String> include,
+            @Nullable List<String> exclude, List<String> detectedSubclasses)
+    {
         if (include != null && !include.isEmpty() && !include.contains(ALL))
         {
             if (detectedSubclasses.isEmpty())

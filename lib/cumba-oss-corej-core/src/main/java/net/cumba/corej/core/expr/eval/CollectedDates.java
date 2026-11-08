@@ -18,6 +18,15 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
+ * ⭐ <b>The study's declared convention</b> ({@code PLAN-corej-engine-pack-l-gaps} P6, G-511, EP-Q1
+ * (a)): the month tables the run declares are read beside the English abbreviations (by
+ * {@code date_from_parts} too), and the layouts it declares ({@link CollectedDateLayout}) beside
+ * the house layout {@code DD-MON-YYYY} — the date part of every {@code format=} word. A value two
+ * of the run's layouts read as two different dates (June 8 or August 6) is unreadable: the reader
+ * never guesses. Undeclared, the reader is exactly the house reader.
+ * </p>
+ *
+ * <p>
  * <b>What a value becomes</b> (DS-D1):
  * </p>
  * <ul>
@@ -59,12 +68,6 @@ public final class CollectedDates
 
     /** The time formats of {@code time} (DS-Q1 (a)). */
     public static final Set<String> TIME_FORMATS = Set.of("HH", "HH:MM", "HH:MM:SS");
-
-    /** The English month abbreviations, January first — shared with {@code date_from_parts}. */
-    private static final String[] MONTHS =
-    {
-            "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
-    };
 
     /** The width of the widest rendering, {@code YYYY-MM-DDTHH:MM:SS}. */
     private static final int ISO_WIDTH = 19;
@@ -242,21 +245,57 @@ public final class CollectedDates
         {
             return unreadable(s);
         }
-        int d1 = s.indexOf('-');
-        int d2 = d1 < 0 ? -1 : s.indexOf('-', d1 + 1);
-        int d3 = d2 < 0 ? -1 : s.indexOf('-', d2 + 1);
+        Object date = readDate(s, dateEnd, timeFrom, end, CollectedDateLayout.HOUSE, tokens);
+        for (CollectedDateLayout layout : tokens.layouts())
+        {
+            // G-511: every declared layout beside the house one; two layouts that read the value
+            // as two different dates leave it unreadable — the reader never guesses (EP-Q1 (a))
+            Object other = readDate(s, dateEnd, timeFrom, end, layout, tokens);
+            if (date == null)
+            {
+                date = other;
+            }
+            else if (other != null && !other.equals(date))
+            {
+                return unreadable(s);
+            }
+        }
+        return date != null ? date : unreadable(s);
+    }
+
+
+    /**
+     * The date part {@code s[0, dateEnd)} read in {@code layout} — ISO text with the time
+     * {@code s[timeFrom, end)} appended when {@code timeFrom >= 0}, or a fully unknown
+     * {@link CollectedDate} — or {@code null} when the layout cannot read it.
+     */
+    private static @Nullable Object readDate(String s, int dateEnd, int timeFrom, int end,
+            CollectedDateLayout layout, CollectedDateTokens tokens)
+    {
+        int d1 = s.indexOf(layout.first());
+        int d2 = d1 < 0 ? -1 : s.indexOf(layout.second(), d1 + 1);
+        int d3 = d2 < 0 ? -1 : s.indexOf(layout.second(), d2 + 1);
         if (d1 < 0 || d2 < 0 || d2 >= dateEnd || (d3 >= 0 && d3 < dateEnd))
         {
-            return unreadable(s);
+            return null;
         }
-        boolean dayUnknown = CollectedDateTokens.matches(tokens.day(), s, 0, d1);
-        boolean monthUnknown = CollectedDateTokens.matches(tokens.month(), s, d1 + 1, d2);
-        boolean yearUnknown = CollectedDateTokens.matches(tokens.year(), s, d2 + 1, dateEnd);
-        int month = monthUnknown ? 0 : month(s, d1 + 1, d2);
-        if ((!dayUnknown && !digits(s, 0, d1, 2)) || (!monthUnknown && month == 0)
-                || (!yearUnknown && !digits(s, d2 + 1, dateEnd, 4)))
+        // DS-D7: the part bounds by position, no array and no substring per row
+        int dayFrom = partFrom(layout.dayAt(), d1, d2);
+        int dayTo = partTo(layout.dayAt(), d1, d2, dateEnd);
+        int monthFrom = partFrom(layout.monthAt(), d1, d2);
+        int monthTo = partTo(layout.monthAt(), d1, d2, dateEnd);
+        int yearFrom = partFrom(layout.yearAt(), d1, d2);
+        int yearTo = partTo(layout.yearAt(), d1, d2, dateEnd);
+        boolean dayUnknown = CollectedDateTokens.matches(tokens.day(), s, dayFrom, dayTo);
+        boolean monthUnknown = CollectedDateTokens.matches(tokens.month(), s, monthFrom, monthTo);
+        boolean yearUnknown = CollectedDateTokens.matches(tokens.year(), s, yearFrom, yearTo);
+        int month = monthUnknown ? 0
+                : layout.monthByName() ? tokens.monthOf(s, monthFrom, monthTo)
+                        : numericMonth(s, monthFrom, monthTo);
+        if ((!dayUnknown && !digits(s, dayFrom, dayTo, 2)) || (!monthUnknown && month == 0)
+                || (!yearUnknown && !digits(s, yearFrom, yearTo, 4)))
         {
-            return unreadable(s);
+            return null;
         }
         boolean timeFollows = timeFrom >= 0;
         if (dayUnknown && monthUnknown && yearUnknown && !timeFollows)
@@ -264,14 +303,40 @@ public final class CollectedDates
             // DS-Q4 (ii-a): valid, partial, unpositionable — and no ISO text exists for it
             return new CollectedDate(s, CollectedDate.State.FULLY_UNKNOWN);
         }
-        StringBuilder iso = iso(yearUnknown ? UNKNOWN : number(s, d2 + 1, dateEnd),
-                monthUnknown ? UNKNOWN : month, dayUnknown ? UNKNOWN : number(s, 0, d1),
+        StringBuilder iso = iso(yearUnknown ? UNKNOWN : number(s, yearFrom, yearTo),
+                monthUnknown ? UNKNOWN : month, dayUnknown ? UNKNOWN : number(s, dayFrom, dayTo),
                 timeFollows);
         if (timeFollows)
         {
             iso.append('T').append(s, timeFrom, end);
         }
         return iso.toString();
+    }
+
+
+    /** The first index of the part at position {@code at}, the separators at {@code d1, d2}. */
+    private static int partFrom(int at, int d1, int d2)
+    {
+        return at == 0 ? 0 : at == 1 ? d1 + 1 : d2 + 1;
+    }
+
+
+    /** The end index of the part at position {@code at}. */
+    private static int partTo(int at, int d1, int d2, int dateEnd)
+    {
+        return at == 0 ? d1 : at == 1 ? d2 : dateEnd;
+    }
+
+
+    /** The month of the two digits {@code s[from, to)}, {@code 01}–{@code 12}, or {@code 0}. */
+    private static int numericMonth(String s, int from, int to)
+    {
+        if (!digits(s, from, to, 2))
+        {
+            return 0;
+        }
+        int m = number(s, from, to);
+        return m >= 1 && m <= 12 ? m : 0;
     }
 
     /** A part with no value: an unknown-part token, or (for {@link #fromParts}) not collected. */
@@ -367,22 +432,22 @@ public final class CollectedDates
 
     /**
      * One row of {@code date_from_parts} (DS-Q1 (a)): each part Num or Char — the year four digits,
-     * the month an English abbreviation (any case) or a number 1–12, the day one or two digits — or
-     * an unknown-part token of the run; the function <b>never imputes</b> (CDASHIG 2.3 p. 17): a
-     * part that is blank, a token or a {@code MissingValue} (a Num field not collected) is omitted,
-     * so a blank day gives the year-month, a blank year a year-masked value, a blank month with a
-     * day a month-masked one. A part of another shape makes the date unreadable
-     * ({@link CollectedDate.State#UNREADABLE}); a date whose parts are all tokens is fully unknown;
-     * one whose parts are all blank is blank ({@code ""}), or the first part's missing when one is
-     * a {@code MissingValue}. Calendar validity is the ISO reader's ({@code 31} / {@code FEB} →
-     * {@code …-02-31}, invalid).
+     * the month an English abbreviation or a declared name (any case) or a number 1–12, the day one
+     * or two digits — or an unknown-part token of the run; the function <b>never imputes</b>
+     * (CDASHIG 2.3 p. 17): a part that is blank, a token or a {@code MissingValue} (a Num field not
+     * collected) is omitted, so a blank day gives the year-month, a blank year a year-masked value,
+     * a blank month with a day a month-masked one. A part of another shape makes the date
+     * unreadable ({@link CollectedDate.State#UNREADABLE}); a date whose parts are all tokens is
+     * fully unknown; one whose parts are all blank is blank ({@code ""}), or the first part's
+     * missing when one is a {@code MissingValue}. Calendar validity is the ISO reader's ({@code 31}
+     * / {@code FEB} → {@code …-02-31}, invalid).
      */
     static Object fromParts(TypedValue year, TypedValue month, TypedValue day,
             CollectedDateTokens tokens)
     {
-        int y = part(year, tokens.year(), 0);
-        int m = part(month, tokens.month(), 1);
-        int d = part(day, tokens.day(), 2);
+        int y = part(year, tokens.year(), 0, tokens);
+        int m = part(month, tokens.month(), 1, tokens);
+        int d = part(day, tokens.day(), 2, tokens);
         if (y == UNREADABLE || m == UNREADABLE || d == UNREADABLE)
         {
             return new CollectedDate(text(day) + "-" + text(month) + "-" + text(year),
@@ -416,7 +481,8 @@ public final class CollectedDates
      * One part's number, {@link #UNKNOWN} for a part not collected or a token, or
      * {@link #UNREADABLE}: {@code kind} 0 the year, 1 the month, 2 the day.
      */
-    private static int part(TypedValue tv, Set<String> tokens, int kind)
+    private static int part(TypedValue tv, Set<String> tokens, int kind,
+            CollectedDateTokens convention)
     {
         if (tv.missing() != null)
         {
@@ -438,7 +504,7 @@ public final class CollectedDates
         }
         if (kind == 1)
         {
-            int abbreviated = month(s, 0, s.length());
+            int abbreviated = convention.monthOf(s, 0, s.length());
             if (abbreviated != 0)
             {
                 return abbreviated;
@@ -486,35 +552,6 @@ public final class CollectedDates
     private static String text(TypedValue tv)
     {
         return tv.missing() != null ? "" : tv.cell().getValueAsString();
-    }
-
-
-    /**
-     * The month number {@code 1}–{@code 12} of the English abbreviation {@code s[from, to)},
-     * case-insensitively, or {@code 0} — the table {@code date_from_parts} shares.
-     *
-     * @param s
-     *            the text
-     * @param from
-     *            the first index
-     * @param to
-     *            the end index (exclusive)
-     * @return the month, or {@code 0}
-     */
-    public static int month(String s, int from, int to)
-    {
-        if (to - from != 3)
-        {
-            return 0;
-        }
-        for (int m = 0; m < MONTHS.length; m++)
-        {
-            if (s.regionMatches(true, from, MONTHS[m], 0, 3))
-            {
-                return m + 1;
-            }
-        }
-        return 0;
     }
 
 

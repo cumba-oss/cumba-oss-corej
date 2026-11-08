@@ -739,7 +739,8 @@ public final class ScenarioRunner
         resolver = DatasetResolver.WithInventory.withDeclaredDomains(resolver, defineProvider);
         EvalOutcome outcome = evaluate(aRule, aPrimary, resolver, aScenario.getDomain(), library,
                 defineProvider, dictionaries, vlm, aScenario.getRunLevel(),
-                Set.copyOf(aScenario.getReportedAbsent()), aObserver, results);
+                Set.copyOf(aScenario.getReportedAbsent()), aObserver, results,
+                collectedDates(aScenario));
         return new ScenarioEvaluation(ScopeGate.IN, outcome, results, null);
     }
 
@@ -1030,6 +1031,55 @@ public final class ScenarioRunner
             @Nullable Severity aRunLevel, Set<String> aReportedDatasets,
             @Nullable ExecutionObserver aObserver, List<RuleExecutionResult> aResults)
     {
+        return evaluate(aRule, aPrimary, aResolver, aDomain, aLibrary, aDefine, aDictionaries, aVlm,
+                aRunLevel, aReportedDatasets, aObserver, aResults,
+                net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT);
+    }
+
+
+    /**
+     * {@link #evaluate(Rule, OverlayDataTable, DatasetResolver.WithInventory, String, MetadataProvider, MetadataProvider, RuntimeDictionaryProvider, VlmResolver, Severity, Set, ExecutionObserver, List)}
+     * on a run that declares {@code aCollectedDates} — the scenario's {@code #collected-dates}
+     * ({@code PLAN-corej-engine-pack-l-gaps} P10b, G-511), handed to the engine exactly as a
+     * production run hands it ({@code StudyValidationParams}).
+     *
+     * @param aRule
+     *            the rule
+     * @param aPrimary
+     *            the primary dataset
+     * @param aResolver
+     *            the scenario's dataset resolver
+     * @param aDomain
+     *            the scenario's domain
+     * @param aLibrary
+     *            the library provider, or {@code null}
+     * @param aDefine
+     *            the define provider, or {@code null}
+     * @param aDictionaries
+     *            the dictionary provider, or {@code null}
+     * @param aVlm
+     *            the VLM resolver, or {@code null}
+     * @param aRunLevel
+     *            the scenario's {@code #runLevel}, or {@code null} for the engine default
+     * @param aReportedDatasets
+     *            the scenario's {@code #reported-absent} datasets (upper case)
+     * @param aObserver
+     *            the observer, or {@code null}
+     * @param aResults
+     *            receives every engine result
+     * @param aCollectedDates
+     *            the run's collected-date convention ({@code CollectedDateTokens.DEFAULT} when the
+     *            scenario declares none)
+     * @return the folded outcome
+     */
+    public static EvalOutcome evaluate(Rule aRule, OverlayDataTable aPrimary,
+            DatasetResolver.WithInventory aResolver, String aDomain,
+            @Nullable MetadataProvider aLibrary, @Nullable MetadataProvider aDefine,
+            @Nullable RuntimeDictionaryProvider aDictionaries, @Nullable VlmResolver aVlm,
+            @Nullable Severity aRunLevel, Set<String> aReportedDatasets,
+            @Nullable ExecutionObserver aObserver, List<RuleExecutionResult> aResults,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens aCollectedDates)
+    {
         // nativeEval=true runs the native expression engine — the engine production uses
         // (StudyValidationParams / LibraryValidator both default nativeEval=true; the legacy
         // engine has been removed). Mirrors AbstractSdtmRuleTest.execute.
@@ -1044,7 +1094,7 @@ public final class ScenarioRunner
         case WildcardExpander.ExpansionResult.NotApplicable _ ->
         {
             RuleExecutionResult r = execute(aRule, aPrimary, aResolver, aDomain, aLibrary, aDefine,
-                    aDictionaries, aVlm, aRunLevel, aReportedDatasets, aObserver);
+                    aDictionaries, aVlm, aRunLevel, aReportedDatasets, aObserver, aCollectedDates);
             aResults.add(r);
             // R5 (owner 2026-10-22): an errored run's error carrier (`__error__`) is no violation
             // and is not counted — the run is reported as errored
@@ -1080,7 +1130,8 @@ public final class ScenarioRunner
             for (Rule r : concrete)
             {
                 RuleExecutionResult res = execute(r, aPrimary, aResolver, aDomain, aLibrary,
-                        aDefine, aDictionaries, aVlm, aRunLevel, aReportedDatasets, aObserver);
+                        aDefine, aDictionaries, aVlm, aRunLevel, aReportedDatasets, aObserver,
+                        aCollectedDates);
                 aResults.add(res);
                 if (!(res.isSkipped() || res.isError()))
                 {
@@ -1128,7 +1179,8 @@ public final class ScenarioRunner
             @Nullable MetadataProvider aLibrary, @Nullable MetadataProvider aDefine,
             @Nullable RuntimeDictionaryProvider aDictionaries, @Nullable VlmResolver aVlm,
             @Nullable Severity aRunLevel, Set<String> aReportedDatasets,
-            @Nullable ExecutionObserver aObserver)
+            @Nullable ExecutionObserver aObserver,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens aCollectedDates)
     {
         // Plan C §3.4: the scenario's `#runLevel`, or the engine default (Warning) when it
         // declares none — so every scenario in this suite that says nothing is a
@@ -1148,11 +1200,16 @@ public final class ScenarioRunner
         // EvalOutcome.truncated is always false from this runner — the field and
         // ViolationLocationCheck's truncation refusal serve callers that hand in a capped
         // RuleExecutionResult (DC-cj-2, kept by precedent CL-Q1)
+        // PLAN-corej-engine-pack-l-gaps P10b (G-511): the scenario's #collected-dates reaches the
+        // engine through the same parameter a production run's StudyValidationParams fills; the
+        // define presence is the one the shorter overload derived
         RuleExecutionResult result = RuleRunner.execute(aRule, aPrimary, aResolver, aDomain,
                 aLibrary, joinCache, aDefine, Integer.MAX_VALUE, null, aDictionaries, aVlm,
+                aDefine != null ? net.cumba.corej.core.exec.DefinePresence.PARSED
+                        : net.cumba.corej.core.exec.DefinePresence.ABSENT,
                 aReportedDatasets,
                 net.cumba.corej.core.run.StudyValidationService.crossStandardDatasets(aLibrary),
-                EngineLimits.resolveSeverityThreshold(aRunLevel));
+                EngineLimits.resolveSeverityThreshold(aRunLevel), null, aCollectedDates);
         if (aObserver != null)
         {
             // PLAN-output-variable-null-key-provenance §2.1: the corpus's finding-map null guard
@@ -1162,6 +1219,16 @@ public final class ScenarioRunner
                     result);
         }
         return result;
+    }
+
+
+    /** The scenario's declared collected-date convention, or the house one (P10b). */
+    private static net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDates(
+            RuleTestScenario aScenario)
+    {
+        net.cumba.corej.core.expr.eval.CollectedDateTokens declared = aScenario.getCollectedDates();
+        return declared != null ? declared
+                : net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT;
     }
 
     // ---- sidecars and dictionaries -------------------------------------------------------

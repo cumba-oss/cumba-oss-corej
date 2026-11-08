@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.DefineStandardReference;
 import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
@@ -159,6 +160,11 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
         // empty object so a variable with no decode-carrying codelist reads as "no expectation".
         String codeDecode = genVar.get("codelist_code_decode");
         out.put("codelist_code_decode", codeDecode != null ? codeDecode : "{}");
+        // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): the variable-level CodedValue -> term
+        // C-code
+        // map (JSON object), defaulting to the empty object, backing define_variable_term_code.
+        String termCodes = genVar.get("codelist_term_codes");
+        out.put("codelist_term_codes", termCodes != null ? termCodes : "{}");
         return out;
     }
 
@@ -490,6 +496,17 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
 
 
     /**
+     * U4 (P8): the bound CT's codelists are the Library fallback's, empty without one — the
+     * Define-XML's own codelists carry no NCI preferred term (a capability, never inherited).
+     */
+    @Override
+    public List<ICodeList> getBoundCtCodelists()
+    {
+        return fallback != null ? fallback.getBoundCtCodelists() : List.of();
+    }
+
+
+    /**
      * Forwards to the Library fallback; without one the label cannot be served (G-400): a
      * Define-XML carries no model qualifier labels.
      */
@@ -585,6 +602,19 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
             return null;
         }
         return define.getDeclaredSubClasses(datasetName);
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P4 (EG-FSC-01): the define's own statement, never the
+     * fallback's — the datatable-backed fallback carries no {@code def:IsNonStandard} /
+     * {@code def:StandardOID}, and {@code ds_is_nonstandard("DEFINE")} answers what the Define-XML
+     * states.
+     */
+    @Override
+    public DefineStandardReference getDefineStandardReference(String datasetName)
+    {
+        return define.getStandardReference(datasetName);
     }
 
 
@@ -801,6 +831,26 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
         // No fallback -> unresolvable (empty), matching the F-corej-ct-02 miss contract; the
         // pre-Optional form answered `false` here, which was a third miss behaviour.
         return fallback != null ? fallback.isCodelistExtensible(codelistName) : Optional.empty();
+    }
+
+
+    /** G-513 (P3): the fallback's CDASH Model; without one, none is bound. */
+    @Override
+    public net.cumba.corej.core.exec.CdashModel cdashModel()
+    {
+        return fallback != null ? fallback.cdashModel() : net.cumba.corej.core.exec.CdashModel.NONE;
+    }
+
+
+    /**
+     * G-516 (§10.1 M-b): the bound CT's answer through the fallback; no fallback ⇒ unresolvable
+     * (empty), as {@link #isCodelistExtensible}.
+     */
+    @Override
+    public Optional<Boolean> isCodelistListExtensible(List<String> codelistNames)
+    {
+        return fallback != null ? fallback.isCodelistListExtensible(codelistNames)
+                : Optional.empty();
     }
 
 

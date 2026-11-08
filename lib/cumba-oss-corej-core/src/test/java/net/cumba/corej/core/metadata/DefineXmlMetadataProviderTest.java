@@ -529,7 +529,7 @@ class DefineXmlMetadataProviderTest
                 Map.entry("ordinal", "6"), Map.entry("ccode", "C66769"),
                 Map.entry("codelist_coded_codes", "[]"), Map.entry("codelist_coded_values", "[]"),
                 Map.entry("codelist_extended_values", "[]"),
-                Map.entry("codelist_code_decode", "{}"));
+                Map.entry("codelist_code_decode", "{}"), Map.entry("codelist_term_codes", "{}"));
         DefineXmlMetadataProvider provider = new DefineXmlMetadataProvider(oneVariable(itemDef),
                 null);
 

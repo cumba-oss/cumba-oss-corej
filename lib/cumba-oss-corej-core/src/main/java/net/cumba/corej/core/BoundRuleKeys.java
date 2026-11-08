@@ -98,7 +98,8 @@ public final class BoundRuleKeys
 
     public static final Set<String> DATA_STRUCTURE_SCOPE = Set.of("Include", "Exclude");
 
-    public static final Set<String> SUBCLASS_SCOPE = Set.of("Include", "Exclude");
+    /** {@code Scope.Subclasses} — {@code Within} is EG-SCOPE-01's structure qualifier. */
+    public static final Set<String> SUBCLASS_SCOPE = Set.of("Include", "Exclude", "Within");
 
     /** A {@code Scope.Scenarios[]} entry ({@code PLAN-corej-engine-cdash-scenarios} DS-D2). */
     public static final Set<String> SCENARIO_SCOPE = Set.of("Domain", "Scenario");

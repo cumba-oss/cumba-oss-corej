@@ -219,6 +219,46 @@ class RuleInsightTest
         assertEquals("OCCURRENCE DATA STRUCTURE", byName.get("ADAE").datasetClass());
     }
 
+
+    /**
+     * EG-SCOPE-01: the universe judges {@code Scope.Subclasses.Within} on each structure's token —
+     * the generic occurrence structure (no subclass) is out, the ADAE structure (ADVERSE EVENT) and
+     * every structure outside the {@code Within} list are in.
+     */
+    @Test
+    void aWithinRulesUniverseKeepsTheOtherStructures()
+    {
+        AssembledRule assembled = AuthoredRuleAssembler.assemble("""
+                Core:
+                  Id: "CDISC-AD9002"
+                  Status: "Published"
+                  Version: "1"
+                Description: "an ADAE-or-other rule"
+                Executability: "Fully Executable"
+                Scope:
+                  Subclasses:
+                    Include:
+                    - "ADVERSE EVENT"
+                    Within:
+                    - "OCCURRENCE DATA STRUCTURE"
+                Check:
+                  expression: 'not empty(STUDYID)'
+                Outcome:
+                  Message: "STUDYID is empty"
+                """, null, List.of(new StandardRef("adamig-1-3", StandardRef.Role.PRIMARY)));
+        Rule rule = assembled.rule();
+        assertNotNull(rule, assembled.diagnostics().toString());
+        ScopeUniverse u = RuleInsight.scopeUniverse(rule, new AdamStore(),
+                List.of("standards/adam/adamig-1-3", "standards/adam/adam-tte-1-0",
+                        "standards/adam/adam-adae-1-0", "standards/adam/adam-occds-1-0"));
+        Map<String, ScopeEntry> byName = new java.util.HashMap<>();
+        u.entries().forEach(e -> byName.put(e.dataset(), e));
+        assertTrue(byName.get("ADAE").inScope(), byName.get("ADAE").toString());
+        assertFalse(byName.get("OCCDS").inScope(), byName.get("OCCDS").toString());
+        assertTrue(byName.get("ADMDBDS").inScope(), byName.get("ADMDBDS").toString());
+        assertTrue(byName.get("BDS for TTE").inScope(), byName.get("BDS for TTE").toString());
+    }
+
     /** Three ADaM products, one data structure each. */
     private static final class AdamStore implements MetadataStore
     {
@@ -238,6 +278,7 @@ class RuleInsightTest
                     "MEDICAL DEVICE BASIC DATA STRUCTURE");
             case "standards/adam/adam-tte-1-0" -> structure("BDS for TTE", null);
             case "standards/adam/adam-adae-1-0" -> structure("ADAE", "ADAE");
+            case "standards/adam/adam-occds-1-0" -> structure("OCCDS", "OCCDS");
             default -> null;
             };
             return s == null ? Optional.empty()

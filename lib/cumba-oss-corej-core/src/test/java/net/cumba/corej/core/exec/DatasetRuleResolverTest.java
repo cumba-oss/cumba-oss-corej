@@ -357,6 +357,39 @@ class DatasetRuleResolverTest
                 skipped.getFirst().reason());
     }
 
+
+    /**
+     * EG-SCOPE-01: the generation-time gate judges {@code Scope.Subclasses.Within} on the same
+     * structure set as the structure gate — an occurrence dataset of another subclass is skipped, a
+     * subject-level dataset admitted.
+     */
+    @Test
+    void subclassWithin_gatesAtGenerationTime()
+    {
+        Rule within = structureScopedRule(null, List.of("ADVERSE EVENT"));
+        within.getScope().getSubclasses().setWithin(List.of("OCCURRENCE DATA STRUCTURE"));
+        DatasetRuleResolver gen = new DatasetRuleResolver(new AdamMockLibraryProvider());
+        gen.setStaticRules(List.of(within));
+        GeneratedRulePackage adcm = gen.generate(MockTable.of().name("ADCM").col("STUDYID", "S1")
+                .col("CMTRT", "T").col("CMDECOD", "D").build());
+        List<SkippedSourceRule> skipped = adcm.getSkippedSourceRules().stream()
+                .filter(s -> "TEST-DSGATE".equals(s.rule().getCore().getId())).toList();
+        assertEquals(1, skipped.size(), adcm.getSkippedSourceRules()::toString);
+        assertEquals("no subclass detected but rule has Scope.Subclasses.Include [ADVERSE EVENT]"
+                + " (data structure OCCURRENCE DATA STRUCTURE is in Scope.Subclasses.Within"
+                + " [OCCURRENCE DATA STRUCTURE])", skipped.getFirst().reason());
+
+        Rule within2 = structureScopedRule(null, List.of("ADVERSE EVENT"));
+        within2.getScope().getSubclasses().setWithin(List.of("OCCURRENCE DATA STRUCTURE"));
+        DatasetRuleResolver gen2 = new DatasetRuleResolver(new AdamMockLibraryProvider());
+        gen2.setStaticRules(List.of(within2));
+        GeneratedRulePackage adsl = gen2
+                .generate(MockTable.of().name("ADSL").col("STUDYID", "S1").build());
+        assertTrue(
+                adsl.getRules().stream().anyMatch(r -> "TEST-DSGATE".equals(r.getCore().getId())),
+                adsl.getSkippedSourceRules()::toString);
+    }
+
     // ---- Wildcard markers in Requirements.Variables (scope gate vs expansion) ----
 
 

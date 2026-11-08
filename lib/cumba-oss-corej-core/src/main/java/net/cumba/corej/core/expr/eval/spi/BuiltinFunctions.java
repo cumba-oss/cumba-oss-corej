@@ -1982,12 +1982,35 @@ public final class BuiltinFunctions implements FunctionProvider
         // PLAN-corej-engine-cdash-metadata CE-Q1: core=[…] keeps the IG's fields of those core
         // values — a list literal of the closed vocabulary (ExprCompiler.STATIC_LIST_VOCABULARIES;
         // the package standard's own vocabulary is the loader's check)
+        // PLAN-corej-engine-pack-l-gaps G-517 (EP-D4 (1)): library_domain= names another
+        // domain's field list — a per-call string (ListOperandLevel.PER_CALL_PARAMETERS)
         listFn(fns, net.cumba.corej.core.exec.LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY,
                 List.of(opt(net.cumba.corej.core.exec.LibraryLists.CORE_PARAMETER,
-                        new ListOf(Primitive.STRING))),
+                        new ListOf(Primitive.STRING)),
+                        opt(net.cumba.corej.core.exec.LibraryLists.LIBRARY_DOMAIN_PARAMETER,
+                                Primitive.STRING)),
                 net.cumba.corej.core.exec.LibraryLists::columnOrderFromLibrary, library);
+        // PLAN-corej-engine-pack-l-gaps EG-FSC-02 (EP-D4 (2)): per row, the bound IG's variables
+        // of the dataset the row's value names (the Library twin of referenced_dataset_variables,
+        // W7 D-W7-6); core= as on get_column_order_from_library (a literal list of the closed
+        // vocabulary). NOT aggregating: one list per row.
+        fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.ReferencedLibraryVariables.NAME,
+                List.of(p("name", Primitive.COLUMN_REFERENCE),
+                        opt(net.cumba.corej.core.exec.ReferencedLibraryVariables.CORE_PARAMETER,
+                                new ListOf(Primitive.STRING))),
+                FunctionKind.VALUE, net.cumba.corej.core.exec.ReferencedLibraryVariables::evaluate)
+                        .withProvider(library));
         listFn(fns, net.cumba.corej.core.exec.LibraryLists.GET_MODEL_COLUMN_ORDER, List.of(),
                 net.cumba.corej.core.exec.LibraryLists::modelColumnOrder, library);
+        // PLAN-corej-engine-pack-l-gaps G-513 (EP-D1 / EP-D2): the CDASH Model reads of a CDASHIG
+        // run — a class's roots (class= a literal of CdashModelReads.CLASSES) and the timing set
+        // with the dataset's prefix; every other run SKIPs them
+        listFn(fns, net.cumba.corej.core.exec.CdashModelReads.ROOTS,
+                List.of(p(net.cumba.corej.core.exec.CdashModelReads.CLASS_PARAMETER,
+                        Primitive.STRING)),
+                net.cumba.corej.core.exec.CdashModelReads::roots, library);
+        listFn(fns, net.cumba.corej.core.exec.CdashModelReads.TIMING_FIELDS, List.of(),
+                net.cumba.corej.core.exec.CdashModelReads::timingFields, library);
         listFn(fns, net.cumba.corej.core.exec.LibraryLists.GET_PERMITTED_COLUMN_ORDER, List.of(),
                 net.cumba.corej.core.exec.LibraryLists::permittedColumnOrder, library);
         listFn(fns, net.cumba.corej.core.exec.LibraryLists.VARIABLE_NAMES, List.of(),
@@ -2059,6 +2082,27 @@ public final class BuiltinFunctions implements FunctionProvider
                         Primitive.STRING)),
                 FunctionKind.VALUE, net.cumba.corej.core.exec.ModelQualifierName::evaluate)
                         .withProvider(library));
+        // PLAN-corej-engine-pack-l-gaps U4 (EP-Q2 (a)): pk_normalization(PPTESTCD) — a per-row
+        // STRING (the code is an ordinary value operand, so its ROW demand makes the call per-row),
+        // the class from the bound PKPARM test name; a MissingValue for a code the CT does not
+        // hold, SKIPPED for a term in no class or two, or no PK parameter terminology. Its
+        // pk_unit_terms(normalization=) is a dataset-level list (a literal of UNIT_CLASSES).
+        fns.add(new FunctionDescriptor(net.cumba.corej.core.exec.PkNormalization.NAME,
+                List.of(p(net.cumba.corej.core.exec.PkNormalization.CODE_PARAMETER,
+                        Primitive.STRING)),
+                FunctionKind.VALUE, net.cumba.corej.core.exec.PkNormalization::evaluate)
+                        .withProvider(library));
+        listFn(fns, net.cumba.corej.core.exec.PkNormalization.UNIT_TERMS,
+                List.of(p(net.cumba.corej.core.exec.PkNormalization.NORMALIZATION_PARAMETER,
+                        Primitive.STRING)),
+                net.cumba.corej.core.exec.PkNormalization::unitTerms, library);
+        // PLAN-corej-engine-pack-l-gaps P10b (G-511, EP-Q1 (a)): collected_date_convention(part)
+        // — the study's declared month names or layouts, a dataset-level list read from the run's
+        // own convention (no provider); an undeclared part SKIPs the rule naming it
+        listFn(fns, net.cumba.corej.core.exec.CollectedDateConvention.NAME,
+                List.of(p(net.cumba.corej.core.exec.CollectedDateConvention.PART_PARAMETER,
+                        Primitive.STRING)),
+                net.cumba.corej.core.exec.CollectedDateConvention::evaluate, null);
         // the DEFINE walks
         listFn(fns, net.cumba.corej.core.exec.DefineLists.DEFINE_VARIABLE_NAMES, List.of(),
                 net.cumba.corej.core.exec.DefineLists::defineVariableNames, define);

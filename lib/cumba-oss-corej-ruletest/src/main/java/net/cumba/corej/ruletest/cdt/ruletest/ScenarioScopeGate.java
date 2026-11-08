@@ -142,7 +142,7 @@ public final class ScenarioScopeGate
         {
             return mismatch;
         }
-        return ScopeMatcher.describeSubclassMismatch(aRule,
+        return ScopeMatcher.describeSubclassMismatch(aRule, structures,
                 AdamSubclassDetector.resolve(name, structures, columns,
                         ScenarioDeclaredScopeProvider.declaredSubclasses(aPrimary), defineFirst));
     }

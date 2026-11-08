@@ -8,6 +8,7 @@ import java.util.Set;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.DefineFirstPreference;
+import net.cumba.corej.core.exec.DefineStandardReference;
 import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
@@ -416,6 +417,19 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
         return base.getDefineDeclaredSubClasses(aDatasetName);
     }
 
+
+    /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P4 (EG-FSC-01): the define's standard reference is the
+     * base's (a scenario declares no {@code def:IsNonStandard}); forwarded, never inherited — the
+     * interface default would SKIP every {@code ds_is_nonstandard("DEFINE")} read of a scenario
+     * whose define states it.
+     */
+    @Override
+    public DefineStandardReference getDefineStandardReference(String aDatasetName)
+    {
+        return base.getDefineStandardReference(aDatasetName);
+    }
+
     // ---- pure delegation ----------------------------------------------------------
 
 
@@ -707,6 +721,22 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     }
 
 
+    /** G-513 (P3): the base's CDASH Model — a capability, forwarded. */
+    @Override
+    public net.cumba.corej.core.exec.CdashModel cdashModel()
+    {
+        return base.cdashModel();
+    }
+
+
+    /** G-516 (§10.1 M-b): forwarded — the interface default refuses. */
+    @Override
+    public Optional<Boolean> isCodelistListExtensible(List<String> aCodelistNames)
+    {
+        return base.isCodelistListExtensible(aCodelistNames);
+    }
+
+
     /**
      * ⚠⚠ Delegated — the sibling of the four codelist accessors around it, and the one that was
      * missed. Its interface default is {@code Optional.empty()} ("I have no rich codelist view"),
@@ -744,6 +774,14 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
             String aCategoryValue)
     {
         return base.getCodelistsOfInstrument(aQrsClass, aRole, aCategoryValue);
+    }
+
+
+    /** U4 (P8): forwarded — the interface default refuses. */
+    @Override
+    public List<ICodeList> getBoundCtCodelists()
+    {
+        return base.getBoundCtCodelists();
     }
 
 

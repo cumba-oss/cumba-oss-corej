@@ -188,6 +188,18 @@ public class RuleTestScenario
     String runProduct;
 
     /**
+     * The study's collected-date convention the scenario's run declares, from a
+     * {@code #collected-dates} directive ({@code PLAN-corej-engine-pack-l-gaps} P10b, G-511, EP-Q1
+     * (a)) — the {@code .cdt} face of the CLI's {@code --date-month-names} / {@code --date-layout}
+     * / {@code --date-unknown-token} and the REST request's {@code collectedDates}; all set the
+     * same {@code CollectedDateTokens}. {@code null} when the directive is absent: the run declares
+     * none, exactly as the data browser and remote runs, and reads the house convention
+     * ({@code CollectedDateTokens.DEFAULT}). So every scenario that says nothing is an undeclared
+     * run, and this directive cannot move one silently.
+     */
+    net.cumba.corej.core.expr.eval.@Nullable CollectedDateTokens collectedDates;
+
+    /**
      * Expected substring of the engine's own error message from {@code #expect-execution-error}, or
      * {@code null} when the scenario asserts only <em>that</em> the rule errored. Meaningful only
      * with {@link Verdict#EXECUTION_ERROR}; the parser rejects it on any other verdict.

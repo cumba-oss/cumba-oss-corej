@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.exec.DatasetResolver;
+import net.cumba.corej.core.exec.DefineStandardReference;
 import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.LibraryUnavailableCause;
 import net.cumba.corej.core.exec.MetadataProvider;
@@ -131,6 +132,13 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     public @Nullable List<String> getDefineDeclaredSubClasses(String datasetName)
     {
         return base.getDefineDeclaredSubClasses(datasetName);
+    }
+
+
+    @Override
+    public DefineStandardReference getDefineStandardReference(String datasetName)
+    {
+        return base.getDefineStandardReference(datasetName);
     }
 
     // ⚠⚠ The structure-keyed trio MUST be delegated, not inherited. Their interface defaults are
@@ -344,6 +352,14 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     }
 
 
+    /** U4 (P8): forwarded — the interface default refuses. */
+    @Override
+    public List<ICodeList> getBoundCtCodelists()
+    {
+        return base.getBoundCtCodelists();
+    }
+
+
     /** Forwards to the base (G-400; {@code PLAN-corej-engine-sdtm-increment-gaps}). */
     @Override
     public QualifierLabel getModelQualifierLabel(String aFragment)
@@ -459,6 +475,22 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     public java.util.Optional<Boolean> isCodelistExtensible(String codelistName)
     {
         return base.isCodelistExtensible(codelistName);
+    }
+
+
+    /** G-513 (P3): the base's CDASH Model — a capability, forwarded. */
+    @Override
+    public net.cumba.corej.core.exec.CdashModel cdashModel()
+    {
+        return base.cdashModel();
+    }
+
+
+    /** G-516 (§10.1 M-b): forwarded — the interface default refuses. */
+    @Override
+    public java.util.Optional<Boolean> isCodelistListExtensible(List<String> codelistNames)
+    {
+        return base.isCodelistListExtensible(codelistNames);
     }
 
 

@@ -85,7 +85,8 @@ class ListFunctionsTest
                 LibraryLists.STANDARD_DOMAINS, LibraryLists.GET_DATASET_FILTERED_VARIABLES,
                 LibraryLists.NATURAL_KEY_VARIABLES, LibraryLists.GET_MODEL_FILTERED_VARIABLES,
                 LibraryLists.VALID_CODELIST_DATES, LibraryLists.CODELIST_TERMS,
-                LibraryLists.CT_CLASS_TERMS, ParentModelColumnOrder.NAME))
+                LibraryLists.CT_CLASS_TERMS, ParentModelColumnOrder.NAME, CdashModelReads.ROOTS,
+                CdashModelReads.TIMING_FIELDS))
         {
             assertEquals(ProviderNeed.LIBRARY, descriptor(name).provider(), name);
         }
@@ -101,8 +102,10 @@ class ListFunctionsTest
         {
             assertNull(descriptor(name).provider(), name + " needs no provider");
         }
-        // +1 ct_class_terms (PLAN-ct-class-exemption-data-rules CC1)
-        assertEquals(24, ListFunctionSupport.FUNCTION_NAMES.size());
+        // +1 ct_class_terms (PLAN-ct-class-exemption-data-rules CC1); +2 the CDASH Model reads
+        // (PLAN-corej-engine-pack-l-gaps G-513); +1 pk_unit_terms (U4); +1
+        // collected_date_convention (P10b)
+        assertEquals(28, ListFunctionSupport.FUNCTION_NAMES.size());
     }
 
     // ============================================================ the LIBRARY walks

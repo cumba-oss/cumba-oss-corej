@@ -184,23 +184,32 @@ public final class ScopeMatcherCalls
         return ScopeMatcher.describeDataStructureMismatch(rule, detectedStructures);
     }
 
+    /**
+     * The structure set a subclass-axis test passes when its rule carries no
+     * {@code Scope.Subclasses.Within}: such a rule reads no structure (EG-SCOPE-01), so the set is
+     * deliberately undetermined. A test of a {@code Within} rule passes the dataset's real set.
+     */
+    public static final List<String> UNREAD_STRUCTURES = List.of();
 
-    /** Single token: a one-element set; {@code null} = no subclass detected. */
+    /**
+     * Single token: a one-element set; {@code null} = no subclass detected. The structure set is
+     * explicit (EG-SCOPE-01): no overload drops it, so no call can skip a {@code Within}.
+     */
     public static @Nullable String describeSubclassMismatch(Rule rule,
-            @Nullable String detectedSubclass)
+            List<String> detectedStructures, @Nullable String detectedSubclass)
     {
-        return describeSubclassMismatch(rule,
+        return describeSubclassMismatch(rule, detectedStructures,
                 detectedSubclass == null ? List.of() : List.of(detectedSubclass));
     }
 
 
     /**
-     * {@link ScopeMatcher#describeSubclassMismatch} over the detected subclass set, passed through;
-     * {@code null} when matching, otherwise the mismatch description.
+     * {@link ScopeMatcher#describeSubclassMismatch} over the detected structure and subclass sets,
+     * passed through; {@code null} when matching, otherwise the mismatch description.
      */
     public static @Nullable String describeSubclassMismatch(Rule rule,
-            List<String> detectedSubclasses)
+            List<String> detectedStructures, List<String> detectedSubclasses)
     {
-        return ScopeMatcher.describeSubclassMismatch(rule, detectedSubclasses);
+        return ScopeMatcher.describeSubclassMismatch(rule, detectedStructures, detectedSubclasses);
     }
 }

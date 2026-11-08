@@ -325,8 +325,12 @@ public final class RuleRunner
                             vlmResolver, definePresence, reportedDatasets, crossStandardDatasets,
                             severityThreshold, findingKeyMode, collectedDateTokens));
         }
-        catch (net.cumba.corej.core.expr.eval.UnresolvableCodelistException e)
+        catch (net.cumba.corej.core.expr.eval.UnresolvableCodelistException
+                | net.cumba.corej.core.expr.eval.UndeclaredRunOptionException e)
         {
+            // PLAN-corej-engine-pack-l-gaps P10b (G-511, EP-Q1 (a)): a rule that needs the run's
+            // declared collected-date convention (collected_date_convention) on a run that
+            // declares none joins this catch — SKIPPED with the read's own reason, never a pass
             // F-corej-ct-02 (define-ct plan P1): a var_codelist_extensible("LIBRARY") read hit a
             // variable whose bound codelist is not resolvable in the loaded CT. Both old miss
             // behaviours failed open (the `== false` guard went false and the rule silently did
@@ -674,8 +678,11 @@ public final class RuleRunner
                 // now also selects which of a token's data structures governs the published
                 // variable list, so the gate's verdict and the operation's lookup are literally
                 // the same derivation (AdamStructureContext.detectSubclasses).
-                structureMismatch = ScopeMatcher.describeSubclassMismatch(rule, AdamStructureContext
-                        .detectSubclasses(meta, defineProvider, libraryProvider, structures));
+                // EG-SCOPE-01: the structure set travels with the subclasses — a
+                // Scope.Subclasses.Within qualifies the subclass lists by it.
+                structureMismatch = ScopeMatcher.describeSubclassMismatch(rule, structures,
+                        AdamStructureContext.detectSubclasses(meta, defineProvider, libraryProvider,
+                                structures));
             }
             if (structureMismatch != null)
             {
@@ -1450,7 +1457,10 @@ public final class RuleRunner
                 : CodetableTerms.NAME.equals(unusable.function()) || unusable.isRefusal()
                         ? "Rule skipped — " + unusable.getMessage()
                         : "Rule skipped — library returned no data for " + unusable.function();
-        case DEFINE -> "Rule skipped — Define-XML returned no data for " + unusable.function();
+        // PLAN-corej-engine-pack-l-gaps P4 (EG-FSC-01): a Define read's per-call refusal names its
+        // reason (ds_is_nonstandard on a Define-XML 2.0), as a Library refusal does
+        case DEFINE -> unusable.isRefusal() ? "Rule skipped — " + unusable.getMessage()
+                : "Rule skipped — Define-XML returned no data for " + unusable.function();
         case DICTIONARY -> "Rule skipped — the external dictionary returned no data for "
                 + unusable.function();
         };

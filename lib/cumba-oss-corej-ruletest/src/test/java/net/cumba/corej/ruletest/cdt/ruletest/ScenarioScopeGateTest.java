@@ -126,6 +126,38 @@ class ScenarioScopeGateTest
     }
 
 
+    /**
+     * EG-SCOPE-01: the pre-gate hands the matcher the scenario's structure set beside its subclass
+     * set, so a {@code Scope.Subclasses.Within} rule skips an occurrence dataset of another
+     * subclass and judges every other structure, exactly as production does.
+     */
+    @Test
+    void aWithinRuleIsJudgedOnTheScenariosStructureSet()
+    {
+        Scope scope = new Scope();
+        SubclassScope sc = new SubclassScope();
+        sc.setInclude(List.of("ADVERSE EVENT"));
+        sc.setWithin(List.of(OCCDS));
+        scope.setSubclasses(sc);
+        Rule within = rule(scope);
+        assertEquals(
+                "no subclass detected but rule has Scope.Subclasses.Include [ADVERSE EVENT] (data"
+                        + " structure " + OCCDS + " is in Scope.Subclasses.Within [" + OCCDS + "])",
+                ScenarioScopeGate.describeScopeMismatch(within,
+                        table("dataset ADCM", "USUBJID", "CMTRT", "CMDECOD")));
+        assertNull(ScenarioScopeGate.describeScopeMismatch(within,
+                table("dataset ADAE", "USUBJID", "AETERM", "AEDECOD", "AESEQ")));
+        assertNull(ScenarioScopeGate.describeScopeMismatch(within,
+                table("dataset ADAE structure=OCCDS subclass=AE", "USUBJID")));
+        assertNull(ScenarioScopeGate.describeScopeMismatch(within,
+                table("dataset ADLB", "USUBJID", "PARAMCD")));
+        assertNull(
+                ScenarioScopeGate.describeScopeMismatch(within, table("dataset ADSL", "USUBJID")));
+        assertNull(
+                ScenarioScopeGate.describeScopeMismatch(within, table("dataset ADXX", "USUBJID")));
+    }
+
+
     @Test
     void anAdamClassesScopeIsJudgedOnTheDetectedStructureSet()
     {

@@ -23,6 +23,7 @@ import net.cumba.cdisc.define.Standard;
 import net.cumba.cdisc.define.Study;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.metadata.store.CtStandardRef;
+import net.cumba.corej.core.exec.DefineStandardReference;
 import net.cumba.corej.core.gen.DefineXMLProvider;
 import net.cumba.datatable.dictionary.house.DictionaryTypes;
 import org.jspecify.annotations.Nullable;
@@ -377,6 +378,52 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
 
 
     /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P5 (EG-FSC-03, EP-D6): each term's NCI C-code as the
+     * define states it — {@code CodedValue} &rarr; the {@code nci:ExtCodeID} alias of its
+     * {@code CodeListItem} / {@code EnumeratedItem}, in document order (a value listed twice keeps
+     * its first code). Backs {@code define_variable_term_code}; a term without that alias, or with
+     * a blank {@code CodedValue}, has no entry (register {@code NNL §1}).
+     */
+    private static Map<String, String> termCodes(CodeList cl)
+    {
+        Map<String, String> codes = new LinkedHashMap<>();
+        if (cl.getCodeListItems() != null)
+        {
+            for (CodeListItem it : cl.getCodeListItems())
+            {
+                putTermCode(codes, it.getCodedValue(), it.getAliases());
+            }
+        }
+        if (cl.getEnumeratedItems() != null)
+        {
+            for (EnumeratedItem it : cl.getEnumeratedItems())
+            {
+                putTermCode(codes, it.getCodedValue(), it.getAliases());
+            }
+        }
+        return codes;
+    }
+
+
+    private static void putTermCode(Map<String, String> codes, @Nullable String codedValue,
+            @Nullable List<Alias> aliases)
+    {
+        if (codedValue == null || codedValue.isBlank() || aliases == null)
+        {
+            return;
+        }
+        for (Alias a : aliases)
+        {
+            if (EXT_CODE_ID.equals(a.getContext()) && a.getName() != null && !a.getName().isBlank())
+            {
+                codes.putIfAbsent(codedValue, a.getName().strip());
+                return;
+            }
+        }
+    }
+
+
+    /**
      * Every CodeListItem/EnumeratedItem submission ({@code CodedValue}) — the codelist's coded
      * values (EC-19, Python parity). The variable-level counterpart of {@code VlmResolver}'s coded
      * values read, backing {@code define_variable_codelist_coded_values}. An item without a
@@ -560,6 +607,7 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             List<String> extendedValues = List.of();
             boolean codelistHasBlankValue = false;
             Map<String, String> codeDecode = Map.of();
+            Map<String, String> termCodes = Map.of();
             String externalDictionary = "";
             String externalDictionaryVersion = "";
             // EC-19: has_codelist is true iff the variable's ItemDef binds a codelist
@@ -578,6 +626,7 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
                     extendedValues = extendedValues(cl);
                     codelistHasBlankValue = hasBlankCodedValue(cl);
                     codeDecode = CodeListDecodes.codeDecodeMap(cl);
+                    termCodes = termCodes(cl);
                     ExternalCodeList ecl = cl.getExternalCodeList();
                     if (ecl != null)
                     {
@@ -603,6 +652,10 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
             // backing define_variable_decode_matches. Empty ("{}") for an EnumeratedItem-only or
             // ExternalCodeList codelist, which carry no decodes to compare against.
             v.put("codelist_code_decode", DefineMetadataListCodec.encodeStringMap(codeDecode));
+            // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): the CodedValue -> term C-code
+            // (nci:ExtCodeID alias) mapping of the ItemDef codelist, backing
+            // define_variable_term_code. Empty ("{}") without a codelist or without aliases.
+            v.put("codelist_term_codes", DefineMetadataListCodec.encodeStringMap(termCodes));
             // E2 DEFINE-only accessors (plans/done/PLAN-group-b-followups.md).
             v.put("origin_type", originType(def));
             v.put("has_comment", boolStr(def.getCommentOID() != null));
@@ -735,6 +788,48 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
     {
         ItemGroupDef igd = itemGroup(datasetName);
         return igd != null ? igd.getEffectiveClassName() : null;
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-pack-l-gaps} P4 (EG-FSC-01, EP-D5): the {@code ItemGroupDef}'s own
+     * statement. A define without {@code def:Standards} — the Define-XML 2.0 test, as
+     * {@link #declaredCtPackages} states it — answers {@link DefineStandardReference#NO_STANDARDS}
+     * for every dataset; otherwise {@code def:IsNonStandard="Yes"} is non-standard (it wins over a
+     * {@code def:StandardOID} beside it, which the schema forbids), a {@code def:StandardOID} alone
+     * is standard, neither is {@link DefineStandardReference#UNSTATED}. The dataset is the one
+     * {@link #declaresDataset} resolves (the exact Name, then the Domain), else the Name ignoring
+     * case.
+     */
+    @Override
+    public DefineStandardReference getStandardReference(String datasetName)
+    {
+        MetaDataVersion mdv = mdv();
+        if (mdv == null || mdv.getStandards() == null || mdv.getStandards().getStandards() == null
+                || mdv.getStandards().getStandards().isEmpty())
+        {
+            return DefineStandardReference.NO_STANDARDS;
+        }
+        ItemGroupDef igd = itemGroup(datasetName);
+        if (igd == null && mdv.getItemGroupDefs() != null)
+        {
+            // dataset names match ignoring case (owner 2026-09-28), as getDeclaredDomain reads them
+            igd = mdv.getItemGroupDefs().stream()
+                    .filter(g -> datasetName.equalsIgnoreCase(g.getName())).findFirst()
+                    .orElse(null);
+        }
+        if (igd == null)
+        {
+            return DefineStandardReference.UNDECLARED;
+        }
+        String nonStandard = igd.getIsNonStandard();
+        if (nonStandard != null && "Yes".equalsIgnoreCase(nonStandard.strip()))
+        {
+            return DefineStandardReference.NON_STANDARD;
+        }
+        String standardOid = igd.getStandardOID();
+        return standardOid != null && !standardOid.isBlank() ? DefineStandardReference.STANDARD
+                : DefineStandardReference.UNSTATED;
     }
 
 

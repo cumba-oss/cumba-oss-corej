@@ -227,15 +227,18 @@ public final class MetadataExprScan
 
     /**
      * Whether {@code name} is a per-record Define-XML accessor: the {@code vlm_*} value-level
-     * family, and {@code codelist_decode} (runbook W1b DV, Q3 (c)) — read per (record × variable),
-     * served by the DEFINE provider / the VLM resolver, so every reader that keys on the
-     * {@code vlm_} prefix (the DEFINE need here, the CELL domain, stage A's VARIABLE_VALUE level,
-     * the broadcast fold's ROW leaf) treats both alike.
+     * family, {@code codelist_decode} (runbook W1b DV, Q3 (c)) and its sibling
+     * {@code define_variable_term_code} ({@code PLAN-corej-engine-pack-l-gaps} P5) — read per
+     * (record × variable), served by the DEFINE provider / the VLM resolver, so every reader that
+     * keys on the {@code vlm_} prefix (the DEFINE need here, the CELL domain, stage A's
+     * VARIABLE_VALUE level, the broadcast fold's ROW leaf) treats them alike.
      */
     public static boolean readsDefinePerRecord(String name)
     {
         return name.startsWith("vlm_")
                 || net.cumba.corej.core.expr.eval.spi.CompilerDispatchedCalls.CODELIST_DECODE
+                        .equals(name)
+                || net.cumba.corej.core.expr.eval.spi.CompilerDispatchedCalls.DEFINE_VARIABLE_TERM_CODE
                         .equals(name);
     }
 

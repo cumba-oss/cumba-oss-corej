@@ -392,7 +392,8 @@ public final class RuleClassifier
             // one kept, whether it filters, its domain; no target since R6 dropped it.)
             return groupedCallUsage(call);
         }
-        if (ReferencedDatasetVariables.NAME.equals(call.name()))
+        if (ReferencedDatasetVariables.NAME.equals(call.name())
+                || ReferencedLibraryVariables.NAME.equals(call.name()))
         {
             // Runbook W7 (PLAN-distinct-function D-W7-6): the per-row variable-name list
             // denotes the usage its distinct(…, value_is_reference=true) operation denoted —
@@ -496,7 +497,8 @@ public final class RuleClassifier
         {
             return OperationScope.VARIABLE;
         }
-        if (ReferencedDatasetVariables.NAME.equals(usage.operator()))
+        if (ReferencedDatasetVariables.NAME.equals(usage.operator())
+                || ReferencedLibraryVariables.NAME.equals(usage.operator()))
         {
             // CJ-2 C57: referenced_dataset_variables(RDOMAIN) reads its dataset name per row, so
             // its list answers per record, never once per dataset
@@ -1193,8 +1195,9 @@ public final class RuleClassifier
         {
             return "define_vlm_" + call.name().substring(4);
         }
-        if (net.cumba.corej.core.expr.eval.spi.CompilerDispatchedCalls.CODELIST_DECODE
-                .equals(call.name()))
+        // PLAN-corej-engine-pack-l-gaps P5: define_variable_term_code reads the same Define-XML
+        // codelist per record as codelist_decode, so it classifies the same way
+        if (net.cumba.corej.core.expr.eval.MetadataExprScan.readsDefinePerRecord(call.name()))
         {
             return "define_vlm_" + call.name();
         }
