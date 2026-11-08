@@ -846,6 +846,38 @@ class MapBackedLibraryMetadataProviderTest
 
 
     /**
+     * T2fix2 ({@code PLAN-corej-engine-pack-l-gaps}, queued with E-L5): the single-name read
+     * follows production ({@code MetadataLibraryProvider.isCodelistExtensible}) as the list read
+     * does — a codelist declared on any channel resolves, its declared flag answers, and an
+     * undeclared flag counts extensible ({@code CodelistUnionExtensibility.of}); only an undeclared
+     * codelist misses. Before, a codelist declared by its terms alone answered empty, which
+     * production never does for a codelist it holds.
+     */
+    @Test
+    void codelistExtensible_followsProductionsUnpublishedFlag()
+    {
+        MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
+                .codelistTerms("NE1", "X").codelistExtensible("NE1", false)
+                .codelistExtensible("FLAGONLY", true).codelistTerms("NOFLAG", "Z")
+                .codelistMeta("METAONLY", Map.of("ccode", "C1")).build();
+
+        assertEquals(Optional.of(false), p.isCodelistExtensible("ne1"));
+        assertEquals(Optional.of(true), p.isCodelistExtensible("FLAGONLY"));
+        assertEquals(Optional.of(true), p.isCodelistExtensible("NOFLAG"),
+                "declared by its terms, no flag: extensible, as in the store");
+        assertEquals(Optional.of(true), p.isCodelistExtensible("METAONLY"),
+                "declared by its meta, no flag: extensible");
+        assertEquals(Optional.empty(), p.isCodelistExtensible("ZZZ"),
+                "an undeclared codelist stays a miss (F-corej-ct-02)");
+        for (String name : List.of("NE1", "FLAGONLY", "NOFLAG", "METAONLY"))
+        {
+            assertEquals(p.isCodelistListExtensible(List.of(name)), p.isCodelistExtensible(name),
+                    name + ": the single-name and the one-member list read agree");
+        }
+    }
+
+
+    /**
      * U4 ({@code PLAN-corej-engine-pack-l-gaps} P8): the scenario's bound CT is every codelist it
      * declares on any channel, by name, each as {@code getCodelist} serves it — the preferred term
      * of {@code codelist-meta} rides along, so {@code pk_unit_terms} classes a scenario's unit

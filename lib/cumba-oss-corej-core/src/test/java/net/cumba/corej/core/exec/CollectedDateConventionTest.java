@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import net.cumba.corej.core.KeyedJoinFixtures;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.eval.CollectedDateTokens;
 import net.cumba.corej.core.expr.eval.ConstVector;
@@ -227,6 +228,74 @@ class CollectedDateConventionTest
     }
 
 
+    /**
+     * T2fix2 ({@code PLAN-corej-engine-pack-l-gaps}, confirmation look L2): a
+     * {@code Match_Datasets} Filter is evaluated while the merged view is built, before the Check,
+     * and its {@code and} short-circuits like the Check's — so a read behind a part that leaves no
+     * partner row was never reached and the rule read "EXECUTED" on such data. The run-level arm
+     * walks every Filter too.
+     */
+    @Test
+    void theSkipReachesAMatchDatasetsFilterBehindAPartThatLeavesNoRow() throws Exception
+    {
+        Rule rule = loadMatched("AECAT == \"X\" and upper(AETERM) in"
+                + " upper(collected_date_convention(\"month_names\"))");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        IDataTable dm = RealTables.of("DM").str("USUBJID", "P1", "P2").build();
+        IDataTable ae = RealTables.of("AE").str("USUBJID", "P1", "P2").str("AECAT", "Y", "Y")
+                .str("AETERM", "MÄR", "HEADACHE").build();
+        RuleExecutionResult undeclared = executeMatched(rule, dm, ae, CollectedDateTokens.DEFAULT,
+                Severity.WARNING);
+        assertTrue(undeclared.isSkipped(), "a Filter read behind a part that leaves no row: "
+                + undeclared.getStatus() + " " + undeclared.getStatusMessage());
+        assertTrue(undeclared.getStatusMessage().contains("--date-month-names"),
+                undeclared.getStatusMessage());
+        RuleExecutionResult declared = executeMatched(rule, dm, ae, DE, Severity.WARNING);
+        assertFalse(declared.isSkipped(), "a declared run judges: " + declared.getStatusMessage());
+    }
+
+
+    /**
+     * T2fix2 ({@code PLAN-corej-engine-pack-l-gaps}, confirmation look L3): the run-level arm walks
+     * every check level the run asks, not only the strictest ({@code getCheck()}) — a weaker level
+     * reading the convention behind a part that leaves no row SKIPs the rule as the read itself
+     * does when a row reaches it (it propagates past {@code executeLevels}). A level below the
+     * run's severity threshold is never evaluated, so its read decides nothing (PACK I E4's
+     * precedent in {@code dictionaryCapabilitySkip}): the rule is judged on the levels the run
+     * asks.
+     */
+    @Test
+    void theSkipReachesAWeakerCheckLevelTheRunAsks() throws Exception
+    {
+        Map<String, Object> levels = new LinkedHashMap<>();
+        levels.put("ERROR", Map.of("expression", "BRTHMO == \"XYZ\""));
+        levels.put("WARNING",
+                Map.of("expression",
+                        "not empty(BRTHMO) and upper(BRTHMO) not in"
+                                + " upper(collected_date_convention(\"month_names\"))",
+                        "Message", "weaker"));
+        Rule rule = loadRule(Map.of(), levels);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        IDataTable blanks = RealTables.of("DM").str("BRTHMO", "", "").build();
+        RuleExecutionResult asked = execute(rule, blanks, CollectedDateTokens.DEFAULT,
+                Severity.WARNING);
+        assertTrue(asked.isSkipped(), "the WARNING level's read behind a part that leaves no row: "
+                + asked.getStatus() + " " + asked.getStatusMessage());
+        assertTrue(asked.getStatusMessage().contains("--date-month-names"),
+                asked.getStatusMessage());
+        assertTrue(execute(rule, dm(), CollectedDateTokens.DEFAULT, Severity.WARNING).isSkipped(),
+                "and with data that reaches the read");
+        RuleExecutionResult notAsked = execute(rule, blanks, CollectedDateTokens.DEFAULT,
+                Severity.ERROR);
+        assertFalse(notAsked.isSkipped(), "a level below the threshold is not asked: "
+                + notAsked.getStatus() + " " + notAsked.getStatusMessage());
+        assertEquals(1, execute(rule, dm(), CollectedDateTokens.DEFAULT, Severity.ERROR)
+                .getViolationCount(), "the ERROR level judges XYZ alone");
+        assertFalse(execute(rule, blanks, DE, Severity.WARNING).isSkipped(),
+                "a declared run judges every level");
+    }
+
+
     @Test
     void aPartOutsideTheVocabularyIsTheRulesLoadError() throws Exception
     {
@@ -261,13 +330,70 @@ class CollectedDateConventionTest
     private static RuleExecutionResult execute(Rule aRule, IDataTable aTable,
             CollectedDateTokens aTokens)
     {
+        return execute(aRule, aTable, aTokens, Severity.WARNING);
+    }
+
+
+    private static RuleExecutionResult execute(Rule aRule, IDataTable aTable,
+            CollectedDateTokens aTokens, Severity aThreshold)
+    {
         return RuleRunner.execute(aRule, aTable, _ -> null, "DM", null, null, null,
                 Integer.MAX_VALUE, null, null, null, DefinePresence.ABSENT, Set.of(), Set.of(),
-                Severity.WARNING, null, aTokens);
+                aThreshold, null, aTokens);
+    }
+
+
+    /** {@code aDm} as the primary, {@code aAe} its keyed partner (USUBJID). */
+    private static RuleExecutionResult executeMatched(Rule aRule, IDataTable aDm, IDataTable aAe,
+            CollectedDateTokens aTokens, Severity aThreshold)
+    {
+        Map<String, IDataTable> byName = Map.of("DM", aDm, "AE", aAe);
+        DatasetResolver.WithInventory resolver = new DatasetResolver.WithInventory()
+        {
+
+            @Override
+            public IDataTable resolve(String aName)
+            {
+                return aName == null ? null : byName.get(aName);
+            }
+
+
+            @Override
+            public Set<String> availableDatasets()
+            {
+                return byName.keySet();
+            }
+        };
+        return RuleRunner.execute(aRule, aDm, resolver, "DM", null, null, null, Integer.MAX_VALUE,
+                null, null, null, DefinePresence.ABSENT, Set.of(), Set.of(), aThreshold, null,
+                aTokens);
+    }
+
+
+    /** A DM rule matching AE by USUBJID through {@code aFilter}, reporting a matched subject. */
+    private static Rule loadMatched(String aFilter) throws Exception
+    {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("Core", Map.of("Id", "CONVENTION"));
+        rule.put("Sensitivity", "Record");
+        rule.put("Match_Datasets", List.of(Map.of("Name", "AE", "Keys", List.of("USUBJID"),
+                "Join_Type", "left", "Filter", aFilter)));
+        rule.put("Check", Map.of("expression", "AE._matched_"));
+        rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("USUBJID")));
+        String json = KeyedJoinFixtures
+                .declared(MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule))));
+        return Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules().get("x"));
     }
 
 
     private static Rule load(Map<String, String> aBindings, String aCheck) throws Exception
+    {
+        return loadRule(aBindings, Map.of("expression", aCheck));
+    }
+
+
+    private static Rule loadRule(Map<String, String> aBindings, Map<String, Object> aCheck)
+        throws Exception
     {
         Map<String, Object> rule = new LinkedHashMap<>();
         rule.put("Core", Map.of("Id", "CONVENTION"));
@@ -277,7 +403,7 @@ class CollectedDateConventionTest
             aBindings.forEach((k, v) -> bindings.add(Map.of("name", k, "expression", v)));
             rule.put("Bindings", bindings);
         }
-        rule.put("Check", Map.of("expression", aCheck));
+        rule.put("Check", aCheck);
         rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("BRTHMO")));
         String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
         return Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules().get("x"));

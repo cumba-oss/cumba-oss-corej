@@ -19,6 +19,7 @@ import net.cumba.cdisc.metadata.store.StoredCodelist;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredTerm;
+import net.cumba.corej.core.KeyedJoinFixtures;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.expr.eval.ColumnVector;
 import net.cumba.corej.core.expr.eval.ConstVector;
@@ -296,6 +297,91 @@ class PkNormalizationTest
         RuleExecutionResult units = RuleRunnerCalls.execute(inlineUnits, blankUnits, _ -> null,
                 "PP", provider(old));
         assertTrue(units.isSkipped(), units.getStatus() + " " + units.getStatusMessage());
+    }
+
+
+    /**
+     * T2fix2 ({@code PLAN-corej-engine-pack-l-gaps}, confirmation look L2): a
+     * {@code Match_Datasets} Filter is evaluated while the merged view is built
+     * ({@code MatchFilter.mask}), and its {@code and} short-circuits — so {@code pk_normalization}
+     * behind a part that leaves no partner row (no PPCAT X) was never reached and the rule read
+     * "EXECUTED" on a CT without PKPARM. The run-level arm walks every Filter: the rule SKIPs as it
+     * does when a row reaches the read.
+     */
+    @Test
+    void theRunLevelSkipReachesAMatchDatasetsFilter() throws Exception
+    {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("Core", Map.of("Id", "PK-FILTER"));
+        rule.put("Sensitivity", "Record");
+        rule.put("Match_Datasets",
+                List.of(Map.of("Name", "PP", "Keys", List.of("USUBJID"), "Join_Type", "left",
+                        "Filter", "PPCAT == \"X\" and pk_normalization(PPTESTCD) == \"dose\"")));
+        rule.put("Check", Map.of("expression", "PP._matched_"));
+        rule.put("Outcome", Map.of("Message", "m", "Output_Variables", List.of("USUBJID")));
+        Rule matched = Objects.requireNonNull(RulePackageLoader
+                .loadFromString(KeyedJoinFixtures
+                        .declared(MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)))))
+                .getRules().get("x"));
+        assertNull(matched.getLoadError(), matched.getLoadError());
+        IDataTable dm = RealTables.of("DM").str("USUBJID", "P1", "P2").build();
+        IDataTable pp = RealTables.of("PP").str("USUBJID", "P1", "P2").str("PPCAT", "Y", "Y")
+                .str("PPTESTCD", "AUCIFOD", "CMAX").build();
+        Map<String, IDataTable> byName = Map.of("DM", dm, "PP", pp);
+        DatasetResolver.WithInventory study = new DatasetResolver.WithInventory()
+        {
+
+            @Override
+            public @Nullable IDataTable resolve(String aName)
+            {
+                return aName == null ? null : byName.get(aName);
+            }
+
+
+            @Override
+            public java.util.Set<String> availableDatasets()
+            {
+                return byName.keySet();
+            }
+        };
+        StoredCtPackage noNames = new StoredCtPackage(CT.id(), CT.codelists().stream()
+                .filter(cl -> !"PKPARM".equals(cl.submissionValue())).toList());
+        RuleExecutionResult r = RuleRunnerCalls.execute(matched, dm, study, "DM",
+                provider(noNames));
+        assertTrue(r.isSkipped(), "no PPCAT X row reaches the Filter's read: " + r.getStatus() + " "
+                + r.getStatusMessage());
+        assertTrue(r.getStatusMessage().contains("no PKPARM codelist"), r.getStatusMessage());
+        RuleExecutionResult full = RuleRunnerCalls.execute(matched, dm, study, "DM", provider(CT));
+        assertFalse(full.isSkipped(), "the full CT judges: " + full.getStatusMessage());
+        // the provider half too: a run with no Library SKIPs whether or not a row reaches the
+        // Filter's read, with the read's own wording — the loader's library_available() gate
+        // covers a Check's call, not a Filter's
+        RuleExecutionResult none = RuleRunnerCalls.execute(matched, dm, study, "DM", null);
+        assertTrue(none.isSkipped(),
+                "no Library, no row reaches: " + none.getStatus() + " " + none.getStatusMessage());
+        IDataTable reaching = RealTables.of("PP").str("USUBJID", "P1", "P2").str("PPCAT", "X", "Y")
+                .str("PPTESTCD", "AUCIFOD", "CMAX").build();
+        Map<String, IDataTable> reachingByName = Map.of("DM", dm, "PP", reaching);
+        RuleExecutionResult reached = RuleRunnerCalls.execute(matched, dm,
+                new DatasetResolver.WithInventory()
+                {
+
+                    @Override
+                    public @Nullable IDataTable resolve(String aName)
+                    {
+                        return aName == null ? null : reachingByName.get(aName);
+                    }
+
+
+                    @Override
+                    public java.util.Set<String> availableDatasets()
+                    {
+                        return reachingByName.keySet();
+                    }
+                }, "DM", null);
+        assertTrue(reached.isSkipped(), reached.getStatus() + " " + reached.getStatusMessage());
+        assertEquals(reached.getStatusMessage(), none.getStatusMessage(),
+                "one wording whether or not a row reaches the read");
     }
 
     // -----------------------------------------------------------------------

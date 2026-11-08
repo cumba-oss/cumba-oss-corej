@@ -61,10 +61,12 @@ import org.jspecify.annotations.Nullable;
  * SKIP; a rule-level SKIP is the visible form;</li>
  * <li>no Library provider, or a bound CT without {@code PKPARMCD} / {@code PKPARM} (no CT bound),
  * SKIPs the rule before any row is read, wherever the call stands: the run-level arm
- * ({@code RunLevelReads}, T2 E-L1) decides the CT half for an inline call behind any {@code and}
- * part, and the {@code library_available()} gate / the eager binding arm the provider half — so an
- * empty PP dataset, or one whose earlier part leaves no row, SKIPs too. The per-term arms above are
- * decided when a record carries the term;</li>
+ * ({@code RunLevelReads}, T2 E-L1 / T2fix2) decides both halves for a call behind any {@code and}
+ * part — in a binding, the Precondition, the Check of every level the run asks or a
+ * {@code Match_Datasets} Filter — after the {@code library_available()} gate and the eager binding
+ * arm, which decide the provider half first where they apply — so an empty PP dataset, or one whose
+ * earlier part leaves no row, SKIPs too. The per-term arms above are decided when a record carries
+ * the term;</li>
  * <li>{@code pk_unit_terms}: an empty union SKIPs — no CT bound, or a CT that holds no PK unit
  * codelist of the class (the eight packages 2014-09 … 2016-06 hold {@code PKUNIT} only, so their
  * dose and weight unions are empty): a {@code not in} over an empty list would fire on every

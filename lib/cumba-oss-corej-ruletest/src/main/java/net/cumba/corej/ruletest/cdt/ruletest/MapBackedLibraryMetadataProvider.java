@@ -578,7 +578,10 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     {
         // Empty when unknown (matches the interface contract, F-corej-ct-02) — an unresolvable
         // codelist must stay distinguishable from a real answer, never default to extensible.
-        return java.util.Optional.ofNullable(codelistExtensible.get(up(aCodelistName)));
+        // T2fix2 (with E-L5): a codelist declared on any channel resolves, as production's
+        // findCodelist does, and an undeclared flag counts extensible (the store's unpublished
+        // flag) — the one rule the list read follows too.
+        return getCodelist(aCodelistName).map(CodelistUnionExtensibility::of);
     }
 
 

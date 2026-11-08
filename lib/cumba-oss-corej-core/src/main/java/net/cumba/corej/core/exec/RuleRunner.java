@@ -1103,11 +1103,13 @@ public final class RuleRunner
                 }
                 // PLAN-corej-engine-pack-l-gaps T2 E-L1: the run-level reads (the declared
                 // collected-date convention, the bound CT's PK parameter terminology) decide their
-                // SKIP here, before any row, wherever they stand — so the verdict never depends on
-                // whether an earlier `and` part left a row. An undeclared convention propagates to
-                // execute()'s terminal catch, as the read's own throw does.
-                RuleExecutionResult runLevel = runLevelSkip(rule, ctx, ruleId, message,
-                        libraryProvider);
+                // SKIP here, before any row, wherever they stand — a binding, the Precondition,
+                // the Check of every level the run asks, a Match_Datasets Filter (T2fix2) — so the
+                // verdict never depends on whether an earlier `and` part left a row. An undeclared
+                // convention propagates to execute()'s terminal catch, as the read's own throw
+                // does.
+                RuleExecutionResult runLevel = runLevelSkip(rule, runnableLevels, ctx, ruleId,
+                        message, libraryProvider);
                 if (runLevel != null)
                 {
                     return runLevel;
@@ -1451,13 +1453,13 @@ public final class RuleRunner
      *
      * @return the SKIPPED result, or {@code null} when every run-level read is answerable
      */
-    private static @Nullable RuleExecutionResult runLevelSkip(Rule rule, EvaluationContext ctx,
-            @Nullable String ruleId, @Nullable String message,
-            @Nullable MetadataProvider libraryProvider)
+    private static @Nullable RuleExecutionResult runLevelSkip(Rule rule,
+            List<Severity> runnableLevels, EvaluationContext ctx, @Nullable String ruleId,
+            @Nullable String message, @Nullable MetadataProvider libraryProvider)
     {
         try
         {
-            RunLevelReads.decide(rule, ctx);
+            RunLevelReads.decide(rule, runnableLevels, ctx);
             return null;
         }
         catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)

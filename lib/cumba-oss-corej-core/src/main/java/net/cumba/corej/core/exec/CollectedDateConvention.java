@@ -39,9 +39,11 @@ import net.cumba.datatable.values.IDataValue;
  * declared, so a rule that needs the declaration is not judged there — never an empty list a
  * {@code not empty(...)} reads as {@code false} and passes silently. The answer is one list per
  * dataset (a broadcast). The SKIP is decided before any row is read — by the run-level arm
- * ({@code RunLevelReads}, T2 E-L1) wherever the read stands, in a binding or inline, behind any
- * {@code and} part — so it does not depend on the data: an empty dataset, or one whose earlier part
- * leaves no row, SKIPs as loudly as a populated one. No provider is consulted.
+ * ({@code RunLevelReads}, T2 E-L1 / T2fix2) wherever the read stands: a binding, the Precondition,
+ * the Check of every level the run asks or a {@code Match_Datasets} Filter, behind any {@code and}
+ * part — so it does not depend on the data: an empty dataset, or one whose earlier part leaves no
+ * row, SKIPs as loudly as a populated one (a level below the run's severity threshold is not
+ * evaluated, so its read decides nothing). No provider is consulted.
  * </p>
  */
 public final class CollectedDateConvention
