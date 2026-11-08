@@ -338,6 +338,63 @@ public record ProviderNeeds(boolean library, boolean define, boolean dictionary,
 
 
     /**
+     * The name of the first call of {@code expr} (walk order, nested calls included) that needs the
+     * CDISC Library ({@link #ofCall} answers {@link #library()}) — what a SKIP names when a
+     * {@code Match_Datasets} Filter's Library call meets a run whose Library cannot be asked
+     * ({@code PLAN-corej-engine-pack-l-gaps} T2fix3).
+     *
+     * @param expr
+     *            the expression to walk
+     * @return the function name, or {@code null} when no call of {@code expr} needs the Library
+     */
+    public static @Nullable String firstLibraryCall(Expr expr)
+    {
+        return switch (expr)
+        {
+        case Expr.And a -> firstLibraryCall(a.parts());
+        case Expr.Or o -> firstLibraryCall(o.parts());
+        case Expr.Not n -> firstLibraryCall(n.inner());
+        case Expr.Binary b -> firstLibraryCall(List.of(b.left(), b.right()));
+        case Expr.Call c ->
+        {
+            if (ofCall(c).library())
+            {
+                yield c.name();
+            }
+            List<Expr> nested = new ArrayList<>(c.args());
+            nested.addAll(c.kwargs().values());
+            yield firstLibraryCall(nested);
+        }
+        case Expr.Lit lit ->
+        {
+            if (lit.kind() == Expr.LitKind.LIST)
+            {
+                @SuppressWarnings("unchecked")
+                List<Expr> items = (List<Expr>) lit.value();
+                yield firstLibraryCall(items);
+            }
+            yield null;
+        }
+        case Expr.Ref _ -> null;
+        };
+    }
+
+
+    private static @Nullable String firstLibraryCall(List<Expr> exprs)
+    {
+        for (Expr e : exprs)
+        {
+            String found = firstLibraryCall(e);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+
+    /**
      * ⭐ Wave 1 (D-W1-3 (iv)/(v)) — the <b>typeless dictionary calls</b> of an expression, a view of
      * this reader and never a sibling: every call, nested calls included, that needs a dictionary
      * ({@link #ofCall} answers {@link #dictionary()}) but names no static string-literal type — an

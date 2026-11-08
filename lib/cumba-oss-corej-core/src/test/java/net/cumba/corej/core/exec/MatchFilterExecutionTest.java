@@ -155,7 +155,11 @@ class MatchFilterExecutionTest
      * rules stay visibly SKIPPED"): a Library call inside a Filter when the run has NO library is
      * the rule's SKIPPED, worded as the eager binding arm words it. RED before: the
      * {@code UnusableProviderAnswerException} escaped {@code MergedEvaluation.build} and the
-     * per-rule catch alike.
+     * per-rule catch alike. Since {@code PLAN-corej-engine-pack-l-gaps} T2fix3 the no-Library half
+     * is the loader's {@code library_available()} gate, decided before the view is built ("no
+     * Library access", the eager binding arm's and the Check-path gate's wording — the catch's
+     * "returned no data" misnamed a Library the run never had); the catch keeps the
+     * answered-but-unusable half, a refusal by a Library the run can ask.
      */
     @Test
     @DisplayName("a Library call inside a Filter with no library skips the rule")
@@ -167,8 +171,7 @@ class MatchFilterExecutionTest
         RuleExecutionResult result = RuleRunnerCalls.execute(r, primary,
                 inventory(study(primary, ae())), "DM", null);
         assertEquals(RuleExecutionStatus.SKIPPED, result.getStatus(), result.getStatusMessage());
-        assertEquals("Rule skipped — library returned no data for required_variables",
-                result.getStatusMessage());
+        assertEquals("Rule skipped — no Library access", result.getStatusMessage());
         assertEquals(0, result.getViolationCount());
     }
 
@@ -473,8 +476,7 @@ class MatchFilterExecutionTest
                 .warnings(() -> skipped.add(runOneSideKey("AEOUT in required_variables()", ae)));
         assertEquals(RuleExecutionStatus.SKIPPED, skipped.get(0).getStatus(),
                 String.valueOf(skipped.get(0).getStatusMessage()));
-        assertEquals("Rule skipped — library returned no data for required_variables",
-                skipped.get(0).getStatusMessage());
+        assertEquals("Rule skipped — no Library access", skipped.get(0).getStatusMessage());
         assertEquals(List.of(), warnings, "a skipped rule logs no key-drop WARNING");
         // the later skip arms keep the same silence: a binding reading the Library the run lacks
         List<RuleExecutionResult> noLibrary = new ArrayList<>(1);

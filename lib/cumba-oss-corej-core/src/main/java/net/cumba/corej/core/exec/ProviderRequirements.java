@@ -36,6 +36,9 @@ import org.jspecify.annotations.Nullable;
  * <li>an <b>inlined</b> operation call in the {@code Check} expression, which the loader gates with
  * an injected {@code Precondition} term rather than an {@code Operations} entry
  * ({@code RulePackageLoader.injectInlineOperationGates}).</li>
+ * <li>a {@code Match_Datasets} Filter's Library or Define call
+ * ({@code PLAN-corej-engine-pack-l-gaps} T2fix3): the loader gates the first like the Check's, the
+ * runtime {@code DefineNeed} gate walks the second.</li>
  * </ol>
  *
  * <p>
@@ -148,7 +151,40 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
                 dict |= inlined.dictionary;
             }
         }
+        // Surface 4 — the Match_Datasets Filters (PLAN-corej-engine-pack-l-gaps T2fix3): a Filter's
+        // Library call carries the loader's library_available() gate and SKIPs the rule on a run
+        // whose Library cannot be asked, as the Check's does, and a Filter's Define read is in
+        // the runtime DefineNeed gate's walk — so the derivation counts them too. (A dictionary
+        // call in a Filter is a load error, rejectDictionaryCallInFilter.)
+        List<net.cumba.corej.core.model.MatchDataset> matches = rule.getMatchDatasets();
+        if (matches != null)
+        {
+            for (net.cumba.corej.core.model.MatchDataset match : matches)
+            {
+                Expr filter = parsedFilter(match);
+                if (filter != null)
+                {
+                    ProviderNeeds needs = ProviderNeeds.ofExpr(filter);
+                    lib |= needs.library();
+                    def |= needs.define();
+                }
+            }
+        }
         return new ProviderRequirements(lib, def, dict);
+    }
+
+
+    /** A Filter's parsed expression, or {@code null} for an unparseable one (a load error). */
+    private static @Nullable Expr parsedFilter(net.cumba.corej.core.model.MatchDataset match)
+    {
+        try
+        {
+            return match.filterExpr();
+        }
+        catch (ExpressionException _)
+        {
+            return null;
+        }
     }
 
     /**

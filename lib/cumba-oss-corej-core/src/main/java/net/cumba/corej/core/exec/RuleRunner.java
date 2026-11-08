@@ -895,6 +895,18 @@ public final class RuleRunner
         // (2b) and the SUPP pivot (all retired in W6): its primary part is the evaluation table,
         // its parts are the context's joins, its qualifier columns the context's SUPP
         // qualifiers; built once per (dataset, merge signature) through the JoinCache (P-3).
+        // ⭐ PLAN-corej-engine-pack-l-gaps T2fix3: a Match_Datasets Filter's Library call carries
+        // the loader's library_available() Precondition gate as the Check's does, but the Filter
+        // is evaluated while the view below is built, before the Precondition — so the gate is
+        // decided HERE for such a rule, before any row: its verdict cannot depend on whether a
+        // row reaches the Filter's call, and its wording is the Precondition's own
+        // (libraryGateSkip). A rule without a Filter Library call keeps every gate in its place.
+        RuleExecutionResult filterGate = filterLibraryGateSkip(rule, libraryProvider, ruleId,
+                message, evalTable);
+        if (filterGate != null)
+        {
+            return filterGate;
+        }
         MergedEvaluation.Built mergedView;
         // REG-Q3's key-drop WARNINGs wait for Stage B: a rule its declared skip stops never ran,
         // so it reports no key it "ignored" (T2 review, lane 1 L6)
@@ -1533,6 +1545,21 @@ public final class RuleRunner
             @Nullable MetadataProvider libraryProvider, @Nullable String ruleId,
             @Nullable String message, IDataTable evalTable)
     {
+        return libraryGateSkip(aPrecondition, libraryProvider, ruleId, message, evalTable,
+                "its Library reads");
+    }
+
+
+    /**
+     * {@link #libraryGateSkip(Expr, MetadataProvider, String, String, IDataTable)} naming
+     * {@code aUngatedFunction} when no {@code available(<call>)} term of the Precondition names a
+     * Library function — a per-record call's, or a {@code Match_Datasets} Filter's (T2fix3), which
+     * carry the provider-absent term only.
+     */
+    private static @Nullable RuleExecutionResult libraryGateSkip(Expr aPrecondition,
+            @Nullable MetadataProvider libraryProvider, @Nullable String ruleId,
+            @Nullable String message, IDataTable evalTable, String aUngatedFunction)
+    {
         if (LibraryAnswerability.libraryAnswerable(libraryProvider))
         {
             return null;
@@ -1556,7 +1583,7 @@ public final class RuleRunner
                             && c.args().size() == 1 && c.args().get(0) instanceof Expr.Call gated
                             && ProviderNeeds.ofCall(gated).library())
                     .map(t -> ((Expr.Call) ((Expr.Call) t).args().get(0)).name()).findFirst()
-                    .orElse("its Library reads");
+                    .orElse(aUngatedFunction);
             statusMessage = "Rule skipped — "
                     + LibraryAnswerability.unavailableCause(libraryProvider) + " for this run, and "
                     + function + " may not be answered from a non-library source";
@@ -1565,6 +1592,45 @@ public final class RuleRunner
                 .totalRows(RealRows.count(evalTable)).status(RuleExecutionStatus.SKIPPED)
                 .statusMessage(statusMessage).providerSkipCause(ProviderSkipCause.STORE_UNSERVABLE)
                 .build();
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-pack-l-gaps} T2fix3: the Precondition's {@code library_available()}
+     * gate, decided before the merged view is built for a rule whose {@code Match_Datasets} Filter
+     * calls a Library function. The loader injects that term for a Filter's call as for a Check's
+     * ({@code RulePackageLoader.injectInlineOperationGates}); the Filter, though, is evaluated
+     * while the view is built ({@code MatchFilter.mask}), before {@link #executeAgainst} folds the
+     * Precondition, and its {@code and} short-circuits — so on a run whose Library cannot be asked
+     * the rule read EXECUTED when no row reached the call and SKIPPED when one did. A FALSE gate
+     * term makes the whole Precondition FALSE, so deciding it here gives the rule exactly the
+     * result the fold would, one wording whether or not a row reaches the call; the SKIP names the
+     * Filter's first Library function when no Check term names one.
+     *
+     * @return the SKIPPED result, or {@code null} when the Library can be asked, no Filter calls a
+     *         Library function, or the Precondition carries no Library gate
+     */
+    private static @Nullable RuleExecutionResult filterLibraryGateSkip(Rule rule,
+            @Nullable MetadataProvider libraryProvider, @Nullable String ruleId,
+            @Nullable String message, IDataTable evalTable)
+    {
+        Expr precondition = rule.getPreconditionExpr();
+        if (precondition == null || LibraryAnswerability.libraryAnswerable(libraryProvider)
+                || rule.getMatchDatasets() == null)
+        {
+            return null;
+        }
+        for (net.cumba.corej.core.model.MatchDataset match : rule.getMatchDatasets())
+        {
+            Expr filter = match.filterExpr();
+            String function = filter != null ? ProviderNeeds.firstLibraryCall(filter) : null;
+            if (function != null)
+            {
+                return libraryGateSkip(precondition, libraryProvider, ruleId, message, evalTable,
+                        function);
+            }
+        }
+        return null;
     }
 
     /** The §9.C Library gate the loader injects for an inline Library call. */

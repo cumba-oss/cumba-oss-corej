@@ -2394,10 +2394,13 @@ public final class RulePackageLoader
      * the corpus: {@code library_available()} plus {@code available(<op-call>)} for a
      * library-dependent call, {@code dictionary_available("<type>")} per distinct dictionary type,
      * and {@code available(<op-call>)} for a define-dependent call ({@code available} covers the
-     * absent-provider case; there is no define-presence builtin). The inliner's emptiness exemption
-     * is honoured: a call whose every use is a direct {@code empty()} operand gets no
-     * {@code available()} term, or the gate would make the rule unreachable
-     * ({@link #testsOnlyEmptiness}; {@code is_missing()} no longer earns it, D50).
+     * absent-provider case; there is no define-presence builtin). A {@code Match_Datasets} Filter's
+     * Library call gets {@code library_available()} alone ({@code PLAN-corej-engine-pack-l-gaps}
+     * T2fix3; the runner decides it before the merged view is built,
+     * {@code RuleRunner.filterLibraryGateSkip}). The inliner's emptiness exemption is honoured: a
+     * call whose every use is a direct {@code empty()} operand gets no {@code available()} term, or
+     * the gate would make the rule unreachable ({@link #testsOnlyEmptiness}; {@code is_missing()}
+     * no longer earns it, D50).
      *
      * <p>
      * Idempotent by term presence: gates already in the {@code Precondition} (the entire shipped
@@ -2424,7 +2427,29 @@ public final class RulePackageLoader
         {
             net.cumba.corej.core.expr.ast.Expr check = tryRaiseToExpr(condition);
             collectGateTerms(check, new GateWalk(check, needed,
-                    net.cumba.corej.core.exec.DefineNeed.guardedCalls(check), kinds));
+                    net.cumba.corej.core.exec.DefineNeed.guardedCalls(check), kinds, false));
+        }
+        // PLAN-corej-engine-pack-l-gaps T2fix3: a Match_Datasets Filter's Library call needs the
+        // Library as much as the Check's — without the gate it was asked only when a row reached
+        // it (MatchFilter.mask short-circuits like the Check), so a run without a Library read
+        // EXECUTED on data no row of which reached the call and SKIPPED on data one did. The Filter
+        // gets the provider-absent term only (filterGate): the Precondition is evaluated on the
+        // primary, the Filter on its partner, so an available(<call>) term would ask the wrong
+        // dataset; the answered-but-unusable arm stays the read's own SKIP. A dictionary call in a
+        // Filter is a load error (rejectDictionaryCallInFilter), a Define call is gated by the
+        // runner's DefineNeed walk, which reads every Filter.
+        List<net.cumba.corej.core.model.MatchDataset> matches = rule.getMatchDatasets();
+        if (matches != null)
+        {
+            for (net.cumba.corej.core.model.MatchDataset match : matches)
+            {
+                net.cumba.corej.core.expr.ast.Expr filter = parsedFilter(match);
+                if (filter != null)
+                {
+                    collectGateTerms(filter,
+                            new GateWalk(filter, needed, java.util.Set.of(), kinds, true));
+                }
+            }
         }
         if (needed.isEmpty())
         {
@@ -2462,14 +2487,15 @@ public final class RulePackageLoader
     }
 
     /**
-     * The fixed context of one Check's gate walk: the Check itself (for the emptiness exemption),
-     * the terms collected so far, the define-guarded calls and the rule's binding domains (for the
-     * per-row arm, G-415).
+     * The fixed context of one Check's (or Filter's) gate walk: the Check itself (for the emptiness
+     * exemption), the terms collected so far, the define-guarded calls, the rule's binding domains
+     * (for the per-row arm, G-415) and whether the walked expression is a {@code Match_Datasets}
+     * Filter ({@code filterGate}: the provider-absent terms only, T2fix3).
      */
     private record GateWalk(net.cumba.corej.core.expr.ast.Expr check,
             Map<String, net.cumba.corej.core.expr.ast.Expr> needed,
             java.util.Set<net.cumba.corej.core.expr.ast.Expr.Call> guarded,
-            net.cumba.corej.core.expr.eval.BindingDomains kinds)
+            net.cumba.corej.core.expr.eval.BindingDomains kinds, boolean filterGate)
     {
     }
 
@@ -2551,6 +2577,11 @@ public final class RulePackageLoader
         {
             addGateTerm(needed, new net.cumba.corej.core.expr.ast.Expr.Call("library_available",
                     List.of(), Map.of()));
+        }
+        if (walk.filterGate())
+        {
+            // a Filter's call reads the partner's rows; the Precondition reads the primary's
+            return;
         }
         if (!testsOnlyEmptiness(check, call) && !answersPerRecord(call, needs, walk.kinds()))
         {

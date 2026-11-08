@@ -354,8 +354,8 @@ class PkNormalizationTest
         RuleExecutionResult full = RuleRunnerCalls.execute(matched, dm, study, "DM", provider(CT));
         assertFalse(full.isSkipped(), "the full CT judges: " + full.getStatusMessage());
         // the provider half too: a run with no Library SKIPs whether or not a row reaches the
-        // Filter's read, with the read's own wording — the loader's library_available() gate
-        // covers a Check's call, not a Filter's
+        // Filter's read, with one wording — the loader's library_available() gate covers a
+        // Filter's call as a Check's, decided before the merged view is built (T2fix3)
         RuleExecutionResult none = RuleRunnerCalls.execute(matched, dm, study, "DM", null);
         assertTrue(none.isSkipped(),
                 "no Library, no row reaches: " + none.getStatus() + " " + none.getStatusMessage());

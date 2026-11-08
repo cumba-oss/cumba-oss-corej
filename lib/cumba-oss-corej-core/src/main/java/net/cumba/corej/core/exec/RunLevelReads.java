@@ -45,9 +45,10 @@ import org.jspecify.annotations.Nullable;
  * ({@link UnusableProviderAnswerException}), decided as the read decides them. Its per-code arms (a
  * term in no class, or two) stay per record: they name a code the data holds, so they are decided
  * when that code is read. Where an earlier gate decides the no-Library arm — the loader's injected
- * {@code library_available()} Precondition for a Check's call, the eager binding arm for a
- * binding's — that gate runs first and keeps its wording; a {@code Match_Datasets} Filter's call
- * has no such gate (T2fix2), so this arm words it as the read would.</li>
+ * {@code library_available()} Precondition for a Check's call (and, decided before the merged view
+ * is built, for a {@code Match_Datasets} Filter's call, T2fix3), the eager binding arm for a
+ * binding's — that gate runs first and keeps its wording; this arm decides the no-Library half only
+ * where neither applies (a rule built without the loader's gate).</li>
  * </ul>
  * <p>
  * The walk covers every expression the rule evaluates (T2fix2, confirmation look L2 / L3): the
