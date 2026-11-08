@@ -66,6 +66,10 @@ class BindingReaderCensusTest
             Map.entry("core/exec/RuleRunner.java",
                     "R10 one BindingValue per compiled binding in authored order, I2 operand"
                             + " gate over compiled expressions"),
+            Map.entry("core/exec/RunLevelReads.java",
+                    "T2 E-L1: walks compiled binding EXPRESSIONS (with the Check and the"
+                            + " Precondition) for the run-level reads, deciding their SKIP before"
+                            + " any row; never evaluates a binding"),
             Map.entry("core/exec/RuleSpecialiser.java",
                     "R11 resolves -- in compiled expressions and SETS them on the copy"),
             Map.entry("core/exec/StudyRuleClassifier.java",

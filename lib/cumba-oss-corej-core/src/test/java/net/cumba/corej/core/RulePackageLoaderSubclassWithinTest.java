@@ -41,10 +41,24 @@ class RulePackageLoaderSubclassWithinTest
 
     private static Rule load(Map<String, Object> subclasses) throws IOException
     {
+        return load(subclasses, null);
+    }
+
+
+    private static Rule load(Map<String, Object> subclasses,
+            @Nullable Map<String, Object> dataStructures)
+        throws IOException
+    {
         Map<String, Object> rule = new LinkedHashMap<>();
         rule.put("Core", Map.of("Id", ID));
         rule.put("Check", Map.of("expression", "AESEV == \"x\""));
-        rule.put("Scope", Map.of("Subclasses", subclasses));
+        Map<String, Object> scope = new LinkedHashMap<>();
+        scope.put("Subclasses", subclasses);
+        if (dataStructures != null)
+        {
+            scope.put("Data_Structures", dataStructures);
+        }
+        rule.put("Scope", scope);
         rule.put("Outcome", Map.of("Message", "m"));
         String json = JSON.writeValueAsString(Map.of("rules", Map.of("x", rule)));
         Rule loaded = RulePackageLoader.loadFromString(KeyedJoinFixtures.declared(json)).getRules()
@@ -88,6 +102,96 @@ class RulePackageLoaderSubclassWithinTest
                         List.of("OCCURRENCE DATA STRUCTURE")), NO_OP),
                 Arguments.of(Map.of("Include", List.of("ALL"), "Within",
                         List.of("OCCURRENCE DATA STRUCTURE")), NO_OP));
+    }
+
+    private static final String OCCDS = AdamDataStructureDetector.OCCDS;
+
+    private static final String BDS = AdamDataStructureDetector.BDS;
+
+    private static final String AE = "ADVERSE EVENT";
+
+    /**
+     * T2 E-L2: a {@code Within} that can never match. A {@code Within} entry no structure the
+     * rule's {@code Data_Structures} admits can carry (with the structure set's is-a), and a
+     * subclass entry no {@code Within} structure can carry (a subclass belongs to one structure:
+     * {@code TIME-TO-EVENT} to a BDS dataset, {@code ADVERSE EVENT} to an OCCDS one), would change
+     * nothing — refused, naming the rule.
+     */
+    static Stream<Arguments> unsatisfiableWithin()
+    {
+        return Stream.of(
+                // the finding's two scenarios
+                Arguments.of(Map.of("Include", List.of(AE), "Within", List.of(OCCDS)),
+                        Map.of("Include", List.of(BDS)),
+                        "[" + ID + "] Scope.Subclasses.Within entry '" + OCCDS + "' can never"
+                                + " match: Scope.Data_Structures admits no dataset of that"
+                                + " structure, so the subclass lists would never apply to one;"
+                                + " remove the entry or align Data_Structures."),
+                Arguments.of(Map.of("Exclude", List.of("TIME-TO-EVENT"), "Within", List.of(OCCDS)),
+                        null,
+                        "[" + ID + "] Scope.Subclasses.Exclude entry 'TIME-TO-EVENT' can never"
+                                + " occur within Scope.Subclasses.Within [" + OCCDS + "]: that"
+                                + " subclass is carried only by a " + BDS + " dataset; remove"
+                                + " the entry or name its structure in Within."),
+                // an Exclude that removes the Within structure, is-a included
+                Arguments.of(Map.of("Include", List.of(AE), "Within", List.of(OCCDS)),
+                        Map.of("Exclude", List.of(OCCDS)),
+                        "[" + ID + "] Scope.Subclasses.Within entry '" + OCCDS + "' can never"
+                                + " match: Scope.Data_Structures admits no dataset of that"
+                                + " structure, so the subclass lists would never apply to one;"
+                                + " remove the entry or align Data_Structures."),
+                Arguments.of(Map.of("Include", List.of("TIME-TO-EVENT"), "Within", List.of(OCCDS)),
+                        null,
+                        "[" + ID + "] Scope.Subclasses.Include entry 'TIME-TO-EVENT' can never"
+                                + " occur within Scope.Subclasses.Within [" + OCCDS + "]: that"
+                                + " subclass is carried only by a " + BDS + " dataset; remove"
+                                + " the entry or name its structure in Within."),
+                // satisfiable: the is-a reaches the Within structure, the PMDA group B shape
+                Arguments.of(Map.of("Include", List.of(AE), "Within", List.of(OCCDS)),
+                        Map.of("Include", List.of(AdamDataStructureDetector.MEDICAL_DEVICE_OCCDS)),
+                        null),
+                Arguments.of(Map.of("Include", List.of(AE), "Within", List.of(OCCDS)),
+                        Map.of("Exclude",
+                                List.of(AdamDataStructureDetector.ADSL, BDS,
+                                        AdamDataStructureDetector.DEVICE_LEVEL_ANALYSIS_DATASET)),
+                        null),
+                Arguments.of(Map.of("Exclude", List.of("MEDICAL DEVICE TIME-TO-EVENT"), "Within",
+                        List.of(AdamDataStructureDetector.MEDICAL_DEVICE_BDS)), null, null),
+                Arguments.of(Map.of("Include", List.of(AE, "TIME-TO-EVENT"), "Within",
+                        List.of(OCCDS, BDS)), Map.of("Include", List.of("ALL")), null));
+    }
+
+
+    @ParameterizedTest(name = "{0} / {1}")
+    @MethodSource("unsatisfiableWithin")
+    void theLoaderRefusesAWithinThatCanNeverMatch(Map<String, Object> subclasses,
+            @Nullable Map<String, Object> dataStructures, @Nullable String expected)
+        throws IOException
+    {
+        assertEquals(expected, load(subclasses, dataStructures).getLoadError(),
+                () -> subclasses + " / " + dataStructures);
+    }
+
+
+    /**
+     * The structure a subclass belongs to is the loader's copy of the detector's private
+     * precondition; this pins the copy to the detector's own answer, probed through its public
+     * declared tier: a declared subclass survives on exactly the structures that carry it.
+     */
+    @org.junit.jupiter.api.Test
+    void theSubclassStructuresAgreeWithTheDetector()
+    {
+        for (String subclass : net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS)
+        {
+            for (String structure : AdamDataStructureDetector.STRUCTURE_TOKENS)
+            {
+                List<String> set = AdamDataStructureDetector.structureSet(structure);
+                boolean detectorCarries = net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector
+                        .resolve(set, List.of(), List.of(subclass), true).contains(subclass);
+                assertEquals(detectorCarries, RulePackageLoader.subclassCarriedBy(subclass, set),
+                        subclass + " on " + set);
+            }
+        }
     }
 
 

@@ -38,8 +38,10 @@ import net.cumba.datatable.values.IDataValue;
  * EP-Q1 (a) keeps an undeclared run's verdicts, and the data browser and remote runs are never
  * declared, so a rule that needs the declaration is not judged there — never an empty list a
  * {@code not empty(...)} reads as {@code false} and passes silently. The answer is one list per
- * dataset (a broadcast), decided before any row is read, so an empty dataset SKIPs as loudly as a
- * populated one. No provider is consulted.
+ * dataset (a broadcast). The SKIP is decided before any row is read — by the run-level arm
+ * ({@code RunLevelReads}, T2 E-L1) wherever the read stands, in a binding or inline, behind any
+ * {@code and} part — so it does not depend on the data: an empty dataset, or one whose earlier part
+ * leaves no row, SKIPs as loudly as a populated one. No provider is consulted.
  * </p>
  */
 public final class CollectedDateConvention
@@ -82,12 +84,32 @@ public final class CollectedDateConvention
                 run.rowCount());
         IDataValue cell = carried == null ? null : carried.cell();
         String part = cell == null || cell.isMissingOrInvalid() ? "" : cell.getValueAsString();
-        List<String> declared = declared(run.ctx().getCollectedDateTokens(), part);
+        return ListFunctionSupport.broadcast(NAME,
+                requireDeclared(run.ctx().getCollectedDateTokens(), part));
+    }
+
+
+    /**
+     * What {@code tokens} declares of {@code part}, or the SKIP signal when nothing — the one
+     * decision, shared by {@link #evaluate} and the run-level arm that decides it before any row
+     * ({@code RunLevelReads}, T2 E-L1).
+     *
+     * @param tokens
+     *            the run's collected-date convention
+     * @param part
+     *            {@value #MONTH_NAMES} or {@value #LAYOUTS}
+     * @return the declared names or layout spellings, never empty
+     * @throws UndeclaredRunOptionException
+     *             when the run declares nothing of that part
+     */
+    static List<String> requireDeclared(CollectedDateTokens tokens, String part)
+    {
+        List<String> declared = declared(tokens, part);
         if (declared.isEmpty())
         {
             throw new UndeclaredRunOptionException(NAME, undeclaredReason(part));
         }
-        return ListFunctionSupport.broadcast(NAME, declared);
+        return declared;
     }
 
 

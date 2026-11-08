@@ -2,6 +2,8 @@ package net.cumba.corej.core.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -58,6 +60,24 @@ class OdmDefineXMLProviderTest
                 DefineMetadataListCodec.decode(sex.get("codelist_extended_values")));
         assertEquals("[]", vars.get(0).get("codelist_extended_values"),
                 "no codelist -> empty extended list");
+    }
+
+
+    /**
+     * T2 E-L3 ({@code PLAN-corej-engine-pack-l-gaps}): the variables of a dataset are built once
+     * per provider (one run) — every per-variable define read walks them, and each walk rebuilt
+     * every variable's map — and the shared answer is unmodifiable, so no reader can change
+     * another's.
+     */
+    @Test
+    void variables_areBuiltOncePerDatasetAndUnmodifiable()
+    {
+        List<Map<String, String>> first = provider.getVariables("DM");
+        assertSame(first, provider.getVariables("DM"), "the same answer, not a rebuilt one");
+        assertThrows(UnsupportedOperationException.class, () -> first.add(Map.of()));
+        assertThrows(UnsupportedOperationException.class, () -> first.get(0).put("name", "X"));
+        assertEquals("AGE", provider.getVariables("DM").get(0).get("name"));
+        assertSame(provider.getVariables("NOPE"), provider.getVariables("NOPE"));
     }
 
 

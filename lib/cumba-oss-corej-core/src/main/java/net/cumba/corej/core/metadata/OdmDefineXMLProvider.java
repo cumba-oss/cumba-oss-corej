@@ -1,11 +1,13 @@
 package net.cumba.corej.core.metadata;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.cumba.cdisc.define.Alias;
 import net.cumba.cdisc.define.CodeList;
 import net.cumba.cdisc.define.CodeListItem;
@@ -52,6 +54,18 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
     private static final String EXT_CODE_ID = "nci:ExtCodeID";
 
     private final ODM odm;
+
+    /**
+     * T2 E-L3 ({@code PLAN-corej-engine-pack-l-gaps}): {@link #getVariables} per dataset, built
+     * once for the provider's lifetime — one validation run ({@code DefineStoreBinding}) or one
+     * scenario. Every per-variable define read ({@code DefineXmlMetadataProvider.declaredVariable})
+     * walks the dataset's variables, and each walk rebuilt every variable's map (the ItemDef /
+     * CodeList / ValueListDef indexes, the JSON-encoded term lists and codelist maps) — per rule,
+     * per variable. The parsed model is never modified after parsing, so the answer is stable; the
+     * map is concurrent because rules run on several threads, and the lists and maps it holds are
+     * unmodifiable, so no caller can change another's answer.
+     */
+    private final Map<String, List<Map<String, String>>> variablesByDataset = new ConcurrentHashMap<>();
 
     /**
      * A provider reading the given parsed Define-XML document; the model is kept, not copied.
@@ -574,8 +588,22 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
     }
 
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * Built once per dataset name ({@link #variablesByDataset}); the list and its maps are
+     * unmodifiable.
+     * </p>
+     */
     @Override
     public List<Map<String, String>> getVariables(String datasetName)
+    {
+        return variablesByDataset.computeIfAbsent(datasetName, this::buildVariables);
+    }
+
+
+    private List<Map<String, String>> buildVariables(String datasetName)
     {
         ItemGroupDef igd = itemGroup(datasetName);
         if (igd == null || igd.getItemRefs() == null)
@@ -684,9 +712,9 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
                     DefineMetadataListCodec.encode(cov.originTypesUnexplained()));
             v.put("external_dictionary", externalDictionary);
             v.put("external_dictionary_version", externalDictionaryVersion);
-            out.add(v);
+            out.add(Collections.unmodifiableMap(v));
         }
-        return out;
+        return List.copyOf(out);
     }
 
 

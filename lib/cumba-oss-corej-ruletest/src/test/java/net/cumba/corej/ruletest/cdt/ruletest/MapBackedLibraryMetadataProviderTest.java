@@ -818,11 +818,12 @@ class MapBackedLibraryMetadataProviderTest
 
     /**
      * G-516 ({@code PLAN-corej-engine-pack-l-gaps} EP-D3): the scenario library answers the union
-     * read with the engine's G-515 rule, and a member that declares no flag leaves it unresolved,
-     * as the single-name read does.
+     * read with the engine's G-515 rule. T2 E-L5: a member declared on any channel resolves and an
+     * undeclared flag counts extensible, as production's store does; only an undeclared member
+     * leaves the read unresolved.
      */
     @Test
-    void codelistListExtensible_followsTheUnionRuleAndMissesOnAnUndeclaredFlag()
+    void codelistListExtensible_followsTheUnionRuleAndProductionsUnpublishedFlag()
     {
         MapBackedLibraryMetadataProvider p = MapBackedLibraryMetadataProvider.builder()
                 .codelistTerms("NE1", "X").codelistExtensible("NE1", false)
@@ -834,8 +835,13 @@ class MapBackedLibraryMetadataProviderTest
         assertEquals(Optional.of(false), p.isCodelistListExtensible(List.of("NE1", "NES")),
                 "NES holds only NE1's terms: NE1 governs");
         assertEquals(Optional.of(true), p.isCodelistListExtensible(List.of("NE1", "EXT")));
-        assertEquals(Optional.empty(), p.isCodelistListExtensible(List.of("NE1", "NOFLAG")));
-        assertEquals(Optional.empty(), p.isCodelistListExtensible(List.of("NE1", "ZZZ")));
+        // T2 E-L5: a codelist declared on any channel resolves, as the store's does, and its
+        // unpublished flag counts extensible (CodelistUnionExtensibility.of) — production's answer
+        assertEquals(Optional.of(true), p.isCodelistListExtensible(List.of("NE1", "NOFLAG")),
+                "NOFLAG is declared (terms) with no flag: extensible, as in the store");
+        assertEquals(Optional.of(true), p.isCodelistListExtensible(List.of("NOFLAG")));
+        assertEquals(Optional.empty(), p.isCodelistListExtensible(List.of("NE1", "ZZZ")),
+                "an undeclared member stays a miss (fail-closed)");
     }
 
 

@@ -9686,7 +9686,7 @@ public final class RulePackageLoader
             checkTokenList(scope.getSubclasses().getExclude(),
                     net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.SUBCLASS_TOKENS,
                     "Subclasses", "Exclude", rule, errors);
-            checkSubclassWithin(scope.getSubclasses(), rule, errors);
+            checkSubclassWithin(scope.getSubclasses(), scope.getDataStructures(), rule, errors);
         }
         checkScenarioList(scope.getScenarios(), rule, errors);
     }
@@ -9703,7 +9703,8 @@ public final class RulePackageLoader
      * nothing).
      */
     private static void checkSubclassWithin(net.cumba.corej.core.model.SubclassScope subclasses,
-            Rule rule, List<String> errors)
+            net.cumba.corej.core.model.@Nullable DataStructureScope dataStructures, Rule rule,
+            List<String> errors)
     {
         List<String> within = subclasses.getWithin();
         if (within == null)
@@ -9730,6 +9731,127 @@ public final class RulePackageLoader
             errors.add("[" + ruleId(rule) + "] Scope.Subclasses.Within needs an Include or an"
                     + " Exclude beside it: alone it qualifies no subclass list and changes nothing;"
                     + " remove it or add the subclass list it qualifies.");
+            return;
+        }
+        checkWithinSatisfiable(within, include, exclude, dataStructures, rule, errors);
+    }
+
+    /**
+     * The structure each {@code Scope.Subclasses} token belongs to — the loader's copy of
+     * {@code AdamSubclassDetector}'s (private) structure precondition: a dataset carries the
+     * subclass only when its structure set holds that structure ({@code ADVERSE EVENT} an OCCDS
+     * dataset, the four others a BDS one). {@code RulePackageLoaderSubclassWithinTest} pins the
+     * copy to the detector's own answer.
+     */
+    private static final Map<String, String> SUBCLASS_STRUCTURE = Map.of(
+            net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.ADVERSE_EVENT,
+            net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.OCCDS,
+            net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.MEDICAL_DEVICE_TIME_TO_EVENT,
+            net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.BDS,
+            net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.NON_COMPARTMENTAL_ANALYSIS,
+            net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.BDS,
+            net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.POPULATION_PHARMACOKINETIC_ANALYSIS,
+            net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.BDS,
+            net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector.TIME_TO_EVENT,
+            net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.BDS);
+
+    /**
+     * Whether a dataset of structure set {@code structureSet} can carry {@code subclass}.
+     *
+     * @param subclass
+     *            a {@code Scope.Subclasses} token
+     * @param structureSet
+     *            a structure set ({@code AdamDataStructureDetector.structureSet})
+     * @return whether the subclass can occur on such a dataset
+     */
+    static boolean subclassCarriedBy(String subclass, List<String> structureSet)
+    {
+        String required = SUBCLASS_STRUCTURE.get(subclass);
+        return required == null || structureSet.contains(required);
+    }
+
+
+    /**
+     * T2 E-L2 ({@code PLAN-corej-engine-pack-l-gaps}): a {@code Scope.Subclasses.Within} that can
+     * never match is refused, as every scope key that would change nothing is. Two shapes:
+     * <ul>
+     * <li>a {@code Within} entry no structure the rule's {@code Data_Structures} admits carries
+     * ({@code Data_Structures.Include [BDS]} beside {@code Within [OCCDS]}; an {@code Exclude}
+     * naming the Within structure) — the subclass lists would never apply to such a dataset;</li>
+     * <li>an {@code Include} / {@code Exclude} subclass entry no admitted {@code Within} structure
+     * can carry ({@code Exclude [TIME-TO-EVENT]} within {@code [OCCDS]}: a time-to-event dataset is
+     * a BDS one) — the entry could never match a dataset the lists apply to.</li>
+     * </ul>
+     * A structure is admitted as {@code ScopeMatcher.describeDataStructureMismatch} admits it, over
+     * each token's structure set (its is-a). Unknown tokens are left to {@link #checkTokenList}.
+     */
+    private static void checkWithinSatisfiable(List<String> within, @Nullable List<String> include,
+            @Nullable List<String> exclude,
+            net.cumba.corej.core.model.@Nullable DataStructureScope dataStructures, Rule rule,
+            List<String> errors)
+    {
+        java.util.Set<String> structureTokens = net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector.STRUCTURE_TOKENS;
+        List<String> dsInclude = dataStructures == null ? null : dataStructures.getInclude();
+        List<String> dsExclude = dataStructures == null ? null : dataStructures.getExclude();
+        List<List<String>> admitted = new ArrayList<>();
+        for (String token : new java.util.TreeSet<>(structureTokens))
+        {
+            List<String> set = net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector
+                    .structureSet(token);
+            boolean included = dsInclude == null || dsInclude.isEmpty() || dsInclude.contains("ALL")
+                    || set.stream().anyMatch(dsInclude::contains);
+            boolean excluded = dsExclude != null && set.stream().anyMatch(dsExclude::contains);
+            if (included && !excluded)
+            {
+                admitted.add(set);
+            }
+        }
+        List<List<String>> withinSets = new ArrayList<>();
+        for (String entry : within)
+        {
+            if (entry == null || !structureTokens.contains(entry))
+            {
+                continue;
+            }
+            List<List<String>> carrying = admitted.stream().filter(set -> set.contains(entry))
+                    .toList();
+            if (carrying.isEmpty())
+            {
+                errors.add("[" + ruleId(rule) + "] Scope.Subclasses.Within entry '" + entry
+                        + "' can never match: Scope.Data_Structures admits no dataset of that"
+                        + " structure, so the subclass lists would never apply to one; remove the"
+                        + " entry or align Data_Structures.");
+            }
+            withinSets.addAll(carrying);
+        }
+        if (withinSets.isEmpty())
+        {
+            return;
+        }
+        checkSubclassEntriesWithin(include, "Include", within, withinSets, rule, errors);
+        checkSubclassEntriesWithin(exclude, "Exclude", within, withinSets, rule, errors);
+    }
+
+
+    /** The subclass-entry half of {@link #checkWithinSatisfiable}. */
+    private static void checkSubclassEntriesWithin(@Nullable List<String> entries, String which,
+            List<String> within, List<List<String>> withinSets, Rule rule, List<String> errors)
+    {
+        if (entries == null)
+        {
+            return;
+        }
+        for (String entry : entries)
+        {
+            if (entry == null || !SUBCLASS_STRUCTURE.containsKey(entry)
+                    || withinSets.stream().anyMatch(set -> subclassCarriedBy(entry, set)))
+            {
+                continue;
+            }
+            errors.add("[" + ruleId(rule) + "] Scope.Subclasses." + which + " entry '" + entry
+                    + "' can never occur within Scope.Subclasses.Within " + within
+                    + ": that subclass is carried only by a " + SUBCLASS_STRUCTURE.get(entry)
+                    + " dataset; remove the entry or name its structure in Within.");
         }
     }
 

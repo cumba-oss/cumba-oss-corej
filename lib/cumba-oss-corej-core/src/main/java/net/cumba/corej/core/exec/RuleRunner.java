@@ -1101,6 +1101,17 @@ public final class RuleRunner
                         return unusable;
                     }
                 }
+                // PLAN-corej-engine-pack-l-gaps T2 E-L1: the run-level reads (the declared
+                // collected-date convention, the bound CT's PK parameter terminology) decide their
+                // SKIP here, before any row, wherever they stand — so the verdict never depends on
+                // whether an earlier `and` part left a row. An undeclared convention propagates to
+                // execute()'s terminal catch, as the read's own throw does.
+                RuleExecutionResult runLevel = runLevelSkip(rule, ctx, ruleId, message,
+                        libraryProvider);
+                if (runLevel != null)
+                {
+                    return runLevel;
+                }
                 // ⭐ `null` for every single-level rule — the entire shipped corpus — so
                 // executeAgainst
                 // takes the same branch, with the same arguments, that it took before this plan.
@@ -1431,6 +1442,28 @@ public final class RuleRunner
             }
         }
         return null;
+    }
+
+
+    /**
+     * T2 E-L1: {@link RunLevelReads#decide} with a provider refusal turned into the SKIP the read
+     * itself would have raised ({@link #unusableProviderSkip}).
+     *
+     * @return the SKIPPED result, or {@code null} when every run-level read is answerable
+     */
+    private static @Nullable RuleExecutionResult runLevelSkip(Rule rule, EvaluationContext ctx,
+            @Nullable String ruleId, @Nullable String message,
+            @Nullable MetadataProvider libraryProvider)
+    {
+        try
+        {
+            RunLevelReads.decide(rule, ctx);
+            return null;
+        }
+        catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)
+        {
+            return unusableProviderSkip(unusable, libraryProvider, ruleId, message, ctx.getTable());
+        }
     }
 
 

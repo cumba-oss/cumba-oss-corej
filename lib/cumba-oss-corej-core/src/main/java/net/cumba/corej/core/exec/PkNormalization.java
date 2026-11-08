@@ -60,11 +60,20 @@ import org.jspecify.annotations.Nullable;
  * SDTM CT packages the store holds, so the arm costs no reach today). The engine has no per-row
  * SKIP; a rule-level SKIP is the visible form;</li>
  * <li>no Library provider, or a bound CT without {@code PKPARMCD} / {@code PKPARM} (no CT bound),
- * SKIPs the rule before any row is read, so an empty PP dataset SKIPs too;</li>
+ * SKIPs the rule before any row is read, wherever the call stands: the run-level arm
+ * ({@code RunLevelReads}, T2 E-L1) decides the CT half for an inline call behind any {@code and}
+ * part, and the {@code library_available()} gate / the eager binding arm the provider half — so an
+ * empty PP dataset, or one whose earlier part leaves no row, SKIPs too. The per-term arms above are
+ * decided when a record carries the term;</li>
  * <li>{@code pk_unit_terms}: an empty union SKIPs — no CT bound, or a CT that holds no PK unit
  * codelist of the class (the eight packages 2014-09 … 2016-06 hold {@code PKUNIT} only, so their
  * dose and weight unions are empty): a {@code not in} over an empty list would fire on every
- * record.</li>
+ * record. A dataset-level list, it is decided before any row by the eager binding arm or the
+ * loader's {@code available(<call>)} gate. A codelist of the bound CT whose preferred term names a
+ * PK unit codelist the classifier cannot class ({@link #classOfUnitCodelist} empty — a reworded or
+ * new qualifier) is never dropped silently: its terms could belong to any class, so no union is
+ * known and the read SKIPs naming the codelist, whatever class is asked — never guessed, as an
+ * unclassable test name is (T2 E-L4; P0.6 measured none in the 43 bound packages).</li>
  * </ul>
  *
  * <p>
@@ -205,6 +214,20 @@ public final class PkNormalization
 
 
     /**
+     * Whether a codelist's NCI preferred term names a PK unit codelist at all — classable or not
+     * ({@link #classOfUnitCodelist} answers the class).
+     *
+     * @param aPreferredTerm
+     *            the codelist's NCI preferred term, or {@code null}
+     * @return whether it reads as a PK unit codelist
+     */
+    public static boolean namesUnitCodelist(@Nullable String aPreferredTerm)
+    {
+        return aPreferredTerm != null && UNIT_CODELIST.matcher(aPreferredTerm.strip()).matches();
+    }
+
+
+    /**
      * {@code pk_normalization(<code>)}.
      *
      * @param run
@@ -216,8 +239,8 @@ public final class PkNormalization
     public static Vector evaluate(EvalRun run, List<Vector> args)
     {
         MetadataProvider provider = ListFunctionSupport.library(run, NAME);
-        // decided before any row is read: a CT without the PK parameter codelists SKIPs an empty
-        // PP dataset as loudly as a populated one (the model_qualifier_label shape)
+        // a CT without the PK parameter codelists SKIPs here too; RunLevelReads decided it before
+        // any row (T2 E-L1), so an inline call behind a part that leaves no row SKIPs alike
         Map<String, List<String>> namesByCode = parameterNames(provider);
         Vector code = args.get(0);
         int rowCount = run.rowCount();
@@ -279,17 +302,30 @@ public final class PkNormalization
         String wanted = cell == null || cell.isMissingOrInvalid() ? null : cell.getValueAsString();
         Set<String> terms = new LinkedHashSet<>();
         List<String> codelists = new ArrayList<>();
+        List<String> unclassed = new ArrayList<>();
         for (ICodeList cl : provider.getBoundCtCodelists())
         {
             Object preferred = cl.getMetaValue(MetadataKeys.CODELIST_PREFERRED_TERM).orElse(null);
-            if (wanted != null
-                    && classOfUnitCodelist(preferred == null ? null : preferred.toString())
-                            .filter(wanted::equals).isPresent())
+            String preferredTerm = preferred == null ? null : preferred.toString();
+            Optional<String> klass = classOfUnitCodelist(preferredTerm);
+            if (klass.isEmpty() && namesUnitCodelist(preferredTerm))
+            {
+                // T2 E-L4: a PK unit codelist the classifier cannot class — never dropped silently
+                unclassed.add(cl.getName() + " (" + preferredTerm + ")");
+            }
+            else if (wanted != null && klass.filter(wanted::equals).isPresent())
             {
                 codelists.add(cl.getName());
                 cl.getEntries().stream().map(ICodelistEntry::getCodeValue).filter(Objects::nonNull)
                         .forEach(terms::add);
             }
+        }
+        if (!unclassed.isEmpty())
+        {
+            throw UnusableProviderAnswerException.refusal(UNIT_TERMS, ProviderNeed.Kind.LIBRARY,
+                    "the bound CT holds a PK unit codelist of no known normalization class "
+                            + unclassed + ", so the union of the class " + wanted
+                            + " is not known");
         }
         if (terms.isEmpty())
         {
@@ -308,14 +344,8 @@ public final class PkNormalization
      */
     private static Map<String, List<String>> parameterNames(MetadataProvider aProvider)
     {
-        ICodeList codes = aProvider.getCodelist(PARAMETER_CODES).orElse(null);
-        ICodeList names = aProvider.getCodelist(PARAMETER_NAMES).orElse(null);
-        if (codes == null || names == null)
-        {
-            throw refusal(
-                    "the bound CT holds no " + (codes == null ? PARAMETER_CODES : PARAMETER_NAMES)
-                            + " codelist (no CT bound, or no PK parameter terminology)");
-        }
+        ICodeList codes = requireParameterTerminology(aProvider);
+        ICodeList names = aProvider.getCodelist(PARAMETER_NAMES).orElseThrow();
         Map<String, List<String>> byConcept = new HashMap<>();
         for (ICodelistEntry e : names.getEntries())
         {
@@ -336,6 +366,31 @@ public final class PkNormalization
             }
         }
         return byCode;
+    }
+
+
+    /**
+     * The run-level arm of {@code pk_normalization}: the bound CT's {@code PKPARMCD} codelist, or
+     * the SKIP signal when the CT holds it or {@code PKPARM} not at all (no CT bound, or no PK
+     * parameter terminology) — shared by {@link #evaluate} and the arm that decides it before any
+     * row ({@code RunLevelReads}, T2 E-L1).
+     *
+     * @param aProvider
+     *            the run's Library provider
+     * @return the {@code PKPARMCD} codelist
+     * @throws UnusableProviderAnswerException
+     *             when either codelist is absent
+     */
+    static ICodeList requireParameterTerminology(MetadataProvider aProvider)
+    {
+        ICodeList codes = aProvider.getCodelist(PARAMETER_CODES).orElse(null);
+        if (codes == null || aProvider.getCodelist(PARAMETER_NAMES).isEmpty())
+        {
+            throw refusal(
+                    "the bound CT holds no " + (codes == null ? PARAMETER_CODES : PARAMETER_NAMES)
+                            + " codelist (no CT bound, or no PK parameter terminology)");
+        }
+        return codes;
     }
 
 

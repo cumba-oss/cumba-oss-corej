@@ -186,6 +186,47 @@ class CollectedDateConventionTest
     }
 
 
+    /**
+     * T2 E-L1 ({@code PLAN-corej-engine-pack-l-gaps}): the SKIP is decided before any row, so it
+     * does not depend on the data — a rule whose earlier {@code and} part leaves no row (here every
+     * BRTHMO is blank) SKIPs on an undeclared run exactly as a populated one does. Before the fix
+     * the lazy binding was never forced and the rule read "EXECUTED, 0 findings".
+     */
+    @Test
+    void theSkipDoesNotDependOnTheDataWhateverTheConjunctOrder() throws Exception
+    {
+        IDataTable blanks = RealTables.of("DM").str("BRTHMO", "", "").build();
+        // the read in a ROW-level part behind a part that leaves no row (here: every BRTHMO blank)
+        Rule reordered = load(Map.of("$month_names", "collected_date_convention(\"month_names\")"),
+                "not empty(BRTHMO) and upper(BRTHMO) not in upper($month_names)");
+        assertNull(reordered.getLoadError(), reordered.getLoadError());
+        RuleExecutionResult bound = execute(reordered, blanks, CollectedDateTokens.DEFAULT);
+        assertTrue(bound.isSkipped(), "a lazy binding behind a part that leaves no row: "
+                + bound.getStatus() + " " + bound.getStatusMessage());
+        assertTrue(bound.getStatusMessage().contains("--date-month-names"),
+                bound.getStatusMessage());
+        assertTrue(execute(reordered, dm(), CollectedDateTokens.DEFAULT).isSkipped(),
+                "and with data");
+        Rule inline = load(Map.of(),
+                "not empty(BRTHMO) and BRTHMO in collected_date_convention(part=\"layouts\")");
+        RuleExecutionResult behind = execute(inline, blanks, DE);
+        assertTrue(behind.isSkipped(), "an inline read behind a part that leaves no row: "
+                + behind.getStatus() + " " + behind.getStatusMessage());
+        assertTrue(behind.getStatusMessage().contains("--date-layout"), behind.getStatusMessage());
+        // the dataset-level spelling (COREJ-CDASH-0228's not empty($month_names)) was decided
+        // before any row already; it stays so
+        Rule datasetLevel = load(
+                Map.of("$month_names", "collected_date_convention(\"month_names\")"),
+                "not empty(BRTHMO) and not empty($month_names)");
+        assertTrue(execute(datasetLevel, blanks, CollectedDateTokens.DEFAULT).isSkipped());
+        RuleExecutionResult declared = execute(reordered, blanks, DE);
+        assertFalse(declared.isSkipped(), "a declared run judges: " + declared.getStatusMessage());
+        assertEquals(0, declared.getViolationCount());
+        assertEquals(4, execute(reordered, dm(), DE).getViolationCount(),
+                "XYZ, MAR, 03 and UNK are no declared German name: the rule is judged");
+    }
+
+
     @Test
     void aPartOutsideTheVocabularyIsTheRulesLoadError() throws Exception
     {

@@ -584,8 +584,11 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
     /**
      * G-516 (EP-D3): the union's flag over the scenario's declared codelists, by the engine's own
-     * G-515 rule ({@link CodelistUnionExtensibility#of}); empty when a member declares no
-     * {@code codelist-extensible} flag — the single-name read's miss, kept for the list read.
+     * G-515 rule ({@link CodelistUnionExtensibility#of}). T2 E-L5: it follows production
+     * ({@code MetadataLibraryProvider.isCodelistListExtensible}) — a member declared on any channel
+     * resolves as {@link #getCodelist} serves it, and an undeclared {@code codelist-extensible}
+     * flag counts extensible, as the store's unpublished flag does; empty only when a member is not
+     * declared at all (fail-closed) or none is named.
      */
     @Override
     public java.util.Optional<Boolean> isCodelistListExtensible(List<String> aCodelistNames)
@@ -599,9 +602,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
             {
                 continue;
             }
-            java.util.Optional<ICodeList> member = codelistExtensible.containsKey(key)
-                    ? getCodelist(key)
-                    : java.util.Optional.empty();
+            java.util.Optional<ICodeList> member = getCodelist(key);
             if (member.isEmpty())
             {
                 return java.util.Optional.empty();

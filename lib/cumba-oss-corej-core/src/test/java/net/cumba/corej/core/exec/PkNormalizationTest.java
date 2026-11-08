@@ -128,7 +128,12 @@ class PkNormalizationTest
         assertEquals(Optional.empty(),
                 PkNormalization.classOfUnitCodelist(
                         "CDISC SDTM PK Unit of Measure Square Meter Area Terminology"),
-                "a quantity no class serves");
+                "a quantity no class serves (pk_unit_terms SKIPs on a CT holding it, T2 E-L4)");
+        assertTrue(PkNormalization
+                .namesUnitCodelist("CDISC SDTM PK Unit of Measure Square Meter Area Terminology"));
+        assertTrue(PkNormalization.namesUnitCodelist(PKUNIT_PREF));
+        assertFalse(PkNormalization.namesUnitCodelist("CDISC SDTM Unit of Measure Terminology"));
+        assertFalse(PkNormalization.namesUnitCodelist(null));
         assertEquals(Optional.empty(), PkNormalization.classOfUnitCodelist(null));
         assertEquals(Optional.empty(), PkNormalization
                 .classOfUnitCodelist("CDISC SDTM Pharmacokinetic Parameter Long Name Terminology"));
@@ -253,6 +258,46 @@ class PkNormalizationTest
                 .evaluate(run(empty, null), List.of(column(empty, "PPTESTCD"))));
     }
 
+
+    /**
+     * T2 E-L1 ({@code PLAN-corej-engine-pack-l-gaps}): the run-level arm (no PK parameter
+     * terminology) is decided before any row, so it does not depend on the data — CG0555's shape
+     * reads {@code pk_normalization} inline behind {@code not empty(PPORRESU)}; a dataset whose
+     * every unit is blank, or an empty one, SKIPs as a populated one does. Before the fix the
+     * inline call was never reached and the rule read "EXECUTED, 0 findings". {@code pk_unit_terms}
+     * inline behind such a part is decided before any row too.
+     */
+    @Test
+    void theRunLevelSkipDoesNotDependOnTheData() throws Exception
+    {
+        Rule rule = load("not empty(PPORRESU) and pk_normalization(PPTESTCD) == \"dose\" and"
+                + " PPORRESU not in $own and (PPORRESU in $none or PPORRESU in $weight)");
+        StoredCtPackage noNames = new StoredCtPackage(CT.id(), CT.codelists().stream()
+                .filter(cl -> !"PKPARM".equals(cl.submissionValue())).toList());
+        IDataTable blankUnits = RealTables.of("PP").str("PPTESTCD", "AUCIFOD", "CMAX")
+                .str("PPORRESU", "", "").build();
+        IDataTable populated = RealTables.of("PP").str("PPTESTCD", "AUCIFOD", "CMAX")
+                .str("PPORRESU", "ng/mL", "ng/mL").build();
+        IDataTable empty = RealTables.of("PP").str("PPTESTCD").str("PPORRESU").build();
+        for (IDataTable pp : List.of(populated, blankUnits, empty))
+        {
+            RuleExecutionResult r = RuleRunnerCalls.execute(rule, pp, _ -> null, "PP",
+                    provider(noNames));
+            assertTrue(r.isSkipped(),
+                    pp.getRowCount() + " rows: " + r.getStatus() + " " + r.getStatusMessage());
+            assertTrue(r.getStatusMessage().contains("no PKPARM codelist"), r.getStatusMessage());
+        }
+        assertFalse(RuleRunnerCalls.execute(rule, blankUnits, _ -> null, "PP", provider(CT))
+                .isSkipped(), "the full CT judges the blank units: nothing to report");
+        Rule inlineUnits = loadWith(Map.of(),
+                "not empty(PPORRESU) and PPORRESU not in pk_unit_terms(normalization=\"dose\")");
+        StoredCtPackage old = new StoredCtPackage("sdtmct-2016-06-24",
+                List.of(unitCodelist("PKUNIT", "C85494", PKUNIT_PREF, "h*ug/L")));
+        RuleExecutionResult units = RuleRunnerCalls.execute(inlineUnits, blankUnits, _ -> null,
+                "PP", provider(old));
+        assertTrue(units.isSkipped(), units.getStatus() + " " + units.getStatusMessage());
+    }
+
     // -----------------------------------------------------------------------
     // pk_unit_terms
     // -----------------------------------------------------------------------
@@ -285,6 +330,42 @@ class PkNormalizationTest
                 () -> unitTerms(pp, provider(new StoredCtPackage(CT.id(), List.of())), "none"),
                 "no CT bound");
         assertThrows(UnusableProviderAnswerException.class, () -> unitTerms(pp, null, "none"));
+    }
+
+
+    /**
+     * T2 E-L4 ({@code PLAN-corej-engine-pack-l-gaps}): a codelist whose preferred term names a PK
+     * unit codelist the classifier cannot class (a reworded qualifier, or a quantity no class
+     * serves) is never dropped silently — its terms could belong to any class, so the union of no
+     * class is known and the read SKIPs naming it, whatever class is asked.
+     */
+    @Test
+    void aPkUnitCodelistOfNoKnownClassSkipsNamingIt() throws Exception
+    {
+        IDataTable pp = RealTables.of("PP").str("PPTESTCD", "CMAX").build();
+        List<StoredCodelist> codelists = new ArrayList<>(CT.codelists());
+        codelists.add(unitCodelist("PKUDMGX", "C999999",
+                "CDISC SDTM PK Unit of Measure Dose Milligram Terminology", "h*ug/L/mg"));
+        StoredCtPackage reworded = new StoredCtPackage(CT.id(), codelists);
+        for (String klass : List.of("none", "dose", "weight"))
+        {
+            UnusableProviderAnswerException e = assertThrows(UnusableProviderAnswerException.class,
+                    () -> unitTerms(pp, provider(reworded), klass), klass);
+            assertTrue(e.getMessage().contains(
+                    "PKUDMGX (CDISC SDTM PK Unit of Measure Dose" + " Milligram Terminology)"),
+                    e.getMessage());
+            assertTrue(e.getMessage().contains("no known normalization class"), e.getMessage());
+        }
+        assertEquals(List.of("h*ug/L", "L/h", "ng/mL"), unitTerms(pp, provider(CT), "none"),
+                "the general UNIT codelist names no PK unit codelist: never a reason to SKIP");
+        Rule rule = load("not empty(PPORRESU) and pk_normalization(PPTESTCD) == \"dose\" and"
+                + " PPORRESU not in $own and (PPORRESU in $none or PPORRESU in $weight)");
+        IDataTable units = RealTables.of("PP").str("PPTESTCD", "AUCIFOD").str("PPORRESU", "ng/mL")
+                .build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, units, _ -> null, "PP",
+                provider(reworded));
+        assertTrue(r.isSkipped(), r.getStatus() + " " + r.getStatusMessage());
+        assertTrue(r.getStatusMessage().contains("PKUDMGX"), r.getStatusMessage());
     }
 
     // -----------------------------------------------------------------------

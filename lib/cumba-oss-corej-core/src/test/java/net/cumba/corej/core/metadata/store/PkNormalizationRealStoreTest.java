@@ -33,18 +33,23 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * U4 ({@code PLAN-corej-engine-pack-l-gaps} P8, EP-Q2 (a)) — the two CT conventions
  * {@code pk_normalization} and {@code pk_unit_terms} read, on OUR metadata store seeded from the
- * real pickles of the newest SDTM CT package and of the last one before the PK unit sub-codelists
- * existed. ⚠ Both are <b>measured CT naming conventions</b>, so this test pins them as rosters:
+ * real pickles of <b>two</b> SDTM CT packages: the newest, and the last one before the PK unit
+ * sub-codelists existed. ⚠ Both are <b>measured CT naming conventions</b>, so this test pins them
+ * as rosters, for these two packages only:
  * <ul>
  * <li>every {@code PKPARMCD} term has exactly one {@code PKPARM} partner by concept id, and its
- * test name falls in exactly one class (P0.6 measured this over all 43 SDTM CT packages the store
- * holds: 0 unresolved, 0 in two; the per-class counts here are this test's two packages);</li>
+ * test name falls in exactly one class (the per-class counts are this test's two packages; the
+ * census over all 43 SDTM CT packages the store holds — 0 unresolved, 0 in two — is P0.6's one-off
+ * measurement, not re-run here);</li>
  * <li>the PK unit codelists the preferred terms class are exactly {@code PKUNIT} (none),
  * {@code PKUDMG} / {@code PKUDUG} (dose) and {@code PKUWG} / {@code PKUWKG} (weight) — the
  * codelists SDTMIG 3.3 / 3.4 bind to {@code PPORRESU} / {@code PPSTRESU} and name in PP assumption
- * 3 — and the old package holds {@code PKUNIT} only.</li>
+ * 3 — the old package holds {@code PKUNIT} only, and neither holds a PK unit codelist of no class
+ * (T2 E-L4: such a codelist SKIPs {@code pk_unit_terms}, so this roster is its reach today).</li>
  * </ul>
- * A later CT that breaks either convention reds here.
+ * A later CT package that breaks either convention reds here only once it is added to this test; at
+ * run time the engine's own arms keep it visible (an unclassable term or unit codelist SKIPs,
+ * naming it — T2 E-L4).
  *
  * <p>
  * Skipped only where the corpus is absent everywhere; where it exists the test runs.
@@ -156,12 +161,21 @@ class PkNormalizationRealStoreTest
     private static Map<String, List<String>> unitCodelists(MetadataProvider aProvider)
     {
         Map<String, TreeSet<String>> byClass = new TreeMap<>();
+        List<String> unclassed = new ArrayList<>();
         for (ICodeList cl : aProvider.getBoundCtCodelists())
         {
             Object pref = cl.getMetaValue(MetadataKeys.CODELIST_PREFERRED_TERM).orElse(null);
-            PkNormalization.classOfUnitCodelist(pref == null ? null : pref.toString()).ifPresent(
-                    c -> byClass.computeIfAbsent(c, _ -> new TreeSet<>()).add(cl.getName()));
+            String preferred = pref == null ? null : pref.toString();
+            PkNormalization.classOfUnitCodelist(preferred).ifPresentOrElse(
+                    c -> byClass.computeIfAbsent(c, _ -> new TreeSet<>()).add(cl.getName()), () ->
+                    {
+                        if (PkNormalization.namesUnitCodelist(preferred))
+                        {
+                            unclassed.add(cl.getName() + " " + preferred);
+                        }
+                    });
         }
+        assertEquals(List.of(), unclassed, "no PK unit codelist of no class (T2 E-L4)");
         Map<String, List<String>> out = new TreeMap<>();
         byClass.forEach((k, v) -> out.put(k, List.copyOf(v)));
         return out;
