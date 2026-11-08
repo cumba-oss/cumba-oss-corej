@@ -49,7 +49,9 @@ import org.jspecify.annotations.Nullable;
  * before), and a resolve that answers {@code null} records nothing either and is re-asked (no load
  * is involved, so nothing would be gained). A member one of whose fact reads throws (an unreadable
  * {@code RDOMAIN} cell, which the walk at hand may never have read) records nothing either: the
- * walk reads the table as before ({@link Memo#record}).
+ * walk reads the table as before ({@link Memo#record}). One difference is deliberate (MT-4,
+ * accepted): a member answered once keeps its facts for the run, so a later reload of an evicted
+ * member that would fail transiently is answered from its facts instead of propagating.
  * </p>
  *
  * <p>
