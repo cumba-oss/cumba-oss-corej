@@ -654,6 +654,15 @@ public final class LibraryLists
      * key ({@link StandardVariableSelector#NATURAL_KEY_ROLES}), intersected with the dataset's
      * columns.
      *
+     * <p>
+     * A resolved row that names a dataset column but carries no {@code role} cannot be classified,
+     * so the rule SKIPs ({@link #requireRoleOnKeyCandidates}) rather than answering a natural key
+     * that silently leaves the column out: the consuming rule (FDA / PMDA SD1117) would read the
+     * shorter key as "duplicate records" for rows that differ only in that column
+     * ({@code PLAN-bugfix-finding-keys-null-role} FK-5). The EC-40 record-key tier, which is report
+     * enrichment and never a verdict, reads the same walk without this check.
+     * </p>
+     *
      * @param run
      *            the evaluation run
      * @param args
@@ -663,10 +672,53 @@ public final class LibraryLists
     public static Vector naturalKeyVariables(EvalRun run, List<Vector> args)
     {
         MetadataProvider provider = ListFunctionSupport.library(run, NATURAL_KEY_VARIABLES);
-        List<String> selected = StandardVariableSelector.select(provider, run.ctx().getTable(),
-                run.ctx().getDatasetResolver(), StandardVariableSelector::isNaturalKeyRole);
+        IDataTable table = run.ctx().getTable();
+        List<String> selected = StandardVariableSelector.select(provider, table,
+                run.ctx().getDatasetResolver(), StandardVariableSelector::isNaturalKeyRole,
+                rows -> requireRoleOnKeyCandidates(rows, table, ListFunctionSupport.ruleId(run)));
         return ListFunctionSupport.broadcast(NATURAL_KEY_VARIABLES,
                 ListFunctionSupport.degradedAnswer(provider, run, NATURAL_KEY_VARIABLES, selected));
+    }
+
+
+    /**
+     * The {@code natural_key_variables} servability check
+     * ({@code PLAN-bugfix-finding-keys-null-role} FK-5): every resolved row naming a column of the
+     * dataset must carry a {@code role}, or the natural key cannot be formed. Reached by a
+     * Define-XML fallback whose {@code ItemRef/@Role} is optional
+     * ({@code corej.degradedDefineFallback}), an ADaM dataset (the ADaM library carries no role),
+     * or a store row with a blank role. Same shape as {@link #requireServedKeyName}: a library
+     * answer that cannot be resolved SKIPs visibly, never guesses.
+     *
+     * @param aRows
+     *            the resolved variable rows, before the role filter
+     * @param aTable
+     *            the dataset being validated
+     * @param aRuleId
+     *            the rule, for the log line
+     * @throws net.cumba.corej.core.expr.eval.UnusableProviderAnswerException
+     *             ({@link ProviderNeed.Kind#LIBRARY}) when a key candidate carries no role
+     */
+    static void requireRoleOnKeyCandidates(List<Map<String, String>> aRows, IDataTable aTable,
+            String aRuleId)
+    {
+        List<String> roleless = StandardVariableSelector.rolelessDatasetColumns(aRows, aTable);
+        if (roleless.isEmpty())
+        {
+            return;
+        }
+        String dataset = aTable.getMetaData().getName();
+        LOGGER.log(System.Logger.Level.INFO,
+                "[{0}] {1}: the variables {2} of dataset {3} carry no role in the metadata that"
+                        + " answered — rule will be skipped rather than answered with a natural"
+                        + " key that leaves them out",
+                aRuleId, NATURAL_KEY_VARIABLES, roleless, dataset);
+        // a refusal, so the SKIP names the variables (a store-backed run); a degraded Define-XML
+        // fallback's SKIP names the run's own cause instead, as every fallback SKIP does
+        throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
+                NATURAL_KEY_VARIABLES, ProviderNeed.Kind.LIBRARY,
+                "the variables " + roleless + " of dataset " + dataset
+                        + " carry no role, so the natural key cannot be formed");
     }
 
 

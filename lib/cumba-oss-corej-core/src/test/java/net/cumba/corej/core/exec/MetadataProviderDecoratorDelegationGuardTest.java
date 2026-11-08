@@ -190,7 +190,10 @@ class MetadataProviderDecoratorDelegationGuardTest
             "MapBackedLibraryMetadataProvider.java", Role.LEAF, //
             "ScenarioDeclaredScopeProvider.java", Role.DECORATOR, //
             // test doubles
-            "StubMetadataProvider.java", Role.LEAF);
+            "StubMetadataProvider.java", Role.LEAF, //
+            // fixed variable rows for the finding-key / natural_key_variables tests
+            // (PLAN-bugfix-finding-keys-null-role, 2026-11-07)
+            "VariableRowsLibrary.java", Role.LEAF);
 
     /**
      * Floors, so a refactor that empties the population reds instead of passing vacuously.

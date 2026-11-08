@@ -57,13 +57,67 @@ final class StandardVariableSelector
      * Whether a variable's attribute map carries a natural-key-forming {@code role}. Used as a
      * method reference where a {@link Predicate} is required.
      *
+     * <p>
+     * A row without a {@code role} — every ADaM row the store serves
+     * ({@code LibraryVariableAttributes}), and any Define-XML {@code ItemRef} without the optional
+     * {@code Role} — is not a natural-key role, nor is a blank one. ⚠ The {@code null} test is
+     * load-bearing: {@link #NATURAL_KEY_ROLES} is a {@code Set.of}, whose {@code contains(null)}
+     * throws ({@code PLAN-bugfix-finding-keys-null-role} FK-2).
+     * </p>
+     *
      * @param aVarRow
      *            the variable's attribute map.
      * @return {@code true} when the {@code role} is in {@link #NATURAL_KEY_ROLES}.
      */
     static boolean isNaturalKeyRole(Map<String, String> aVarRow)
     {
-        return NATURAL_KEY_ROLES.contains(aVarRow.get("role"));
+        String role = aVarRow.get("role");
+        return role != null && NATURAL_KEY_ROLES.contains(role);
+    }
+
+
+    /**
+     * The dataset columns, in library order, whose resolved variable row carries no {@code role}
+     * ({@code null} or blank) — the rows a role filter cannot classify. Only a row naming a column
+     * the dataset carries counts: a role-less row for an absent variable could never enter the
+     * selection anyway.
+     *
+     * <p>
+     * Meant for a {@code sourceInspector} of
+     * {@link #select(MetadataProvider, IDataTable, DatasetResolver, Predicate, Consumer)}, which
+     * sees the rows before the source is known. The {@code --} wildcard is therefore substituted
+     * whenever present: the class-aware resolver pre-substitutes it, so only legacy-path rows still
+     * carry it, and those are exactly the rows {@code select} substitutes.
+     * </p>
+     *
+     * @param aRows
+     *            the resolved variable rows
+     * @param aTable
+     *            the dataset
+     * @return the dataset's own spelling of each role-less column; empty when every candidate has a
+     *         role
+     */
+    static List<String> rolelessDatasetColumns(List<Map<String, String>> aRows, IDataTable aTable)
+    {
+        String prefix = Objects.requireNonNullElse(DatasetIdentity.variableWildcardPrefix(aTable,
+                DatasetIdentity.domainPrefix(aTable)), "");
+        net.cumba.datatable.DataTableMeta meta = aTable.getMetaData();
+        List<String> out = new ArrayList<>();
+        for (Map<String, String> varRow : aRows)
+        {
+            String role = varRow.get("role");
+            String name = varRow.get("name");
+            if ((role != null && !role.isBlank()) || name == null)
+            {
+                continue;
+            }
+            int idx = meta.getColumnIndex(name.contains("--") ? name.replace("--", prefix) : name);
+            if (idx >= 0)
+            {
+                out.add(meta.getColumn(idx).getName());
+            }
+        }
+        return out;
     }
 
 

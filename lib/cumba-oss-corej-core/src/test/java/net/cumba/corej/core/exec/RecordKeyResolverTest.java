@@ -11,6 +11,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,9 +20,15 @@ import java.util.logging.LogRecord;
 import net.cumba.corej.core.exec.RecordKeyResolver.KeySource;
 import net.cumba.corej.core.exec.RecordKeyResolver.RowKeySpec;
 import net.cumba.corej.core.metadata.CustomDomainWalkFixture;
+import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.metadata.IColumnMetadata;
+import net.cumba.datatable.metadata.IMetadataLibrary;
 import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.testkit.TestMetadataFixtures;
+import net.cumba.datatable.values.DataValueType;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,6 +39,8 @@ class RecordKeyResolverTest
 {
 
     private static final DatasetResolver NO_RESOLVER = _ -> null;
+
+    private static final String FALLBACK_PROPERTY = LibraryAnswerability.DEGRADED_DEFINE_FALLBACK_PROPERTY;
 
     /** The key column names in order (the record's own accessor for this was test-only). */
     private static List<String> names(RowKeySpec spec)
@@ -267,6 +276,143 @@ class RecordKeyResolverTest
                 NO_RESOLVER, "R1");
 
         assertSame(RowKeySpec.NONE, spec);
+    }
+
+
+    /**
+     * {@code PLAN-bugfix-finding-keys-null-role} T1 (FK-2): a library row without a {@code role} —
+     * every ADaM row the store serves — or with a blank one is simply not part of the natural key.
+     * It threw a {@code NullPointerException} from {@code Set.contains(null)}, which ended the
+     * firing rule as an ERROR and dropped every finding it had.
+     */
+    @Test
+    void naturalTier_skipsALibraryRowWithoutARole()
+    {
+        IDataTable table = MockTable.of().col("USUBJID", "S1").col("AETERM", "HEADACHE")
+                .col("AESTDTC", "2020-01-01").col("AEDECOD", "Headache").col("AESEQ", "1")
+                .name("AE").build();
+        MetadataProvider library = new VariableRowsLibrary(
+                List.of(Map.of("name", "AETERM", "role", "Topic"), Map.of("name", "AESTDTC"),
+                        Map.of("name", "AEDECOD", "role", " ")));
+
+        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.FULL, null, library,
+                NO_RESOLVER, "R1");
+
+        assertEquals(KeySource.NATURAL, spec.source());
+        assertEquals(List.of("AETERM"), names(spec));
+    }
+
+
+    /**
+     * A study library whose {@code LB} columns carry SDTM roles — what a Define-XML declares, and
+     * what a degraded provider's {@code getDomainVariables} fallback answers from.
+     */
+    private static IMetadataLibrary studyWithRoles(boolean aDefineBacked)
+    {
+        TestMetadataFixtures.LibBuilder lib = TestMetadataFixtures.lib("study");
+        if (aDefineBacked)
+        {
+            lib.meta(IMetadataLibrary.META_KEY_DEFINE_VERSION, "2.1.0");
+        }
+        return lib.table(
+                TestMetadataFixtures.table("LB").column(roleColumn("USUBJID", 0, "Identifier"))
+                        .column(roleColumn("LBTESTCD", 1, "Topic"))
+                        .column(roleColumn("VISITNUM", 2, "Timing"))
+                        .column(roleColumn("LBSEQ", 3, "Identifier")).build())
+                .build();
+    }
+
+
+    private static IColumnMetadata roleColumn(String aName, int aIndex, String aRole)
+    {
+        return TestMetadataFixtures.column(aName, aIndex, DataValueType.STRING).role(aRole).build();
+    }
+
+
+    private static IDataTable lbTable()
+    {
+        return MockTable.of().col("USUBJID", "S1").col("LBTESTCD", "GLUC").col("VISITNUM", "1")
+                .col("LBSEQ", "1").name("LB").build();
+    }
+
+
+    private static MetadataProvider degradedOver(IMetadataLibrary aStudy)
+    {
+        return MetadataLibraryProvider.degraded(aStudy, new IOException("no store"),
+                LibraryAnswerability.NO_STORE_CONFIGURED);
+    }
+
+
+    /**
+     * {@code PLAN-bugfix-finding-keys-null-role} T2 (FK-1): a run without a metadata store has a
+     * non-null but DEGRADED provider, which answered the NATURAL tier from the study's own column
+     * metadata — a "natural key resolved from the CDISC Library" that the Library never served. The
+     * tier now fires only when the library is answerable, the test every list function uses.
+     */
+    @Test
+    void naturalTier_isNotReachedThroughADegradedProvider()
+    {
+        String previous = System.getProperty(FALLBACK_PROPERTY);
+        System.clearProperty(FALLBACK_PROPERTY);
+        try
+        {
+            RowKeySpec spec = RecordKeyResolver.resolve(lbTable(), "LB", FindingKeyMode.FULL, null,
+                    degradedOver(studyWithRoles(true)), NO_RESOLVER, "R1");
+
+            assertNotEquals(KeySource.NATURAL, spec.source());
+            assertSame(RowKeySpec.NONE, spec);
+        }
+        finally
+        {
+            restoreFallbackProperty(previous);
+        }
+    }
+
+
+    /**
+     * {@code PLAN-bugfix-finding-keys-null-role} T2b (FK-1, §3a L1): under the
+     * {@code corej.degradedDefineFallback} opt-in a degraded provider over a Define-XML IS
+     * answerable — the list functions answer from the Define then, and so does the NATURAL tier,
+     * from the Define's own roles. A data-derived study stays unanswerable under the opt-in.
+     */
+    @Test
+    void naturalTier_answersFromTheDefineUnderTheDegradedDefineFallback()
+    {
+        String previous = System.getProperty(FALLBACK_PROPERTY);
+        System.setProperty(FALLBACK_PROPERTY, "true");
+        try
+        {
+            RowKeySpec spec = RecordKeyResolver.resolve(lbTable(), "LB", FindingKeyMode.FULL, null,
+                    degradedOver(studyWithRoles(true)), NO_RESOLVER, "R1");
+
+            assertEquals(KeySource.NATURAL, spec.source());
+            assertEquals(List.of("LBTESTCD", "VISITNUM"), names(spec));
+
+            assertSame(RowKeySpec.NONE,
+                    RecordKeyResolver.resolve(lbTable(), "LB", FindingKeyMode.FULL, null,
+                            degradedOver(studyWithRoles(false)), NO_RESOLVER, "R1"));
+        }
+        finally
+        {
+            restoreFallbackProperty(previous);
+        }
+    }
+
+
+    /**
+     * Restores the process-wide {@code corej.degradedDefineFallback} property (set by several other
+     * test classes too), so no test here leaks its setting into the next.
+     */
+    private static void restoreFallbackProperty(@Nullable String aPrevious)
+    {
+        if (aPrevious == null)
+        {
+            System.clearProperty(FALLBACK_PROPERTY);
+        }
+        else
+        {
+            System.setProperty(FALLBACK_PROPERTY, aPrevious);
+        }
     }
 
 
@@ -606,8 +752,8 @@ class RecordKeyResolverTest
     {
 
         @Override
-        public @org.jspecify.annotations.Nullable List<Map<String, String>> getStandardVariablesDetailed(
-                IDataTable aTable, DatasetResolver aResolver)
+        public @Nullable List<Map<String, String>> getStandardVariablesDetailed(IDataTable aTable,
+                DatasetResolver aResolver)
         {
             return aResolver.resolve("DM") != null
                     ? List.of(Map.of("name", "XXTESTCD", "role", "Topic"))
@@ -679,7 +825,7 @@ class RecordKeyResolverTest
 
 
         @Override
-        public @org.jspecify.annotations.Nullable String getStandard()
+        public @Nullable String getStandard()
         {
             return null;
         }

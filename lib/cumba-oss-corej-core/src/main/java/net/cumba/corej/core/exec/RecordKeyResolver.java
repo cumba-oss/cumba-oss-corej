@@ -51,8 +51,13 @@ import org.jspecify.annotations.Nullable;
  * alone.</li>
  * <li>{@link KeySource#NATURAL} — Topic + every {@link StandardVariableSelector#NATURAL_KEY_ROLES}
  * variable present, i.e. the same natural key the engine computes for FDA/PMDA SD1117. Requires
- * Library access and {@link FindingKeyMode#FULL}. SDTM/SEND only: the ADaM library model carries no
- * {@code role}, so an ADaM dataset never reaches this tier.</li>
+ * {@link FindingKeyMode#FULL} and an <em>answerable</em> library
+ * ({@link LibraryAnswerability#libraryAnswerable}): a degraded provider — a run without a metadata
+ * store — never answers it from the study's own metadata, except under the
+ * {@code corej.degradedDefineFallback} opt-in, where the list functions also answer from the
+ * Define-XML. SDTM/SEND only: the ADaM library model carries no {@code role}, so an ADaM dataset
+ * reaches the tier but contributes nothing to it (its role-less rows are skipped) and keeps only
+ * the {@link #ALWAYS_APPEND} sponsor identifiers.</li>
  * <li>{@link KeySource#SPONSOR_ID} — no tier fired, but the always-append sponsor identifiers did.
  * The weakest key.</li>
  * <li>{@link KeySource#NONE} — nothing beyond the unconditional {@code USUBJID} /
@@ -134,8 +139,12 @@ public final class RecordKeyResolver
      */
     private static boolean isNaturalKeyOrTopic(Map<String, String> aVarRow)
     {
+        // A role-less (or blank) row is not part of the natural key — every ADaM row the store
+        // serves is one. ⚠ The null test is load-bearing: NATURAL_KEY_ROLES is a Set.of, whose
+        // contains(null) throws (PLAN-bugfix-finding-keys-null-role FK-2).
         String role = aVarRow.get("role");
-        return "Topic".equals(role) || StandardVariableSelector.NATURAL_KEY_ROLES.contains(role);
+        return role != null && ("Topic".equals(role)
+                || StandardVariableSelector.NATURAL_KEY_ROLES.contains(role));
     }
 
     /** Which source produced a record key. Ordered strongest-first. */
@@ -145,7 +154,10 @@ public final class RecordKeyResolver
         DEFINE_KEY,
         /** A structural key for a dataset shape that has no sequence variable. */
         STRUCTURAL,
-        /** Topic + natural-key-role variables resolved from the CDISC Library. */
+        /**
+         * Topic + natural-key-role variables resolved from an answerable CDISC Library (or, under
+         * the {@code corej.degradedDefineFallback} opt-in, from the Define-XML's roles).
+         */
         NATURAL,
         /**
          * Only the {@link #ALWAYS_APPEND} sponsor identifiers resolved — no tier fired. The weakest
@@ -223,7 +235,9 @@ public final class RecordKeyResolver
      * @param aDefineProvider
      *            the Define-XML provider, or {@code null} when no Define was supplied.
      * @param aLibraryProvider
-     *            the CDISC Library provider, or {@code null} when unavailable.
+     *            the CDISC Library provider, or {@code null} when unavailable; a degraded one
+     *            ({@link MetadataProvider#isLibraryUnavailable()}) is treated as unavailable unless
+     *            {@link LibraryAnswerability#libraryAnswerable} admits it.
      * @param aResolver
      *            cross-domain resolver, passed through to the Library provider.
      * @param aRuleId
@@ -258,8 +272,14 @@ public final class RecordKeyResolver
             {
                 source = KeySource.STRUCTURAL;
             }
-            else if (aMode.allowsNatural() && aLibraryProvider != null)
+            else if (aMode.allowsNatural() && aLibraryProvider != null
+                    && LibraryAnswerability.libraryAnswerable(aLibraryProvider))
             {
+                // FK-1 (PLAN-bugfix-finding-keys-null-role): answerable, not merely non-null. A run
+                // without a store has a DEGRADED provider, whose walk falls back to the study's
+                // own column metadata, a natural key the Library never served. This is the
+                // admissibility test the list functions use, so the Define-XML opt-in
+                // (corej.degradedDefineFallback) admits the Define's roles here too.
                 // The NATURAL tier deliberately reuses the operations' own selector, so its
                 // dataset-column intersection matches natural_key_variables exactly.
                 names = present(meta,
