@@ -418,9 +418,10 @@ public final class ScalarMetadataFunctions
     {
         long count = 0;
         Set<String> seenKeys = new LinkedHashSet<>();
+        InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(inv);
         for (String dsName : inv.availableDatasets())
         {
-            InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inv, dsName);
+            InventoryMemberFacts.Facts facts = memo.recorded(dsName);
             IDataTable ds = null;
             if (facts == null)
             {
@@ -429,7 +430,7 @@ public final class ScalarMetadataFunctions
                 {
                     continue;
                 }
-                facts = InventoryMemberFacts.record(inv, dsName, ds);
+                facts = memo.record(dsName, ds);
             }
             if (facts != null)
             {
@@ -440,7 +441,8 @@ public final class ScalarMetadataFunctions
                 }
                 continue;
             }
-            // the memo is off (InventoryMemberFacts' test seam): the table read as before
+            // the memo is off (InventoryMemberFacts' test seam) or a fact read threw: the table
+            // read as before
             if (ds == null || !seenKeys.add(DatasetIdentity.unsplitNameFromData(ds)))
             {
                 continue;

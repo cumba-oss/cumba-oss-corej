@@ -1,6 +1,8 @@
 package net.cumba.corej.ruletest.cdt.ruletest;
 
+import java.util.AbstractSet;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -132,8 +134,51 @@ public final class OverridingResolver implements DatasetResolver.WithInventory
     }
 
 
+    /**
+     * The underlying inventory plus the overrides, minus the dropped names — as an unmodifiable
+     * <b>view</b>: {@code contains} asks the three parts directly and copies nothing (the engine
+     * asks {@code availableDatasets().contains(name)} once per member of a walk,
+     * {@code PLAN-oss-corej-cli-memory-thrash} MT-3, so a copy per call made a walk quadratic);
+     * iteration and size read a fresh copy in the order the copy always had (underlying first, then
+     * the overrides it does not list).
+     */
     @Override
     public Set<String> availableDatasets()
+    {
+        return new AbstractSet<>()
+        {
+
+            @Override
+            public boolean contains(Object o)
+            {
+                if (!(o instanceof String name) || dropped.contains(name))
+                {
+                    return false;
+                }
+                return overrides.containsKey(name)
+                        || (underlying instanceof DatasetResolver.WithInventory wi
+                                && wi.availableDatasets().contains(name));
+            }
+
+
+            @Override
+            public Iterator<String> iterator()
+            {
+                return listed().iterator();
+            }
+
+
+            @Override
+            public int size()
+            {
+                return listed().size();
+            }
+        };
+    }
+
+
+    /** The listed names, copied: underlying first, then the overrides, minus the dropped. */
+    private Set<String> listed()
     {
         Set<String> base;
         if (underlying instanceof DatasetResolver.WithInventory wi)

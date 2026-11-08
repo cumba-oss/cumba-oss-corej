@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -17,8 +19,12 @@ import net.cumba.corej.core.expr.eval.ConstVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.metadata.CdiscDomainResolver;
+import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.IDataTableColumn;
+import net.cumba.datatable.study.SplitDatasets;
 import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +38,9 @@ import org.junit.jupiter.api.Test;
  * <b>Fixture A</b> (no throwing member) takes every arm of the five fact functions at least once
  * ({@link #fixtureATakesEveryArmOfTheFactFunctions}); <b>fixture B</b> = A + two members whose
  * supplier throws ({@code BROKEN}, and {@code SUPPQS1}, a plausible member of the {@code SUPPQS}
- * family). Both fixtures are shared with {@code InventoryMemberFactsOracleTest}.
+ * family); <b>fixture C</b> = A + {@code SuppEg}, a member that resolves but whose {@code RDOMAIN}
+ * cell cannot be read — a read some walks never made. The fixtures are shared with
+ * {@code InventoryMemberFactsOracleTest}.
  * </p>
  */
 class InventoryWalkLoadCountTest
@@ -43,6 +51,12 @@ class InventoryWalkLoadCountTest
 
     /** The fixture-B members whose supplier throws: retried on every walk (MT-4). */
     static final List<String> THROWING = List.of("BROKEN", "SUPPQS1");
+
+    /**
+     * The fixture-C member that resolves but whose {@code RDOMAIN} cell read throws: never
+     * recorded, read as before the memo by every walk.
+     */
+    static final String UNREADABLE = "SuppEg";
 
     @AfterEach
     void memoOn()
@@ -194,7 +208,9 @@ class InventoryWalkLoadCountTest
      * {@code LXLNKID}) — they differ in every fact the oracle reads;</li>
      * <li>{@code EX}: {@code DOMAIN=EX} with the mixed-case column {@code ExLnkId} on a
      * case-sensitive meta ({@code MockTable}'s default) — its {@code --LNKID} is {@code EXLNKID},
-     * absent by exact spelling.</li>
+     * absent by exact spelling;</li>
+     * <li>{@code DS}: {@code DOMAIN=DS} with the lower-case column {@code dslnkid} on a
+     * case-<em>insensitive</em> meta — its {@code --LNKID} {@code DSLNKID} is present.</li>
      * </ul>
      */
     static Fixture fixtureA()
@@ -231,6 +247,8 @@ class InventoryWalkLoadCountTest
                 .col("LXLNKID", "L4").build());
         t.put("EX", MockTable.of().name("EX").col("STUDYID", "S1").col("DOMAIN", "EX")
                 .col("ExLnkId", "L5").build());
+        t.put("DS", MockTable.of().name("DS").caseInsensitiveColumnNames().col("STUDYID", "S1")
+                .col("DOMAIN", "DS").col("dslnkid", "L6").build());
         Map<String, Supplier<@Nullable IDataTable>> suppliers = new LinkedHashMap<>();
         t.forEach((name, table) -> suppliers.put(name, () -> table));
         suppliers.put(NULL_MEMBER, () -> null);
@@ -253,8 +271,94 @@ class InventoryWalkLoadCountTest
         return new Fixture(Collections.unmodifiableMap(suppliers), a.declared());
     }
 
-    // ------------------------------------------------------------------------------ helpers
 
+    /**
+     * Fixture C: fixture A + {@link #UNREADABLE}, a supplemental member ({@code RDOMAIN=EG}, named
+     * after its family {@code SUPPEG} in mixed case, so the case-exact {@code byName} misses it)
+     * that resolves, but whose {@code RDOMAIN} cell read throws. Its {@code DOMAIN}-less name
+     * decides its CDISC domain and its columns read fine, so the member walk and
+     * {@code cross_dataset_variable_metadata(…, "*")} never read the cell, and the family walk
+     * takes it as the exactly-named entry without reading it; its family key and unsplit name read
+     * it, so {@code variable_count} and the other families' walks throw, as before.
+     */
+    static Fixture fixtureC()
+    {
+        Fixture a = fixtureA();
+        Map<String, Supplier<@Nullable IDataTable>> suppliers = new LinkedHashMap<>(a.suppliers());
+        IDataTable unreadable = new UnreadableCellTable(MockTable.of().name(UNREADABLE)
+                .col("STUDYID", "S1").col("RDOMAIN", "EG").col("QNAM", "Q4").build(), "RDOMAIN");
+        suppliers.put(UNREADABLE, () -> unreadable);
+        return new Fixture(Collections.unmodifiableMap(suppliers), a.declared());
+    }
+
+    /**
+     * A table whose cells of one column cannot be read (every cell accessor of that column throws);
+     * its meta, row count and every other column read as the wrapped table's.
+     */
+    static final class UnreadableCellTable implements IDataTable
+    {
+
+        private final IDataTable table;
+
+        private final int column;
+
+        UnreadableCellTable(IDataTable aTable, String aColumn)
+        {
+            table = aTable;
+            column = aTable.getMetaData().getColumnIndex(aColumn);
+            assertTrue(column >= 0, aColumn);
+        }
+
+
+        private void check(int aColumn)
+        {
+            if (aColumn == column)
+            {
+                throw new IllegalStateException(table.getMetaData().getName() + " "
+                        + table.getMetaData().getColumn(column).getName() + " cannot be read");
+            }
+        }
+
+
+        @Override
+        public DataTableMeta getMetaData()
+        {
+            return table.getMetaData();
+        }
+
+
+        @Override
+        public long getRowCount()
+        {
+            return table.getRowCount();
+        }
+
+
+        @Override
+        public @Nullable Object getValue(long aRow, int aColumn)
+        {
+            check(aColumn);
+            return table.getValue(aRow, aColumn);
+        }
+
+
+        @Override
+        public IDataValue getDataValue(long aRow, int aColumn)
+        {
+            check(aColumn);
+            return table.getDataValue(aRow, aColumn);
+        }
+
+
+        @Override
+        public IDataTableColumn getColumn(int aColumn)
+        {
+            check(aColumn);
+            return table.getColumn(aColumn);
+        }
+    }
+
+    // ------------------------------------------------------------------------------ helpers
 
     static EvalRun run(IDataTable table, DatasetResolver resolver)
     {
@@ -334,13 +438,15 @@ class InventoryWalkLoadCountTest
         Fixture a = fixtureA();
         CountingInventory inv = a.inventory();
         Map<String, IDataTable> t = a.tables();
-        // cdiscDomainOf, two-argument: cell / Define / alias / name
-        assertEquals("AE", CdiscDomainResolver.cdiscDomainOf(t.get("AE"), inv));
+        // cdiscDomainOf, two-argument: cell / Define / alias / name — the cell arm on QSPH, whose
+        // name would say QSPH
+        assertEquals("QSPH", SplitDatasets.unsplitName("QSPH"));
+        assertEquals("QS", CdiscDomainResolver.cdiscDomainOf(t.get("QSPH"), inv));
         assertEquals("FA", CdiscDomainResolver.cdiscDomainOf(t.get("FACE"), inv));
         assertEquals("CU", CdiscDomainResolver.cdiscDomainOf(t.get("CUST1"), inv));
         assertEquals("TI", CdiscDomainResolver.cdiscDomainOf(t.get("TI"), inv));
         // one-argument: cell / alias / name — FACE's alias, not its Define
-        assertEquals("AE", CdiscDomainResolver.cdiscDomainOf(t.get("AE")));
+        assertEquals("QS", CdiscDomainResolver.cdiscDomainOf(t.get("QSPH")));
         assertEquals("XF", CdiscDomainResolver.cdiscDomainOf(t.get("FACE")));
         assertEquals("TI", CdiscDomainResolver.cdiscDomainOf(t.get("TI")));
         // unsplitNameFromData: cell / alias / RDOMAIN / name
@@ -357,7 +463,7 @@ class InventoryWalkLoadCountTest
         assertEquals("", prefixOf(t.get("SUPPQS")));
         assertEquals("", prefixOf(t.get("SQAPMH")));
         assertEquals("MH", prefixOf(t.get("APMH")));
-        assertEquals("AE", prefixOf(t.get("AE")));
+        assertEquals("QS", prefixOf(t.get("QSPH")));
         assertEquals("XF", prefixOf(t.get("FACE")));
         // domainOfDataset: the no-load arms (SUPP / SQ / RELREC / AP) and the load arm
         Map<String, Integer> before = inv.loads();
@@ -375,6 +481,8 @@ class InventoryWalkLoadCountTest
         assertEquals("LX", CdiscDomainResolver.cdiscDomainOf(t.get("LBCH"), inv));
         assertTrue(t.get("EX").getMetaData().isColumnNameCaseSensitive());
         assertEquals(-1, t.get("EX").getMetaData().getColumnIndex("EXLNKID"));
+        assertFalse(t.get("DS").getMetaData().isColumnNameCaseSensitive());
+        assertTrue(t.get("DS").getMetaData().getColumnIndex("DSLNKID") >= 0);
         // the recorded facts are those values
         InventoryMemberFacts.Facts face = InventoryMemberFacts.of(t.get("FACE"), inv);
         assertEquals("FA", face.cdiscDomain());
@@ -384,6 +492,21 @@ class InventoryWalkLoadCountTest
         InventoryMemberFacts.Facts ex = InventoryMemberFacts.of(t.get("EX"), inv);
         assertTrue(ex.hasColumn("ExLnkId"));
         assertTrue(!ex.hasColumn("EXLNKID"), "exact spelling on a case-sensitive meta");
+        InventoryMemberFacts.Facts ds = InventoryMemberFacts.of(t.get("DS"), inv);
+        assertTrue(ds.hasColumn("DSLNKID"), "any spelling on a case-insensitive meta");
+        assertTrue(ds.hasColumn("dslnkid"));
+        // fixture C: the unreadable member resolves, its domain, prefix and columns read, its
+        // family key and unsplit name do not
+        Fixture c = fixtureC();
+        CountingInventory cInv = c.inventory();
+        IDataTable unreadable = cInv.resolve(UNREADABLE);
+        assertNotNull(unreadable);
+        assertEquals(UNREADABLE, CdiscDomainResolver.cdiscDomainOf(unreadable, cInv));
+        assertEquals("", prefixOf(unreadable));
+        assertEquals(3, InventoryMemberFacts.columnsOf(unreadable.getMetaData()).size());
+        assertThrows(IllegalStateException.class, () -> DatasetIdentity.suppFamilyKey(unreadable));
+        assertThrows(IllegalStateException.class,
+                () -> DatasetIdentity.unsplitNameFromData(unreadable));
     }
 
 
@@ -428,8 +551,9 @@ class InventoryWalkLoadCountTest
         Object first = value(ScalarMetadataFunctions.variableCount(run(t.get("AE"), inv),
                 args("--LNKID", null)));
         // AELNKID, QS (QSPH / QSSL once), XFLNKID (FACE's one-argument prefix), MHLNKID (APMH),
-        // LXLNKID (LBCH); EX's ExLnkId is not EXLNKID on its case-sensitive meta
-        assertEquals(5L, first);
+        // LXLNKID (LBCH), DS's dslnkid on its case-insensitive meta; EX's ExLnkId is not EXLNKID
+        // on its case-sensitive meta
+        assertEquals(6L, first);
         Map<String, Integer> before = inv.loads();
         assertEquals(first, value(ScalarMetadataFunctions.variableCount(run(t.get("QSPH"), inv),
                 args("--LNKID", null))));
@@ -458,7 +582,7 @@ class InventoryWalkLoadCountTest
         SplitDomainResolution.resolve(inv, "BE", null);
         Map<String, Integer> before = inv.loads();
         Set<String> domains = inv.availableDomains();
-        assertEquals(Set.of("AE", "QS", "FA", "CU", "TI", "APMH", "NU", "LB", "LX", "EX", ""),
+        assertEquals(Set.of("AE", "QS", "FA", "CU", "TI", "APMH", "NU", "LB", "LX", "EX", "DS", ""),
                 domains);
         assertEquals(unrecordedOnly(a), delta(before, inv), "availableDomains");
         before = inv.loads();
@@ -504,6 +628,73 @@ class InventoryWalkLoadCountTest
         assertThrows(IllegalStateException.class, inv::availableDomains,
                 "domainOfDataset propagates a throwing member, as before");
         assertEquals(1, delta(before, inv).get("BROKEN"));
+    }
+
+
+    /**
+     * (7) The family walk after one member walk: {@code SUPPQS} loads its exactly-named entry and,
+     * on fixture B, its throwing plausible member {@code SUPPQS1} — never {@code SuppAe} or
+     * {@code SQAPMH}, whose recorded family keys are other families.
+     */
+    @Test
+    void theFamilyWalkLoadsOnlyTheEntriesItCannotExclude()
+    {
+        Map<Fixture, Map<String, Integer>> expected = new LinkedHashMap<>();
+        expected.put(fixtureA(), Map.of("SUPPQS", 1));
+        expected.put(fixtureB(), Map.of("SUPPQS", 1, "SUPPQS1", 1));
+        expected.forEach((fixture, loads) ->
+        {
+            CountingInventory inv = fixture.inventory();
+            SplitDomainResolution.resolve(inv, "BE", null);
+            Map<String, Integer> before = inv.loads();
+            List<String> members = new ArrayList<>();
+            for (IDataTable member : SplitDomainResolution.suppFamilyMembers(inv, "SUPPQS", null))
+            {
+                members.add(member.getMetaData().getName());
+            }
+            assertEquals(List.of("SUPPQS"), members);
+            assertEquals(loads, delta(before, inv), "the family walk");
+        });
+    }
+
+
+    /**
+     * (8) On fixture C the member whose {@code RDOMAIN} cell cannot be read is never recorded, and
+     * every walk reads it as before the memo: the walks that never read the cell still answer it
+     * (the member walk and the family walk take it, {@code cross_dataset_variable_metadata(…,
+     * "*")} reads its columns); each walk loads it once more.
+     */
+    @Test
+    void aMemberWhoseFactReadThrowsIsReadAsBefore()
+    {
+        Fixture c = fixtureC();
+        CountingInventory inv = c.inventory();
+        Map<String, IDataTable> t = c.tables();
+        SplitDomainResolution.resolve(inv, "BE", null);
+        assertEquals(null, InventoryMemberFacts.memo(inv).recorded(UNREADABLE), "not recorded");
+        Map<String, Integer> before = inv.loads();
+        assertEquals(List.of(t.get(UNREADABLE)),
+                SplitDomainResolution.membersOf(inv, UNREADABLE.toUpperCase(Locale.ROOT), null),
+                "the member walk never read RDOMAIN");
+        assertEquals(Map.of(NULL_MEMBER, 1, UNREADABLE, 1), delta(before, inv), "membersOf");
+        before = inv.loads();
+        assertEquals(List.of(t.get(UNREADABLE)),
+                SplitDomainResolution.suppFamilyMembers(inv, "SUPPEG", null),
+                "the exactly-named entry is a member unread");
+        assertEquals(null, SplitDomainResolution.suppFamilyLoadFailure(inv, "EG", null));
+        assertEquals(Map.of(UNREADABLE, 1), delta(before, inv), "suppFamilyMembers");
+        before = inv.loads();
+        VariableMetadataResult labels = assertInstanceOf(VariableMetadataResult.class,
+                value(ScalarMetadataFunctions.crossDatasetVariableMetadata(run(t.get("AE"), inv),
+                        args("label", "*"))));
+        assertEquals("Result QS", labels.getForVariable("QSORRES"));
+        assertEquals(Map.of(NULL_MEMBER, 1, UNREADABLE, 1), delta(before, inv),
+                "cross_dataset_variable_metadata reads its columns");
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> ScalarMetadataFunctions.variableCount(run(t.get("AE"), inv),
+                        args("--LNKID", null)));
+        assertEquals("SuppEg RDOMAIN cannot be read", thrown.getMessage(),
+                "variable_count reads its unsplit name and propagates, as before");
     }
 
 

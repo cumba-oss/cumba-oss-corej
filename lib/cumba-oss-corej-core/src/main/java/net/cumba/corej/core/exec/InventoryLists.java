@@ -135,9 +135,10 @@ public final class InventoryLists
         // MT-3 (PLAN-oss-corej-cli-memory-thrash): each member's unsplit name and columns are its
         // recorded facts — a member is loaded only to record them; a throw propagates (MT-4)
         List<List<DataTableColumnMeta>> members = new ArrayList<>();
+        InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(inventory);
         for (String name : inventory.availableDatasets())
         {
-            InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inventory, name);
+            InventoryMemberFacts.Facts facts = memo.recorded(name);
             if (facts == null)
             {
                 IDataTable ds = inventory.resolve(name);
@@ -145,10 +146,11 @@ public final class InventoryLists
                 {
                     continue;
                 }
-                facts = InventoryMemberFacts.record(inventory, name, ds);
+                facts = memo.record(name, ds);
                 if (facts == null)
                 {
-                    // the memo is off (the test seam): the table read as before
+                    // the memo is off (the test seam) or a fact read threw: the table read as
+                    // before
                     if (family.equals(DatasetIdentity.unsplitNameFromData(ds)))
                     {
                         members.add(InventoryMemberFacts.columnsOf(ds.getMetaData()));

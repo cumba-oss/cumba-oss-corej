@@ -273,6 +273,75 @@ class OverridingResolverTest
         }
 
 
+        /**
+         * {@code PLAN-oss-corej-cli-memory-thrash} MT-3: the engine asks
+         * {@code availableDatasets().contains(name)} once per inventory member of a walk, so the
+         * check must not copy the inventory — it asks the underlying inventory's own
+         * {@code contains}, never its iterator — and must answer what the copy answered.
+         */
+        @Test
+        void availableDatasets_containsCopiesNothing()
+        {
+            int[] iterated =
+            {
+                    0
+            };
+            Set<String> underlyingNames = new java.util.AbstractSet<>()
+            {
+
+                private final Set<String> names = Set.of("DM", "AE", "ss");
+
+                @Override
+                public java.util.Iterator<String> iterator()
+                {
+                    iterated[0]++;
+                    return names.iterator();
+                }
+
+
+                @Override
+                public int size()
+                {
+                    return names.size();
+                }
+
+
+                @Override
+                public boolean contains(Object o)
+                {
+                    return names.contains(o);
+                }
+            };
+            DatasetResolver.WithInventory delegate = new DatasetResolver.WithInventory()
+            {
+
+                @Override
+                public IDataTable resolve(String aDomain)
+                {
+                    return null;
+                }
+
+
+                @Override
+                public Set<String> availableDatasets()
+                {
+                    return underlyingNames;
+                }
+            };
+            OverridingResolver r = OverridingResolver
+                    .without(OverridingResolver.override(delegate, "NEW", table("NEW")), "AE");
+            Set<String> avail = r.availableDatasets();
+            assertTrue(avail.contains("DM"), "underlying");
+            assertTrue(avail.contains("ss"), "underlying, exact spelling");
+            assertFalse(avail.contains("SS"), "the inventory is case-exact");
+            assertTrue(avail.contains("NEW"), "an override");
+            assertFalse(avail.contains("AE"), "dropped");
+            assertFalse(avail.contains("ZZ"), "never listed");
+            assertEquals(0, iterated[0], "contains copied the underlying inventory");
+            assertEquals(Set.of("DM", "ss", "NEW"), avail, "the listing itself is unchanged");
+        }
+
+
         @Test
         void availableDatasets_isUnmodifiable()
         {

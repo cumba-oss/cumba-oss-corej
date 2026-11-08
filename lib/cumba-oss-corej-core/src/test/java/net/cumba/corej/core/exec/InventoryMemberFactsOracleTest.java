@@ -36,9 +36,11 @@ import org.junit.jupiter.api.Test;
  * {@code availableDomains}, {@code domainOfDataset} (every listed name, case variants, unlisted
  * names, a resolver without an inventory), {@code split_sibling_length_mismatch},
  * {@code cross_dataset_variable_metadata(…, "*")} for each field, and, where a reader throws, the
- * exception's class and message. Over fixtures A and B of {@link InventoryWalkLoadCountTest} and
- * both in reverse inventory order. Plus retention: no {@link IDataTable} is reachable from a
- * recorded fact.
+ * exception's class and message. Every step runs first on a fresh inventory of its own (so its own
+ * record-on-first-load path answers), then every reader runs twice on one inventory (so the later
+ * ones answer from facts recorded by the others). Over fixtures A, B and C of
+ * {@link InventoryWalkLoadCountTest} and each in reverse inventory order. Plus retention: no
+ * {@link IDataTable} is reachable from a recorded fact.
  */
 class InventoryMemberFactsOracleTest
 {
@@ -69,10 +71,18 @@ class InventoryMemberFactsOracleTest
 
 
     @Test
+    void fixtureCAnswersTheSameWithAndWithoutTheMemo()
+    {
+        assertSameTrace(InventoryWalkLoadCountTest.fixtureC());
+    }
+
+
+    @Test
     void aPermutedInventoryAnswersTheSameWithAndWithoutTheMemo()
     {
         assertSameTrace(InventoryWalkLoadCountTest.fixtureA().reversed());
         assertSameTrace(InventoryWalkLoadCountTest.fixtureB().reversed());
+        assertSameTrace(InventoryWalkLoadCountTest.fixtureC().reversed());
     }
 
 
@@ -86,7 +96,7 @@ class InventoryMemberFactsOracleTest
         int recorded = 0;
         for (String name : a.suppliers().keySet())
         {
-            InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inv, name);
+            InventoryMemberFacts.Facts facts = InventoryMemberFacts.memo(inv).recorded(name);
             if (name.equals(InventoryWalkLoadCountTest.NULL_MEMBER))
             {
                 assertEquals(null, facts, "a null resolve records nothing");
@@ -116,88 +126,182 @@ class InventoryMemberFactsOracleTest
         assertTrue(off.size() > 100, "the script ran: " + off.size() + " steps");
     }
 
+    /**
+     * One reader of the script: its steps, appended to {@code out}. Each step takes its inventory
+     * from {@code invs} once — the one shared inventory in the combined script, a fresh one in the
+     * first-on-a-fresh-inventory pass.
+     */
+    @FunctionalInterface
+    private interface Reader
+    {
+
+        void run(Fixture fixture, Supplier<CountingInventory> invs, List<String> out);
+    }
+
+    /** The readers, in the order the combined script runs them. */
+    private static final List<Reader> READERS = List.of(InventoryMemberFactsOracleTest::resolutions,
+            (_, invs, out) -> memberLists(invs, out), (_, invs, out) -> familyMembers(invs, out),
+            (_, invs, out) -> familyLoadFailures(invs, out), (fixture, invs, out) ->
+            {
+                CountingInventory inv = invs.get();
+                out.add(step("availableDomains", () -> String.valueOf(inv.availableDomains())));
+            }, (fixture, invs, out) ->
+            {
+                CountingInventory inv = invs.get();
+                out.add(step("study_domains", () -> String
+                        .valueOf(InventoryWalkLoadCountTest.value(InventoryLists.studyDomains(
+                                InventoryWalkLoadCountTest.run(fixture.tables().get("AE"), inv),
+                                List.of())))));
+            }, InventoryMemberFactsOracleTest::domainsOfDatasets,
+            InventoryMemberFactsOracleTest::variableCounts,
+            InventoryMemberFactsOracleTest::lengthMismatches,
+            InventoryMemberFactsOracleTest::crossDatasetMetadata);
 
     /**
-     * Every reader, on a fresh inventory (its own memo scope): first the walks that record (in an
-     * order that makes later walks read recorded facts), then every reader again.
+     * The script: every step of every reader first on a fresh inventory of its own (its own memo
+     * scope — the step's record-on-first-load path answers), then every reader twice on one fresh
+     * inventory (an order that makes later readers read recorded facts).
      */
-    private static List<String> trace(Fixture fixture)
+    static List<String> trace(Fixture fixture)
     {
-        CountingInventory inv = fixture.inventory();
-        Map<String, IDataTable> tables = fixture.tables();
-        Set<String> listed = fixture.suppliers().keySet();
         List<String> out = new ArrayList<>();
+        for (Reader reader : READERS)
+        {
+            List<String> first = new ArrayList<>();
+            reader.run(fixture, fixture::inventory, first);
+            for (String line : first)
+            {
+                out.add("fresh: " + line);
+            }
+        }
+        CountingInventory shared = fixture.inventory();
         for (int round = 0; round < 2; round++)
         {
-            for (String name : List.of("BE", "QS", "LB", "LX", "FA", "XF", "CU", "TI", "EX", "AE",
-                    "MH", "NU", "SUPPQS", "SUPPAE", "SQAPMH", "SUPPCM", "SUPPLB", "APMH", "ae",
-                    "qs", "lbch", "LBCH", "SuppAe", "suppae"))
+            for (Reader reader : READERS)
             {
-                out.add(step("resolve " + name,
-                        () -> describe(SplitDomainResolution.resolve(inv, name, "ORACLE"),
-                                tables)));
-            }
-            for (String domain : List.of("QS", "qs", "LB", "LX", "FA", "XF", "CU", "TI", "EX",
-                    "APMH", "AE", "ZZ", ""))
-            {
-                out.add(step("membersOf " + domain,
-                        () -> names(SplitDomainResolution.membersOf(inv, domain, "ORACLE"))));
-            }
-            for (String family : List.of("SUPPQS", "SUPPAE", "SQAPMH", "SUPPCM", "SuppAe",
-                    "SUPPLB"))
-            {
-                out.add(step("suppFamilyMembers " + family, () -> names(
-                        SplitDomainResolution.suppFamilyMembers(inv, family, "ORACLE"))));
-            }
-            for (String domain : List.of("QS", "AE", "APMH", "CM", "LB"))
-            {
-                out.add(step("suppFamilyLoadFailure " + domain, () -> String.valueOf(
-                        SplitDomainResolution.suppFamilyLoadFailure(inv, domain, "ORACLE"))));
-            }
-            out.add(step("availableDomains", () -> String.valueOf(inv.availableDomains())));
-            out.add(step("study_domains",
-                    () -> String.valueOf(InventoryWalkLoadCountTest.value(InventoryLists
-                            .studyDomains(InventoryWalkLoadCountTest.run(tables.get("AE"), inv),
-                                    List.of())))));
-            List<String> names = new ArrayList<>(listed);
-            names.addAll(List.of("ae", "Ae", "lBcH", "suppqs", "ZZ", "Q", "", "SUPPXX", "APXX"));
-            for (String name : names)
-            {
-                out.add(step("domainOfDataset " + name,
-                        () -> String.valueOf(DatasetIdentity.domainOfDataset(name, inv))));
-                out.add(step("domainOfDataset(plain) " + name, () -> String
-                        .valueOf(DatasetIdentity.domainOfDataset(name, plain(fixture)))));
-            }
-            for (Map.Entry<String, IDataTable> e : tables.entrySet())
-            {
-                IDataTable table = e.getValue();
-                String ctx = " @" + e.getKey();
-                for (String template : List.of("--LNKID", "--LNKGRP", "STUDYID", "--SEQ", "QNAM",
-                        "--TERM"))
-                {
-                    out.add(step("variable_count " + template + ctx,
-                            () -> String.valueOf(InventoryWalkLoadCountTest
-                                    .value(ScalarMetadataFunctions.variableCount(
-                                            InventoryWalkLoadCountTest.run(table, inv),
-                                            InventoryWalkLoadCountTest.args(template, null))))));
-                }
-                out.add(step("split_sibling_length_mismatch" + ctx,
-                        () -> String.valueOf(InventoryWalkLoadCountTest
-                                .value(InventoryLists.splitSiblingLengthMismatch(
-                                        InventoryWalkLoadCountTest.run(table, inv), List.of())))));
-                for (String field : FIELDS)
-                {
-                    out.add(step("cross_dataset_variable_metadata " + field + ctx,
-                            () -> describe(
-                                    InventoryWalkLoadCountTest.value(
-                                            ScalarMetadataFunctions.crossDatasetVariableMetadata(
-                                                    InventoryWalkLoadCountTest.run(table, inv),
-                                                    InventoryWalkLoadCountTest.args(field, "*"))),
-                                    tables)));
-                }
+                reader.run(fixture, () -> shared, out);
             }
         }
         return out;
+    }
+
+
+    private static void resolutions(Fixture fixture, Supplier<CountingInventory> invs,
+            List<String> out)
+    {
+        Map<String, IDataTable> tables = fixture.tables();
+        for (String name : List.of("BE", "QS", "LB", "LX", "FA", "XF", "CU", "TI", "EX", "DS", "AE",
+                "MH", "NU", "SUPPQS", "SUPPAE", "SQAPMH", "SUPPCM", "SUPPLB", "SUPPEG", "APMH",
+                "ae", "qs", "ds", "lbch", "LBCH", "SuppAe", "suppae", "SuppEg"))
+        {
+            CountingInventory inv = invs.get();
+            out.add(step("resolve " + name,
+                    () -> describe(SplitDomainResolution.resolve(inv, name, "ORACLE"), tables)));
+        }
+    }
+
+
+    private static void memberLists(Supplier<CountingInventory> invs, List<String> out)
+    {
+        for (String domain : List.of("QS", "qs", "LB", "LX", "FA", "XF", "CU", "TI", "EX", "DS",
+                "APMH", "AE", "SUPPEG", "ZZ", ""))
+        {
+            CountingInventory inv = invs.get();
+            out.add(step("membersOf " + domain,
+                    () -> names(SplitDomainResolution.membersOf(inv, domain, "ORACLE"))));
+        }
+    }
+
+
+    private static void familyMembers(Supplier<CountingInventory> invs, List<String> out)
+    {
+        for (String family : List.of("SUPPQS", "SUPPAE", "SQAPMH", "SUPPCM", "SuppAe", "SUPPLB",
+                "SUPPEG"))
+        {
+            CountingInventory inv = invs.get();
+            out.add(step("suppFamilyMembers " + family,
+                    () -> names(SplitDomainResolution.suppFamilyMembers(inv, family, "ORACLE"))));
+        }
+    }
+
+
+    private static void familyLoadFailures(Supplier<CountingInventory> invs, List<String> out)
+    {
+        for (String domain : List.of("QS", "AE", "APMH", "CM", "LB", "EG"))
+        {
+            CountingInventory inv = invs.get();
+            out.add(step("suppFamilyLoadFailure " + domain, () -> String
+                    .valueOf(SplitDomainResolution.suppFamilyLoadFailure(inv, domain, "ORACLE"))));
+        }
+    }
+
+
+    private static void domainsOfDatasets(Fixture fixture, Supplier<CountingInventory> invs,
+            List<String> out)
+    {
+        List<String> names = new ArrayList<>(fixture.suppliers().keySet());
+        names.addAll(List.of("ae", "Ae", "lBcH", "suppqs", "ZZ", "Q", "", "SUPPXX", "APXX"));
+        for (String name : names)
+        {
+            CountingInventory inv = invs.get();
+            out.add(step("domainOfDataset " + name,
+                    () -> String.valueOf(DatasetIdentity.domainOfDataset(name, inv))));
+            out.add(step("domainOfDataset(plain) " + name,
+                    () -> String.valueOf(DatasetIdentity.domainOfDataset(name, plain(fixture)))));
+        }
+    }
+
+
+    private static void variableCounts(Fixture fixture, Supplier<CountingInventory> invs,
+            List<String> out)
+    {
+        for (Map.Entry<String, IDataTable> e : fixture.tables().entrySet())
+        {
+            for (String template : List.of("--LNKID", "--LNKGRP", "STUDYID", "--SEQ", "QNAM",
+                    "--TERM"))
+            {
+                CountingInventory inv = invs.get();
+                out.add(step("variable_count " + template + " @" + e.getKey(),
+                        () -> String.valueOf(InventoryWalkLoadCountTest
+                                .value(ScalarMetadataFunctions.variableCount(
+                                        InventoryWalkLoadCountTest.run(e.getValue(), inv),
+                                        InventoryWalkLoadCountTest.args(template, null))))));
+            }
+        }
+    }
+
+
+    private static void lengthMismatches(Fixture fixture, Supplier<CountingInventory> invs,
+            List<String> out)
+    {
+        for (Map.Entry<String, IDataTable> e : fixture.tables().entrySet())
+        {
+            CountingInventory inv = invs.get();
+            out.add(step("split_sibling_length_mismatch @" + e.getKey(), () -> String.valueOf(
+                    InventoryWalkLoadCountTest.value(InventoryLists.splitSiblingLengthMismatch(
+                            InventoryWalkLoadCountTest.run(e.getValue(), inv), List.of())))));
+        }
+    }
+
+
+    private static void crossDatasetMetadata(Fixture fixture, Supplier<CountingInventory> invs,
+            List<String> out)
+    {
+        Map<String, IDataTable> tables = fixture.tables();
+        for (Map.Entry<String, IDataTable> e : tables.entrySet())
+        {
+            for (String field : FIELDS)
+            {
+                CountingInventory inv = invs.get();
+                out.add(step("cross_dataset_variable_metadata " + field + " @" + e.getKey(),
+                        () -> describe(
+                                InventoryWalkLoadCountTest
+                                        .value(ScalarMetadataFunctions.crossDatasetVariableMetadata(
+                                                InventoryWalkLoadCountTest.run(e.getValue(), inv),
+                                                InventoryWalkLoadCountTest.args(field, "*"))),
+                                tables)));
+            }
+        }
     }
 
 

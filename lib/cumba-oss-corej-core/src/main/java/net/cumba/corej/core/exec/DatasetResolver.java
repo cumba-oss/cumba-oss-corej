@@ -126,9 +126,11 @@ public interface DatasetResolver
         {
             Set<String> domains = new java.util.LinkedHashSet<>();
             boolean anyNoDomain = false;
+            // MT-3 (PLAN-oss-corej-cli-memory-thrash): the run's facts memo, fetched once per walk
+            InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(this);
             for (String name : availableDatasets())
             {
-                String domain = DatasetIdentity.domainOfDataset(name, this);
+                String domain = DatasetIdentity.domainOfDataset(name, this, memo);
                 if (domain != null && !domain.isEmpty())
                 {
                     domains.add(domain);

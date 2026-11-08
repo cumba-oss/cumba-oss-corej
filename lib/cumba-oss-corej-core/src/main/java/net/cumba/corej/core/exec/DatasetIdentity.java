@@ -583,6 +583,27 @@ public final class DatasetIdentity
      */
     static @Nullable String domainOfDataset(String memberName, DatasetResolver resolver)
     {
+        return domainOfDataset(memberName, resolver, null);
+    }
+
+
+    /**
+     * {@link #domainOfDataset(String, DatasetResolver)} inside a walk over the inventory
+     * ({@link DatasetResolver.WithInventory#availableDomains}) that fetched the run's facts memo
+     * once ({@link InventoryMemberFacts#memo}), so the walk takes the memo's lock once, not once
+     * per member.
+     *
+     * @param memberName
+     *            the dataset member name
+     * @param resolver
+     *            resolver used to read the table's {@code DOMAIN} cell
+     * @param walkMemo
+     *            {@code InventoryMemberFacts.memo(resolver)}, or {@code null} to fetch it here
+     * @return the domain, or {@code null} for a no-domain dataset
+     */
+    static @Nullable String domainOfDataset(String memberName, DatasetResolver resolver,
+            InventoryMemberFacts.@Nullable Memo walkMemo)
+    {
         if (memberName == null || memberName.isEmpty())
         {
             return null;
@@ -598,20 +619,30 @@ public final class DatasetIdentity
         }
         if (n.length() >= 2)
         {
+            // MT-3 (PLAN-oss-corej-cli-memory-thrash): an exactly listed member's domain is its
+            // recorded fact — the same two-argument read as below, loaded once per run. Any other
+            // name, any other resolver, a member not recorded yet, a throw (propagates), a null
+            // resolve (records nothing) and a fact read that throws all take the read below
+            InventoryMemberFacts.Memo memo = null;
             if (resolver instanceof DatasetResolver.WithInventory inv
                     && InventoryMemberFacts.tracks(inv, memberName))
             {
-                // MT-3: an exactly listed member's domain is its recorded fact — the same
-                // two-argument read as below, loaded once per run (a throw propagates, a null
-                // resolve records nothing and falls back to the prefix, as below)
-                InventoryMemberFacts.Facts facts = InventoryMemberFacts.facts(inv, memberName);
-                return facts != null ? facts.cdiscDomain() : n.substring(0, 2);
+                memo = walkMemo != null ? walkMemo : InventoryMemberFacts.memo(inv);
+            }
+            InventoryMemberFacts.Facts known = memo != null ? memo.recorded(memberName) : null;
+            if (known != null)
+            {
+                return known.cdiscDomain();
             }
             IDataTable t = resolver.resolve(memberName);
+            if (t == null)
+            {
+                return n.substring(0, 2);
+            }
+            InventoryMemberFacts.Facts facts = memo != null ? memo.record(memberName, t) : null;
             // EB2: the member's Define-declared domain when its DOMAIN cell cannot say
-            return t != null
-                    ? net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(t, resolver)
-                    : n.substring(0, 2);
+            return facts != null ? facts.cdiscDomain()
+                    : net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(t, resolver);
         }
         return n;
     }

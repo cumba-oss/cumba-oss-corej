@@ -704,11 +704,12 @@ public final class SplitDomainResolution
         // load failure into a rule ERROR (StudyAnchorPassTest.studyRulesFireWhenEveryDataset
         // FailsToLoad pins it).
         List<IDataTable> members = new ArrayList<>();
+        InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(inv);
         for (String dsName : inv.availableDatasets())
         {
             // MT-3 (PLAN-oss-corej-cli-memory-thrash): a member whose recorded domain is another
             // one is not loaded again — the walk loads only the members it returns
-            InventoryMemberFacts.Facts known = InventoryMemberFacts.recorded(inv, dsName);
+            InventoryMemberFacts.Facts known = memo.recorded(dsName);
             if (known != null && !domain.equalsIgnoreCase(known.cdiscDomain()))
             {
                 continue;
@@ -721,7 +722,7 @@ public final class SplitDomainResolution
                     continue;
                 }
                 InventoryMemberFacts.Facts facts = known != null ? known
-                        : InventoryMemberFacts.record(inv, dsName, table);
+                        : memo.record(dsName, table);
                 // EB2 (EB-Q2 (c)): a zero-row / DOMAIN-less member is the domain its Define
                 // declares (the resolver's declaredDomainOf), never one guessed from its name
                 String memberDomain = facts != null ? facts.cdiscDomain()
@@ -775,6 +776,7 @@ public final class SplitDomainResolution
             unloadable = "member " + key + " cannot be loaded: " + e;
         }
         boolean exactFailed = unloadable != null;
+        InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(inv);
         for (String dsName : inv.availableDatasets())
         {
             if (!isSuppOrSqName(dsName))
@@ -788,8 +790,7 @@ public final class SplitDomainResolution
             }
             // MT-3: an entry whose recorded family key is another family is not loaded again —
             // never the exactly-named entry, a member whatever its key (D3)
-            InventoryMemberFacts.Facts known = exactName ? null
-                    : InventoryMemberFacts.recorded(inv, dsName);
+            InventoryMemberFacts.Facts known = exactName ? null : memo.recorded(dsName);
             if (known != null && !key.equals(known.suppFamilyKey()))
             {
                 continue;
@@ -802,7 +803,7 @@ public final class SplitDomainResolution
                     continue;
                 }
                 InventoryMemberFacts.Facts facts = known != null ? known
-                        : InventoryMemberFacts.record(inv, dsName, table);
+                        : memo.record(dsName, table);
                 // the exactly-named table is a member whatever its rows (D3); any other entry
                 // joins by its RDOMAIN-decided key alone (D1, D5)
                 if (table != exact && (exactName || key.equals(facts != null ? facts.suppFamilyKey()

@@ -164,6 +164,7 @@ public final class VariableMetadataResult
         ordered.sort(
                 Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()));
         Map<String, String> result = new LinkedHashMap<>();
+        InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(inventory);
         for (String dsName : ordered)
         {
             if (primaryDatasetName != null && primaryDatasetName.equalsIgnoreCase(dsName))
@@ -172,7 +173,8 @@ public final class VariableMetadataResult
             }
             // MT-8 (PLAN-oss-corej-cli-memory-thrash): the member's recorded columns — a member
             // is loaded only to record them; a throw propagates (MT-4)
-            for (net.cumba.datatable.DataTableColumnMeta colMeta : columnsOf(inventory, dsName))
+            for (net.cumba.datatable.DataTableColumnMeta colMeta : columnsOf(memo, inventory,
+                    dsName))
             {
                 String varName = colMeta.getName();
                 if (result.containsKey(varName))
@@ -196,9 +198,9 @@ public final class VariableMetadataResult
      * resolves to {@code null}.
      */
     private static List<net.cumba.datatable.DataTableColumnMeta> columnsOf(
-            DatasetResolver.WithInventory inventory, String dsName)
+            InventoryMemberFacts.Memo memo, DatasetResolver.WithInventory inventory, String dsName)
     {
-        InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inventory, dsName);
+        InventoryMemberFacts.Facts facts = memo.recorded(dsName);
         if (facts != null)
         {
             return facts.columns();
@@ -208,8 +210,8 @@ public final class VariableMetadataResult
         {
             return List.of();
         }
-        facts = InventoryMemberFacts.record(inventory, dsName, table);
-        // the memo off (the test seam): the table's own columns, as before
+        facts = memo.record(dsName, table);
+        // the memo off (the test seam) or a fact read threw: the table's own columns, as before
         return facts != null ? facts.columns()
                 : InventoryMemberFacts.columnsOf(table.getMetaData());
     }

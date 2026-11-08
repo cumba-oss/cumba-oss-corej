@@ -47,7 +47,9 @@ import org.jspecify.annotations.Nullable;
  * a <em>successful, non-{@code null}</em> resolve: a resolve that throws records nothing and is
  * retried on every walk (each walk keeps its own failure handling — tolerated or propagated, as
  * before), and a resolve that answers {@code null} records nothing either and is re-asked (no load
- * is involved, so nothing would be gained).
+ * is involved, so nothing would be gained). A member one of whose fact reads throws (an unreadable
+ * {@code RDOMAIN} cell, which the walk at hand may never have read) records nothing either: the
+ * walk reads the table as before ({@link Memo#record}).
  * </p>
  *
  * <p>
@@ -136,8 +138,9 @@ final class InventoryMemberFacts
 
     /**
      * Weak resolver identity → member name as listed → facts. {@code Collections.synchronizedMap}
-     * keeps the weak outer map's {@code computeIfAbsent} atomic; the inner map is written with
-     * {@code putIfAbsent} only, after the load (class javadoc, concurrency).
+     * keeps the weak outer map's {@code computeIfAbsent} atomic — taken once per walk
+     * ({@link #memo}); the inner map is written with {@code putIfAbsent} only, after the load
+     * (class javadoc, concurrency).
      */
     private static final Map<DatasetResolver.WithInventory, ConcurrentHashMap<String, Facts>> MEMO = Collections
             .synchronizedMap(new WeakHashMap<>());
@@ -160,9 +163,7 @@ final class InventoryMemberFacts
 
 
     /**
-     * Whether the memo is on (the one read of the test seam). A walk over
-     * {@code inv.availableDatasets()} asks this instead of {@link #tracks}: its names are listed by
-     * construction.
+     * Whether the memo is on (the one read of the test seam; {@link #tracks}, {@link #memo}).
      *
      * @return {@code true} unless the test seam turned the memo off
      */
@@ -180,7 +181,7 @@ final class InventoryMemberFacts
      *            the run's inventory resolver
      * @param member
      *            the name as the caller holds it
-     * @return {@code true} when {@link #recorded} / {@link #record} / {@link #facts} serve it
+     * @return {@code true} when the {@link Memo} of {@code inv} may serve it
      */
     static boolean tracks(DatasetResolver.WithInventory inv, String member)
     {
@@ -189,76 +190,95 @@ final class InventoryMemberFacts
 
 
     /**
-     * The recorded facts of a listed member, without loading anything.
+     * The memo of one run — fetched once per walk, so a walk over the whole inventory takes the
+     * outer map's lock once, not once per member. Serves listed member names only: a walk over
+     * {@code inv.availableDatasets()} holds them by construction, any other caller asks
+     * {@link #tracks} first.
      *
      * @param inv
      *            the run's inventory resolver
-     * @param member
-     *            the member name exactly as listed
-     * @return the facts, or {@code null} when the memo is off or the member is not recorded yet
+     * @return the run's memo; one that records and answers nothing when the test seam turned the
+     *         memo off
      */
-    static @Nullable Facts recorded(DatasetResolver.WithInventory inv, String member)
+    static Memo memo(DatasetResolver.WithInventory inv)
     {
-        if (!enabled())
-        {
-            return null;
-        }
-        Map<String, Facts> byMember = MEMO.get(inv);
-        return byMember == null ? null : byMember.get(member);
+        return new Memo(inv,
+                enabled() ? MEMO.computeIfAbsent(inv, _ -> new ConcurrentHashMap<>()) : null);
     }
-
 
     /**
-     * Records the facts of a listed member the caller has just resolved successfully to
-     * {@code table} ({@code inv.resolve(member)}), and returns the facts the memo holds for it —
-     * the first thread's when two record at once (equal facts either way).
-     *
-     * @param inv
-     *            the run's inventory resolver
-     * @param member
-     *            the member name exactly as listed
-     * @param table
-     *            the member's table, as {@code inv.resolve(member)} answered it
-     * @return the facts, or {@code null} when the memo is off (the caller then reads the table as
-     *         before)
+     * One run's facts, as a walk holds them ({@link #memo}).
      */
-    static @Nullable Facts record(DatasetResolver.WithInventory inv, String member,
-            IDataTable table)
+    static final class Memo
     {
-        if (!enabled())
+
+        private final DatasetResolver.WithInventory inv;
+
+        /** Member name as listed → facts; {@code null} when the memo is off. */
+        private final @Nullable ConcurrentHashMap<String, Facts> byMember;
+
+        private Memo(DatasetResolver.WithInventory aInv,
+                @Nullable ConcurrentHashMap<String, Facts> aByMember)
         {
-            return null;
+            inv = aInv;
+            byMember = aByMember;
         }
-        Facts facts = of(table, inv);
-        Facts prior = MEMO.computeIfAbsent(inv, _ -> new ConcurrentHashMap<>()).putIfAbsent(member,
-                facts);
-        return prior != null ? prior : facts;
-    }
 
 
-    /**
-     * The facts of a tracked member ({@link #tracks}): the recorded ones, else the member is
-     * resolved and recorded. A resolve that throws propagates (nothing recorded); one that answers
-     * {@code null} answers {@code null} (nothing recorded, re-asked next time).
-     *
-     * @param inv
-     *            the run's inventory resolver
-     * @param member
-     *            the member name exactly as listed
-     * @return the facts, or {@code null} when the member resolves to {@code null} or the memo is
-     *         off
-     */
-    static @Nullable Facts facts(DatasetResolver.WithInventory inv, String member)
-    {
-        Facts known = recorded(inv, member);
-        if (known != null || !enabled())
+        /**
+         * The recorded facts of a listed member, without loading anything.
+         *
+         * @param member
+         *            the member name exactly as listed
+         * @return the facts, or {@code null} when the memo is off or the member is not recorded yet
+         */
+        @Nullable
+        Facts recorded(String member)
         {
-            return known;
+            return byMember == null ? null : byMember.get(member);
         }
-        IDataTable table = inv.resolve(member);
-        return table == null ? null : record(inv, member, table);
-    }
 
+
+        /**
+         * Records the facts of a listed member the caller has just resolved successfully to
+         * {@code table} ({@code inv.resolve(member)}), and returns the facts the memo holds for it
+         * — the first thread's when two record at once (equal facts either way).
+         *
+         * <p>
+         * A fact read that throws records nothing and answers {@code null}: the facts read more of
+         * the table than any one walk did (each walk read one or two of them), so the caller reads
+         * the table as it did before the memo — the read it made then throws where it threw then,
+         * and a read it never made changes nothing (MT-4). The member stays unrecorded and is
+         * loaded again by the next walk, as a member whose load throws is.
+         * </p>
+         *
+         * @param member
+         *            the member name exactly as listed
+         * @param table
+         *            the member's table, as {@code inv.resolve(member)} answered it
+         * @return the facts, or {@code null} when the memo is off or a fact read threw (the caller
+         *         then reads the table as before)
+         */
+        @Nullable
+        Facts record(String member, IDataTable table)
+        {
+            if (byMember == null)
+            {
+                return null;
+            }
+            Facts facts;
+            try
+            {
+                facts = of(table, inv);
+            }
+            catch (RuntimeException _)
+            {
+                return null; // not recorded: the caller's own read decides (javadoc)
+            }
+            Facts prior = byMember.putIfAbsent(member, facts);
+            return prior != null ? prior : facts;
+        }
+    }
 
     /**
      * The facts of {@code table}, a member of {@code inv} — the functions each walk applied to the
