@@ -165,12 +165,12 @@ class DatasetNameResolutionRosterTest
             Map.entry(
                     "exec/ScalarMetadataFunctions#crossDatasetVariableMetadata:SplitDomainResolution.isPresentAsDomain",
                     "C18 cross_dataset_variable_metadata(domain=F); side (b)"),
-            Map.entry("exec/ScalarMetadataFunctions#countAcrossInventory:resolver.resolve",
+            Map.entry("exec/ScalarMetadataFunctions#countAcrossInventory:inv.resolve",
                     "§9 an inventory walk by member name (variable_count's family dedup), not a dataset-name position"),
             Map.entry("exec/VariableMetadataResult#build:SplitDomainResolution.resolveTableOrThrow",
                     "C18 the var_*(dataset=) channel; side (b)"),
-            Map.entry("exec/VariableMetadataResult#buildFromAllDatasets:resolver.resolve",
-                    "§9 an inventory walk by member name (domain=\"*\")"),
+            Map.entry("exec/VariableMetadataResult#columnsOf:inventory.resolve",
+                    "§9 an inventory walk by member name (domain=\"*\", buildFromAllDatasets)"),
             Map.entry(
                     "exec/ReferencedDatasetVariables#tablesNamed:SplitDomainResolution.isSuppFamilyName",
                     "C18 referenced_dataset_variables (and, through tablesNamed, the W1b VA"
@@ -202,6 +202,8 @@ class DatasetNameResolutionRosterTest
                     "§9 the parent domain's members"),
             Map.entry("exec/DatasetIdentity#domainOfDataset:resolver.resolve",
                     "§9 resolves a member by its own name to read its DOMAIN cell; null for SUPP / SQ"),
+            Map.entry("exec/InventoryMemberFacts#facts:inv.resolve",
+                    "§9 the facts memo resolves an exactly listed member by its own name to record it (PLAN-oss-corej-cli-memory-thrash MT-3)"),
             Map.entry("exec/InventoryLists#splitSiblingLengthMismatch:inventory.resolve",
                     "§9 an inventory walk by member name (R4 moves the family key of a lower-case member)"),
             Map.entry("exec/ChildEntries#pointerKind:parents.resolve",

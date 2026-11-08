@@ -132,26 +132,43 @@ public final class InventoryLists
         DatasetResolver.WithInventory inventory = ListFunctionSupport.inventory(run,
                 SPLIT_SIBLING_LENGTH_MISMATCH);
         String family = DatasetIdentity.unsplitNameFromData(run.ctx().getTable());
-        List<IDataTable> members = new ArrayList<>();
+        // MT-3 (PLAN-oss-corej-cli-memory-thrash): each member's unsplit name and columns are its
+        // recorded facts — a member is loaded only to record them; a throw propagates (MT-4)
+        List<List<DataTableColumnMeta>> members = new ArrayList<>();
         for (String name : inventory.availableDatasets())
         {
-            IDataTable ds = inventory.resolve(name);
-            if (ds != null && family.equals(DatasetIdentity.unsplitNameFromData(ds)))
+            InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inventory, name);
+            if (facts == null)
             {
-                members.add(ds);
+                IDataTable ds = inventory.resolve(name);
+                if (ds == null)
+                {
+                    continue;
+                }
+                facts = InventoryMemberFacts.record(inventory, name, ds);
+                if (facts == null)
+                {
+                    // the memo is off (the test seam): the table read as before
+                    if (family.equals(DatasetIdentity.unsplitNameFromData(ds)))
+                    {
+                        members.add(InventoryMemberFacts.columnsOf(ds.getMetaData()));
+                    }
+                    continue;
+                }
+            }
+            if (family.equals(facts.unsplitName()))
+            {
+                members.add(facts.columns());
             }
         }
         List<String> mismatched = new ArrayList<>();
         if (members.size() >= 2)
         {
             Map<String, Set<Integer>> lengthsByVar = new LinkedHashMap<>();
-            for (IDataTable ds : members)
+            for (List<DataTableColumnMeta> columns : members)
             {
-                DataTableMeta meta = ds.getMetaData();
-                int colCount = meta.getColumnCount();
-                for (int c = 0; c < colCount; c++)
+                for (DataTableColumnMeta colMeta : columns)
                 {
-                    DataTableColumnMeta colMeta = meta.getColumn(c);
                     lengthsByVar.computeIfAbsent(colMeta.getName(), _ -> new LinkedHashSet<>())
                             .add(colMeta.getLength());
                 }

@@ -170,16 +170,10 @@ public final class VariableMetadataResult
             {
                 continue; // never compare a variable against its own dataset
             }
-            net.cumba.datatable.IDataTable table = resolver.resolve(dsName);
-            if (table == null)
+            // MT-8 (PLAN-oss-corej-cli-memory-thrash): the member's recorded columns — a member
+            // is loaded only to record them; a throw propagates (MT-4)
+            for (net.cumba.datatable.DataTableColumnMeta colMeta : columnsOf(inventory, dsName))
             {
-                continue;
-            }
-            net.cumba.datatable.DataTableMeta meta = table.getMetaData();
-            int colCount = meta.getColumnCount();
-            for (int c = 0; c < colCount; c++)
-            {
-                net.cumba.datatable.DataTableColumnMeta colMeta = meta.getColumn(c);
                 String varName = colMeta.getName();
                 if (result.containsKey(varName))
                 {
@@ -193,6 +187,31 @@ public final class VariableMetadataResult
             }
         }
         return new VariableMetadataResult(result, metadataField);
+    }
+
+
+    /**
+     * The column metadata of the inventory member {@code dsName}: its recorded facts
+     * ({@link InventoryMemberFacts}), else the member is resolved (and recorded); empty when it
+     * resolves to {@code null}.
+     */
+    private static List<net.cumba.datatable.DataTableColumnMeta> columnsOf(
+            DatasetResolver.WithInventory inventory, String dsName)
+    {
+        InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inventory, dsName);
+        if (facts != null)
+        {
+            return facts.columns();
+        }
+        net.cumba.datatable.IDataTable table = inventory.resolve(dsName);
+        if (table == null)
+        {
+            return List.of();
+        }
+        facts = InventoryMemberFacts.record(inventory, dsName, table);
+        // the memo off (the test seam): the table's own columns, as before
+        return facts != null ? facts.columns()
+                : InventoryMemberFacts.columnsOf(table.getMetaData());
     }
 
 

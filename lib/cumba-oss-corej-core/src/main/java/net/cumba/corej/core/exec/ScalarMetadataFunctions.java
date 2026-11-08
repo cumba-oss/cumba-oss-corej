@@ -288,8 +288,7 @@ public final class ScalarMetadataFunctions
         }
         DatasetResolver.WithInventory inventory = ListFunctionSupport.inventory(run,
                 VARIABLE_COUNT);
-        return ConstVector
-                .of(countAcrossInventory(template, inventory, run.ctx().getDatasetResolver()));
+        return ConstVector.of(countAcrossInventory(template, inventory));
     }
 
 
@@ -410,16 +409,38 @@ public final class ScalarMetadataFunctions
      * family counts once, keyed by its <em>data-driven</em> unsplit name
      * ({@link DatasetIdentity#unsplitNameFromData}, read from {@code DOMAIN} / {@code RDOMAIN}), so
      * a letter-suffix split like {@code FAAE} / {@code DOMAIN=FA} groups with {@code FACM}. The
-     * dataset is resolved before its key is computed, because the key comes from the data.
+     * dataset is resolved before its key is computed, because the key comes from the data — once
+     * per run: the key, the {@code --} prefix and the column names are the member's recorded facts
+     * ({@link InventoryMemberFacts}, MT-3), so a later count loads only members it could not
+     * record. A member whose load throws propagates, as before (MT-4).
      */
-    private static long countAcrossInventory(String template, DatasetResolver.WithInventory inv,
-            DatasetResolver resolver)
+    private static long countAcrossInventory(String template, DatasetResolver.WithInventory inv)
     {
         long count = 0;
         Set<String> seenKeys = new LinkedHashSet<>();
         for (String dsName : inv.availableDatasets())
         {
-            IDataTable ds = resolver.resolve(dsName);
+            InventoryMemberFacts.Facts facts = InventoryMemberFacts.recorded(inv, dsName);
+            IDataTable ds = null;
+            if (facts == null)
+            {
+                ds = inv.resolve(dsName);
+                if (ds == null)
+                {
+                    continue;
+                }
+                facts = InventoryMemberFacts.record(inv, dsName, ds);
+            }
+            if (facts != null)
+            {
+                if (seenKeys.add(facts.unsplitName()) && facts.hasColumn(DatasetIdentity
+                        .resolveTemplateWithPrefix(template, facts.wildcardPrefix())))
+                {
+                    count++;
+                }
+                continue;
+            }
+            // the memo is off (InventoryMemberFacts' test seam): the table read as before
             if (ds == null || !seenKeys.add(DatasetIdentity.unsplitNameFromData(ds)))
             {
                 continue;

@@ -77,6 +77,16 @@ import org.jspecify.annotations.Nullable;
  * unions (and their shared indexes) under heap pressure. Priced and accepted — see the plan's §8.
  * </p>
  *
+ * <p>
+ * <b>The facts memo ({@code PLAN-oss-corej-cli-memory-thrash} MT-3).</b> The member walk and the
+ * family walk record, per run and inventory member, the facts they test a loaded member by — its
+ * CDISC domain, its family key ({@link InventoryMemberFacts}) — the first time they load it, and
+ * afterwards never load a member whose recorded fact excludes it: a walk loads only the members it
+ * returns. A member whose load fails or answers {@code null} records nothing and is retried, as
+ * before; the answers, the member order and the {@code Invalid} messages are unchanged (MT-4). The
+ * facts hold no table, so this changes nothing in the retention contract above.
+ * </p>
+ *
  * <h2>The one chooser of SUPP sources</h2>
  * <p>
  * {@link #suppMergeSources} decides which supplemental datasets qualify a base dataset — for the
@@ -696,14 +706,28 @@ public final class SplitDomainResolution
         List<IDataTable> members = new ArrayList<>();
         for (String dsName : inv.availableDatasets())
         {
+            // MT-3 (PLAN-oss-corej-cli-memory-thrash): a member whose recorded domain is another
+            // one is not loaded again — the walk loads only the members it returns
+            InventoryMemberFacts.Facts known = InventoryMemberFacts.recorded(inv, dsName);
+            if (known != null && !domain.equalsIgnoreCase(known.cdiscDomain()))
+            {
+                continue;
+            }
             try
             {
                 IDataTable table = inv.resolve(dsName);
+                if (table == null)
+                {
+                    continue;
+                }
+                InventoryMemberFacts.Facts facts = known != null ? known
+                        : InventoryMemberFacts.record(inv, dsName, table);
                 // EB2 (EB-Q2 (c)): a zero-row / DOMAIN-less member is the domain its Define
                 // declares (the resolver's declaredDomainOf), never one guessed from its name
-                if (table != null
-                        && domain.equalsIgnoreCase(net.cumba.corej.core.metadata.CdiscDomainResolver
-                                .cdiscDomainOf(table, inv)))
+                String memberDomain = facts != null ? facts.cdiscDomain()
+                        : net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table,
+                                inv);
+                if (domain.equalsIgnoreCase(memberDomain))
                 {
                     members.add(table);
                 }
@@ -762,13 +786,27 @@ public final class SplitDomainResolution
             {
                 continue; // the exactly-named entry is already a member, or already failed once
             }
+            // MT-3: an entry whose recorded family key is another family is not loaded again —
+            // never the exactly-named entry, a member whatever its key (D3)
+            InventoryMemberFacts.Facts known = exactName ? null
+                    : InventoryMemberFacts.recorded(inv, dsName);
+            if (known != null && !key.equals(known.suppFamilyKey()))
+            {
+                continue;
+            }
             try
             {
                 IDataTable table = inv.resolve(dsName);
+                if (table == null)
+                {
+                    continue;
+                }
+                InventoryMemberFacts.Facts facts = known != null ? known
+                        : InventoryMemberFacts.record(inv, dsName, table);
                 // the exactly-named table is a member whatever its rows (D3); any other entry
                 // joins by its RDOMAIN-decided key alone (D1, D5)
-                if (table != null && table != exact
-                        && (exactName || key.equals(DatasetIdentity.suppFamilyKey(table))))
+                if (table != exact && (exactName || key.equals(facts != null ? facts.suppFamilyKey()
+                        : DatasetIdentity.suppFamilyKey(table))))
                 {
                     members.add(table);
                 }

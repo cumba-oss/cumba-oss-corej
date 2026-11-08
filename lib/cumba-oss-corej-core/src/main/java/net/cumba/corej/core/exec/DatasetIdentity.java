@@ -519,7 +519,30 @@ public final class DatasetIdentity
         // EC-36: `--` in a variable-name template takes the variable prefix (Python's
         // wildcard_replacement), not the CDISC domain code. Null = unresolvable; the callers
         // already treat a null column name as "nothing to read from this dataset".
-        String prefix = variableWildcardPrefix(table, domainPrefix(table));
+        return resolveTemplateWithPrefix(template,
+                variableWildcardPrefix(table, domainPrefix(table)));
+    }
+
+
+    /**
+     * {@link #resolveTemplate(String, IDataTable)} with the dataset's variable-wildcard prefix
+     * already known ({@code InventoryMemberFacts}' recorded {@code wildcardPrefix}): the template
+     * unchanged when it holds no {@code --}, {@code null} when the prefix is {@code null}, else the
+     * template with {@code --} replaced by the prefix.
+     *
+     * @param template
+     *            the {@code --}-bearing template, or {@code null}
+     * @param prefix
+     *            {@code variableWildcardPrefix(table, domainPrefix(table))} of the dataset
+     * @return the resolved name, or {@code null}
+     */
+    static @Nullable String resolveTemplateWithPrefix(@Nullable String template,
+            @Nullable String prefix)
+    {
+        if (template == null || !template.contains("--"))
+        {
+            return template;
+        }
         return prefix != null ? template.replace("--", prefix) : null;
     }
 
@@ -575,6 +598,15 @@ public final class DatasetIdentity
         }
         if (n.length() >= 2)
         {
+            if (resolver instanceof DatasetResolver.WithInventory inv
+                    && InventoryMemberFacts.tracks(inv, memberName))
+            {
+                // MT-3: an exactly listed member's domain is its recorded fact — the same
+                // two-argument read as below, loaded once per run (a throw propagates, a null
+                // resolve records nothing and falls back to the prefix, as below)
+                InventoryMemberFacts.Facts facts = InventoryMemberFacts.facts(inv, memberName);
+                return facts != null ? facts.cdiscDomain() : n.substring(0, 2);
+            }
             IDataTable t = resolver.resolve(memberName);
             // EB2: the member's Define-declared domain when its DOMAIN cell cannot say
             return t != null
