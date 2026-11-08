@@ -103,13 +103,6 @@ public final class CdashModel
     }
 
 
-    /** Whether the Model holds the class (case-insensitive), with or without fields. */
-    public boolean holdsClass(String aClass)
-    {
-        return fieldsByClass.containsKey(aClass.strip().toUpperCase(Locale.ROOT));
-    }
-
-
     /**
      * The class's root variables: its fields named with the two-dash domain placeholder
      * ({@code --ORRES}), the dashes removed ({@code ORRES}), in the Model's order. A field named

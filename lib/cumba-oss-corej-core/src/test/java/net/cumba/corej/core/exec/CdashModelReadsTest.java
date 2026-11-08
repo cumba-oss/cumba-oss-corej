@@ -37,8 +37,6 @@ class CdashModelReadsTest
         assertEquals(List.of("SPID"), MODEL.roots("identifiers"), "class names case-folded");
         assertEquals(List.of(), MODEL.roots("Special-Purpose"));
         assertEquals(List.of(), MODEL.roots("Not A Class"));
-        assertTrue(MODEL.holdsClass("Special-Purpose"));
-        assertFalse(MODEL.holdsClass("Not A Class"));
     }
 
 
