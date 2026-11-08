@@ -14,10 +14,11 @@ import org.junit.jupiter.api.Test;
 /**
  * {@code PLAN-bugfix-engine-define} SF, BD6′ (β) (owner 2026-10-16: <i>"agree to β"</i>): an
  * external-dictionary call inside a {@code Match_Datasets} Filter is refused at load. The Filter is
- * evaluated while the merged view is built, in a context with no dictionary provider and before
- * every dictionary skip arm, so the call ERRORed at run time in every dictionary state — healthy,
- * stale or not loaded (confirmation look HIGH-1). The W4 precedent (RF1 (a)): a spelling that
- * cannot do what it says is refused at load. 0 corpus carriers.
+ * evaluated while the merged view is built; its context carries the run's dictionary provider
+ * ({@code RunFacts}), but none of the runner's dictionary skip arms reaches it, so a dictionary
+ * state those arms SKIP would ERROR instead ({@code RulePackageLoader.rejectDictionaryCallInFilter}
+ * names the arms). The W4 precedent (RF1 (a)): a spelling that cannot do what it says is refused at
+ * load. 0 corpus carriers.
  */
 class MatchDatasetsFilterDictionaryLoadTest
 {

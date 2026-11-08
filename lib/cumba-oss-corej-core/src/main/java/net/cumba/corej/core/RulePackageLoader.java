@@ -3042,13 +3042,20 @@ public final class RulePackageLoader
      * {@code PLAN-bugfix-engine-define} SF — BD6′ (β) (owner 2026-10-16: <i>"agree to β"</i>): an
      * external-dictionary call ({@code valid_external_dictionary_*}, {@code dictionary_has_decode})
      * inside a {@code Match_Datasets} Filter is a load error naming the call and the entry. The
-     * Filter is evaluated while the merged view is built ({@code MergedEvaluation.build} →
-     * {@code MatchFilter.mask}), in a context that carries no dictionary provider and before every
-     * dictionary skip arm of the runner, so the call threw at run time in <em>every</em> dictionary
-     * state — healthy, stale or not loaded (confirmation look HIGH-1). The W4 precedent (RF1 (a)):
-     * a spelling that cannot do what it says is refused at load; the capability can come back as a
-     * feature when a rule needs it (0 corpus carriers). The same call in a Check level is gated by
-     * the runner's skip arms and stays legal.
+     * Filter is evaluated while the merged view is built ({@code MergedEvaluation.buildWithFacts} →
+     * {@code MatchFilter.mask}). That context now carries the run's dictionary provider
+     * ({@code RunFacts}; when the refusal was ruled it carried none, and the call threw in every
+     * dictionary state — confirmation look HIGH-1), so on a healthy dictionary the call would
+     * answer. The refusal stands because the runner's dictionary skip arms do not reach a Filter:
+     * the bindings' no-provider arm ({@code RuleRunner.noProviderSkip}) and the eager capability
+     * arm ({@code RuleRunner.dictionaryCapabilitySkip}: a loaded dictionary that cannot answer a
+     * hierarchy or code↔term read at its column's level) read only the bindings and the Check
+     * levels, and run after the merged view is built. A Filter call on a dictionary those arms
+     * would SKIP reaches the {@code DictionaryFunctions} tripwire instead and the rule reports
+     * ERROR, so the outcome would follow the dictionary's state, not the data. The W4 precedent
+     * (RF1 (a)): a spelling that cannot do what it says is refused at load; the capability can come
+     * back as a feature, with the skip arms extended to the Filter, when a rule needs it (0 corpus
+     * carriers). The same call in a Check level is gated by the runner's skip arms and stays legal.
      */
     private static void rejectDictionaryCallInFilter(Rule rule,
             net.cumba.corej.core.model.MatchDataset match,
@@ -3062,9 +3069,9 @@ public final class RulePackageLoader
         }
         appendLoadError(rule, "[" + ruleId(rule) + "] Match_Datasets '" + match.getName()
                 + "': the Filter calls " + String.join(", ", calls)
-                + " — an external-dictionary function is evaluated while the merge is built, before"
-                + " the run's dictionaries are bound, so it can never answer in a Filter; move the"
-                + " call to the Check, or filter on a column");
+                + " — an external-dictionary function in a Filter is evaluated while the merge is"
+                + " built, outside the run's dictionary skip arms, so a dictionary state they would"
+                + " skip turns into an error; move the call to the Check, or filter on a column");
     }
 
 
