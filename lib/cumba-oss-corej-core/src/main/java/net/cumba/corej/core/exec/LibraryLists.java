@@ -791,8 +791,8 @@ public final class LibraryLists
                         + " answered — rule will be skipped rather than answered with a natural"
                         + " key that leaves them out",
                 aRuleId, NATURAL_KEY_VARIABLES, roleless, dataset);
-        // a refusal, so the SKIP names the variables (a store-backed run); a degraded Define-XML
-        // fallback's SKIP names the run's own cause instead, as every fallback SKIP does
+        // a refusal, so the SKIP names the variables — on a degraded Define-XML fallback too, with
+        // the run's own cause after them (RuleRunner.libraryStatusMessage)
         throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
                 NATURAL_KEY_VARIABLES, ProviderNeed.Kind.LIBRARY,
                 "the variables " + roleless + " of dataset " + dataset

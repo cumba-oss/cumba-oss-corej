@@ -1482,6 +1482,41 @@ public final class RuleRunner
 
 
     /**
+     * The SKIP reason of an "answered but unusable" Library read ({@link #unusableProviderSkip}). A
+     * per-call refusal names its own reason first, also on a run whose Library is unavailable:
+     * there the refusal is about an answer the run still gave (the
+     * {@code corej.degradedDefineFallback} answer), so the run's cause rides along after it instead
+     * of standing alone ({@code PLAN-bugfix-finding-keys-null-role} terminal review L2: a role-less
+     * key candidate read "no metadata store is configured" alone). Any other read of an unavailable
+     * Library names the run's own cause, as every fallback SKIP does.
+     */
+    private static String libraryStatusMessage(
+            net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable,
+            @Nullable MetadataProvider libraryProvider)
+    {
+        boolean unavailable = libraryProvider != null && libraryProvider.isLibraryUnavailable();
+        if (unusable.isRefusal())
+        {
+            // C-8b (PLAN-corej-engine-cdash-metadata): a per-call refusal names its reason
+            return unavailable ? "Rule skipped — " + unusable.getMessage() + "; "
+                    + LibraryAnswerability.unavailableCause(libraryProvider) + " for this run"
+                    : "Rule skipped — " + unusable.getMessage();
+        }
+        if (unavailable)
+        {
+            // CE-D1 (PLAN-corej-engine-cdash-metadata): the provider's own cause, if named
+            return "Rule skipped — " + LibraryAnswerability.unavailableCause(libraryProvider)
+                    + " for this run, and " + unusable.function()
+                    + " may not be answered from a non-library source";
+        }
+        // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed
+        return CodetableTerms.NAME.equals(unusable.function())
+                ? "Rule skipped — " + unusable.getMessage()
+                : "Rule skipped — library returned no data for " + unusable.function();
+    }
+
+
+    /**
      * The SKIPPED result of an "answered but unusable" provider read, worded per provider kind —
      * shared by the eager binding arm ({@link #eagerCompiledBindingSkip}) and the
      * {@code Match_Datasets} Filter (B5 review MED-2), so a Library call skips the rule with one
@@ -1494,16 +1529,7 @@ public final class RuleRunner
     {
         String statusMessage = switch (unusable.kind())
         {
-        case LIBRARY -> libraryProvider != null && libraryProvider.isLibraryUnavailable()
-                // CE-D1 (PLAN-corej-engine-cdash-metadata): the provider's own cause, if named
-                ? "Rule skipped — " + LibraryAnswerability.unavailableCause(libraryProvider)
-                        + " for this run, and " + unusable.function()
-                        + " may not be answered from a non-library source"
-                // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed;
-                // C-8b (PLAN-corej-engine-cdash-metadata): so does a per-call refusal
-                : CodetableTerms.NAME.equals(unusable.function()) || unusable.isRefusal()
-                        ? "Rule skipped — " + unusable.getMessage()
-                        : "Rule skipped — library returned no data for " + unusable.function();
+        case LIBRARY -> libraryStatusMessage(unusable, libraryProvider);
         // PLAN-corej-engine-pack-l-gaps P4 (EG-FSC-01): a Define read's per-call refusal names its
         // reason (ds_is_nonstandard on a Define-XML 2.0), as a Library refusal does
         case DEFINE -> unusable.isRefusal() ? "Rule skipped — " + unusable.getMessage()

@@ -137,8 +137,10 @@ class NaturalKeyVariablesRoleTest
 
 
     /**
-     * The Define-XML fallback's SKIP names the run's own cause (as every fallback SKIP does); the
-     * role-less variable is named in the function's log line.
+     * The Define-XML fallback's SKIP names the refusal — the role-less variable — and the run's own
+     * cause beside it: the fallback answered, and its answer is what could not be used, so "no
+     * metadata store is configured" alone would name the wrong reason (terminal review L2). The
+     * variable is named in the function's log line too.
      */
     @Test
     void aDefineFallbackRowWithoutARoleSkipsTheRule() throws Exception
@@ -149,7 +151,11 @@ class NaturalKeyVariablesRoleTest
 
         try (LoggerCapture log = LoggerCapture.attach(LibraryLists.class.getName()))
         {
-            assertSkipped(run(fallback));
+            RuleExecutionResult result = run(fallback);
+            assertSkipped(result);
+            String message = String.valueOf(result.getStatusMessage());
+            assertTrue(message.contains("[VISITNUM]") && message.contains("carry no role")
+                    && message.contains(LibraryAnswerability.NO_STORE_CONFIGURED), message);
             assertTrue(log.records().stream()
                     .anyMatch(r -> r.getMessage().contains("carry no role") && java.util.Arrays
                             .asList(r.getParameters()).contains(List.of("VISITNUM"))),
