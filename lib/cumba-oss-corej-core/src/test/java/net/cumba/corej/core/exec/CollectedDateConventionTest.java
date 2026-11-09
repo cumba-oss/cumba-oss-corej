@@ -100,6 +100,10 @@ class CollectedDateConventionTest
                         List.of(ConstVector.of("layouts"))));
         assertTrue(layouts.getMessage().contains("--date-layout"),
                 "a run that declares month names only declares no layout: " + layouts.getMessage());
+        assertEquals("collected_date_convention: the run declares no collected-date layouts (CLI"
+                + " --date-layout, REST collectedDates, data browser \"Collected Date Layouts\") —"
+                + " a rule that needs the study's declared convention is not judged on a run that"
+                + " declares none", layouts.getMessage());
         CollectedDateTokens tokensOnly = CollectedDateTokens.DEFAULT.with("day", Set.of("NK"));
         assertThrows(UndeclaredRunOptionException.class,
                 () -> CollectedDateConvention.evaluate(run(dm(), tokensOnly),
@@ -133,10 +137,12 @@ class CollectedDateConventionTest
         assertNull(rule.getLoadError(), rule.getLoadError());
         RuleExecutionResult r = execute(rule, dm(), CollectedDateTokens.DEFAULT);
         assertTrue(r.isSkipped(), r.getStatus() + " " + r.getStatusMessage());
+        // CDC-D6: the reason names every surface that declares it, the data browser's field too
         assertEquals("Rule skipped — collected_date_convention: the run declares no local-language"
                 + " month names for its collected dates (CLI --date-month-names, REST"
-                + " collectedDates) — a rule that needs the study's declared convention is not"
-                + " judged on a run that declares none", r.getStatusMessage());
+                + " collectedDates, data browser \"Collected Date Month Names\") — a rule that"
+                + " needs the study's declared convention is not judged on a run that declares"
+                + " none", r.getStatusMessage());
         assertNull(r.getProviderSkipCause(), "no provider was consulted");
         assertEquals(0, r.getViolationCount());
     }

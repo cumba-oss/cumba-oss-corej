@@ -137,7 +137,8 @@ class CdashScenarioScopeTest
                 table("VS", Map.of(), "STUDYID", "SYSBP_VSORRES", "DIABP_VSORRES"), "VS");
         assertEquals("scenario not inferable: the dataset does not carry every field that tells \""
                 + HG + "\" apart (missing [VSGRPID, [VSTESTCD]_VSDAT, [VSTESTCD]_VSPOS]); declare"
-                + " it (--cdash-scenario / cdash_scenario=)", reason);
+                + " it (CLI --cdash-scenario, REST cdashScenarios, data browser \"CDASH Scenarios\","
+                + " .cdt cdash_scenario=)", reason);
         // a normalised VS (the domain table's VSORRES) matches no template
         assertNotNull(verdict(cdash, hg,
                 table("VS", Map.of(), "STUDYID", "VSTEST", "VSORRES", "VSGRPID", "XVSDAT", "VSPOS"),
@@ -169,8 +170,9 @@ class CdashScenarioScopeTest
         String reason = verdict(cdash, central,
                 table("LB", Map.of(), "STUDYID", "LBREFID", "LBFAST"), "LB");
         assertEquals("no column tells \"Central Processing\" apart from the other LB scenarios of"
-                + " CDASHIG 2-3, so only a declared scenario (--cdash-scenario / cdash_scenario=)"
-                + " places a dataset in it", reason);
+                + " CDASHIG 2-3, so only a declared scenario (CLI --cdash-scenario, REST"
+                + " cdashScenarios, data browser \"CDASH Scenarios\", .cdt cdash_scenario=) places a"
+                + " dataset in it", reason);
         assertNull(verdict(cdash, central, table("LB",
                 Map.of(CdashPlacement.DECLARED_SCENARIO_KEY, LB_CENTRAL), "STUDYID", "LBREFID"),
                 "LB"), "declared: in scope");

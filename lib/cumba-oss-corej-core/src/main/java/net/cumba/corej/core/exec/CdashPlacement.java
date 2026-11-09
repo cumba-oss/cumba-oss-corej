@@ -268,7 +268,8 @@ public final class CdashPlacement
         {
             return "no column tells \"" + aScenario.name() + "\" apart from the other " + domain
                     + " scenarios of " + roster.igName() + ", so only a declared scenario"
-                    + " (--cdash-scenario / cdash_scenario=) places a dataset in it";
+                    + " (CLI --cdash-scenario, REST cdashScenarios, data browser \"CDASH"
+                    + " Scenarios\", .cdt cdash_scenario=) places a dataset in it";
         }
         List<String> missing = new ArrayList<>();
         for (FieldMatch f : aScenario.distinguishing())
@@ -280,6 +281,7 @@ public final class CdashPlacement
         }
         return "scenario not inferable: the dataset does not carry every field that tells \""
                 + aScenario.name() + "\" apart (missing " + missing + "); declare it"
-                + " (--cdash-scenario / cdash_scenario=)";
+                + " (CLI --cdash-scenario, REST cdashScenarios, data browser \"CDASH Scenarios\","
+                + " .cdt cdash_scenario=)";
     }
 }

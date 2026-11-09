@@ -947,37 +947,80 @@ public final class StudyValidationParams
          */
         public Builder datasetDomainAliases(@Nullable Map<String, String> aAliases)
         {
+            return declareDomainAliases(aAliases == null ? List.of() : aAliases.entrySet());
+        }
+
+
+        /**
+         * {@link #datasetDomainAliases(Map)} from the declarations as given, each
+         * {@code NAME=DOMAIN} split at its first {@code =} — every repetition kept, so one dataset
+         * declared with two domains is refused here on every surface that hands the raw list (the
+         * CLI's repeatable {@code --dataset-domain}, REST {@code datasetDomains}, the data
+         * browser's "Dataset Domains" field), and one declared twice with the same domain is
+         * accepted. The twin of {@link #datasetCdashScenarioDeclarations(List)}.
+         *
+         * @param aDeclarations
+         *            the {@code NAME=DOMAIN} values, or {@code null} (clears to empty)
+         * @return this builder
+         * @throws IllegalArgumentException
+         *             as {@link #datasetDomainAliases(Map)}; a value without {@code =} has a blank
+         *             domain
+         */
+        public Builder datasetDomainAliasDeclarations(@Nullable List<String> aDeclarations)
+        {
+            return declareDomainAliases(splitDeclarations(aDeclarations));
+        }
+
+
+        private static List<Map.Entry<String, String>> splitDeclarations(
+                @Nullable List<String> aDeclarations)
+        {
+            List<Map.Entry<String, String>> entries = new ArrayList<>();
+            if (aDeclarations != null)
+            {
+                for (String d : aDeclarations)
+                {
+                    String v = d == null ? "" : d;
+                    int eq = v.indexOf('=');
+                    entries.add(new java.util.AbstractMap.SimpleImmutableEntry<>(
+                            eq < 0 ? v : v.substring(0, eq), eq < 0 ? "" : v.substring(eq + 1)));
+                }
+            }
+            return entries;
+        }
+
+
+        private Builder declareDomainAliases(
+                java.util.Collection<Map.Entry<String, String>> aAliases)
+        {
             Map<String, String> normalised = new LinkedHashMap<>();
             // E9 T2 review L3: two keys are one member when they match alike — the extension
             // ignored, as the run matches them (StudyValidationService.DomainAliases) — so
             // "AE_EXPORT.xpt"=AE and "ae_export"=CM conflict here instead of the run silently
             // keeping the first
             Map<String, String> byMember = new LinkedHashMap<>();
-            if (aAliases != null)
+            for (Map.Entry<String, String> e : aAliases)
             {
-                for (Map.Entry<String, String> e : aAliases.entrySet())
+                String name = e.getKey() == null ? "" : e.getKey().strip();
+                String domain = e.getValue() == null ? "" : e.getValue().strip();
+                if (name.isEmpty() || domain.isEmpty()
+                        || domain.chars().anyMatch(Character::isWhitespace))
                 {
-                    String name = e.getKey() == null ? "" : e.getKey().strip();
-                    String domain = e.getValue() == null ? "" : e.getValue().strip();
-                    if (name.isEmpty() || domain.isEmpty()
-                            || domain.chars().anyMatch(Character::isWhitespace))
-                    {
-                        throw new IllegalArgumentException(
-                                "a dataset domain alias is NAME=DOMAIN, both non-blank and the"
-                                        + " domain one code (got \"" + e.getKey() + "\"=\""
-                                        + e.getValue() + "\")");
-                    }
-                    String key = name.toUpperCase(Locale.ROOT);
-                    String value = domain.toUpperCase(Locale.ROOT);
-                    String earlier = byMember.putIfAbsent(StudyValidationService.stripExtUpper(key),
-                            value);
-                    if (earlier != null && !earlier.equals(value))
-                    {
-                        throw new IllegalArgumentException("dataset " + key
-                                + " is aliased to two domains: " + earlier + " and " + value);
-                    }
-                    normalised.putIfAbsent(key, value);
+                    throw new IllegalArgumentException(
+                            "a dataset domain alias is NAME=DOMAIN, both non-blank and the"
+                                    + " domain one code (got \"" + e.getKey() + "\"=\""
+                                    + e.getValue() + "\")");
                 }
+                String key = name.toUpperCase(Locale.ROOT);
+                String value = domain.toUpperCase(Locale.ROOT);
+                String earlier = byMember.putIfAbsent(StudyValidationService.stripExtUpper(key),
+                        value);
+                if (earlier != null && !earlier.equals(value))
+                {
+                    throw new IllegalArgumentException("dataset " + key
+                            + " is aliased to two domains: " + earlier + " and " + value);
+                }
+                normalised.putIfAbsent(key, value);
             }
             datasetDomainAliases = normalised;
             return this;
@@ -1021,18 +1064,7 @@ public final class StudyValidationParams
          */
         public Builder datasetCdashScenarioDeclarations(@Nullable List<String> aDeclarations)
         {
-            List<Map.Entry<String, String>> entries = new ArrayList<>();
-            if (aDeclarations != null)
-            {
-                for (String d : aDeclarations)
-                {
-                    String v = d == null ? "" : d;
-                    int eq = v.indexOf('=');
-                    entries.add(new java.util.AbstractMap.SimpleImmutableEntry<>(
-                            eq < 0 ? v : v.substring(0, eq), eq < 0 ? "" : v.substring(eq + 1)));
-                }
-            }
-            return declareCdashScenarios(entries);
+            return declareCdashScenarios(splitDeclarations(aDeclarations));
         }
 
 

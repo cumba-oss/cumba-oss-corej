@@ -11,12 +11,12 @@ import java.io.Serial;
  * <p>
  * ⭐ <b>Undeclared runs keep today's verdicts.</b> EP-Q1 (a) makes the convention a <b>run
  * option</b>, declared per study (the CLI's {@code --date-month-names} / {@code --date-layout}, the
- * REST request's {@code collectedDates}); the data browser and remote runs never declare one. A
- * rule whose judgement needs the declaration therefore cannot be judged on such a run: an empty
- * answer would read as "nothing declared, so nothing is conforming" and report every local-language
- * month, or as "nothing to compare" and pass silently. Neither is a verdict. So the read throws
- * this instead, and {@code RuleRunner}'s terminal catch turns it into a rule-level {@code SKIPPED}
- * that names what the run did not declare — visible, never a silent pass (the
+ * REST request's {@code collectedDates}, the data browser's coreJ check dialog); a run may declare
+ * none. A rule whose judgement needs the declaration therefore cannot be judged on such a run: an
+ * empty answer would read as "nothing declared, so nothing is conforming" and report every
+ * local-language month, or as "nothing to compare" and pass silently. Neither is a verdict. So the
+ * read throws this instead, and {@code RuleRunner}'s terminal catch turns it into a rule-level
+ * {@code SKIPPED} that names what the run did not declare — visible, never a silent pass (the
  * {@link UnresolvableCodelistException} precedent).
  * </p>
  *

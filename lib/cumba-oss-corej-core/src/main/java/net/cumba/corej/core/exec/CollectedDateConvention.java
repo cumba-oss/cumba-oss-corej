@@ -35,15 +35,15 @@ import net.cumba.datatable.values.IDataValue;
  *
  * <p>
  * ⛔ <b>An undeclared part SKIPs the rule</b>, naming it ({@link UndeclaredRunOptionException}):
- * EP-Q1 (a) keeps an undeclared run's verdicts, and the data browser and remote runs are never
- * declared, so a rule that needs the declaration is not judged there — never an empty list a
- * {@code not empty(...)} reads as {@code false} and passes silently. The answer is one list per
- * dataset (a broadcast). The SKIP is decided before any row is read — by the run-level arm
- * ({@code RunLevelReads}, T2 E-L1 / T2fix2) wherever the read stands: a binding, the Precondition,
- * the Check of every level the run asks or a {@code Match_Datasets} Filter, behind any {@code and}
- * part — so it does not depend on the data: an empty dataset, or one whose earlier part leaves no
- * row, SKIPs as loudly as a populated one (a level below the run's severity threshold is not
- * evaluated, so its read decides nothing). No provider is consulted.
+ * EP-Q1 (a) keeps an undeclared run's verdicts, and a run that declares nothing (on any surface:
+ * the CLI, REST, the data browser) leaves it undeclared, so a rule that needs the declaration is
+ * not judged there — never an empty list a {@code not empty(...)} reads as {@code false} and passes
+ * silently. The answer is one list per dataset (a broadcast). The SKIP is decided before any row is
+ * read — by the run-level arm ({@code RunLevelReads}, T2 E-L1 / T2fix2) wherever the read stands: a
+ * binding, the Precondition, the Check of every level the run asks or a {@code Match_Datasets}
+ * Filter, behind any {@code and} part — so it does not depend on the data: an empty dataset, or one
+ * whose earlier part leaves no row, SKIPs as loudly as a populated one (a level below the run's
+ * severity threshold is not evaluated, so its read decides nothing). No provider is consulted.
  * </p>
  */
 public final class CollectedDateConvention
@@ -146,9 +146,11 @@ public final class CollectedDateConvention
     private static String undeclaredReason(String part)
     {
         String what = MONTH_NAMES.equals(part)
-                ? "local-language month names for its collected dates (CLI --date-month-names"
-                : "collected-date layouts (CLI --date-layout";
-        return "the run declares no " + what + ", REST collectedDates) — a rule that needs the"
-                + " study's declared convention is not judged on a run that declares none";
+                ? "local-language month names for its collected dates (CLI --date-month-names, REST"
+                        + " collectedDates, data browser \"Collected Date Month Names\")"
+                : "collected-date layouts (CLI --date-layout, REST collectedDates, data browser"
+                        + " \"Collected Date Layouts\")";
+        return "the run declares no " + what + " — a rule that needs the study's declared"
+                + " convention is not judged on a run that declares none";
     }
 }

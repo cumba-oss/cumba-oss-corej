@@ -813,7 +813,8 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                         + aPlacement.placed().stream()
                                 .map(net.cumba.corej.core.exec.CdashScenarioRoster.Scenario::name)
                                 .toList()
-                        + "), so its field list is ambiguous; declare one (--cdash-scenario /"
+                        + "), so its field list is ambiguous; declare one (CLI --cdash-scenario,"
+                        + " REST cdashScenarios, data browser \"CDASH Scenarios\", .cdt"
                         + " cdash_scenario=)";
             }
         }
