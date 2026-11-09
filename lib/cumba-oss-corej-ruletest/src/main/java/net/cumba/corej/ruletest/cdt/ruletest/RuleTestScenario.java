@@ -191,11 +191,11 @@ public class RuleTestScenario
      * The study's collected-date convention the scenario's run declares, from a
      * {@code #collected-dates} directive ({@code PLAN-corej-engine-pack-l-gaps} P10b, G-511, EP-Q1
      * (a)) — the {@code .cdt} face of the CLI's {@code --date-month-names} / {@code --date-layout}
-     * / {@code --date-unknown-token} and the REST request's {@code collectedDates}; all set the
-     * same {@code CollectedDateTokens}. {@code null} when the directive is absent: the run declares
-     * none, exactly as the data browser and remote runs, and reads the house convention
-     * ({@code CollectedDateTokens.DEFAULT}). So every scenario that says nothing is an undeclared
-     * run, and this directive cannot move one silently.
+     * / {@code --date-unknown-token}, the REST request's {@code collectedDates} and the data
+     * browser's coreJ check fields; all set the same {@code CollectedDateTokens}. {@code null} when
+     * the directive is absent: the run declares none, as any run that declares nothing, and reads
+     * the house convention ({@code CollectedDateTokens.DEFAULT}). So every scenario that says
+     * nothing is an undeclared run, and this directive cannot move one silently.
      */
     net.cumba.corej.core.expr.eval.@Nullable CollectedDateTokens collectedDates;
 

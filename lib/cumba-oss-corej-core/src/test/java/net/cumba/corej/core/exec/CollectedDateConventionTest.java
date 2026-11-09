@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
  * 2026-11-07): {@code collected_date_convention(part)} answers the study's collected-date
  * convention as the run declares it — the month names or the layouts — and an undeclared part SKIPs
  * the rule, naming what the run did not declare, so a rule whose judgement needs the declaration
- * ({@code COREJ-CDASH-0228}, {@code COREJ-CDASH-6175}) is never judged on an undeclared run (the
- * data browser, a remote run) and never passes on an empty answer.
+ * ({@code COREJ-CDASH-0228}, {@code COREJ-CDASH-6175}) is never judged on a run that declares none
+ * (on any surface) and never passes on an empty answer.
  */
 class CollectedDateConventionTest
 {
