@@ -38,6 +38,7 @@ import net.cumba.corej.core.model.RulePackage;
 import net.cumba.corej.core.report.LibraryValidator;
 import net.cumba.corej.core.report.ReportAssembler;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.help.URIHelper;
 import net.cumba.datatable.manager.IDataTableLibraryRef;
 import net.cumba.datatable.manager.IDataTableManager;
 import net.cumba.datatable.manager.IDataTableRef;
@@ -903,9 +904,12 @@ public final class StudyValidationService
 
             // Skip files designated as the define.xml / rules file(s): they are not data tables
             // and must not be opened as one (a rules *.json otherwise collides with DataSet-JSON).
-            if (!excludedFiles.isEmpty() && uri != null && "file".equalsIgnoreCase(uri.getScheme()))
+            // The member's local file: a member of a single-file library (an xlsx sheet, an XPT or
+            // CDT member, an .rda frame) carries a #fragment, and its file is the container.
+            Path memberFile = localFileOf(uri);
+            if (!excludedFiles.isEmpty() && memberFile != null)
             {
-                Path memberPath = Path.of(uri).toAbsolutePath().normalize();
+                Path memberPath = memberFile.toAbsolutePath().normalize();
                 if (excludedFiles.contains(memberPath))
                 {
                     LOGGER.log(System.Logger.Level.INFO,
@@ -919,9 +923,9 @@ public final class StudyValidationService
             long fileSize = 0;
             String modificationDate = null;
             String parentPath = null;
-            if (uri != null && "file".equalsIgnoreCase(uri.getScheme()))
+            if (memberFile != null)
             {
-                Path p = Path.of(uri);
+                Path p = memberFile;
                 if (Files.exists(p))
                 {
                     fileSize = Files.size(p);
@@ -2890,6 +2894,28 @@ public final class StudyValidationService
             }
         }
         return total;
+    }
+
+
+    /**
+     * The local file a member URI names, for the Dataset_Details row and the designated-file
+     * exclusion: {@code null} when the URI is not {@code file:} or names no local path. A
+     * {@code #fragment} (a member of a single-file library: {@code file:/study/sdtm.xlsx#DM}) is
+     * dropped, so the file is the container, and a UNC host keeps its route
+     * ({@link URIHelper#asFile(URI)}); {@code Path.of(URI)} refuses both.
+     */
+    private static @Nullable Path localFileOf(@Nullable URI uri)
+    {
+        try
+        {
+            File file = URIHelper.asFile(uri);
+            return file != null ? file.toPath() : null;
+        }
+        catch (IllegalArgumentException e)
+        {
+            // a host off Windows, a path the file system refuses (InvalidPathException is one)
+            return null;
+        }
     }
 
 

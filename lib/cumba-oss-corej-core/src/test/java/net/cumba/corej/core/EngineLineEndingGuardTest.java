@@ -185,7 +185,7 @@ class EngineLineEndingGuardTest
      * arguments, so a new call reds until it is listed here with its reason.
      */
     private static final Map<String, Integer> FILES_WRITE = Map.of(
-            CORE_TEST + "run/StudyValidationServiceResultContentTest.java", 1, // 2 500 zero bytes
+            CORE_TEST + "run/StudyValidationServiceResultContentTest.java", 2, // zero bytes x2
             CORE_TEST + "metadata/store/StoreMetadataProviderFactoryAdamTest.java", 2, // pickles
             CORE_TEST + "exec/MedDraCodeTermPairProvidersTest.java", 1, // an XPT file's bytes
             "cumba-corej-report-xlsx/src/test/java/net/cumba/corej/core/report/xlsx/"

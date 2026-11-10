@@ -43,6 +43,8 @@ class StudyValidationServiceResultContentTest
 
     private static final List<String> CUSTOM_PRODUCT = List.of("standards/custom/1-0");
 
+    private static final Instant CONTAINER_MTIME = Instant.parse("2026-04-02T08:30:00Z");
+
     @TempDir
     Path tempDir;
 
@@ -215,6 +217,72 @@ class StudyValidationServiceResultContentTest
         assertEquals(2L, dm.length());
         assertEquals(1, dm.columns());
         assertEquals("DM", dm.domain());
+    }
+
+
+    /**
+     * The members of a single-file library (xlsx sheets, a multi-member XPT or CDT, .rda frames)
+     * carry a {@code #fragment}: the run validates every member, and each Dataset_Details row names
+     * the container file, its directory, size and modification time.
+     */
+    @Test
+    void aSingleFileLibrarysMembersDetailTheContainerFile() throws IOException
+    {
+        Path file = containerFile();
+        IDataTableManager manager = StudyValidationServiceLogTest.Fake.manager(Map.of(),
+                "DM=" + file.toUri() + "#DM", "AE=" + file.toUri() + "#AE");
+
+        StudyValidationResult result = run(customRun(manager, customRules()).build());
+
+        assertContainerDetails(result);
+        assertEquals(4, result.findingCount(), "both members validated, two rows each");
+    }
+
+
+    /**
+     * A designated define.xml is still skipped as data beside the {@code #fragment} members of a
+     * single-file library, which are compared by their container file and validated.
+     */
+    @Test
+    void aDesignatedDefineIsSkippedBesideASingleFileLibrarysMembers() throws IOException
+    {
+        Path file = containerFile();
+        Path define = Files.writeString(tempDir.resolve("define.xml"), "<ODM><unclosed>");
+        IDataTableManager manager = StudyValidationServiceLogTest.Fake.manager(Map.of(),
+                "DM=" + file.toUri() + "#DM", "DEFINE=" + define.toUri(),
+                "AE=" + file.toUri() + "#AE");
+
+        StudyValidationResult result = run(
+                customRun(manager, customRules()).defineXmlPath(define.toString()).build());
+
+        assertContainerDetails(result);
+    }
+
+
+    /** The library's container file: 3 000 zero bytes, modified at {@link #CONTAINER_MTIME}. */
+    private Path containerFile() throws IOException
+    {
+        Path file = Files.write(tempDir.resolve("sdtm.xlsx"), new byte[3000]);
+        Files.setLastModifiedTime(file, FileTime.from(CONTAINER_MTIME));
+        return file;
+    }
+
+
+    private void assertContainerDetails(StudyValidationResult aResult)
+    {
+        assertEquals(List.of("DM", "AE"),
+                aResult.datasets().stream().map(ReportAssembler.DatasetInfo::domain).toList());
+        for (ReportAssembler.DatasetInfo d : aResult.datasets())
+        {
+            assertEquals("sdtm.xlsx", d.filename(), d.domain());
+            assertEquals(tempDir.toString(), d.path(), d.domain());
+            assertEquals(
+                    LocalDateTime.ofInstant(CONTAINER_MTIME, ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                    d.modificationDate(), d.domain());
+            assertEquals(3.0, d.sizeKb(), d.domain());
+            assertEquals(2L, d.length(), d.domain());
+        }
     }
 
 
