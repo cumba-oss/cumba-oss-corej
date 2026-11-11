@@ -20,6 +20,7 @@ import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleRunner;
 import net.cumba.corej.core.exec.ScopeVariableSource;
+import net.cumba.corej.core.exec.TigLegs;
 import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.core.gen.TokenExpander;
 import net.cumba.corej.core.gen.WildcardExpander;
@@ -621,7 +622,9 @@ public final class ScenarioRunner
         // dataset means the rule never runs (a non-execution); only expect=skipped passes — see
         // below. The class axis is only judged when the scenario declares a dataset class
         // (`dataset NAME class=...`).
-        String scopeMismatch = ScenarioScopeGate.describeScopeMismatch(aRule, aPrimary);
+        // TX-D9 / X-43: the scenario's #use-case is judged first, as production judges it
+        String scopeMismatch = ScenarioScopeGate.describeScopeMismatch(aRule,
+                aScenario.getUseCase(), aPrimary);
         if (scopeMismatch != null)
         {
             // Review F2: an out-of-scope primary is a NON-EXECUTION, exactly like a
@@ -942,7 +945,7 @@ public final class ScenarioRunner
             // unserved the stop names the root cause), then every extra in order — an unserved
             // extra would otherwise empty forAdam and the stop below would name the primary
             if (!factory.servesProduct(
-                    MetadataProductKeys.standardsKey(ref.getStandard(), ref.getVersion())))
+                    MetadataProductKeys.standardsKey(ref.getStandard(), ref.effectiveVersion())))
             {
                 return new LibraryResolution(null, primaryNotServed(aScenario, ref, aStore));
             }
@@ -985,8 +988,9 @@ public final class ScenarioRunner
             RunEnvironment.StoreAvailability aStore)
     {
         return new Stop(Outcome.ABORTED, "PRODUCT_NOT_SERVED",
-                aStore.origin() + " does not serve " + aRef.getStandard() + " " + aRef.getVersion()
-                        + " (product not in the store) — skipping " + aScenario.getCoreId());
+                aStore.origin() + " does not serve " + aRef.getStandard() + " "
+                        + aRef.effectiveVersion() + " (product not in the store) — skipping "
+                        + aScenario.getCoreId());
     }
 
     // ---- execution ----------------------------------------------------------------------------
@@ -1190,8 +1194,12 @@ public final class ScenarioRunner
         // throwaway per-execution JoinCache carries it, exactly as LibraryValidator's per-dataset
         // cache carries the derived run standard. An undeclared library ("test") stays UNKNOWN,
         // the POOLID inference.
+        // PLAN-engine-tig-standard-runs X-39: a TIG provider reads as its leg's family (its
+        // version carries the leg), exactly as StudyValidationService.mergeStandardOf
         JoinCache joinCache = new JoinCache(null,
-                MergeStandard.ofStandardName(aLibrary != null ? aLibrary.getStandard() : null));
+                MergeStandard.ofStandardName(aLibrary != null
+                        ? TigLegs.familyOf(aLibrary.getStandard(), aLibrary.getVersion())
+                        : null));
         // J-a fold R3 LOW: the cross-standard dataset names come from the resolved provider,
         // exactly as StudyValidationService derives them for a production run (Fix #218) — a
         // companion-wrapped ADaM scenario then SKIPs a rule whose whole Check depends on an SDTM

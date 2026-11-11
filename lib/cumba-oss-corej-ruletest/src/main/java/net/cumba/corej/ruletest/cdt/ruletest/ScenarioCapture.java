@@ -23,6 +23,7 @@ import net.cumba.corej.core.exec.EngineLimits;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleRunner;
+import net.cumba.corej.core.exec.TigLegs;
 import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.model.CheckCondition;
@@ -315,8 +316,10 @@ public final class ScenarioCapture
         // the scenario's `#library standard=` is the run standard its merges are read under
         // (T2 fold, H1), carried by a throwaway per-execution JoinCache like the factory's
         net.cumba.corej.core.exec.JoinCache joinCache = new net.cumba.corej.core.exec.JoinCache(
-                null, net.cumba.datatable.merge.MergeStandard
-                        .ofStandardName(aLibrary != null ? aLibrary.getStandard() : null));
+                null,
+                net.cumba.datatable.merge.MergeStandard.ofStandardName(aLibrary != null
+                        ? TigLegs.familyOf(aLibrary.getStandard(), aLibrary.getVersion())
+                        : null));
         RuleExecutionResult res = RuleRunner.execute(aRule, aPrimary, resolver, aDomain, aLibrary,
                 joinCache, null, Integer.MAX_VALUE, null, null, null, Set.of(), Set.of(),
                 EngineLimits.DEFAULT_SEVERITY_THRESHOLD);

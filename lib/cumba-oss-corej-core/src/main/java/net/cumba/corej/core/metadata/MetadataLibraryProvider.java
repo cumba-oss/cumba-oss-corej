@@ -589,13 +589,13 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * else {@code null}.
      *
      * <p>
-     * ⚠ Not an interface member any more: {@code MetadataProvider.getVersion()} was retired with
-     * PLAN-retire-dead-multi-match-lookup U5 (D-A3, 2026-09-25) because no production path asks a
-     * provider for its version. The accessor stays on this class because the value is a configured
-     * input the public factories still accept and the tests pin that it is honoured; dropping the
-     * parameter through those factories is a follow-on, not part of the retirement.
+     * An interface member again since {@code PLAN-engine-tig-standard-runs} P2 (it was retired with
+     * PLAN-retire-dead-multi-match-lookup U5, D-A3, 2026-09-25): a TIG provider's version carries
+     * its leg ({@code <v>/<leg>}), which the family readers below the kind read
+     * ({@link net.cumba.corej.core.exec.TigLegs#familyOf}).
      * </p>
      */
+    @Override
     public @Nullable String getVersion()
     {
         if (standardVersion != null)
@@ -939,10 +939,20 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     }
 
 
-    /** {@code CDASHIG <version>} of the bound CDASH view, for a refusal's reason. */
+    /**
+     * {@code CDASHIG <version>} of the bound CDASH view, for a refusal's reason; a TIG CDASH leg
+     * names its stored product ({@code CDASH for TIG v1.0}), never {@code CDASHIG 1-0/cdash}
+     * ({@code PLAN-engine-tig-standard-runs} X-19).
+     */
     private String cdashIgName()
     {
         String version = store().version();
+        StoredProduct product = store().cdashProduct();
+        if (net.cumba.corej.core.exec.TigLegs.isTig(store().standard()) && product != null
+                && product.name() != null && !product.name().isBlank())
+        {
+            return product.name();
+        }
         return "CDASHIG" + (version == null || version.isBlank() ? "" : " " + version);
     }
 
@@ -1498,8 +1508,11 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         Set<String> given = aActualColumns == null ? Set.of() : aActualColumns;
         Supplier<Set<String>> actualColumns = () -> given.isEmpty() ? columnNames(table) : given;
         return DatasetClassLadder.classOf(tier1StudyClass(table), tier1Source,
-                () -> DatasetClassLadder.familyOf(getStandard()), aCdiscDomain, actualColumns,
-                libraryFailed ? null : view);
+                // PLAN-engine-tig-standard-runs X-40: a TIG leg's family (TigLegs), so the ADAM
+                // OTHER tier and the per-family domain-class map work on a TIG provider too
+                () -> DatasetClassLadder.familyOf(
+                        net.cumba.corej.core.exec.TigLegs.familyOf(getStandard(), getVersion())),
+                aCdiscDomain, actualColumns, libraryFailed ? null : view);
     }
 
 

@@ -833,6 +833,13 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
 
     @Override
+    public @Nullable String getVersion()
+    {
+        return base.getVersion();
+    }
+
+
+    @Override
     public @Nullable List<String> getStandardModelVariables(IDataTable aTable,
             DatasetResolver aResolver)
     {

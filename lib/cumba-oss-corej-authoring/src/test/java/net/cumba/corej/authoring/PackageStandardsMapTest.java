@@ -60,6 +60,37 @@ class PackageStandardsMapTest
     }
 
 
+    /**
+     * {@code PLAN-engine-tig-standard-runs} X-21 / X-34 (PN-C11): a TIG leg package answers its one
+     * primary, and the ADaM leg its declared SDTM-leg companion (TX-D10) — the map's existing
+     * shape, keyed by the leg package's standard token.
+     */
+    @Test
+    void aTigLegPackageDeclaresItsOnePrimary_andTheAdamLegItsCompanion(@TempDir Path aBase)
+        throws IOException
+    {
+        write(aBase, """
+                {
+                  "standards": {
+                    "TIG-SDTM": { "primary": ["tig/{version}/sdtm"] },
+                    "TIG-ADAM": {
+                      "primary": ["tig/{version}/adam"],
+                      "companionByVersion": { "1-0": ["tig/{version}/sdtm"] }
+                    }
+                  }
+                }
+                """);
+        PackageStandardsMap map = PackageStandardsMap.load(aBase);
+        assertEquals(List.of(new StandardRef("tig/1-0/sdtm", StandardRef.Role.PRIMARY)),
+                map.forPackage("TIG-SDTM", "1.0"));
+        assertEquals(
+                List.of(new StandardRef("tig/1-0/adam", StandardRef.Role.PRIMARY),
+                        new StandardRef("tig/1-0/sdtm", StandardRef.Role.COMPANION)),
+                map.forPackage("TIG-ADAM", "1.0"));
+        assertEquals(List.of(), map.forPackage("TIG", "1.0"), "no all-legs entry");
+    }
+
+
     @Test
     void loadOrEmptyReadsAPresentFileAndDeclaresNothingWithoutOne(@TempDir Path aBase)
         throws IOException

@@ -129,7 +129,9 @@ public final class CodelistAttributes
     private static List<String> packageIds(MetadataProvider provider, Vector target, Vector version,
             int rowCount)
     {
-        String standard = provider.getStandard();
+        // PLAN-engine-tig-standard-runs X-19: a tig provider reads as its leg's family (TX-D6), so
+        // the TIG SEND leg derives sendct and the ADaM leg adamct, as SENDIG / ADaMIG do
+        String standard = TigLegs.familyOf(provider.getStandard(), provider.getVersion());
         List<String> packageIds = new ArrayList<>();
         for (int r = 0; r < rowCount; r++)
         {
@@ -200,7 +202,8 @@ public final class CodelistAttributes
      * @param aVersionVal
      *            the version value
      * @param aStandard
-     *            the active standard, or {@code null}
+     *            the active standard's family ({@link TigLegs#familyOf}: a TIG leg arrives as its
+     *            family's IG name), or {@code null}
      * @return the package id, or {@code null}
      */
     static @Nullable String ctPackageId(String aTargetVal, String aVersionVal,
@@ -215,8 +218,6 @@ public final class CodelistAttributes
         if (isCdiscCt(targetText))
         {
             String std = aStandard == null ? "" : aStandard.toLowerCase(Locale.ROOT);
-            // (TIG substandard handling is not exercised by any shipping rule; the standard name is
-            // used directly, matching the non-TIG branch of the reference logic.)
             String prefix;
             if (std.contains("adam"))
             {

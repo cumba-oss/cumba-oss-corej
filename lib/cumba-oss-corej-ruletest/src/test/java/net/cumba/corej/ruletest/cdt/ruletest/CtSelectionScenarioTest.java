@@ -115,7 +115,10 @@ class CtSelectionScenarioTest
             "ts-malformed-only-notes.cdt", "ts-define-unconsumed-root.cdt",
             "ts-send-sndctver-adopted.cdt",
             // fold F1 — today's output pinned where the TS must NOT be read
-            "adam-define-xmlct-only.cdt", "tig-unknown-define-sdtmct.cdt"
+            "adam-define-xmlct-only.cdt",
+            // PLAN-engine-tig-standard-runs X-26 — the served TIG SDTM leg (was the UNKNOWN pin
+            // tig-unknown-define-sdtmct.cdt)
+            "tig-sdtm-leg-define-sdtmct.cdt", "tig-sdtm-leg-define-ct-missing-aborts.cdt"
     })
     void scenario(String aFile) throws IOException
     {
@@ -355,10 +358,10 @@ class CtSelectionScenarioTest
 
 
     /**
-     * A mocked manager whose library members are exactly the scenario's datasets. A TIG run is
-     * {@code UNKNOWN}-kind — the store never serves it — so the engine reads the study's own
-     * metadata library instead; only that run gets one (an empty library), so no store-served
-     * scenario's define fallback changes.
+     * A mocked manager whose library members are exactly the scenario's datasets. A TIG run gets an
+     * empty study metadata library: it was {@code UNKNOWN}-kind until {@code
+     * PLAN-engine-tig-standard-runs} P2 and read the study's own library; it is store-served on its
+     * leg now, and the empty library keeps the scenario independent of that fallback.
      */
     private IDataTableManager managerOf(List<OverlayDataTable> aDatasets, String aProduct)
         throws IOException

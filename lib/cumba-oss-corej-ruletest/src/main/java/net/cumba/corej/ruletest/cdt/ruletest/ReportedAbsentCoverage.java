@@ -35,9 +35,7 @@ public final class ReportedAbsentCoverage
 
     /**
      * The datasets whose absence a run of these rules reports, derived as {@code LibraryValidator}
-     * derives it. A {@code .cdt} scenario cannot request a use case ({@link LibraryRef}), so the
-     * use-case restriction keeps every rule; it is spelled as the validator spells it so the two
-     * derivations cannot drift apart.
+     * derives it, for a run that names no use case (every rule kept).
      *
      * @param aPackageRules
      *            the rules of the package the scenario's rule runs from
@@ -45,8 +43,27 @@ public final class ReportedAbsentCoverage
      */
     public static Set<String> reportedDatasets(Collection<Rule> aPackageRules)
     {
-        return AbsentDatasetSkip
-                .reportedDatasets(ScopeMatcher.rulesInUseCase(List.copyOf(aPackageRules), null));
+        return reportedDatasets(aPackageRules, null);
+    }
+
+
+    /**
+     * The datasets whose absence a run of these rules reports under the scenario's use case
+     * ({@code #use-case}, {@code PLAN-engine-tig-standard-runs} TX-D9), restricted as
+     * {@code LibraryValidator} restricts it — spelled the same way so the two derivations cannot
+     * drift apart.
+     *
+     * @param aPackageRules
+     *            the rules of the package the scenario's rule runs from
+     * @param aUseCase
+     *            the scenario's use case, or {@code null}
+     * @return the upper-cased dataset names (never {@code null})
+     */
+    public static Set<String> reportedDatasets(Collection<Rule> aPackageRules,
+            @Nullable String aUseCase)
+    {
+        return AbsentDatasetSkip.reportedDatasets(
+                ScopeMatcher.rulesInUseCase(List.copyOf(aPackageRules), aUseCase));
     }
 
 

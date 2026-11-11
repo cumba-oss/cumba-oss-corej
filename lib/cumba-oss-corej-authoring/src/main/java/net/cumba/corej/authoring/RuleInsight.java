@@ -411,6 +411,14 @@ public final class RuleInsight
         SequencedSet<String> out = new LinkedHashSet<>();
         for (AuthoredRuleAssembler.StandardVersion sv : aStandards)
         {
+            // PLAN-engine-tig-standard-runs X-38 (PN-C11): a TIG leg package (TIG-SDTM 1.0) is its
+            // leg's product, standards/tig/1-0/sdtm — never standards/tig/1-0, which names none
+            String tigLeg = TigLegPackages.legOf(sv.name());
+            if (tigLeg != null)
+            {
+                out.add(MetadataProductKeys.standardsKey("tig", sv.version() + "/" + tigLeg));
+                continue;
+            }
             // An SDTM/SEND-family standard maps through the store's D-11 family grammar
             // (SENDIG-AR 1.0 -> standards/sendig/ar-1-0, never standards/sendig-ar/1-0, which
             // names no product: PLAN-bugfix-engine-define SV, pre-go H2 — every AR / DART / MD

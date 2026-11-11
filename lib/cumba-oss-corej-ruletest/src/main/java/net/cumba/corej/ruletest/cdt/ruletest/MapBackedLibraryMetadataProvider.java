@@ -897,12 +897,13 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
 
 
     /**
-     * The scenario's declared standard version. Not an interface member since
-     * PLAN-retire-dead-multi-match-lookup U5 (D-A3, 2026-09-25): the engine never asks a provider
-     * for its version. {@code RuleTestCdt.writeLibrary} and the rules repo's suite factory read it
-     * on this class, for the {@code #library} round trip and the declared
-     * {@code <standard>-<version>}.
+     * The scenario's declared standard version. {@code RuleTestCdt.writeLibrary} and the rules
+     * repo's suite factory read it, for the {@code #library} round trip and the declared
+     * {@code <standard>-<version>}; an interface member again since
+     * {@code PLAN-engine-tig-standard-runs} P2 (TX-D5), where the family readers read a TIG leg
+     * from a provider's version.
      */
+    @Override
     public String getVersion()
     {
         return version;

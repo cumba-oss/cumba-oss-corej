@@ -188,6 +188,20 @@ public class RuleTestScenario
     String runProduct;
 
     /**
+     * The run's use case, from a {@code #use-case <CODE>} directive
+     * ({@code PLAN-engine-tig-standard-runs} TX-D9) — the {@code .cdt} face of the CLI's
+     * {@code -uc} / {@code --use-case}, the REST request's {@code useCase} and the data browser's
+     * TIG Use Case field. A rule whose {@code Scope.Use_Case} names only other codes is out of the
+     * run's scope, judged FIRST as production judges it
+     * ({@code ScopeMatcher.describeUseCaseMismatch} in
+     * {@code DatasetRuleResolver.describeScopeSkip}), so {@code #expect-skip-reason} pins the
+     * Use_Case reason. {@code null} when the directive is absent: the run names no use case and
+     * every rule applies, as before the directive existed.
+     */
+    @Nullable
+    String useCase;
+
+    /**
      * The study's collected-date convention the scenario's run declares, from a
      * {@code #collected-dates} directive ({@code PLAN-corej-engine-pack-l-gaps} P10b, G-511, EP-Q1
      * (a)) — the {@code .cdt} face of the CLI's {@code --date-month-names} / {@code --date-layout}

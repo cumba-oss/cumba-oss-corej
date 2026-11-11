@@ -349,6 +349,12 @@ class RuleInsightTest
                         List.of(new AuthoredRuleAssembler.StandardVersion("SENDIG-AR", "1.0"),
                                 new AuthoredRuleAssembler.StandardVersion("SENDIG-DART", "1.2"),
                                 new AuthoredRuleAssembler.StandardVersion("SDTMIG-MD", "1.1"))));
+        // PLAN-engine-tig-standard-runs X-38 (PN-C11): a TIG leg package is its leg's product —
+        // before P3 (TIG, 1.0) mapped to standards/tig/1-0, a key that cannot exist
+        assertEquals(List.of("standards/tig/1-0/sdtm", "standards/tig/1-0/adam"),
+                RuleInsight.productKeysOf(
+                        List.of(new AuthoredRuleAssembler.StandardVersion("TIG-SDTM", "1.0"),
+                                new AuthoredRuleAssembler.StandardVersion("TIG-ADAM", "1.0"))));
     }
 
 

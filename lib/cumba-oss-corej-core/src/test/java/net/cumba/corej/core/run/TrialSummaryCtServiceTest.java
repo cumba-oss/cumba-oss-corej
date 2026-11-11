@@ -67,28 +67,51 @@ class TrialSummaryCtServiceTest
     {
         assertEquals(new StudyValidationService.CtRoots(List.of("sdtmct"), "sdtmct"),
                 StudyValidationService.ctRootsOf(StandardKind.SDTM, RunStandard.of("sdtmig/3-4"),
-                        List.of("standards/sdtmig/3-4")));
+                        null, List.of("standards/sdtmig/3-4")));
         // a sendig/* run carries standard "sendig": sendct precedes the sdtmct fallback root,
         // exactly the order tryStoreProvider loaded before this plan.
         assertEquals(new StudyValidationService.CtRoots(List.of("sendct", "sdtmct"), "sendct"),
                 StudyValidationService.ctRootsOf(StandardKind.SDTM,
-                        RunStandard.of("sendig/dart-1-1"), List.of("standards/sendig/dart-1-1")));
+                        RunStandard.of("sendig/dart-1-1"), null,
+                        List.of("standards/sendig/dart-1-1")));
         // ADaM has no Trial Summary: CT from the define only (CTD-2).
         assertEquals(new StudyValidationService.CtRoots(List.of("adamct", "sdtmct"), null),
                 StudyValidationService.ctRootsOf(StandardKind.ADAM, RunStandard.of("adamig-1-3"),
-                        List.of("standards/adam/adamig-1-3")));
-        // A TIG ADaM leg is ADaM family although its standard "tig" is UNKNOWN-kind.
+                        null, List.of("standards/adam/adamig-1-3")));
+        // TX-G5: a NON-tig run whose first declared TIG key is the ADaM leg stays ADaM family
+        // although its own standard is UNKNOWN-kind (isTigAdamRun's remaining role).
         assertEquals(new StudyValidationService.CtRoots(List.of("adamct", "sdtmct"), null),
-                StudyValidationService.ctRootsOf(StandardKind.UNKNOWN,
-                        RunStandard.of("tig/1-0/adam"), List.of("standards/tig/1-0/adam")));
-        // P0: a TIG SDTM / SEND leg run is UNKNOWN-kind, never store-served, never reads TS.
-        for (String leg : List.of("sdtm", "send"))
+                StudyValidationService.ctRootsOf(StandardKind.UNKNOWN, RunStandard.of("custom/1-0"),
+                        null, List.of("standards/tig/1-0/adam")));
+    }
+
+
+    /**
+     * {@code PLAN-engine-tig-standard-runs} X-11 (TX-D3): a {@code tig} run takes its leg's family
+     * row — on the start HEAD the SDTM / SEND / CDASH legs were {@code UNKNOWN}-kind and consumed
+     * no root. Never a TIG-specific root.
+     */
+    @Test
+    void ctRoots_ofATigRunAreItsLegsFamilyRow()
+    {
+        Map<String, StudyValidationService.CtRoots> expected = Map.of("sdtm",
+                new StudyValidationService.CtRoots(List.of("sdtmct"), "sdtmct"), "send",
+                new StudyValidationService.CtRoots(List.of("sendct", "sdtmct"), "sendct"), "cdash",
+                new StudyValidationService.CtRoots(List.of("cdashct", "sdtmct"), null), "adam",
+                new StudyValidationService.CtRoots(List.of("adamct", "sdtmct"), null));
+        for (Map.Entry<String, StudyValidationService.CtRoots> e : expected.entrySet())
         {
-            assertEquals(new StudyValidationService.CtRoots(List.of(), null),
-                    StudyValidationService.ctRootsOf(StandardKind.UNKNOWN,
-                            RunStandard.of("tig/1-0/" + leg), List.of("standards/tig/1-0/" + leg)),
-                    leg);
+            String leg = e.getKey();
+            RunStandard tig = RunStandard.of("tig/1-0/" + leg);
+            assertEquals(e.getValue(), StudyValidationService.ctRootsOf(StandardKind.of(tig, leg),
+                    tig, leg, List.of("standards/tig/1-0/" + leg)), leg);
         }
+        // an unknown leg has no family: UNKNOWN-kind, no root, never TS (fail closed)
+        RunStandard other = RunStandard.of("tig/1-0/other");
+        assertEquals(StandardKind.UNKNOWN, StandardKind.of(other, "other"));
+        assertEquals(new StudyValidationService.CtRoots(List.of(), null),
+                StudyValidationService.ctRootsOf(StandardKind.UNKNOWN, other, "other",
+                        List.of("standards/tig/1-0/other")));
     }
 
     // ------------------------------------------------------------------

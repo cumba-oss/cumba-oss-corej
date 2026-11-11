@@ -18,6 +18,7 @@ import net.cumba.corej.core.exec.CodetableAnswer;
 import net.cumba.corej.core.exec.CodetableTerms;
 import net.cumba.corej.core.exec.FindVars;
 import net.cumba.corej.core.exec.RelrecEntries;
+import net.cumba.corej.core.exec.TigLegs;
 import net.cumba.corej.core.model.Authority;
 import net.cumba.corej.core.model.AuthorityStandard;
 import net.cumba.corej.core.model.Reference;
@@ -1358,13 +1359,21 @@ public final class ReportAssembler
     /**
      * The standard the run's RELREC merges read their relationships under — the conformance's
      * {@code Standard} (the run standard's name, {@code StudyValidationService}'s
-     * {@code runStandard.standard()}) through {@link MergeStandard#ofStandardName}, which is
-     * exactly {@code StudyValidationService.mergeStandardOf} on the same string: the merge and the
-     * report cannot disagree. {@link MergeStandard#UNKNOWN} with no conformance.
+     * {@code runStandard.standard()}) through {@link MergeStandard#ofStandardName}; for a
+     * {@code tig} conformance the family of its {@code Sub_Standard} leg
+     * ({@link TigLegs#familyOfLeg}, {@code PLAN-engine-tig-standard-runs} X-39). That is exactly
+     * {@code StudyValidationService.mergeStandardOf} on the same strings: the merge and the report
+     * cannot disagree. {@link MergeStandard#UNKNOWN} with no conformance.
      */
     private MergeStandard mergeStandard()
     {
-        return MergeStandard.ofStandardName(conformance != null ? conformance.standard : null);
+        if (conformance == null)
+        {
+            return MergeStandard.ofStandardName(null);
+        }
+        return MergeStandard.ofStandardName(
+                TigLegs.isTig(conformance.standard) ? TigLegs.familyOfLeg(conformance.subStandard)
+                        : conformance.standard);
     }
 
 

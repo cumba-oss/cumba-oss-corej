@@ -309,7 +309,7 @@ class StudyValidationServiceStoreProviderTest
             StandardKind aKind, List<String> aProducts, RunStandard aRunStandard)
     {
         return StudyValidationService.tryStoreProvider(aParams, aKind, aProducts, aRunStandard,
-                CtSelection.resolve(aParams.controlledTerminologyPackages(), List.of()));
+                null, CtSelection.resolve(aParams.controlledTerminologyPackages(), List.of()));
     }
 
 }

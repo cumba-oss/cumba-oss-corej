@@ -26,6 +26,7 @@ import net.cumba.corej.core.exec.LibraryAnswerability;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
+import net.cumba.corej.core.model.StandardRef;
 import net.cumba.corej.core.report.ReportAssembler;
 import net.cumba.datatable.manager.IDataTableManager;
 import net.cumba.datatable.manager.ILibraryMemberRef;
@@ -217,13 +218,16 @@ class StudyValidationServiceReachTest
     @Test
     void aBlankMetadataProductDoesNotDisambiguateATigLeg()
     {
-        List<String> twoLegs = List.of("tig/1-0/adam", "tig/1-0/sdtm");
+        List<StandardRef> twoLegs = List.of(
+                new StandardRef("tig/1-0/adam", StandardRef.Role.PRIMARY),
+                new StandardRef("tig/1-0/sdtm", StandardRef.Role.PRIMARY));
 
         StudyValidationException e = assertThrows(StudyValidationException.class,
                 () -> StudyValidationService.requireDisambiguatedTigLeg(List.of("", " "), twoLegs));
         assertTrue(e.getMessage().contains("more than one TIG leg"), e.getMessage());
-        // the named leg governs: no exception
-        StudyValidationService.requireDisambiguatedTigLeg(List.of("", "tig/1-0/sdtm"), twoLegs);
+        // the named leg governs: no exception, and it is the run's leg
+        assertEquals("sdtm", StudyValidationService
+                .requireDisambiguatedTigLeg(List.of("", "tig/1-0/sdtm"), twoLegs));
     }
 
     // ------------------------------------------------------------------
@@ -341,9 +345,9 @@ class StudyValidationServiceReachTest
         CtSelection noCt = CtSelection.resolve(List.of(), List.of());
 
         MetadataProvider served = StudyValidationService.tryStoreProvider(params,
-                StudyValidationService.StandardKind.UNKNOWN, tigAdam, adamig, noCt);
+                StudyValidationService.StandardKind.UNKNOWN, tigAdam, adamig, null, noCt);
         MetadataProvider other = StudyValidationService.tryStoreProvider(params,
-                StudyValidationService.StandardKind.UNKNOWN, List.of(), adamig, noCt);
+                StudyValidationService.StandardKind.UNKNOWN, List.of(), adamig, null, noCt);
 
         assertNotNull(served, "the TIG ADaM leg makes the run an ADaM-family run");
         assertTrue(served.supportsStructureKeyedVariables(), "served as ADaM");

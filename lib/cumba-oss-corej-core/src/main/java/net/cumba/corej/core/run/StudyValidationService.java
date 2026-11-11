@@ -30,6 +30,7 @@ import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.VersionInfo;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.ScopeMatcher;
+import net.cumba.corej.core.exec.TigLegs;
 import net.cumba.corej.core.metadata.CompanionDomainsProvider;
 import net.cumba.corej.core.metadata.DeclaredDomainTable;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
@@ -420,19 +421,21 @@ public final class StudyValidationService
         // product like any other.
         RuleSelection selection = selectRulePackages(params);
         List<String> effectiveProducts = effectiveMetadataProducts(params, selection.declared());
-        requireDisambiguatedTigLeg(params.metadataProducts(), effectiveProducts);
+        // TX-D1 (PLAN-engine-tig-standard-runs): the run's TIG leg — the ONE source of the report
+        // header's Sub_Standard, the kind of a tig run, its CT roots and its bound product.
+        String tigLeg = requireDisambiguatedTigLeg(params.metadataProducts(), selection.declared());
         // R5 — the run's standard is DERIVED from the selected packages' declared primaries (or,
         // for a package that declares none, from the first --metadata-products entry). There is no
         // -s/-v to read any more.
         RunStandard runStandard = runStandardOf(selection.declared(), effectiveProducts);
-        StandardKind kind = StandardKind.fromName(runStandard.standard());
+        StandardKind kind = StandardKind.of(runStandard, tigLeg);
         // §4.2 (D1) + CTD-2 (PLAN-ct-packages-default-and-ts-source, owner 2026-10-05) — resolve
         // the run's CT selection: an explicit user selection wins outright (the declaration and
         // the Trial Summary are then out of play entirely — §4.4 row 6); a blank field takes the
         // define's declared set when it names a root this run consumes; failing that, the CDISC CT
         // version(s) the study's Trial Summary states; with none of them, the run has no CT (row
         // 1: SKIP, never abort). The TS is read lazily — only when it is the deciding source.
-        CtRoots ctRoots = ctRootsOf(kind, runStandard, effectiveProducts);
+        CtRoots ctRoots = ctRootsOf(kind, runStandard, tigLeg, effectiveProducts);
         String tsRoot = ctRoots.trialSummaryRoot();
         CtSelection ctSelection = CtSelection.resolve(params.controlledTerminologyPackages(),
                 declaredCt, ctRoots.consumed(),
@@ -451,7 +454,7 @@ public final class StudyValidationService
                     String.join(", ", ctSelection.packageIds()));
         }
         MetadataProvider provider = buildProvider(manager, metadataLibrary, params, kind,
-                effectiveProducts, runStandard, ctSelection);
+                effectiveProducts, runStandard, tigLeg, ctSelection);
         // DS-D5: a declared scenario the bound CDASHIG lacks, or declared for another domain than
         // the data set's, aborts the run here — before any rule runs (the D3 / CT precedent)
         checkDeclaredScenarios(params.datasetCdashScenarios(), datasets, provider);
@@ -553,7 +556,8 @@ public final class StudyValidationService
                 .collectedDateTokens(params.collectedDateTokens())
                 .severityThreshold(params.severityThreshold()).runtimeListener(listener)
                 .crossStandardDatasets(crossStandard).useCase(params.useCase())
-                .mergeStandard(mergeStandardOf(runStandard)).taskDecorator(params.taskDecorator());
+                .mergeStandard(mergeStandardOf(runStandard, tigLeg))
+                .taskDecorator(params.taskDecorator());
         if (progress != null)
         {
             // Live per-dataset progress: the validator fires this as each dataset finishes (in
@@ -633,8 +637,7 @@ public final class StudyValidationService
         }
 
         ReportAssembler.Conformance conformance = ReportAssembler.Conformance.builder()
-                .standard(runStandard.standard()).version(runStandard.version())
-                .subStandard(CompanionSdtmDefaults.tigLeg(effectiveProducts))
+                .standard(runStandard.standard()).version(runStandard.version()).subStandard(tigLeg)
                 .tigUseCase(params.useCase()).ctVersion(ctVersion)
                 .ctDeclarationMismatch(ctDeclarationMismatch).defineXmlVersion(defineXmlVersion)
                 .libraryMetadataBasis(libraryMetadataBasis).dictionaryBasis(dictionaryBasis)
@@ -1484,7 +1487,7 @@ public final class StudyValidationService
 
     private MetadataProvider buildProvider(IDataTableManager manager, IDataTableLibraryRef library,
             StudyValidationParams params, StandardKind kind, List<String> effectiveProducts,
-            RunStandard runStandard, CtSelection ctSelection)
+            RunStandard runStandard, @Nullable String tigLeg, CtSelection ctSelection)
         throws IOException
     {
         // Cache P4 (PLAN-metadata-cache-unification.md §6, ruling R2): the CDISC Library API
@@ -1493,7 +1496,7 @@ public final class StudyValidationService
         // metadata source; without one that serves this run, the run degrades and its
         // library-dependent rules SKIP (the P0b forecast reports them up front).
         MetadataProvider stored = tryStoreProvider(params, kind, effectiveProducts, runStandard,
-                ctSelection);
+                tigLeg, ctSelection);
         if (stored != null)
         {
             return maybeWrapCompanion(stored, params, kind, effectiveProducts);
@@ -1504,7 +1507,7 @@ public final class StudyValidationService
         // by seeding a store from its pickle directory (PickleStoreSeeder — the seeding surfaces
         // are P4b's cross-repo work).
         // E-4 / CE-D1 (PLAN-corej-engine-cdash-metadata): a run whose standard the store NEVER
-        // serves — UNKNOWN-kind (a sponsor standard; a TIG package selection, X1) — fails CLOSED,
+        // serves — UNKNOWN-kind (a sponsor standard; a tig run naming no known leg) — fails CLOSED,
         // degraded like R2 below but naming its own cause. (A CDASH run is served since P2's
         // forCdash: without a store, or with one that lacks its CDASH IG, it takes R2 below.)
         // Until this fold it got the plain study-only provider, whose required_variables() /
@@ -1713,61 +1716,81 @@ public final class StudyValidationService
 
 
     /**
-     * <b>Review finding R-2 / ruling V2</b> — a rule package declaring MORE THAN ONE TIG leg must
-     * be disambiguated by an explicit {@code --metadata-products}; the run fails loudly otherwise.
+     * <b>TX-D1</b> ({@code PLAN-engine-tig-standard-runs}, refining review finding R-2 / ruling V2)
+     * — the run's TIG leg, or {@code null} for a run that names none; a run left with more than one
+     * distinct leg fails loudly.
      *
      * <p>
-     * ⛔⛔ <b>What this replaces: a loud SKIP that had silently become a vacuous PASS.</b> The two
-     * shipped TIG packages declare four primaries — {@code tig/1-0/}{@code {adam,cdash,sdtm,send}}
-     * — with {@code adam} FIRST. R7 appends all four to the effective product list, and
-     * {@code CompanionSdtmDefaults.tigLeg} returns the leg of the FIRST TIG key it sees, so
-     * {@code isTigAdamRun} answered true and the then-current pickle provider leg (now the store
-     * path) routed the whole run onto the ADaM leg. An SDTM-shaped TIG run then resolved every SDTM
-     * domain against an ADaM provider, which returns empty for all of them (Fix #373) — so rules
-     * that used to SKIP visibly reported "executed, no findings" instead.
+     * The legs counted are <b>the user's</b> ({@code --metadata-products} tokens naming a TIG leg)
+     * when there are any, <b>else the selected packages' declared primaries</b>. A declared
+     * companion ({@link net.cumba.corej.core.model.StandardRef.Role#COMPANION}) is never a leg: the
+     * {@code TIG-ADAM} package declares {@code tig/<v>/sdtm} as its ADaM leg's companion (TX-D10).
+     * Among the user's tokens, an {@code sdtm} leg named <em>after</em> an {@code adam} leg is that
+     * ADaM leg's companion too ({@code -mp tig/1-0/adam,tig/1-0/sdtm} keeps the ADaM run with its
+     * SDTM companion).
      * </p>
      *
      * <p>
-     * ⚠ Before Phase 3 the list was just {@code [standards/tig/1-0]}, which has no leg, so this
-     * could not arise: the provider declined, the run degraded, and the SKIP was visible. The
-     * regression came in with the declarations, not with the routing.
+     * ⛔⛔ <b>What the abort replaces: a loud SKIP that had silently become a vacuous PASS.</b> A TIG
+     * package declaring all four legs as primaries, {@code adam} first, routed a whole SDTM-shaped
+     * run onto the ADaM leg, where every SDTM domain resolved empty (Fix #373). And the first form
+     * of this guard returned as soon as ANY user token named a leg, so
+     * {@code -mp tig/1-0/send,tig/1-0/sdtm} silently took {@code send}. Guessing a family from
+     * declaration or typing ORDER is the one thing the run must not do, so it asks the user
+     * instead. Per-leg TIG packages (TX-D7) make the common case a single declared primary.
      * </p>
      *
      * <p>
-     * ⚑ Genuine mixed-family routing is "Proposal A" (§1), which this plan deliberately does not
-     * build. Until it exists, guessing a family from declaration ORDER is the one thing we must not
-     * do, so the run asks the user instead.
+     * The leg decides the run's kind only when the run standard is {@code tig}
+     * ({@link StandardKind#of}); the report's {@code Sub_Standard} reads the same value.
      * </p>
+     *
+     * @param userProducts
+     *            the run's own {@code --metadata-products} tokens, in the user's order
+     * @param declared
+     *            every standard the selected packages declare, with its role
+     * @return the run's leg ({@code sdtm}, {@code send}, {@code cdash}, {@code adam}, …), or
+     *         {@code null} when neither the user nor a primary names one
+     * @throws StudyValidationException
+     *             when more than one distinct leg remains
      */
-    static void requireDisambiguatedTigLeg(List<String> userProducts,
-            List<String> effectiveProducts)
+    static @Nullable String requireDisambiguatedTigLeg(List<String> userProducts,
+            List<net.cumba.corej.core.model.StandardRef> declared)
     {
         Set<String> legs = new LinkedHashSet<>();
-        for (String key : effectiveProducts)
+        for (String product : userProducts)
         {
-            String leg = tigLegOfLoose(key);
-            if (leg != null)
+            String leg = tigLegOfLoose(product);
+            boolean adamCompanion = TigLegs.SDTM.equals(leg) && legs.contains(TigLegs.ADAM);
+            if (leg != null && !adamCompanion)
             {
                 legs.add(leg);
             }
         }
-        if (legs.size() <= 1)
+        boolean userNamed = !legs.isEmpty();
+        if (!userNamed)
         {
-            return;
-        }
-        for (String product : userProducts)
-        {
-            if (tigLegOfLoose(product) != null)
+            for (net.cumba.corej.core.model.StandardRef ref : declared)
             {
-                return; // the user named a leg — that choice governs (R7 puts it first).
+                String leg = ref.role() == net.cumba.corej.core.model.StandardRef.Role.PRIMARY
+                        ? tigLegOfLoose(ref.id())
+                        : null;
+                if (leg != null)
+                {
+                    legs.add(leg);
+                }
             }
         }
-        Set<String> declaredLegs = legs;
-        throw new StudyValidationException("The selected rule package(s) declare more than one TIG "
-                + "leg " + declaredLegs + ", so the run cannot tell which standard to resolve "
-                + "metadata against. Name one with -mp / --metadata-products (for example "
-                + "'tig/1-0/sdtm'). Choosing for you would silently decide the run's whole "
-                + "metadata family from the order the legs happen to be declared in.");
+        if (legs.size() <= 1)
+        {
+            return legs.isEmpty() ? null : legs.iterator().next();
+        }
+        throw new StudyValidationException((userNamed ? "The run names more than one TIG leg "
+                : "The selected rule package(s) declare more than one TIG leg ") + legs
+                + ", so the run cannot tell which standard to resolve metadata against. Name one"
+                + " in Metadata Products (-mp / --metadata-products on the CLI), for example"
+                + " 'tig/1-0/sdtm'. Choosing for you would silently decide the run's whole metadata"
+                + " family from the order the legs happen to be named in.");
     }
 
 
@@ -1793,13 +1816,17 @@ public final class StudyValidationService
 
 
     /**
-     * True when this is a TIG ADaM run — a declared metadata product key
-     * {@code standards/tig/<v>/adam}, the successor of the removed {@code -s tig -ss adam} form.
+     * True when the FIRST declared TIG product key is the ADaM leg ({@code standards/tig/<v>/adam})
+     * — the successor of the removed {@code -s tig -ss adam} form.
      *
      * <p>
-     * ⚠ This answers "is the FIRST declared TIG leg the adam one", not "is an adam leg declared"
-     * (see {@code CompanionSdtmDefaults.tigLeg}). {@link #requireDisambiguatedTigLeg} is what stops
-     * that distinction deciding a multi-leg run silently.
+     * ⚑ TX-D10 / TX-G5 ({@code PLAN-engine-tig-standard-runs}): a run whose own standard is
+     * {@code tig} no longer needs this — its ADaM leg is {@code ADAM}-kind
+     * ({@link StandardKind#of}). Its one remaining role is a run whose standard is <b>not</b>
+     * {@code tig} but whose first declared TIG key is the ADaM leg (a sponsor package with
+     * {@code -mp tig/<v>/adam}): such a run still takes the ADaM companion wrap
+     * ({@link #maybeWrapCompanion}), the ADaM CT roots ({@link #ctRootsOf}) and the store's ADaM
+     * branch ({@link #storeServes}). Retiring it would change a non-TIG behaviour.
      * </p>
      */
     private static boolean isTigAdamRun(List<String> effectiveProducts)
@@ -1828,10 +1855,11 @@ public final class StudyValidationService
      */
     static @Nullable MetadataProvider tryStoreProvider(StudyValidationParams params,
             StandardKind kind, List<String> effectiveProducts, RunStandard runStandard,
-            CtSelection ctSelection)
+            @Nullable String tigLeg, CtSelection ctSelection)
     {
-        // SDTM-kind, ADaM, CDASH (PLAN-corej-engine-cdash-metadata P2: forCdash) or a TIG ADaM
-        // leg only; every other run is buildProvider's not-served arm.
+        // SDTM-kind, ADaM, CDASH (PLAN-corej-engine-cdash-metadata P2: forCdash) — a tig run's
+        // kind is its leg's (TX-D2) — or a non-tig run declaring the TIG ADaM leg first; every
+        // other run is buildProvider's not-served arm.
         if (!storeServes(kind, effectiveProducts))
         {
             return null;
@@ -1872,6 +1900,12 @@ public final class StudyValidationService
         // The CT package ids this run intends to load from the store — the §4.4 "named" set,
         // after root filtering (a root the run does not consume is not named, §4.5.1).
         List<String> namedCtIds;
+        // TX-D5 (PLAN-engine-tig-standard-runs): every TIG provider is built with the
+        // leg-qualified version <v>/<leg> — the store key's tail (standards/tig/<v>/<leg>) and what
+        // the family-name readers below the kind read the leg from (TigLegs.familyOf).
+        String libraryVersion = TigLegs.isTig(runStandard.standard())
+                ? TigLegs.legQualified(runStandard.version(), tigLeg)
+                : runStandard.version();
         try
         {
             if (kind == StandardKind.SDTM)
@@ -1879,13 +1913,14 @@ public final class StudyValidationService
                 MetadataProductKeys.SdtmLoader loader = MetadataProductKeys
                         .firstSdtmLoader(effectiveProducts);
                 String libStd = loader != null ? loader.standard() : runStandard.standard();
-                String libVersion = loader != null ? loader.version() : runStandard.version();
+                String libVersion = loader != null ? loader.version() : libraryVersion;
                 // §4.3 (define-ct plan): ALL matching packages join the merge, newest first — and a
                 // SEND-family run's own CT root (sendct) precedes the sdtmct fallback root. The
                 // roots come from ctRootsOf, the one helper the CT selection also reads, so the
                 // selection and this provider cannot disagree about what the run consumes.
                 List<String> ctIds = new ArrayList<>();
-                for (String root : ctRootsOf(kind, runStandard, effectiveProducts).consumed())
+                for (String root : ctRootsOf(kind, runStandard, tigLeg, effectiveProducts)
+                        .consumed())
                 {
                     ctIds.addAll(ctIdsWithPrefix(ctSelection.packageIds(), root));
                 }
@@ -1904,7 +1939,7 @@ public final class StudyValidationService
                 List<String> sdtmCts = ctIdsWithPrefix(ctSelection.packageIds(), SDTMCT_ROOT);
                 namedCtIds = new ArrayList<>(cdashCts);
                 namedCtIds.addAll(sdtmCts);
-                provider = factory.forCdash(runStandard.standard(), runStandard.version(), cdashCts,
+                provider = factory.forCdash(runStandard.standard(), libraryVersion, cdashCts,
                         sdtmCts);
             }
             else
@@ -1913,7 +1948,7 @@ public final class StudyValidationService
                 List<String> sdtmCts = ctIdsWithPrefix(ctSelection.packageIds(), "sdtmct");
                 namedCtIds = new ArrayList<>(adamCts);
                 namedCtIds.addAll(sdtmCts);
-                provider = factory.forAdam(runStandard.standard(), runStandard.version(),
+                provider = factory.forAdam(runStandard.standard(), libraryVersion,
                         effectiveProducts, adamCts, sdtmCts);
             }
         }
@@ -2081,18 +2116,37 @@ public final class StudyValidationService
      * <li>a CDASH run ({@code cdashig/*}; {@code PLAN-corej-engine-cdash-metadata} CE-D4):
      * {@code cdashct} + {@code sdtmct}; collected data has no Trial Summary, so its CT is the
      * user's selection or the define's only;</li>
-     * <li>anything else — including every TIG SDTM / SEND / CDASH leg run, whose standard
-     * {@code tig} is {@code UNKNOWN}-kind and which the store therefore never serves — consumes no
+     * <li>anything else (a sponsor standard, a {@code tig} run naming no known leg) consumes no
      * root and never reads TS.</li>
      * </ul>
+     * <p>
+     * A run whose standard is {@code tig} takes its leg's family row
+     * ({@code PLAN-engine-tig-standard-runs} TX-D3; its kind is the leg's,
+     * {@link StandardKind#of}): the {@code sdtm} leg {@code sdtmct} (TS root {@code sdtmct}), the
+     * {@code send} leg {@code sendct} + {@code sdtmct} (TS root {@code sendct}), the {@code cdash}
+     * leg {@code cdashct} + {@code sdtmct}, the {@code adam} leg {@code adamct} + {@code sdtmct} —
+     * never a TIG-specific root (the store holds none).
+     * </p>
+     *
+     * @param kind
+     *            the run's kind
+     * @param runStandard
+     *            the derived run standard
+     * @param tigLeg
+     *            the run's TIG leg ({@link #requireDisambiguatedTigLeg}), or {@code null}
+     * @param effectiveProducts
+     *            the effective product list
+     * @return the consumed roots and the Trial Summary root
      */
-    static CtRoots ctRootsOf(StandardKind kind, RunStandard runStandard,
+    static CtRoots ctRootsOf(StandardKind kind, RunStandard runStandard, @Nullable String tigLeg,
             List<String> effectiveProducts)
     {
         if (kind == StandardKind.SDTM)
         {
-            if (runStandard.standard() != null
-                    && runStandard.standard().toLowerCase(Locale.ROOT).startsWith("send"))
+            boolean sendStandard = runStandard.standard() != null
+                    && runStandard.standard().toLowerCase(Locale.ROOT).startsWith("send");
+            boolean sendLeg = TigLegs.isTig(runStandard.standard()) && TigLegs.SEND.equals(tigLeg);
+            if (sendStandard || sendLeg)
             {
                 return new CtRoots(List.of(TrialSummaryCt.SENDCT_ROOT, SDTMCT_ROOT),
                         TrialSummaryCt.SENDCT_ROOT);
@@ -2116,10 +2170,11 @@ public final class StudyValidationService
 
     /**
      * Whether the metadata store serves a run of this kind at all — an SDTM-kind run, an ADaM run,
-     * a CDASH run ({@code PLAN-corej-engine-cdash-metadata} P2) or a TIG ADaM leg
-     * ({@link #tryStoreProvider}'s branches). Every other run (a sponsor standard, a TIG SDTM /
-     * SEND / CDASH leg run, X1) is never served: {@link #buildProvider} degrades it with that
-     * cause, whether a store is configured or not.
+     * a CDASH run ({@code PLAN-corej-engine-cdash-metadata} P2) or a non-{@code tig} run declaring
+     * the TIG ADaM leg first ({@link #tryStoreProvider}'s branches). A {@code tig} run is served on
+     * each of its four legs through its leg's kind ({@code PLAN-engine-tig-standard-runs}, TX-D2).
+     * Every other run (a sponsor standard, a {@code tig} run naming no known leg) is never served:
+     * {@link #buildProvider} degrades it with that cause, whether a store is configured or not.
      */
     private static boolean storeServes(StandardKind kind, List<String> effectiveProducts)
     {
@@ -2474,15 +2529,22 @@ public final class StudyValidationService
      * fold, H1): the run standard's name through
      * {@link net.cumba.datatable.merge.MergeStandard#ofStandardName} — {@code sendig…} is SEND,
      * {@code sdtm…} is SDTM; an ADaM run (whose merges join ADaM datasets) stays {@code UNKNOWN},
-     * the POOLID inference.
+     * the POOLID inference. A {@code tig} run reads as its leg's family
+     * ({@code PLAN-engine-tig-standard-runs} X-39, {@link TigLegs#familyOfLeg}): the SEND leg is
+     * SEND, the SDTM leg SDTM, the CDASH and ADaM legs {@code UNKNOWN}.
      *
      * @param aRunStandard
      *            the derived run standard
+     * @param aTigLeg
+     *            the run's TIG leg, or {@code null}
      * @return the merge standard, never null
      */
-    public static net.cumba.datatable.merge.MergeStandard mergeStandardOf(RunStandard aRunStandard)
+    public static net.cumba.datatable.merge.MergeStandard mergeStandardOf(RunStandard aRunStandard,
+            @Nullable String aTigLeg)
     {
-        return net.cumba.datatable.merge.MergeStandard.ofStandardName(aRunStandard.standard());
+        String standard = TigLegs.isTig(aRunStandard.standard()) ? TigLegs.familyOfLeg(aTigLeg)
+                : aRunStandard.standard();
+        return net.cumba.datatable.merge.MergeStandard.ofStandardName(standard);
     }
 
 
@@ -2956,14 +3018,34 @@ public final class StudyValidationService
         ADAM,
 
         /**
-         * A CDASHIG run ({@code cdashig}; {@code PLAN-corej-engine-cdash-metadata} E-1). ⚠ Never a
-         * {@code tig/<v>/cdash} leg: a run whose standard is {@code tig} stays {@link #UNKNOWN}
-         * (X1, filed).
+         * A CDASHIG run ({@code cdashig}; {@code PLAN-corej-engine-cdash-metadata} E-1), or a
+         * {@code tig} run on its CDASH leg ({@link #of}).
          */
         CDASH,
         UNKNOWN;
 
-        static StandardKind fromName(String name)
+        /**
+         * The run's kind ({@code PLAN-engine-tig-standard-runs} X-10, TX-Q2 (a)): for a run whose
+         * standard is {@code tig}, the kind of its leg ({@link TigLegs#familyOfLeg}: {@code sdtm}
+         * and {@code send} ⇒ {@link #SDTM}, {@code cdash} ⇒ {@link #CDASH}, {@code adam} ⇒
+         * {@link #ADAM}; no or another leg ⇒ {@link #UNKNOWN}, fail closed); otherwise
+         * {@link #fromName} of the standard, unchanged. There is no {@code TIG} kind.
+         *
+         * @param aRunStandard
+         *            the derived run standard
+         * @param aTigLeg
+         *            the run's TIG leg ({@link StudyValidationService#requireDisambiguatedTigLeg}),
+         *            or {@code null}
+         * @return the kind, never null
+         */
+        static StandardKind of(RunStandard aRunStandard, @Nullable String aTigLeg)
+        {
+            return TigLegs.isTig(aRunStandard.standard()) ? fromName(TigLegs.familyOfLeg(aTigLeg))
+                    : fromName(aRunStandard.standard());
+        }
+
+
+        static StandardKind fromName(@Nullable String name)
         {
             if (name == null)
             {

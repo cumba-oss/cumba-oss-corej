@@ -56,8 +56,11 @@ public final class ScenarioReports
                 : library != null ? library.getStandard() : null;
         String version = ref != null ? ref.getVersion()
                 : library != null ? library.getVersion() : null;
+        // PLAN-engine-tig-standard-runs: a TIG ref reports its leg as Sub_Standard, as a run does
         ReportAssembler.Conformance conformance = ReportAssembler.Conformance.builder()
-                .standard(standard).version(version).coreEngineVersion(aEngineVersion).build();
+                .standard(standard).version(version)
+                .subStandard(ref != null && ref.isTig() ? ref.getSubstandard() : null)
+                .coreEngineVersion(aEngineVersion).build();
 
         OverlayDataTable primary = aScenario.primaryTable();
         int columns = primary == null ? 0 : primary.getMetaData().getColumnCount();

@@ -82,18 +82,24 @@ class RuleTestCdtLibraryRefTest
     }
 
 
+    /**
+     * Re-pinned by {@code PLAN-engine-tig-standard-runs} TX-D9: {@code substandard=} is the TIG
+     * leg, so the all-fields line is a TIG ref (it was {@code standard=sdtmig … substandard=sdtm},
+     * the javadoc example, where the key was parsed and ignored — now a parse error, pinned in
+     * {@code TigLibraryRefTest}).
+     */
     @Test
     void parse_allFields_singleLine()
     {
         RuleTestScenario s = RuleTestCdt.parse(scenario(
-                "#library-ref standard=sdtmig version=3-4 ct=sdtmct-2024-09-27 substandard=sdtm\n"),
+                "#library-ref standard=tig version=1-0 ct=sdtmct-2024-09-27 substandard=SDTM\n"),
                 "t", null);
         LibraryRef ref = s.getLibraryRef();
         assertNotNull(ref);
-        assertEquals("sdtmig", ref.getStandard());
-        assertEquals("3-4", ref.getVersion());
+        assertEquals("tig", ref.getStandard());
+        assertEquals("1-0", ref.getVersion());
         assertEquals(List.of("sdtmct-2024-09-27"), ref.getCtPackages());
-        assertEquals("sdtm", ref.getSubstandard());
+        assertEquals("sdtm", ref.getSubstandard(), "the leg, lower-cased");
     }
 
 
@@ -202,17 +208,18 @@ class RuleTestCdtLibraryRefTest
     @Test
     void roundTrip_reEmitsLibraryRefLine()
     {
+        // a TIG ref since TX-D9 (substandard= names the TIG leg; see parse_allFields_singleLine)
         RuleTestScenario original = RuleTestCdt.parse(scenario(
-                "#library-ref standard=sdtmig version=3-4 ct=sdtmct-2024-09-27 substandard=sdtm\n"),
+                "#library-ref standard=tig version=1-0 ct=sdtmct-2024-09-27 substandard=sdtm\n"),
                 "orig", null);
 
         String out = RuleTestCdt.toString(original);
-        assertTrue(out.contains("#library-ref standard=sdtmig version=3-4"), out);
+        assertTrue(out.contains("#library-ref standard=tig version=1-0"), out);
 
         LibraryRef rt = RuleTestCdt.parse(out, "rt", null).getLibraryRef();
         assertNotNull(rt);
-        assertEquals("sdtmig", rt.getStandard());
-        assertEquals("3-4", rt.getVersion());
+        assertEquals("tig", rt.getStandard());
+        assertEquals("1-0", rt.getVersion());
         assertEquals(List.of("sdtmct-2024-09-27"), rt.getCtPackages());
         assertEquals("sdtm", rt.getSubstandard());
     }

@@ -515,6 +515,14 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     }
 
 
+    /** The run provider's version: a TIG ADaM leg's {@code <v>/adam} (TX-D5). */
+    @Override
+    public @Nullable String getVersion()
+    {
+        return base.getVersion();
+    }
+
+
     @Override
     public @Nullable List<String> getStandardModelVariables(IDataTable aTable,
             DatasetResolver aResolver)

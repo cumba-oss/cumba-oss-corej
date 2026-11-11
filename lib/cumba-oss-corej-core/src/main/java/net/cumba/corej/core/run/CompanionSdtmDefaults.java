@@ -29,8 +29,9 @@ import org.jspecify.annotations.Nullable;
  * package declares its companion, and R7 appends that declaration to the effective product list —
  * so it arrives here as a declared product and the single tier answers. Changing a mapping no
  * longer needs an engine release.</li>
- * <li>The TIG derivation is unnecessary: a TIG package declares all four legs as primaries, so its
- * {@code sdtm} leg is itself a declared SDTM-family product.</li>
+ * <li>The TIG derivation is unnecessary: the {@code TIG-ADAM} package declares its SDTM leg
+ * {@code tig/<v>/sdtm} as its companion ({@code PLAN-engine-tig-standard-runs} TX-D10), so it is
+ * itself a declared SDTM-family product.</li>
  * <li>The {@code 3-4} fallback is gone (R10). Guessing the newest SDTMIG for an unmapped ADaM
  * product silently validated against metadata nobody chose.</li>
  * </ul>
@@ -99,8 +100,9 @@ public final class CompanionSdtmDefaults
      * <li>The <b>table</b> moved to packaging data ({@code rules-src/package-standards.json}); a
      * package now declares its companion, and R7 appends that declaration to the effective product
      * list — so it arrives here as a declared product and tier 1 answers.</li>
-     * <li>The <b>TIG derivation</b> is unnecessary: a TIG package declares all four legs as
-     * primaries, so its {@code sdtm} leg is itself a declared SDTM-family product.</li>
+     * <li>The <b>TIG derivation</b> is unnecessary: the {@code TIG-ADAM} package declares its SDTM
+     * leg {@code tig/<v>/sdtm} as its companion ({@code PLAN-engine-tig-standard-runs} TX-D10), so
+     * it is itself a declared SDTM-family product.</li>
      * <li>The <b>{@code 3-4} fallback</b> is gone outright (R10): a package declaring no companion
      * <em>has</em> none, and its {@code standard_domains} rules SKIP loudly. Guessing the newest
      * SDTMIG for an unmapped ADaM product silently validated against metadata nobody chose.</li>
@@ -174,10 +176,11 @@ public final class CompanionSdtmDefaults
      * applies unchanged).
      *
      * <p>
-     * Three key shapes count as SDTM-family, and they are the three the plan names:
-     * {@code standards/sdtmig/<v>}, {@code standards/sendig/<v>} and the
-     * {@code standards/tig/<v>/sdtm} leg. A {@code standards/tig/<v>/adam} leg is <b>not</b> one —
-     * it drives tier 2's derivation instead.
+     * Four key shapes count as SDTM-family ({@code MetadataProductKeys.sdtmLoaderOf}):
+     * {@code standards/sdtmig/<v>}, {@code standards/sendig/<v>}, the
+     * {@code standards/tig/<v>/sdtm} leg and, since {@code PLAN-engine-tig-standard-runs} P1, the
+     * {@code standards/tig/<v>/send} leg (SDTM-family exactly as a SENDIG is). The CDASH and ADaM
+     * legs ({@code standards/tig/<v>/cdash}, {@code …/adam}) are <b>not</b>.
      * </p>
      *
      * @param declaredProducts
@@ -212,8 +215,9 @@ public final class CompanionSdtmDefaults
 
     /**
      * The leg of the first declared TIG product ({@code standards/tig/<v>/<leg>} → {@code <leg>}),
-     * or {@code null} when none is declared. Feeds the report's {@code Sub_Standard} field, which
-     * only TIG runs ever populated.
+     * or {@code null} when none is declared — read by {@link #declaresTigAdam}. (The report's
+     * {@code Sub_Standard} reads the run's leg, {@code StudyValidationService}'s TX-D1 answer,
+     * since {@code PLAN-engine-tig-standard-runs} P2.)
      */
     public static @Nullable String tigLeg(List<String> declaredProducts)
     {

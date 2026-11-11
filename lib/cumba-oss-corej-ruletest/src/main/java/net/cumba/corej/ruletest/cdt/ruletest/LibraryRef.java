@@ -1,11 +1,13 @@
 package net.cumba.corej.ruletest.cdt.ruletest;
 
 import java.util.List;
+import java.util.Locale;
 
 import lombok.Builder;
 import lombok.Singular;
 import lombok.Value;
 
+import net.cumba.corej.core.exec.TigLegs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,11 +23,12 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * Only {@code standard}, {@code version}, {@code ctPackages} and {@code products} are passed to the
- * store-backed provider factory. {@code useCase} and {@code defineVersion} are deliberately not
- * modelled: neither reaches the library metadata ({@code useCase} filters rules — a rule whose
- * {@code Scope.Use_Case} names only other use cases is reported SKIPPED, which a {@code .cdt}
- * scenario cannot request; {@code defineVersion} only labels the report).
+ * Only {@code standard}, {@code version} (for a TIG ref, {@link #effectiveVersion}),
+ * {@code ctPackages} and {@code products} are passed to the store-backed provider factory.
+ * {@code defineVersion} is deliberately not modelled (it only labels the report). The run's use
+ * case is not a library input either: it filters rules, and a scenario requests it with its own
+ * {@code #use-case} directive ({@code PLAN-engine-tig-standard-runs} TX-D9;
+ * {@code RuleTestScenario.getUseCase()}), which works with a {@code #library} scenario too.
  * </p>
  */
 @Value
@@ -58,9 +61,13 @@ public class LibraryRef
     List<String> products;
 
     /**
-     * Optional substandard selector ({@code sdtm|send|adam|cdash}). Retained for forward-compat
-     * only — the store-backed resolver ignores it and, because the scenario picks its rule by
-     * {@code coreId}, it currently has no effect.
+     * The TIG leg ({@code sdtm|send|cdash|adam}, lower-case) of a {@code standard=tig} ref —
+     * <b>required</b> there and a parse error on any other standard
+     * ({@code PLAN-engine-tig-standard-runs} TX-D9). It selects the leg's store product
+     * {@code standards/tig/<v>/<leg>} through the leg family's binding, the leg's CT roots, the
+     * scenario's rule package ({@code tig-<leg>-<v>}, PN-C11) and, on the ADaM leg, the companion
+     * the {@code TIG-ADAM} package declares — exactly as a validation run of that leg's package.
+     * {@code null} on every non-TIG ref.
      */
     @Nullable
     String substandard;
@@ -84,5 +91,55 @@ public class LibraryRef
     public boolean declinesCompanion()
     {
         return COMPANION_NONE.equals(companion);
+    }
+
+
+    /** Whether this is a TIG ref ({@code standard=tig}). */
+    public boolean isTig()
+    {
+        return TigLegs.isTig(standard);
+    }
+
+
+    /**
+     * The version every store-facing reader uses ({@code PLAN-engine-tig-standard-runs} X-42,
+     * TX-D5): a TIG ref's leg-qualified {@code <version>/<leg>} (the store key's tail, as a
+     * validation run builds every TIG provider), else {@code getVersion()} — so the resolver, the
+     * runner's not-served message and the report's conformance cannot disagree about which product
+     * the scenario reads.
+     *
+     * @return the version to hand the store
+     */
+    public String effectiveVersion()
+    {
+        return isTig() ? TigLegs.legQualified(version, substandard) : version;
+    }
+
+
+    /**
+     * The family the ref reads as ({@link TigLegs#familyOf}): a TIG ref its leg's ({@code sdtmig},
+     * {@code sendig}, {@code cdashig}, {@code adamig}), any other ref its own standard, lower-case.
+     *
+     * @return the family name, never {@code null} on a parsed ref
+     */
+    public String family()
+    {
+        String f = TigLegs.familyOf(standard, effectiveVersion());
+        return (f == null ? standard : f).toLowerCase(Locale.ROOT);
+    }
+
+
+    /**
+     * The standard token of the rules package the scenario's ref names: a TIG ref its leg package's
+     * {@code tig-<leg>} ({@code PLAN-engine-tig-standard-runs} PN-C11 — the stem
+     * {@code tig-<leg>-<v>}, the packaging key {@code TIG-<LEG>}), any other ref its standard.
+     *
+     * @return the package standard token, as written for a non-TIG ref
+     */
+    public String packageStandard()
+    {
+        return isTig() && substandard != null
+                ? standard + "-" + substandard.toLowerCase(Locale.ROOT)
+                : standard;
     }
 }

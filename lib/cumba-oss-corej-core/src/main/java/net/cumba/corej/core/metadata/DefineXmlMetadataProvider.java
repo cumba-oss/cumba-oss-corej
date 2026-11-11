@@ -782,6 +782,14 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
     }
 
 
+    /** The fallback library's version, as {@link #getStandard()} is its standard (TX-D5). */
+    @Override
+    public @Nullable String getVersion()
+    {
+        return fallback != null ? fallback.getVersion() : null;
+    }
+
+
     /**
      * ⚠ Delegates the full form, subclass tokens included (see
      * {@link MetadataProvider#getRequiredVariablesForStructure(String, List)}); dropping them would

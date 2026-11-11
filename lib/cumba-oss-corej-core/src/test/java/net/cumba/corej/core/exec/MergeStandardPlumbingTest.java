@@ -144,17 +144,27 @@ class MergeStandardPlumbingTest
     @Test
     void theRunStandardMapsOntoTheMergeStandard()
     {
-        assertSame(MergeStandard.SEND,
-                StudyValidationService.mergeStandardOf(RunStandard.of("standards/sendig/3-1-1")));
         assertSame(MergeStandard.SEND, StudyValidationService
-                .mergeStandardOf(RunStandard.of("standards/sendig/dart-1-1")));
-        assertSame(MergeStandard.SDTM,
-                StudyValidationService.mergeStandardOf(RunStandard.of("standards/sdtmig/3-4")));
+                .mergeStandardOf(RunStandard.of("standards/sendig/3-1-1"), null));
+        assertSame(MergeStandard.SEND, StudyValidationService
+                .mergeStandardOf(RunStandard.of("standards/sendig/dart-1-1"), null));
+        assertSame(MergeStandard.SDTM, StudyValidationService
+                .mergeStandardOf(RunStandard.of("standards/sdtmig/3-4"), null));
         assertSame(MergeStandard.UNKNOWN,
-                StudyValidationService.mergeStandardOf(RunStandard.of("adam/adamig-1-3")),
+                StudyValidationService.mergeStandardOf(RunStandard.of("adam/adamig-1-3"), null),
                 "an ADaM run keeps the inference");
-        assertSame(MergeStandard.UNKNOWN,
-                StudyValidationService.mergeStandardOf(RunStandard.of("standards/tig/1-0/sdtm")),
-                "a TIG run names no SDTM / SEND standard: the inference (recorded)");
+        // PLAN-engine-tig-standard-runs X-39: a tig run reads as its leg's family — the SEND leg
+        // is SEND (a TIG SEND-leg RELREC without POOLID is no SDTM RELREC), the SDTM leg SDTM;
+        // before P2 every TIG run was UNKNOWN, the inference
+        RunStandard tig = RunStandard.of("standards/tig/1-0/sdtm");
+        assertSame(MergeStandard.SDTM, StudyValidationService.mergeStandardOf(tig, "sdtm"));
+        assertSame(MergeStandard.SEND, StudyValidationService.mergeStandardOf(tig, "send"));
+        assertSame(MergeStandard.UNKNOWN, StudyValidationService.mergeStandardOf(tig, "adam"));
+        assertSame(MergeStandard.UNKNOWN, StudyValidationService.mergeStandardOf(tig, "cdash"));
+        assertSame(MergeStandard.UNKNOWN, StudyValidationService.mergeStandardOf(tig, null),
+                "a tig run naming no leg keeps the inference");
+        // the leg is read only for a tig run
+        assertSame(MergeStandard.SDTM, StudyValidationService
+                .mergeStandardOf(RunStandard.of("standards/sdtmig/3-4"), "send"));
     }
 }

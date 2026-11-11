@@ -1183,6 +1183,28 @@ public interface MetadataProvider
 
 
     /**
+     * The standard version this provider is configured for, or {@code null} when it states none.
+     *
+     * <p>
+     * ⚑ Re-added by {@code PLAN-engine-tig-standard-runs} P2 (TX-D5, TX-D6) after its U5 retirement
+     * (2026-09-25, "no production path asks a provider for its version"): a TIG provider carries
+     * its leg in its version ({@code <v>/<leg>}, e.g. {@code 1-0/send}), and the family readers
+     * below the run's kind — {@code valid_codelist_dates()} without types,
+     * {@code get_codelist_attributes}'s Trial Summary package, the dataset-class ladder — read the
+     * leg from here through {@link TigLegs#familyOf}. A <b>decorator must forward it</b>:
+     * inheriting this {@code null} would make a wrapped TIG provider read as no family at all, and
+     * its family-keyed answers would silently go empty.
+     * </p>
+     *
+     * @return the configured version, or {@code null}
+     */
+    default @Nullable String getVersion()
+    {
+        return null;
+    }
+
+
+    /**
      * Returns the Define-XML version of the loaded study library, if any (e.g. {@code "2.0.0"}).
      * Implementations that source metadata from a Define-XML file return its
      * {@code def:DefineVersion} attribute; implementations that read metadata from elsewhere (raw

@@ -5,7 +5,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.MetadataProductKeys;
@@ -143,23 +142,27 @@ public final class ScenarioLibraryResolver
     public static Optional<MetadataProvider> resolve(LibraryRef aRef,
             StoreMetadataProviderFactory aFactory, @Nullable CompanionProducts aCompanions)
     {
-        String standard = aRef.getStandard().toLowerCase(Locale.ROOT);
+        // PLAN-engine-tig-standard-runs X-25 / X-42: a TIG ref dispatches by its leg's family
+        // (TigLegs) to the arm a validation run of that leg takes, with the leg-qualified version
+        // <v>/<leg> every TIG provider is built with; any other ref by its own standard.
+        String standard = aRef.family();
+        String version = aRef.effectiveVersion();
         if (standard.startsWith("adam"))
         {
             // The declared product an omitted --metadata-products implies for this pair, then the
             // scenario's extra products (product=, MP-Q2), then the package's companions as R7
-            // appends them (D11).
+            // appends them (D11) — for a TIG ADaM leg the companion the TIG-ADAM package declares.
             List<String> declared = new ArrayList<>();
-            declared.add(MetadataProductKeys.standardsKey(aRef.getStandard(), aRef.getVersion()));
+            declared.add(MetadataProductKeys.standardsKey(aRef.getStandard(), version));
             for (String product : aRef.getProducts())
             {
                 declared.add("standards/" + product);
             }
             List<String> companions = aCompanions == null || aRef.declinesCompanion() ? List.of()
-                    : aCompanions.companionKeys(aRef.getStandard(), aRef.getVersion());
+                    : aCompanions.companionKeys(aRef.packageStandard(), aRef.getVersion());
             declared.addAll(companions);
-            Optional<MetadataProvider> adam = aFactory.forAdam(aRef.getStandard(),
-                    aRef.getVersion(), declared, ctIdsWithPrefix(aRef.getCtPackages(), "adamct"),
+            Optional<MetadataProvider> adam = aFactory.forAdam(aRef.getStandard(), version,
+                    declared, ctIdsWithPrefix(aRef.getCtPackages(), "adamct"),
                     ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
             if (companions.isEmpty())
             {
@@ -169,7 +172,7 @@ public final class ScenarioLibraryResolver
                 LOGGER.log(System.Logger.Level.INFO,
                         "#library-ref {0} {1}: no companion SDTM product ({2}); standard_domains "
                                 + "rules SKIP",
-                        aRef.getStandard(), aRef.getVersion(),
+                        aRef.getStandard(), version,
                         aCompanions == null ? "the host has no packaging data"
                                 : aRef.declinesCompanion() ? "the scenario declines it"
                                         : "the package declares none");
@@ -185,7 +188,7 @@ public final class ScenarioLibraryResolver
             // — never through forSdtm, whose binding refuses a non-SDTM-family key (C-3b) and
             // before it served the CDASH product as if it were an SDTMIG (probe 9907-ref). The two
             // CT roots stay apart: cdashct then sdtmct, the codetables following the sdtmct head.
-            return aFactory.forCdash(aRef.getStandard(), aRef.getVersion(),
+            return aFactory.forCdash(aRef.getStandard(), version,
                     ctIdsWithPrefix(aRef.getCtPackages(), "cdashct"),
                     ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
         }
@@ -197,7 +200,7 @@ public final class ScenarioLibraryResolver
             ctIds.addAll(ctIdsWithPrefix(aRef.getCtPackages(), "sendct"));
         }
         ctIds.addAll(ctIdsWithPrefix(aRef.getCtPackages(), "sdtmct"));
-        return aFactory.forSdtm(aRef.getStandard(), aRef.getVersion(), ctIds);
+        return aFactory.forSdtm(aRef.getStandard(), version, ctIds);
     }
 
 

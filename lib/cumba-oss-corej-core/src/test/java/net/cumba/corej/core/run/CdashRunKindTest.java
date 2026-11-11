@@ -31,12 +31,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@code PLAN-corej-engine-cdash-metadata} P1 (E-1, E-3, E-4, the TIG library-fallback bug; C-1,
- * C-1b): a run whose standard the metadata store does not serve — {@code tig} (a TIG package
- * selection, {@code UNKNOWN}-kind, X1) and a sponsor standard ({@code custom}); and, since P2, a
- * {@code cdashig} run without a store (R2) — fails <b>closed</b>: its library-dependent rules SKIP
- * with the cause named, instead of answering {@code required_variables()} /
- * {@code expected_variables()} / {@code get_column_order_from_library()} from the study's own
- * metadata or the empty set.
+ * C-1b): a run whose standard the metadata store does not serve — a sponsor standard
+ * ({@code custom}); and, since P2, a {@code cdashig} run without a store (R2), and since
+ * {@code PLAN-engine-tig-standard-runs} P2 a {@code tig} run on its SDTM leg without a store (R2;
+ * before, {@code tig} was {@code UNKNOWN}-kind and never served, X1) — fails <b>closed</b>: its
+ * library-dependent rules SKIP with the cause named, instead of answering
+ * {@code required_variables()} / {@code expected_variables()} /
+ * {@code get_column_order_from_library()} from the study's own metadata or the empty set.
  *
  * <p>
  * Driven through {@link StudyValidationService#validate}, the entry point of every surface, on
@@ -258,10 +259,14 @@ class CdashRunKindTest
     }
 
 
-    /** A TIG package selection (CE-D2): run standard {@code tig}, {@code UNKNOWN}-kind (X1). */
+    /**
+     * A TIG SDTM-leg package selection (CE-D2; per-leg package,
+     * {@code PLAN-engine-tig-standard-runs} PN-C11): run standard {@code tig}, SDTM-kind by its leg
+     * since that plan's P2.
+     */
     private StudyValidationResult tigRun() throws IOException
     {
-        return runPackage("draft-tig-1-0", "TIG", "1.0",
+        return runPackage("draft-tig-sdtm-1-0", "TIG-SDTM", "1.0",
                 List.of(new StandardRef("tig/1-0/sdtm", StandardRef.Role.PRIMARY)), List.of());
     }
 
@@ -379,18 +384,24 @@ class CdashRunKindTest
     // ------------------------------------------------------------------
 
 
+    /**
+     * Re-pinned by {@code PLAN-engine-tig-standard-runs} P2 (X-19b): a TIG SDTM-leg run is
+     * SDTM-kind, a kind the store serves, so without a store it is the R2 degraded run every served
+     * kind takes — still fail-closed, now with R2's cause (it was <em>"not served"</em> while
+     * {@code tig} was {@code UNKNOWN}-kind, X1). The served run, answering from
+     * {@code standards/tig/1-0/sdtm}, is {@code TigLegRunKindTest}'s.
+     */
     @Test
-    void tigPackageSelection_libraryListsSkip_dataOnlyRulesStillFire() throws IOException
+    void tigSdtmLegWithoutAStore_libraryListsSkipAsR2_dataOnlyRulesStillFire() throws IOException
     {
         StudyValidationResult result = tigRun();
 
-        assertSkipsNotServed(result, "P-9908", "tig 1-0");
-        assertSkipsNotServed(result, "P-9907", "tig 1-0");
-        assertSkipsNotServed(result, "P-ORDER", "tig 1-0");
-        assertSkipsNotServed(result, "P-ORDER-INLINE", "tig 1-0");
+        assertSkipsR2(result, "P-9908");
+        assertSkipsR2(result, "P-9907");
+        assertSkipsR2(result, "P-ORDER");
+        assertSkipsR2(result, "P-ORDER-INLINE");
         assertFires(result, "P-9901");
         assertFires(result, "P-9902");
-        assertBasisNamesTheStandard(result, "tig 1-0");
     }
 
     // ------------------------------------------------------------------
@@ -418,13 +429,24 @@ class CdashRunKindTest
 
 
     @Test
-    void cdashigIsItsOwnKind_tigAndTheCdashTigLegAreNot()
+    void cdashigIsItsOwnKind_andATigRunTakesItsLegsKind()
     {
         assertEquals("CDASH", StudyValidationService.StandardKind.fromName("cdashig").name());
         assertEquals("CDASH", StudyValidationService.StandardKind.fromName("CDASHIG").name());
-        // X1: a run whose standard is tig stays UNKNOWN, whatever its leg (tig/<v>/cdash too)
+        // the standard name tig alone is no kind (there is no TIG kind, TX-Q2 (a))…
         assertEquals("UNKNOWN", StudyValidationService.StandardKind.fromName("tig").name());
         assertEquals("UNKNOWN", StudyValidationService.StandardKind.fromName("custom").name());
+        // …a tig run takes its leg's (PLAN-engine-tig-standard-runs X-10; X1 closed)
+        RunStandard tig = RunStandard.of("tig/1-0/cdash");
+        assertEquals("CDASH", StudyValidationService.StandardKind.of(tig, "cdash").name());
+        assertEquals("SDTM", StudyValidationService.StandardKind.of(tig, "sdtm").name());
+        assertEquals("SDTM", StudyValidationService.StandardKind.of(tig, "send").name());
+        assertEquals("ADAM", StudyValidationService.StandardKind.of(tig, "adam").name());
+        assertEquals("UNKNOWN", StudyValidationService.StandardKind.of(tig, null).name());
+        assertEquals("UNKNOWN", StudyValidationService.StandardKind.of(tig, "other").name());
+        // the leg is read only for a tig run
+        assertEquals("CDASH", StudyValidationService.StandardKind
+                .of(RunStandard.of("cdashig/2-3"), "adam").name());
     }
 
 
@@ -433,7 +455,7 @@ class CdashRunKindTest
     {
         StudyValidationService.CtRoots roots = StudyValidationService.ctRootsOf(
                 StudyValidationService.StandardKind.fromName("cdashig"),
-                RunStandard.of("cdashig/2-3"), List.of("standards/cdashig/2-3"));
+                RunStandard.of("cdashig/2-3"), null, List.of("standards/cdashig/2-3"));
         assertEquals(List.of("cdashct", "sdtmct"), roots.consumed());
         assertNull(roots.trialSummaryRoot(), "CDASH collects no Trial Summary: no TS root");
     }
@@ -444,7 +466,7 @@ class CdashRunKindTest
     {
         List<String> consumed = StudyValidationService
                 .ctRootsOf(StudyValidationService.StandardKind.fromName("cdashig"),
-                        RunStandard.of("cdashig/2-3"), List.of("standards/cdashig/2-3"))
+                        RunStandard.of("cdashig/2-3"), null, List.of("standards/cdashig/2-3"))
                 .consumed();
         // ⚑ A pin, not a red-first row: CtSelection adopts any declaration when nothing outranks
         // it, and a CDASH run has no Trial Summary root that could (so this held on the start HEAD

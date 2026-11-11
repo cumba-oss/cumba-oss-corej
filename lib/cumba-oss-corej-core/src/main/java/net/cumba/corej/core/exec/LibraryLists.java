@@ -1000,7 +1000,9 @@ public final class LibraryLists
             }
             return set;
         }
-        String std = provider.getStandard();
+        // PLAN-engine-tig-standard-runs X-18: a tig provider reads as its leg's family (its
+        // version is <v>/<leg>, TX-D5) — the SEND leg sendct, the CDASH leg cdashct + sdtmct, …
+        String std = TigLegs.familyOf(provider.getStandard(), provider.getVersion());
         if (std == null)
         {
             return Set.of();

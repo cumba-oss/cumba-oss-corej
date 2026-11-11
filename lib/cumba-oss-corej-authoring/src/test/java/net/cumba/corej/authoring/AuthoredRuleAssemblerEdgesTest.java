@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonMappingException;
@@ -265,6 +266,55 @@ class AuthoredRuleAssemblerEdgesTest
         List<String> names = new java.util.ArrayList<>();
         some.fieldNames().forEachRemaining(names::add);
         assertEquals(List.of("standards", "rules"), names);
+    }
+
+
+    /**
+     * {@code PLAN-engine-tig-standard-runs} TX-D7 / PN-C11 (X-20): a TIG binding names its leg's
+     * package {@code (TIG-<LEG>, version)} — never the all-legs {@code (TIG, version)} — so a TIG
+     * rule {@code belongs} to its leg's package only; a TIG binding naming no leg, or an unknown
+     * one, has no package and is listed as incomplete (TX-G6). Red before P3: the pair was
+     * {@code (TIG, 1.0)} for every leg and a leg-less binding was a complete entry.
+     */
+    @Test
+    void aTigBindingNamesItsLegsPackage_andALeglessOneIsIncomplete() throws Exception
+    {
+        JsonNode check = AuthoredRuleAssembler.readYamlTree("""
+                Core:
+                  Id: "DRAFT-900099"
+                Check:
+                  expression: 'AESEQ > 0'
+                Standards:
+                - Organization: "CDISC"
+                  Standards:
+                  - Name: "SDTMIG"
+                    Version: "3.4"
+                  - Name: "TIG"
+                    Substandard: "SDTM"
+                    Version: "1.0"
+                  - Name: "tig"
+                    Substandard: "ADaM"
+                    Version: "1.0"
+                  - Name: "TIG"
+                    Version: "1.0"
+                  - Name: "TIG"
+                    Substandard: "XYZ"
+                    Version: "1.0"
+                """);
+        assertEquals(
+                List.of(new AuthoredRuleAssembler.StandardVersion("SDTMIG", "3.4"),
+                        new AuthoredRuleAssembler.StandardVersion("TIG-SDTM", "1.0"),
+                        new AuthoredRuleAssembler.StandardVersion("TIG-ADAM", "1.0")),
+                AuthoredRuleAssembler.standardsOf(check));
+        assertTrue(AuthoredRuleAssembler.belongs(check, "TIG-SDTM", "1.0"));
+        assertTrue(AuthoredRuleAssembler.belongs(check, "TIG-ADAM", "1.0"));
+        assertFalse(AuthoredRuleAssembler.belongs(check, "TIG-SEND", "1.0"), "another leg");
+        assertFalse(AuthoredRuleAssembler.belongs(check, "TIG", "1.0"), "no all-legs package");
+        assertEquals(
+                List.of(new AuthoredRuleAssembler.IncompleteStandard(0, 3, "TIG", "1.0"),
+                        new AuthoredRuleAssembler.IncompleteStandard(0, 4, "TIG", "1.0")),
+                AuthoredRuleAssembler.incompleteStandards(check),
+                "a TIG binding without a known leg has no package");
     }
 
 

@@ -307,6 +307,11 @@ class MetadataProviderDecoratorDelegationGuardTest
                     "(?<![\\w.])boolean\\s+%s\\s*\\(\\s*\\)"),
             capability("isLibraryUnavailable()", "(?<![\\w.])boolean\\s+%s\\s*\\(\\s*\\)"),
             capability("getDefineVersion()", "(?<![\\w.])String\\s+%s\\s*\\(\\s*\\)"),
+            // PLAN-engine-tig-standard-runs P2 (TX-D5): re-added to the interface. A TIG
+            // provider's version carries its leg (<v>/<leg>); a decorator inheriting the null
+            // default makes the wrapped run read as no family (TigLegs.familyOf), and
+            // valid_codelist_dates() / get_codelist_attributes answer from no root.
+            capability("getVersion()", "(?<![\\w.])String\\s+%s\\s*\\(\\s*\\)"),
             // Review finding F6: log-only in effect, but the effect is on the Fix #369 SKIP
             // diagnostic, and the two decorators that had not delegated it were the rulespec and
             // .cdt harnesses — i.e. the diagnostic read "declared product(s) <unknown>" in exactly
@@ -495,10 +500,10 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 43;
+    private static final int MIN_CAPABILITIES = 44;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
-    private static final int MIN_INTERFACE_DEFAULTS = 32;
+    private static final int MIN_INTERFACE_DEFAULTS = 33;
 
     /** Why a {@code default} is allowed to be inherited by a decorator. */
     private enum Why

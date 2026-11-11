@@ -64,6 +64,22 @@ class ScenarioRuleSelectorTest
     }
 
 
+    /**
+     * {@code PLAN-engine-tig-standard-runs} X-25 / CL-H1 (PN-C11): a TIG ref names its leg
+     * package's stem {@code tig-<leg>-<v>} — the file {@code rules-<family>-tig-<leg>-1-0} — so the
+     * corpus membership check finds the package; {@code tig-1-0} names none since the per-leg
+     * split.
+     */
+    @Test
+    void aTigRefDeclaresItsLegPackagesStem()
+    {
+        assertEquals("tig-sdtm-1-0", ScenarioRuleSelector.declaredStandardVersion(
+                scenario("#library-ref standard=tig version=1-0 substandard=SDTM\n")));
+        assertEquals("tig-adam-1-0", ScenarioRuleSelector.declaredStandardVersion(
+                scenario("#library-ref standard=tig version=1-0 substandard=adam\n")));
+    }
+
+
     @Test
     void resolveInPicksTheRuleFromThePreferredHoldingPackage()
     {

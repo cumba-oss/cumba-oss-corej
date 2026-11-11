@@ -289,6 +289,44 @@ class RulesReportExecutionCountsTest
 
 
     /**
+     * A {@code tig} run states the key of its leg's family ({@code PLAN-engine-tig-standard-runs}
+     * X-39): the report reads the conformance's {@code Sub_Standard} exactly as
+     * {@code StudyValidationService.mergeStandardOf} reads the run's leg — the SEND leg is SEND,
+     * the SDTM leg SDTM, the CDASH and ADaM legs (and a leg-less tig conformance) the inference.
+     */
+    @Test
+    void aTigRunStatesTheRelrecKeyOfItsLeg()
+    {
+        ValidationReport report = ValidationReport.builder().members(List.of())
+                .executedCoreIds(List.of(CORE_001)).build();
+        String inferred = "inferred from the data: STUDYID, RELID when RELREC carries POOLID,"
+                + " else STUDYID, USUBJID, RELID";
+        assertEquals("STUDYID, RELID", tigRow(report, "send").get(RELREC_KEY));
+        assertEquals("STUDYID, USUBJID, RELID", tigRow(report, "sdtm").get(RELREC_KEY));
+        assertEquals(inferred, tigRow(report, "cdash").get(RELREC_KEY));
+        assertEquals(inferred, tigRow(report, "adam").get(RELREC_KEY));
+        assertEquals(inferred, tigRow(report, null).get(RELREC_KEY), "no leg: UNKNOWN");
+    }
+
+
+    private static Map<String, Object> tigRow(ValidationReport report, String leg)
+    {
+        ReportAssembler assembler = new ReportAssembler().report(report)
+                .rules(List.of(forwardRelrec(rule(CORE_001))))
+                .conformance(ReportAssembler.Conformance.builder().standard("tig").version("1.0")
+                        .subStandard(leg).build());
+        for (Map<String, Object> row : rows(assembler.sections().toCombinedExportDocument()))
+        {
+            if (CORE_001.equals(row.get("core_id")))
+            {
+                return row;
+            }
+        }
+        throw new AssertionError("no Rules_Report row for " + CORE_001);
+    }
+
+
+    /**
      * Only the forward (keyless, non-Child) {@code RELREC} entry states a key: a keyed RELREC entry
      * and a {@code Child: true} RELREC entry declare their own keys, a keyed AE join is not a
      * RELREC merge, a rule without entries merges nothing — none of them carries the key, absent

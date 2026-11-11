@@ -311,7 +311,11 @@ public final class StoreMetadataProviderFactory
         {
             return net.cumba.corej.core.exec.CdashModel.NONE;
         }
-        String ig = "CDASHIG " + aIg.version();
+        // a TIG CDASH leg is named by its product (CDASH for TIG v1.0), never CDASHIG 1-0
+        // (PLAN-engine-tig-standard-runs X-19)
+        String ig = net.cumba.cdisc.metadata.store.MetadataProductKeys.isTig(aIg.key())
+                && aIg.name() != null && !aIg.name().isBlank() ? aIg.name()
+                        : "CDASHIG " + aIg.version();
         if (aIg.modelHref() == null)
         {
             return net.cumba.corej.core.exec.CdashModel

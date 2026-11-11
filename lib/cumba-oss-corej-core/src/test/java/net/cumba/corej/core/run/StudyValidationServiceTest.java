@@ -1,6 +1,5 @@
 package net.cumba.corej.core.run;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -33,6 +32,7 @@ import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.corej.core.VersionInfo;
 import net.cumba.corej.core.exec.EngineLimits;
 import net.cumba.corej.core.metadata.MetadataKeys;
+import net.cumba.corej.core.model.StandardRef;
 import net.cumba.corej.core.report.LibraryValidator;
 import net.cumba.corej.core.report.ValidationReportBuilder;
 import net.cumba.datatable.IDataTable;
@@ -1379,13 +1379,13 @@ class StudyValidationServiceTest
                 """);
 
         net.cumba.corej.core.model.RulePackage pkg = net.cumba.corej.core.RulePackageLoader.load(f);
-        List<net.cumba.corej.core.model.StandardRef> declared = StudyValidationService
-                .declaredStandards(f, pkg, new net.cumba.corej.core.RulePackageManifest(List.of()));
+        List<StandardRef> declared = StudyValidationService.declaredStandards(f, pkg,
+                new net.cumba.corej.core.RulePackageManifest(List.of()));
 
         assertEquals(2, declared.size());
         assertEquals("sdtmig/3-4", declared.get(0).id());
-        assertEquals(net.cumba.corej.core.model.StandardRef.Role.PRIMARY, declared.get(0).role());
-        assertEquals(net.cumba.corej.core.model.StandardRef.Role.COMPANION, declared.get(1).role());
+        assertEquals(StandardRef.Role.PRIMARY, declared.get(0).role());
+        assertEquals(StandardRef.Role.COMPANION, declared.get(1).role());
     }
 
 
@@ -1421,12 +1421,10 @@ class StudyValidationServiceTest
         net.cumba.corej.core.RulePackageManifest manifest = new net.cumba.corej.core.RulePackageManifest(
                 List.of(new net.cumba.corej.core.RulePackageManifest.Entry("rules-cached-1-0.json",
                         "CDISC", "custom", "1-0", 0,
-                        List.of(new net.cumba.corej.core.model.StandardRef("sdtmig/3-4",
-                                net.cumba.corej.core.model.StandardRef.Role.PRIMARY)))));
+                        List.of(new StandardRef("sdtmig/3-4", StandardRef.Role.PRIMARY)))));
 
         net.cumba.corej.core.model.RulePackage pkg = net.cumba.corej.core.RulePackageLoader.load(f);
-        List<net.cumba.corej.core.model.StandardRef> declared = StudyValidationService
-                .declaredStandards(f, pkg, manifest);
+        List<StandardRef> declared = StudyValidationService.declaredStandards(f, pkg, manifest);
 
         assertEquals(1, declared.size());
         assertEquals("sdtmig/3-4", declared.get(0).id());
@@ -1445,8 +1443,7 @@ class StudyValidationServiceTest
         net.cumba.corej.core.RulePackageManifest manifest = new net.cumba.corej.core.RulePackageManifest(
                 List.of(new net.cumba.corej.core.RulePackageManifest.Entry("rules-both-1-0.json",
                         "CDISC", "custom", "1-0", 0,
-                        List.of(new net.cumba.corej.core.model.StandardRef("sdtmig/3-4",
-                                net.cumba.corej.core.model.StandardRef.Role.PRIMARY)))));
+                        List.of(new StandardRef("sdtmig/3-4", StandardRef.Role.PRIMARY)))));
 
         net.cumba.corej.core.model.RulePackage pkg = net.cumba.corej.core.RulePackageLoader.load(f);
         assertEquals("adam/adamig-1-3",
@@ -1460,7 +1457,7 @@ class StudyValidationServiceTest
     void standardRef_unknownRoleIsRejected()
     {
         assertThrows(IllegalArgumentException.class,
-                () -> net.cumba.corej.core.model.StandardRef.Role.fromWire("supplementary"));
+                () -> StandardRef.Role.fromWire("supplementary"));
     }
 
 
@@ -1557,17 +1554,15 @@ class StudyValidationServiceTest
     // ------------------------------------------------------------------
 
 
-    private static net.cumba.corej.core.model.StandardRef primary(String id)
+    private static StandardRef primary(String id)
     {
-        return new net.cumba.corej.core.model.StandardRef(id,
-                net.cumba.corej.core.model.StandardRef.Role.PRIMARY);
+        return new StandardRef(id, StandardRef.Role.PRIMARY);
     }
 
 
-    private static net.cumba.corej.core.model.StandardRef companion(String id)
+    private static StandardRef companion(String id)
     {
-        return new net.cumba.corej.core.model.StandardRef(id,
-                net.cumba.corej.core.model.StandardRef.Role.COMPANION);
+        return new StandardRef(id, StandardRef.Role.COMPANION);
     }
 
 
@@ -1783,18 +1778,22 @@ class StudyValidationServiceTest
         // pattern requires "standards/", so reading a declared id with it silently answers
         // "no leg" for EVERY package. That is exactly how the first cut of this guard failed
         // to fire, so the bare form is pinned here deliberately.
-        List<String> fourLegs = List.of("tig/1-0/adam", "tig/1-0/cdash", "tig/1-0/sdtm",
-                "tig/1-0/send");
+        List<StandardRef> fourLegs = Stream
+                .of("tig/1-0/adam", "tig/1-0/cdash", "tig/1-0/sdtm", "tig/1-0/send")
+                .map(id -> new StandardRef(id, StandardRef.Role.PRIMARY)).toList();
 
         StudyValidationException e = assertThrows(StudyValidationException.class,
                 () -> StudyValidationService.requireDisambiguatedTigLeg(List.of(), fourLegs));
         assertTrue(e.getMessage().contains("more than one TIG leg"), e.getMessage());
-        assertTrue(e.getMessage().contains("--metadata-products"),
-                "the message must name the knob that resolves it: " + e.getMessage());
+        assertTrue(
+                e.getMessage().contains("Metadata Products")
+                        && e.getMessage().contains("--metadata-products"),
+                "the message must name the knob that resolves it, on every surface: "
+                        + e.getMessage());
 
         // Naming a leg resolves it — R7 puts the user's product first, so that choice governs.
-        StudyValidationService.requireDisambiguatedTigLeg(List.of("standards/tig/1-0/sdtm"),
-                fourLegs);
+        assertEquals("sdtm", StudyValidationService
+                .requireDisambiguatedTigLeg(List.of("standards/tig/1-0/sdtm"), fourLegs));
     }
 
 
@@ -1822,11 +1821,12 @@ class StudyValidationServiceTest
 
         StudyValidationException e = assertThrows(StudyValidationException.class,
                 () -> new StudyValidationService("0.0.0-test").validate(params));
+        // TX-D8 (PLAN-engine-tig-standard-runs): the message is surface-neutral
         assertEquals("The selected rule package(s) declare more than one TIG leg [adam, sdtm], so"
-                + " the run cannot tell which standard to resolve metadata against. Name one with"
-                + " -mp / --metadata-products (for example 'tig/1-0/sdtm'). Choosing for you would"
-                + " silently decide the run's whole metadata family from the order the legs happen"
-                + " to be declared in.", e.getMessage());
+                + " the run cannot tell which standard to resolve metadata against. Name one in"
+                + " Metadata Products (-mp / --metadata-products on the CLI), for example"
+                + " 'tig/1-0/sdtm'. Choosing for you would silently decide the run's whole metadata"
+                + " family from the order the legs happen to be named in.", e.getMessage());
     }
 
 
@@ -1834,11 +1834,19 @@ class StudyValidationServiceTest
     @Test
     void aSingleLegOrNonTigDeclarationNeedsNoDisambiguation()
     {
-        // The guard's whole contract here is to let the run through: it returns, never throws.
-        assertDoesNotThrow(() -> StudyValidationService.requireDisambiguatedTigLeg(List.of(),
-                List.of("standards/tig/1-0/sdtm")));
-        assertDoesNotThrow(() -> StudyValidationService.requireDisambiguatedTigLeg(List.of(),
-                List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4")));
+        // The guard lets the run through and answers its leg: the single declared one, or none.
+        assertEquals("sdtm", StudyValidationService.requireDisambiguatedTigLeg(List.of(),
+                List.of(new StandardRef("tig/1-0/sdtm", StandardRef.Role.PRIMARY))));
+        assertNull(
+                StudyValidationService.requireDisambiguatedTigLeg(List.of(),
+                        List.of(new StandardRef("adam/adamig-1-3", StandardRef.Role.PRIMARY),
+                                new StandardRef("sdtmig/3-4", StandardRef.Role.COMPANION))),
+                "a non-TIG run has zero legs");
+        // TX-D1: a declared companion is never a leg — the TIG-ADAM package's SDTM companion
+        assertEquals("adam",
+                StudyValidationService.requireDisambiguatedTigLeg(List.of(),
+                        List.of(new StandardRef("tig/1-0/adam", StandardRef.Role.PRIMARY),
+                                new StandardRef("tig/1-0/sdtm", StandardRef.Role.COMPANION))));
     }
 
 

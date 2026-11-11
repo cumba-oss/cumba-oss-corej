@@ -42,7 +42,10 @@ public final class ScenarioRuleSelector
 
 
     /**
-     * The scenario's declared {@code <standard>-<version>}, or {@code null} if undeclared.
+     * The scenario's declared {@code <standard>-<version>}, or {@code null} if undeclared — the
+     * stem of the package file its rule runs from. A TIG ref names its leg package's stem
+     * {@code tig-<leg>-<version>} ({@code PLAN-engine-tig-standard-runs} PN-C11, CL-H1;
+     * {@link LibraryRef#packageStandard()}).
      *
      * @param aScenario
      *            the scenario
@@ -53,7 +56,7 @@ public final class ScenarioRuleSelector
         LibraryRef ref = aScenario.getLibraryRef();
         if (ref != null)
         {
-            return ref.getStandard() + "-" + ref.getVersion();
+            return ref.packageStandard() + "-" + ref.getVersion();
         }
         MapBackedLibraryMetadataProvider lib = aScenario.getLibrary();
         if (lib != null && !UNDECLARED_STANDARD.equals(lib.getStandard()))

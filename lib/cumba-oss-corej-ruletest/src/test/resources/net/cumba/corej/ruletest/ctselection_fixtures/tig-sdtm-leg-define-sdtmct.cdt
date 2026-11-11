@@ -1,0 +1,21 @@
+#!RuleTest
+#test CT-RUN-1 expect=violation domain=VS
+#note PLAN-engine-tig-standard-runs X-26 — a TIG SDTM-leg run is SDTM-kind (its leg's, TX-D2), served from standards/tig/1-0/sdtm, and consumes the sdtmct root (TX-D3). Its 2.1 define declares sdtmct-2024-09-27, held by the store: the selection is DEFINE and binds that package, the codelist resolves and the rule fires; no mismatch note. The TS names sdtmct-1999-01-01: the define outranks it, so a wrongful TS read would replace the define's set and the note would say so. Until P2 this file pinned the UNKNOWN kind (tig-unknown-define-sdtmct.cdt): no root consumed, no TS read, the rule SKIPPED "standard tig 1-0 is not served by the metadata store". The held-package-missing abort is tig-sdtm-leg-define-ct-missing-aborts.cdt.
+#run-product tig/1-0/sdtm
+#define-xml define-21-sdtm-2024-09-27.xml
+#ct-available sdtmct-2024-09-27
+dataset VS
+col VSSTAT type=Char
+---
+BOGUS
+---
+
+dataset TS
+col STUDYID  type=Char
+col TSPARMCD type=Char
+col TSVAL    type=Char
+col TSVCDREF type=Char
+col TSVCDVER type=Char
+---
+S1 | TCNTRL | PLACEBO | CDISC CT | 1999-01-01
+---

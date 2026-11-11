@@ -100,6 +100,9 @@ public final class AuthoredRuleAssembler
 
     private static final String STANDARDS = "Standards";
 
+    /** A {@code Standards} entry's leg of an Integrated Standard (the TIG leg, TX-D7). */
+    private static final String SUBSTANDARD = "Substandard";
+
     private static final String REFERENCES = "References";
 
     private static final String CITATIONS = "Citations";
@@ -708,7 +711,11 @@ public final class AuthoredRuleAssembler
         return out;
     }
 
-    /** A {@code (Name, Version)} a check's {@code Standards} block names. */
+    /**
+     * A {@code (Name, Version)} a check's {@code Standards} block names — the package tuple: for a
+     * TIG binding the name is the leg package's standard {@code TIG-<LEG>} ({@link TigLegPackages},
+     * {@code PLAN-engine-tig-standard-runs} PN-C11).
+     */
     public record StandardVersion(String name, String version)
     {
     }
@@ -716,7 +723,8 @@ public final class AuthoredRuleAssembler
 
     /**
      * One {@code Standards} entry {@link #standardsOf} drops: it lacks a {@code Name}, a
-     * {@code Version}, or both.
+     * {@code Version}, or both — or it is a TIG binding naming no leg in its {@code Substandard}
+     * (then both are present; {@code PLAN-engine-tig-standard-runs} TX-D7, TX-G6).
      *
      * @param authority
      *            the index of the authority entry (the outer {@code Standards} list)
@@ -737,11 +745,20 @@ public final class AuthoredRuleAssembler
      * standard tuples whose packages the rule is a member of (its family gates the rest).
      *
      * <p>
+     * ⭐ <b>A TIG binding names its leg's package</b> ({@code PLAN-engine-tig-standard-runs} TX-D7,
+     * PN-C11): {@code Name "TIG"}, {@code Substandard "SDTM"}, {@code Version "1.0"} is the pair
+     * {@code (TIG-SDTM, 1.0)} — the per-leg package whose one primary {@code tig/1-0/sdtm} gives
+     * the run its leg ({@link TigLegPackages}). The {@code Substandard} is consumed here, at
+     * packaging: the released rule keeps no {@code Standards}.
+     * </p>
+     *
+     * <p>
      * ⚠ <b>A half-specified entry is dropped silently</b> — one with a {@code Name} and no
-     * {@code Version}, or the reverse, is no package tuple. That keeps this method total for the
-     * rule editor, which reads it on drafts where a half-typed entry is normal. A caller that must
-     * not lose an entry (the corpus packaging) asks {@link #incompleteStandards} for the dropped
-     * ones (EL2, catalog G-4; the corpus schema {@code rule-check.schema.json} is the first guard).
+     * {@code Version}, the reverse, or a TIG binding naming no leg, is no package tuple. That keeps
+     * this method total for the rule editor, which reads it on drafts where a half-typed entry is
+     * normal. A caller that must not lose an entry (the corpus packaging) asks
+     * {@link #incompleteStandards} for the dropped ones (EL2, catalog G-4; the corpus schema
+     * {@code rule-check.schema.json} is the first guard).
      * </p>
      *
      * @param aCheck
@@ -767,9 +784,11 @@ public final class AuthoredRuleAssembler
             {
                 String name = textOrNull(std.get("Name"));
                 String version = textOrNull(std.get("Version"));
-                if (name != null && version != null)
+                String standard = name == null ? null
+                        : TigLegPackages.packageStandard(name, textOrNull(std.get(SUBSTANDARD)));
+                if (standard != null && version != null)
                 {
-                    out.add(new StandardVersion(name, version));
+                    out.add(new StandardVersion(standard, version));
                 }
             }
         }
@@ -779,7 +798,8 @@ public final class AuthoredRuleAssembler
 
     /**
      * Every {@code Standards} entry {@link #standardsOf} drops — a {@code Name} without a
-     * {@code Version}, a {@code Version} without a {@code Name}, or neither — in authored order.
+     * {@code Version}, a {@code Version} without a {@code Name}, neither, or a TIG binding whose
+     * {@code Substandard} names no TIG leg — in authored order.
      *
      * @param aCheck
      *            the check node
@@ -804,7 +824,8 @@ public final class AuthoredRuleAssembler
                 {
                     String name = textOrNull(std.get("Name"));
                     String version = textOrNull(std.get("Version"));
-                    if (name == null || version == null)
+                    if (name == null || version == null || TigLegPackages.packageStandard(name,
+                            textOrNull(std.get(SUBSTANDARD))) == null)
                     {
                         out.add(new IncompleteStandard(a, e, name, version));
                     }
@@ -817,7 +838,10 @@ public final class AuthoredRuleAssembler
     }
 
 
-    /** True iff the check's {@code Standards} block names the given {@code (name, version)}. */
+    /**
+     * True iff the check's {@code Standards} block names the given package {@code (name, version)}
+     * — a TIG rule only its leg's {@code TIG-<LEG>} package ({@link #standardsOf}).
+     */
     public static boolean belongs(JsonNode aCheck, String aName, String aVersion)
     {
         for (StandardVersion sv : standardsOf(aCheck))
@@ -893,7 +917,7 @@ public final class AuthoredRuleAssembler
                 {
                     JsonNode rid = ref.get("Rule_Identifier");
                     String base = String.join("|", org, refText(std.get("Name")),
-                            refText(std.get("Version")), refText(std.get("Substandard")),
+                            refText(std.get("Version")), refText(std.get(SUBSTANDARD)),
                             rid == null ? "" : refText(rid.get("Id")),
                             rid == null ? "" : refText(rid.get("Version")));
                     int n = seen.merge(base, 1, Integer::sum) - 1;

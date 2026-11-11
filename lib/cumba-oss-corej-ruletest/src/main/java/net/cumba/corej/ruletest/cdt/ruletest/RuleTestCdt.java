@@ -20,6 +20,8 @@ import java.util.Objects;
 import java.util.Set;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.exec.OperatorRegistry;
+import net.cumba.corej.core.exec.ScopeMatcher;
+import net.cumba.corej.core.exec.TigLegs;
 import net.cumba.corej.ruletest.cdt.CdtLoader;
 import net.cumba.corej.ruletest.cdt.ruletest.RuleTestScenario.Verdict;
 import net.cumba.datatable.IDataTable;
@@ -195,6 +197,7 @@ public final class RuleTestCdt
         String expectCtMismatch = null;
         int expectCtMismatchLine = -1;
         String runProduct = null;
+        String useCase = null;
         // #collected-dates: the run's declared collected-date convention (P10b, G-511)
         net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDates = null;
         // #reported-absent: the datasets the scenario declares absent AND reported (Fix #222).
@@ -353,6 +356,14 @@ public final class RuleTestCdt
                 }
                 runProduct = parseRunProductPayload(tokens, aSource, d.lineIdx);
             }
+            case "use-case" ->
+            {
+                if (useCase != null)
+                {
+                    throw error(aSource, d.lineIdx, "duplicate #use-case directive");
+                }
+                useCase = parseUseCasePayload(tokens, aSource, d.lineIdx);
+            }
             case "collected-dates" ->
             {
                 if (collectedDates != null)
@@ -378,7 +389,7 @@ public final class RuleTestCdt
                             + "#define, #define-include, #define-xml, #dictionaries, #runLevel, "
                             + "#ct-packages, #ct-available, #expect-abort, #expect-ct-mismatch, "
                             + "#expect-execution-error, #expect-skip-reason, #run-product, "
-                            + "#collected-dates, #reported-absent, or #codetable)");
+                            + "#use-case, #collected-dates, #reported-absent, or #codetable)");
             }
         }
         if (!sawTest)
@@ -478,6 +489,7 @@ public final class RuleTestCdt
         }
 
         LibraryRef libraryRef = buildLibraryRef(libraryRefLines, aSource);
+        checkTigLegsAgree(libraryRef, runProduct, libraryRefLines, aSource);
 
         // D2: a scenario tests either the inline synthetic provider or the real CDISC Library,
         // never a blend. Reject any mix of #library-ref with #library / #library-include.
@@ -595,7 +607,7 @@ public final class RuleTestCdt
                 .expectedViolations(expectedViolations).ctPackages(ctPackages)
                 .ctAvailable(ctAvailable).expectAbort(expectAbort)
                 .expectCtMismatch(expectCtMismatch).expectErrorMessage(expectErrorMessage)
-                .expectSkipReason(expectSkipReason).runProduct(runProduct)
+                .expectSkipReason(expectSkipReason).runProduct(runProduct).useCase(useCase)
                 .collectedDates(collectedDates).codetables(codetableLines)
                 .reportedAbsent(reportedAbsent == null ? List.of() : reportedAbsent).build();
     }
@@ -732,8 +744,15 @@ public final class RuleTestCdt
      * #library-ref standard=adamig version=1-3
      * #library-ref standard=adamig version=1-3 companion=none
      * #library-ref standard=adamig version=1-1 product=adam/adam-adae-1-0
-     * #library-ref standard=sdtmig version=3-4 ct=sdtmct-2024-09-27 substandard=sdtm
+     * #library-ref standard=sdtmig version=3-4 ct=sdtmct-2024-09-27
+     * #library-ref standard=tig version=1-0 substandard=send ct=sendct-2024-09-27
      * }</pre>
+     *
+     * <p>
+     * {@code substandard=} is the TIG leg ({@code PLAN-engine-tig-standard-runs} TX-D9): required
+     * on a {@code standard=tig} ref and one of {@code sdtm}, {@code send}, {@code cdash},
+     * {@code adam}; a parse error on any other standard (it would be silently inert there).
+     * </p>
      */
     private static @Nullable LibraryRef buildLibraryRef(List<LibLine> aLines, String aSource)
     {
@@ -799,7 +818,8 @@ public final class RuleTestCdt
         {
             throw error(aSource, firstLine, "#library-ref: missing required version=");
         }
-        checkProducts(standard, version, products, productLines, aSource);
+        substandard = checkSubstandard(standard, substandard, aSource, firstLine);
+        checkProducts(standard, version, substandard, products, productLines, aSource);
         return builder.standard(standard).version(version).products(products)
                 .substandard(substandard).companion(companion).build();
     }
@@ -857,17 +877,24 @@ public final class RuleTestCdt
      * error naming the product's line: an extra on a non-ADaM ref, the primary product itself, a
      * key given twice ({@code DeclaredAdamProducts} would silently skip or dedupe each).
      */
-    private static void checkProducts(String aStandard, String aVersion, List<String> aProducts,
-            List<Integer> aLines, String aSource)
+    private static void checkProducts(String aStandard, String aVersion,
+            @Nullable String aSubstandard, List<String> aProducts, List<Integer> aLines,
+            String aSource)
     {
-        String primary = net.cumba.cdisc.metadata.store.MetadataProductKeys
-                .standardsKey(aStandard, aVersion).toLowerCase(Locale.ROOT);
+        // a TIG ADaM-leg ref (substandard=adam) is an ADaM ref: its primary is the leg's product
+        // (PLAN-engine-tig-standard-runs X-41)
+        String family = TigLegs.isTig(aStandard)
+                ? Objects.requireNonNullElse(TigLegs.familyOfLeg(aSubstandard), "")
+                : aStandard.toLowerCase(Locale.ROOT);
+        String primary = net.cumba.cdisc.metadata.store.MetadataProductKeys.standardsKey(aStandard,
+                TigLegs.isTig(aStandard) ? TigLegs.legQualified(aVersion, aSubstandard) : aVersion)
+                .toLowerCase(Locale.ROOT);
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < aProducts.size(); i++)
         {
             String product = aProducts.get(i);
             int line = aLines.get(i);
-            if (!aStandard.toLowerCase(Locale.ROOT).startsWith("adam"))
+            if (!family.startsWith("adam"))
             {
                 throw error(aSource, line,
                         "#library-ref: product=" + product + " needs an ADaM" + " ref — standard="
@@ -1139,6 +1166,13 @@ public final class RuleTestCdt
         {
             aOut.write("#run-product ");
             aOut.write(runProduct);
+            aOut.write('\n');
+        }
+        String useCase = aScenario.getUseCase();
+        if (useCase != null)
+        {
+            aOut.write("#use-case ");
+            aOut.write(useCase);
             aOut.write('\n');
         }
         net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDates = aScenario
@@ -2113,6 +2147,77 @@ public final class RuleTestCdt
             }
         }
         return List.copyOf(ids);
+    }
+
+
+    /**
+     * {@code #use-case <CODE>} ({@code PLAN-engine-tig-standard-runs} TX-D9): the run's use case,
+     * one code of the shape a rule's {@code Scope.Use_Case} accepts
+     * ({@link ScopeMatcher#isWellFormedUseCaseValue}), as typed.
+     */
+    private static String parseUseCasePayload(List<String> aTokens, String aSource, int aLineIdx)
+    {
+        if (aTokens.size() != 2 || aTokens.get(1).contains(",")
+                || !ScopeMatcher.isWellFormedUseCaseValue(aTokens.get(1)))
+        {
+            throw error(aSource, aLineIdx,
+                    "#use-case expects exactly one use case code, e.g. '#use-case INDH' (a run has"
+                            + " one use case; a rule's Scope.Use_Case may list several)");
+        }
+        return aTokens.get(1);
+    }
+
+
+    /**
+     * TX-D9: {@code substandard=} is the TIG leg — required on a {@code standard=tig} ref and one
+     * of the four legs, lower-cased; on any other standard it would be silently inert, so a parse
+     * error. Returns the canonical leg ({@code null} on a non-TIG ref).
+     */
+    private static @Nullable String checkSubstandard(String aStandard,
+            @Nullable String aSubstandard, String aSource, int aLineIdx)
+    {
+        if (!TigLegs.isTig(aStandard))
+        {
+            if (aSubstandard != null)
+            {
+                throw error(aSource, aLineIdx, "#library-ref: substandard=" + aSubstandard
+                        + " is only meaningful on a standard=tig ref (it names the TIG leg);"
+                        + " standard=" + aStandard + " has no legs");
+            }
+            return null;
+        }
+        String leg = aSubstandard == null ? null : aSubstandard.toLowerCase(Locale.ROOT);
+        if (leg == null || TigLegs.familyOfLeg(leg) == null)
+        {
+            throw error(aSource, aLineIdx, "#library-ref: standard=tig needs substandard=<leg>"
+                    + " (sdtm, send, cdash or adam), got "
+                    + (aSubstandard == null ? "none" : "'" + aSubstandard + "'")
+                    + " — the leg decides the scenario's metadata product, CT roots and package");
+        }
+        return leg;
+    }
+
+
+    /**
+     * TX-D9: a scenario naming its TIG leg twice — {@code #run-product tig/<v>/<leg>} and
+     * {@code #library-ref standard=tig … substandard=<leg>} — must name the same leg; both resolve
+     * through {@link TigLegs}, so a mismatch is the author's, and a parse error.
+     */
+    private static void checkTigLegsAgree(@Nullable LibraryRef aRef, @Nullable String aRunProduct,
+            List<LibLine> aRefLines, String aSource)
+    {
+        if (aRef == null || aRunProduct == null || !aRef.isTig()
+                || !aRunProduct.startsWith(TigLegs.TIG + "/"))
+        {
+            return;
+        }
+        String runLeg = TigLegs.legOf(aRunProduct);
+        if (!Objects.equals(runLeg, aRef.getSubstandard()))
+        {
+            throw error(aSource, aRefLines.get(0).lineIdx(),
+                    "#library-ref substandard=" + aRef.getSubstandard() + " and #run-product "
+                            + aRunProduct + " name different TIG legs");
+        }
     }
 
 

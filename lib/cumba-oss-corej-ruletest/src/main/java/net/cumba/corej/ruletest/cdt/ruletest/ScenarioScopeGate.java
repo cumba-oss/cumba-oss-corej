@@ -81,7 +81,29 @@ public final class ScenarioScopeGate
 
 
     /**
-     * The production scope verdict for the scenario's primary dataset.
+     * The production scope verdict for the scenario's primary dataset, with the run's use case
+     * judged FIRST, as {@code DatasetRuleResolver.describeScopeSkip} judges it
+     * ({@code PLAN-engine-tig-standard-runs} TX-D9, X-43: a scenario's {@code #use-case}).
+     *
+     * @param aRule
+     *            the rule
+     * @param aUseCase
+     *            the scenario's {@code #use-case}, or {@code null} (every rule applies)
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @return {@code null} when in scope, else the first failing axis's description
+     */
+    public static @Nullable String describeScopeMismatch(Rule aRule, @Nullable String aUseCase,
+            OverlayDataTable aPrimary)
+    {
+        String useCaseReason = ScopeMatcher.describeUseCaseMismatch(aRule, aUseCase);
+        return useCaseReason != null ? useCaseReason : describeScopeMismatch(aRule, aPrimary);
+    }
+
+
+    /**
+     * The production scope verdict for the scenario's primary dataset, for a run that names no use
+     * case.
      *
      * @param aRule
      *            the rule
