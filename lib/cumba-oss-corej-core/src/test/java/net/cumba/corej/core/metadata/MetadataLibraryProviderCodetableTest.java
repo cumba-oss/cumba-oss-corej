@@ -131,8 +131,10 @@ class MetadataLibraryProviderCodetableTest
     {
         StoredCtPackage withoutAgeu = new StoredCtPackage(CT_2026, List.of(NY, SETTING));
         MetadataLibraryProvider p = provider(CodetableFixtures.seeded(), withoutAgeu);
+        // PLAN-feature-codelist-names-not-ccodes CN-C1: the codelist by its submission value, the
+        // C-code in brackets (the pairing carries both)
         assertUnservable(
-                "codelist C66781 paired by codetable DD@2023-06-30 is not in the bound CT "
+                "codelist AGEU (C66781) paired by codetable DD@2023-06-30 is not in the bound CT "
                         + CT_2026,
                 p.getCodetableTerms("DD", "DD", List.of("DDTESTCD"), CodetableRole.UNIT));
         // control: the RESULT pairings name only NY and SETTING, both bound — answered

@@ -193,8 +193,8 @@ final class CodetableResolver
                 if (codelist.isEmpty())
                 {
                     return new CodetableAnswer.Unservable(
-                            "codelist " + pairing.codelistConceptId() + " paired by codetable "
-                                    + spelled + " is not in the bound CT " + headCtPackageId);
+                            "codelist " + named(pairing) + " paired by codetable " + spelled
+                                    + " is not in the bound CT " + headCtPackageId);
                 }
                 bound.put(pairing.codelistConceptId(), codelist.get());
             }
@@ -209,6 +209,18 @@ final class CodetableResolver
             }
         }
         return new CodetableAnswer.Pairings(terms);
+    }
+
+
+    /**
+     * A pairing's codelist as a reason names it (PLAN-feature-codelist-names-not-ccodes CN-C1):
+     * {@code SEX (C66731)} when the pairing carries the submission value, else the C-code alone.
+     */
+    private static String named(CodetablePairing aPairing)
+    {
+        String sv = aPairing.codelistSubmissionValue();
+        return sv != null && !sv.isBlank() ? sv + " (" + aPairing.codelistConceptId() + ")"
+                : aPairing.codelistConceptId();
     }
 
 
