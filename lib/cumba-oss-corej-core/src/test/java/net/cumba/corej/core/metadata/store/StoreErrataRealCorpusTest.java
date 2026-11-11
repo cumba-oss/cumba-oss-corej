@@ -36,13 +36,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * ⭐ The errata register against the REAL seed source (PLAN-store-library-content-errata, D4): a
- * seed of the corpus's two standards pickles — the products only; the CT packages are not needed
- * and a directory holding just those two files enumerates none, which keeps this seed at seconds
- * rather than the minutes of {@link StoreSeederRealDataConformanceTest} — must apply <b>every</b>
- * register entry: zero stale, zero unreached. A stale entry means CDISC fixed the value upstream
- * (or a normalisation rule moved under the register) and the entry must be retired; an unreached
- * one means the register names a product or variable the source no longer carries. Either is a red
- * test, never a silent skip.
+ * seed of the corpus's two standards pickles plus the one CT package the register names
+ * ({@code sendct-2018-12-21}, entry {@code ct.1}, PLAN-bugfix-ct-quoted-values P1b) — no other
+ * package is enumerated, which keeps this seed at seconds rather than the minutes of
+ * {@link StoreSeederRealDataConformanceTest} — must apply <b>every</b> register entry: zero stale,
+ * zero unreached. A stale entry means CDISC fixed the value upstream (or a normalisation rule moved
+ * under the register) and the entry must be retired; an unreached one means the register names a
+ * product or variable the source no longer carries. Either is a red test, never a silent skip.
  *
  * <p>
  * The same seed proves the owner rule (no label ends in a footnote marker) over the whole corpus
@@ -73,7 +73,9 @@ class StoreErrataRealCorpusTest
         assumeTrue(RealCorpusLocator.locate().isPresent(), RealCorpusLocator.ABSENT_MESSAGE);
         Path corpus = RealCorpusLocator.locate().orElseThrow();
         Path source = Files.createDirectories(sharedTemp.resolve("products-only"));
-        for (String file : List.of("standards_details.pkl", "standards_models.pkl"))
+        // PLAN-bugfix-ct-quoted-values P1b: the one CT package the register names (ct.1, #493)
+        for (String file : List.of("standards_details.pkl", "standards_models.pkl",
+                "sendct-2018-12-21.pkl"))
         {
             Files.copy(corpus.resolve(file), source.resolve(file));
         }
@@ -124,8 +126,8 @@ class StoreErrataRealCorpusTest
                 "applied in register order, every one");
         Set<String> issues = new TreeSet<>();
         entries.forEach(e -> issues.add(e.issue().substring(0, e.issue().indexOf('.'))));
-        assertEquals(Set.of("#282", "#283", "#284"), issues,
-                "the three applied issues, never #285");
+        assertEquals(Set.of("#282", "#283", "#284", "#493"), issues,
+                "the applied issues, never #285 (#493: sendct-2018-12-21's CSV-wrapped values)");
         assertTrue(entries.size() > 500,
                 "the register holds the three issues' rows: " + entries.size());
     }
