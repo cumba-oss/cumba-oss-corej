@@ -9,17 +9,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
 import net.cumba.corej.core.exec.OutputEntryKind;
 import net.cumba.corej.core.exec.RecordKeyResolver;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.Violation;
+import net.cumba.corej.core.exec.ViolationPartners;
 import net.cumba.corej.core.model.Executability;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.help.CDT;
 import net.cumba.datatable.report.FindingKind;
 import net.cumba.datatable.report.FindingLocations;
+import net.cumba.datatable.report.FindingMerge;
 import net.cumba.datatable.report.FindingScope;
+import net.cumba.datatable.report.PartnerRowSlab;
 import net.cumba.datatable.report.RowFindingSlab;
 import net.cumba.datatable.report.Severity;
 import net.cumba.datatable.report.SkippedRuleEntry;
@@ -336,6 +338,25 @@ public final class ValidationReportBuilder
         // the same way). The augmentation lets JsonReportWriter and the UI keep reading USUBJID/SEQ
         // from the slab values map exactly as before.
         Map<GroupKey, List<Violation>> byKey = new LinkedHashMap<>();
+        // PLAN-feature-finding-merge-view FMV-D1 / FMV-R4: the merge the execution was evaluated
+        // on rides on every finding of it; the partner rows are aligned with the execution's
+        // violation list, so each group remembers its violations' positions in that list — only
+        // when there are partner rows at all (no merge: nothing is allocated)
+        FindingMerge merge = aResult.getMerge();
+        ViolationPartners partners = merge == null ? null : aResult.getPartnerRows();
+        if (merge != null && partners != null)
+        {
+            int parts = merge.getParts().size();
+            if (partners.size() != violations.size() || partners.partCount() != parts)
+            {
+                throw new IllegalStateException("rule " + coreIdOf(aRule) + " on " + aDomain + ": "
+                        + partners + " is not aligned with " + violations.size()
+                        + " violations of a " + parts + "-part merge");
+            }
+        }
+        Map<GroupKey, Positions> positionsByKey = partners == null ? Map.of()
+                : new java.util.HashMap<>();
+        int position = 0;
         for (Violation v : violations)
         {
             Collapse collapse = collapse(withIdentity(v));
@@ -353,6 +374,11 @@ public final class ValidationReportBuilder
             GroupKey key = new GroupKey(List.copyOf(collapse.names()), v.getLevel(),
                     namedColumnsOf(collapse, v));
             byKey.computeIfAbsent(key, _ -> new ArrayList<>()).add(v);
+            if (partners != null)
+            {
+                positionsByKey.computeIfAbsent(key, _ -> new Positions()).add(position);
+            }
+            position++;
         }
 
         FindingScope scope = scopeOf(aRule);
@@ -367,10 +393,24 @@ public final class ValidationReportBuilder
             List<Violation> group = e.getValue();
 
             RowFindingSlab.Builder slabBuilder = RowFindingSlab.builder(vc);
-            for (Violation v : group)
+            // FMV-D5: partner rows only where every occurrence of the finding is a record-level
+            // one (a dataset verdict, a collapsed or a Group finding of the same execution holds
+            // fillers); added in the row slab's own loop, so the two builders sort alike
+            Positions positions = partners == null ? null : positionsByKey.get(e.getKey());
+            PartnerRowSlab.Builder partnerBuilder = partners != null && positions != null
+                    && positions.allRecorded(partners)
+                            ? PartnerRowSlab.builder(partners.partCount())
+                            : null;
+            for (int i = 0; i < group.size(); i++)
             {
+                Violation v = group.get(i);
                 String[] values = rowValues(withIdentity(v), names, coreId, v);
-                slabBuilder.addRow(Math.toIntExact(v.getRow()), values);
+                int row = Math.toIntExact(v.getRow());
+                slabBuilder.addRow(row, values);
+                if (partnerBuilder != null && partners != null && positions != null)
+                {
+                    partners.addTo(partnerBuilder, row, positions.at(i));
+                }
             }
 
             // The finding's key channel. D29 (phase 5b): a Group-sensitivity finding is LOCATED
@@ -471,10 +511,54 @@ public final class ValidationReportBuilder
                     .executability(executability).scope(findingScope)
                     .message(messageOf(aRule, e.getKey().level(), aResult, group))
                     .variableNames(names).namedColumns(named).location(location)
-                    .rows(slabBuilder.build()).keyRows(keySlab).build());
+                    .rows(slabBuilder.build()).keyRows(keySlab).merge(merge)
+                    .partnerRows(partnerBuilder == null ? null : partnerBuilder.build()).build());
         }
         return out;
     }
+
+    /**
+     * The positions of one finding's violations in the execution's violation list — the index
+     * {@link ViolationPartners} is aligned with ({@code PLAN-feature-finding-merge-view} FMV-D15);
+     * a growing {@code int} array, no boxing.
+     */
+    private static final class Positions
+    {
+
+        private int[] values = new int[8];
+
+        private int size;
+
+        void add(int aPosition)
+        {
+            if (size == values.length)
+            {
+                values = java.util.Arrays.copyOf(values, size * 2);
+            }
+            values[size++] = aPosition;
+        }
+
+
+        int at(int aIndex)
+        {
+            return values[aIndex];
+        }
+
+
+        /** Whether every violation of the finding is a record-level occurrence. */
+        boolean allRecorded(ViolationPartners aPartners)
+        {
+            for (int i = 0; i < size; i++)
+            {
+                if (!aPartners.isRecorded(values[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
 
     /**
      * The grouping key of a {@code RULE_VIOLATION} finding: the collapsed column schema, <b>the

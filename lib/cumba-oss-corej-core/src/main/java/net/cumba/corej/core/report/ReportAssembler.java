@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +25,8 @@ import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleIdentifier;
 import net.cumba.corej.core.run.DatasetExecutionSummary;
 import net.cumba.datatable.merge.MergeStandard;
+import net.cumba.datatable.report.FindingMerge;
+import net.cumba.datatable.report.PartnerRowSlab;
 import net.cumba.datatable.report.RowFindingSlab;
 import net.cumba.datatable.report.SkippedRuleEntry;
 import net.cumba.datatable.report.ValidationFinding;
@@ -695,6 +698,9 @@ public final class ReportAssembler
         {
             return out;
         }
+        // one JSON tree per descriptor INSTANCE: the findings of every rule that ran on one
+        // cached view share the view's descriptor, so it is converted once
+        IdentityHashMap<FindingMerge, Map<String, Object>> mergeTrees = new IdentityHashMap<>();
         for (ValidationReportMember member : report.getMembers())
         {
             String domain = member.getDomain();
@@ -705,7 +711,7 @@ public final class ReportAssembler
             String datasetLabel = datasetLabelFor(member);
             for (ValidationFinding finding : member.getFindings())
             {
-                out.add(buildCombinedFinding(finding, domain, datasetLabel));
+                out.add(buildCombinedFinding(finding, domain, datasetLabel, mergeTrees));
             }
         }
         out.sort(Comparator.<Map<String, Object>, String> comparing(m -> nullSafe(m, FIELD_CORE_ID))
@@ -715,7 +721,7 @@ public final class ReportAssembler
 
 
     private Map<String, Object> buildCombinedFinding(ValidationFinding finding, String domain,
-            String datasetLabel)
+            String datasetLabel, IdentityHashMap<FindingMerge, Map<String, Object>> mergeTrees)
     {
         RowFindingSlab slab = finding.getRows();
         List<String> names = finding.getVariableNames();
@@ -739,6 +745,21 @@ public final class ReportAssembler
         // stays byte-identical (no key field at all).
         boolean keyed = !keyVars.isEmpty() || loc.isGroupKeyed();
 
+        // the partner rows travel only with their merge, aligned 1:1 with the row slab
+        FindingMerge merge = finding.getMerge();
+        PartnerRowSlab partnerRows = merge == null ? null : finding.getPartnerRows();
+        if (merge != null && partnerRows != null)
+        {
+            int parts = merge.getParts().size();
+            if (partnerRows.occurrenceCount() != slab.rowCount()
+                    || partnerRows.partCount() != parts)
+            {
+                throw new IllegalStateException("finding " + finding.getRuleId() + " on " + domain
+                        + ": " + partnerRows + " is not aligned with " + slab.rowCount()
+                        + " rows of a " + parts + "-part merge");
+            }
+        }
+
         List<Map<String, Object>> rows = new ArrayList<>(slab.rowCount());
         for (int p = 0, rc = slab.rowCount(); p < rc; p++)
         {
@@ -758,6 +779,22 @@ public final class ReportAssembler
                 rowMap.put("keys", finding.getRowKeys(p)); // {} for an empty group key
             }
             rowMap.put("values", c.values());
+            // PLAN-feature-finding-merge-view FMV-R4 / FMV-R5: the partner record of each part of
+            // the finding's merge on this occurrence — positional with the merge's parts (a keyed
+            // partner and its own SUPP part share a qualifier, so no object keyed by it), the
+            // partner's 1-based real row or "" where none is recorded. Only on a row that names a
+            // record, only when the finding holds partner rows: every other row object stays
+            // byte-identical (the EC-40 `keys` precedent).
+            if (partnerRows != null && c.row() > 0)
+            {
+                List<Object> rowPartners = new ArrayList<>(partnerRows.partCount());
+                for (int part = 0; part < partnerRows.partCount(); part++)
+                {
+                    int partnerRow = partnerRows.rowAt(p, part);
+                    rowPartners.add(partnerRow == PartnerRowSlab.NONE ? "" : partnerRow + 1);
+                }
+                rowMap.put(FIELD_PARTNERS, rowPartners);
+            }
             rows.add(rowMap);
         }
 
@@ -791,8 +828,47 @@ public final class ReportAssembler
         {
             f.put(FIELD_COLUMNS, namedColumns);
         }
+        // PLAN-feature-finding-merge-view FMV-R5: the merge the finding was evaluated on — the
+        // descriptor's own JSON form, which the importer reads back into the same FindingMerge.
+        // Additive and finding-level, emitted only for a finding of a merge: every other finding
+        // object stays byte-identical, and a report without one stays Report_Version "2.0"
+        // (FMV-R11, ReportSections.toCombinedExportDocument).
+        if (merge != null)
+        {
+            f.put(FIELD_MERGE, mergeTrees.computeIfAbsent(merge, ReportAssembler::mergeTree));
+        }
         f.put("rows", rows);
         return f;
+    }
+
+    /**
+     * The v2 finding-level field carrying the merge the finding was evaluated on; see
+     * {@link #buildCombinedFinding}. Its presence on any finding makes the document
+     * {@code Report_Version "2.1"}.
+     */
+    public static final String FIELD_MERGE = "merge";
+
+    /**
+     * The v2 row-level field carrying the partner record of each part of the finding's
+     * {@link #FIELD_MERGE}; see {@link #buildCombinedFinding}.
+     */
+    public static final String FIELD_PARTNERS = "partners";
+
+    /** Renders a {@link FindingMerge} into the plain map / list tree the export document holds. */
+    private static final com.fasterxml.jackson.databind.ObjectMapper MERGE_MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /**
+     * A descriptor as the export document carries it: its JSON form as an unmodifiable tree of
+     * maps, lists and scalars — the same shape a document parsed back from its bytes has, so a
+     * fresh document and a recovered one compare equal.
+     */
+    private static Map<String, Object> mergeTree(FindingMerge merge)
+    {
+        Map<String, Object> tree = MERGE_MAPPER.convertValue(merge,
+                new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>()
+                {
+                });
+        return java.util.Collections.unmodifiableMap(tree);
     }
 
     /**

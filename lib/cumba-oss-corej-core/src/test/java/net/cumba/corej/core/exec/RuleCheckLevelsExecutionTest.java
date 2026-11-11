@@ -901,4 +901,153 @@ class RuleCheckLevelsExecutionTest
                         .toList(),
                 m.getViolations()::toString);
     }
+
+    // ------------------------------------------------------------------
+    // PLAN-feature-finding-merge-view FMV-T24 (FMV-D15): the levels' merge re-aligns partner rows
+    // ------------------------------------------------------------------
+
+
+    /** AE in another order than DM's subjects: records 0 = P2 / N, 1 = P1 / Y, 2 = P1 / N. */
+    private static IDataTable aeOutOfOrder()
+    {
+        return RealTables.of("AE").str("USUBJID", "P2", "P1", "P1").str("AESEQ", "1", "1", "2")
+                .str("AESDTH", "N", "Y", "N").build();
+    }
+
+
+    private static RuleExecutionResult runOutOfOrder(Rule aRule, int aCap)
+    {
+        IDataTable ae = aeOutOfOrder();
+        Outcome outcome = aRule.getOutcome();
+        assertNotNull(outcome);
+        outcome.setOutputVariables(List.of("USUBJID", "AE.AESEQ"));
+        return RuleRunnerCalls.execute(aRule, joinPrimary(), name -> "AE".equals(name) ? ae : null,
+                "DM", null, null, null, aCap, null, null, null, Set.of(), Set.of(), Severity.INFO);
+    }
+
+
+    /** Each violation as {@code LEVEL primaryRow->AE record}; {@code *} for a filler. */
+    private static List<String> levelPartners(RuleExecutionResult aResult)
+    {
+        ViolationPartners partners = aResult.getPartnerRows();
+        assertNotNull(partners, "a levelled merge rule keeps its partner rows");
+        assertEquals(aResult.getViolations().size(), partners.size(),
+                "aligned with the merged, capped violation list");
+        List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < partners.size(); i++)
+        {
+            Violation v = aResult.getViolations().get(i);
+            out.add(v.getLevel() + " " + v.getRow() + "->"
+                    + (partners.isRecorded(i) ? String.valueOf(partners.rowAt(i, 0)) : "*"));
+        }
+        return out;
+    }
+
+
+    @Test
+    @DisplayName("FMV-T24: a cross-level claim drops the finding and its partner row together")
+    void theLevelsPartnerRowsFollowTheSurvivingFindings() throws IOException
+    {
+        // ERROR fires on P1's AE record 1; INFO fires on all three AE records and re-derives
+        // ERROR's unit first — dropped — then keeps P1's record 2 and P2's record 0
+        RuleExecutionResult r = runOutOfOrder(joinedRule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      AE.AESDTH == "Y"
+                  INFO:
+                    expression: >-
+                      AE.AESDTH == "Y" or AE.AESDTH == "N"
+                """), Integer.MAX_VALUE);
+        assertNotNull(r.getMerge(), "the levelled result names the merge once");
+        assertEquals(List.of("ERROR 0->1", "INFO 0->2", "INFO 1->0"), levelPartners(r));
+    }
+
+
+    @Test
+    @DisplayName("FMV-T24: the per-rule cap trims the merged findings and their partner rows alike")
+    void theCapTrimsThePartnerRowsWithTheFindings() throws IOException
+    {
+        RuleExecutionResult r = runOutOfOrder(joinedRule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      AE.AESDTH == "Y"
+                  INFO:
+                    expression: >-
+                      AE.AESDTH == "N"
+                """), 2);
+        assertEquals(List.of("ERROR 0->1", "INFO 0->2"), levelPartners(r),
+                "each level materialises at most the cap, the merged list is capped once");
+    }
+
+
+    @Test
+    @DisplayName("FMV-D5: a level that reports a dataset verdict holds a filler beside the record level's rows")
+    void aDatasetVerdictLevelHoldsAFiller() throws IOException
+    {
+        // ERROR is dataset-constant (one verdict, no row); INFO is per record
+        RuleExecutionResult r = runOutOfOrder(joinedRule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      record_count() > 0
+                  INFO:
+                    expression: >-
+                      AE.AESDTH == "N"
+                """), Integer.MAX_VALUE);
+        assertEquals(List.of("ERROR " + Violation.NO_ROW + "->*", "INFO 0->2", "INFO 1->0"),
+                levelPartners(r));
+    }
+
+
+    @Test
+    @DisplayName("FMV-T24: the merged partner rows grow with the findings, level after level")
+    void theMergedPartnerRowsGrowWithTheFindings() throws IOException
+    {
+        // 40 subjects, each with one AE record stored in REVERSE subject order: subject i pairs
+        // with AE record 39 - i. ERROR claims the even subjects, INFO the odd ones — past the
+        // slab's first allocation, across two levels
+        int n = 40;
+        String[] subjects = new String[n];
+        String[] aeSubjects = new String[n];
+        String[] seq = new String[n];
+        String[] death = new String[n];
+        for (int i = 0; i < n; i++)
+        {
+            subjects[i] = "P" + i;
+            aeSubjects[n - 1 - i] = "P" + i;
+            seq[n - 1 - i] = String.valueOf(i);
+            death[n - 1 - i] = i % 2 == 0 ? "Y" : "N";
+        }
+        IDataTable dm = RealTables.of("DM").str("USUBJID", subjects).build();
+        IDataTable ae = RealTables.of("AE").str("USUBJID", aeSubjects).str("AESEQ", seq)
+                .str("AESDTH", death).build();
+        Rule rule = joinedRule("""
+                Check:
+                  ERROR:
+                    expression: >-
+                      AE.AESDTH == "Y"
+                  INFO:
+                    expression: >-
+                      AE.AESDTH == "N"
+                """);
+        Outcome outcome = rule.getOutcome();
+        assertNotNull(outcome);
+        outcome.setOutputVariables(List.of("USUBJID", "AE.AESEQ"));
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, dm,
+                name -> "AE".equals(name) ? ae : null, "DM", null, null, null, Integer.MAX_VALUE,
+                null, null, null, Set.of(), Set.of(), Severity.INFO);
+        ViolationPartners partners = r.getPartnerRows();
+        assertNotNull(partners);
+        assertEquals(n, r.getViolations().size());
+        assertEquals(n, partners.size());
+        for (int i = 0; i < n; i++)
+        {
+            Violation v = r.getViolations().get(i);
+            assertEquals(i < n / 2 ? Severity.ERROR : Severity.INFO, v.getLevel(), "finding " + i);
+            assertEquals(n - 1 - v.getRow(), partners.rowAt(i, 0),
+                    "the AE record of DM row " + v.getRow() + " at finding " + i);
+        }
+    }
 }

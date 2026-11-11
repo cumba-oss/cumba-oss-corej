@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -49,6 +50,15 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
+ * <b>Partner records</b> ({@code PLAN-feature-finding-merge-view} FMV-R4, FMV-D15): a record-level
+ * site of an execution on a merged view stores through
+ * {@link #store(Violation, MergedEvaluation.Built, long)}, and the sink keeps the partner record of
+ * each part in one growing {@code int} slab aligned with {@link #stored()} — no array and no object
+ * per finding, and {@link Violation} carries nothing of it. The slab exists only once such a store
+ * happened on a view that records a partner; every other execution allocates nothing.
+ * </p>
+ *
+ * <p>
  * Not thread-safe: a sink belongs to one rule execution running on one thread.
  * </p>
  */
@@ -63,6 +73,14 @@ public final class ViolationSink
 
     /** The identities claimed so far — {@code null} until the first {@link #claim}. */
     private @Nullable Set<Object> claimed;
+
+    /**
+     * The partner rows, {@link #partCount} per stored finding — {@code null} until the first
+     * recording {@link #store(Violation, MergedEvaluation.Built, long)}.
+     */
+    private int @Nullable [] partners;
+
+    private int partCount;
 
     /**
      * @param cap
@@ -90,8 +108,79 @@ public final class ViolationSink
      */
     public void store(Violation v)
     {
+        padPartners();
         stored.add(v);
         total++;
+    }
+
+
+    /**
+     * {@link #store(Violation)} for a <b>record-level</b> finding of an execution on a merged view
+     * ({@code PLAN-feature-finding-merge-view} FMV-D15): the partner record of every part on the
+     * finding's evaluation row is read into the sink's slab ({@link #partners()}), aligned with the
+     * stored finding. A view that records no partner (its parts are supplemental qualifiers only)
+     * stores exactly like {@link #store(Violation)}.
+     *
+     * @param v
+     *            the finding
+     * @param view
+     *            the execution's merged view
+     * @param evalRow
+     *            the finding's row on the view's evaluation table
+     * @throws IllegalStateException
+     *             when an earlier store recorded another part count
+     */
+    public void store(Violation v, MergedEvaluation.Built view, long evalRow)
+    {
+        if (!view.recordsPartners())
+        {
+            store(v);
+            return;
+        }
+        int parts = view.partCount();
+        int at = stored.size() * parts;
+        int[] slab = partners;
+        if (slab == null)
+        {
+            // the first record: every finding stored so far was none (a filler each)
+            partCount = parts;
+            slab = new int[Math.max(at + parts, Math.min(cap, 64) * parts)];
+            for (int i = 0; i < at; i += parts)
+            {
+                ViolationPartners.fill(slab, i, parts);
+            }
+        }
+        else if (parts != partCount)
+        {
+            throw new IllegalStateException("one execution records the partners of one view: "
+                    + partCount + " parts so far, now " + parts);
+        }
+        else if (at + parts > slab.length)
+        {
+            slab = Arrays.copyOf(slab, Math.max(at + parts, slab.length * 2));
+        }
+        partners = slab;
+        view.partnerRows(evalRow, slab, at);
+        stored.add(v);
+        total++;
+    }
+
+
+    /** Keeps the slab aligned when a finding without a partner record joins {@link #stored}. */
+    private void padPartners()
+    {
+        int[] slab = partners;
+        if (slab == null)
+        {
+            return;
+        }
+        int at = stored.size() * partCount;
+        if (at + partCount > slab.length)
+        {
+            slab = Arrays.copyOf(slab, Math.max(at + partCount, slab.length * 2));
+            partners = slab;
+        }
+        ViolationPartners.fill(slab, at, partCount);
     }
 
 
@@ -130,6 +219,7 @@ public final class ViolationSink
     {
         if (wantsMore())
         {
+            padPartners();
             stored.add(v);
         }
         total++;
@@ -157,6 +247,21 @@ public final class ViolationSink
     public List<Violation> stored()
     {
         return List.copyOf(stored);
+    }
+
+
+    /**
+     * The partner records of the {@linkplain #stored() stored} findings, aligned with them, or
+     * {@code null} when no record-level finding was stored on a view that records a partner
+     * ({@code PLAN-feature-finding-merge-view} FMV-D15) — every execution without a merge.
+     *
+     * @return the partner records, or {@code null}
+     */
+    public @Nullable ViolationPartners partners()
+    {
+        int[] slab = partners;
+        return slab == null ? null
+                : new ViolationPartners(partCount, Arrays.copyOf(slab, stored.size() * partCount));
     }
 
 

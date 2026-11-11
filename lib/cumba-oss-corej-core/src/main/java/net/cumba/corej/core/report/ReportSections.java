@@ -78,10 +78,17 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     /** The v2-only section key; absent from a v1 document. */
     static final String FINDINGS = "Findings";
 
-    /** The v2 discriminator key and its only value. */
+    /** The v2 discriminator key; its values are {@code "2.0"} and {@code "2.1"}. */
     static final String REPORT_VERSION = "Report_Version";
 
     private static final String REPORT_VERSION_2 = "2.0";
+
+    /**
+     * The {@link #REPORT_VERSION} of a document some finding of which carries the merge it was
+     * evaluated on ({@code PLAN-feature-finding-merge-view} FMV-R11): a reader of {@code "2.0"}
+     * refuses the two fields, so only a document that holds them says {@code "2.1"}.
+     */
+    private static final String REPORT_VERSION_2_1 = "2.1";
 
     /**
      * ⭐ <b>v2-only</b> key carrying the run's effective numeric-comparison tolerance (decision
@@ -233,8 +240,11 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     /**
      * Projects these sections into the <b>v2</b> combined-finding export document: the flat
      * {@code Issue_Details} is replaced by the combined {@code Findings} array and a
-     * {@code Report_Version} discriminator leads the document. The shared metadata sections come
-     * from the same assembly as v1.
+     * {@code Report_Version} discriminator leads the document — {@code "2.1"} when a finding
+     * carries the merge it was evaluated on, else {@code "2.0"}
+     * ({@code PLAN-feature-finding-merge-view} FMV-R11: a report without a merge finding stays
+     * readable by every released reader). The shared metadata sections come from the same assembly
+     * as v1.
      *
      * <p>
      * ⚠ {@code Conformance_Details} is the <b>one</b> section that is not byte-identical to v1: it
@@ -255,7 +265,8 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     public Map<String, Object> toCombinedExportDocument()
     {
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put(REPORT_VERSION, REPORT_VERSION_2);
+        root.put(REPORT_VERSION,
+                carriesMergeFields(combinedFindings()) ? REPORT_VERSION_2_1 : REPORT_VERSION_2);
         root.put(CONFORMANCE_DETAILS, conformanceDetails());
         root.put(DATASET_DETAILS, datasetDetails());
         root.put(ISSUE_SUMMARY, issueSummary());
@@ -263,6 +274,37 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
         root.put(RULES_REPORT, rulesReport());
         root.put(SKIPPED_RULES, skippedRules());
         return root;
+    }
+
+
+    /**
+     * Whether a finding carries the merge it was evaluated on, or a row of one its partner records
+     * ({@code PLAN-feature-finding-merge-view} FMV-R5) — read off the document itself, so a
+     * document recovered through {@link #fromExportDocument} answers as the freshly assembled one
+     * did. The writer puts partner rows only under a merge; both are asked so a document from
+     * elsewhere cannot carry a 2.1 field under a 2.0 header.
+     */
+    private static boolean carriesMergeFields(List<Map<String, Object>> findings)
+    {
+        for (Map<String, Object> finding : findings)
+        {
+            if (finding.containsKey(ReportAssembler.FIELD_MERGE))
+            {
+                return true;
+            }
+            if (finding.get("rows") instanceof List<?> rows)
+            {
+                for (Object row : rows)
+                {
+                    if (row instanceof Map<?, ?> cells
+                            && cells.containsKey(ReportAssembler.FIELD_PARTNERS))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
 

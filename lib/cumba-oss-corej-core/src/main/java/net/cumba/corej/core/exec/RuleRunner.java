@@ -1135,7 +1135,8 @@ public final class RuleRunner
                 logKeyDropWarnings(keyDropWarnings);
                 try
                 {
-                    return executeAgainst(rule, ruleId, message, check, ctx, levels);
+                    return stampMerge(rule, mergedView,
+                            executeAgainst(rule, ruleId, message, check, ctx, levels));
                 }
                 catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)
                 {
@@ -1850,6 +1851,9 @@ public final class RuleRunner
             boolean grouped)
     {
         List<Violation> merged = new ArrayList<>();
+        // PLAN-feature-finding-merge-view FMV-D15: this loop drops, merges and caps a level's
+        // violations, so the partner rows are re-aligned here, row by surviving violation
+        LevelPartners mergedPartners = new LevelPartners();
         Set<FindingUnit> claimed = new LinkedHashSet<>();
         long total = 0;
         long totalRows = RealRows.count(ctx.getTable());
@@ -1931,8 +1935,11 @@ public final class RuleRunner
             // expandedJoinRowsAreOneFindingAtTheClaimingRungAndTheWeakerRungAddsNone and
             // aWeakerRungKeepsAFindingOnADifferentRelatedRecord.
             List<FindingUnit> claimedHere = new ArrayList<>();
-            for (Violation v : result.getViolations())
+            ViolationPartners levelPartners = result.getPartnerRows();
+            List<Violation> levelViolations = result.getViolations();
+            for (int i = 0; i < levelViolations.size(); i++)
             {
+                Violation v = levelViolations.get(i);
                 FindingUnit unit = FindingUnit.of(v);
                 if (claimed.contains(unit))
                 {
@@ -1940,6 +1947,7 @@ public final class RuleRunner
                     continue;
                 }
                 claimedHere.add(unit);
+                mergedPartners.add(merged.size(), levelPartners, i);
                 // The surviving violation is the level's own, re-stamped with the claiming level
                 // and NOTHING else changed: withLevel copies every sibling field. Until
                 // PLAN-finding-values-record-level-only (§7 M3) this rebuilt with the 7-arg
@@ -1975,10 +1983,84 @@ public final class RuleRunner
                     levelSkips);
         }
         return RuleExecutionResult.builder().ruleId(ruleId).message(mergedMessage)
-                .violations(List.copyOf(capped)).totalViolationCount(Math.max(total, merged.size()))
-                .totalRows(totalRows).keySource(keySource).statusMessage(levelSkips).build();
+                .violations(List.copyOf(capped)).partnerRows(mergedPartners.build(capped.size()))
+                .totalViolationCount(Math.max(total, merged.size())).totalRows(totalRows)
+                .keySource(keySource).statusMessage(levelSkips).build();
     }
 
+    /**
+     * The partner rows of {@link #executeLevels}'s merged violation list, kept aligned with it
+     * ({@code PLAN-feature-finding-merge-view} FMV-D15): each surviving violation's entries are
+     * copied from its level's {@link ViolationPartners}, a level that recorded none (a dataset
+     * verdict, a Group finding) contributes fillers, and nothing is allocated until some level
+     * carries partner rows — every rule without a merge.
+     */
+    private static final class LevelPartners
+    {
+
+        private int @Nullable [] rows;
+
+        private int partCount;
+
+        /**
+         * Records the entries of the violation about to join the merged list at {@code position}.
+         *
+         * @param position
+         *            the merged list's size before the violation is added
+         * @param level
+         *            the level's partner rows, or {@code null}
+         * @param violation
+         *            the violation's index in the level's own list
+         */
+        void add(int position, @Nullable ViolationPartners level, int violation)
+        {
+            int[] slab = rows;
+            if (slab == null)
+            {
+                if (level == null)
+                {
+                    return;
+                }
+                // the first level with partner rows: the earlier levels' violations had none
+                partCount = level.partCount();
+                slab = new int[Math.max(16, position + 1) * partCount];
+                for (int i = 0; i < position; i++)
+                {
+                    ViolationPartners.fill(slab, i * partCount, partCount);
+                }
+            }
+            else if (level != null && level.partCount() != partCount)
+            {
+                throw new IllegalStateException("the levels of one rule share one merged view: "
+                        + partCount + " parts so far, now " + level.partCount());
+            }
+            int at = position * partCount;
+            if (at + partCount > slab.length)
+            {
+                slab = java.util.Arrays.copyOf(slab, Math.max(at + partCount, slab.length * 2));
+            }
+            rows = slab;
+            if (level == null)
+            {
+                ViolationPartners.fill(slab, at, partCount);
+            }
+            else
+            {
+                level.copyTo(violation, slab, at);
+            }
+        }
+
+
+        /** The partner rows of the first {@code size} merged violations, or {@code null}. */
+        @Nullable
+        ViolationPartners build(int size)
+        {
+            int[] slab = rows;
+            return slab == null ? null
+                    : new ViolationPartners(partCount,
+                            java.util.Arrays.copyOf(slab, size * partCount));
+        }
+    }
 
     /**
      * The EXECUTED result's status message when a declared level could not be evaluated while
@@ -2563,10 +2645,11 @@ public final class RuleRunner
                 List<Object> merged = key == null ? null : key.cells();
                 // A RECORD-level site (Unit.Row): the raw columns' cells are the finding's values
                 // and nothing is listed by name (V1; the shared empty list, no per-row allocation).
-                violations.store(new Violation(realRow, values, ri.usubjid(), ri.seq(),
-                        RecordKeyResolver.readRowKeys(ctx.getTable(), keySpec, r), null,
-                        stamp(ctx, () -> new Violation.Unit.Row(realRow).onMerged(merged)), null,
-                        List.of()));
+                storeRecordLevel(violations, ctx, r,
+                        new Violation(realRow, values, ri.usubjid(), ri.seq(),
+                                RecordKeyResolver.readRowKeys(ctx.getTable(), keySpec, r), null,
+                                stamp(ctx, () -> new Violation.Unit.Row(realRow).onMerged(merged)),
+                                null, List.of()));
             }
             // P-6: past the cap the unvisited rows are counted as they are — an upper bound on an
             // expanded table (duplicates included), exact below the cap.
@@ -2602,8 +2685,107 @@ public final class RuleRunner
         }
 
         return RuleExecutionResult.builder().ruleId(ruleId).message(message)
-                .violations(violations.stored()).totalViolationCount(violations.total())
-                .totalRows(RealRows.count(ctx.getTable())).keySource(keySpec.source()).build();
+                .violations(violations.stored()).partnerRows(violations.partners())
+                .totalViolationCount(violations.total()).totalRows(RealRows.count(ctx.getTable()))
+                .keySource(keySpec.source()).build();
+    }
+
+
+    /**
+     * Stores a <b>record-level</b> finding ({@code PLAN-feature-finding-merge-view} FMV-D5,
+     * FMV-D15): on an execution over a merged view the sink reads the partner record of every part
+     * for the finding's evaluation row; every other execution stores as before and allocates
+     * nothing. Only the two record-level sites call it — the row path ({@link Violation.Unit.Row})
+     * and the per-(variable, row) path ({@link Violation.Unit.Column} with a row); a dataset
+     * verdict, a collapsed finding, a finding about a variable and a Group finding name no partner
+     * record.
+     *
+     * @param violations
+     *            the execution's sink
+     * @param ctx
+     *            the context the finding's row was evaluated in
+     * @param evalRow
+     *            the finding's row on {@code ctx}'s table
+     * @param violation
+     *            the finding
+     */
+    private static void storeRecordLevel(ViolationSink violations, EvaluationContext ctx,
+            long evalRow, Violation violation)
+    {
+        MergedEvaluation.Built view = ctx.getMergedView();
+        // a row of the view's own evaluation table is the merged view's row (MergedEvaluation)
+        if (view != null && view.table() == ctx.getTable())
+        {
+            violations.store(violation, view, evalRow);
+        }
+        else
+        {
+            violations.store(violation);
+        }
+    }
+
+
+    /**
+     * Stamps the merge an execution was evaluated on onto its result
+     * ({@code PLAN-feature-finding-merge-view} FMV-D1, FMV-R6): every finding of a rule that ran on
+     * a merged evaluation view carries the view's descriptor. Applied at the one place the
+     * evaluated result leaves {@code execute}, so no result-building site can forget it; a result
+     * without a finding, a SKIPPED and an ERROR result carry none.
+     *
+     * <p>
+     * ⚑ A view of the primary's <b>supplemental qualifiers alone</b> is built for every rule on a
+     * dataset that has a {@code SUPP--} ({@code Supp_Merge} defaults to on). Such a view is the
+     * rule's merge only when the rule names one of its qualifiers — the static reads
+     * {@link #mergeErrorGate} judges by ({@link #referencedNames}); a rule that never reads one was
+     * not evaluated on merged data, and its findings stay as they were (their report stays
+     * {@code Report_Version "2.0"}, FMV-R11).
+     * </p>
+     *
+     * @param rule
+     *            the executed rule
+     * @param view
+     *            the execution's merged view, or {@code null}
+     * @param result
+     *            the execution's result
+     * @return the result, carrying the merge when it has one
+     */
+    private static RuleExecutionResult stampMerge(Rule rule, MergedEvaluation.@Nullable Built view,
+            RuleExecutionResult result)
+    {
+        net.cumba.datatable.report.FindingMerge merge = view == null ? null : view.findingMerge();
+        if (view == null || merge == null || result.isError() || result.isSkipped()
+                || result.getViolations().isEmpty()
+                || (!view.mergesDeclaredParts() && !readsSuppQualifier(rule, view)))
+        {
+            // no merge to name: the partner rows (none is recorded on a qualifier-only view)
+            // never travel without their descriptor
+            return result.getPartnerRows() == null ? result
+                    : result.toBuilder().partnerRows(null).build();
+        }
+        return result.toBuilder().merge(merge).build();
+    }
+
+
+    /**
+     * Whether the rule statically names a supplemental qualifier the view serves as a bare name of
+     * the record ({@link MergedEvaluation.Built#servesQualifier}).
+     */
+    private static boolean readsSuppQualifier(Rule rule, MergedEvaluation.Built view)
+    {
+        if (view.suppQnams().isEmpty())
+        {
+            return false;
+        }
+        Set<String> referenced = referencedNames(rule);
+        for (String qnam : view.suppQnams())
+        {
+            if (referenced.contains(qnam.toUpperCase(java.util.Locale.ROOT))
+                    && view.servesQualifier(qnam))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -4454,9 +4636,11 @@ public final class RuleRunner
             List<Object> merged = key == null ? null : key.cells();
             // A RECORD-level site (a (column, row) unit WITH a row): cells are values, nothing is
             // listed by name (V1 — the shared empty list, no per-row allocation).
-            violations.store(new Violation(realRow, values, null, null, Map.of(), null, stamp(ctx,
-                    () -> new Violation.Unit.Column(colMeta.getName(), realRow).onMerged(merged)),
-                    null, List.of()));
+            storeRecordLevel(violations, ctx, r,
+                    new Violation(realRow, values, null, null, Map.of(), null,
+                            stamp(ctx, () -> new Violation.Unit.Column(colMeta.getName(), realRow)
+                                    .onMerged(merged)),
+                            null, List.of()));
         }
         // P-6: an upper bound past the cap on an expanded table (see the row path).
         violations.recordSkipped(card - visited);
@@ -4565,8 +4749,9 @@ public final class RuleRunner
             }
         }
         return RuleExecutionResult.builder().ruleId(ruleId).message(message)
-                .violations(violations.stored()).totalViolationCount(violations.total())
-                .totalRows(RealRows.count(ctx.getTable())).bindings(bindings.build()).build();
+                .violations(violations.stored()).partnerRows(violations.partners())
+                .totalViolationCount(violations.total()).totalRows(RealRows.count(ctx.getTable()))
+                .bindings(bindings.build()).build();
     }
 
 

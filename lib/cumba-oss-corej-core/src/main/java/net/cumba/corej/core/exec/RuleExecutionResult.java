@@ -4,6 +4,7 @@ import java.util.List;
 
 import lombok.Builder;
 import lombok.Value;
+import net.cumba.datatable.report.FindingMerge;
 import net.cumba.datatable.report.Severity;
 import org.jspecify.annotations.Nullable;
 
@@ -105,6 +106,23 @@ public class RuleExecutionResult
      */
     @Nullable
     BindingLedger bindings;
+
+    /**
+     * The merge this execution was evaluated on ({@code PLAN-feature-finding-merge-view} FMV-D1) —
+     * the merged evaluation view's descriptor, which every finding of the execution carries — or
+     * {@code null}: nothing was merged, or the view held only supplemental qualifiers the rule
+     * never names. Stamped once, where {@code RuleRunner} hands the execution's result out.
+     */
+    @Nullable
+    FindingMerge merge;
+
+    /**
+     * The partner record of each part of {@link #merge} per materialised violation, aligned with
+     * {@link #violations} (FMV-R4, FMV-D15), or {@code null}: no merge, no part whose partner is
+     * recorded, or no record-level finding. Never set without {@link #merge}.
+     */
+    @Nullable
+    ViolationPartners partnerRows;
 
     /**
      * The true number of violations: {@link #totalViolationCount} when a cap was applied, else the

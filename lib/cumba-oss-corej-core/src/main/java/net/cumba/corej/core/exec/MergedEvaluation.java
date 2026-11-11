@@ -31,7 +31,11 @@ import net.cumba.datatable.merge.MergedTable;
 import net.cumba.datatable.merge.MergedTables;
 import net.cumba.datatable.merge.RelrecPartSpec;
 import net.cumba.datatable.merge.SuppMergeSpec;
+import net.cumba.datatable.report.FindingMerge;
+import net.cumba.datatable.report.FindingMergePart;
+import net.cumba.datatable.report.PartnerRowSlab;
 import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.view.UnionDataTable;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -185,6 +189,9 @@ public final class MergedEvaluation
         /** Whether the view carries a {@code Child} merge (W4, MQ1): one part per parent domain. */
         private final boolean childDeclared;
 
+        /** What the findings record of this merge, or {@code null} for a test's bare view. */
+        private final @Nullable Recorded recorded;
+
         /** name → {@link ViewColumn}, the flag (a String) of a flagged column, or {@link #NONE}. */
         private final ConcurrentHashMap<String, Object> suppColumns = new ConcurrentHashMap<>();
 
@@ -200,6 +207,18 @@ public final class MergedEvaluation
                 Map<String, String> aFlagged, boolean aSuppShifted, boolean aShared,
                 boolean aRelrecDeclared, boolean aChildDeclared)
         {
+            this(aView, aTable, aLookups, aParts, aSuppQnams, aFlagged, aSuppShifted, aShared,
+                    aRelrecDeclared, aChildDeclared, null);
+        }
+
+
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        private Built(MergedTable aView, IDataTable aTable, Map<String, JoinLookup> aLookups,
+                List<MergedPart> aParts, java.util.Set<String> aSuppQnams,
+                Map<String, String> aFlagged, boolean aSuppShifted, boolean aShared,
+                boolean aRelrecDeclared, boolean aChildDeclared, @Nullable Recorded aRecorded)
+        {
+            recorded = aRecorded;
             view = aView;
             table = aTable;
             // the one join map of the execution, matched ignoring letter case (P-19 / MET #6): a
@@ -329,6 +348,124 @@ public final class MergedEvaluation
 
 
         /**
+         * The merge as a finding records it ({@code PLAN-feature-finding-merge-view} FMV-D1): one
+         * {@link FindingMergePart} per built part, stage by stage, with the resolved member names,
+         * the run's standard and the primary's domain — the merge signature, serialised, so a
+         * manager replays the view without the engine. {@code replayable} is {@code false} when a
+         * keyed partner was filtered before the merge (a {@code Match_Datasets} {@code Filter}).
+         *
+         * @return the descriptor, or {@code null} for a view a test stood over its own lookups
+         */
+        public @Nullable FindingMerge findingMerge()
+        {
+            return recorded == null ? null : recorded.merge;
+        }
+
+
+        /**
+         * Whether the merge joins something the rule <b>declares</b>: a keyed
+         * {@code Match_Datasets} partner, a {@code Child} parent or a RELREC part. A view of the
+         * primary's supplemental qualifiers alone is built for every rule on a dataset that has a
+         * {@code SUPP--} ({@code Supp_Merge} defaults to on), whether or not the rule reads one.
+         *
+         * @return whether the view holds a part other than a supplemental one
+         */
+        public boolean mergesDeclaredParts()
+        {
+            for (MergedPart part : parts)
+            {
+                if (part.kind() != MergeKind.SUPP)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+
+        /**
+         * The number of parts of {@link #findingMerge()} — the entries {@link #partnerRows} writes
+         * per evaluation row.
+         *
+         * @return the part count, 0 without a descriptor
+         */
+        public int partCount()
+        {
+            return recorded == null ? 0 : recorded.partStage.length;
+        }
+
+
+        /**
+         * Whether any part's partner record is recorded (FMV-R4): {@code false} when every part is
+         * a supplemental one (FMV-R10), a split-domain union (FMV-D16) or a flag — a finding then
+         * carries the descriptor and no partner rows, and nothing is collected.
+         *
+         * @return whether {@link #partnerRows} can write a record
+         */
+        public boolean recordsPartners()
+        {
+            return recorded != null && recorded.anyRecorded;
+        }
+
+
+        /**
+         * Writes the partner record of every part for one evaluation row
+         * ({@code PLAN-feature-finding-merge-view} FMV-R4, FMV-D17): {@link #partCount()} entries
+         * from {@code offset}, in the order of {@link FindingMerge#getParts()} — the partner's
+         * <b>real</b> row (the part's source position mapped through the source's
+         * {@code getRealRowIndex}, so a sorted or filtered partner answers its record), or
+         * {@link PartnerRowSlab#NONE} where the part supplies no record on the row or is not
+         * recorded (a SUPP part, a union part, a flag — nothing is read for those).
+         *
+         * <p>
+         * A chained key builds the view in stages; a part of stage <i>k</i> is read from stage
+         * <i>k</i>'s table at the row the later stages' primary parts map the evaluation row to —
+         * the final table carries an earlier stage's columns, never its row maps.
+         * </p>
+         *
+         * @param evalRow
+         *            a row of {@link #table()} (it is the merged view's row)
+         * @param into
+         *            receives the rows
+         * @param offset
+         *            the index of the first entry in {@code into}
+         * @throws IllegalStateException
+         *             when the view has no descriptor
+         * @throws ArithmeticException
+         *             when a partner's real row exceeds the {@code int} range
+         */
+        public void partnerRows(long evalRow, int[] into, int offset)
+        {
+            Recorded r = recorded;
+            if (r == null)
+            {
+                throw new IllegalStateException("the view records no finding merge");
+            }
+            int[] stageOf = r.partStage;
+            long row = evalRow;
+            int stage = r.stageViews.size() - 1;
+            for (int p = stageOf.length - 1; p >= 0; p--)
+            {
+                IDataTable source = r.partSources[p];
+                if (source == null)
+                {
+                    into[offset + p] = PartnerRowSlab.NONE;
+                    continue;
+                }
+                while (stage > stageOf[p])
+                {
+                    // down one stage: the stage's primary part is the table the earlier one built
+                    row = r.stageViews.get(stage).primaryRowOf(row);
+                    stage--;
+                }
+                long position = r.stageViews.get(stage).partRowOf(r.partIndex[p], row);
+                into[offset + p] = position < 0 ? PartnerRowSlab.NONE
+                        : Math.toIntExact(source.getRealRowIndex(position));
+            }
+        }
+
+
+        /**
          * The part a merged column belongs to — {@code null} for a column of the primary — across
          * the stages of a chained key, whose final table carries an earlier stage's parts as
          * primary columns at the same indices.
@@ -344,6 +481,22 @@ public final class MergedEvaluation
         }
 
 
+        /**
+         * Whether a bare name is a supplemental qualifier this view serves — a column of one of its
+         * SUPP parts, which a column of the primary of the same name is not.
+         *
+         * @param name
+         *            the bare column name
+         * @return whether the view reads the name from a SUPP part
+         */
+        public boolean servesQualifier(String name)
+        {
+            int idx = view.getColumnIndex(name);
+            MergedPart part = idx < 0 ? null : partOf(idx);
+            return part != null && part.kind() == MergeKind.SUPP;
+        }
+
+
         private Object resolveSupp(String name)
         {
             int idx = view.getColumnIndex(name);
@@ -354,6 +507,48 @@ public final class MergedEvaluation
             }
             String flag = flagged.get(view.getMetaData().getColumn(idx).getName());
             return flag != null ? flag : new ViewColumn(view, idx, suppShifted);
+        }
+    }
+
+
+    /**
+     * What the findings of a view record ({@code PLAN-feature-finding-merge-view}): the descriptor
+     * and, per part of it, where its partner row is read.
+     */
+    private static final class Recorded
+    {
+
+        /** The descriptor. */
+        private final FindingMerge merge;
+
+        /** The table of every stage, in build order (FMV-D17). */
+        private final List<MergedTable> stageViews;
+
+        /** Per part, the index of its stage. */
+        private final int[] partStage;
+
+        /** Per part, its index in its stage table's {@code parts()}. */
+        private final int[] partIndex;
+
+        /** Per part, the table its row map indexes — {@code null}: the partner is not recorded. */
+        private final @Nullable IDataTable[] partSources;
+
+        private final boolean anyRecorded;
+
+        private Recorded(FindingMerge aMerge, List<MergedTable> aStageViews, int[] aPartStage,
+                int[] aPartIndex, @Nullable IDataTable[] aPartSources)
+        {
+            merge = aMerge;
+            stageViews = List.copyOf(aStageViews);
+            partStage = aPartStage;
+            partIndex = aPartIndex;
+            partSources = aPartSources;
+            boolean any = false;
+            for (IDataTable source : aPartSources)
+            {
+                any = any || source != null;
+            }
+            anyRecorded = any;
         }
     }
 
@@ -640,6 +835,10 @@ public final class MergedEvaluation
         boolean rowMapped = view.isRowMapped();
         List<MergedTable> stageViews = new ArrayList<>(stages.size());
         stageViews.add(view);
+        // PLAN-feature-finding-merge-view FMV-D1: the merge as the findings record it, described
+        // stage by stage from the specs and the parts each stage built
+        RecordedBuilder described = new RecordedBuilder(mergeRead);
+        described.stage(view, stages.get(0), supp, child, relrec);
         for (int s = 1; s < stages.size(); s++)
         {
             // a chained key (W6): the next stage keys on a column of the table built so far
@@ -650,6 +849,7 @@ public final class MergedEvaluation
             parts.addAll(view.parts().subList(1, view.parts().size()));
             rowMapped |= view.isRowMapped();
             stageViews.add(view);
+            described.stage(view, stages.get(s), null, null, null);
         }
         MergeKind plant = plantForTests;
         IDataTable table = primary;
@@ -716,9 +916,163 @@ public final class MergedEvaluation
             }
         }
         return new Built(view, table, lookups, flat, suppQnams, flagged, plant == MergeKind.SUPP,
-                shared, relrec != null, child != null);
+                shared, relrec != null, child != null,
+                described.build(stageViews, standard, primaryDomain));
     }
 
+    /**
+     * Describes the parts of a view as its findings record them
+     * ({@code PLAN-feature-finding-merge-view} FMV-D1): one {@link FindingMergePart} per built
+     * part, from the spec that built it and the table the merge read for it.
+     */
+    private static final class RecordedBuilder
+    {
+
+        /** The tables the merge resolved, by their own name ({@link MergedPart#source()}). */
+        private final Map<String, IDataTable> mergeRead;
+
+        private final List<List<FindingMergePart>> stages = new ArrayList<>();
+
+        private final List<Integer> partStage = new ArrayList<>();
+
+        private final List<Integer> partIndex = new ArrayList<>();
+
+        private final List<@Nullable IDataTable> partSources = new ArrayList<>();
+
+        private boolean replayable = true;
+
+        private RecordedBuilder(Map<String, IDataTable> aMergeRead)
+        {
+            mergeRead = aMergeRead;
+        }
+
+
+        /**
+         * Adds one stage: the parts of {@code view} after its primary, in column order — the keyed
+         * parts in spec order, the {@code Child} parents, the RELREC domains and the entry's own
+         * flag part, then the supplemental parts (the primary's first, then each keyed partner's,
+         * the datatable's order).
+         */
+        private void stage(MergedTable view, List<KeyedMergeSpec> keyed,
+                @Nullable SuppMergeSpec supp, @Nullable ChildMergeSpec child,
+                @Nullable RelrecPartSpec relrec)
+        {
+            for (KeyedMergeSpec spec : keyed)
+            {
+                // a Match_Datasets Filter masks the partner before the match: no replay without
+                // the engine (FMV-G3)
+                replayable = replayable && spec.getPartnerMask() == null;
+            }
+            List<MergedPart> built = view.parts();
+            String primaryQualifier = built.get(0).qualifier();
+            boolean primarySuppPending = supp != null;
+            List<FindingMergePart> out = new ArrayList<>(built.size() - 1);
+            for (int j = 1; j < built.size(); j++)
+            {
+                MergedPart part = built.get(j);
+                IDataTable source = part.kind() == MergeKind.SUPP ? null
+                        : mergeRead.get(part.source());
+                // FMV-D16: a split-domain union names a union position, not a member record
+                boolean recordable = source != null && !(source instanceof UnionDataTable);
+                List<String> members = membersOf(source, part);
+                switch (part.kind())
+                {
+                case KEYED -> out.add(FindingMergePart.keyed(part,
+                        keyedSpecOf(keyed, part.qualifier()), members, recordable));
+                case CHILD -> out.add(FindingMergePart.child(part,
+                        Objects.requireNonNull(child, "a Child part without a Child spec"), members,
+                        recordable));
+                case RELREC ->
+                {
+                    // the entry's own part is its _matched_ flag alone: it reads no record
+                    recordable = recordable && part.matchedColumn() != part.firstColumn();
+                    out.add(FindingMergePart.relrec(part,
+                            Objects.requireNonNull(relrec, "a RELREC part without a RELREC spec"),
+                            members, recordable));
+                }
+                case SUPP ->
+                {
+                    // FMV-R10: one row per QNAM column, so no partner row
+                    recordable = false;
+                    if (primarySuppPending && supp != null
+                            && part.qualifier().equals(primaryQualifier))
+                    {
+                        primarySuppPending = false;
+                        out.add(FindingMergePart.supp(part, supp, true));
+                    }
+                    else
+                    {
+                        out.add(FindingMergePart.supp(part,
+                                Objects.requireNonNull(
+                                        keyedSpecOf(keyed, part.qualifier()).getSupp(),
+                                        "a partner's SUPP part without its SUPP spec"),
+                                false));
+                    }
+                }
+                case PRIMARY -> throw new IllegalStateException(
+                        "a second primary part: " + part.qualifier());
+                }
+                partStage.add(stages.size());
+                partIndex.add(j);
+                partSources.add(recordable ? source : null);
+            }
+            stages.add(out);
+        }
+
+
+        /** The descriptor and its row readers, or {@code null} when no part was built. */
+        private @Nullable Recorded build(List<MergedTable> stageViews, MergeStandard standard,
+                @Nullable String primaryDomain)
+        {
+            if (partStage.isEmpty())
+            {
+                // a Child merge no row points into: nothing was merged, nothing to record
+                return null;
+            }
+            FindingMerge merge = FindingMerge.builder().stages(stages).standard(standard)
+                    .primaryDomain(primaryDomain).replayable(replayable).build();
+            return new Recorded(merge, stageViews,
+                    partStage.stream().mapToInt(Integer::intValue).toArray(),
+                    partIndex.stream().mapToInt(Integer::intValue).toArray(),
+                    partSources.toArray(new @Nullable IDataTable[0]));
+        }
+
+
+        /** The spec of a stage that built the keyed part of that qualifier. */
+        private static KeyedMergeSpec keyedSpecOf(List<KeyedMergeSpec> keyed, String qualifier)
+        {
+            for (KeyedMergeSpec spec : keyed)
+            {
+                if (qualifier.equals(spec.getQualifier()))
+                {
+                    return spec;
+                }
+            }
+            throw new IllegalStateException(
+                    "the merge built a part " + qualifier + " no keyed spec of its stage names");
+        }
+
+
+        /**
+         * The library members a part's source was built from: every member of a split-domain union,
+         * else the source itself; the part's own source name when the merge resolved it under no
+         * name.
+         */
+        private static List<String> membersOf(@Nullable IDataTable source, MergedPart part)
+        {
+            if (source instanceof UnionDataTable union)
+            {
+                List<String> names = new ArrayList<>(union.memberCount());
+                for (int m = 0; m < union.memberCount(); m++)
+                {
+                    names.add(Objects.requireNonNullElse(union.member(m).getMetaData().getName(),
+                            part.source()));
+                }
+                return names;
+            }
+            return List.of(part.source());
+        }
+    }
 
     /**
      * The stages of the keyed parts (W6, a chained key): the entries up to the first one that

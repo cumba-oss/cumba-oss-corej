@@ -32,6 +32,27 @@ import net.cumba.corej.core.report.ReportWriter;
  *                 Findings, Rules_Report, Skipped_Rules
  * }</pre>
  *
+ * <h2>v2 versions: {@code "2.0"} and {@code "2.1"}</h2>
+ *
+ * <p>
+ * {@code Report_Version} is {@code "2.1"} exactly when a finding carries one of the two fields that
+ * version adds ({@code PLAN-feature-finding-merge-view} FMV-R5, FMV-R11), else {@code "2.0"} — so a
+ * report without a merge finding stays readable by every reader of {@code "2.0"}, which refuses a
+ * field it does not know:
+ * </p>
+ * <ul>
+ * <li>finding-level {@code merge} — the merge the rule was evaluated on, for a finding of a rule
+ * that ran on a merged evaluation view ({@code Match_Datasets} partners, {@code Child} parents,
+ * RELREC domains, supplemental qualifiers the rule names): the JSON form of
+ * {@code net.cumba.datatable.report.FindingMerge} — {@code stages} (one list of parts per merge
+ * step, each part with its kind, qualifier, resolved member names, keys, join type and
+ * cardinality), {@code standard}, {@code primaryDomain}, {@code replayable};</li>
+ * <li>row-level {@code partners} — on a row that names a record, one entry per part of the merge in
+ * the order of the stages' parts: the 1-based row of the partner record in its data set, or
+ * {@code ""} where the part supplied no record or records none (a supplemental part, a split
+ * domain). A finding's record rows carry it all or none.</li>
+ * </ul>
+ *
  * <h2>v1 is FROZEN (owner ruling, 2026-08-11)</h2>
  *
  * <p>
