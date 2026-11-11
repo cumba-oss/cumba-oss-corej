@@ -986,11 +986,14 @@ public final class StudyValidationService
 
 
     /**
-     * Loads a reference library (e.g. SDTM data when validating ADaM). The path may be either a
-     * directory containing {@code define.xml} or a {@code define.xml} file directly. Every member
-     * of the library becomes a lazily-loaded reference dataset on the validator. Domain names
-     * already present in the target library or in the in-library reference set are skipped (with a
-     * warning) — targets must take precedence over external references.
+     * Loads a reference library (e.g. SDTM data when validating ADaM, or ADaM ADSL when validating
+     * SDTM). The path is resolved exactly like the primary data library
+     * ({@link #resolveLibrary(IDataTableManager, String)}): any path or URI the manager's library
+     * SPI accepts — a directory, a single data file, a {@code define.xml}, or a {@code <scheme>://}
+     * URI; no standard filter is applied. Every member of the library becomes a lazily-loaded
+     * reference dataset on the validator. Domain names already present in the target library or in
+     * the in-library reference set are skipped (with a warning) — targets must take precedence over
+     * external references.
      */
     private static List<ReferenceDataset> loadReferenceLibrary(IDataTableManager manager,
             String refPath, List<DatasetEntry> targetDatasets, LoadedLibrary inLibraryRefs,
