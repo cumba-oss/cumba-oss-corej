@@ -205,9 +205,10 @@ public final class StoreMetadataProviderFactory
      * choice into {@link #STORE_PROPERTY} instead ranks it BELOW the environment — the F2
      * precedence inversion. The env-over-property order of the two ambient tiers is deliberate and
      * must stay: operators set the environment variable on purpose, and the system property doubles
-     * as the app-default publication channel ({@code ~/.cumbaDataBrowser/metadata-cache.zip} via
-     * the datatable repository's {@code MetadataCacheLocator} cascade, plan §5.3 — that cascade
-     * lives downstream, so this factory has no app-default tier of its own).
+     * as the app-default publication channel (the application's default tier,
+     * {@code cdisc.metadata.store.default}, via the datatable repository's
+     * {@code MetadataCacheLocator} cascade, plan §5.3 — that cascade lives downstream, so this
+     * factory has no app-default tier of its own).
      * </p>
      *
      * @param aExplicit
