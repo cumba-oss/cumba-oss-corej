@@ -71,7 +71,7 @@ jobs:
       # StoreFieldManifestTest walks every real IG / model / newest-CT document
       # and reds on a source key that is neither a stored field nor a recorded
       # exclusion - a check that is only meaningful against the real documents,
-      # synthetic fixtures confirm themselves; StoreSeederRealDataConformanceTest,
+      # synthetic fixtures confirm themselves; Dart12SupplementRealStoreTest,
       # StoreMetadataProviderFactoryAdamTest and PickleIgModelLinkGuardTest skip
       # without it. Same steps and ref as cumba-oss-corej-rules.
       # RealCorpusLocator throws when this names a non-directory, so a broken

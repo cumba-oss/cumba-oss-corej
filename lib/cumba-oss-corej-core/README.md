@@ -70,9 +70,12 @@ output.
 - The seeder and its unit tests moved with the metadata store to
   `cumba-oss-cdisc-metadata-store` (repository `cumba-oss-datatable`,
   `PLAN-metadata-store-split`); its README names the store-module tests that
-  read the real pickle corpus. Four tests here seed a store from the REAL
-  CDISC pickle corpus: `StoreSeederRealDataConformanceTest` (the two seeders
-  byte-identical over the real corpus), `StoreErrataRealCorpusTest` (every
+  read the real pickle corpus (among them `StoreSeederRealDataConformanceTest`,
+  the two seeders byte-identical over the real corpus, moved there in PACK N).
+  Four tests here seed a store from the REAL CDISC pickle corpus:
+  `Dart12SupplementRealStoreTest` (the engine's reads of the E14-supplemented
+  SENDIG-DART 1.2, the engine half of that moved test),
+  `StoreErrataRealCorpusTest` (every
   errata register entry applies), `StoreMetadataProviderFactoryAdamTest`
   (every real ADaM / TIG ADaM product resolves offline) and
   `AdamTemplateRealStoreTest` (label templates, and every ADaM product files

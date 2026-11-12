@@ -35,8 +35,11 @@
             ⚠ COMMA-SEPARATED, and the first entry must not be lost: JoinCacheConcurrencyTest was
             already here. Adding a second is an append, never a replace.
 
-            StoreSeederRealDataConformanceTest is excluded after a cold before/after census of
+            StoreSeederRealDataConformanceTest was excluded after a cold before/after census of
             this module: it cost a large share of the gate's wall time for a handful of kills.
+            (It has since moved to the metadata store module, PACK N MOVE-STORE-TEST, and is
+            excluded there for the same reason; its engine half, Dart12SupplementRealStoreTest,
+            seeds the two standards pickles only and stays a killer like its siblings.)
             It is that expensive because pitest re-runs it once per mutant it covers and it
             unpickles a large store twice, and pitest's timeout is 4000 ms + 1.25x test time.
 
@@ -60,7 +63,7 @@
         <!-- RulePackageManifestLineEndingTest (PLAN-engine-lf-output): a forked-JVM test whose writer
              also runs in-process, so pitest would launch a JVM per mutant for a self-referential
              oracle; LfJsonTest and the byte tests are the killers. -->
-        <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.StoreSeederRealDataConformanceTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest,net.cumba.corej.core.exec.GroupIndexAllocationTest,net.cumba.corej.core.RulePackageManifestLineEndingTest,net.cumba.corej.core.exec.IsoDatePartAllocationTest,net.cumba.corej.core.exec.OperandCarrierAllocationTest</pitest.excludedTestClasses>
+        <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest,net.cumba.corej.core.exec.GroupIndexAllocationTest,net.cumba.corej.core.RulePackageManifestLineEndingTest,net.cumba.corej.core.exec.IsoDatePartAllocationTest,net.cumba.corej.core.exec.OperandCarrierAllocationTest</pitest.excludedTestClasses>
         <!--
             Mutation ratchet. The targets sit a few points under this module's score from a
             COLD full-module run (a warm/incremental run reuses prior verdicts and measures
