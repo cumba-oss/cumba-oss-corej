@@ -65,9 +65,10 @@ class Dart12SupplementRealStoreTest
         StoreSeedReport report = new PickleStoreSeeder(new LocalPickleSource(source))
                 .seed(StoreSeedOptions.of(target));
         // The precondition the reads below depend on: without it they would read a product the
-        // pickle served, not the supplement (the store module's test pins it as the seed's own
-        // claim).
-        assertEquals(List.of("standards/sendig/dart-1-2"), report.supplemented(), report.summary());
+        // pickle served, not the supplement. Membership, not the roster: the exact list of
+        // supplements is the seed's claim, pinned with the store's real-corpus seed test, so a
+        // further supplement is landed there and never reds the engine here.
+        assertTrue(report.supplemented().contains("standards/sendig/dart-1-2"), report.summary());
 
         try (MetadataStore store = MetadataStore.open(target))
         {
