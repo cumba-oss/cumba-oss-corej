@@ -2201,7 +2201,10 @@ public final class RuleTestCdt
     /**
      * TX-D9: a scenario naming its TIG leg twice — {@code #run-product tig/<v>/<leg>} and
      * {@code #library-ref standard=tig … substandard=<leg>} — must name the same leg; both resolve
-     * through {@link TigLegs}, so a mismatch is the author's, and a parse error.
+     * through {@link TigLegs}, so a mismatch is the author's, and a parse error. The run product's
+     * leg is read as a product key's ({@code standards/tig/<v>/<leg>}), so a two-part
+     * {@code tig/<v>} is refused as naming no leg rather than read as the leg {@code <v>} (R-TX
+     * TX-R2).
      */
     private static void checkTigLegsAgree(@Nullable LibraryRef aRef, @Nullable String aRunProduct,
             List<LibLine> aRefLines, String aSource)
@@ -2211,7 +2214,14 @@ public final class RuleTestCdt
         {
             return;
         }
-        String runLeg = TigLegs.legOf(aRunProduct);
+        String runLeg = net.cumba.cdisc.metadata.store.MetadataProductKeys
+                .tigLegOf("standards/" + aRunProduct);
+        if (runLeg == null)
+        {
+            throw error(aSource, aRefLines.get(0).lineIdx(),
+                    "#run-product on tig must name a leg: '" + aRunProduct
+                            + "' (tig/<version>/<leg>, e.g. tig/1-0/sdtm)");
+        }
         if (!Objects.equals(runLeg, aRef.getSubstandard()))
         {
             throw error(aSource, aRefLines.get(0).lineIdx(),

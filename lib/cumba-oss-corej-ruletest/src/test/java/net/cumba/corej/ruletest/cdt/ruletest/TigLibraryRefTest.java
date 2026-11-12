@@ -321,6 +321,20 @@ class TigLibraryRefTest
 
 
     @Test
+    void aRunProductOnTigWithoutALegSaysSoAndNeverCallsTheVersionALeg()
+    {
+        // R-TX TX-R2: a two-part tig key passed the run-product parser and its version was read
+        // as the leg ("... tig/1-0 name different TIG legs")
+        assertParseError("#library-ref standard=tig version=1-0 substandard=sdtm\n"
+                + "#run-product tig/1-0\n", "#run-product on tig must name a leg");
+        assertParseError(
+                "#library-ref standard=tig version=1-0 substandard=sdtm\n"
+                        + "#run-product standards/tig/1-0\n",
+                "#run-product on tig must name a leg");
+    }
+
+
+    @Test
     void useCaseTakesOneWellFormedCode()
     {
         assertParseError("#use-case\n", "#use-case expects exactly one use case code");
