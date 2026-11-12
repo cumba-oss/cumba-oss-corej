@@ -995,7 +995,7 @@ public final class StudyValidationService
      * SPI accepts — a directory, a single data file, a {@code define.xml}, or a {@code <scheme>://}
      * URI; no standard filter is applied. Every member of the library becomes a lazily-loaded
      * reference dataset on the validator. Domain names already present in the target library or in
-     * the in-library reference set are skipped (with a warning) — targets must take precedence over
+     * the in-library reference set are skipped (logged at INFO) — targets must take precedence over
      * external references.
      */
     private static List<ReferenceDataset> loadReferenceLibrary(IDataTableManager manager,
