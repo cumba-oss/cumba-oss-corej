@@ -224,9 +224,10 @@ class MetadataLibraryProviderIgOverrideMergeTest
 
         MetadataLibraryProvider provider = provider(MapResource.of(product, SdtmProduct.class));
 
-        // APID is merged in; the AP USUBJID (ordinal 0 — it would sort FIRST and win the
-        // keep-first dedupe) is excluded, so the GenObs USUBJID keeps position 2 and its label.
-        assertEquals(List.of("STUDYID", "USUBJID", "APID", "AETERM"),
+        // APID is placed in; the AP USUBJID (ordinal 0) is excluded, so the GenObs USUBJID keeps
+        // its label. APID goes after DOMAIN (SDTMIG-AP 1.0 §2.1.1, SAP-F11) — here, with no
+        // DOMAIN in the fixture, after STUDYID.
+        assertEquals(List.of("STUDYID", "APID", "USUBJID", "AETERM"),
                 provider.getColumnOrder("APAE"));
         assertEquals("Unique Subject Identifier",
                 provider.getVariableMetadata("APAE", "USUBJID").get("label"));

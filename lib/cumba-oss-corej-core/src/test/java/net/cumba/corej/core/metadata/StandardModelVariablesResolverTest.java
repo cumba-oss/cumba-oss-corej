@@ -382,10 +382,12 @@ class StandardModelVariablesResolverTest
 
         List<String> result = provider.getStandardModelVariables(mockTable("APAE"), null);
 
-        // Identifiers: STUDYID (1), USUBJID (2), --SEQ→AESEQ (3) from GenObs + APID (11) from
-        // ASSOCIATED PERSONS (USUBJID excluded). Class vars: AETERM, AEDECOD. Timing: AEDTC.
+        // Identifiers: STUDYID (1), USUBJID (2), --SEQ→AESEQ (3) from GenObs + APID from
+        // ASSOCIATED PERSONS (USUBJID excluded), placed after DOMAIN (SDTMIG-AP 1.0 §2.1.1,
+        // SAP-F11) — with no DOMAIN in the fixture, after STUDYID; its class ordinal (11) is no
+        // position among the general identifiers. Class vars: AETERM, AEDECOD. Timing: AEDTC.
         assertNotNull(result);
-        assertEquals(List.of("STUDYID", "USUBJID", "AESEQ", "APID", "AETERM", "AEDECOD", "AEDTC"),
+        assertEquals(List.of("STUDYID", "APID", "USUBJID", "AESEQ", "AETERM", "AEDECOD", "AEDTC"),
                 result);
     }
 

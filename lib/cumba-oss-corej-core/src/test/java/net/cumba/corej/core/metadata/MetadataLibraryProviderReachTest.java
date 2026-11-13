@@ -295,7 +295,8 @@ class MetadataLibraryProviderReachTest
                 List.of());
         MetadataLibraryProvider p = provider(product(List.of(specialPurpose, ap)));
 
-        assertEquals(List.of("STUDYID", "USUBJID", "SUBJID", "APID"), p.getColumnOrder("APDM"));
+        // APID after DOMAIN (SDTMIG-AP 1.0 §2.1.1, SAP-F11) — with no DOMAIN here, after STUDYID
+        assertEquals(List.of("STUDYID", "APID", "USUBJID", "SUBJID"), p.getColumnOrder("APDM"));
         assertEquals("Unique Subject Identifier",
                 p.getVariableMetadata("APDM", "USUBJID").get("label"));
         assertEquals(List.of("STUDYID", "USUBJID", "SUBJID"), p.getColumnOrder("DM"));
