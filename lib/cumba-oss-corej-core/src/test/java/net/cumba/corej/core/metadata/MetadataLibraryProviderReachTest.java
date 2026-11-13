@@ -246,8 +246,13 @@ class MetadataLibraryProviderReachTest
     }
 
 
+    /**
+     * The supplement gains the class's APID alone, after USUBJID — the SUPPQUAL structure of SDTM
+     * Model 1.4–2.1 ({@code STUDYID, RDOMAIN, USUBJID, APID, POOLID, …}) and SDTMIG-AP 1.0's
+     * {@code sqapae} example. RSUBJID is no SUPPQUAL variable (STORE-AP2).
+     */
     @Test
-    void sqapSupplemental_appendsTheAssociatedPersonsIdentifiersExceptUsubjid()
+    void sqapSupplemental_gainsTheAssociatedPersonsApidAfterUsubjid()
     {
         MetadataLibraryProvider p = provider(withAssociatedPersons(
                 List.of(var("USUBJID", "AP Unique Subject Identifier", "0", "Identifier"),
@@ -255,8 +260,7 @@ class MetadataLibraryProviderReachTest
                         var("RSUBJID", "Related Subject or Pool Identifier", "4", "Identifier"))));
 
         List<String> expected = new ArrayList<>(RELATIONSHIP_FALLBACK);
-        expected.add("APID");
-        expected.add("RSUBJID");
+        expected.add(expected.indexOf("USUBJID") + 1, "APID");
         assertEquals(expected, p.getColumnOrder("SQAPAE"));
         // a plain supplemental takes no AP identifiers
         assertEquals(RELATIONSHIP_FALLBACK, p.getColumnOrder("SUPPAE"));
@@ -278,8 +282,8 @@ class MetadataLibraryProviderReachTest
 
     /**
      * An AP-- dataset of a non-detectable domain (DM, Special Purpose) answers the IG dataset's
-     * variables plus the ASSOCIATED PERSONS identifiers, its own USUBJID excluded; the plain domain
-     * takes none of them.
+     * variables plus the ASSOCIATED PERSONS identifiers, without USUBJID (SDTMIG-AP 1.0 §2.1: only
+     * applicable to study subjects); the plain domain takes none of them and keeps USUBJID.
      */
     @Test
     void apOfANonDetectableDomain_addsTheApIdentifiersExceptUsubjid()
@@ -296,9 +300,10 @@ class MetadataLibraryProviderReachTest
         MetadataLibraryProvider p = provider(product(List.of(specialPurpose, ap)));
 
         // APID after DOMAIN (SDTMIG-AP 1.0 §2.1.1, SAP-F11) — with no DOMAIN here, after STUDYID
-        assertEquals(List.of("STUDYID", "APID", "USUBJID", "SUBJID"), p.getColumnOrder("APDM"));
+        assertEquals(List.of("STUDYID", "APID", "SUBJID"), p.getColumnOrder("APDM"));
+        assertEquals(Map.of(), p.getVariableMetadata("APDM", "USUBJID"));
         assertEquals("Unique Subject Identifier",
-                p.getVariableMetadata("APDM", "USUBJID").get("label"));
+                p.getVariableMetadata("DM", "USUBJID").get("label"));
         assertEquals(List.of("STUDYID", "USUBJID", "SUBJID"), p.getColumnOrder("DM"));
     }
 

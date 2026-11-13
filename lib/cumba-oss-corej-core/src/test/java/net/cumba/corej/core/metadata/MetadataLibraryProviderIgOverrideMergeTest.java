@@ -200,8 +200,8 @@ class MetadataLibraryProviderIgOverrideMergeTest
 
     /**
      * B-12: an AP-prefixed domain merges the ASSOCIATED PERSONS identifiers into the identifier
-     * bucket — except USUBJID, whose General-Observations row must keep winning (position AND
-     * attributes) over the AP class's own copy.
+     * bucket — without USUBJID: neither the AP class's own copy nor the General-Observations row
+     * (SDTMIG-AP 1.0 §2.1 names USUBJID among the identifiers only applicable to study subjects).
      */
     @Test
     void apDomain_mergesApIdentifiersExceptUsubjid()
@@ -224,13 +224,13 @@ class MetadataLibraryProviderIgOverrideMergeTest
 
         MetadataLibraryProvider provider = provider(MapResource.of(product, SdtmProduct.class));
 
-        // APID is placed in; the AP USUBJID (ordinal 0) is excluded, so the GenObs USUBJID keeps
-        // its label. APID goes after DOMAIN (SDTMIG-AP 1.0 §2.1.1, SAP-F11) — here, with no
-        // DOMAIN in the fixture, after STUDYID.
-        assertEquals(List.of("STUDYID", "APID", "USUBJID", "AETERM"),
-                provider.getColumnOrder("APAE"));
+        // APID is placed in, after DOMAIN (SDTMIG-AP 1.0 §2.1.1, SAP-F11) — here, with no DOMAIN
+        // in the fixture, after STUDYID. USUBJID leaves the AP-- walk (§2.1), the AE walk keeps it.
+        assertEquals(List.of("STUDYID", "APID", "AETERM"), provider.getColumnOrder("APAE"));
+        assertTrue(provider.getVariableMetadata("APAE", "USUBJID").isEmpty(),
+                "no library row for USUBJID in an AP-- dataset");
         assertEquals("Unique Subject Identifier",
-                provider.getVariableMetadata("APAE", "USUBJID").get("label"));
+                provider.getVariableMetadata("AE", "USUBJID").get("label"));
         assertEquals("Req", provider.getVariableMetadata("APAE", "AETERM").get("core"));
     }
 
