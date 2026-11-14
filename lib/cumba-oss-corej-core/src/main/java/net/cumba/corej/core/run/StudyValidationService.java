@@ -2593,9 +2593,11 @@ public final class StudyValidationService
      * Declared ids resolve through {@code ProductKeyResolver} exactly as user tokens do, so a
      * package declaring a product the store does not hold fails loud naming the candidates, rather
      * than resolving to a plausible wrong product (owner ruling Q1). {@code sendig/dart-1-2} is not
-     * served by the CDISC Library; this build seeds it from the E14 seed supplement
+     * served by the CDISC Library; this build seeds it from a seed supplement
      * ({@code StoreSupplements}), so it fails only on a store seeded before — and then the message
-     * says to re-seed, never to name another product (PLAN-seed-sendig-dart-1-2 D8).
+     * says to re-seed, never to name another product (PLAN-seed-sendig-dart-1-2 D8). The message
+     * names no particular supplement: which tokens a supplement supplies is read from
+     * {@code StoreSupplements.shippedKeys()}, and more than one supplement may ship.
      * </p>
      *
      * @param params
@@ -2631,8 +2633,9 @@ public final class StudyValidationService
             // surfaced as a raw stack trace and exit 1 instead of the clean "Error: …" / exit 2
             // every other operational failure gives. Q1's fail-loud ruling is preserved: this
             // still fails, and still names the offending token; it just blames the right thing.
-            // D8 (PLAN-seed-sendig-dart-1-2): a token this build's seed supplements supply (the
-            // two sendig/dart-1-2 packages) fails only on a store seeded before the supplement —
+            // D8 (PLAN-seed-sendig-dart-1-2): a token this build's seed supplements supply (e.g.
+            // the two sendig/dart-1-2 packages) fails only on a store seeded before the supplement
+            // —
             // steering that user to -mp would recommend the wrong IG, so the remedy is a re-seed.
             List<String> supplied = unresolvedSupplementTokens(ids, params.metadataStore());
             if (!supplied.isEmpty())
@@ -2641,7 +2644,7 @@ public final class StudyValidationService
                         + String.join(", ", supplied) + ", which the metadata store in use does"
                         + " not hold. It is not served by the CDISC Library; the store was seeded"
                         + " before this build added it: re-seed the metadata store (this build"
-                        + " seeds it from the E14 supplement; a REST deployment re-seeds an"
+                        + " seeds it from its seed supplements; a REST deployment re-seeds an"
                         + " existing store only with corej.cache-seed.refresh=true).", e);
             }
             throw new StudyValidationException("The selected rule package(s) declare a CDISC "

@@ -1658,6 +1658,10 @@ class StudyValidationServiceTest
                     "the message must blame the DECLARATION, not the user's -mp: "
                             + ex.getMessage());
             assertTrue(ex.getMessage().contains("re-seed the metadata store"), ex.getMessage());
+            // BACKLOG LOW-11: more than one seed supplement may ship (E14 sendig/dart-1-2, E16
+            // sdtmig/3-1-1), and the token decides which — the remedy names none of them
+            assertTrue(ex.getMessage().contains("its seed supplements"), ex.getMessage());
+            assertFalse(ex.getMessage().contains("E14"), ex.getMessage());
             assertTrue(ex.getMessage().contains("corej.cache-seed.refresh=true"),
                     "review L4 (a): a REST deployment re-seeds an existing current store only"
                             + " with the refresh switch: " + ex.getMessage());

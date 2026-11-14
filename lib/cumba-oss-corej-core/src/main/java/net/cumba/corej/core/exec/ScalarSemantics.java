@@ -786,7 +786,7 @@ public final class ScalarSemantics
 
     /**
      * Returns the resolved RHS as a {@code Double}: directly for {@link Number}, parsed for
-     * {@link String}s that parse cleanly, {@code null} otherwise.
+     * {@link String}s that parse cleanly ({@link #parseDoubleOrNull}), {@code null} otherwise.
      */
     public static @Nullable Double tryNumericRhs(@Nullable Object value)
     {
@@ -796,16 +796,84 @@ public final class ScalarSemantics
         }
         if (value instanceof String s)
         {
-            try
-            {
-                return Double.parseDouble(s);
-            }
-            catch (NumberFormatException _)
-            {
-                return null;
-            }
+            return parseDoubleOrNull(s);
         }
         return null;
+    }
+
+
+    /**
+     * {@code Double.parseDouble(s)}, or {@code null} where it throws — without throwing for text
+     * {@link #cannotBeJavaDouble} certainly rejects ({@code PLAN-corej-sdtm-big-hotspots} HS-2: an
+     * ISO date compared by a {@code date_*} operator threw and caught one
+     * {@code NumberFormatException} per row and operand). Everything else still goes through the
+     * same parse and its catch, so the answer is the plain parse's by construction where the reject
+     * predicate is sound; {@code NumericTextProbeEquivalenceTest} proves that against a verbatim
+     * copy of the plain parse.
+     *
+     * @param s
+     *            the text
+     * @return the parsed value, or {@code null}
+     */
+    static @Nullable Double parseDoubleOrNull(String s)
+    {
+        if (cannotBeJavaDouble(s))
+        {
+            return null;
+        }
+        try
+        {
+            return Double.parseDouble(s);
+        }
+        catch (NumberFormatException _)
+        {
+            return null;
+        }
+    }
+
+
+    /**
+     * Whether {@code Double.parseDouble(s)} certainly throws — never {@code true} for a text it
+     * accepts (HS-2; {@code NumericTextProbeEquivalenceTest} proves it against the plain parse).
+     * The JDK trims every character up to {@code ' '} first, then accepts a sign only in front or
+     * right after an exponent mark ({@code e}/{@code E} decimal, {@code p}/{@code P} hexadecimal),
+     * and never a {@code ':'} or a {@code '/'}; so a blank text, a time or interval separator, or a
+     * sign anywhere else (an ISO date's {@code -}) is a certain reject. Everything else — signs,
+     * {@code NaN}, {@code Infinity}, hexadecimal, type suffixes — is left to the parse.
+     *
+     * @param s
+     *            the text
+     * @return {@code true} only where the JDK parse throws
+     */
+    static boolean cannotBeJavaDouble(String s)
+    {
+        int from = 0;
+        int to = s.length();
+        while (from < to && s.charAt(from) <= ' ')
+        {
+            from++;
+        }
+        while (to > from && s.charAt(to - 1) <= ' ')
+        {
+            to--;
+        }
+        if (from == to)
+        {
+            return true;
+        }
+        for (int i = from + 1; i < to; i++)
+        {
+            char c = s.charAt(i);
+            if (c == ':' || c == '/')
+            {
+                return true;
+            }
+            if ((c == '-' || c == '+') && "eEpP".indexOf(s.charAt(i - 1)) < 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -831,14 +899,7 @@ public final class ScalarSemantics
         {
             return d;
         }
-        try
-        {
-            return Double.parseDouble(dv.getValueAsString());
-        }
-        catch (NumberFormatException _)
-        {
-            return null;
-        }
+        return parseDoubleOrNull(dv.getValueAsString());
     }
 
     // -------------------------------------------------------------------------
@@ -1849,8 +1910,10 @@ public final class ScalarSemantics
      * guard here: the parser rejects the first, and every caller tests finiteness.
      * <p>
      * ⚠ Only the predicates call this. {@code num()} and the comparison family's text coercion
-     * ({@link #comparisonLhsAsDouble}, {@link #tryNumericRhs}) keep the plain parse: a conversion
-     * answers a value where a predicate answers a judgement, and moving every numeric comparison on
+     * ({@link #comparisonLhsAsDouble}, {@link #tryNumericRhs}) keep the JDK parse — the latter two
+     * through {@link #parseDoubleOrNull}, still the JDK parse behind an exception-free reject of
+     * text it certainly refuses ({@code PLAN-corej-sdtm-big-hotspots} HS-2): a conversion answers a
+     * value where a predicate answers a judgement, and moving every numeric comparison on
      * {@code Char} text was not asked for (phase 0: the two sites share no parse routine — the
      * difference is stated in the rule guide, {@code functions.md} {@code num}).
      * </p>

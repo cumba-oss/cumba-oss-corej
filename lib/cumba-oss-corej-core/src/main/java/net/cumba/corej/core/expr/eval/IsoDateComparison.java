@@ -1,5 +1,6 @@
 package net.cumba.corej.core.expr.eval;
 
+import java.util.concurrent.atomic.LongAdder;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.jspecify.annotations.Nullable;
 
@@ -627,6 +628,120 @@ public final class IsoDateComparison
             return read ? precision : precisionOf(text, core);
         }
     }
+
+
+    /**
+     * HS-3 ({@code PLAN-corej-sdtm-big-hotspots}): one {@code date_*} comparison call's memo of the
+     * operands it has read — direct-mapped, {@value #SLOTS} slots, a slot answering only for the
+     * exact text ({@link String#equals}, never the hash alone). A {@link Side} is a pure function
+     * of its text (every field final, derived by static methods of {@link IsoDateBounds} /
+     * {@link CalendarDates}), so the memo returns the {@code Side} the unmemoised read would build
+     * and the verdicts cannot move ({@code IsoDateComparisonMemoTest}). In a merged view an LB
+     * row's SE partners are consecutive, so the left text repeats k times in a row and the right
+     * cycles through the subject's k values.
+     *
+     * <p>
+     * ⛔ <b>Per call, never shared:</b> {@code Primitives.dateComparison} creates two (left, right)
+     * for one call and drops them with it — never stored in a compiled plan, which the datasets
+     * validated in parallel on virtual threads share. Not thread-safe, on purpose.
+     * </p>
+     *
+     * <p>
+     * The build and lookup counters measure the hit rate (HS-T9): per memo, and as process-wide
+     * totals a call adds once when it is done ({@link IsoDateComparison#recordMemo}).
+     * </p>
+     */
+    static final class SideMemo
+    {
+
+        /** The slot count, a power of two. */
+        static final int SLOTS = 64;
+
+        private final @Nullable String[] texts = new String[SLOTS];
+
+        private final @Nullable Side[] sides = new Side[SLOTS];
+
+        private int builds;
+
+        private int lookups;
+
+        /**
+         * The operand read for a text: the slot's {@link Side} when the slot holds exactly this
+         * text, else a fresh read that takes the slot over.
+         *
+         * @param aText
+         *            the operand's string form
+         * @return its {@link Side}, read as {@link #fires(String, String, int, boolean, boolean)}
+         *         reads it
+         */
+        Side side(String aText)
+        {
+            lookups++;
+            int h = aText.hashCode();
+            int slot = (h ^ (h >>> 16)) & (SLOTS - 1);
+            Side cached = sides[slot];
+            if (cached != null && aText.equals(texts[slot]))
+            {
+                return cached;
+            }
+            builds++;
+            Side read = new Side(aText, false);
+            texts[slot] = aText;
+            sides[slot] = read;
+            return read;
+        }
+
+
+        /** The {@link Side}s this memo has built. */
+        int builds()
+        {
+            return builds;
+        }
+
+
+        /** The texts this memo has been asked for. */
+        int lookups()
+        {
+            return lookups;
+        }
+    }
+
+    /**
+     * The {@link Side} builds of every recorded {@link SideMemo} — process-wide since class load,
+     * never reset: a measurement takes the delta around its run (HS-T9's hit rate).
+     */
+    private static final LongAdder MEMO_BUILDS = new LongAdder();
+
+    /** The lookups of every recorded {@link SideMemo}, process-wide since class load. */
+    private static final LongAdder MEMO_LOOKUPS = new LongAdder();
+
+    /**
+     * Adds a memo's counts to the process-wide totals — once, when its call is done. The totals are
+     * the only shared state of the memo machinery; the memo itself never leaves its call.
+     *
+     * @param aMemo
+     *            the finished call's memo
+     */
+    static void recordMemo(SideMemo aMemo)
+    {
+        MEMO_BUILDS.add(aMemo.builds());
+        MEMO_LOOKUPS.add(aMemo.lookups());
+    }
+
+
+    /** The {@link Side} builds of every recorded memo since class load (HS-T9; take a delta). */
+    static long memoBuilds()
+    {
+        return MEMO_BUILDS.sum();
+    }
+
+
+    /** The lookups of every recorded memo since class load (take a delta). */
+    static long memoLookups()
+    {
+        return MEMO_LOOKUPS.sum();
+    }
+
 
     /**
      * The operand's own precision tier, floored at a day and capped at a second.

@@ -1039,6 +1039,25 @@ public final class Primitives
     public static BitSet dateComparison(Vector lhs, Vector rhs, int rowCount, int direction,
             boolean orEqual, boolean negate)
     {
+        // HS-3 (PLAN-corej-sdtm-big-hotspots): the operand memos live for this call only — never
+        // in a compiled plan, which datasets validated in parallel share
+        IsoDateComparison.SideMemo left = new IsoDateComparison.SideMemo();
+        IsoDateComparison.SideMemo right = new IsoDateComparison.SideMemo();
+        BitSet out = dateComparison(lhs, rhs, rowCount, direction, orEqual, negate, left, right);
+        IsoDateComparison.recordMemo(left);
+        IsoDateComparison.recordMemo(right);
+        return out;
+    }
+
+
+    /**
+     * {@link #dateComparison(Vector, Vector, int, int, boolean, boolean)} reading its ISO operands
+     * through the given per-call memos (HS-3).
+     */
+    static BitSet dateComparison(Vector lhs, Vector rhs, int rowCount, int direction,
+            boolean orEqual, boolean negate, IsoDateComparison.SideMemo aLeft,
+            IsoDateComparison.SideMemo aRight)
+    {
         // The missing-LHS short-circuit stays HERE as well as inside compareCells: the right
         // operand must not be resolved for a blank left cell (a ComputedVector recomputes on every
         // call and may throw), exactly as the pre-extraction lambda ordered it. ⚠ Phase 6c widens
@@ -1057,7 +1076,8 @@ public final class Primitives
             {
                 return missingVerdict(lhsMissing, rhsMissing, direction, orEqual, negate);
             }
-            return compareCells(dv, comparand(target), direction, orEqual, negate, true);
+            return compareCells(dv, comparand(target), direction, orEqual, negate, true, aLeft,
+                    aRight);
         });
     }
 
@@ -1120,6 +1140,20 @@ public final class Primitives
     public static boolean compareCells(IDataValue aLhs, @Nullable Object aRhs, int aDirection,
             boolean aOrEqual, boolean aNegate, boolean aMixedVerdict)
     {
+        return compareCells(aLhs, aRhs, aDirection, aOrEqual, aNegate, aMixedVerdict, null, null);
+    }
+
+
+    /**
+     * {@link #compareCells(IDataValue, Object, int, boolean, boolean, boolean)} reading the ISO
+     * operands through per-call memos when both are given (HS-3, {@link #dateComparison}); without
+     * them each operand is read afresh, exactly as
+     * {@link IsoDateComparison#fires(String, String, int, boolean, boolean)} reads it.
+     */
+    static boolean compareCells(IDataValue aLhs, @Nullable Object aRhs, int aDirection,
+            boolean aOrEqual, boolean aNegate, boolean aMixedVerdict,
+            IsoDateComparison.@Nullable SideMemo aLeft, IsoDateComparison.@Nullable SideMemo aRight)
+    {
         if (ScalarSemantics.isMissing(aLhs))
         {
             return aNegate;
@@ -1142,8 +1176,14 @@ public final class Primitives
         }
         if (lhsD == null && (rhsD == null || isIsoText(aRhs)))
         {
-            return IsoDateComparison.fires(aLhs.getValueAsString(), aRhs.toString(), aDirection,
-                    aOrEqual, aNegate);
+            String a = aLhs.getValueAsString();
+            String b = aRhs.toString();
+            if (aLeft == null || aRight == null)
+            {
+                return IsoDateComparison.fires(a, b, aDirection, aOrEqual, aNegate);
+            }
+            return IsoDateComparison.fires(aLeft.side(a), aRight.side(b), aDirection, aOrEqual,
+                    aNegate);
         }
         // Mixed numeric/ISO — the data shape is malformed; the caller says what that means
         // (a violation regardless of operator direction for the date_* family).
