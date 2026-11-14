@@ -28,7 +28,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * {@code T}), the time part of {@code 2003-12-15T10:00/PT2H} is {@code 10:00} (it was
  * {@code 10:00/PT2H}), and {@code 2003-12-15/2003-12-15T12:00} has no time part (it was the end's
  * {@code 12:00}, a false match — RV-O23 L3). A duration before an end has its computed start's UTC
- * day as its date part and no time part (DP-Q1 (b), owner 2026-11-14).
+ * day as its date part and no time part (DP-Q1 (b), owner 2026-11-14), and none when no start
+ * reaches its end (RV-O23-M M-1); a text whose first half the calendar does not place
+ * ({@code 12/2003}) keeps the whole-text reading (RV-O23-M L-3).
  */
 class DatePartIntervalRuleTest
 {
@@ -53,7 +55,15 @@ class DatePartIntervalRuleTest
             "PT2H/2003-12-15T10:00                  | P          | false",
             "PT2H/2003-12-15T01:00+05:00            | 2003-12-14 | true",
             "PT2H/2003-12-15                        | 2003-12-15 | false",
-            "PT2H/2003-12-15                        | 2003-12-14 | false"
+            "PT2H/2003-12-15                        | 2003-12-14 | false",
+            // RV-O23-M M-1: no start reaches these ends, so there is no date part in UTC either
+            // (the inverted bounds landed on one UTC day: 28 February, 1 December)
+            "P1M/2003-03-30T10:00+05:00             | 2003-02-28 | false",
+            "P1M/2003-12-31T01:00-05:00             | 2003-12-01 | false",
+            // RV-O23-M L-3: a first half the calendar does not place is no interval of the IG's —
+            // the whole text is the part, as before the start-half reading
+            "12/2003                                | 12/2003    | true",
+            "12/2003                                | 12/2004    | false"
     })
     void datePart(String x, String y, boolean equal)
     {

@@ -27,15 +27,19 @@ import org.jspecify.annotations.Nullable;
  * start is not written, it is the end minus the duration. Its date portion is the computed start's
  * calendar day <b>when every start consistent with the value falls on that one day</b>, else there
  * is none (DP-Q1 (b), owner 2026-11-14: <i>"agree as recommended"</i>). The consistent starts lie
- * between two bounds: the earliest, {@link IsoDurationBounds#farthest} from the end's lower bound
- * (the hull's own computed component, DI-1), and the latest, {@link IsoDurationBounds#latestStart}
- * from the end's upper bound. The day is read in the end's <b>local</b> time (its offset stripped)
- * for {@link #epochDay} — {@code dy} and {@code date_diff_days} have always read the written local
- * date — and in <b>UTC</b> for {@code date_part}, which normalises every value to UTC (D25, DP-C5).
- * A duration with a fractional year or month has no date portion (DP-C11): the longest-length
- * reading DI-Q1 rules for the hull's outer bound says nothing of the shortest, and a date portion
- * needs both. A value without a year (DP-C2), a signed or malformed duration, two durations or a
- * computed start outside 0000–9999 have none either.
+ * between two bounds: the earliest, {@link IsoDurationBounds#earliestStart} from the end's lower
+ * bound (the exact inverse of the addition, DP-C12), and the latest,
+ * {@link IsoDurationBounds#latestStart} from the end's upper bound. A value <b>no</b> start reaches
+ * ({@code P1M/2003-03-30}: no day plus a month is 30 March) has its earliest bound after its latest
+ * and no date portion in either clock — {@code dy}, {@code year} / {@code month} / {@code day} and
+ * {@code date_part} all answer none (RV-O23-M M-1), wherever the hull places it (M-2 (b)). The day
+ * is read in the end's <b>local</b> time (its offset stripped) for {@link #epochDay} — {@code dy}
+ * and {@code date_diff_days} have always read the written local date — and in <b>UTC</b> for
+ * {@code date_part}, which normalises every value to UTC (D25, DP-C5). A duration with a fractional
+ * year or month has no date portion (DP-C11): the longest-length reading DI-Q1 rules for the hull's
+ * outer bound says nothing of the shortest, and a date portion needs both. A value without a year
+ * (DP-C2), a signed or malformed duration, two durations or a computed start outside 0000–9999 have
+ * none either.
  * </p>
  *
  * <p>
@@ -78,8 +82,9 @@ public final class IsoDatePortion
     /**
      * The two bounds of the computed start of a {@code duration/end} value, earliest first, each
      * {@code yyyy-MM-ddTHH:mm:ss} — in the end's local time when {@code utc} is {@code false}, else
-     * in UTC — or {@code null} when {@code s} is no such value or its start cannot be computed (see
-     * the class javadoc). Every start consistent with the value lies between them.
+     * in UTC — or {@code null} when {@code s} is no such value, its start cannot be computed (see
+     * the class javadoc), or <b>no</b> start is consistent with it (the earliest bound would lie
+     * after the latest, RV-O23-M M-1). Every start consistent with the value lies between them.
      *
      * @param s
      *            the text, never {@code null}
@@ -110,9 +115,10 @@ public final class IsoDatePortion
         {
             return null;
         }
-        String earliest = IsoDurationBounds.farthest(end, lower, d, false);
+        String earliest = IsoDurationBounds.earliestStart(end, lower, d);
         String latest = IsoDurationBounds.latestStart(end, upper, d);
-        if (earliest == null || latest == null)
+        // both yyyy-MM-ddTHH:mm:ss in one clock, so the text orders as the instant
+        if (earliest == null || latest == null || earliest.compareTo(latest) > 0)
         {
             return null;
         }

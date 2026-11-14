@@ -148,6 +148,30 @@ class CellOrderTest
     }
 
 
+    /**
+     * {@code PLAN-corej-iso-forms-date-portion} RV-O23-M L-2: a duration before an end is placed by
+     * its hull's lower bound ({@code IsoParts}), so DP-C12 and M-2 (b) move its place. Reachable:
+     * the exact earliest start of {@code P1MT2H/2003-12-31} is 30 November 22:00, after
+     * {@code 2003-11-30T12:00} (L2's earlier backward order placed it on 29 November 22:00,
+     * before). No start reaches {@code P1M/2003-12-31}: it keeps the shipped clamp placement, 30
+     * November 00:00, before {@code 2003-11-30T12:00} (P1b had moved it past the gap, to 1
+     * December).
+     */
+    @Test
+    void aDurationBeforeAnEndIsPlacedByItsHullsLowerBound()
+    {
+        assertTrue(compare("P1MT2H/2003-12-31", "2003-11-30T12:00") > 0,
+                "the exact earliest start, 30 November 22:00");
+        assertTrue(compare("P1MT2H/2003-12-31", "2003-11-30T23:00") < 0);
+        assertTrue(compare("P1M/2003-12-31", "2003-11-30T12:00") < 0,
+                "the shipped clamp placement, 30 November 00:00");
+        assertTrue(compare("P1M/2003-12-31", "2003-11-29T23:00") > 0);
+        assertTotalOrder(new ArrayList<>(List.of("P1MT2H/2003-12-31", "P1M/2003-12-31",
+                "2003-11-30T12:00", "2003-11-30T23:00", "2003-11-29T23:00", "2003-12-01",
+                "P1M/2003-03-30", "2003-02-28", "2003-03-01")));
+    }
+
+
     @Test
     void aCoarserValueStartingAtTheSameInstantKeepsTextOrder()
     {

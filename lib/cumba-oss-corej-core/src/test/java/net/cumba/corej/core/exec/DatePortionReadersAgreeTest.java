@@ -1,5 +1,6 @@
 package net.cumba.corej.core.exec;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,8 +10,8 @@ import java.util.List;
 import java.util.Set;
 import net.cumba.corej.core.expr.eval.CalendarDates;
 import net.cumba.corej.core.expr.eval.ConstVector;
+import net.cumba.corej.core.expr.eval.DurationEndSearch;
 import net.cumba.corej.core.expr.eval.IsoDateBounds;
-import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import net.cumba.corej.core.expr.eval.Primitives;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,7 +41,12 @@ class DatePortionReadersAgreeTest
             "P1M/2003-03-15", "P2D/2003-12-15T-:15", "PT2H/2003-12-15", "P1M/2003-02-28",
             "P0.5M/2003-12-15T10:00", "PT2H/2003-12-16T01:00-05:00", "2003-12-15T23:00-05:00/PT2H",
             "2003---15/2003-12-20", "2012/2012", "PT0.5S/2003-12-15T00:00:00+05:00",
-            "P1MT2H/2003-12-31");
+            "P1MT2H/2003-12-31",
+            // RV-O23-M M-1: no start reaches these ends, in either clock
+            "P1M/2003-03-30", "P2M/2003-01-31T10:00", "P1M/2003-03-30T10:00+05:00",
+            "P1M/2003-12-31T01:00-05:00",
+            // RV-O23-M L-3: a first half the calendar does not place
+            "12/2003", "ab/2003-12-15");
 
     private static List<String> inputs;
 
@@ -100,18 +106,33 @@ class DatePortionReadersAgreeTest
     /**
      * RV-O23 L1: an interval written from its start compares its start half's part — masked and
      * truncated starts included, whose text the comparator reads though neither has a complete date
-     * portion ({@code 2003---15/2003-12-20}, {@code 2012/2012}).
+     * portion ({@code 2003---15/2003-12-20}, {@code 2012/2012}). RV-O23-M L-3: only a start half
+     * the calendar places ({@link IsoDateBounds#lower}) is a start; any other text with one solidus
+     * ({@code 12/2003}) keeps the whole-text reading it had before.
      */
     @Test
     void anIntervalFromItsStartHasTheStartHalfsDatePart()
     {
         List<String> found = new ArrayList<>();
         long intervals = 0;
+        long wholeText = 0;
         for (String x : inputs)
         {
             String @Nullable [] halves = halves(x);
             if (halves == null || halves[0].startsWith("P"))
             {
+                continue;
+            }
+            if (IsoDateBounds.lower(halves[0]) == null)
+            {
+                wholeText++;
+                // the whole text is the part: it never equals a text sharing only the first half
+                // (whose start-half reading would be that same half; a 'T' there cuts both texts
+                // before the solidus)
+                if (halves[0].indexOf('T') < 0 && fires(x, halves[0] + "/~", false))
+                {
+                    found.add(x + " / not read as its whole text");
+                }
                 continue;
             }
             intervals++;
@@ -125,16 +146,23 @@ class DatePortionReadersAgreeTest
         }
         assertNone(found);
         long n = intervals;
+        long w = wholeText;
         assertTrue(n >= 100, () -> n + " intervals written from their start");
+        assertTrue(w >= 2, () -> w + " texts read whole");
         assertTrue(fires("2003---15/2003-12-20", "2003---15", false));
         assertTrue(fires("2012/2012", "2012", false));
+        assertTrue(fires("12/2003", "12/2003", false));
+        assertFalse(fires("12/2003", "12/2004", false));
     }
 
 
     /**
      * DP-Q1 (b) / DP-C5: a duration before an end has a {@code date_part} exactly when its computed
      * start's UTC day is determined, and then it is that complete day — never a partial text
-     * (deliberate, RV-O23 L1).
+     * (deliberate, RV-O23 L1). The expected day is the brute-force forward search's
+     * ({@link DurationEndSearch#utcStartDay}: the UTC starts whose months, added in the end's
+     * offset, land inside the end's hull), never the engine's backward bounds (RV-O23-M L-1); a
+     * value no start reaches has none (M-1).
      */
     @Test
     void aDurationBeforeAnEndHasADatePartExactlyWhenItsUtcStartDayIsDetermined()
@@ -149,10 +177,7 @@ class DatePortionReadersAgreeTest
             {
                 continue;
             }
-            String @Nullable [] bounds = IsoDatePortion.startBounds(x, true);
-            String day = bounds != null && bounds[0].regionMatches(0, bounds[1], 0, 10)
-                    ? bounds[0].substring(0, 10)
-                    : null;
+            String day = DurationEndSearch.utcStartDay(x);
             boolean isDefined = fires(x, x, false);
             if (isDefined != (day != null) || (day != null && !fires(x, day, false)))
             {
@@ -172,6 +197,12 @@ class DatePortionReadersAgreeTest
         // the two clocks (section 11): local undetermined, UTC determined
         assertTrue(fires("PT0.5S/2003-12-15T00:00:00+05:00", "2003-12-14", false));
         assertNull(StudyDay.studyDay("PT0.5S/2003-12-15T00:00:00+05:00", REFERENCE));
+        // M-1: no start reaches these ends — every reader answers none (date_part here, dy above)
+        for (String x : List.of("P1M/2003-03-30T10:00+05:00", "P1M/2003-12-31T01:00-05:00"))
+        {
+            assertFalse(fires(x, x, false), x);
+            assertNull(StudyDay.studyDay(x, REFERENCE), x);
+        }
     }
 
 

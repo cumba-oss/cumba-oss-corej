@@ -82,12 +82,17 @@ class IsoDurationIntervalBoundsTest
                 // P1M = 28 Feb)
                 "26 | P1MT2H/2003-03-01T01:00           | 2003-01-28T23:00:00 | 2003-03-01T01:00:59 | 2003-01-28T23:00    | 2003-03-01T01:00",
                 // DP-C12 (PLAN-corej-iso-forms-date-portion P1b): the exact inverse of the addition
-                // — L2's earlier backward order started 27 a day early (29 Nov 22:00 + P1MT2H = 30
-                // Dec 00:00), 28 before the clamp gap (28 Feb 23:15 + P1MT8H = 29 Mar 07:15), and
-                // 29, which no start reaches, at the clamp's 28 Feb
+                // where a day's addition lands on the target day — L2's earlier backward order
+                // started 27 a day early (29 Nov 22:00 + P1MT2H = 30 Dec 00:00)
                 "27 | P1MT2H/2003-12-31                 | 2003-11-30T22:00:00 | 2003-12-31T23:59:59 | 2003-11-30          | 2003-12-31",
-                "28 | P1MT8H/2003-04--T07:15            | 2003-03-01T00:00:00 | 2003-04-30T07:15:59 | 2003-03-01T00:00    | 2003-04-30T07:15",
-                "29 | P1M/2003-03-30                    | 2003-03-01T00:00:00 | 2003-03-30T23:59:59 | 2003-03-01          | 2003-03-30"
+                // RV-O23-M M-2 (b): a target day in the clamp gap (no day plus a month is 31 March,
+                // 30 March, 31 December, 30 March from P1MT48H) keeps the shipped placement, L2's
+                // earlier order — 28 and 31 Feb 23:15 / 28 Feb / 30 Nov (P1b moved them past the
+                // gap: 1 March, 1 March, 1 December), 31 a day before the clamp day itself
+                "28 | P1MT8H/2003-04--T07:15            | 2003-02-28T23:15:00 | 2003-04-30T07:15:59 | 2003-02-28T23:15    | 2003-04-30T07:15",
+                "29 | P1M/2003-03-30                    | 2003-02-28T00:00:00 | 2003-03-30T23:59:59 | 2003-02-28          | 2003-03-30",
+                "30 | P1M/2003-12-31                    | 2003-11-30T00:00:00 | 2003-12-31T23:59:59 | 2003-11-30          | 2003-12-31",
+                "31 | P1MT48H/2003-04-01T00:00          | 2003-02-27T00:00:00 | 2003-04-01T00:00:59 | 2003-02-27T00:00    | 2003-04-01T00:00"
         })
         void placed(int row, String value, String lower, String upper, String earliest,
                 String latest)

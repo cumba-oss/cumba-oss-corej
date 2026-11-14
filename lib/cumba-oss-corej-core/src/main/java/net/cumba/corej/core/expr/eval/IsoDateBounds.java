@@ -151,8 +151,9 @@ import org.jspecify.annotations.Nullable;
  * and {@code [lower(end) − d, upper(end)]}, the duration added by
  * {@link IsoDurationBounds#farthest} — calendar months in the date half's own offset with the
  * month-end clamp (DI-Q1 (a), owner 2026-11-03; backward, the exact earliest start whose addition
- * reaches the end, {@code PLAN-corej-iso-forms-date-portion} DP-C12), fixed seconds rounded outward
- * (DI-4), {@code null} outside 0000–9999 (DI-5). The duration half is the text
+ * reaches the end, {@code PLAN-corej-iso-forms-date-portion} DP-C12, and for an end day in the
+ * clamp gap, which no start reaches, the shipped placement, RV-O23-M M-2 (b)), fixed seconds
+ * rounded outward (DI-4), {@code null} outside 0000–9999 (DI-5). The duration half is the text
  * {@link ScalarSemantics#parseDuration} reads unsigned — the one parser behind
  * {@code is_valid_date} (DI-11); two durations, a signed, malformed or empty duration, or a date
  * half without a position (no year: DI-2, D26) keep D7's {@code null} on both bounds. It never runs

@@ -6,10 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -28,7 +29,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * exactly as {@link IsoDatePart} reads it (DP-C3, DP-C8), and a duration before an end
  * ({@code PT2H/2003-12-15T10:00}, &sect;4.4.3.2) has the computed start's day when every consistent
  * start falls on it (DP-Q1 (b), owner 2026-11-14: <i>"agree as recommended"</i>) — checked against
- * a brute-force forward search over candidate starts.
+ * a brute-force forward search over candidate starts ({@link DurationEndSearch}) in the local and
+ * the UTC clock; a value no start reaches has no bounds in either (RV-O23-M M-1).
  */
 class IsoDatePortionTest
 {
@@ -50,7 +52,10 @@ class IsoDatePortionTest
             "2005-02-28T10:00", "2003-12-15T10:00+05:30", "2004-02-29T00:00:00Z", "2003-12-31",
             "2003-05-31T01:00",
             // DP-C12: a clamp gap inside a masked day's month, and the day after a shorter month
-            "2003-04--T07:15", "2003-03-29", "2003-01-31", "2003-12-31T01:00-05:00");
+            "2003-04--T07:15", "2003-03-29", "2003-01-31", "2003-12-31T01:00-05:00",
+            // RV-O23-M M-1: an offset end no start reaches, and offsets that move the UTC day
+            "2003-03-30T10:00+05:00", "2003-03-31T23:30-04:00", "2004-02-29T22:00+02:00",
+            "2003-12-15T01:00+05:00", "2003-11-30T20:00-05:00");
 
     // ------------------------------------------------------------------ not a duration/end
 
@@ -129,13 +134,35 @@ class IsoDatePortionTest
             "P1.5Y/2005-02-28T10:00", "PT0.5S/2003-12-15T00:00:00", "P1D/0000-01-01",
             // DP-C12: no start reaches the end (no day plus a month is 30 March) — no date portion
             // (the earlier backward order answered the clamp's day, 28 February)
-            "P1M/2003-03-30", "P2M/2003-01-31T10:00"
+            "P1M/2003-03-30", "P2M/2003-01-31T10:00",
+            // RV-O23-M M-1: nor in UTC, under any offset (the inverted bounds landed on one UTC
+            // day: 2003-02-28 and 2003-12-01)
+            "P1M/2003-03-30T10:00+05:00", "P1M/2003-12-31T01:00-05:00"
     })
     void aDurationBeforeAnEndWithoutADeterminedStartHasNone(String s)
     {
         assertEquals(IsoDatePart.NOT_A_DATE, IsoDatePortion.epochDay(s));
         assertNull(IsoDatePortion.startDate(s, false));
         assertNull(IsoDatePortion.startDate(s, true));
+    }
+
+
+    /**
+     * RV-O23-M M-1: a value no start reaches has no bounds in either clock — not an inverted pair
+     * whose UTC days could coincide — so every reader of {@link IsoDatePortion#startBounds}
+     * ({@code date_part}, {@code year} / {@code month} / {@code day}) answers none with {@code dy}.
+     */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "P1M/2003-03-30", "P1M/2003-12-31", "P2M/2003-01-31T10:00",
+            "P1M/2003-03-30T10:00+05:00", "P1M/2003-12-31T01:00-05:00", "P1Y/2004-02-29T10:00",
+            "P1MT48H/2003-04-01T00:00"
+    })
+    void aValueNoStartReachesHasNoBounds(String s)
+    {
+        assertNull(IsoDatePortion.startBounds(s, false), "local");
+        assertNull(IsoDatePortion.startBounds(s, true), "UTC");
     }
 
 
@@ -191,11 +218,9 @@ class IsoDatePortionTest
         {
                 "2003-11-30T22:00:00", "2003-11-30T23:59:59"
         }, IsoDatePortion.startBounds("P1MT2H/2003-12-31", false));
-        // no start reaches 30 March: the earliest lies past the clamp gap, after the latest
-        assertArrayEquals(new String[]
-        {
-                "2003-03-01T00:00:00", "2003-02-28T23:59:59"
-        }, IsoDatePortion.startBounds("P1M/2003-03-30", false));
+        // no start reaches 30 March: the earliest would lie past the clamp gap, after the latest
+        // — no bounds (RV-O23-M M-1)
+        assertNull(IsoDatePortion.startBounds("P1M/2003-03-30", false));
     }
 
     // ------------------------------------------------------------------ the oracle
@@ -203,18 +228,23 @@ class IsoDatePortionTest
 
     /**
      * Every {@code duration/end} value of a grid — the date halves of
-     * {@link IsoDateCorpus#DURATION_INTERVAL_HULLS} and further month ends, leap days and
-     * midnights, times a duration grid — against a brute-force forward search: every candidate day
-     * in {@code [end − d − 4 days, end]}, each instant moved by {@code + d} with {@code java.time}
-     * (DI-Q1 (a): months with the month-end clamp, then the fixed seconds, exact to the
-     * nanosecond), kept when it lands inside the end's local hull. The reader's earliest bound
-     * ({@link IsoDurationBounds#farthest}) <b>is</b> the earliest consistent second (DP-C12: the
-     * exact inverse of the addition), its latest ({@link IsoDurationBounds#latestStart}) at or
-     * after the latest, and its day is the search's day exactly when the search finds one; where no
-     * start reaches the end there is no day.
+     * {@link IsoDateCorpus#DURATION_INTERVAL_HULLS} and further month ends, leap days, midnights
+     * and offsets, times a duration grid — against the brute-force forward search
+     * ({@link DurationEndSearch}), in both clocks: the local one (the end's offset stripped, for
+     * {@code dy}, {@code date_diff_days} and the accessors) and the UTC one (RV-O23-M M-1 / L-1:
+     * the UTC instants searched with the months added in the end's offset, for {@code date_part}).
+     * The reader's earliest bound ({@code IsoDurationBounds.earliestStart}) <b>is</b> the earliest
+     * consistent second (DP-C12: the exact inverse of the addition), its latest
+     * ({@link IsoDurationBounds#latestStart}) at or after the latest, and its day is the search's
+     * day exactly when the search finds one; where no start reaches the end there are no bounds and
+     * no day.
      */
-    @Test
-    void theStartBoundsBracketEveryConsistentStartOfABruteForceSearch()
+    @ParameterizedTest(name = "utc = {0}")
+    @ValueSource(booleans =
+    {
+            false, true
+    })
+    void theStartBoundsBracketEveryConsistentStartOfABruteForceSearch(boolean utc)
     {
         List<String> ends = new ArrayList<>(EXTRA_ENDS);
         for (String value : IsoDateCorpus.DURATION_INTERVAL_HULLS)
@@ -228,23 +258,28 @@ class IsoDatePortionTest
         int spanning = 0;
         int empty = 0;
         int outOfRange = 0;
+        int shifted = 0;
         List<String> failures = new ArrayList<>();
         List<String> missed = new ArrayList<>();
         for (String end : ends)
         {
-            String local = ScalarSemantics.stripTimezone(end.trim());
-            String lower = IsoDateBounds.halfBound(local, false);
-            String upper = IsoDateBounds.halfBound(local, true);
+            String clock = utc ? end : ScalarSemantics.stripTimezone(end.trim());
+            String lower = IsoDateBounds.halfBound(clock, false);
+            String upper = IsoDateBounds.halfBound(clock, true);
             if (lower == null || upper == null)
             {
                 continue; // no year (DP-C2): no hull to search
             }
+            ZoneOffset offset = utc ? DurationEndSearch.offsetOf(end) : ZoneOffset.UTC;
             for (String duration : DURATIONS)
             {
                 String s = duration + "/" + end;
-                Search search = Search.of(LocalDateTime.parse(lower), LocalDateTime.parse(upper),
-                        Objects.requireNonNull(ScalarSemantics.parseDuration(duration, false)));
-                String @Nullable [] bounds = IsoDatePortion.startBounds(s, false);
+                DurationEndSearch search = DurationEndSearch.of(LocalDateTime.parse(lower),
+                        LocalDateTime.parse(upper),
+                        Objects.requireNonNull(ScalarSemantics.parseDuration(duration, false)),
+                        offset);
+                String @Nullable [] bounds = IsoDatePortion.startBounds(s, utc);
+                String answered = IsoDatePortion.startDate(s, utc);
                 if (search.leavesTheYearRange())
                 {
                     outOfRange++;
@@ -254,19 +289,20 @@ class IsoDatePortionTest
                     }
                     continue;
                 }
+                if (search.first == null || search.last == null || search.earliest == null
+                        || search.latest == null)
+                {
+                    empty++; // no start reaches the end: no bounds, no day (RV-O23-M M-1)
+                    if (bounds != null || answered != null)
+                    {
+                        failures.add(s + ": no start reaches the end, yet bounds "
+                                + Arrays.toString(bounds) + " and the day " + answered);
+                    }
+                    continue;
+                }
                 if (bounds == null)
                 {
                     failures.add(s + ": no bounds");
-                    continue;
-                }
-                if (search.first == null || search.last == null)
-                {
-                    empty++; // no start reaches the end: nothing to bracket, and no day (DP-C12)
-                    if (IsoDatePortion.startDate(s, false) != null)
-                    {
-                        failures.add(s + ": no start reaches the end, yet the day "
-                                + IsoDatePortion.startDate(s, false));
-                    }
                     continue;
                 }
                 if (!LocalDateTime.parse(bounds[0]).equals(search.earliest))
@@ -278,7 +314,6 @@ class IsoDatePortionTest
                     failures.add(s + ": latest " + bounds[1] + " before " + search.latest);
                 }
                 String expected = search.first.equals(search.last) ? search.first.toString() : null;
-                String answered = IsoDatePortion.startDate(s, false);
                 if (answered != null && !answered.equals(expected))
                 {
                     failures.add(s + ": day " + answered + ", search " + search.first + " … "
@@ -291,6 +326,8 @@ class IsoDatePortionTest
                 if (expected != null)
                 {
                     determined++;
+                    String other = IsoDatePortion.startDate(s, !utc);
+                    shifted += expected.equals(other) ? 0 : 1;
                 }
                 else
                 {
@@ -310,166 +347,18 @@ class IsoDatePortionTest
         // shorter month, a fixed time on top)
         assertTrue(missed.isEmpty(), () -> "days the reader misses: " + missed);
         int e = empty;
-        assertTrue(e >= 1, "a value no start reaches (P1M/2003-03-30) is in the grid");
-        System.out.println("IsoDatePortionTest oracle: " + d + " determined, " + sp + " spanning, "
-                + e + " unreachable, " + outOfRange + " out of range");
+        assertTrue(e >= 10, () -> e + " values no start reaches (P1M/2003-03-30 and its kind)");
+        // the two clocks differ on the offset ends: the UTC run is not the local one again
+        int sh = shifted;
+        assertTrue(sh >= 10, () -> sh + " determined days the other clock reads differently");
+        System.out.println("IsoDatePortionTest oracle (" + (utc ? "UTC" : "local") + "): " + d
+                + " determined, " + sp + " spanning, " + e + " unreachable, " + outOfRange
+                + " out of range, " + sh + " read differently in the other clock");
     }
 
 
     private static long day(String isoDate)
     {
         return LocalDate.parse(isoDate).toEpochDay();
-    }
-
-    /**
-     * The brute-force search: the consistent start days, and the earliest and latest consistent
-     * second (a second stands for every instant in it, as a bound second does).
-     */
-    private static final class Search
-    {
-
-        private static final long NANOS_PER_SECOND = 1_000_000_000L;
-
-        private static final long LAST_NANO = NANOS_PER_SECOND - 1;
-
-        private static final int WINDOW_DAYS = 4;
-
-        @Nullable
-        LocalDate first;
-
-        @Nullable
-        LocalDate last;
-
-        @Nullable
-        LocalDateTime earliest;
-
-        @Nullable
-        LocalDateTime latest;
-
-        private final LocalDateTime lower;
-
-        private final LocalDateTime upperExclusive;
-
-        private final long months;
-
-        private final long fixedNanos;
-
-        private Search(LocalDateTime lower, LocalDateTime upper, ScalarSemantics.IsoDuration d)
-        {
-            this.lower = lower;
-            this.upperExclusive = upper.plusSeconds(1);
-            this.months = whole(d.years()) * 12 + whole(d.months());
-            BigDecimal seconds = BigDecimal.ZERO.add(scaled(d.weeks(), 604_800))
-                    .add(scaled(d.days(), 86_400)).add(scaled(d.hours(), 3_600))
-                    .add(scaled(d.minutes(), 60))
-                    .add(d.seconds() == null ? BigDecimal.ZERO : d.seconds());
-            this.fixedNanos = seconds.movePointRight(9).longValueExact();
-        }
-
-
-        static Search of(LocalDateTime lower, LocalDateTime upper, ScalarSemantics.IsoDuration d)
-        {
-            Search s = new Search(lower, upper, d);
-            s.run();
-            return s;
-        }
-
-
-        /** A consistent start before 0000-01-01, where the reader computes none (DI-5). */
-        boolean leavesTheYearRange()
-        {
-            return first != null && first.getYear() < 0;
-        }
-
-
-        private void run()
-        {
-            LocalDate from = lower.toLocalDate().minusMonths(months)
-                    .minusDays(fixedNanos / NANOS_PER_SECOND / 86_400 + WINDOW_DAYS);
-            for (LocalDate day = from; !day.isAfter(upperExclusive.toLocalDate()); day = day
-                    .plusDays(1))
-            {
-                // the addition is monotone within a day: the day's instants reach the hull iff its
-                // first lands before the hull's end and its last at or after the hull's start
-                boolean reachesTheHull = moved(day.atStartOfDay()).isBefore(upperExclusive)
-                        && !moved(day.atStartOfDay().plusSeconds(86_399).plusNanos(LAST_NANO))
-                                .isBefore(lower);
-                if (reachesTheHull)
-                {
-                    if (first == null)
-                    {
-                        first = day;
-                    }
-                    last = day;
-                }
-            }
-            if (first != null && last != null)
-            {
-                earliest = earliestSecond(first);
-                latest = latestSecond(last);
-            }
-        }
-
-
-        /** The forward addition: months (clamped), then the fixed time, exact. */
-        private LocalDateTime moved(LocalDateTime start)
-        {
-            return start.plusMonths(months).plusNanos(fixedNanos);
-        }
-
-
-        /** The first second of {@code day} some instant of which lands at or after the hull. */
-        private LocalDateTime earliestSecond(LocalDate day)
-        {
-            int lo = 0;
-            int hi = 86_399;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) >>> 1;
-                if (moved(day.atStartOfDay().plusSeconds(mid).plusNanos(LAST_NANO)).isBefore(lower))
-                {
-                    lo = mid + 1;
-                }
-                else
-                {
-                    hi = mid;
-                }
-            }
-            return day.atStartOfDay().plusSeconds(lo);
-        }
-
-
-        /** The last second of {@code day} whose first instant lands before the hull's end. */
-        private LocalDateTime latestSecond(LocalDate day)
-        {
-            int lo = 0;
-            int hi = 86_399;
-            while (lo < hi)
-            {
-                int mid = (lo + hi + 1) >>> 1;
-                if (moved(day.atStartOfDay().plusSeconds(mid)).isBefore(upperExclusive))
-                {
-                    lo = mid;
-                }
-                else
-                {
-                    hi = mid - 1;
-                }
-            }
-            return day.atStartOfDay().plusSeconds(lo);
-        }
-
-
-        private static long whole(@Nullable BigDecimal component)
-        {
-            return component == null ? 0 : component.longValueExact();
-        }
-
-
-        private static BigDecimal scaled(@Nullable BigDecimal component, long unit)
-        {
-            return component == null ? BigDecimal.ZERO
-                    : component.multiply(BigDecimal.valueOf(unit));
-        }
     }
 }

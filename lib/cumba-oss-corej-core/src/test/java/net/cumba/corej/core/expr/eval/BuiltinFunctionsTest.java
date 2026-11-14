@@ -1179,16 +1179,19 @@ class BuiltinFunctionsTest
      * DP-C4 under DP-Q1 (b): a duration before an end answers a component of its computed start iff
      * both local bounds share its prefix (RV-O23 M1) — comparing the component alone would answer
      * day 30 for {@code P1D/2003-12} (bounds 2003-11-30 … 2003-12-30) and month 12 for
-     * {@code P15D/2004} (2003-12-17 … 2004-12-16); conservative on a masked end.
+     * {@code P15D/2004} (2003-12-17 … 2004-12-16); conservative on a masked end. A value no start
+     * reaches has no component at all (RV-O23-M M-1: its inverted bounds shared the year — 2003,
+     * 2002 — while {@code dy} answered none).
      */
     @Test
     void dateComponentsOfADurationBeforeAnEndReadTheComputedStartsSharedPrefix()
     {
         IDataTable t = MockTable.of()
                 .col("X", "PT2H/2003-12-15T10:00", "P2D/2003-12", "P1D/2003-12", "P15D/2004",
-                        "P1D/2003---15", "PT2H/2003-12-15", "P0.5M/2003-12-15T10:00")
+                        "P1D/2003---15", "PT2H/2003-12-15", "P0.5M/2003-12-15T10:00",
+                        "P1M/2003-03-30", "P2M/2003-01-31T10:00")
                 .build();
-        int n = 7;
+        int n = 9;
         Vector y = value("year", n, col(t, "X"));
         Vector m = value("month", n, col(t, "X"));
         Vector d = value("day", n, col(t, "X"));
@@ -1203,7 +1206,10 @@ class BuiltinFunctionsTest
                 () -> assertEquals(2003.0, y.asDouble(4)),
                 () -> assertEquals(12.0, m.asDouble(5), "14 or 15 December"),
                 () -> assertMissing(d, 5, MissingValue.MIS),
-                () -> assertMissing(y, 6, MissingValue.MIS)); // a fractional month (DP-C11)
+                () -> assertMissing(y, 6, MissingValue.MIS), // a fractional month (DP-C11)
+                () -> assertMissing(y, 7, MissingValue.MIS), // no start reaches 30 March
+                () -> assertMissing(m, 7, MissingValue.MIS),
+                () -> assertMissing(y, 8, MissingValue.MIS)); // nor 31 January from P2M
     }
 
 

@@ -1505,7 +1505,10 @@ public final class Primitives
      * ({@code PT2H/2003-12-15T10:00}) writes no start: its date part is the computed start's
      * <b>UTC</b> day when every consistent start falls on it (DP-Q1 (b), owner 2026-11-14;
      * {@link IsoDatePortion#startBounds}), never a partial text, and it has no time part. A
-     * malformed interval ({@code a/b/c}, an empty half) keeps the whole-text reading.
+     * malformed interval ({@code a/b/c}, an empty half) keeps the whole-text reading, and so does a
+     * text whose first half is neither a duration nor a value the calendar places
+     * ({@link IsoDateBounds#halfBound}): {@code 12/2003} is no interval of the IG's, and its part
+     * stays {@code 12/2003} (RV-O23-M L-3), never {@code 12}.
      * </p>
      * <p>
      * The left operand without a time has no time part; the right one is then read as a bare time
@@ -1522,7 +1525,10 @@ public final class Primitives
             {
                 return isTimePart ? null : IsoDatePortion.startDate(s, true);
             }
-            half = halves[0];
+            if (IsoDateBounds.halfBound(halves[0], false) != null)
+            {
+                half = halves[0];
+            }
         }
         String utc = ScalarSemantics.normalizeToUtc(half);
         int t = utc.indexOf('T');
