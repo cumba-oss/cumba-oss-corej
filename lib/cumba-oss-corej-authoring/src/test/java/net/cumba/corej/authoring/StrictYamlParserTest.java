@@ -22,7 +22,7 @@ class StrictYamlParserTest
 
     private static StrictYamlParser parser(String aYaml) throws IOException
     {
-        return new StrictYamlParser(FACTORY.createParser(aYaml));
+        return new StrictYamlParser(FACTORY.createParser(aYaml), aYaml);
     }
 
 
@@ -165,5 +165,21 @@ class StrictYamlParserTest
             assertEquals(JsonToken.VALUE_NUMBER_INT, p.nextToken());
             assertEquals(p, p.skipChildren(), "a scalar has no children");
         }
+    }
+
+
+    /**
+     * RV-O12-M-A L3: a quoted key's range spans the key as written, quotes and escapes included.
+     */
+    @Test
+    void aQuotedDuplicateKeyIsRangedAsWritten()
+    {
+        assertEquals(7, refusal("\"Check\": 1\n\"Check\": 2\n").length());
+        assertEquals(6, refusal("'a''b': 1\n'a''b': 2\n").length(), "'a''b'");
+        assertEquals(6, refusal("\"a\\\"b\": 1\n\"a\\\"b\": 2\n").length(), "\"a\\\"b\"");
+        YamlStrictnessException flow = refusal("m: {\"k\": 1, \"k\": 2}\n");
+        assertEquals(3, flow.length());
+        assertEquals(List.of("m", "k"), flow.path());
+        assertEquals(1, refusal("a: 1\na: 2\n").length(), "a plain key is its text");
     }
 }

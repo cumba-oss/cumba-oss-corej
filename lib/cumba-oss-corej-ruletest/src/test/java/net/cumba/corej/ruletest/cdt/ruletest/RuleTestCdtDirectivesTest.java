@@ -134,10 +134,12 @@ class RuleTestCdtDirectivesTest
 
 
     /**
-     * Both directions of the gate: every listed keyword reaches a case (a minimal scenario using it
-     * parses), and the minimal-scenario roster is exactly the list, so a new case without a list
-     * entry (refused as unknown) or a list entry without a case ({@link IllegalStateException})
-     * reds here.
+     * The gate, as far as a test can hold it: every listed keyword reaches a case (a minimal
+     * scenario using it parses; a list entry without a case throws {@link IllegalStateException}
+     * and reds here), and the minimal-scenario roster equals the list, so a keyword added to the
+     * list without a minimal scenario reds here too. A case added to the {@code switch} without a
+     * list entry is unreachable (refused as unknown): it reds only through its own scenario tests,
+     * not here.
      */
     @Test
     void everyDirectiveParsesInAMinimalScenario()

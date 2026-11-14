@@ -1753,7 +1753,9 @@ public final class RuleTestCdt
             }
             else
             {
-                if (nameOnly.contains(key))
+                // a column pinned twice kept only its last value; the corpus census found none
+                // (RV-O12-M-A L2a), so a second pin is refused as nameOnly's twin already is
+                if (nameOnly.contains(key) || constraints.containsKey(key))
                 {
                     throw error(aSource, aLineIdx, "#expectViolationAt: " + key
                             + " is pinned twice (nameOnly= and / or a value pin)");

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +41,7 @@ class DirectiveHelpTest
 
             A second paragraph that is not the summary.
 
-            **Values** `Error`, `Warning` or `Info`, in any case.
+            **Constraints** `Error`, `Warning` or `Info`, in any case.
 
             **Example**
 
@@ -70,8 +71,8 @@ class DirectiveHelpTest
         assertEquals("#runLevel <LEVEL>", e.syntax());
         assertEquals("Sets the run's severity threshold — the weakest check level the scenario"
                 + " evaluates.", e.summary());
-        assertEquals(List.of("Values", "Example"), List.copyOf(e.sections().keySet()));
-        assertEquals("`Error`, `Warning` or `Info`, in any case.", e.sections().get("Values"));
+        assertEquals(List.of("Constraints", "Example"), List.copyOf(e.sections().keySet()));
+        assertEquals("`Error`, `Warning` or `Info`, in any case.", e.sections().get("Constraints"));
         assertEquals("```\n#runLevel Info\n**not a title**\n## not a heading\n```",
                 e.sections().get("Example"), "a fence is kept whole inside a sub-section");
     }
@@ -113,5 +114,73 @@ class DirectiveHelpTest
     {
         assertEquals(Map.of(), DirectiveHelp.parse("# Title\n\nText only.\n").entries());
         assertEquals(Map.of(), DirectiveHelp.parse("").entries());
+    }
+
+
+    /**
+     * RV-O12-M-A M2: a wrapped summary line that starts with bold text is text, not a sub-section;
+     * a title opens one only at a paragraph start and only from {@code DirectiveHelp.TITLES}.
+     */
+    @Test
+    void aSubSectionOpensOnlyAtAParagraphStartFromTheKnownTitles()
+    {
+        Entry e = DirectiveHelp.parse("""
+                ### #expectViolationAt
+
+                `#expectViolationAt [row=<N>]`
+
+                Pins one place the rule fires; the fired places must be
+                **exactly** the declared ones.
+
+                **Notes** not a known title: this paragraph is dropped, not a section.
+
+                **Constraints** Requires `expect=violation`.
+                **Example** inside the paragraph: stays Constraints text.
+                """).entry("#expectViolationAt");
+        assertNotNull(e);
+        assertEquals("Pins one place the rule fires; the fired places must be **exactly** the"
+                + " declared ones.", e.summary());
+        assertEquals(List.of("Constraints"), List.copyOf(e.sections().keySet()));
+        assertEquals("Requires `expect=violation`.\n**Example** inside the paragraph: stays"
+                + " Constraints text.", e.sections().get("Constraints"));
+    }
+
+
+    /** RV-O12-M-A L1: a thematic break closes the entry, so a page footer joins no section. */
+    @Test
+    void aThematicBreakClosesTheEntry()
+    {
+        Entry e = DirectiveHelp.parse("""
+                ### #runLevel
+
+                `#runLevel <LEVEL>`
+
+                The threshold.
+
+                **Example**
+
+                ```
+                #runLevel Info
+                ---
+                ```
+
+                ---
+
+                **Back to:** the scenarios page.
+                """).entry("runLevel");
+        assertNotNull(e);
+        assertEquals("```\n#runLevel Info\n---\n```", e.sections().get("Example"),
+                "a --- inside a fence is no break; the footer after the real one is dropped");
+    }
+
+
+    /** RV-O12-M-A L4: a heading given twice is refused rather than silently replaced. */
+    @Test
+    void aRepeatedHeadingIsRefused()
+    {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> DirectiveHelp.parse("### #test\n\nOne.\n\n### #note\n\n### #test\n\nTwo.\n"));
+        assertEquals("the directive reference has two sections #test: the second would silently"
+                + " replace the first", e.getMessage());
     }
 }

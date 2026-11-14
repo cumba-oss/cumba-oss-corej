@@ -1,5 +1,6 @@
 package net.cumba.corej.authoring;
 
+import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonStreamContext;
 import com.fasterxml.jackson.core.JsonToken;
@@ -45,10 +46,17 @@ final class StrictYamlParser extends JsonParserDelegate
 
     private final YAMLParser yaml;
 
-    StrictYamlParser(YAMLParser aParser)
+    /** The source text, for the length of a quoted key as written (RV-O12-M-A L3). */
+    private final String source;
+
+    /** The source's lines, split on first use (only a refusal needs them). */
+    private String @Nullable [] lines;
+
+    StrictYamlParser(YAMLParser aParser, String aSource)
     {
         super(aParser);
         this.yaml = aParser;
+        this.source = aSource;
     }
 
 
@@ -123,10 +131,11 @@ final class StrictYamlParser extends JsonParserDelegate
                     : "under /" + String.join("/", parent);
             List<String> at = new ArrayList<>(parent);
             at.add(name);
+            JsonLocation loc = currentTokenLocation();
             throw new YamlStrictnessException(this, AuthoredRuleAssembler.DUPLICATE_KEY,
                     "duplicate key '" + name + "' " + where
                             + " (the YAML reader would keep only the last value)",
-                    currentTokenLocation(), at, name.length());
+                    loc, at, keyLength(loc, name));
         }
     }
 
@@ -144,6 +153,54 @@ final class StrictYamlParser extends JsonParserDelegate
                         + ": aliases are not supported (the reader would take the anchor's name \""
                         + anchor + "\" as the value)",
                 currentTokenLocation(), at, anchor.length() + 1);
+    }
+
+
+    /**
+     * The length of a key as written at {@code aAt}: a quoted key spans its quotes and escapes
+     * ({@code "a\"b"}, {@code 'it''s'}), a plain one is its text. Falls back to the text's length
+     * when the location does not point at a quote.
+     */
+    private int keyLength(JsonLocation aAt, String aName)
+    {
+        String[] all = lines;
+        if (all == null)
+        {
+            all = source.split("\\R", -1);
+            lines = all;
+        }
+        int line = aAt.getLineNr() - 1;
+        int col = aAt.getColumnNr() - 1;
+        if (line < 0 || line >= all.length || col < 0 || col >= all[line].length())
+        {
+            return aName.length();
+        }
+        String text = all[line];
+        char quote = text.charAt(col);
+        if (quote != '"' && quote != '\'')
+        {
+            return aName.length();
+        }
+        int i = col + 1;
+        while (i < text.length())
+        {
+            char c = text.charAt(i);
+            boolean doubledQuote = quote == '\'' && c == '\'' && i + 1 < text.length()
+                    && text.charAt(i + 1) == '\'';
+            if ((quote == '"' && c == '\\') || doubledQuote)
+            {
+                i += 2; // an escape, or '' inside a single-quoted key
+            }
+            else if (c == quote)
+            {
+                return i - col + 1;
+            }
+            else
+            {
+                i++;
+            }
+        }
+        return aName.length();
     }
 
 

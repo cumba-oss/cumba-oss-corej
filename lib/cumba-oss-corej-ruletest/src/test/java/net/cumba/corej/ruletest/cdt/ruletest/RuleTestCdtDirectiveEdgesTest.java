@@ -322,4 +322,22 @@ class RuleTestCdtDirectiveEdgesTest
         // The written order reads back as written.
         assertEquals(text, RuleTestCdt.toString(RuleTestCdt.parse(text, "w.cdt", null)));
     }
+
+
+    /**
+     * RV-O12-M-A L2a: a column pinned twice on one {@code #expectViolationAt} line kept only the
+     * last value, silently; the corpus census found no such line, so the parser refuses it, as it
+     * refuses a column pinned both by value and by {@code nameOnly=}.
+     */
+    @Test
+    void aColumnPinnedTwiceIsRefused()
+    {
+        String message = refusal("""
+                #test CORE-1 expect=violation domain=AE
+                #expectViolationAt AESER=Y AESER=N""");
+        assertTrue(message.contains("#expectViolationAt: AESER is pinned twice"), message);
+        assertEquals(1, parse("""
+                #test CORE-1 expect=violation domain=AE
+                #expectViolationAt AESER=Y USUBJID=01""").getExpectedViolations().size());
+    }
 }

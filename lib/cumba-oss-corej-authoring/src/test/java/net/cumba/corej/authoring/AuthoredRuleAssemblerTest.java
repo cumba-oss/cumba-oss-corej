@@ -514,4 +514,16 @@ class AuthoredRuleAssemblerTest
         assertEquals(List.of("YAML_SYNTAX"),
                 r.diagnostics().stream().map(RuleDiagnostic::code).toList());
     }
+
+
+    /** RV-O12-M-A L3: a quoted duplicate key is ranged over the key as written, quotes included. */
+    @Test
+    void aQuotedDuplicateKeyIsRangedAsWritten()
+    {
+        AssembledRule r = AuthoredRuleAssembler.assemble(CHECK + "\"Description\": \"again\"\n",
+                null, STANDARDS);
+        RuleDiagnostic d = only(r, "DUPLICATE_KEY");
+        int line = (int) CHECK.lines().count() + 1;
+        assertEquals(RuleDiagnostic.TextRange.at(line, 1, "\"Description\"".length()), d.range());
+    }
 }

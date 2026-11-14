@@ -1009,7 +1009,8 @@ public final class AuthoredRuleAssembler
      */
     private static JsonNode readStrict(String aText) throws JsonProcessingException
     {
-        try (StrictYamlParser strict = new StrictYamlParser(YAML_FACTORY.createParser(aText)))
+        try (StrictYamlParser strict = new StrictYamlParser(YAML_FACTORY.createParser(aText),
+                aText))
         {
             JsonNode tree = YAML_TREE.readTree(strict);
             return tree == null ? MissingNode.getInstance() : tree;

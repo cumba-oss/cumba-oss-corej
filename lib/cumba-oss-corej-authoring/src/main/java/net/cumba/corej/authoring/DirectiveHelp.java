@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -21,10 +22,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * The parse is deliberately plain, as {@link FunctionHelp}'s: a {@code ### #name} heading opens an
- * entry (a {@code ## } heading closes it); the first line that is a single code span is the syntax;
- * the first paragraph after it is the summary; a line starting with {@code **Title**} opens a named
+ * entry (a {@code ## } heading or a thematic break closes it, so a page footer joins no entry); the
+ * first line that is a single code span is the syntax; the first paragraph after it is the summary;
+ * a paragraph starting with {@code **Title**}, a title of {@link #TITLES}, opens a named
  * sub-section. A fenced code block is never read as a heading, a syntax line, a summary or a title;
- * inside a sub-section it is kept as its text.
+ * inside a sub-section it is kept as its text. A heading given twice is refused
+ * ({@link IllegalArgumentException}): the second would silently replace the first.
  * </p>
  */
 public final class DirectiveHelp
@@ -58,6 +61,17 @@ public final class DirectiveHelp
 
     private static final Pattern SUBSECTION = Pattern.compile("^\\*\\*([^*]+)\\*\\*\\s*(.*)$");
 
+    /**
+     * The sub-section titles the page uses. A {@code **Title**} opens a sub-section only at the
+     * start of a paragraph and only from this set: a wrapped line that happens to start with bold
+     * text ({@code **exactly**}) stays text (RV-O12-M-A M2).
+     */
+    public static final Set<String> TITLES = Set.of("Constraints", "Example", "Kinds");
+
+    /** A Markdown thematic break ({@code ---}, {@code ***}, {@code ___}): it closes an entry. */
+    private static final Pattern THEMATIC_BREAK = Pattern
+            .compile("^ {0,3}([-*_])(?:\\s*\\1){2,}\\s*$");
+
     private final Map<String, Entry> entries;
 
     private DirectiveHelp(Map<String, Entry> aEntries)
@@ -72,6 +86,8 @@ public final class DirectiveHelp
      * @param aMarkdown
      *            the page's text
      * @return the help
+     * @throws IllegalArgumentException
+     *             when the page has two sections of one directive
      */
     public static DirectiveHelp parse(String aMarkdown)
     {
@@ -86,14 +102,20 @@ public final class DirectiveHelp
                 inFence = !inFence;
             }
             Matcher h = HEADING.matcher(line);
-            boolean heading = !inFence && (h.matches() || line.startsWith("## "));
-            if (heading)
+            boolean closes = !inFence && (h.matches() || line.startsWith("## ")
+                    || THEMATIC_BREAK.matcher(line).matches());
+            if (closes)
             {
                 if (current != null)
                 {
                     entries.put(current, build(current, body));
                 }
                 current = h.matches() ? h.group(1) : null;
+                if (current != null && entries.containsKey(current))
+                {
+                    throw new IllegalArgumentException("the directive reference has two sections "
+                            + current + ": the second would silently replace the first");
+                }
                 body = new ArrayList<>();
             }
             else
@@ -118,6 +140,7 @@ public final class DirectiveHelp
         StringBuilder sectionText = new StringBuilder();
         boolean summaryDone = false;
         boolean inFence = false;
+        boolean paragraphStart = true;
         for (String line : aBody)
         {
             String stripped = line.strip();
@@ -134,8 +157,11 @@ public final class DirectiveHelp
                 {
                     summaryDone = summaryDone || !summary.isEmpty();
                 }
+                paragraphStart = false;
                 continue;
             }
+            boolean atParagraphStart = paragraphStart;
+            paragraphStart = stripped.isEmpty();
             if (syntax.isEmpty() && summary.isEmpty() && currentSection == null)
             {
                 Matcher syn = SYNTAX.matcher(stripped);
@@ -146,7 +172,7 @@ public final class DirectiveHelp
                 }
             }
             Matcher sub = SUBSECTION.matcher(stripped);
-            if (sub.matches())
+            if (atParagraphStart && sub.matches() && TITLES.contains(sub.group(1).strip()))
             {
                 if (currentSection != null)
                 {
