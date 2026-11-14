@@ -174,8 +174,15 @@ class ScenarioCodetablesTest
     @Test
     void theUnknownDirectiveMessageListsCodetable()
     {
-        assertTrue(refusal("#test CODETABLE-1 expect=violation domain=DD\n#codetables x")
-                .contains("or #codetable)"));
+        // the list is RuleTestCdt.DIRECTIVES in dispatch order (PLAN-feature-rule-editor-extras
+        // RV-O12-M1), so #codetable is an item, not necessarily the last one; the unknown keyword
+        // itself (#codetables) must not satisfy the check
+        String message = refusal("#test CODETABLE-1 expect=violation domain=DD\n#codetables x");
+        int open = message.indexOf("(expected ");
+        assertTrue(open >= 0 && message.endsWith(")"), message);
+        List<String> listed = List.of(message
+                .substring(open + "(expected ".length(), message.length() - 1).split(", (?:or )?"));
+        assertTrue(listed.contains("#codetable"), message);
     }
 
     // -----------------------------------------------------------------------
