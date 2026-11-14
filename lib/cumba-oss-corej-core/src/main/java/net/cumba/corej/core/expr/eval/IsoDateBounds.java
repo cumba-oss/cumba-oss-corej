@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.IsoDateComponents;
+import net.cumba.corej.core.exec.IsoDatePart;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.jspecify.annotations.Nullable;
 
@@ -149,12 +150,14 @@ import org.jspecify.annotations.Nullable;
  * its hull once its second component is computed (DI-1): {@code [lower(start), upper(start) + d]}
  * and {@code [lower(end) − d, upper(end)]}, the duration added by
  * {@link IsoDurationBounds#farthest} — calendar months in the date half's own offset with the
- * month-end clamp (DI-Q1 (a), owner 2026-11-03), fixed seconds rounded outward (DI-4), {@code null}
- * outside 0000–9999 (DI-5). The duration half is the text {@link ScalarSemantics#parseDuration}
- * reads unsigned — the one parser behind {@code is_valid_date} (DI-11); two durations, a signed,
- * malformed or empty duration, or a date half without a position (no year: DI-2, D26) keep D7's
- * {@code null} on both bounds. It never runs backwards ({@link #intervalInverted}) and is never
- * determined (D5); its precision tier is the date half's ({@code IsoDateComparison}, DI-3).
+ * month-end clamp (DI-Q1 (a), owner 2026-11-03; backward, the exact earliest start whose addition
+ * reaches the end, {@code PLAN-corej-iso-forms-date-portion} DP-C12), fixed seconds rounded outward
+ * (DI-4), {@code null} outside 0000–9999 (DI-5). The duration half is the text
+ * {@link ScalarSemantics#parseDuration} reads unsigned — the one parser behind
+ * {@code is_valid_date} (DI-11); two durations, a signed, malformed or empty duration, or a date
+ * half without a position (no year: DI-2, D26) keep D7's {@code null} on both bounds. It never runs
+ * backwards ({@link #intervalInverted}) and is never determined (D5); its precision tier is the
+ * date half's ({@code IsoDateComparison}, DI-3).
  * </p>
  *
  * <h2>Invariants</h2>
@@ -304,13 +307,15 @@ public final class IsoDateBounds
      * ({@link ScalarSemantics#isoComponents}, no re-strip) — the same reading {@link #maskedBound}
      * bounds by, so a stacked decoration ({@code 2003-12-15T-:15Z} as a core) is never determined
      * while it has no hull ({@code isDetermined ⇒ canPosition}, Fix #226). A masked date
-     * ({@code 2003---15T07:15}) spans months and is not.
+     * ({@code 2003---15T07:15}) spans months and is not. The date part is the ten-character reading
+     * {@link IsoDatePart#isComplete}, never the date-portion reader {@link IsoDatePortion} (the
+     * hull family reads no date portion, {@code PLAN-corej-iso-forms-date-portion} DP-C8).
      */
     private static boolean isMaskedTimeOfACompleteDay(String core)
     {
         return core.length() > DATE_PART && core.charAt(DATE_PART) == 'T'
                 && ScalarSemantics.isMaskedDate(core) && ScalarSemantics.isoComponents(core) != null
-                && CalendarDates.isCompleteDatePart(core);
+                && IsoDatePart.isComplete(core);
     }
 
     /** The length of {@code yyyy-MM-dd}, and the index of a time designator after it. */
@@ -324,7 +329,7 @@ public final class IsoDateBounds
     private static boolean isHourPrecision(String core)
     {
         if (core.length() != HOUR_PRECISION || core.charAt(10) != 'T'
-                || ScalarSemantics.isMaskedDate(core) || !CalendarDates.isCompleteDatePart(core))
+                || ScalarSemantics.isMaskedDate(core) || !IsoDatePart.isComplete(core))
         {
             return false;
         }
@@ -891,7 +896,8 @@ public final class IsoDateBounds
      * ({@code Fix #220}) the <b>readability</b> guard that used to sit on the interval arm alone —
      * {@link #isReadableCore}, which {@code Fix #226} extracted so {@link #isDetermined} asks the
      * identical question. It is therefore both the scalar path and the interval arm's per-half
-     * worker.
+     * worker — and, package-private since {@code PLAN-corej-iso-forms-date-portion} (DP-C8),
+     * {@link IsoDatePortion}'s worker for the end half of a {@code duration/end} value.
      *
      * <p>
      * &#9888;&#9888; <b>Why the guard is here.</b> {@link #truncatedBound} gates on
@@ -958,7 +964,7 @@ public final class IsoDateBounds
      * {@code isMaskedDate(core)} — which the guard admits unconditionally.
      * </p>
      */
-    private static @Nullable String halfBound(@Nullable String s, boolean high)
+    static @Nullable String halfBound(@Nullable String s, boolean high)
     {
         String core = core(s);
         if (core == null || !isReadableCore(core))

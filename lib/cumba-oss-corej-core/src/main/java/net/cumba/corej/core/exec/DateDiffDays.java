@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
+import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.values.DataValueType;
@@ -28,11 +29,13 @@ import org.jspecify.annotations.Nullable;
  * {@code minuend_match}) is a declared join and a dotted {@code name}.
  * </p>
  * <p>
- * The algorithm is the retired evaluator's: with a complete {@code yyyy-MM-dd} prefix
- * ({@link IsoDatePart}, allocation-free) on both sides, {@code DAYS.between(reference, date)} —
- * <b>no</b> {@code +1}, unlike {@code dy}. A <b>missing</b> cell on either side answers that
- * missing — the input's own cell, identity kept, two distinct identities collapsing to {@code MIS}
- * (D85c / D86a, {@link ArithmeticSemantics#combinedMissing} /
+ * The algorithm is the retired evaluator's: with a complete <b>date portion</b> on both sides
+ * ({@link IsoDatePortion}, as {@link StudyDay} reads it — the {@code yyyy-MM-dd} prefix by
+ * {@link IsoDatePart}, allocation-free, and for a duration before an end the computed start's
+ * determined local day, {@code PLAN-corej-iso-forms-date-portion} DP-Q1 (b)),
+ * {@code DAYS.between(reference, date)} — <b>no</b> {@code +1}, unlike {@code dy}. A <b>missing</b>
+ * cell on either side answers that missing — the input's own cell, identity kept, two distinct
+ * identities collapsing to {@code MIS} (D85c / D86a, {@link ArithmeticSemantics#combinedMissing} /
  * {@link ArithmeticSemantics#carrierCell}) — decided before any parse. A present but short or
  * unparsable input answers the computed missing ({@link ScalarSemantics#computedMissing()}); never
  * {@code null}. So a reference with no answer — the aggregate's absent dataset or column, a group
@@ -105,9 +108,9 @@ public final class DateDiffDays
 
 
     /**
-     * The calendar days from {@code aReference} to {@code aDate}, both truncated to their leading
-     * {@code yyyy-MM-dd}: {@code DAYS.between(reference, date)}, no {@code +1}. {@code null} when
-     * either side lacks a complete date prefix ({@link IsoDatePart#epochDay}).
+     * The calendar days from {@code aReference} to {@code aDate}, both read as their date portion
+     * ({@link IsoDatePortion}): {@code DAYS.between(reference, date)}, no {@code +1}. {@code null}
+     * when either side lacks a complete date portion ({@link IsoDatePortion#epochDay}).
      *
      * <p>
      * Both texts are never {@code null}: the caller hands a missing cell through before it reads
@@ -125,8 +128,8 @@ public final class DateDiffDays
      */
     static @Nullable Long daysBetween(String aReference, String aDate)
     {
-        long ref = IsoDatePart.epochDay(aReference);
-        long date = IsoDatePart.epochDay(aDate);
+        long ref = IsoDatePortion.epochDay(aReference);
+        long date = IsoDatePortion.epochDay(aDate);
         if (ref == IsoDatePart.NOT_A_DATE || date == IsoDatePart.NOT_A_DATE)
         {
             return null;

@@ -352,6 +352,26 @@ class DateDiffDaysTest
 
 
     /**
+     * {@code PLAN-corej-iso-forms-date-portion}: the IG's ISO forms read their date portion as
+     * {@code dy} does (DP-C3), and a duration before an end its computed start's local day (DP-Q1
+     * (b), owner 2026-11-14).
+     */
+    @Test
+    void theIgFormsCountFromTheirStartDay()
+    {
+        assertEquals(14L, DateDiffDays.daysBetween("2003-12-01", "2003-12-15T-:15"));
+        assertNull(DateDiffDays.daysBetween("2003-12-01", "2003---15T07:15"));
+        assertEquals(14L, DateDiffDays.daysBetween("2003-12-01", "2003-12-15/2003-12-20"));
+        assertEquals(14L, DateDiffDays.daysBetween("2003-12-01", "2003-12-15/2003-12-15T12:00"));
+        assertEquals(14L, DateDiffDays.daysBetween("2003-12-01", "2003-12-15T10:00/PT2H"));
+        assertEquals(14L, DateDiffDays.daysBetween("2003-12-01", "2003-12-15/PT2H"));
+        assertEquals(14L, DateDiffDays.daysBetween("2003-12-01", "PT2H/2003-12-15T10:00"));
+        assertEquals(12L, DateDiffDays.daysBetween("2003-12-01", "P2D/2003-12-15"));
+        assertNull(DateDiffDays.daysBetween("2003-12-01", "PT2H/2003-12-15"));
+    }
+
+
+    /**
      * CJ-2 W6 (NULLEMPTY, W0 recipe): a ten-character text that is no calendar date has no day
      * count — {@code null}, which the caller answers as the computed missing, never {@code 0}.
      */

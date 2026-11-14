@@ -1405,7 +1405,12 @@ public final class Primitives
     // -------------------------------------------------------------------------
 
 
-    /** Compares only the date or time part of an ISO value. */
+    /**
+     * Compares only the date or time part of an ISO value — of an interval, its start half's, and
+     * of a duration before an end, its computed start's date ({@link #isoPart},
+     * {@code PLAN-corej-iso-forms-date-portion} DP-C5). A side without the part answers as a
+     * missing operand: {@code ==} silent, {@code !=} fires.
+     */
     public static BitSet datePartComparison(Vector lhs, Vector rhs, int rowCount,
             boolean isTimePart, boolean negate)
     {
@@ -1470,48 +1475,67 @@ public final class Primitives
 
     private static int datePartIsoCode(String a, String b, boolean isTimePart, boolean negate)
     {
-        // Timezone-correct parts (Phase 5): a trailing offset is applied instant-preserving
-        // and the value rendered in UTC *before* the 'T' split — a +02:00 value's date part
-        // may shift a day, and a bare time part no longer keeps the offset glued on (the
-        // pre-existing "13:30:00+02:00" != "13:30:00" gap).
-        String aUtc = ScalarSemantics.normalizeToUtc(a);
-        String bUtc = ScalarSemantics.normalizeToUtc(b);
-        String aPart;
-        String bPart;
-        if (isTimePart)
+        String aPart = isoPart(a, isTimePart, true);
+        String bPart = aPart == null ? null : isoPart(b, isTimePart, false);
+        if (aPart == null || bPart == null)
         {
-            int aT = aUtc.indexOf('T');
-            if (aT < 0)
-            {
-                return UNDEFINED;
-            }
-            aPart = aUtc.substring(aT + 1);
-            int bT = bUtc.indexOf('T');
-            if (bT >= 0)
-            {
-                bPart = bUtc.substring(bT + 1);
-            }
-            else if (bUtc.startsWith("T"))
-            {
-                bPart = bUtc.substring(1);
-            }
-            else
-            {
-                bPart = bUtc;
-            }
-        }
-        else
-        {
-            int aT = aUtc.indexOf('T');
-            aPart = aT >= 0 ? aUtc.substring(0, aT) : aUtc;
-            int bT = bUtc.indexOf('T');
-            bPart = bT >= 0 ? bUtc.substring(0, bT) : bUtc;
-            if (aPart.isEmpty() || bPart.isEmpty())
-            {
-                return UNDEFINED;
-            }
+            return UNDEFINED;
         }
         return code(negate != aPart.equals(bPart));
+    }
+
+
+    /**
+     * The date or time part of one operand of a {@code date_part} / {@code time_part} comparison,
+     * or {@code null} when it has none ({@link #UNDEFINED}).
+     *
+     * <p>
+     * Timezone-correct parts (Phase 5): a trailing offset is applied instant-preserving and the
+     * value rendered in UTC <i>before</i> the {@code 'T'} split — a {@code +02:00} value's date
+     * part may shift a day, and a bare time part no longer keeps the offset glued on (the
+     * pre-existing {@code "13:30:00+02:00" != "13:30:00"} gap).
+     * </p>
+     * <p>
+     * &#9873; <b>An interval is read by its start half</b>
+     * ({@code PLAN-corej-iso-forms-date-portion} DP-C3 / DP-C5): the half is split off first
+     * ({@link IsoDateBounds#intervalHalves}) and normalised alone, as each half of an interval is
+     * (Fix #212 D2) — so {@code date_part("2003-12-15/PT2H")} is {@code 2003-12-15}, not the text
+     * up to the duration's {@code T}, and {@code time_part("2003-12-15/2003-12-15T12:00")} has no
+     * part (the start has no time), never the end's. A duration before an end
+     * ({@code PT2H/2003-12-15T10:00}) writes no start: its date part is the computed start's
+     * <b>UTC</b> day when every consistent start falls on it (DP-Q1 (b), owner 2026-11-14;
+     * {@link IsoDatePortion#startBounds}), never a partial text, and it has no time part. A
+     * malformed interval ({@code a/b/c}, an empty half) keeps the whole-text reading.
+     * </p>
+     * <p>
+     * The left operand without a time has no time part; the right one is then read as a bare time
+     * ({@code time_part(X) == "12:00"}).
+     * </p>
+     */
+    private static @Nullable String isoPart(String s, boolean isTimePart, boolean left)
+    {
+        String half = s;
+        String @Nullable [] halves = s.indexOf('/') < 0 ? null : IsoDateBounds.intervalHalves(s);
+        if (halves != null)
+        {
+            if (IsoDateBounds.isDurationHalf(halves[0]))
+            {
+                return isTimePart ? null : IsoDatePortion.startDate(s, true);
+            }
+            half = halves[0];
+        }
+        String utc = ScalarSemantics.normalizeToUtc(half);
+        int t = utc.indexOf('T');
+        if (isTimePart)
+        {
+            if (t >= 0)
+            {
+                return utc.substring(t + 1);
+            }
+            return left ? null : utc;
+        }
+        String part = t >= 0 ? utc.substring(0, t) : utc;
+        return part.isEmpty() ? null : part;
     }
 
     // -------------------------------------------------------------------------

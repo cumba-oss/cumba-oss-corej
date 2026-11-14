@@ -151,8 +151,10 @@ class IsoDurationIntervalRuleTest
     /**
      * T2 fold L3 (section 7 item 4): {@code date_contains} and {@code date_overlaps} read a
      * duration interval's hull ({@code TemporalPredicates} over {@code IsoDateBounds}) — through
-     * the rule, on either side; the last row reads the earlier backward order of L2 (the hull
-     * reaches 28 January).
+     * the rule, on either side; L2's row reads the earliest start that reaches the end (the hull
+     * reaches 28 January), and the DP-C12 row ({@code PLAN-corej-iso-forms-date-portion} P1b) its
+     * exact inverse: no start before 30 November 22:00 reaches 31 December, so the hull no longer
+     * reaches 29 November (L2's earlier backward order placed it there).
      */
     @ParameterizedTest(name = "{0}({1}, {2}): {3}")
     @CsvSource(delimiter = '|', value =
@@ -163,7 +165,9 @@ class IsoDurationIntervalRuleTest
             "date_contains | PT2H/2003-12-15T10:00   | 2003-12-15T08:30 | true",
             "date_overlaps | 2003-12-15T10:00/PT2H   | 2003-12-15T12:00 | true",
             "date_overlaps | 2003-12-15T10:00/PT2H   | 2003-12-15T13:00 | false",
-            "date_overlaps | P1MT2H/2003-03-01T01:00 | 2003-01-29       | true"
+            "date_overlaps | P1MT2H/2003-03-01T01:00 | 2003-01-29       | true",
+            "date_overlaps | P1MT2H/2003-12-31       | 2003-11-29       | false",
+            "date_overlaps | P1MT2H/2003-12-31       | 2003-11-30       | true"
     })
     void containmentAndOverlapReadTheHull(String fn, String a, String b, boolean fires)
     {

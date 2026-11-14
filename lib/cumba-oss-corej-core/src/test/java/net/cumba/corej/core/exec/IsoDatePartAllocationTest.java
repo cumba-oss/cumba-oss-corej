@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import net.cumba.corej.core.expr.eval.CalendarDates;
+import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,19 @@ class IsoDatePartAllocationTest
     void isCompleteAllocatesNearlyNothing()
     {
         assertNearlyNothing("isComplete");
+    }
+
+
+    /**
+     * {@code PLAN-corej-iso-forms-date-portion}: the date-portion reader's path for every text not
+     * starting with {@code P} — a value, and an interval written from its start — is a
+     * {@code charAt} in front of {@link IsoDatePart#epochDay} and allocates nothing either.
+     */
+    @Test
+    void theDatePortionReadersFastPathAllocatesNearlyNothing()
+    {
+        assertTrue(DATES.stream().noneMatch(s -> s.startsWith("P")), "the fast path only");
+        assertNearlyNothing("isoDatePortion");
     }
 
 
@@ -253,7 +267,7 @@ class IsoDatePartAllocationTest
             String[] refs = REFERENCES.toArray(new String[0]);
             StringBuilder out = new StringBuilder();
             for (String subject : List.of("epochDay", "isComplete", "studyDay", "daysBetween",
-                    "isCompleteDatePart"))
+                    "isCompleteDatePart", "isoDatePortion"))
             {
                 run(subject, dates, refs, WARM_UP);
                 long before = mx.getCurrentThreadAllocatedBytes();
@@ -290,6 +304,8 @@ class IsoDatePartAllocationTest
                     acc += v == null ? 7 : v;
                 }
                 case "isCompleteDatePart" -> acc += CalendarDates.isCompleteDatePart(d) ? 1 : 0;
+                case "isoDatePortion" -> acc += IsoDatePortion.epochDay(d)
+                        + IsoDatePortion.epochDay(r);
                 default -> throw new IllegalArgumentException(subject);
                 }
             }

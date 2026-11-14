@@ -72,6 +72,43 @@ class StudyDayTest
     }
 
 
+    /**
+     * {@code PLAN-corej-iso-forms-date-portion}: the date portion of the IG's ISO forms (SDTMIG 3.4
+     * &sect;4.4.2 / &sect;4.4.3.2) against RFSTDTC 2003-12-01 — an interval judged by its start
+     * (DP-C3), a masked time of a complete day by that day, a masked month none.
+     */
+    @Test
+    void theIgFormsAreJudgedByTheirStartDay()
+    {
+        assertEquals(15L, StudyDay.studyDay("2003-12-15T-:15", "2003-12-01"));
+        assertNull(StudyDay.studyDay("2003---15T07:15", "2003-12-01"));
+        assertNull(StudyDay.studyDay("--12-15T07:15", "2003-12-01"));
+        assertEquals(15L, StudyDay.studyDay("2003-12-15/2003-12-20", "2003-12-01"));
+        assertEquals(15L, StudyDay.studyDay("2003-12-15/2003-12-15T12:00", "2003-12-01"));
+        assertEquals(15L, StudyDay.studyDay("2003-12-15T10:00/PT2H", "2003-12-01"));
+        assertEquals(15L, StudyDay.studyDay("2003-12-15/PT2H", "2003-12-01"));
+    }
+
+
+    /**
+     * DP-Q1 (b), owner 2026-11-14: a duration before an end is judged by its computed start's local
+     * day where every consistent start falls on it — {@code PT2H/2003-12-15T10:00} starts on 15
+     * December, {@code PT2H/2003-12-15} on the 14th or the 15th (no day). One interval spelled both
+     * ways keeps the local day (RV-O23 M3; {@code date_part} reads UTC).
+     */
+    @Test
+    void aDurationBeforeAnEndIsJudgedByItsComputedStart()
+    {
+        assertEquals(15L, StudyDay.studyDay("PT2H/2003-12-15T10:00", "2003-12-01"));
+        assertEquals(14L, StudyDay.studyDay("PT2H/2003-12-15T01:00", "2003-12-01"));
+        assertNull(StudyDay.studyDay("PT2H/2003-12-15", "2003-12-01"));
+        assertEquals(15L, StudyDay.studyDay("2003-12-15T23:00-05:00/PT2H", "2003-12-01"));
+        assertEquals(15L, StudyDay.studyDay("PT2H/2003-12-16T01:00-05:00", "2003-12-01"));
+        assertEquals(-1L, StudyDay.studyDay("2003-12-14", "P1D/2003-12-16"),
+                "the reference is a date portion too");
+    }
+
+
     @Test
     void aMissingInputCellIsMissingAndTheDayRendersAsAWholeNumber()
     {

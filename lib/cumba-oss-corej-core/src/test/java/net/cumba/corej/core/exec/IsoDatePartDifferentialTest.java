@@ -14,6 +14,7 @@ import java.util.SplittableRandom;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import net.cumba.corej.core.expr.eval.CalendarDates;
+import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,18 @@ import org.junit.jupiter.api.Test;
  * included), decorated dates, the shared {@link IsoDateCorpus} and seeded random strings; and 200
  * 000 date pairs with per-category floors. Every disagreement is collected and the list must be
  * empty; floors on the population keep the comparison from passing vacuously.
+ * </p>
+ * <p>
+ * &#9873; <b>A guard against the start HEAD's answers — except where a plan moved them on
+ * purpose</b> ({@code PLAN-corej-iso-forms-date-portion}, RV-O23 M2): {@code is_complete_date_part}
+ * reads a duration before an end ({@code PT2H/2003-12-15T10:00}) through {@link IsoDatePortion}
+ * since DP-Q1 (b), so its arm against the start HEAD verdict runs on every input <b>not</b>
+ * starting with {@code P}, and a {@code P} arm checks the rest against the new reader (whose
+ * correctness is {@code IsoDatePortionTest}'s brute-force oracle). Only {@link IsoDateCorpus} feeds
+ * a {@code P}: the mutation and random alphabet holds none, so the {@code studyDay} /
+ * {@code daysBetween} pair arms — decorated dates and a fixed rejected list — never see one and
+ * keep the start HEAD oracle whole. A generator that starts producing {@code P} must restrict them
+ * too.
  * </p>
  */
 class IsoDatePartDifferentialTest
@@ -72,6 +85,12 @@ class IsoDatePartDifferentialTest
 
     /** The size of the whole single-input population (1)–(5), measured and pinned. */
     private static final long TOTAL_INPUTS = 5_531_401L;
+
+    /**
+     * The inputs starting with {@code P} — all from {@link IsoDateCorpus} — that the {@code P} arm
+     * of {@code is_complete_date_part} reads, measured and pinned.
+     */
+    private static final long P_INPUTS = 27L;
 
     private static final int PAIRS = 200_000;
 
@@ -149,6 +168,17 @@ class IsoDatePartDifferentialTest
     void isCompleteDatePartAnswersTheStartHeadVerdict()
     {
         assertEmpty("CalendarDates.isCompleteDatePart", singles.completeDatePart);
+    }
+
+
+    @Test
+    void isCompleteDatePartOfAPReadsTheDatePortion()
+    {
+        assertEmpty("CalendarDates.isCompleteDatePart, P arm", singles.completeDatePartOfP);
+        assertEquals(P_INPUTS, singles.pInputs, "inputs starting with P");
+        // both answers among them: a determined computed start, and none
+        assertTrue(singles.pPortions >= 1 && singles.pPortions < singles.pInputs,
+                () -> singles.pPortions + " of " + singles.pInputs + " have a date portion");
     }
 
 
@@ -459,6 +489,12 @@ class IsoDatePartDifferentialTest
 
         final Disagreements completeDatePart = new Disagreements();
 
+        final Disagreements completeDatePartOfP = new Disagreements();
+
+        long pInputs;
+
+        long pPortions;
+
         final Disagreements epochDay = new Disagreements();
 
         final Disagreements isComplete = new Disagreements();
@@ -499,6 +535,21 @@ class IsoDatePartDifferentialTest
             catch (RuntimeException e)
             {
                 isComplete.add(s, "threw " + e, String.valueOf(complete));
+            }
+            if (!s.isEmpty() && s.charAt(0) == 'P')
+            {
+                pInputs++;
+                boolean portion = IsoDatePortion.epochDay(s) != IsoDatePart.NOT_A_DATE;
+                pPortions += portion ? 1 : 0;
+                try
+                {
+                    completeDatePartOfP.check(s, CalendarDates.isCompleteDatePart(s), portion);
+                }
+                catch (RuntimeException e)
+                {
+                    completeDatePartOfP.add(s, "threw " + e, String.valueOf(portion));
+                }
+                return;
             }
             try
             {

@@ -113,6 +113,39 @@ class CompleteDatePartRuleTest
 
 
     /**
+     * {@code PLAN-corej-iso-forms-date-portion}: {@code CDISC-CG0007}'s check (<i>"--DY is
+     * populated when the date portion of --DTC … is incomplete"</i>), the reference read from the
+     * record's own table. A duration before an end whose every start falls on one day
+     * ({@code PT2H/2003-12-15T10:00}, SDTMIG 3.4 &sect;4.4.3.2) has a complete date portion, so a
+     * populated {@code AEDY} is silent (DP-Q1 (b), owner 2026-11-14; reported before); a masked
+     * month and a start that spans two days are still reported.
+     */
+    @Test
+    void cg0007IsSilentOnADurationBeforeAnEndWithADeterminedStart()
+    {
+        String check = "(not is_complete_date_part(AEDTC) or not is_complete_date_part(RFSTDTC))"
+                + " and not empty(AEDY)";
+        Rule rule = new Rule();
+        RuleCore core = new RuleCore();
+        core.setId("CG0007-SHAPE");
+        rule.setCore(core);
+        rule.setCheck(expr(check));
+        rule.setSensitivity(Sensitivity.RECORD);
+        Outcome outcome = new Outcome();
+        outcome.setMessage("--DY populated without a complete date portion");
+        rule.setOutcome(outcome);
+        RulePackageLoader.installNativeExpr(rule);
+        IDataTable ae = MockTable.of().name("AE")
+                .col("AEDTC", "PT2H/2003-12-15T10:00", "2003---15T07:15", "PT2H/2003-12-15",
+                        "2003-12-15T10:00/PT2H")
+                .col("RFSTDTC", "2003-12-01", "2003-12-01", "2003-12-01", "2003-12-01")
+                .col("AEDY", "15", "15", "15", "15").build();
+        assertEquals(List.of(1L, 2L), RuleRunnerCalls.execute(rule, ae).getViolations().stream()
+                .map(Violation::getRow).sorted().toList());
+    }
+
+
+    /**
      * EC-43 / D111 — an absent column is an all-missing column, so the negative form FIRES and the
      * positive form does not; that is why {@code is_not_complete_date_part} is a guard-matrix
      * class-V <em>negative</em> leaf despite its positive-looking spelling. Since D111

@@ -3,7 +3,9 @@ package net.cumba.corej.core.expr.eval;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -51,7 +53,11 @@ import org.jspecify.annotations.Nullable;
  * &#9873; <b>An anchored duration is another matter</b> ({@code PLAN-iso-duration-interval-bounds},
  * {@link #farthest}): in an interval with a duration half ({@code 2003-12-15T10:00/PT2H}, SDTMIG
  * 3.4 &sect;4.4.3.2) the date half <i>does</i> supply a calendar, so a month there is the anchor's
- * month (DI-Q1 (a)) and not Q1's envelope — which stays the reading of a duration on its own.
+ * month (DI-Q1 (a)) and not Q1's envelope — which stays the reading of a duration on its own. The
+ * date portion of a duration before an end ({@code PT2H/2003-12-15T10:00},
+ * {@code PLAN-corej-iso-forms-date-portion} DP-Q1 (b)) reads both ends of its computed start:
+ * {@link #farthest} backward from the end's lower bound gives the earliest, {@link #latestStart}
+ * from its upper bound the latest.
  * </p>
  */
 public final class IsoDurationBounds
@@ -104,6 +110,9 @@ public final class IsoDurationBounds
     /** A bound's rendering, {@code yyyy-MM-ddTHH:mm:ss}, locale-free digits. */
     private static final DateTimeFormatter SECOND = DateTimeFormatter
             .ofPattern("uuuu-MM-dd'T'HH:mm:ss", Locale.ROOT);
+
+    /** The last second of a day, the latest start on a day whose every instant is consistent. */
+    private static final LocalTime LAST_SECOND = LocalTime.of(23, 59, 59);
 
     /** The longest calendar year, in seconds. */
     private static final BigDecimal YEAR_UPPER = SECONDS_PER_DAY.multiply(BigDecimal.valueOf(366));
@@ -220,19 +229,34 @@ public final class IsoDurationBounds
      * second stands for every instant in it, so a fraction moves the bound one second further.
      *
      * <p>
-     * &#9873; <b>Backward, the earlier of the two orders</b> (T2 fold L2, coordinator ruling by the
-     * hull definition DI-1, veto-able): {@code end − d} is not the inverse of the forward addition
-     * when a month clamps — {@code P1MT2H/2003-03-01T01:00}: months then time gives
-     * {@code 2003-01-31T23:00}, but every start from {@code 2003-01-28T23:00} on reaches that end
-     * ({@code + P1M} clamps 28–31 January to 28 February). The hull must hold every consistent
-     * start, so the backward bound is the earlier of months-then-time and time-then-months — the
-     * earliest start a forward search finds.
+     * &#9873; <b>Backward, the earliest consistent start, exactly</b>
+     * ({@code PLAN-corej-iso-forms-date-portion} DP-C12, coordinator call by the hull definition
+     * DI-1, veto-able; it replaces PACK L's T2 fold L2, <i>"the earlier of the two orders"</i>):
+     * the earliest start whose <b>forward</b> addition reaches {@code bound}, the end's lower bound
+     * — the inverse of the addition, which adds the months first and the fixed seconds last. So the
+     * fixed seconds come off {@code bound} first, and then the months are undone by the earliest
+     * day whose month addition is not short of the target's day: the day {@code 12·Y + M} months
+     * back, advanced while the clamp still lands it on an earlier day (at most three days) — at the
+     * target's time of day when that day lands on the target's day, else at its first second, past
+     * the clamp gap. Neither plain order is this inverse. Months then time starts
+     * {@code P1MT2H/2003-03-01T01:00} at {@code 2003-01-31T23:00}, three days late (every start
+     * from {@code 2003-01-28T23:00} reaches it: {@code + P1M} clamps 28–31 January to 28 February),
+     * and {@code P1MT2H/2003-12-31} at {@code 2003-11-29T22:00}, a day early (no start before
+     * {@code 2003-11-30T22:00} reaches 31 December); the earlier of the two orders kept that early
+     * bound, an impossible start in {@code earliest_possible} that also cost {@code IsoDatePortion}
+     * the start's day. Time then months stops on the clamped day: {@code P1MT8H/2003-04--T07:15} at
+     * {@code 2003-02-28T23:15}, whose addition lands on 29 March, short of 1 April; the earliest
+     * start is {@code 2003-03-01T00:00}. A value no start reaches ({@code P1M/2003-03-30}: no day
+     * plus a month is 30 March) answers the first start past the gap, {@code 2003-03-01T00:00}; the
+     * hull stays ordered ({@code s + d >= s}).
      * </p>
      *
      * <p>
-     * Package-private (DI-13): {@link IsoDateBounds}' interval arm is its one caller. Only
-     * {@code d}'s longest reading matters there (Fix #212 D1 reads the earliest start and the
-     * latest end), and with an anchor the duration has one length anyway.
+     * Package-private (DI-13): {@link IsoDateBounds}' interval arm and, backward from a
+     * {@code dur/end} value's lower bound, {@code IsoDatePortion} (the earliest consistent start,
+     * {@code PLAN-corej-iso-forms-date-portion}; its latest start is {@link #latestStart}) are its
+     * callers. Only {@code d}'s longest reading matters there (Fix #212 D1 reads the earliest start
+     * and the latest end), and with an anchor the duration has one length anyway.
      * </p>
      *
      * @param rawDateHalf
@@ -273,11 +297,10 @@ public final class IsoDurationBounds
             }
             else
             {
-                LocalDateTime monthsFirst = plusMonths(t, Math.negateExact(calendarMonths), offset)
-                        .minusSeconds(fixed);
-                LocalDateTime timeFirst = plusMonths(t.minusSeconds(fixed),
-                        Math.negateExact(calendarMonths), offset);
-                t = timeFirst.isBefore(monthsFirst) ? timeFirst : monthsFirst;
+                LocalDateTime target = t.minusSeconds(fixed).atOffset(ZoneOffset.UTC)
+                        .withOffsetSameInstant(offset).toLocalDateTime();
+                t = earliestAfter(target, calendarMonths).atOffset(offset)
+                        .withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
             }
             if (t.getYear() < 0 || t.getYear() > MAX_YEAR)
             {
@@ -289,6 +312,126 @@ public final class IsoDurationBounds
         {
             return null;
         }
+    }
+
+
+    /**
+     * &#9873; <b>The latest start of a duration before an end</b>
+     * ({@code PLAN-corej-iso-forms-date-portion} DP-Q1 (b), owner 2026-11-14): the latest start
+     * {@code s} whose forward addition — {@link #farthest}'s DI-Q1 (a) reading, {@code 12·Y + M}
+     * calendar months in the end half's own offset with the month-end clamp, then the fixed seconds
+     * — does not pass {@code upper}, the end's upper bound. With {@link #farthest} backward from
+     * the end's <i>lower</i> bound (the earliest consistent start) it brackets every start
+     * consistent with {@code dur/end}; the date-portion reader {@code IsoDatePortion} is its one
+     * caller, never a hull.
+     *
+     * <p>
+     * &#9888; {@code farthest} cannot serve here: it reads the longest length, rounds outward and
+     * inverts the addition from the end's lower bound — all three the wrong way for this bound.
+     * This arm takes the fixed seconds rounded <b>inward</b> ({@code ⌊d⌋}: a bound second stands
+     * for every instant in it, so the latest start stays a superset bound), subtracts them, and
+     * then finds the latest instant whose month addition lands at or before the result
+     * <b>exactly</b>: the day {@code months} back, advanced while the next day's addition still
+     * lands within it — a month-end clamp admits up to three more days ({@code P1M/2003-02-28}:
+     * every start from 28 to 31 January reaches 28 February) — at the target's time of day when
+     * that day lands on the target day, else at {@code 23:59:59} (a target day the source month
+     * lacks: {@code P1M/2003-03-30} admits the whole of 28 February). The caller excludes a
+     * fractional year or month (DP-C11), which has no shortest reading in {@code java.time}; here
+     * it answers {@code null}.
+     * </p>
+     *
+     * @param rawEndHalf
+     *            the end half as its bound was taken from (its offset is read here)
+     * @param upper
+     *            the end half's upper bound, {@code yyyy-MM-ddTHH:mm:ss} (UTC, or local for an
+     *            offset-free half)
+     * @param d
+     *            the duration half, unsigned ({@link ScalarSemantics#parseDuration})
+     * @return the latest start, {@code yyyy-MM-ddTHH:mm:ss} in the bound's clock, or {@code null}
+     *         when it leaves year 0000–9999, a component is too large, or the duration has a
+     *         fractional year or month
+     */
+    static @Nullable String latestStart(String rawEndHalf, String upper,
+            ScalarSemantics.IsoDuration d)
+    {
+        try
+        {
+            BigDecimal years = d.years() == null ? BigDecimal.ZERO : d.years();
+            BigDecimal months = d.months() == null ? BigDecimal.ZERO : d.months();
+            if (years.stripTrailingZeros().scale() > 0 || months.stripTrailingZeros().scale() > 0)
+            {
+                return null;
+            }
+            long calendarMonths = Math.addExact(
+                    Math.multiplyExact(years.longValueExact(), MONTHS_PER_YEAR),
+                    months.longValueExact());
+            BigDecimal seconds = scaled(d.weeks(), SECONDS_PER_WEEK)
+                    .add(scaled(d.days(), SECONDS_PER_DAY)).add(scaled(d.hours(), SECONDS_PER_HOUR))
+                    .add(scaled(d.minutes(), SECONDS_PER_MINUTE))
+                    .add(d.seconds() == null ? BigDecimal.ZERO : d.seconds());
+            long fixed = seconds.setScale(0, RoundingMode.FLOOR).longValueExact();
+            ZoneOffset offset = offsetOf(rawEndHalf);
+            LocalDateTime target = LocalDateTime.parse(upper).minusSeconds(fixed)
+                    .atOffset(ZoneOffset.UTC).withOffsetSameInstant(offset).toLocalDateTime();
+            LocalDateTime t = latestBefore(target, calendarMonths).atOffset(offset)
+                    .withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+            if (t.getYear() < 0 || t.getYear() > MAX_YEAR)
+            {
+                return null;
+            }
+            return t.format(SECOND);
+        }
+        catch (ArithmeticException | DateTimeException _)
+        {
+            return null;
+        }
+    }
+
+
+    /**
+     * The earliest {@code s} with {@code s.plusMonths(months) >= target} — {@link #latestBefore}
+     * mirrored ({@link #farthest} backward, DP-C12): the addition keeps the time of day and maps
+     * days monotonically, so it is the earliest day whose addition is not short of {@code target}'s
+     * day — at {@code target}'s time when that day lands on {@code target}'s day, else at its first
+     * second. The day {@code months} back never lands after {@code target}'s day (the clamp only
+     * shortens) and every earlier day lands before it, so the search runs forward only.
+     */
+    private static LocalDateTime earliestAfter(LocalDateTime target, long months)
+    {
+        if (months == 0)
+        {
+            return target;
+        }
+        LocalDate targetDay = target.toLocalDate();
+        LocalDate day = targetDay.minusMonths(months);
+        while (day.plusMonths(months).isBefore(targetDay))
+        {
+            day = day.plusDays(1);
+        }
+        return day.plusMonths(months).isEqual(targetDay) ? day.atTime(target.toLocalTime())
+                : day.atStartOfDay();
+    }
+
+
+    /**
+     * The latest {@code s} with {@code s.plusMonths(months) <= target}: the addition keeps the time
+     * of day and maps days monotonically, so it is the latest such day — at {@code target}'s time
+     * when that day lands on {@code target}'s day, else at its last second.
+     */
+    private static LocalDateTime latestBefore(LocalDateTime target, long months)
+    {
+        if (months == 0)
+        {
+            return target;
+        }
+        LocalDate targetDay = target.toLocalDate();
+        LocalDate day = targetDay.minusMonths(months);
+        while (!day.plusDays(1).plusMonths(months).isAfter(targetDay))
+        {
+            day = day.plusDays(1);
+        }
+        return day.plusMonths(months).isEqual(targetDay) ? day.atTime(target.toLocalTime())
+                : day.atTime(LAST_SECOND);
     }
 
 

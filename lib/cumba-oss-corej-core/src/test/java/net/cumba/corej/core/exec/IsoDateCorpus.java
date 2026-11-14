@@ -36,7 +36,7 @@ public final class IsoDateCorpus
 
     /**
      * {@code PLAN-invalid-date-iso-forms} IV2 — the omitted-component forms the IGs license beyond
-     * right truncation and the SDTM masked dates. SDTMIG 3.4 &sect;4.4.3 (p. 40; identical in
+     * right truncation and the SDTM masked dates. SDTMIG 3.4 &sect;4.4.2 (p. 40; identical in
      * SDTMIG 3.2 p. 41, 3.3 p. 41, SENDIG 3.1 p. 27, 3.1.1 p. 29) states the rule — one hyphen per
      * omitted component, delimiters kept, alongside right truncation — and prints rows 2, 3 and 6
      * of its table as examples: {@code 2003-12-15T-:15}, {@code 2003-12-15T13:-:17},

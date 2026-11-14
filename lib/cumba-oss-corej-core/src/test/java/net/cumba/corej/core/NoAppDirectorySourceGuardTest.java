@@ -51,7 +51,7 @@ class NoAppDirectorySourceGuardTest
      * the wrong place, or a file left its reach (re-seat it, with the reason, when a file is
      * removed on purpose).
      */
-    private static final int MIN_MAIN_FILES = 347;
+    private static final int MIN_MAIN_FILES = 348;
 
     /** A main file the scan must have read. */
     private static final String MAIN_ANCHOR = "src/main/java/net/cumba/corej/core/metadata/store/StoreMetadataProviderFactory.java";

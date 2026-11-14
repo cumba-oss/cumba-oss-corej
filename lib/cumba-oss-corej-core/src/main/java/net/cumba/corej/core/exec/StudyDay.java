@@ -3,6 +3,7 @@ package net.cumba.corej.core.exec;
 import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
+import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.datatable.values.DataValueType;
@@ -26,9 +27,12 @@ import org.jspecify.annotations.Nullable;
  * read the same matched record on every row copy the join makes (D32).
  * </p>
  * <p>
- * The algorithm is the retired {@code calculateStudyDay}, unchanged: with a complete
- * {@code yyyy-MM-dd} prefix on both sides (read by {@link IsoDatePart}, allocation-free),
- * {@code date − reference + 1} when the date is on or after the reference, else
+ * The algorithm is the retired {@code calculateStudyDay}, unchanged: with a complete <b>date
+ * portion</b> on both sides (SDTMIG &sect;4.4.4, read by {@link IsoDatePortion} — the
+ * {@code yyyy-MM-dd} prefix by {@link IsoDatePart}, allocation-free, so an interval is judged by
+ * its start; for a duration before an end, {@code PT2H/2003-12-15T10:00}, the computed start's
+ * local day when every consistent start falls on it, {@code PLAN-corej-iso-forms-date-portion}
+ * DP-Q1 (b)), {@code date − reference + 1} when the date is on or after the reference, else
  * {@code date − reference} — there is no day 0. A <b>missing</b> cell on either side answers that
  * missing — the input's own cell, identity kept, two distinct identities collapsing to {@code MIS}
  * (D85c / D86a, {@link ArithmeticSemantics#combinedMissing} /
@@ -114,7 +118,7 @@ public final class StudyDay
     /**
      * SDTM study day: {@code daysBetween(reference, date) + 1} when {@code date >= reference}, else
      * {@code daysBetween(reference, date)} (negative, no day 0). {@code null} when either side
-     * lacks a complete {@code yyyy-MM-dd} prefix ({@link IsoDatePart#epochDay}).
+     * lacks a complete date portion ({@link IsoDatePortion#epochDay}).
      *
      * <p>
      * Both texts are never {@code null}: the caller hands a missing cell through before it reads
@@ -132,8 +136,8 @@ public final class StudyDay
      */
     static @Nullable Long studyDay(String aDate, String aReference)
     {
-        long date = IsoDatePart.epochDay(aDate);
-        long ref = IsoDatePart.epochDay(aReference);
+        long date = IsoDatePortion.epochDay(aDate);
+        long ref = IsoDatePortion.epochDay(aReference);
         if (date == IsoDatePart.NOT_A_DATE || ref == IsoDatePart.NOT_A_DATE)
         {
             return null;

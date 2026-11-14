@@ -1137,6 +1137,76 @@ class BuiltinFunctionsTest
     }
 
 
+    /**
+     * {@code PLAN-corej-iso-forms-date-portion} DP-C4: a component written after an omitted one is
+     * read ({@code 2003---15T07:15}, IV2 (c)); the positional read stays primary, so every value it
+     * answered keeps its answer (RV-O23 M4); an omitted or truncated component stays missing.
+     */
+    @Test
+    void dateComponentsReadEveryWrittenComponent()
+    {
+        IDataTable t = MockTable.of()
+                .col("X", "2003---15T07:15", "--12-15T07:15", "2003---15/2003-12-20",
+                        "2003-12--T07:15", "2003-12", "2003-02-30", "2003-12-15/PT2H",
+                        "2003-12-15T10:00/2003-12-17", "-----T07:15", "2024-03-15+05:00",
+                        "1950-03-15 10:00", "2003-1")
+                .build();
+        int n = 12;
+        Vector y = value("year", n, col(t, "X"));
+        Vector m = value("month", n, col(t, "X"));
+        Vector d = value("day", n, col(t, "X"));
+        assertAll(() -> assertEquals(15.0, d.asDouble(0), "day(2003---15T07:15)"),
+                () -> assertMissing(m, 0, MissingValue.MIS),
+                () -> assertEquals(2003.0, y.asDouble(0)),
+                () -> assertEquals(12.0, m.asDouble(1), "month(--12-15T07:15)"),
+                () -> assertEquals(15.0, d.asDouble(1), "day(--12-15T07:15)"),
+                () -> assertMissing(y, 1, MissingValue.MIS),
+                () -> assertEquals(15.0, d.asDouble(2), "day(2003---15/2003-12-20): the start"),
+                () -> assertMissing(d, 3, MissingValue.MIS), // the day omitted
+                () -> assertEquals(12.0, m.asDouble(3)),
+                () -> assertMissing(d, 4, MissingValue.MIS), // right-truncated
+                () -> assertEquals(30.0, d.asDouble(5), "validity is not re-judged"),
+                () -> assertEquals(2003.0, y.asDouble(6)), () -> assertEquals(15.0, d.asDouble(7)),
+                () -> assertMissing(y, 8, MissingValue.MIS), // no year
+                () -> assertEquals(2024.0, y.asDouble(9), "the positional read: an offset"),
+                () -> assertEquals(1950.0, y.asDouble(10), "the positional read: a space"),
+                () -> assertEquals(2003.0, y.asDouble(11), "the positional read: one-digit month"),
+                () -> assertMissing(m, 11, MissingValue.MIS));
+    }
+
+
+    /**
+     * DP-C4 under DP-Q1 (b): a duration before an end answers a component of its computed start iff
+     * both local bounds share its prefix (RV-O23 M1) — comparing the component alone would answer
+     * day 30 for {@code P1D/2003-12} (bounds 2003-11-30 … 2003-12-30) and month 12 for
+     * {@code P15D/2004} (2003-12-17 … 2004-12-16); conservative on a masked end.
+     */
+    @Test
+    void dateComponentsOfADurationBeforeAnEndReadTheComputedStartsSharedPrefix()
+    {
+        IDataTable t = MockTable.of()
+                .col("X", "PT2H/2003-12-15T10:00", "P2D/2003-12", "P1D/2003-12", "P15D/2004",
+                        "P1D/2003---15", "PT2H/2003-12-15", "P0.5M/2003-12-15T10:00")
+                .build();
+        int n = 7;
+        Vector y = value("year", n, col(t, "X"));
+        Vector m = value("month", n, col(t, "X"));
+        Vector d = value("day", n, col(t, "X"));
+        assertAll(() -> assertEquals(2003.0, y.asDouble(0)),
+                () -> assertEquals(12.0, m.asDouble(0)), () -> assertEquals(15.0, d.asDouble(0)),
+                () -> assertEquals(2003.0, y.asDouble(1), "year(P2D/2003-12)"),
+                () -> assertMissing(m, 1, MissingValue.MIS),
+                () -> assertMissing(d, 2, MissingValue.MIS), // day(P1D/2003-12): not 30
+                () -> assertMissing(m, 3, MissingValue.MIS), // month(P15D/2004): not 12
+                () -> assertMissing(y, 3, MissingValue.MIS),
+                () -> assertMissing(d, 4, MissingValue.MIS), // a masked end: conservative
+                () -> assertEquals(2003.0, y.asDouble(4)),
+                () -> assertEquals(12.0, m.asDouble(5), "14 or 15 December"),
+                () -> assertMissing(d, 5, MissingValue.MIS),
+                () -> assertMissing(y, 6, MissingValue.MIS)); // a fractional month (DP-C11)
+    }
+
+
     @Test
     void betweenInclusiveNumeric()
     {

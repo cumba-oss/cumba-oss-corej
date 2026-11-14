@@ -312,6 +312,21 @@ public final class CalendarDates
      * <td>{@code "2020-01-01Tbanana"}</td>
      * <td>{@code true} — only the date portion is judged</td>
      * </tr>
+     * <tr>
+     * <td>{@code "2003-12-15/2003-12-20"}, {@code "2003-12-15T10:00/PT2H"}</td>
+     * <td>{@code true} — an interval is judged by its start (DP-C3)</td>
+     * </tr>
+     * <tr>
+     * <td>{@code "PT2H/2003-12-15T10:00"}, {@code "P2D/2003-12-15"}</td>
+     * <td>{@code true} — every start consistent with the duration before the end falls on one day
+     * (15 and 13 December)</td>
+     * </tr>
+     * <tr>
+     * <td>{@code "PT2H/2003-12-15"}, {@code "P1M/2003-02-28"},
+     * {@code "P0.5M/2003-12-15T10:00"}</td>
+     * <td>{@code false} — the computed start spans two or more days, or the duration has a
+     * fractional year or month (DP-C11)</td>
+     * </tr>
      * </table>
      *
      * <p>
@@ -320,15 +335,20 @@ public final class CalendarDates
      * thing only.
      * </p>
      * <p>
-     * Read by {@link IsoDatePart#isComplete(String)} at fixed positions, without a
-     * {@code substring} or a {@code LocalDate} ({@code PLAN-engine-date-parse-hotspots}): its
-     * language is exactly {@code isCompleteDate} over the ten-character prefix, pinned by
-     * {@code IsoDatePartDifferentialTest} against that unchanged public predicate.
+     * Read by {@link IsoDatePortion#epochDay(String)}: for every text not starting with {@code P}
+     * that is {@link IsoDatePart#isComplete(String)} at fixed positions, without a
+     * {@code substring} or a {@code LocalDate} ({@code PLAN-engine-date-parse-hotspots}) — its
+     * language exactly {@code isCompleteDate} over the ten-character prefix, pinned by
+     * {@code IsoDatePartDifferentialTest} against that unchanged public predicate. A
+     * {@code duration/end} value ({@code PT2H/2003-12-15T10:00}, SDTMIG 3.4 &sect;4.4.3.2) has a
+     * complete date portion iff its computed start's local day is determined
+     * ({@code PLAN-corej-iso-forms-date-portion} DP-Q1 (b), owner 2026-11-14), the answer
+     * {@code dy} and {@code date_diff_days} read too.
      * </p>
      */
     public static boolean isCompleteDatePart(String s)
     {
-        return s != null && IsoDatePart.isComplete(s);
+        return s != null && IsoDatePortion.epochDay(s) != IsoDatePart.NOT_A_DATE;
     }
 
 }

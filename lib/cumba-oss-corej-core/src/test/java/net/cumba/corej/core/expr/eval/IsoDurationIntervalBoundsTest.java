@@ -77,9 +77,17 @@ class IsoDurationIntervalBoundsTest
                 // too
                 "24 | PT2H/2003-12-15T10+05:30          | 2003-12-15T02:30:00 | 2003-12-15T05:29:59 | 2003-12-15T02:30    | 2003-12-15T05:29",
                 "25 | 2003-12-15T04:40/2003-12-15T10+05:30 | 2003-12-15T04:40:00 | 2003-12-15T05:29:59 | 2003-12-15T04:40 | 2003-12-15T05:29",
-                // T2 fold L2: dur/end takes the earlier of the two backward orders (28-31 Jan + P1M
-                // = 28 Feb)
-                "26 | P1MT2H/2003-03-01T01:00           | 2003-01-28T23:00:00 | 2003-03-01T01:00:59 | 2003-01-28T23:00    | 2003-03-01T01:00"
+                // T2 fold L2: dur/end starts at the earliest start that reaches the end (28-31 Jan
+                // +
+                // P1M = 28 Feb)
+                "26 | P1MT2H/2003-03-01T01:00           | 2003-01-28T23:00:00 | 2003-03-01T01:00:59 | 2003-01-28T23:00    | 2003-03-01T01:00",
+                // DP-C12 (PLAN-corej-iso-forms-date-portion P1b): the exact inverse of the addition
+                // — L2's earlier backward order started 27 a day early (29 Nov 22:00 + P1MT2H = 30
+                // Dec 00:00), 28 before the clamp gap (28 Feb 23:15 + P1MT8H = 29 Mar 07:15), and
+                // 29, which no start reaches, at the clamp's 28 Feb
+                "27 | P1MT2H/2003-12-31                 | 2003-11-30T22:00:00 | 2003-12-31T23:59:59 | 2003-11-30          | 2003-12-31",
+                "28 | P1MT8H/2003-04--T07:15            | 2003-03-01T00:00:00 | 2003-04-30T07:15:59 | 2003-03-01T00:00    | 2003-04-30T07:15",
+                "29 | P1M/2003-03-30                    | 2003-03-01T00:00:00 | 2003-03-30T23:59:59 | 2003-03-01          | 2003-03-30"
         })
         void placed(int row, String value, String lower, String upper, String earliest,
                 String latest)
@@ -204,14 +212,20 @@ class IsoDurationIntervalBoundsTest
          * T2 fold L2 — an oracle independent of the engine's backward arithmetic: the earliest
          * start a FORWARD search finds whose {@code + period + duration} lands in the end half's
          * candidate range (UTC, minute steps from five days before the naive inverse). The old
-         * oracle above subtracts in the engine's own order and was blind to the clamp.
+         * oracle above subtracts in the engine's own order and was blind to the clamp. The DP-C12
+         * rows ({@code PLAN-corej-iso-forms-date-portion} P1b) are the values L2's earlier backward
+         * order started a day early.
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value =
         {
                 "P1MT2H/2003-03-01T01:00 | 2003-03-01T01:00:00 | 2003-03-01T01:00:59 | P1M | PT2H",
                 "P1M/2003-03-15          | 2003-03-15T00:00:00 | 2003-03-15T23:59:59 | P1M | PT0S",
-                "P1Y/2005-02-28          | 2005-02-28T00:00:00 | 2005-02-28T23:59:59 | P1Y | PT0S"
+                "P1Y/2005-02-28          | 2005-02-28T00:00:00 | 2005-02-28T23:59:59 | P1Y | PT0S",
+                // DP-C12: where L2's earlier backward order started a day early
+                "P1MT2H/2003-12-31       | 2003-12-31T00:00:00 | 2003-12-31T23:59:59 | P1M | PT2H",
+                "P1Y2M3DT4H5M6S/2003-01-31 | 2003-01-31T00:00:00 | 2003-01-31T23:59:59 | P1Y2M3D | PT4H5M6S",
+                "P1MT2H/2003-05-31T01:00 | 2003-05-31T01:00:00 | 2003-05-31T01:00:59 | P1M | PT2H"
         })
         void theDurEndLowerIsTheEarliestStartAForwardSearchReaches(String value, String first,
                 String last, String period, String duration)
@@ -302,7 +316,11 @@ class IsoDurationIntervalBoundsTest
                 "PT2H/2003-12-15T10+05:30 | <= | 2003-12-15T06     | true",
                 // T2 fold L2: the hull reaches 28 January, so 30 January is not certainly earlier
                 "P1MT2H/2003-03-01T01:00  | >  | 2003-01-30        | false",
-                "P1MT2H/2003-03-01T01:00  | >  | 2003-01-27        | true"
+                "P1MT2H/2003-03-01T01:00  | >  | 2003-01-27        | true",
+                // DP-C12: no start before 30 November 22:00 reaches 31 December, so the value is
+                // certainly after 29 November (L2's earlier order placed it on the 29th)
+                "P1MT2H/2003-12-31        | >  | 2003-11-29        | true",
+                "P1MT2H/2003-12-31        | >  | 2003-11-30        | false"
         })
         void d71a(String a, String op, String b, boolean fires)
         {

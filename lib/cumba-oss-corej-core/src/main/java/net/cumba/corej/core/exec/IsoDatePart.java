@@ -31,6 +31,13 @@ package net.cumba.corej.core.exec;
  * thrown {@code DateTimeParseException} per malformed row. The JDK parser is the test oracle, not a
  * production path.
  * </p>
+ * <p>
+ * &#9873; <b>Not the whole date portion.</b> Its readers ask {@code IsoDatePortion}
+ * ({@code expr.eval}), which hands every text not starting with {@code P} here unchanged and
+ * computes the start of a duration before an end ({@code PT2H/2003-12-15T10:00}), whose ten
+ * characters hold no date ({@code PLAN-corej-iso-forms-date-portion}). This class's contract — ten
+ * characters, allocation-free — is unchanged.
+ * </p>
  */
 public final class IsoDatePart
 {

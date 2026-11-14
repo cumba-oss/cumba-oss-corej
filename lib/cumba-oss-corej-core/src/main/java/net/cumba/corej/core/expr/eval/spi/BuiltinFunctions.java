@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.exec.ArithmeticSemantics;
 import net.cumba.corej.core.exec.EvaluationContext;
+import net.cumba.corej.core.exec.IsoDateComponents;
 import net.cumba.corej.core.exec.LibraryAnswerability;
 import net.cumba.corej.core.exec.ScalarMetadataFunctions;
 import net.cumba.corej.core.exec.ScalarSemantics;
@@ -29,6 +30,7 @@ import net.cumba.corej.core.expr.eval.FunctionKind;
 import net.cumba.corej.core.expr.eval.FunctionProvider;
 import net.cumba.corej.core.expr.eval.IsoDateBounds;
 import net.cumba.corej.core.expr.eval.IsoDateComparison;
+import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import net.cumba.corej.core.expr.eval.IsoDurationBounds;
 import net.cumba.corej.core.expr.eval.ListVector;
 import net.cumba.corej.core.expr.eval.Parameter;
@@ -979,10 +981,13 @@ public final class BuiltinFunctions implements FunctionProvider
         // (invalid_date, calendar-validating and firing on a missing / blank cell, is retired:
         // not is_valid_date(x) is the same answer — is_valid_date is false on a missing value —
         // PLAN-language-retirements F12.)
-        // is_complete_date_part(x) — Fix #157. Judges ONLY the leading YYYY-MM-DD date portion,
-        // so a truncated time ("2020-01-01T10") is complete here while is_complete_date rejects it
-        // and is_partial_date fires on it. Equivalent to is_complete_date(prefix(x, 10)) without
-        // the magic number. A missing/"" cell folds to "" (not a complete date part), so
+        // is_complete_date_part(x) — Fix #157. Judges ONLY the date portion (SDTMIG §4.4.4), so a
+        // truncated time ("2020-01-01T10") is complete here while is_complete_date rejects it and
+        // is_partial_date fires on it. The date portion is the leading YYYY-MM-DD — an interval is
+        // judged by its start — and, for a duration before an end ("PT2H/2003-12-15T10:00"), the
+        // computed start's local day when every consistent start falls on one day (IsoDatePortion,
+        // PLAN-corej-iso-forms-date-portion DP-Q1 (b)). A missing/"" cell folds to "" (not a
+        // complete date part), so
         // `not is_complete_date_part(x)` fires on a blank — as is_integer, NOT the
         // is_complete_date/is_partial_date pair (which is deliberately non-exhaustive: an invalid
         // date is neither).
@@ -1508,10 +1513,12 @@ public final class BuiltinFunctions implements FunctionProvider
 
 
     /**
-     * Extracts the {@code component} (0 = year, 1 = month, 2 = day) of a leading ISO-8601
-     * {@code YYYY[-MM[-DD]]} prefix as a LONG. A missing {@code x} yields that missing — its own
-     * cell, identity kept (D85c); a present {@code ""}, a malformed prefix, or a component absent
-     * at the value's precision yields the computed {@code MIS}, never {@code null}.
+     * Extracts the {@code component} (0 = year, 1 = month, 2 = day) of the date portion of an
+     * ISO-8601 value as a LONG ({@link #isoComponent}). A missing {@code x} yields that missing —
+     * its own cell, identity kept (D85c); a present {@code ""}, a malformed prefix, or a component
+     * absent at the value's precision yields the computed {@code MIS}, never {@code null}. A
+     * component <b>written</b> after an omitted one is not absent ({@code day("2003---15T07:15")}
+     * is 15, IV2 (c); {@code PLAN-corej-iso-forms-date-portion} DP-C4).
      */
     private static ComputedVector dateComponent(int rowCount, Vector x, int component)
     {
@@ -1532,13 +1539,61 @@ public final class BuiltinFunctions implements FunctionProvider
         });
     }
 
+    /** Where each component (year, month, day) of a {@code yyyy-MM-dd} prefix ends. */
+    private static final int[] COMPONENT_ENDS =
+    {
+            4, 7, 10
+    };
+
+    /** The width of each component (year, month, day) of a {@code yyyy-MM-dd} prefix. */
+    private static final int[] COMPONENT_WIDTHS =
+    {
+            4, 2, 2
+    };
+
+    /**
+     * The {@code component} (0 = year, 1 = month, 2 = day) of the date portion of {@code value}, or
+     * {@code null} when it is absent ({@code PLAN-corej-iso-forms-date-portion} DP-C4).
+     *
+     * <ol>
+     * <li><b>The positional read first</b>, unchanged: the leading {@code YYYY[-MM[-DD]]} prefix,
+     * any {@code T…} time part and trailing text ignored, stopping at the first component it cannot
+     * read. Whatever it answers stays the answer ({@code year("2024-03-15+05:00")} 2024,
+     * {@code year("1950-03-15 10:00")} 1950, {@code year("2003-1")} 2003, {@code day("2003-02-30")}
+     * 30 — validity is not re-judged), and an interval's start comes first
+     * ({@code year("2003-12-15/PT2H")} 2003).</li>
+     * <li><b>Only where it reads nothing:</b> a {@code duration/end} value
+     * ({@code PT2H/2003-12-15T10:00}) answers the component of its computed start iff both local
+     * bounds of that start ({@link IsoDatePortion#startBounds}) share its prefix — {@code yyyy},
+     * {@code yyyy-MM}, {@code yyyy-MM-dd} — (DP-Q1 (b); comparing the component alone is unsound:
+     * {@code P1D/2003-12} starts between 30 November and 30 December, both a day 30); any other
+     * value whose start half (before a first {@code '/'}) is a masked date reads each component at
+     * its own position ({@link ScalarSemantics#isoComponents}, the decoder behind validity, IV2):
+     * an omitted component is absent, one written after it is read ({@code day("2003---15T07:15")}
+     * 15, {@code month("--12-15T07:15")} 12).</li>
+     * </ol>
+     */
+    private static @Nullable Integer isoComponent(String value, int component)
+    {
+        Integer positional = positionalComponent(value, component);
+        if (positional != null)
+        {
+            return positional;
+        }
+        if (!value.isEmpty() && value.charAt(0) == 'P')
+        {
+            return computedStartComponent(value, component);
+        }
+        return maskedComponent(value, component);
+    }
+
 
     /**
      * Parses the {@code component} (0 = year, 1 = month, 2 = day) of the leading
      * {@code YYYY[-MM[-DD]]} prefix of {@code value}, ignoring any {@code T…} time part and any
      * trailing text. Returns {@code null} when the prefix is malformed or the component is absent.
      */
-    private static @Nullable Integer isoComponent(String value, int component)
+    private static @Nullable Integer positionalComponent(String value, int component)
     {
         String date = value;
         int t = date.indexOf('T');
@@ -1570,6 +1625,50 @@ public final class BuiltinFunctions implements FunctionProvider
             return null;
         }
         return Integer.parseInt(date.substring(8, 10));
+    }
+
+
+    /**
+     * DP-Q1 (b): the component of a {@code duration/end} value's computed start, read from its
+     * earliest local bound iff the latest shares the component's prefix, else {@code null}.
+     */
+    private static @Nullable Integer computedStartComponent(String value, int component)
+    {
+        String @Nullable [] bounds = IsoDatePortion.startBounds(value, false);
+        int end = COMPONENT_ENDS[component];
+        if (bounds == null || !bounds[0].regionMatches(0, bounds[1], 0, end))
+        {
+            return null;
+        }
+        return Integer.parseInt(bounds[0].substring(end - COMPONENT_WIDTHS[component], end));
+    }
+
+
+    /**
+     * DP-C4: the component of a masked start half, at its own position — an omitted component is
+     * absent, a written one is read; {@code null} for a start half that is not a masked date.
+     */
+    private static @Nullable Integer maskedComponent(String value, int component)
+    {
+        int slash = value.indexOf('/');
+        String start = slash < 0 ? value : value.substring(0, slash);
+        if (!ScalarSemantics.isMaskedDate(start))
+        {
+            return null;
+        }
+        IsoDateComponents c = ScalarSemantics.isoComponents(
+                ScalarSemantics.stripFractionalSeconds(ScalarSemantics.stripTimezone(start)));
+        if (c == null)
+        {
+            return null;
+        }
+        int v = switch (component)
+        {
+        case 0 -> c.year();
+        case 1 -> c.month();
+        default -> c.day();
+        };
+        return v == IsoDateComponents.ABSENT ? null : v;
     }
 
 
