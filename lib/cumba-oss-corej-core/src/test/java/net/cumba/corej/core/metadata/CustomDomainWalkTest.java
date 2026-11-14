@@ -34,7 +34,8 @@ import org.junit.jupiter.api.Test;
  * {@code PLAN-custom-domain-model-walk} — both SDTM variable walks place a domain the run's IG does
  * not define in exactly the class the <b>scope matcher</b> gives it
  * ({@link ScopeClassLadder#classOf}, the one ladder {@code LibraryValidator} and the walks share),
- * read from the dataset's own columns and, for an {@code AP--} dataset, from its parent.
+ * read from the dataset's own columns and, for an {@code AP--} dataset, from its parent — or, the
+ * parent absent, from its code ({@code G-610}, PLAN-corej-engine-coverage-gaps EG-D1).
  *
  * <p>
  * Every provider here is built over the IG product's own table view
@@ -239,11 +240,27 @@ class CustomDomainWalkTest
 
 
     @Test
-    void anAssociatedPersonsDatasetWhoseParentIsAbsentIsPlacedNowhere()
+    void anAssociatedPersonsDatasetWhoseParentIsAbsentWalksTheClassOfItsParentCode()
     {
-        // Parent absent: scope places APXX in no class (its class-scoped rules are rejected), so
-        // no walk may place it either — before the review fix the walk sniffed XXTERM -> EVENTS.
+        // G-610 (EG-D1, superseding the "placed nowhere" half of CDW-D3 (b)): parent absent, scope
+        // classifies the parent code XX — a sponsor code, so the sniffer over APXX's own columns
+        // with the prefix XX (XXTERM -> EVENTS) — and every walk walks that class.
         IDataTable apxx = dataset("APXX", "APXX", "STUDYID", "APID", "XXSEQ", "XXTERM");
+        MetadataLibraryProvider provider = igViewProvider();
+        assertWalksTheScopeClass(provider, apxx, NO_RESOLVER, "EVENTS");
+        List<String> a = provider.getStandardModelVariables(apxx, NO_RESOLVER);
+        assertTrue(a.contains("APID"), "the AP identifiers are merged: " + a);
+        assertTrue(a.contains("XXTERM"), "the parent prefix substitutes `--`: " + a);
+    }
+
+
+    @Test
+    void anAssociatedPersonsDatasetWhoseAbsentParentsCodePlacesNothingIsPlacedNowhere()
+    {
+        // The control beside the G-610 case: no XX topic among APXX's columns, so neither the
+        // code-keyed tiers nor the sniffer place the code XX, and scope and every walk agree on
+        // nothing.
+        IDataTable apxx = dataset("APXX", "APXX", "STUDYID", "APID", "XXSEQ");
         assertPlacedNowhere(igViewProvider(), apxx, NO_RESOLVER);
     }
 

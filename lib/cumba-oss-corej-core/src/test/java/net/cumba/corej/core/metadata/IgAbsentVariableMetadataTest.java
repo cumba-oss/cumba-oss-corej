@@ -310,10 +310,26 @@ class IgAbsentVariableMetadataTest
 
 
     @Test
-    void anAssociatedPersonsDatasetWhoseParentIsAbsentReadsNothing()
+    void anAssociatedPersonsDatasetWhoseParentIsAbsentReadsItsParentCodesClassRows()
     {
-        // Scope places it nowhere, so the tier serves nothing — today's answer.
+        // G-610 (PLAN-corej-engine-coverage-gaps EG-D1, superseding the "parent absent" half of
+        // LVC-D3 (a)): scope classifies the absent parent by its code — the sponsor code XX,
+        // sniffed over APXX's own columns (XXTERM -> EVENTS) — so the tier serves that class's
+        // rows, exactly as with the parent present.
         IDataTable apxx = dataset("APXX", "APXX", "STUDYID", "APID", "XXSEQ", "XXTERM");
+        MetadataLibraryProvider provider = igViewProvider();
+        assertEquals(5, assertServesTheScopeClassRows(provider, apxx, NO_RESOLVER, "EVENTS"));
+        assertEquals(Map.of("name", "APID", "simpleDatatype", "Char", "role", "Identifier"),
+                read(provider, apxx, NO_RESOLVER, "APID"));
+    }
+
+
+    @Test
+    void anAssociatedPersonsDatasetWhoseAbsentParentsCodePlacesNothingReadsNothing()
+    {
+        // The control: no XX topic among APXX's columns, so the parent code places nothing,
+        // scope places the dataset nowhere, and the tier serves nothing.
+        IDataTable apxx = dataset("APXX", "APXX", "STUDYID", "APID", "XXSEQ");
         MetadataLibraryProvider provider = igViewProvider();
         assertNull(ScopeClassLadder.classOf(provider, "APXX", "APXX", apxx, NO_RESOLVER));
         for (String column : columns(apxx))

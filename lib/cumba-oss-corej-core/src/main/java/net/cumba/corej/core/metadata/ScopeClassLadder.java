@@ -39,8 +39,15 @@ import org.jspecify.annotations.Nullable;
  * carrying an {@code APID} column), the class is inherited from the parent domain (e.g.
  * {@code APLB} → the {@code LB} dataset's class), mirroring Python's
  * {@code _get_associated_persons_inherit_class}. Unlike Python — which raises on a missing parent
- * or a nested AP reference — this degrades gracefully to {@code null} (class-scoped rules stay
- * SKIPPED, and the walks answer {@code []}) rather than aborting the dataset.
+ * or a nested AP reference — a parent that is not in the study, or a split one whose members cannot
+ * be unioned, is classified by its <b>code</b> ({@code G-610}, PLAN-corej-engine-coverage-gaps
+ * EG-D1 / EG-C2, 2026-11-14; SDTMIG-AP 1.0 §2.1 parallels an AP domain with its general-class
+ * domain as a matter of the standard, not of what was submitted): one head keyed by the parent code
+ * over the AP dataset's own columns, so the provider's code-keyed tiers (the IG view, the product
+ * walk, the curated map: {@code MH} → EVENTS) answer for a standard parent, and the sniffer over
+ * the AP columns with the parent code as prefix ({@code XXTERM} → EVENTS) for a sponsor one. Only
+ * when that head places nothing either does the class stay {@code null} (class-scoped rules
+ * SKIPPED, the walks {@code []}); nothing here aborts the dataset.
  * </p>
  *
  * <p>
@@ -60,8 +67,9 @@ public final class ScopeClassLadder
 
 
     /**
-     * The dataset's observation class, or {@code null} when no tier and no AP inheritance places
-     * it.
+     * The dataset's observation class, or {@code null} when no tier and no AP inheritance (from the
+     * parent dataset, or from the parent's code when the dataset is absent or cannot be unioned)
+     * places it.
      *
      * @param aProvider
      *            the provider whose {@link MetadataProvider#getDatasetClass(String, String, Set)}
@@ -96,7 +104,7 @@ public final class ScopeClassLadder
         //
         // Each head's column set is read from its table ONCE and serves both the head's predicate
         // facts and the ladder's sniffer (review R2 LOW-2): at most two heads, the dataset's and
-        // its AP parent's.
+        // its AP parent's (or the parent code's, which reuses the dataset's own set).
         Set<String> columns = DatasetIdentity.datasetColumnNames(aTable);
         HeadFacts named = new HeadFacts(aCdiscDomain, aMemberName, new ArrayList<>(columns),
                 aTable.getMetaData().isColumnNameCaseSensitive());
@@ -109,16 +117,25 @@ public final class ScopeClassLadder
         {
             // runbook W2 AP (W2-D4): the parent resolves as every dataset name does — ignoring
             // case, and a split parent (LB1 + LB2) as its union — and an un-unionable split
-            // answers null (class undetermined), never a throw that would abort the dataset
+            // answers null, never a throw that would abort the dataset
             IDataTable parent = SplitDomainResolution.resolveTableOrNull(aResolver, parentDomain,
                     null);
             if (parent == null)
             {
+                // G-610 (EG-D1, EG-C2): absent and un-unionable alike, the parent is classified by
+                // its code — one head keyed by the code (member name and CDISC domain) over the AP
+                // dataset's own columns. The ladder runs the code-keyed tiers before the sniffer,
+                // so one head serves a standard parent (MH -> EVENTS) and a sponsor one (XXTERM ->
+                // EVENTS). Built here, not in AssociatedPersons.inheritClass: the ladder looks a
+                // head up in this identity map, so the head must be one this caller put there.
                 LOGGER.log(Level.DEBUG,
                         "AP dataset {0}: parent domain {1} not in study (or a split that cannot be"
-                                + " unioned); class left undetermined",
+                                + " unioned); classified by its code",
                         aMemberName, parentDomain);
-                return null;
+                HeadFacts codeHead = new HeadFacts(parentDomain, parentDomain, named.columns(),
+                        named.caseSensitiveColumns());
+                columnsOf.put(codeHead, columns);
+                return codeHead;
             }
             Set<String> parentColumns = DatasetIdentity.datasetColumnNames(parent);
             HeadFacts parentHead = new HeadFacts(CdiscDomainResolver.cdiscDomainOf(parent),

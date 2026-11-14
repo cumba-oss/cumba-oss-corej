@@ -29,8 +29,10 @@ import org.junit.jupiter.api.Test;
  * radius, C10), so an {@code APLB} head — like its parent {@code LB} — has no class through the
  * ladder, although the map holds LB's. <b>The inheritance step:</b> over the same map served
  * member-keyed (a two-method view of the provider), {@code APLB} inherits {@code LB}'s class, and
- * only when the head carries both an {@code APID} and a {@code DOMAIN} column (ignoring case), its
- * domain has at least four characters starting {@code AP}, and the parent is in the study.
+ * only when the head carries both an {@code APID} and a {@code DOMAIN} column (ignoring case) and
+ * its domain has at least four characters starting {@code AP}. A parent not in the study is
+ * classified by its code ({@code G-610}, PLAN-corej-engine-coverage-gaps EG-D1, 2026-11-14): the
+ * map's {@code LB} answers for an {@code APLB} alone.
  * </p>
  */
 class MapBackedScopeClassLadderApTest
@@ -168,9 +170,10 @@ class MapBackedScopeClassLadderApTest
 
 
     @Test
-    void theParentMustBeInTheStudy()
+    void aParentNotInTheStudyIsClassifiedByItsCode()
     {
-        assertNull(classOf(memberKeyed(), APLB, study(APLB)));
+        assertEquals(FINDINGS, classOf(memberKeyed(), APLB, study(APLB)),
+                "G-610: the code LB, keyed by the map");
     }
 
 

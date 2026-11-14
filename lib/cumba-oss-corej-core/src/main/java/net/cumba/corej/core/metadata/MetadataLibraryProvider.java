@@ -1301,7 +1301,10 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * ({@link ScopeClassLadder#classOf}: the {@link #getDatasetClass(String, String, Set)} ladder
      * over the dataset's own columns, then the {@code AP--} inheritance from the parent domain):
      * the class the scope matcher gives a rule's dataset is the class its walk walks, with no
-     * exception — an {@code AP--} dataset whose parent is absent is placed nowhere by either.
+     * exception. ⚑ The <i>"an {@code AP--} dataset whose parent is absent is placed nowhere by
+     * either"</i> half of {@code CDW-D3} (b) is superseded by {@code G-610}
+     * (PLAN-corej-engine-coverage-gaps EG-D1, 2026-11-14): such a dataset — and one whose split
+     * parent cannot be unioned (EG-C2) — is placed by its parent's <b>code</b>, by both alike.
      * Before this the branch sniffed the provider's metadata library, which on every production
      * path is the IG product's own table view — it has no table for an IG-absent domain, so the
      * class was {@code null} and both walks answered {@code []}.
@@ -1326,8 +1329,9 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      *            the domain the walk substitutes {@code --} with and canonicalises; the class key
      *            only without a dataset (the library-view sniff)
      * @return the class, or {@code null} when nothing places the dataset (a sniffer miss, or an
-     *         {@code AP--} dataset whose parent is absent: the walks answer {@code []}, as the
-     *         class-scoped rules are rejected by scope — {@code CDW-D3} (b))
+     *         {@code AP--} dataset whose parent's code places nothing either: the walks answer
+     *         {@code []}, as the class-scoped rules are rejected by scope — {@code CDW-D3} (b) as
+     *         narrowed by {@code G-610})
      */
     private @Nullable String customDomainClass(String aOriginalDomain,
             @Nullable DatasetInHand aActual)
