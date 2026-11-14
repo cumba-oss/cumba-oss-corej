@@ -884,10 +884,14 @@ public final class ScenarioRunner
 
 
     /**
-     * The {@code VERDICT} failure of a {@code #library-ref} scenario whose rule the store could not
-     * serve (EG-D3): what the scenario declared, the product the store does serve, the engine's
-     * words for the request it could not answer, and the pin — {@code expect=skipped} with an
-     * {@code #expect-skip-reason} the engine's reason contains.
+     * The {@code VERDICT} failure of a {@code #library-ref} scenario whose rule was skipped with
+     * the engine's {@code STORE_UNSERVABLE} cause (EG-D3): what the scenario declared, the product
+     * the store does serve, the engine's words for the request left without an answer, and the pin
+     * — {@code expect=skipped} with an {@code #expect-skip-reason} the engine's reason contains.
+     * Worded neutrally: some engine sites raise that cause for a data-driven skip too (the
+     * scenario's own values leave the request unanswered), not only for a store that lacks the
+     * content (member review RV-O22-M-A LOW-4; a BACKLOG row gives those sites
+     * {@code INPUT_UNRESOLVED}).
      */
     private static String storeUnservableFailure(RuleTestScenario aScenario, LibraryRef aRef,
             SkipReason aSkip)
@@ -902,15 +906,17 @@ public final class ScenarioRunner
             }
         }
         return aScenario.getCoreId() + " declares expect=" + aScenario.getExpect().token()
-                + " but the metadata store serves " + aRef.getStandard() + " "
+                + " but the rule never executed: a library request was answered with nothing"
+                + " usable while the metadata store serves " + aRef.getStandard() + " "
                 + aRef.effectiveVersion()
                 + (aRef.getCtPackages().isEmpty() ? ""
                         : " (ct=" + String.join(",", aRef.getCtPackages()) + ")")
-                + " and not what the rule asked, so the rule never executed: " + request
-                + " — the scenario is not exercising the rule. If the store is right not to serve"
-                + " it, pin the skip: declare 'expect=skipped' with #expect-skip-reason \"" + pin
-                + "\"; otherwise give the scenario a #library-ref (ct=, product=) whose store"
-                + " answers the request.";
+                + ": " + request
+                + " — the scenario is not exercising the rule. If the skip is right (the store"
+                + " lacks what was asked, or the scenario's data leaves the request without an"
+                + " answer), pin it: declare 'expect=skipped' with #expect-skip-reason \"" + pin
+                + "\"; otherwise give the scenario a #library-ref (ct=, product=) or data under"
+                + " which the request is answered.";
     }
 
 

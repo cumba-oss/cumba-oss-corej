@@ -647,9 +647,10 @@ class ScenarioRunnerTest
 
 
     /**
-     * EL-R1 + review B MED-2: which engine skips the {@code #library-ref} rescue treats as
-     * unservable — exactly the engine's {@link ProviderSkipCause#STORE_UNSERVABLE}, whatever the
-     * status text says; the text alone, an input that resolved nothing and an error never are.
+     * EL-R1 + review B MED-2: which engine skips count as unservable on a {@code #library-ref}
+     * scenario (since EG-D3 a FAIL of the verdict naming the pin; before, an abort) — exactly the
+     * engine's {@link ProviderSkipCause#STORE_UNSERVABLE}, whatever the status text says; the text
+     * alone, an input that resolved nothing and an error never are.
      */
     @Test
     void onlyAStoreThatCannotAnswerIsUnservable()
@@ -676,11 +677,12 @@ class ScenarioRunnerTest
 
 
     /**
-     * {@code PLAN-scenario-scope-gate-execution-error} C6 / C7: the {@code #library-ref} rescue
-     * aborts only a run that neither executed nor errored. A rule that ERRORED is judged: an
-     * {@code expect=executionError} scenario passes (before the plan it was aborted
-     * {@code REF_NOT_EXECUTED} and could never pass), an {@code expect=violation} one fails the
-     * verdict (before, an ERROR showed as a skip, not a red).
+     * {@code PLAN-scenario-scope-gate-execution-error} C6 / C7: the {@code #library-ref} store
+     * check (an abort then; since EG-D3 a FAIL of the verdict) applies only to a run that neither
+     * executed nor errored. A rule that ERRORED is judged: an {@code expect=executionError}
+     * scenario passes (before the plan it was aborted {@code REF_NOT_EXECUTED} and could never
+     * pass), an {@code expect=violation} one fails the verdict (before, an ERROR showed as a skip,
+     * not a red).
      */
     @Test
     void aLibraryRefScenarioWhoseRuleErroredIsJudged() throws IOException

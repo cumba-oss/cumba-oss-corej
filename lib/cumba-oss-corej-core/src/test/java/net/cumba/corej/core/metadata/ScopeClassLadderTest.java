@@ -141,7 +141,7 @@ class ScopeClassLadderTest
             assertEquals("Findings", classOfAplb(study), "no LB in the study: the code LB");
             int at = log.indexOfMessageContaining("parent domain");
             assertTrue(at >= 0, log.messages().toString());
-            assertTrue(log.messages().get(at).contains("classified by its code"),
+            assertTrue(log.messages().get(at).contains("classifying by the parent's code"),
                     log.messages().toString());
             assertEquals(Level.FINE, log.records().get(at).getLevel(), "System.Logger DEBUG");
             assertEquals(List.of("APLB", "LB"), List.of(log.parametersOf(at)));
