@@ -7,9 +7,12 @@ package net.cumba.corej.core.exec;
  * for a fully resolved question), or the rule's own INPUT resolved nothing to ask (no row to
  * resolve a CT package from, a CT reference or version the data does not carry). Carried on
  * {@code RuleExecutionResult.getProviderSkipCause()} (a Lombok getter, no javadoc target) so a
- * consumer — the {@code #library-ref} scenario rescue — decides on the cause instead of on the
- * status message's words: only a store that cannot serve a scenario aborts it; a rule whose input
- * resolved nothing ran on data the store served, and not executing is its answer.
+ * consumer — the {@code #library-ref} scenario judge — decides on the cause instead of on the
+ * status message's words: a store that cannot serve what a scenario's rule asked FAILS that
+ * scenario's verdict, naming the request and the pin ({@code expect=skipped} with
+ * {@code #expect-skip-reason}; until {@code PLAN-corej-engine-coverage-gaps} EG-D3 it aborted it);
+ * a rule whose input resolved nothing ran on data the store served, and not executing is its
+ * answer.
  */
 public enum ProviderSkipCause
 {

@@ -104,16 +104,17 @@ import org.jspecify.annotations.Nullable;
  * <td>{@link Outcome#FAIL} {@code DICTIONARIES}</td>
  * </tr>
  * <tr>
- * <td>{@code #library-ref} rescue in {@code judge}</td>
- * <td>{@code #library-ref}, {@code expect≠skipped}, the rule was SKIPPED because the store could
- * not answer what it asked ({@link SkipReason#storeUnservable()}: a degraded Library, a provider
- * that serves no codetables); a rule SKIPPED by its own gates ({@code PLAN-engine-limits-unowned}
- * EL-R1), a {@code codetable_terms} SKIP of arms 1–6 (review REV-A H1: the part and the CT are the
- * scenario's own {@code #codetable} lines and {@code ct=}, so a forgotten line, an edition after
- * the bound CT or a codelist the CT lacks fails the verdict) and an ERRORED run
- * ({@code PLAN-scenario-scope-gate-execution-error} C6) are judged by
- * {@code ExecutionVerdictCheck}</td>
- * <td>{@link Outcome#ABORTED} {@code REF_NOT_EXECUTED}</td>
+ * <td>{@code #library-ref} rescue in {@code judge} (until {@code PLAN-corej-engine-coverage-gaps}
+ * EG-D3 an {@link Outcome#ABORTED} {@code REF_NOT_EXECUTED}, a JUnit SKIP)</td>
+ * <td>{@code #library-ref}, {@code expect≠skipped}, the store served the product but the rule was
+ * SKIPPED because the store could not answer what it asked ({@link SkipReason#storeUnservable()}: a
+ * codelist the bound CT lacks, a degraded Library, a provider that serves no codetables); the
+ * message names the request and the pin, {@code expect=skipped} with {@code #expect-skip-reason}. A
+ * rule SKIPPED by its own gates ({@code PLAN-engine-limits-unowned} EL-R1), a
+ * {@code codetable_terms} SKIP of arms 1–6 (review REV-A H1) and an ERRORED run
+ * ({@code PLAN-scenario-scope-gate-execution-error} C6) are judged by {@code ExecutionVerdictCheck}
+ * (next row); after the stops above, no engine outcome aborts a scenario (EG-C8)</td>
+ * <td>{@link Outcome#FAIL} {@code VERDICT}</td>
  * </tr>
  * <tr>
  * <td>{@code ExecutionVerdictCheck} / {@code ViolationLocationCheck} assertTrue</td>
@@ -184,7 +185,11 @@ public final class ScenarioRunner
         PASS,
         /** The scenario's declaration does not hold, or the scenario cannot be run as written. */
         FAIL,
-        /** The scenario cannot be judged here (no store, product not served, rule degraded). */
+        /**
+         * The scenario cannot be judged here: no store, or the store does not serve the product —
+         * stops before the rule runs. A rule the store served but could not answer FAILs since
+         * {@code PLAN-corej-engine-coverage-gaps} EG-D3.
+         */
         ABORTED
     }
 
@@ -400,7 +405,8 @@ public final class ScenarioRunner
          * {@code #codetable} lines and {@code ct=}. Decided on the engine's structured cause, never
          * on the status text.
          *
-         * @return {@code true} for the unservable case the {@code #library-ref} rescue aborts
+         * @return {@code true} for the unservable case, which fails an unpinned
+         *         {@code #library-ref} scenario naming the request (EG-D3)
          */
         public boolean storeUnservable()
         {
@@ -826,27 +832,24 @@ public final class ScenarioRunner
                 : SkipReason.classify(String.valueOf(outcome.notExecutedReason()),
                         outcome.errored(), outcome.providerSkipCause());
 
-        // #library-ref only: a configured-but-degraded Library leaves every (sub-)rule SKIPPED —
-        // abort rather than fail the verdict assertion.
-        // Review F6: a scenario that DECLARES expect=skipped must be asserted, not aborted. The
-        // rescue exists for a #library-ref scenario degraded by a missing Library; applying it to
-        // a deliberate skip would silently abort the very contract under test.
-        // PLAN-scenario-scope-gate-execution-error C6: an ERRORED run is not a degraded Library —
-        // it is judged below (ExecutionVerdictCheck), so an ERROR shows red, never as a skip, and
-        // an expect=executionError #library-ref scenario can pass.
-        // PLAN-engine-limits-unowned EL-R1: only a skip that says the store could not answer what
-        // the rule asked is rescued. A rule SKIPPED by its own Requirements, precondition, levels
-        // or an expansion ran on data the store served — not executing is the rule's answer, and
-        // ExecutionVerdictCheck below fails an expect=violation / noViolation scenario naming the
-        // gate. Before EL-R1 every non-executed #library-ref run aborted, so a rule that gained a
-        // gate read as JUnit-skipped and a red-first run against such a rule was blinded.
+        // #library-ref only: the store served the product (NO_STORE / PRODUCT_NOT_SERVED stopped
+        // before judge) but not what the rule asked — SkipReason.storeUnservable(), the engine's
+        // STORE_UNSERVABLE cause. PLAN-corej-engine-coverage-gaps EG-D3: that is a FAIL of the
+        // verdict, naming the request and the pin. Until EG-D3 it ABORTED (REF_NOT_EXECUTED), a
+        // JUnit SKIP: an unpinned scenario whose rule the store cannot serve passed CI while
+        // exercising nothing (a silent-disarming path). Earlier narrowings kept: review F6 — a
+        // scenario that DECLARES expect=skipped is asserted below, the skip being its contract;
+        // PLAN-scenario-scope-gate-execution-error C6 — an ERRORED run is not unservable (its kind
+        // is ERROR) and is judged below; PLAN-engine-limits-unowned EL-R1 — a rule SKIPPED by its
+        // own Requirements, precondition, levels, an expansion or an input that resolved nothing
+        // ran on data the store served, and ExecutionVerdictCheck below fails it naming the gate.
         if (aScenario.getExpect() != RuleTestScenario.Verdict.SKIPPED
                 && aScenario.getLibraryRef() != null && skip != null && skip.storeUnservable())
         {
-            return new ScenarioRunResult(Outcome.ABORTED, "REF_NOT_EXECUTED",
-                    "metadata store available but it cannot serve the rule (" + skip.text()
-                            + ") — skipping " + aScenario.getCoreId(),
-                    aEvaluation.scopeGate(), outcome, aEvaluation.results(), skip, null, null);
+            ExecutionVerdictCheck.Result unserved = new ExecutionVerdictCheck.Result(false,
+                    storeUnservableFailure(aScenario, aScenario.getLibraryRef(), skip));
+            return new ScenarioRunResult(Outcome.FAIL, "VERDICT", unserved.detail(),
+                    aEvaluation.scopeGate(), outcome, aEvaluation.results(), skip, unserved, null);
         }
 
         // Assert the observed EXECUTION STATE against the declared one before judging violations.
@@ -877,6 +880,37 @@ public final class ScenarioRunner
         }
         return new ScenarioRunResult(Outcome.PASS, "OK", verdict.detail(), aEvaluation.scopeGate(),
                 outcome, aEvaluation.results(), skip, verdict, loc);
+    }
+
+
+    /**
+     * The {@code VERDICT} failure of a {@code #library-ref} scenario whose rule the store could not
+     * serve (EG-D3): what the scenario declared, the product the store does serve, the engine's
+     * words for the request it could not answer, and the pin — {@code expect=skipped} with an
+     * {@code #expect-skip-reason} the engine's reason contains.
+     */
+    private static String storeUnservableFailure(RuleTestScenario aScenario, LibraryRef aRef,
+            SkipReason aSkip)
+    {
+        String request = aSkip.text();
+        String pin = request;
+        for (String prefix : List.of("SKIPPED: ", "Rule skipped — "))
+        {
+            if (pin.startsWith(prefix))
+            {
+                pin = pin.substring(prefix.length());
+            }
+        }
+        return aScenario.getCoreId() + " declares expect=" + aScenario.getExpect().token()
+                + " but the metadata store serves " + aRef.getStandard() + " "
+                + aRef.effectiveVersion()
+                + (aRef.getCtPackages().isEmpty() ? ""
+                        : " (ct=" + String.join(",", aRef.getCtPackages()) + ")")
+                + " and not what the rule asked, so the rule never executed: " + request
+                + " — the scenario is not exercising the rule. If the store is right not to serve"
+                + " it, pin the skip: declare 'expect=skipped' with #expect-skip-reason \"" + pin
+                + "\"; otherwise give the scenario a #library-ref (ct=, product=) whose store"
+                + " answers the request.";
     }
 
 

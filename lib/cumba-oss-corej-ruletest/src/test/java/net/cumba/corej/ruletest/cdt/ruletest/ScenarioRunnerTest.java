@@ -18,10 +18,12 @@ import net.cumba.cdisc.metadata.store.MetadataStoreWriter;
 import net.cumba.cdisc.metadata.store.Presence;
 import net.cumba.cdisc.metadata.store.StoreManifest;
 import net.cumba.cdisc.metadata.store.StoredClass;
+import net.cumba.cdisc.metadata.store.StoredCodelist;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredDataset;
 import net.cumba.cdisc.metadata.store.StoredProduct;
+import net.cumba.cdisc.metadata.store.StoredTerm;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.corej.core.RulePackageLoader;
@@ -32,6 +34,7 @@ import net.cumba.corej.ruletest.cdt.ruletest.RunEnvironment.StoreAvailability;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.Outcome;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.ScenarioRunResult;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.SkipReason;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -253,15 +256,27 @@ class ScenarioRunnerTest
         assertFalse(r.detail().contains(aDir.toRealPath().toString()), r.detail());
     }
 
-    /** A store that serves one SDTMIG product (no datasets) and no CT package. */
+    /**
+     * A store that serves one SDTMIG product (no datasets) and at most one CT package
+     * ({@link #NY_ONLY}, built only for {@link #storeWithNyOnly}).
+     */
     private static final class OneProductStore implements MetadataStore
     {
 
         private final boolean failing;
 
+        private final @Nullable StoredCtPackage ct;
+
         OneProductStore(boolean aFailing)
         {
+            this(aFailing, null);
+        }
+
+
+        OneProductStore(boolean aFailing, @Nullable StoredCtPackage aCt)
+        {
             failing = aFailing;
+            ct = aCt;
         }
 
 
@@ -285,21 +300,21 @@ class ScenarioRunnerTest
         @Override
         public Optional<StoredCtPackage> ctPackage(String aId)
         {
-            return Optional.empty();
+            return ct != null && aId.equals(ct.id()) ? Optional.of(ct) : Optional.empty();
         }
 
 
         @Override
         public List<String> publishedCtPackages()
         {
-            return List.of();
+            return ct == null ? List.of() : List.of(String.valueOf(ct.id()));
         }
 
 
         @Override
         public Presence presence(String aCtPackageId)
         {
-            return Presence.ABSENT;
+            return ct != null && aCtPackageId.equals(ct.id()) ? Presence.PRESENT : Presence.ABSENT;
         }
 
 
@@ -323,6 +338,26 @@ class ScenarioRunnerTest
             // nothing to release
         }
     }
+
+    /** The one CT package of {@link #storeWithNyOnly}: the NY codelist (C66742), and no other. */
+    private static final String NY_ONLY = "sdtmct-2024-03-29";
+
+    /**
+     * {@link #store} serving {@link #NY_ONLY}: a product and a CT package the store does serve,
+     * holding the NY codelist and nothing else, so a {@code codelist_terms} read of another
+     * codelist is a request the store cannot answer while the product and the package resolve.
+     */
+    private static StoreAvailability storeWithNyOnly()
+    {
+        StoredCtPackage ny = new StoredCtPackage(NY_ONLY,
+                List.of(new StoredCodelist("NY", "C66742", "No Yes Response", "No Yes Response",
+                        null, null, Boolean.FALSE,
+                        List.of(new StoredTerm("N", "C49487", "No", null, null),
+                                new StoredTerm("Y", "C49488", "Yes", null, null)))));
+        return StoreAvailability.of(
+                new StoreMetadataProviderFactory(new OneProductStore(false, ny)), "the test store");
+    }
+
 
     private static StoreAvailability store(boolean aFailing)
     {
@@ -363,8 +398,8 @@ class ScenarioRunnerTest
      * {@code expect=noViolation} scenario is RED, naming the gate. Before EL-R1 every non-executed
      * {@code #library-ref} run aborted ({@code REF_NOT_EXECUTED}) and read as JUnit-skipped, so a
      * rule that gained a gate went unseen. An errored run is judged too
-     * ({@link #aLibraryRefScenarioWhoseRuleErroredIsJudged}); only a store that cannot serve the
-     * rule still aborts ({@link #aLibraryRefScenarioTheStoreCannotServeAborts}).
+     * ({@link #aLibraryRefScenarioWhoseRuleErroredIsJudged}), and so, since EG-D3, is a store that
+     * cannot serve the rule ({@link #aLibraryRefScenarioTheStoreCannotServeFailsPointingAtThePin}).
      */
     @Test
     void aLibraryRefScenarioSkippedByItsRequirementsFailsNamingTheGate() throws IOException
@@ -401,15 +436,17 @@ class ScenarioRunnerTest
 
 
     /**
-     * EL-R1's other arm: a {@code #library-ref} scenario whose rule was SKIPPED because the store
-     * could not answer what it asked (the engine's "library returned no data", "no Library access",
-     * a Library that could not be consulted) still aborts {@code REF_NOT_EXECUTED} — the unservable
-     * case the rescue exists for — and the abort says why; the same skip judged with
-     * {@code expect=skipped} passes. Judged directly: the fake store cannot be made to answer "no
-     * data" through a real rule without a CT fixture, and the branch under test is the judge's.
+     * EL-R1's other arm, judged since {@code PLAN-corej-engine-coverage-gaps} EG-D3: a
+     * {@code #library-ref} scenario whose rule was SKIPPED because the store could not answer what
+     * it asked (the engine's "library returned no data", "no Library access", a Library that could
+     * not be consulted) FAILS the verdict — it used to abort {@code REF_NOT_EXECUTED}, a JUnit SKIP
+     * that proved nothing. The failure names the request and points at the pin; the same skip
+     * judged with {@code expect=skipped} passes. Judged directly, so every engine wording of the
+     * cause is reachable; {@link #aLibraryRefScenarioAskingTheStoreForACodelistItLacksFails} is the
+     * same contract through a real rule and a real store read.
      */
     @Test
-    void aLibraryRefScenarioTheStoreCannotServeAborts() throws IOException
+    void aLibraryRefScenarioTheStoreCannotServeFailsPointingAtThePin() throws IOException
     {
         String why = "SKIPPED: Rule skipped — library returned no data for get_codelist_attributes";
         ScenarioRunner.ScenarioEvaluation skippedByTheStore = new ScenarioRunner.ScenarioEvaluation(
@@ -419,18 +456,148 @@ class ScenarioRunnerTest
         RuleTestScenario ref = scenario("#test CDISC-XX0001 expect=violation domain=AE\n"
                 + "#library-ref standard=sdtmig version=3-4\n", AE);
         ScenarioRunResult r = ScenarioRunner.judge(ref, skippedByTheStore, ref.primaryTable());
-        assertEquals(Outcome.ABORTED, r.outcome(), r.code() + " " + r.detail());
-        assertEquals("REF_NOT_EXECUTED", r.code());
+        assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
+        assertEquals("VERDICT", r.code());
         assertNotNull(r.skip());
         assertEquals(SkipReason.Kind.NO_DATA, r.skip().kind(), r.skip().text());
+        assertNotNull(r.verdict());
+        assertFalse(r.verdict().pass());
+        assertEquals(r.verdict().detail(), r.detail());
         assertTrue(r.detail().contains("library returned no data for get_codelist_attributes"),
                 r.detail());
-        assertTrue(r.detail().endsWith("— skipping CDISC-XX0001"), r.detail());
+        assertTrue(r.detail().contains("serves sdtmig 3-4"), r.detail());
+        assertTrue(r.detail().contains("'expect=skipped'"), r.detail());
+        assertTrue(r.detail().contains(
+                "#expect-skip-reason \"library returned no data for get_codelist_attributes\""),
+                r.detail());
 
         RuleTestScenario skipped = scenario("#test CDISC-XX0001 expect=skipped domain=AE\n"
-                + "#library-ref standard=sdtmig version=3-4\n", AE);
+                + "#library-ref standard=sdtmig version=3-4\n"
+                + "#expect-skip-reason \"library returned no data for get_codelist_attributes\"\n",
+                AE);
         assertEquals(Outcome.PASS,
                 ScenarioRunner.judge(skipped, skippedByTheStore, skipped.primaryTable()).outcome());
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-coverage-gaps} EG-D3, red first: a {@code #library-ref}
+     * {@code expect=noViolation} scenario whose rule asks {@code codelist_terms} for a codelist the
+     * bound CT package lacks. The store serves the product and the {@code ct=} package (so neither
+     * {@code PRODUCT_NOT_SERVED} nor {@code CT_PACKAGE} stops it); the rule is SKIPPED with the
+     * engine's {@code STORE_UNSERVABLE} cause. Before EG-D3 this ABORTED {@code REF_NOT_EXECUTED} —
+     * a JUnit SKIP, so the scenario passed CI while exercising nothing. Now it FAILS the verdict,
+     * naming the request and the reason pin. The planted control: the same rule asking for the
+     * codelist the package holds executes, so the failure is the request's, not the fixture's.
+     */
+    @Test
+    void aLibraryRefScenarioAskingTheStoreForACodelistItLacksFails() throws IOException
+    {
+        String ref = "#library-ref standard=sdtmig version=3-4 ct=" + NY_ONLY + "\n";
+        ScenarioRunResult r = ScenarioRunner.run(codelistRule("NONNEO"),
+                scenario("#test CDISC-XX0003 expect=noViolation domain=AE\n" + ref, AE), null,
+                environment(storeWithNyOnly()), null);
+        assertEquals(Outcome.FAIL, r.outcome(), r.code() + " " + r.detail());
+        assertEquals("VERDICT", r.code(), r.detail());
+        assertNotNull(r.skip());
+        assertTrue(r.skip().storeUnservable(), r.skip().toString());
+        assertTrue(r.detail().startsWith("CDISC-XX0003 declares expect=noViolation but"),
+                r.detail());
+        assertTrue(r.detail().contains("library returned no data for codelist_terms"), r.detail());
+        assertTrue(r.detail().contains("serves sdtmig 3-4 (ct=" + NY_ONLY + ")"), r.detail());
+        assertTrue(
+                r.detail().contains(
+                        "#expect-skip-reason \"library returned no data for codelist_terms\""),
+                r.detail());
+
+        // the pin the failure points at passes
+        ScenarioRunResult pinned = ScenarioRunner.run(codelistRule("NONNEO"),
+                scenario("#test CDISC-XX0003 expect=skipped domain=AE\n" + ref
+                        + "#expect-skip-reason \"library returned no data for codelist_terms\"\n",
+                        AE),
+                null, environment(storeWithNyOnly()), null);
+        assertEquals(Outcome.PASS, pinned.outcome(), pinned.code() + " " + pinned.detail());
+
+        // planted control: the codelist the package holds is served, and the rule is judged
+        ScenarioRunResult served = ScenarioRunner.run(codelistRule("NY"),
+                scenario("#test CDISC-XX0003 expect=noViolation domain=AE\n" + ref, AE), null,
+                environment(storeWithNyOnly()), null);
+        assertEquals(Outcome.PASS, served.outcome(), served.code() + " " + served.detail());
+        assertNull(served.skip(), "the rule executed on the served codelist");
+    }
+
+
+    /**
+     * {@code PLAN-corej-engine-coverage-gaps} EG-C8: after EG-D3 no engine skip of a rule that the
+     * scope gate admitted ABORTS a {@code #library-ref} scenario — every provider skip cause (the
+     * store's, the input's, none), an errored run, and every engine wording of an unservable
+     * Library (no data, no Library access, a Library that could not be consulted mid-run) is
+     * judged. An {@code ABORTED} outcome remains only for the stops before {@code judge}
+     * ({@code NO_STORE}, {@code PRODUCT_NOT_SERVED}), which
+     * {@link #aLibraryRefWithoutAStoreAbortsAndAFatalStoreFails} and its neighbour pin.
+     */
+    @Test
+    void noEngineSkipAbortsAJudgedLibraryRefScenario()
+    {
+        List<String> texts = List.of(
+                "SKIPPED: Rule skipped — library returned no data for codelist_terms",
+                "SKIPPED: Rule skipped — no Library access",
+                "SKIPPED: Rule skipped — the CDISC Library could not be consulted for this run,"
+                        + " and codelist_terms may not be answered from a non-library source",
+                "SKIPPED: Rule skipped — Requirements.Variables not met: AEXXX",
+                "ERROR: library returned no data");
+        List<@Nullable ProviderSkipCause> causes = new ArrayList<>(
+                List.of(ProviderSkipCause.values()));
+        causes.add(null);
+        for (String expect : List.of("violation", "noViolation", "executionError"))
+        {
+            RuleTestScenario s = scenario("#test CDISC-XX0001 expect=" + expect + " domain=AE\n"
+                    + "#library-ref standard=sdtmig version=3-4\n", AE);
+            for (String text : texts)
+            {
+                boolean errored = text.startsWith("ERROR");
+                for (ProviderSkipCause cause : causes)
+                {
+                    ScenarioRunResult r = ScenarioRunner.judge(s,
+                            new ScenarioRunner.ScenarioEvaluation(ScenarioRunner.ScopeGate.IN,
+                                    new ScenarioRunner.EvalOutcome(false, false, errored, List.of(),
+                                            0, false, text, cause),
+                                    List.of(), null),
+                            s.primaryTable());
+                    String where = expect + " / " + cause + " / " + text + ": " + r.code() + " "
+                            + r.detail();
+                    if (errored && "executionError".equals(expect))
+                    {
+                        assertEquals(Outcome.PASS, r.outcome(), where);
+                    }
+                    else
+                    {
+                        assertEquals(Outcome.FAIL, r.outcome(), where);
+                        assertEquals("VERDICT", r.code(), where);
+                    }
+                }
+            }
+        }
+    }
+
+
+    /** A rule over AE whose binding reads {@code codelist_terms} of one codelist. */
+    private static Rule codelistRule(String aCodelist) throws IOException
+    {
+        Rule rule = RulePackageLoader.loadFromString(
+                """
+                        {"rules":{"CDISC-XX0003":{"Core":{"Id":"CDISC-XX0003","Status":"Published",
+                        "Version":"1"},"Executability":"Fully Executable",
+                        "Scope":{"Domains":{"Include":["AE"]}},
+                        "Bindings":[{"name":"$terms","expression":"codelist_terms(codelists=[\\"%s\\"], level=\\"term\\", returntype=\\"value\\")"}],
+                        "Check":{"expression":"AESER == \\"X\\" and AESER not in $terms"},
+                        "Outcome":{"Message":"a seriousness flag outside its codelist"}}}}
+                        """
+                        .formatted(aCodelist))
+                .getRules().get("CDISC-XX0003");
+        assertNotNull(rule);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        return rule;
     }
 
 
