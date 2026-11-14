@@ -47,6 +47,30 @@ public final class RuleTestCdt
     /** The magic discriminator that must appear as the first non-empty line. */
     public static final String SHEBANG = "#!RuleTest";
 
+    /**
+     * Every directive keyword the parser accepts, without its {@code #}, in the order of the
+     * parser's dispatch. The one source of the directive set: dispatch is gated by it (a keyword
+     * missing here is refused as unknown even if a case exists for it), the unknown-directive
+     * message lists it, the rule guide's directive reference is held to it
+     * ({@code ScenarioDirectiveReferenceTest} in {@code cumba-corej-rules}), and the rule editor
+     * serves it ({@code PLAN-feature-rule-editor-extras} C1). {@code setup} / {@code teardown} are
+     * reserved, not directives.
+     */
+    public static final List<String> DIRECTIVES = List.of("test", "note", "library",
+            "library-include", "library-ref", "codetable", "define", "define-include",
+            "expectViolationCount", "expectViolationAt", "dictionaries", "runLevel", "define-xml",
+            "ct-packages", "ct-available", "expect-abort", "expect-execution-error",
+            "expect-skip-reason", "expect-ct-mismatch", "run-product", "use-case",
+            "collected-dates", "reported-absent");
+
+    /** The keywords reserved for a future version: refused with their own message. */
+    private static final Set<String> RESERVED = Set.of("setup", "teardown");
+
+    /**
+     * The unknown-directive message's list of accepted spellings, built from {@link #DIRECTIVES}.
+     */
+    private static final String EXPECTED_DIRECTIVES = expectedDirectives();
+
     /** The {@code #library} kind that declares one term's CDISC synonyms. */
     private static final String CODELIST_TERM_SYNONYMS = "codelist-term-synonyms";
 
@@ -61,6 +85,22 @@ public final class RuleTestCdt
 
     private RuleTestCdt()
     {
+    }
+
+
+    /** {@code #test, #note, …, or #reported-absent}: every directive, in list order. */
+    private static String expectedDirectives()
+    {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < DIRECTIVES.size(); i++)
+        {
+            if (i > 0)
+            {
+                sb.append(i == DIRECTIVES.size() - 1 ? ", or " : ", ");
+            }
+            sb.append('#').append(DIRECTIVES.get(i));
+        }
+        return sb.toString();
     }
 
     // ---- Entry points --------------------------------------------------------------
@@ -214,6 +254,11 @@ public final class RuleTestCdt
                 throw error(aSource, d.lineIdx, "empty directive");
             }
             String keyword = tokens.get(0);
+            if (!DIRECTIVES.contains(keyword) && !RESERVED.contains(keyword))
+            {
+                throw error(aSource, d.lineIdx, "unknown directive: #" + keyword + " (expected "
+                        + EXPECTED_DIRECTIVES + ")");
+            }
             switch (keyword)
             {
             case "test" ->
@@ -383,13 +428,9 @@ public final class RuleTestCdt
             }
             case "setup", "teardown" -> throw error(aSource, d.lineIdx, "directive '#" + keyword
                     + "' is reserved for a future version and not implemented in v1");
-            default -> throw error(aSource, d.lineIdx,
-                    "unknown directive: #" + keyword
-                            + " (expected #test, #note, #library, #library-include, #library-ref, "
-                            + "#define, #define-include, #define-xml, #dictionaries, #runLevel, "
-                            + "#ct-packages, #ct-available, #expect-abort, #expect-ct-mismatch, "
-                            + "#expect-execution-error, #expect-skip-reason, #run-product, "
-                            + "#use-case, #collected-dates, #reported-absent, or #codetable)");
+            // gated above: a keyword reaching here is in DIRECTIVES but has no case
+            default -> throw new IllegalStateException(
+                    "directive in DIRECTIVES without a case: #" + keyword);
             }
         }
         if (!sawTest)

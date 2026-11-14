@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param code
  *            a stable identifier of the diagnostic kind, e.g. {@code LOAD_ERROR},
- *            {@code YAML_SYNTAX}, {@code PARKED}
+ *            {@code YAML_SYNTAX}, {@code DUPLICATE_KEY}, {@code ALIAS_UNSUPPORTED}, {@code PARKED}
  * @param severity
  *            how the diagnostic affects the rule
  * @param message

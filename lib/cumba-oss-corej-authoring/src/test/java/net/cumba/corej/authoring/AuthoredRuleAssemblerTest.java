@@ -375,4 +375,143 @@ class AuthoredRuleAssemblerTest
         assertEquals("NOT_A_MAPPING", r.diagnostics().getFirst().code());
         assertNull(r.packagedNode());
     }
+
+    // ---- the strict shared reader (PLAN-feature-rule-editor-extras RX3, C2 / C3) ----------
+
+
+    /** The one diagnostic of {@code aCode} in {@code aRule}, asserted present. */
+    private static RuleDiagnostic only(AssembledRule aRule, String aCode)
+    {
+        List<RuleDiagnostic> hits = aRule.diagnostics().stream().filter(d -> aCode.equals(d.code()))
+                .toList();
+        assertEquals(1, hits.size(), aRule.diagnostics().toString());
+        return hits.getFirst();
+    }
+
+
+    /** A duplicate key kept only its last value, without a word. */
+    @Test
+    void aDuplicateKeyInTheCheckIsARangedError()
+    {
+        int line = (int) CHECK.lines().count() + 1;
+        AssembledRule r = AuthoredRuleAssembler.assemble(CHECK + "Description: \"again\"\n", null,
+                STANDARDS);
+        RuleDiagnostic d = only(r, "DUPLICATE_KEY");
+        assertEquals(Severity.ERROR, d.severity());
+        assertEquals(RuleDiagnostic.Document.CHECK, d.document());
+        assertEquals("/Description", String.valueOf(d.path()));
+        assertEquals(RuleDiagnostic.TextRange.at(line, 1, "Description".length()), d.range());
+        assertEquals("the check file is refused: duplicate key 'Description' at the top level"
+                + " (the YAML reader would keep only the last value)", d.message());
+        assertNull(r.rule(), "nothing is loaded from a check read wrong");
+
+        AssembledRule nested = AuthoredRuleAssembler.assemble(CHECK
+                .replace("  Status: \"Published\"\n", "  Status: \"Published\"\n  Id: \"x\"\n"),
+                null, STANDARDS);
+        RuleDiagnostic n = only(nested, "DUPLICATE_KEY");
+        assertEquals("/Core/Id", String.valueOf(n.path()));
+        assertEquals(RuleDiagnostic.TextRange.at(4, 3, 2), n.range());
+    }
+
+
+    /** Jackson reads {@code *d} as the string "d", the anchor's name (fact F6). */
+    @Test
+    void anAliasInTheCheckIsARangedError()
+    {
+        String aliased = CHECK
+                .replace("Description: \"AESEV and AESER agree\"",
+                        "Description: &d \"AESEV and AESER agree\"")
+                .replace("  Message: \"a mild serious event\"", "  Message: *d");
+        AssembledRule r = AuthoredRuleAssembler.assemble(aliased, null, STANDARDS);
+        RuleDiagnostic d = only(r, "ALIAS_UNSUPPORTED");
+        assertEquals(Severity.ERROR, d.severity());
+        assertEquals("/Outcome/Message", String.valueOf(d.path()));
+        int line = (int) CHECK.lines().takeWhile(l -> !l.contains("Message:")).count() + 1;
+        assertEquals(RuleDiagnostic.TextRange.at(line, 12, 2), d.range(), "'*d'");
+        assertTrue(d.message().contains("aliases are not supported"), d.message());
+        assertNull(r.rule());
+    }
+
+
+    @Test
+    void anAnchorNoAliasUsesStillLoads()
+    {
+        AssembledRule r = AuthoredRuleAssembler
+                .assemble(CHECK.replace("Description: \"AESEV and AESER agree\"",
+                        "Description: &d \"AESEV and AESER agree\""), null, STANDARDS);
+        assertEquals(List.of(), r.diagnostics());
+        assertNotNull(r.rule());
+    }
+
+
+    @Test
+    void aDuplicateKeyOrAnAliasInTheDocsSidecarIsADocsError()
+    {
+        AssembledRule dup = AuthoredRuleAssembler.assemble(CHECK, DOC + "Core: \"CDISC-XX0001\"\n",
+                STANDARDS);
+        RuleDiagnostic d = only(dup, "DUPLICATE_KEY");
+        assertEquals(RuleDiagnostic.Document.DOCS, d.document());
+        assertEquals("/Core", String.valueOf(d.path()));
+        assertEquals(RuleDiagnostic.TextRange.at((int) DOC.lines().count() + 1, 1, 4), d.range());
+        assertTrue(d.message().startsWith("the docs file is refused: "), d.message());
+        assertNotNull(dup.rule(), "the rule itself still assembles, as for DOC_YAML_SYNTAX");
+
+        AssembledRule alias = AuthoredRuleAssembler.assemble(CHECK,
+                DOC.replace("Cited_Guidance: \"the cited text\"", "Cited_Guidance: *t"), STANDARDS);
+        RuleDiagnostic a = only(alias, "ALIAS_UNSUPPORTED");
+        assertEquals(RuleDiagnostic.Document.DOCS, a.document());
+        assertEquals("/Citations/CDISC|SDTMIG|3.4||XX0001|1/0/Cited_Guidance",
+                String.valueOf(a.path()));
+    }
+
+
+    @Test
+    void theSharedReaderRefusesADuplicateKeyAndAnAlias()
+    {
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.fasterxml.jackson.core.JsonProcessingException.class,
+                () -> AuthoredRuleAssembler.readYamlTree("a: 1\nb:\n  c: 2\n  c: 3\n"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.fasterxml.jackson.core.JsonProcessingException.class,
+                () -> AuthoredRuleAssembler.readYamlTree("x: &q 1\ny: *q\n"));
+    }
+
+
+    /**
+     * RV-O12-H1: reading through a delegate parser answers {@code null} for a document with no
+     * content, where the reader answered {@code MissingNode}. An empty check must stay
+     * {@code NOT_A_MAPPING}, an empty sidecar {@code DOC_CORE_MISMATCH}, and the corpus tools must
+     * never be handed {@code null}.
+     */
+    @Test
+    void aDocumentWithNoContentIsStillMissingNotNull() throws Exception
+    {
+        for (String empty : List.of("", "# only a comment\n", "\n\n"))
+        {
+            AssembledRule r = AuthoredRuleAssembler.assemble(empty, null, List.of());
+            assertEquals(List.of("NOT_A_MAPPING"),
+                    r.diagnostics().stream().map(RuleDiagnostic::code).toList(),
+                    "check " + empty.replace("\n", "|"));
+            AssembledRule d = AuthoredRuleAssembler.assemble(CHECK, empty, STANDARDS);
+            assertEquals(List.of(AuthoredRuleAssembler.DOC_CORE_MISMATCH),
+                    d.errors().stream().map(RuleDiagnostic::code).toList(),
+                    "docs " + empty.replace("\n", "|"));
+            JsonNode tree = AuthoredRuleAssembler.readYamlTree(empty);
+            assertNotNull(tree);
+            assertTrue(tree.isMissingNode(), String.valueOf(tree));
+        }
+    }
+
+
+    /**
+     * RV-O12-L3: an alias used as a mapping key is already a syntax error in the YAML parser, so
+     * the strict parser never sees one.
+     */
+    @Test
+    void anAliasAsAMappingKeyStaysAYamlSyntaxError()
+    {
+        AssembledRule r = AuthoredRuleAssembler.assemble("Core: &k Id\n*k : x\n", null, List.of());
+        assertEquals(List.of("YAML_SYNTAX"),
+                r.diagnostics().stream().map(RuleDiagnostic::code).toList());
+    }
 }

@@ -155,9 +155,19 @@ public final class ScenarioRunner
 
     /**
      * Loaded once per directory: the dummy dictionary bundle a scenario names. ⚠ Never evicted, by
-     * design — a host keeps one bundle directory for its lifetime (the corpus its
-     * {@code DUMMY_DICTIONARIES_DIR}); a host that rewrites the bundle in place at runtime keeps
-     * the first load of that path until it restarts (pack-2 review 8a-B L7).
+     * design — every production host sees exactly one bundle path per JVM, so the map never holds
+     * more than one entry outside a test JVM ({@code PLAN-feature-rule-editor-extras} RX4, C4):
+     * <ul>
+     * <li>the corpus suites ({@code AbstractRuleTestSuitesFactory} in {@code cumba-corej-rules})
+     * use one fixed {@code DUMMY_DICTIONARIES_DIR};</li>
+     * <li>the rule editor's REST service ({@code cumba-corej-rule-editor-rest}) copies the bundle
+     * into a fresh per-run scratch directory and runs every scenario in a child worker JVM, which
+     * exits after the run.</li>
+     * </ul>
+     * A host that rewrites the bundle in place at runtime keeps the first load of that path until
+     * it restarts (pack-2 review 8a-B L7). Eviction becomes owed only when an <em>in-process</em>
+     * host runs scenarios from more than one bundle path (one entry per path would then accumulate
+     * for the JVM's lifetime).
      */
     private static final ConcurrentHashMap<Path, RuntimeDictionaryProvider> DICTIONARIES = new ConcurrentHashMap<>();
 

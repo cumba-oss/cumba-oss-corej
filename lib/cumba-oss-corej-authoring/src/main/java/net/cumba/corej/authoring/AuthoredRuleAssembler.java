@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import java.io.IOException;
@@ -66,12 +67,16 @@ import org.jspecify.annotations.Nullable;
 public final class AuthoredRuleAssembler
 {
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+    private static final YAMLFactory YAML_FACTORY = new YAMLFactory();
+
+    private static final ObjectMapper YAML = new ObjectMapper(YAML_FACTORY);
 
     /**
      * The tree reader every authored file goes through — the editor's {@link #assemble} and the
      * corpus tools' {@link #readYamlTree} alike: a token after the first document's root is an
-     * error, not a silently dropped second document (pack-2 review 8a-A F4).
+     * error, not a silently dropped second document (pack-2 review 8a-A F4). It reads through
+     * {@link StrictYamlParser} ({@link #readStrict}), so a duplicate key or an alias is refused too
+     * ({@code PLAN-feature-rule-editor-extras} C2 / C3).
      */
     private static final ObjectReader YAML_TREE = YAML.readerFor(JsonNode.class)
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -111,6 +116,19 @@ public final class AuthoredRuleAssembler
 
     /** The code of a check (or docs sidecar) that holds a second YAML document. */
     public static final String MULTI_DOCUMENT = "MULTI_DOCUMENT";
+
+    /**
+     * The code of a check (or docs sidecar) with a duplicate mapping key: a YAML reader keeps only
+     * the last value, so the earlier one would vanish without a word ({@link StrictYamlParser}).
+     */
+    public static final String DUPLICATE_KEY = "DUPLICATE_KEY";
+
+    /**
+     * The code of a check (or docs sidecar) holding a YAML alias ({@code *a}): Jackson's YAML
+     * parser reads it as the anchor's name, not the anchored node, so the rule would load a wrong
+     * value without a word ({@link StrictYamlParser}).
+     */
+    public static final String ALIAS_UNSUPPORTED = "ALIAS_UNSUPPORTED";
 
     /** The code of a {@code Standards} block {@link #buildAuthorities} cannot join. */
     public static final String STANDARDS_SHAPE = "STANDARDS_SHAPE";
@@ -322,7 +340,17 @@ public final class AuthoredRuleAssembler
     {
         try
         {
-            return YAML_TREE.readTree(aText);
+            return readStrict(aText);
+        }
+        catch (YamlStrictnessException e)
+        {
+            JsonLocation loc = e.getLocation();
+            TextRange range = loc == null ? null
+                    : TextRange.at(loc.getLineNr(), loc.getColumnNr(), e.length());
+            aDiagnostics.add(new RuleDiagnostic(e.code(), Severity.ERROR,
+                    "the " + aWhat + " file is refused: " + e.getOriginalMessage(),
+                    new YamlPath(e.path()), range, aDocument));
+            return null;
         }
         catch (JacksonException e)
         {
@@ -961,12 +989,40 @@ public final class AuthoredRuleAssembler
 
 
     /**
-     * The YAML reader the corpus tools share — strict about a second document, as {@link #assemble}
-     * is.
+     * The YAML reader the corpus tools share — strict about a second document, a duplicate key and
+     * an alias, as {@link #assemble} is.
+     *
+     * @throws JsonProcessingException
+     *             on a syntax error, a second document, or a {@link YamlStrictnessException}
      */
     public static JsonNode readYamlTree(String aText) throws JsonProcessingException
     {
-        return YAML_TREE.readTree(aText);
+        return readStrict(aText);
+    }
+
+
+    /**
+     * {@link #YAML_TREE} over {@link StrictYamlParser}. A document with no content (empty, or only
+     * comments) is {@link MissingNode}, as {@code YAML_TREE.readTree(String)} answers it: reading
+     * from a parser answers {@code null} instead, which would let an empty check assemble without a
+     * diagnostic and hand {@code null} to the corpus tools (RV-O12-H1).
+     */
+    private static JsonNode readStrict(String aText) throws JsonProcessingException
+    {
+        try (StrictYamlParser strict = new StrictYamlParser(YAML_FACTORY.createParser(aText)))
+        {
+            JsonNode tree = YAML_TREE.readTree(strict);
+            return tree == null ? MissingNode.getInstance() : tree;
+        }
+        catch (JsonProcessingException e)
+        {
+            throw e; // a syntax error or a YamlStrictnessException, as it is
+        }
+        catch (IOException e)
+        {
+            // a String source does no I/O; ObjectReader.readTree(String) wraps the same way
+            throw JsonMappingException.fromUnexpectedIOE(e);
+        }
     }
 
 

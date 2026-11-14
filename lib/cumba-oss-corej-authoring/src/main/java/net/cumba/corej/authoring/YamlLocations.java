@@ -82,9 +82,10 @@ public final class YamlLocations
      * folding turns a line break into a space (or drops it, for a {@code \} continuation). The
      * source is re-scanned in the scalar's own style and the reconstruction compared with the
      * parser's text: only an exact match maps anything. ⛔ <b>Verify or nothing:</b> a style this
-     * scanner does not reproduce (an alias, a tab-indented oddity), an offset past the end, or a
-     * character whose source does not match yields {@code null}, and the caller falls back to the
-     * key's range — never a confident wrong position.
+     * scanner does not reproduce (an alias, which Jackson reads as the anchor's name and the shared
+     * reader refuses as {@code ALIAS_UNSUPPORTED}; a tab-indented oddity), an offset past the end,
+     * or a character whose source does not match yields {@code null}, and the caller falls back to
+     * the key's range — never a confident wrong position.
      * </p>
      */
     public static final class ValueLocation
@@ -443,7 +444,7 @@ public final class YamlLocations
             case '"' -> map.doubleQuoted(aLines, aLine, col + 1);
             case '\'' -> map.singleQuoted(aLines, aLine, col + 1);
             case '|', '>' -> map.block(aLines, aLine, col);
-            case '*' -> false; // an alias: its text is another node's
+            case '*' -> false; // an alias: Jackson reads it as the anchor's name, not a node's text
             default -> map.plain(aLines, aLine, col);
             };
             return ok && map.done() ? map : null;

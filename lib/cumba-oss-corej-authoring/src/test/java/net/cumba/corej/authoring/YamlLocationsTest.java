@@ -177,9 +177,9 @@ class YamlLocationsTest
 
 
     /**
-     * The verify-or-null guard: where the source cannot be mapped character for character (an alias
-     * carries another node's text), no range rather than a wrong one — the caller falls back to the
-     * key.
+     * The verify-or-null guard: where the source cannot be mapped character for character (an
+     * alias, whose text Jackson reads as the anchor's name, not the anchored node's), no range
+     * rather than a wrong one — the caller falls back to the key.
      */
     @Test
     void aValueTheIndexCannotMapHasNoRange()
