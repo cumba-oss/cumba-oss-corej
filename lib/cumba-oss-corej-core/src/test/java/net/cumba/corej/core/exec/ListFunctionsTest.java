@@ -151,6 +151,120 @@ class ListFunctionsTest
     }
 
 
+    /**
+     * Final review R1 follow-up (the M1 split on the sibling sites):
+     * {@code get_permitted_column_order} SKIPs with the model order's cause, verbatim (P10) —
+     * {@code null} the store's, an empty walk of a dataset no class places the data's, an empty
+     * walk of a placed one the store's.
+     */
+    @Test
+    void permittedColumnOrderSkipCauseIsTheModelOrdersCause()
+    {
+        Library lib = new Library();
+        IDataTable xyz = table("XYZ", "X", "1");
+        assertUnusable(LibraryLists.GET_PERMITTED_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.permittedColumnOrder(run(xyz, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        lib.modelColumnOrder.put("XYZ", List.of());
+        assertUnusable(LibraryLists.GET_PERMITTED_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.permittedColumnOrder(run(xyz, lib), List.of()),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        lib.datasetClass.put("XYZ", "EVENTS");
+        assertUnusable(LibraryLists.GET_PERMITTED_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.permittedColumnOrder(run(xyz, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+    }
+
+
+    /**
+     * Final review R1 follow-up: an empty {@code get_column_order_from_library} is the data's when
+     * the run's standard does not define the dataset's domain (a sponsor domain), the store's when
+     * it does, when the provider cannot enumerate its datasets, or when the order is {@code null}.
+     */
+    @Test
+    void columnOrderFromLibrarySkipCauseIsTheDataForADomainTheStandardDoesNotDefine()
+    {
+        Library lib = new Library();
+        lib.columnOrder = List.of();
+        lib.standardDatasetNames = List.of("DM", "AE");
+        IDataTable xyz = table("XYZ", "X", "1");
+        assertUnusable(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.columnOrderFromLibrary(run(xyz, lib), List.of()),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        assertUnusable(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.columnOrderFromLibrary(run(dm(), lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        lib.columnOrder = null;
+        assertUnusable(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.columnOrderFromLibrary(run(xyz, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        lib.columnOrder = List.of();
+        lib.standardDatasetNames = null;
+        assertUnusable(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.columnOrderFromLibrary(run(xyz, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+    }
+
+
+    /**
+     * Final review R1 follow-up, the structure-keyed (ADaM) arm: a dataset whose columns support no
+     * structure ({@code ADAM OTHER} only) is the data's; a structure the product publishes no order
+     * for is the store's.
+     */
+    @Test
+    void structureKeyedColumnOrderSkipCauseIsTheDataWhenNoStructurePlacesTheDataset()
+    {
+        StructureLibrary lib = new StructureLibrary();
+        IDataTable adsl = MockTable.of().col("STUDYID", "S").col("USUBJID", "1").name("ADSL")
+                .build();
+        assertUnusable(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.columnOrderFromLibrary(run(adsl, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        IDataTable other = table("ADXX", "X", "1");
+        assertUnusable(LibraryLists.GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.columnOrderFromLibrary(run(other, lib), List.of()),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+    }
+
+
+    /**
+     * Final review R1 follow-up: an empty {@code get_codelist_attributes} answer is the data's when
+     * the store publishes its CT release list and the rows name no release on it (a
+     * {@code TSVCDVER} date of no release), the store's for a published release or when the
+     * provider publishes no list.
+     */
+    @Test
+    void codelistAttributesSkipCauseIsTheDataWhenTheRowsNameNoPublishedRelease()
+    {
+        Library lib = new Library();
+        lib.publishedCtPackages = List.of("sdtmct-2024-03-29");
+        IDataTable noRelease = MockTable.of().col("TSVCDREF", "CDISC CT")
+                .col("TSVCDVER", "2099-01-01").name("TS").build();
+        IDataTable release = MockTable.of().col("TSVCDREF", "CDISC CT")
+                .col("TSVCDVER", "2024-03-29").name("TS").build();
+        assertUnusable(
+                CodelistAttributes.NAME, ProviderNeed.Kind.LIBRARY, () -> CodelistAttributes
+                        .evaluate(run(noRelease, lib), codelistAttributeArgs(noRelease)),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        assertUnusable(
+                CodelistAttributes.NAME, ProviderNeed.Kind.LIBRARY, () -> CodelistAttributes
+                        .evaluate(run(release, lib), codelistAttributeArgs(release)),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        lib.publishedCtPackages = List.of();
+        assertUnusable(
+                CodelistAttributes.NAME, ProviderNeed.Kind.LIBRARY, () -> CodelistAttributes
+                        .evaluate(run(noRelease, lib), codelistAttributeArgs(noRelease)),
+                ProviderSkipCause.STORE_UNSERVABLE);
+    }
+
+
+    private static List<Vector> codelistAttributeArgs(IDataTable aTs)
+    {
+        return List.of(column(aTs, "TSVCDREF"), column(aTs, "TSVCDVER"),
+                ConstVector.of("Term CCODE"));
+    }
+
+
     @Test
     void modelColumnOrderAnswersTheModelWalkAndSkipsOnNullOrEmpty()
     {

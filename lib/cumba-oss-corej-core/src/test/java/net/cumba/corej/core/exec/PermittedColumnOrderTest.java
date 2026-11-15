@@ -657,7 +657,8 @@ class PermittedColumnOrderTest
         p.modelOrder = null;
         assertNull(PermittedColumnOrder.resolve(p, MISPLACED, NO_RESOLVER));
         p.modelOrder = List.of();
-        assertNull(PermittedColumnOrder.resolve(p, MISPLACED, NO_RESOLVER));
+        // final review R1 follow-up: the empty walk answers empty, so the caller can name its cause
+        assertEquals(List.of(), PermittedColumnOrder.resolve(p, MISPLACED, NO_RESOLVER));
     }
 
 

@@ -108,8 +108,10 @@ public final class PermittedColumnOrder
     }
 
     /**
-     * The reference order for {@code aTable}, or {@code null} when the model order is unusable (the
-     * caller SKIPs, as {@code get_model_column_order()} does).
+     * The reference order for {@code aTable}: {@code null} when the model order is {@code null} (no
+     * product), the empty list when the model walk is empty — the caller SKIPs on both, as
+     * {@code get_model_column_order()} does, and tells the two apart for the SKIP's cause (final
+     * review R1 follow-up).
      *
      * @param aProvider
      *            the library provider
@@ -117,7 +119,7 @@ public final class PermittedColumnOrder
      *            the dataset under validation
      * @param aResolver
      *            the cross-domain resolver
-     * @return the reference, or {@code null}
+     * @return the reference, empty for an empty model walk, or {@code null}
      */
     public static @Nullable List<String> resolve(MetadataProvider aProvider, IDataTable aTable,
             DatasetResolver aResolver)
@@ -125,7 +127,7 @@ public final class PermittedColumnOrder
         List<String> own = aProvider.getStandardModelVariables(aTable, aResolver);
         if (own == null || own.isEmpty())
         {
-            return null;
+            return own;
         }
         String cdiscDomain = CdiscDomainResolver.cdiscDomainOf(aTable);
         if (!isSpecialPurpose(aProvider.getDatasetClass(null, cdiscDomain)))

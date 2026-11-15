@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
 import net.cumba.cdisc.metadata.store.standards.LibraryVariableAttributes;
 import net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses;
 import net.cumba.corej.core.expr.eval.ComputedVector;
@@ -493,6 +494,8 @@ public final class LibraryLists
                     "core= is not served on a structure-keyed (ADaM) run");
         }
         List<String> order;
+        // final review R1 follow-up: who answers for an empty order (see emptyColumnOrderCause)
+        boolean placed;
         if (provider.supportsStructureKeyedVariables())
         {
             // PLAN-library-template-label-resolution: an ADaM product's order is keyed by data
@@ -508,10 +511,12 @@ public final class LibraryLists
                     domain);
             order = published == null ? List.of()
                     : resolvePublishedNames(published, table, provider, structures, subclasses);
+            placed = structures.stream().anyMatch(t -> !AdamDataStructureDetector.OTHER.equals(t));
         }
         else
         {
             order = provider.getColumnOrder(domain, placement);
+            placed = order == null || definesDomain(provider.getStandardDatasetNames(), domain);
         }
         if (order == null || order.isEmpty())
         {
@@ -520,9 +525,12 @@ public final class LibraryLists
                             + " — rule will be skipped",
                     ListFunctionSupport.ruleId(run), GET_COLUMN_ORDER_FROM_LIBRARY,
                     table.getMetaData().getName());
-            throw ListFunctionSupport.unusable(GET_COLUMN_ORDER_FROM_LIBRARY,
-                    ProviderNeed.Kind.LIBRARY, "no library column order for domain "
-                            + (named != null ? domain : table.getMetaData().getName()));
+            throw new UnusableProviderAnswerException(GET_COLUMN_ORDER_FROM_LIBRARY,
+                    ProviderNeed.Kind.LIBRARY,
+                    "no library column order for domain "
+                            + (named != null ? domain : table.getMetaData().getName()),
+                    placed ? ProviderSkipCause.STORE_UNSERVABLE
+                            : ProviderSkipCause.INPUT_UNRESOLVED);
         }
         if (!cores.isEmpty())
         {
@@ -530,6 +538,39 @@ public final class LibraryLists
                     provider.getColumnOrderOfCores(domain, cores, placement));
         }
         return ListFunctionSupport.broadcast(GET_COLUMN_ORDER_FROM_LIBRARY, order);
+    }
+
+
+    /**
+     * Whether the run's standard defines {@code aDomain}
+     * ({@link MetadataProvider#getStandardDatasetNames}: the IG's datasets with the SDTM Model's),
+     * for the cause of an empty {@code get_column_order_from_library} (final review R1 follow-up,
+     * the M1 split): a domain the standard does not define is the data's ({@code INPUT_UNRESOLVED}:
+     * a sponsor domain, or one {@code library_domain=} derives that no IG table places), a domain
+     * it defines and serves no order for is the store's. A provider that cannot enumerate its
+     * datasets ({@code null} or empty) answers {@code true}: the store's, as before. On a
+     * structure-keyed (ADaM) run the same split reads the detected structures: only
+     * {@code ADAM OTHER} (no structure the columns support) is the data's.
+     */
+    private static boolean definesDomain(@Nullable List<String> aStandardDatasets,
+            @Nullable String aDomain)
+    {
+        if (aStandardDatasets == null || aStandardDatasets.isEmpty())
+        {
+            return true;
+        }
+        if (aDomain == null || aDomain.isBlank())
+        {
+            return false;
+        }
+        for (String name : aStandardDatasets)
+        {
+            if (aDomain.equalsIgnoreCase(name))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -668,9 +709,12 @@ public final class LibraryLists
                     "[{0}] {1}: no model column order for domain {2} — rule will be skipped",
                     ListFunctionSupport.ruleId(run), GET_PERMITTED_COLUMN_ORDER,
                     table.getMetaData().getName());
-            throw ListFunctionSupport.unusable(GET_PERMITTED_COLUMN_ORDER,
+            // final review R1 follow-up: the model order's cause, verbatim (P10)
+            throw new UnusableProviderAnswerException(GET_PERMITTED_COLUMN_ORDER,
                     ProviderNeed.Kind.LIBRARY,
-                    "no model column order for domain " + table.getMetaData().getName());
+                    "no model column order for domain " + table.getMetaData().getName(),
+                    order == null ? ProviderSkipCause.STORE_UNSERVABLE
+                            : emptyModelWalkCause(provider, table, run.ctx().getDatasetResolver()));
         }
         return ListFunctionSupport.broadcast(GET_PERMITTED_COLUMN_ORDER, order);
     }

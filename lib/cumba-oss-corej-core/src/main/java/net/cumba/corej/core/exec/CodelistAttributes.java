@@ -95,7 +95,8 @@ public final class CodelistAttributes
         if (values.isEmpty())
         {
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
-                    "no codelist attributes resolved for " + attribute);
+                    "no codelist attributes resolved for " + attribute,
+                    emptyAnswerCause(provider, packageIds));
         }
         return ConstVector.of(values, () -> NAME + "(ct_attribute=\"" + attribute + "\")");
     }
@@ -143,6 +144,33 @@ public final class CodelistAttributes
             }
         }
         return packageIds;
+    }
+
+
+    /**
+     * The cause of an empty answer for packages the rows resolved (final review R1 follow-up, the
+     * M1 split): when the store publishes its CT release list and none of {@code aPackageIds} is on
+     * it, the data names no CDISC CT release (a {@code TSVCDVER} date of no release, a
+     * {@code TSVCDREF} other than CDISC CT) and the cause is {@code INPUT_UNRESOLVED}; a published
+     * release the store answered nothing for (not held: a seeding gap; an attribute it carries no
+     * value of) is {@code STORE_UNSERVABLE}, as is any answer from a provider that publishes no
+     * list.
+     */
+    static ProviderSkipCause emptyAnswerCause(MetadataProvider provider, List<String> aPackageIds)
+    {
+        List<String> published = provider.getPublishedCtPackages();
+        if (published.isEmpty())
+        {
+            return ProviderSkipCause.STORE_UNSERVABLE;
+        }
+        for (String id : aPackageIds)
+        {
+            if (published.contains(id))
+            {
+                return ProviderSkipCause.STORE_UNSERVABLE;
+            }
+        }
+        return ProviderSkipCause.INPUT_UNRESOLVED;
     }
 
 
