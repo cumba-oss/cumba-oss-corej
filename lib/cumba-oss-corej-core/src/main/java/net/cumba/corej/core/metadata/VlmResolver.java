@@ -1,11 +1,14 @@
 package net.cumba.corej.core.metadata;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import net.cumba.cdisc.define.Alias;
@@ -67,7 +70,9 @@ import org.jspecify.annotations.Nullable;
  * define (dangling {@code WhereClauseRef} / {@code RangeCheck.ItemOID}, a where clause without a
  * range check, or an ItemRef with no where-clause) are collected once at
  * {@link #from(MetaDataVersion)} time and exposed via {@link #structuralWarnings()} for the
- * define-load diagnostic channel; they never abort evaluation.
+ * define-load diagnostic channel, one line per kind with its count and the first five subjects;
+ * they never abort evaluation. A Define-XML 1.0 define has no where clauses by construction, so it
+ * gets one line for the whole define instead (UT-C6-5, PLAN-databrowser-ui-test-campaign).
  * </p>
  */
 public final class VlmResolver
@@ -93,6 +98,9 @@ public final class VlmResolver
             codeDecodeMap = Map.copyOf(codeDecodeMap);
         }
     }
+
+    /** How many subjects one structural warning names before "and N more". */
+    private static final int SHOWN_SUBJECTS = 5;
 
     /** domain-key (ItemGroupDef name and/or domain) -&gt; variable name -&gt; its compiled list. */
     private final Map<String, VarKeyed> valueListByVar;
@@ -191,7 +199,16 @@ public final class VlmResolver
                 }
             }
         }
-        validateStructure(valueLists.values(), whereClauses, itemDefs, warnings);
+        if (isDefine10(mdv))
+        {
+            // a 1.0 ValueListDef has no WhereClauseRef by construction: one line for the define,
+            // not a "can never match a record" warning per ItemRef
+            warnings.add(define10Note(valueLists.values()));
+        }
+        else
+        {
+            validateStructure(valueLists.values(), whereClauses, itemDefs, warnings);
+        }
         return new VlmResolver(byVar, List.copyOf(warnings));
     }
 
@@ -286,7 +303,9 @@ public final class VlmResolver
 
     /**
      * The structural-integrity warnings discovered at construction (dangling refs, missing
-     * clauses).
+     * clauses): one line per kind, with its count and the first five subjects. For a Define-XML 1.0
+     * define, the one line saying that its value-level metadata has no where clauses. Diagnostics
+     * only: nothing reads them into a rule result.
      */
     public List<String> structuralWarnings()
     {
@@ -590,10 +609,38 @@ public final class VlmResolver
         }
     }
 
+    /** Whether the define is a Define-XML 1.0 one ({@code def:DefineVersion} 1.x). */
+    private static boolean isDefine10(MetaDataVersion mdv)
+    {
+        String version = mdv.getDefineVersion();
+        return version != null && ("1".equals(version) || version.startsWith("1."));
+    }
+
+
+    /** The one line for a Define-XML 1.0 define: its value lists and their items, counted. */
+    private static String define10Note(Collection<ValueListDef> valueLists)
+    {
+        int items = 0;
+        for (ValueListDef vl : valueLists)
+        {
+            items += vl.getItemRefs() == null ? 0 : vl.getItemRefs().size();
+        }
+        // StudyValidationService logs it after "Define-XML value-level metadata: "
+        return "Define-XML 1.0 defines no where clauses ("
+                + counted(valueLists.size(), "value list", "value lists") + ", "
+                + counted(items, "item", "items") + "); vlm_* reads find no entry";
+    }
+
+
     private static void validateStructure(Iterable<ValueListDef> valueLists,
             Map<String, WhereClauseDef> whereClauses, Map<String, ItemDef> itemDefs,
             List<String> warnings)
     {
+        // one subject set per kind, each in define order and without repeats
+        Set<String> noWhere = new LinkedHashSet<>();
+        Set<String> danglingWhere = new LinkedHashSet<>();
+        Set<String> noRange = new LinkedHashSet<>();
+        Set<String> danglingRange = new LinkedHashSet<>();
         for (ValueListDef vl : valueLists)
         {
             if (vl.getItemRefs() == null)
@@ -604,8 +651,7 @@ public final class VlmResolver
             {
                 if (ref.getWhereClauseRefs() == null || ref.getWhereClauseRefs().isEmpty())
                 {
-                    warnings.add("ValueListDef " + vl.getOid() + " ItemRef " + ref.getItemOID()
-                            + " has no WhereClauseRef; it can never match a record");
+                    noWhere.add("ValueListDef " + vl.getOid() + " ItemRef " + ref.getItemOID());
                     continue;
                 }
                 for (WhereClauseRef wcr : ref.getWhereClauseRefs())
@@ -613,27 +659,76 @@ public final class VlmResolver
                     WhereClauseDef wc = whereClauses.get(wcr.getWhereClauseOID());
                     if (wc == null)
                     {
-                        warnings.add("dangling WhereClauseRef " + wcr.getWhereClauseOID()
-                                + " in ValueListDef " + vl.getOid());
-                        continue;
+                        danglingWhere
+                                .add(wcr.getWhereClauseOID() + " in ValueListDef " + vl.getOid());
                     }
-                    if (!isSlice(wc))
+                    else if (!isSlice(wc))
                     {
-                        warnings.add("WhereClauseDef " + wc.getOid()
-                                + " has no RangeCheck; it selects no record");
-                        continue;
+                        noRange.add(String.valueOf(wc.getOid()));
                     }
-                    for (RangeCheck rc : wc.getRangeChecks())
+                    else
                     {
-                        if (!itemDefs.containsKey(rc.getItemOID()))
+                        for (RangeCheck rc : wc.getRangeChecks())
                         {
-                            warnings.add("dangling RangeCheck ItemOID " + rc.getItemOID()
-                                    + " in WhereClauseDef " + wc.getOid());
+                            if (!itemDefs.containsKey(rc.getItemOID()))
+                            {
+                                danglingRange
+                                        .add(rc.getItemOID() + " in WhereClauseDef " + wc.getOid());
+                            }
                         }
                     }
                 }
             }
         }
+        summarise(warnings, noWhere,
+                "no WhereClauseRef on " + counted(noWhere.size(), "ItemRef", "ItemRefs")
+                        + "; such an ItemRef can never match a record");
+        summarise(warnings, danglingWhere, counted(danglingWhere.size(), "dangling WhereClauseRef",
+                "dangling WhereClauseRefs"));
+        summarise(warnings, noRange,
+                "no RangeCheck in " + counted(noRange.size(), "WhereClauseDef", "WhereClauseDefs")
+                        + "; such a clause selects no record");
+        summarise(warnings, danglingRange, counted(danglingRange.size(),
+                "dangling RangeCheck ItemOID", "dangling RangeCheck ItemOIDs"));
+    }
+
+
+    /**
+     * Adds one warning for a kind: its head, then the first five subjects and how many more there
+     * are. Nothing when the kind has no subject.
+     */
+    private static void summarise(List<String> warnings, Set<String> subjects, String head)
+    {
+        if (subjects.isEmpty())
+        {
+            return;
+        }
+        StringBuilder line = new StringBuilder(head).append(": ");
+        int shown = 0;
+        for (String subject : subjects)
+        {
+            if (shown == SHOWN_SUBJECTS)
+            {
+                break;
+            }
+            if (shown > 0)
+            {
+                line.append(", ");
+            }
+            line.append(subject);
+            shown++;
+        }
+        if (subjects.size() > shown)
+        {
+            line.append(" and ").append(subjects.size() - shown).append(" more");
+        }
+        warnings.add(line.toString());
+    }
+
+
+    private static String counted(int count, String one, String many)
+    {
+        return count + " " + (count == 1 ? one : many);
     }
 
 }

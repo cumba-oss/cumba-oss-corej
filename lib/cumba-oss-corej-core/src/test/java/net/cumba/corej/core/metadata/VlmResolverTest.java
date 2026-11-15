@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.ValueListRef;
 import net.cumba.cdisc.define.WhereClauseDef;
 import net.cumba.cdisc.define.WhereClauseRef;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -536,6 +538,89 @@ class VlmResolverTest
                 "dangling WhereClauseRef warning");
         assertTrue(warnings.stream().anyMatch(w -> w.contains("IT.MISSING")),
                 "dangling RangeCheck ItemOID warning");
+    }
+
+    // ------------------------------------------------------------------
+    // UT-C6-5 (PLAN-databrowser-ui-test-campaign): one structural line per kind, not per ItemRef
+    // ------------------------------------------------------------------
+
+
+    /**
+     * A define of the given {@code def:DefineVersion} whose one value list (VL.P, on D.P) has
+     * {@code noWhere} ItemRefs without a WhereClauseRef (IT.N1 … IT.Nn) and, when {@code dangling},
+     * one more ItemRef whose WhereClauseRef names no WhereClauseDef.
+     */
+    private static VlmResolver noWhereResolver(@Nullable String defineVersion, int noWhere,
+            boolean dangling)
+    {
+        ItemDef parent = ItemDef.builder().oid("IT.P").name("P").dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL.P").build()).build();
+        List<ItemRef> refs = new ArrayList<>();
+        for (int i = 1; i <= noWhere; i++)
+        {
+            refs.add(ItemRef.builder().itemOID("IT.N" + i).orderNumber(i).build());
+        }
+        if (dangling)
+        {
+            refs.add(slicesRef("IT.A", noWhere + 1, "WC.DANGLING"));
+        }
+        ItemGroupDef ig = ItemGroupDef.builder().oid("IG.D").name("D").domain("D")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.P").build())).build();
+        VlmResolver r = VlmResolver.from(MetaDataVersion.builder().defineVersion(defineVersion)
+                .itemGroupDefs(List.of(ig)).itemDefs(List.of(parent))
+                .valueListDefs(List.of(ValueListDef.builder().oid("VL.P").itemRefs(refs).build()))
+                .build());
+        assertNotNull(r);
+        return r;
+    }
+
+
+    @Test
+    void aDefine10ValueListGivesOneLineNotOnePerItemRef()
+    {
+        // A Define-XML 1.0 ValueListDef has no WhereClauseRef by construction: one line says so
+        // for the whole define, instead of one "can never match a record" warning per ItemRef.
+        VlmResolver r = noWhereResolver("1.0.0", 3, false);
+        List<String> warnings = r.structuralWarnings();
+        assertTrue(warnings.size() <= 1, warnings.toString());
+        assertEquals(List.of("Define-XML 1.0 defines no where clauses (1 value list, 3 items);"
+                + " vlm_* reads find no entry"), warnings);
+        assertNull(r.resolve("D", "P", row(Map.of())), "a 1.0 value list still matches no record");
+    }
+
+
+    @Test
+    void aDefine21ItemRefWithoutWhereClauseIsStillWarned()
+    {
+        // control: in Define-XML 2.x a missing WhereClauseRef is a defect of the define and stays
+        // visible
+        VlmResolver r = noWhereResolver("2.1.0", 1, false);
+        assertEquals(List.of("no WhereClauseRef on 1 ItemRef; such an ItemRef can never match a"
+                + " record: ValueListDef VL.P ItemRef IT.N1"), r.structuralWarnings());
+    }
+
+
+    @Test
+    void define2StructuralWarningsAggregateOneLinePerKindWithTheFirstFive()
+    {
+        VlmResolver r = noWhereResolver("2.1.0", 7, true);
+        assertEquals(
+                List.of("no WhereClauseRef on 7 ItemRefs; such an ItemRef can never match a record:"
+                        + " ValueListDef VL.P ItemRef IT.N1, ValueListDef VL.P ItemRef IT.N2,"
+                        + " ValueListDef VL.P ItemRef IT.N3, ValueListDef VL.P ItemRef IT.N4,"
+                        + " ValueListDef VL.P ItemRef IT.N5 and 2 more",
+                        "1 dangling WhereClauseRef: WC.DANGLING in ValueListDef VL.P"),
+                r.structuralWarnings());
+    }
+
+
+    @Test
+    void aDefineWithoutVersionIsCheckedAsDefine2()
+    {
+        // no def:DefineVersion: nothing says the define is 1.0, so a missing clause is reported
+        assertEquals(1, noWhereResolver(null, 2, false).structuralWarnings().size());
+        assertTrue(noWhereResolver(null, 2, false).structuralWarnings().get(0)
+                .startsWith("no WhereClauseRef on 2 ItemRefs"));
     }
 
     // ------------------------------------------------------------------
