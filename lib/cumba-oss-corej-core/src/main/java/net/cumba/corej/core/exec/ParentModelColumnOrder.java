@@ -99,9 +99,9 @@ public final class ParentModelColumnOrder
             }
         }
         Map<String, List<Object>> byDomain = new LinkedHashMap<>();
-        // the first parent dataset the store answered an empty walk for — the SKIP's cause below
+        // every parent dataset the store answered an empty walk for — the SKIP's cause below
         @Nullable
-        IDataTable emptyWalk = null;
+        List<IDataTable> emptyWalks = null;
         for (String domain : domains)
         {
             Set<String> union = new LinkedHashSet<>();
@@ -114,9 +114,13 @@ public final class ParentModelColumnOrder
                     throw ListFunctionSupport.unusable(NAME, ProviderNeed.Kind.LIBRARY,
                             "no model column order for parent domain " + domain);
                 }
-                if (vars.isEmpty() && emptyWalk == null)
+                if (vars.isEmpty())
                 {
-                    emptyWalk = parentTable;
+                    if (emptyWalks == null)
+                    {
+                        emptyWalks = new ArrayList<>(2);
+                    }
+                    emptyWalks.add(parentTable);
                 }
                 union.addAll(vars);
             }
@@ -130,14 +134,37 @@ public final class ParentModelColumnOrder
         if (byDomain.isEmpty())
         {
             // No parent dataset asked (none named, none in the study) is the data's; an empty
-            // walk is the store's only when a class places the parent (RV-O22-M-A LOW-4).
+            // walk is the store's when a class places ANY parent it was asked for, whatever the
+            // parents' order (RV-O22-M-A LOW-4; CL-F1 LOW-3).
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
                     "no parent domain resolved to a model column order",
-                    emptyWalk == null ? ProviderSkipCause.INPUT_UNRESOLVED
-                            : LibraryLists.emptyModelWalkCause(provider, emptyWalk, resolver));
+                    emptyWalkCause(provider, emptyWalks, resolver));
         }
         return new ComputedVector(rowCount, DataValueType.STRING,
                 row -> byDomain.getOrDefault(text(parent.value(row).cell()), NO_PARENT));
+    }
+
+
+    /**
+     * The cause of a SKIP with no parent order: {@code INPUT_UNRESOLVED} when no parent dataset was
+     * asked or no class places any of those whose walk was empty, else {@code STORE_UNSERVABLE}
+     * ({@link LibraryLists#emptyModelWalkCause} per parent; independent of their order).
+     */
+    private static ProviderSkipCause emptyWalkCause(MetadataProvider provider,
+            @Nullable List<IDataTable> emptyWalks, DatasetResolver resolver)
+    {
+        if (emptyWalks != null)
+        {
+            for (IDataTable parentTable : emptyWalks)
+            {
+                if (LibraryLists.emptyModelWalkCause(provider, parentTable,
+                        resolver) == ProviderSkipCause.STORE_UNSERVABLE)
+                {
+                    return ProviderSkipCause.STORE_UNSERVABLE;
+                }
+            }
+        }
+        return ProviderSkipCause.INPUT_UNRESOLVED;
     }
 
 

@@ -936,6 +936,41 @@ class ListFunctionsTest
 
 
     /**
+     * CL-F1 LOW-3: with several parents whose walks are all empty, the cause is the store's when a
+     * class places ANY of them, whatever order the rows name them in; the data's when none is
+     * placed. It used to follow the first empty parent only.
+     */
+    @Test
+    void parentModelColumnOrderSkipCauseDoesNotDependOnTheParentsOrder()
+    {
+        Library lib = new Library();
+        lib.modelColumnOrder.put("AE", List.of());
+        lib.modelColumnOrder.put("ZZ", List.of());
+        DatasetResolver.WithInventory study = inventory(
+                Map.of("AE", table("AE", "AETERM", "x"), "ZZ", table("ZZ", "ZZX", "x")));
+        IDataTable aeFirst = MockTable.of().col("RDOMAIN", "AE", "ZZ").col("QNAM", "A", "B")
+                .name("SUPPQUAL").build();
+        IDataTable zzFirst = MockTable.of().col("RDOMAIN", "ZZ", "AE").col("QNAM", "A", "B")
+                .name("SUPPQUAL").build();
+        for (IDataTable supp : List.of(aeFirst, zzFirst))
+        {
+            assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
+                    () -> ParentModelColumnOrder.evaluate(run(supp, lib, null, study),
+                            List.of(column(supp, "RDOMAIN"))),
+                    ProviderSkipCause.INPUT_UNRESOLVED);
+        }
+        lib.datasetClass.put("AE", "EVENTS");
+        for (IDataTable supp : List.of(aeFirst, zzFirst))
+        {
+            assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
+                    () -> ParentModelColumnOrder.evaluate(run(supp, lib, null, study),
+                            List.of(column(supp, "RDOMAIN"))),
+                    ProviderSkipCause.STORE_UNSERVABLE);
+        }
+    }
+
+
+    /**
      * BACKLOG row "data-driven skips carry the store's skip cause" (member review RV-O22-M-A
      * LOW-4): no parent resolving follows from the data ({@code INPUT_UNRESOLVED}: no row names a
      * parent, or the study has no dataset of that name), as does an empty walk of a parent no class

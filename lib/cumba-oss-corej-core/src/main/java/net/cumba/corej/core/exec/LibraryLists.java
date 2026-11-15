@@ -494,32 +494,35 @@ public final class LibraryLists
                     "core= is not served on a structure-keyed (ADaM) run");
         }
         List<String> order;
-        // final review R1 follow-up: who answers for an empty order (see emptyColumnOrderCause)
-        boolean placed;
-        if (provider.supportsStructureKeyedVariables())
+        // the structures a structure-keyed run detects: the empty order's cause reads them
+        List<String> structures = List.of();
+        boolean structureKeyed = provider.supportsStructureKeyedVariables();
+        if (structureKeyed)
         {
             // PLAN-library-template-label-resolution: an ADaM product's order is keyed by data
             // structure, found through the SAME derivation the scope gate and the core-variable
             // walks use; the published templates are substituted against the dataset's columns
             // exactly as required_variables() substitutes them.
             MetadataProvider define = run.ctx().getDefineProvider();
-            List<String> structures = AdamStructureContext.detectAll(table.getMetaData(), define,
-                    provider);
+            structures = AdamStructureContext.detectAll(table.getMetaData(), define, provider);
             List<String> subclasses = AdamStructureContext.detectSubclasses(table.getMetaData(),
                     define, provider, structures);
             List<String> published = provider.getColumnOrderForStructures(structures, subclasses,
                     domain);
             order = published == null ? List.of()
                     : resolvePublishedNames(published, table, provider, structures, subclasses);
-            placed = structures.stream().anyMatch(t -> !AdamDataStructureDetector.OTHER.equals(t));
         }
         else
         {
             order = provider.getColumnOrder(domain, placement);
-            placed = order == null || definesDomain(provider.getStandardDatasetNames(), domain);
         }
         if (order == null || order.isEmpty())
         {
+            // final review R1 follow-up: who answers for the empty order (definesDomain), asked
+            // only here, on the SKIP path (CL-F1 LOW-2)
+            boolean placed = structureKeyed
+                    ? structures.stream().anyMatch(t -> !AdamDataStructureDetector.OTHER.equals(t))
+                    : order == null || definesDomain(provider.getStandardDatasetNames(), domain);
             LOGGER.log(System.Logger.Level.INFO,
                     "[{0}] {1} resolved an empty/absent library column order for domain {2}"
                             + " — rule will be skipped",

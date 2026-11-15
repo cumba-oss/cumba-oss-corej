@@ -155,6 +155,15 @@ public final class CodelistAttributes
      * release the store answered nothing for (not held: a seeding gap; an attribute it carries no
      * value of) is {@code STORE_UNSERVABLE}, as is any answer from a provider that publishes no
      * list.
+     *
+     * <p>
+     * ⚠ It assumes the store's published list is current. A store seeded before a newer CDISC CT
+     * release does not list it, so a row naming that real release reads as naming none and the data
+     * is blamed (CL-F1 LOW-4); the REST request check's {@code CtPresence.UNKNOWN_RELEASE} reads
+     * the same list the same way. Re-seeding the store makes the release published, and the SKIP
+     * then names the store. The cause only words a {@code #library-ref} scenario's failure; no
+     * verdict depends on it.
+     * </p>
      */
     static ProviderSkipCause emptyAnswerCause(MetadataProvider provider, List<String> aPackageIds)
     {
