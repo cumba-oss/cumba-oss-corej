@@ -888,10 +888,10 @@ public final class ScenarioRunner
      * the engine's {@code STORE_UNSERVABLE} cause (EG-D3): what the scenario declared, the product
      * the store does serve, the engine's words for the request left without an answer, and the pin
      * — {@code expect=skipped} with an {@code #expect-skip-reason} the engine's reason contains.
-     * Worded neutrally: some engine sites raise that cause for a data-driven skip too (the
-     * scenario's own values leave the request unanswered), not only for a store that lacks the
-     * content (member review RV-O22-M-A LOW-4; a BACKLOG row gives those sites
-     * {@code INPUT_UNRESOLVED}).
+     * Worded neutrally: the cause also covers a request the scenario's own {@code ct=} or
+     * {@code product=} leave unanswered, not only a store that lacks the content (member review
+     * RV-O22-M-A LOW-4); the model walks' data-driven skips (no parent dataset, a dataset no class
+     * places) carry {@code INPUT_UNRESOLVED} and are judged instead.
      */
     private static String storeUnservableFailure(RuleTestScenario aScenario, LibraryRef aRef,
             SkipReason aSkip)

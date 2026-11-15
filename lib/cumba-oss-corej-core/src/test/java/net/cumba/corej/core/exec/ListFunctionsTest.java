@@ -168,6 +168,31 @@ class ListFunctionsTest
     }
 
 
+    /**
+     * BACKLOG row "data-driven skips carry the store's skip cause" (member review RV-O22-M-A
+     * LOW-4): {@code null} (no product) is the store's; an empty walk of a dataset no class places
+     * follows from the data ({@code INPUT_UNRESOLVED}, judged by the {@code #library-ref} harness,
+     * not counted unservable); an empty walk of a dataset a class places is the store's.
+     */
+    @Test
+    void modelColumnOrderSkipCauseIsTheDataWhenNoClassPlacesTheDataset()
+    {
+        Library lib = new Library();
+        IDataTable xyz = table("XYZ", "X", "1");
+        assertUnusable(LibraryLists.GET_MODEL_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.modelColumnOrder(run(xyz, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        lib.modelColumnOrder.put("XYZ", List.of());
+        assertUnusable(LibraryLists.GET_MODEL_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.modelColumnOrder(run(xyz, lib), List.of()),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        lib.datasetClass.put("XYZ", "SPECIAL PURPOSE");
+        assertUnusable(LibraryLists.GET_MODEL_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
+                () -> LibraryLists.modelColumnOrder(run(xyz, lib), List.of()),
+                ProviderSkipCause.STORE_UNSERVABLE);
+    }
+
+
     @Test
     void variableNamesAndStandardDomainsSkipOnAnEmptyOrAbsentEnumeration()
     {
@@ -795,6 +820,49 @@ class ListFunctionsTest
                         List.of(column(suppae, "RDOMAIN"))));
     }
 
+
+    /**
+     * BACKLOG row "data-driven skips carry the store's skip cause" (member review RV-O22-M-A
+     * LOW-4): no parent resolving follows from the data ({@code INPUT_UNRESOLVED}: no row names a
+     * parent, or the study has no dataset of that name), as does an empty walk of a parent no class
+     * places; {@code null} for a parent, and an empty walk of a parent a class places, are the
+     * store's.
+     */
+    @Test
+    void parentModelColumnOrderSkipCauseIsTheDataWhenTheDataResolvesNoParent()
+    {
+        Library lib = new Library();
+        lib.modelColumnOrder.put("AE", List.of("AETERM"));
+        DatasetResolver.WithInventory study = inventory(Map.of("AE", table("AE", "AETERM", "x")));
+        IDataTable suppzz = MockTable.of().col("RDOMAIN", "ZZ", "").col("QNAM", "A", "B")
+                .name("SUPPZZ").build();
+        assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
+                () -> ParentModelColumnOrder.evaluate(run(suppzz, lib, null, study),
+                        List.of(column(suppzz, "RDOMAIN"))),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        assertUnusable(
+                ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY, () -> ParentModelColumnOrder
+                        .evaluate(run(suppzz, lib, null, study), List.of(ConstVector.of(""))),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        IDataTable suppae = MockTable.of().col("RDOMAIN", "AE").col("QNAM", "A").name("SUPPAE")
+                .build();
+        lib.modelColumnOrder.put("AE", List.of());
+        assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
+                () -> ParentModelColumnOrder.evaluate(run(suppae, lib, null, study),
+                        List.of(column(suppae, "RDOMAIN"))),
+                ProviderSkipCause.INPUT_UNRESOLVED);
+        lib.datasetClass.put("AE", "EVENTS");
+        assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
+                () -> ParentModelColumnOrder.evaluate(run(suppae, lib, null, study),
+                        List.of(column(suppae, "RDOMAIN"))),
+                ProviderSkipCause.STORE_UNSERVABLE);
+        lib.modelColumnOrder.clear();
+        assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
+                () -> ParentModelColumnOrder.evaluate(run(suppae, lib, null, study),
+                        List.of(column(suppae, "RDOMAIN"))),
+                ProviderSkipCause.STORE_UNSERVABLE);
+    }
+
     // ============================================================ the DEFINE walks
 
 
@@ -1342,6 +1410,17 @@ class ListFunctionsTest
         assertEquals(RuleExecutionStatus.SKIPPED, skipped.getStatus());
         assertEquals("Rule skipped — library returned no data for get_parent_model_column_order",
                 skipped.getStatusMessage());
+        assertEquals(ProviderSkipCause.STORE_UNSERVABLE, skipped.getProviderSkipCause(),
+                "no product: the store's");
+        // RV-O22-M-A LOW-4: a study without the parent dataset is the data's, same status words
+        lib.modelColumnOrder.put("LBCH", List.of("STUDYID", "LBTESTCD"));
+        RuleExecutionResult noParent = RuleRunnerCalls.execute(rule, supplb, inventory(Map.of()),
+                null, lib);
+        assertEquals(RuleExecutionStatus.SKIPPED, noParent.getStatus());
+        assertEquals("Rule skipped — library returned no data for get_parent_model_column_order",
+                noParent.getStatusMessage());
+        assertEquals(ProviderSkipCause.INPUT_UNRESOLVED, noParent.getProviderSkipCause(),
+                "no parent dataset in the study: the data's");
     }
 
 
@@ -1471,6 +1550,17 @@ class ListFunctionsTest
 
 
     private static void assertUnusable(String function, ProviderNeed.Kind kind, Runnable body,
+            ProviderSkipCause cause)
+    {
+        UnusableProviderAnswerException ex = assertThrows(UnusableProviderAnswerException.class,
+                body::run, function);
+        assertEquals(function, ex.function(), function);
+        assertEquals(kind, ex.kind(), function);
+        assertEquals(cause, ex.skipCause(), function + ": " + ex.getMessage());
+    }
+
+
+    private static void assertUnusable(String function, ProviderNeed.Kind kind, Runnable body,
             String message)
     {
         UnusableProviderAnswerException ex = assertThrows(UnusableProviderAnswerException.class,
@@ -1565,6 +1655,9 @@ class ListFunctionsTest
 
         final Map<String, List<String>> codelistTerms = new LinkedHashMap<>();
 
+        /** The class each CDISC domain code is placed in; none unless a test names one. */
+        final Map<String, String> datasetClass = new LinkedHashMap<>();
+
         final Map<String, ICodeListFake> codelists = new LinkedHashMap<>();
 
         List<Map<String, String>> domainVariables = List.of();
@@ -1640,6 +1733,13 @@ class ListFunctionsTest
         public boolean isDomainCustom(String d)
         {
             return false;
+        }
+
+
+        @Override
+        public @Nullable String getDatasetClass(String aDomain)
+        {
+            return datasetClass.get(aDomain);
         }
 
 

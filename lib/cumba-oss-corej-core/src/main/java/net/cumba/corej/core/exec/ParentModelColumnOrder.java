@@ -10,6 +10,7 @@ import java.util.Set;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
+import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.metadata.CdiscDomainResolver;
 import net.cumba.datatable.IDataTable;
@@ -48,6 +49,14 @@ import org.jspecify.annotations.Nullable;
  * resolving from any row — which is what an absent or all-blank {@code name} column folds to (D4) —
  * ⇒ SKIP; a row whose own parent is blank or unresolved while others resolve answers the empty list
  * (the retired {@code SET} default: {@code QNAM in []} never fires).
+ * </p>
+ *
+ * <p>
+ * The SKIP's cause (BACKLOG row "data-driven skips carry the store's skip cause", member review
+ * RV-O22-M-A LOW-4): {@code null} for a parent is the store's ({@code STORE_UNSERVABLE}); no parent
+ * resolving follows from the data — no row names one, or no dataset of the study is the one named —
+ * and is {@code INPUT_UNRESOLVED}, as is an empty walk of a parent no class places; an empty walk
+ * of a parent a class does place is the store's ({@link LibraryLists#emptyModelWalkCause}).
  * </p>
  */
 public final class ParentModelColumnOrder
@@ -90,6 +99,9 @@ public final class ParentModelColumnOrder
             }
         }
         Map<String, List<Object>> byDomain = new LinkedHashMap<>();
+        // the first parent dataset the store answered an empty walk for — the SKIP's cause below
+        @Nullable
+        IDataTable emptyWalk = null;
         for (String domain : domains)
         {
             Set<String> union = new LinkedHashSet<>();
@@ -102,6 +114,10 @@ public final class ParentModelColumnOrder
                     throw ListFunctionSupport.unusable(NAME, ProviderNeed.Kind.LIBRARY,
                             "no model column order for parent domain " + domain);
                 }
+                if (vars.isEmpty() && emptyWalk == null)
+                {
+                    emptyWalk = parentTable;
+                }
                 union.addAll(vars);
             }
             if (!union.isEmpty())
@@ -113,8 +129,12 @@ public final class ParentModelColumnOrder
         }
         if (byDomain.isEmpty())
         {
-            throw ListFunctionSupport.unusable(NAME, ProviderNeed.Kind.LIBRARY,
-                    "no parent domain resolved to a model column order");
+            // No parent dataset asked (none named, none in the study) is the data's; an empty
+            // walk is the store's only when a class places the parent (RV-O22-M-A LOW-4).
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "no parent domain resolved to a model column order",
+                    emptyWalk == null ? ProviderSkipCause.INPUT_UNRESOLVED
+                            : LibraryLists.emptyModelWalkCause(provider, emptyWalk, resolver));
         }
         return new ComputedVector(rowCount, DataValueType.STRING,
                 row -> byDomain.getOrDefault(text(parent.value(row).cell()), NO_PARENT));

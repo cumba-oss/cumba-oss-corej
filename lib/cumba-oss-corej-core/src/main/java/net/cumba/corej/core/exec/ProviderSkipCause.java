@@ -5,7 +5,8 @@ package net.cumba.corej.core.exec;
  * B MED-2): the STORE could not serve the question (no Library, a Library that could not be
  * consulted, a product / version / package the store does not hold, a store that answered nothing
  * for a fully resolved question), or the rule's own INPUT resolved nothing to ask (no row to
- * resolve a CT package from, a CT reference or version the data does not carry). Carried on
+ * resolve a CT package from, a CT reference or version the data does not carry, no dataset of the
+ * parent a row names, a dataset no observation class places). Carried on
  * {@code RuleExecutionResult.getProviderSkipCause()} (a Lombok getter, no javadoc target) so a
  * consumer — the {@code #library-ref} scenario judge — decides on the cause instead of on the
  * status message's words: a store that cannot serve what a scenario's rule asked FAILS that

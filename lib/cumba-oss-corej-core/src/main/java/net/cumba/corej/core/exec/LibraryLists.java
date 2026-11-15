@@ -17,10 +17,12 @@ import net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.corej.core.expr.eval.EvalRun;
 import net.cumba.corej.core.expr.eval.ProviderNeed;
+import net.cumba.corej.core.expr.eval.UnusableProviderAnswerException;
 import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.gen.WildcardExpander;
 import net.cumba.corej.core.metadata.CdiscDomainResolver;
 import net.cumba.corej.core.metadata.MetadataKeys;
+import net.cumba.corej.core.metadata.ScopeClassLadder;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
 import net.cumba.datatable.metadata.ICodelistEntry;
@@ -35,8 +37,7 @@ import org.jspecify.annotations.Nullable;
  * store</b> through {@link MetadataProvider} — never the pickle corpus nor the web API (owner rule
  * 2026-09-28) — and answers one list broadcast to every row
  * ({@link ListFunctionSupport#broadcast}); a rule whose Library cannot answer SKIPs through
- * {@link net.cumba.corej.core.expr.eval.UnusableProviderAnswerException}, never PASSes over an
- * empty list.
+ * {@link UnusableProviderAnswerException}, never PASSes over an empty list.
  *
  * <p>
  * The static parameters ({@code codelists}, {@code level}, {@code returntype}, {@code key_name},
@@ -541,8 +542,8 @@ public final class LibraryLists
     {
         if (provider.supportsStructureKeyedVariables())
         {
-            throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
-                    GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
+            throw UnusableProviderAnswerException.refusal(GET_COLUMN_ORDER_FROM_LIBRARY,
+                    ProviderNeed.Kind.LIBRARY,
                     "library_domain= is not served on a structure-keyed (ADaM) run");
         }
         // read the carrier's cell, never a null-answering projection (the census ratchet)
@@ -563,9 +564,8 @@ public final class LibraryLists
             LOGGER.log(System.Logger.Level.INFO,
                     "[{0}] {1}: library_domain= names no domain — rule will be skipped",
                     ListFunctionSupport.ruleId(run), GET_COLUMN_ORDER_FROM_LIBRARY);
-            throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
-                    GET_COLUMN_ORDER_FROM_LIBRARY, ProviderNeed.Kind.LIBRARY,
-                    "library_domain= names no domain");
+            throw UnusableProviderAnswerException.refusal(GET_COLUMN_ORDER_FROM_LIBRARY,
+                    ProviderNeed.Kind.LIBRARY, "library_domain= names no domain");
         }
         return text.strip().toUpperCase(Locale.ROOT);
     }
@@ -576,7 +576,8 @@ public final class LibraryLists
      * A, Fix #42 phase 2: custom-domain class detection, the GENERAL OBSERVATIONS splice, FINDINGS
      * ABOUT merge, AP shimming). {@code null} (no product / degraded) and an empty walk both SKIP
      * (Fix #55): the alternative is the FDA-SD0058 fan-out, one finding per column against an empty
-     * allowed set.
+     * allowed set. The SKIP's cause ({@link #emptyModelWalkCause}): {@code null} is the store's; an
+     * empty walk is the store's only when a class places the dataset.
      *
      * @param run
      *            the evaluation run
@@ -598,10 +599,46 @@ public final class LibraryLists
                     ListFunctionSupport.ruleId(run), GET_MODEL_COLUMN_ORDER,
                     order == null ? "null (no product / degraded mode)" : "empty",
                     table.getMetaData().getName());
-            throw ListFunctionSupport.unusable(GET_MODEL_COLUMN_ORDER, ProviderNeed.Kind.LIBRARY,
-                    "no model column order for domain " + table.getMetaData().getName());
+            throw new UnusableProviderAnswerException(GET_MODEL_COLUMN_ORDER,
+                    ProviderNeed.Kind.LIBRARY,
+                    "no model column order for domain " + table.getMetaData().getName(),
+                    order == null ? ProviderSkipCause.STORE_UNSERVABLE
+                            : emptyModelWalkCause(provider, table, run.ctx().getDatasetResolver()));
         }
         return ListFunctionSupport.broadcast(GET_MODEL_COLUMN_ORDER, order);
+    }
+
+
+    /**
+     * The cause of an <b>empty</b> model walk ({@code get_model_column_order},
+     * {@code get_parent_model_column_order}; BACKLOG row "data-driven skips carry the store's skip
+     * cause", member review RV-O22-M-A LOW-4). The walk is empty when no observation class places
+     * the dataset, or when the bound model carries no variables for the class that does
+     * ({@link MetadataProvider#getStandardModelVariables}). The first follows from the data — a
+     * dataset whose code and columns no tier of the class ladder places, the ladder the walk itself
+     * classifies an IG-absent domain by ({@link ScopeClassLadder#classOf}) — so it is
+     * {@code INPUT_UNRESOLVED}; the second is a store that answered nothing for a resolved
+     * question, {@code STORE_UNSERVABLE}. Asked only on the SKIP path.
+     *
+     * @param provider
+     *            the run's Library provider, which answered an empty walk
+     * @param table
+     *            the dataset the walk was asked for
+     * @param resolver
+     *            the run's dataset resolver ({@code AP--} parents)
+     * @return the SKIP's cause
+     */
+    static ProviderSkipCause emptyModelWalkCause(MetadataProvider provider, IDataTable table,
+            DatasetResolver resolver)
+    {
+        String domain = CdiscDomainResolver.cdiscDomainOf(table);
+        if (domain == null || domain.isEmpty())
+        {
+            return ProviderSkipCause.INPUT_UNRESOLVED;
+        }
+        return ScopeClassLadder.classOf(provider, table.getMetaData().getName(), domain, table,
+                resolver) == null ? ProviderSkipCause.INPUT_UNRESOLVED
+                        : ProviderSkipCause.STORE_UNSERVABLE;
     }
 
 
@@ -774,7 +811,7 @@ public final class LibraryLists
      *            the dataset being validated
      * @param aRuleId
      *            the rule, for the log line
-     * @throws net.cumba.corej.core.expr.eval.UnusableProviderAnswerException
+     * @throws UnusableProviderAnswerException
      *             ({@link ProviderNeed.Kind#LIBRARY}) when a key candidate carries no role
      */
     static void requireRoleOnKeyCandidates(List<Map<String, String>> aRows, IDataTable aTable,
@@ -793,9 +830,8 @@ public final class LibraryLists
                 aRuleId, NATURAL_KEY_VARIABLES, roleless, dataset);
         // a refusal, so the SKIP names the variables — on a degraded Define-XML fallback too, with
         // the run's own cause after them (RuleRunner.libraryStatusMessage)
-        throw net.cumba.corej.core.expr.eval.UnusableProviderAnswerException.refusal(
-                NATURAL_KEY_VARIABLES, ProviderNeed.Kind.LIBRARY,
-                "the variables " + roleless + " of dataset " + dataset
+        throw UnusableProviderAnswerException.refusal(NATURAL_KEY_VARIABLES,
+                ProviderNeed.Kind.LIBRARY, "the variables " + roleless + " of dataset " + dataset
                         + " carry no role, so the natural key cannot be formed");
     }
 
@@ -913,7 +949,7 @@ public final class LibraryLists
      *            the dataset being validated
      * @param aRuleId
      *            the rule, for the log line
-     * @throws net.cumba.corej.core.expr.eval.UnusableProviderAnswerException
+     * @throws UnusableProviderAnswerException
      *             ({@link ProviderNeed.Kind#LIBRARY}) when the key is unserved and a value is given
      */
     static void requireServedKeyName(@Nullable String aKeyName, @Nullable String aKeyValue,
