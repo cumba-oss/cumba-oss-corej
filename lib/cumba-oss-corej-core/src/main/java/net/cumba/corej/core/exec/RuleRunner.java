@@ -608,7 +608,8 @@ public final class RuleRunner
         // predicate DERIVED from the resolvers; see the plan's §10.4.
 
         // ⭐ SKIP, not IGNORE (owner ruling 2026-09-10, disposition (b) of
-        // plans/PLAN-qualified-requirements-cross-standard.md §8.4): when `scopeForeign` is null
+        // plans/done/PLAN-qualified-requirements-cross-standard.md §8.4): when `scopeForeign` is
+        // null
         // the
         // resolver cannot enumerate datasets, so a qualified entry is UNDECIDABLE — and answering
         // "satisfied" there leaves a rule whose Check-side var_exists(DS.COL) guard was hoisted

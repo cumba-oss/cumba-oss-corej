@@ -123,7 +123,7 @@ public final class ScopeMatcher
      * resolver and {@code DatasetIdentity.unsplitNameFromData} <b>both read the row-0
      * {@code DOMAIN} cell first</b>. ⇒ {@code domainName} is the <b>member</b> name
      * ({@code meta.getName()}), {@code unsplitName} the data-derived base. See D125 in
-     * {@code plans/PLAN-typed-expression-engine.md} and the guard
+     * {@code plans/done/PLAN-typed-expression-engine.md} and the guard
      * {@code net.cumba.corej.core.report.SplitScopeProductionPathTest}, which exercises this method
      * only through its production caller.
      * </p>
@@ -628,7 +628,7 @@ public final class ScopeMatcher
      * <p>
      * ⚠⚠ An undecidable qualified entry is a <b>mismatch</b>, with a reason naming the resolver
      * rather than the dataset, so the report cannot read it as "the column was absent" (owner
-     * ruling 2026-09-10, {@code plans/PLAN-qualified-requirements-cross-standard.md} §8.4
+     * ruling 2026-09-10, {@code plans/done/PLAN-qualified-requirements-cross-standard.md} §8.4
      * disposition (b)). The alternative — treating it as satisfied — let a rule whose
      * {@code var_exists(DM.ARM)} guard was hoisted into {@code Requirements} run with nothing in
      * the guard's place, which is the flood the hoist was supposed to make auditable. ⚑ That

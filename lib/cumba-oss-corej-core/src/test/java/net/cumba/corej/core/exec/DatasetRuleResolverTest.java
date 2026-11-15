@@ -68,7 +68,7 @@ class DatasetRuleResolverTest
 
 
     /**
-     * ⭐ Re-aimed by {@code plans/PLAN-remove-rule-generator.md}, not deleted.
+     * ⭐ Re-aimed by {@code plans/done/PLAN-remove-rule-generator.md}, not deleted.
      *
      * <p>
      * This used to lean on the {@code DISALLOWED_VARIABLE} generator minting

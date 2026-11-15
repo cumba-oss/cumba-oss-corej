@@ -5,11 +5,11 @@ import java.util.List;
 
 /**
  * The per-binding record of one variable-cursor execution (phase 6 of
- * {@code plans/PLAN-typed-expression-engine.md}, D8/D41/D41b): how many bindings the cursor loop
- * iterated, and one {@link BindingOutcome} per <b>noteworthy</b> binding — a binding that fired
- * violations or (once the D104b ruling arms it) errored or skipped. Silent bindings contribute to
- * {@link #iterated()} only, which is what keeps the carrier sparse: D41's 200-variable rule with
- * one noteworthy variable carries one entry that names it, not 200.
+ * {@code plans/done/PLAN-typed-expression-engine.md}, D8/D41/D41b): how many bindings the cursor
+ * loop iterated, and one {@link BindingOutcome} per <b>noteworthy</b> binding — a binding that
+ * fired violations or (once the D104b ruling arms it) errored or skipped. Silent bindings
+ * contribute to {@link #iterated()} only, which is what keeps the carrier sparse: D41's
+ * 200-variable rule with one noteworthy variable carries one entry that names it, not 200.
  *
  * <p>
  * Per D41b the ledger rides <b>inside</b> the one {@code RuleExecutionResult} per (rule, dataset) —

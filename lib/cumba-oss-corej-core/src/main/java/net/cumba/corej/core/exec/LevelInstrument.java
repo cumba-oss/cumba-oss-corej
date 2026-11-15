@@ -28,7 +28,7 @@ import net.cumba.corej.core.model.Sensitivity;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Phase 5 of {@code plans/PLAN-typed-expression-engine.md} — the comparator between the
+ * Phase 5 of {@code plans/done/PLAN-typed-expression-engine.md} — the comparator between the
  * <b>static</b> expression level (the typed tree of SPEC §1.3, refined at bind time by D39a's
  * absent-column rule) and the <b>runtime</b> {@link BroadcastFold} decision, plus the
  * effective-granularity observation of SPEC §8 (D39b-REV) and the D94c group-block output

@@ -60,7 +60,7 @@ import org.jspecify.annotations.Nullable;
  * the rule on exactly the case it exists for.
  * </p>
  *
- * <h2>The type suffix ({@code plans/PLAN-variable-type-requirements.md})</h2>
+ * <h2>The type suffix ({@code plans/done/PLAN-variable-type-requirements.md})</h2>
  * <p>
  * An {@code All} or {@code Any} entry may end in <b>{@code :N}</b> / <b>{@code :C}</b> (or the
  * equivalent {@code :Num} / {@code :Char}, case-insensitive — ruling D7), demanding that the column

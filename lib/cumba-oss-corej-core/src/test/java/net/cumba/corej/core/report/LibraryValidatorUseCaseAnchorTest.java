@@ -20,7 +20,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The study-anchor arm of the {@code Scope.Use_Case} filter (owner ruling X1,
- * {@code plans/PLAN-use-case-scope-filter.md}), driven through {@link LibraryValidator} directly.
+ * {@code plans/done/PLAN-use-case-scope-filter.md}), driven through {@link LibraryValidator}
+ * directly.
  *
  * <p>
  * An anchor-eligible study rule is executed once against the synthetic {@code STUDY} anchor and is

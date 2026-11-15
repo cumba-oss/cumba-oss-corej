@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The {@code :N} / {@code :C} type suffix on a {@code Requirements.Variables} entry
- * ({@code plans/PLAN-variable-type-requirements.md}).
+ * ({@code plans/done/PLAN-variable-type-requirements.md}).
  *
  * <p>
  * The rulings under test, by name, so a reader of a failure knows which decision broke: <b>D2</b>

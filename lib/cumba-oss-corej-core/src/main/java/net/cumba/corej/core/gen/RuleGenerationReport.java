@@ -9,8 +9,8 @@ import java.util.List;
  *
  * <p>
  * ⚑ The "skipped" half of this report was deleted with the in-Java generators
- * ({@code plans/PLAN-remove-rule-generator.md}); every one of its writers was a generator body. A
- * rule dropped because it did not match the dataset's scope is reported instead as a
+ * ({@code plans/done/PLAN-remove-rule-generator.md}); every one of its writers was a generator
+ * body. A rule dropped because it did not match the dataset's scope is reported instead as a
  * {@link SkippedSourceRule} on the {@link GeneratedRulePackage}, which is the channel
  * {@code LibraryValidator} actually reads.
  * </p>

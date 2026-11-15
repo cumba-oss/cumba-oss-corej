@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The {@code :N} / {@code :C} type suffix on a {@code Requirements.Variables} entry, driven from
  * <b>real dataset files</b> through the production generation path
- * ({@code plans/PLAN-variable-type-requirements.md} phase 5).
+ * ({@code plans/done/PLAN-variable-type-requirements.md} phase 5).
  *
  * <h2>Why this class exists beside the unit tests</h2>
  *

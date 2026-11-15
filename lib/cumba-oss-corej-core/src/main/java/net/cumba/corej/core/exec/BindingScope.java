@@ -7,7 +7,7 @@ import net.cumba.corej.core.expr.eval.MetadataExprScan;
 /**
  * The <b>binding scope</b> of one (rule × dataset) execution — which unit the rule's cursor
  * iterates, and therefore which native loop runs (phase 6 of
- * {@code plans/PLAN-typed-expression-engine.md}, D8/D41a).
+ * {@code plans/done/PLAN-typed-expression-engine.md}, D8/D41a).
  *
  * <p>
  * This is D41a's leaf-scope dispatch — <i>"{@code {VAR,ROW}} ⇒ per-(variable, row); {@code {VAR}} ⇒

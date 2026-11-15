@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Phase 6 of {@code plans/PLAN-typed-expression-engine.md} — per-binding execution (D8/D41/D41b)
- * and the hoisting of binding-invariant subexpressions (D92e):
+ * Phase 6 of {@code plans/done/PLAN-typed-expression-engine.md} — per-binding execution
+ * (D8/D41/D41b) and the hoisting of binding-invariant subexpressions (D92e):
  * <ul>
  * <li>{@link BindingScope} is the sole dispatch's derivation, transcribed unchanged;</li>
  * <li>the variable-cursor loops carry a {@link BindingLedger} inside the one result per (rule,

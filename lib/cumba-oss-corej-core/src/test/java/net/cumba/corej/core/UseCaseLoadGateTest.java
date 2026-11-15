@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Gate <b>R-4.10 / R-4.10a</b> — a malformed {@code Scope.Use_Case} is a load error (ruling T1-4 of
- * {@code plans/PLAN-use-case-scope-filter.md}). Since the run's use case filters rules, the gate
- * rejects a malformed value at load, so the rule's author sees it — the rule reports an ERROR
+ * {@code plans/done/PLAN-use-case-scope-filter.md}). Since the run's use case filters rules, the
+ * gate rejects a malformed value at load, so the rule's author sees it — the rule reports an ERROR
  * naming the value and R-4.10 instead of running.
  *
  * <p>

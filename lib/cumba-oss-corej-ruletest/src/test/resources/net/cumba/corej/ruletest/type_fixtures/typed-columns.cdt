@@ -1,5 +1,5 @@
 # Fixtures for the `:N` / `:C` type suffix on a Requirements.Variables entry
-# (<meta>/plans/PLAN-variable-type-requirements.md).
+# (<meta>/plans/done/PLAN-variable-type-requirements.md).
 #
 # Two datasets carrying the SAME column names with the OPPOSITE types. That pairing is the
 # point: a requirement that answered off the column NAME rather than its type would give the

@@ -39,8 +39,8 @@ import org.jspecify.annotations.Nullable;
  * It once also <b>minted</b> rules in Java from CDISC Library metadata — twenty categories of them,
  * emitting {@code GEN-*} identities that carried no {@code Standards} block and therefore belonged
  * to no rule package, so they fired regardless of which packages the user had selected. Fix #366
- * disabled them; {@code plans/PLAN-remove-rule-generator.md} deleted them. <b>Rules now come only
- * from rule files.</b>
+ * disabled them; {@code plans/done/PLAN-remove-rule-generator.md} deleted them. <b>Rules now come
+ * only from rule files.</b>
  * </p>
  *
  * <p>
@@ -518,7 +518,8 @@ public class DatasetRuleResolver
         // The twenty in-Java generators that used to run at this point — codelist, pair-one-to-one,
         // dataset label, disallowed variable, MedDRA, WHO Drug, the indexed-variable family,
         // cross-dataset, and the nine Define-XML categories — were deleted by
-        // `plans/PLAN-remove-rule-generator.md`, completing the half Fix #366 deferred. They minted
+        // `plans/done/PLAN-remove-rule-generator.md`, completing the half Fix #366 deferred. They
+        // minted
         // `GEN-*` identities carrying no `Standards` block, so they belonged to no package and
         // fired
         // regardless of what the user had selected.
@@ -587,7 +588,8 @@ public class DatasetRuleResolver
     //
     // ⚑ Everything between the fields above and applyTemplatePostFilters below used to be in-Java
     // rule generators — twenty categories of them, plus the regex constants and message fragments
-    // that served only those. All deleted by plans/PLAN-remove-rule-generator.md. What remains is
+    // that served only those. All deleted by plans/done/PLAN-remove-rule-generator.md. What remains
+    // is
     // the delivery path: wildcard post-filtering, `--` prefix expansion, and the scope gate.
 
 
@@ -603,7 +605,7 @@ public class DatasetRuleResolver
      * ⚑ Three filters were removed with {@code rules-templates.json} (Fix #366): the family gate
      * ({@code SUFFIX_LABEL} / {@code SUFFIX_TYPE} vs the former
      * {@code RuleCategory.SUFFIX_LABEL_TYPE}, an enum value itself deleted by
-     * {@code plans/PLAN-remove-rule-generator.md}), {@code suffixExclusions} and
+     * {@code plans/done/PLAN-remove-rule-generator.md}), {@code suffixExclusions} and
      * {@code requireAllWildcardsInDataset}. All three steered <em>built-in</em> templates and had
      * zero corpus carriers — measured 2026-08-26 over all 3&nbsp;804 {@code rules-src/checks} files
      * and all shipped {@code rules/} records. {@code skipIfLibraryDefined} (11 corpus carriers) and
@@ -825,7 +827,8 @@ public class DatasetRuleResolver
         // 2026-09-10 that is a SKIP, not an ignore (see the policy argument below). The one-time
         // WARN the caller emits therefore now covers only the `Any`-leg residual; its text says so.
         // ⭐ SKIP mirrors RuleRunner's own gate (owner ruling 2026-09-10, disposition (b) of
-        // plans/PLAN-qualified-requirements-cross-standard.md §8.4). The two gates evaluate the
+        // plans/done/PLAN-qualified-requirements-cross-standard.md §8.4). The two gates evaluate
+        // the
         // SAME predicate at two moments, so a split policy between them would be drift by
         // construction: a rule the generator let through would then be skipped at execution, and
         // the audit trail would name two different reasons for one fact.

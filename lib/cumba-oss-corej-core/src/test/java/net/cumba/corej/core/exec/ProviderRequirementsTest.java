@@ -110,7 +110,7 @@ class ProviderRequirementsTest
     /**
      * Surface 2b — a metadata <b>accessor call</b> naming its level, {@code var_*(…, "LIBRARY")} /
      * {@code var_*(…, "DEFINE")} — the corpus's dominant operand form, and the one this derivation
-     * was blind to until {@code plans/PLAN-metadata-cache-unification.md} P0b.
+     * was blind to until {@code plans/done/PLAN-metadata-cache-unification.md} P0b.
      *
      * <p>
      * ⚠⚠ The three fixtures are the <b>literal Check expressions</b> of shipped rules that derived

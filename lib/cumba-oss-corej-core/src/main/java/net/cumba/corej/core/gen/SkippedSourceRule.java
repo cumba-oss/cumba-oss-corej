@@ -12,8 +12,8 @@ import net.cumba.corej.core.model.Rule;
  * ⚑ This is now the <b>only</b> skip channel. It was once paired with {@code SkippedRuleInfo},
  * which documented generator-emitted rules that were not produced for dataset-side reasons; both
  * that record and every generator that wrote to it were deleted by
- * {@code plans/PLAN-remove-rule-generator.md}. Every rule this engine can skip came from the input
- * package, so every skip is a {@code SkippedSourceRule}.
+ * {@code plans/done/PLAN-remove-rule-generator.md}. Every rule this engine can skip came from the
+ * input package, so every skip is a {@code SkippedSourceRule}.
  * </p>
  *
  * @param rule

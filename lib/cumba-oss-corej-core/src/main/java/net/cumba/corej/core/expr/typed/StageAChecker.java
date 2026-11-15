@@ -97,7 +97,7 @@ public final class StageAChecker
      * {@code library_variable_code_pair_matches} and {@code define_variable_decode_matches} —
      * <b>reject</b> an explicit name outright ({@code ExprCompiler}: <i>"expects varname() or no
      * argument"</i>), so for them the cursor anchoring is unconditional and they are unusable in a
-     * {@code plans/PLAN-expansion-over-all-variables.md} expansion.
+     * {@code plans/done/PLAN-expansion-over-all-variables.md} expansion.
      * </p>
      *
      * <p>
@@ -4292,7 +4292,7 @@ public final class StageAChecker
      * built, so the operand reads its type default on every row and the check can never fire: a
      * silent {@code PASS} for a rule that never ran. Separating the causes here is what lets the
      * evaluation default stay right for the first (§9c of
-     * {@code plans/PLAN-null-free-value-channel.md}).
+     * {@code plans/done/PLAN-null-free-value-channel.md}).
      * </p>
      *
      * <p>

@@ -339,9 +339,9 @@ class ScopeVariablesQualifiedCombinationTest
      *
      * <p>
      * ⭐ <b>Inverted 2026-09-10 by owner ruling</b> (disposition (b) of
-     * {@code plans/PLAN-qualified-requirements-cross-standard.md} §8.4). The design used to fail
-     * <b>open</b> — this test asserted the rule RAN — on the reasoning that a resolver-less preview
-     * must not silence every qualified rule. Measured cost of failing open: a rule whose
+     * {@code plans/done/PLAN-qualified-requirements-cross-standard.md} §8.4). The design used to
+     * fail <b>open</b> — this test asserted the rule RAN — on the reasoning that a resolver-less
+     * preview must not silence every qualified rule. Measured cost of failing open: a rule whose
      * {@code Check}-side {@code var_exists(DM.ARM)} guard had been hoisted into
      * {@code Requirements} ran here with nothing in the guard's place, and flooded. It now fails
      * <b>closed</b>.

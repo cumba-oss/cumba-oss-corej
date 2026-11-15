@@ -18,7 +18,7 @@ import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
 
 /**
- * ⭐ Phase 1a of {@code plans/PLAN-membership-as-equality.md} — <b>the temporal arm of D81's
+ * ⭐ Phase 1a of {@code plans/done/PLAN-membership-as-equality.md} — <b>the temporal arm of D81's
  * {@code in}-is-a-disjunction-of-{@code ==}</b>.
  *
  * <p>

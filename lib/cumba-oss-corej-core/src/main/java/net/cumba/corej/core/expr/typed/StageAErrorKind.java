@@ -174,7 +174,7 @@ public enum StageAErrorKind
      * {@code Match_Datasets} entry — the <b>value-read</b> sibling of
      * {@link #MATCHED_FLAG_INVALID}'s dangling-qualifier arm, and the authoring half of the
      * five-way {@code lookup == null} conflation §9c of
-     * {@code plans/PLAN-null-free-value-channel.md} pulled apart. The other four causes are a
+     * {@code plans/done/PLAN-null-free-value-channel.md} pulled apart. The other four causes are a
      * DECLARED join whose dataset is absent from the run; those are legitimate and take the
      * rule-expected default value (D72a-1's third not-supplied case,
      * {@code ExprCompiler.dottedNotSuppliedDefault}). An UNDECLARED qualifier cannot mean that: no

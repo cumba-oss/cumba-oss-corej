@@ -4,7 +4,7 @@ import net.cumba.corej.core.expr.typed.ExprType;
 
 /**
  * One declared parameter of a callable — the unit of the one-descriptor model (phase 6b of
- * {@code plans/PLAN-typed-expression-engine.md}, D16/D17/D19a; SPEC §3.1): a callable is
+ * {@code plans/done/PLAN-typed-expression-engine.md}, D16/D17/D19a; SPEC §3.1): a callable is
  * {@code name → ordered parameter list}, each parameter {@code (name, type, required | optional)}.
  *
  * <p>

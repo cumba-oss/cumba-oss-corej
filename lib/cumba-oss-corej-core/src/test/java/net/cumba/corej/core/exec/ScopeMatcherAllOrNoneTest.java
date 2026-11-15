@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@code Requirements.Variables.All_Or_None} at {@code ScopeMatcher.describeVariablesMismatch}
- * ({@code plans/PLAN-join-key-pairing.md}, owner ruling D1 (A) of 2026-09-25): each group is
+ * ({@code plans/done/PLAN-join-key-pairing.md}, owner ruling D1 (A) of 2026-09-25): each group is
  * satisfied when <b>all</b> of its entries are present or <b>none</b> is, and a partly present
  * group is a SKIP naming both halves.
  *

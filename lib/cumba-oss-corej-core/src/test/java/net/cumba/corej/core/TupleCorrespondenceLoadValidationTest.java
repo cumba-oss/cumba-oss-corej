@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@code RulePackageLoader.validateTupleCorrespondence} — §4b of
- * {@code plans/PLAN-membership-as-equality.md}, owner rulings Q1 (arity mismatch is a load error)
- * and Q4 (*"Go with (a), reject permutations"*, 2026-09-21).
+ * {@code plans/done/PLAN-membership-as-equality.md}, owner rulings Q1 (arity mismatch is a load
+ * error) and Q4 (*"Go with (a), reject permutations"*, 2026-09-21).
  *
  * <p>
  * ⚠⚠ <b>Both arms are asserted, and the ACCEPTING arm is the one that matters here.</b> The

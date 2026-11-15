@@ -448,7 +448,7 @@ class ScopeMatcherQualifiedTest
 
     /**
      * Owner ruling 2026-09-10, disposition (b) of
-     * {@code plans/PLAN-qualified-requirements-cross-standard.md} §8.4 — the one policy. (Its
+     * {@code plans/done/PLAN-qualified-requirements-cross-standard.md} §8.4 — the one policy. (Its
      * inverse, {@code IGNORE} — an undecidable entry counts as satisfied — was pinned beside it
      * until K6 retired the option on 2026-09-25; a bare resolver still yields no source, which the
      * first assertion keeps.)

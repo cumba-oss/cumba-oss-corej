@@ -22,8 +22,8 @@ import java.util.Set;
  * {@code PARCAT1}…) are seeded with the low-index representatives that appear in practice; extend
  * as needed. ⚑ It was modelled on the static-pattern precedent in
  * {@code DatasetRuleResolver.generatePairOneToOneRules}, a generator deleted by
- * {@code plans/PLAN-remove-rule-generator.md}; this catalogue is unaffected and remains live — it
- * serves corpus wildcard rules through {@link WildcardExpander}.
+ * {@code plans/done/PLAN-remove-rule-generator.md}; this catalogue is unaffected and remains live —
+ * it serves corpus wildcard rules through {@link WildcardExpander}.
  */
 public final class WildcardPairCatalogue
 {

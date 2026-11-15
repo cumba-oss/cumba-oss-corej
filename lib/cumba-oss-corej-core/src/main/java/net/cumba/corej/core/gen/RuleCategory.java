@@ -15,10 +15,10 @@ package net.cumba.corej.core.gen;
  * It used to carry 29 values, 27 of which switched on an in-Java rule <i>generator</i>. Those
  * generators minted rules carrying no {@code Standards} block, so they belonged to no rule package
  * and fired regardless of what the user had selected. Fix #366 disabled them and
- * {@code plans/PLAN-remove-rule-generator.md} deleted them, along with the {@code EnumSet} plumbing
- * — the constructor parameter, {@code isEnabled} and {@code corpusDeliveryOnly()} — that existed
- * only to keep them switched off. <b>Rules now come only from rule files</b>, so there is nothing
- * left to gate.
+ * {@code plans/done/PLAN-remove-rule-generator.md} deleted them, along with the {@code EnumSet}
+ * plumbing — the constructor parameter, {@code isEnabled} and {@code corpusDeliveryOnly()} — that
+ * existed only to keep them switched off. <b>Rules now come only from rule files</b>, so there is
+ * nothing left to gate.
  * </p>
  */
 public enum RuleCategory

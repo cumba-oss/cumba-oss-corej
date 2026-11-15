@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The outcome of one <b>binding</b> of a cursor rule's iteration — D41's unit: <i>"detect per
- * binding, report per binding"</i> (phase 6 of {@code plans/PLAN-typed-expression-engine.md}).
+ * binding, report per binding"</i> (phase 6 of {@code plans/done/PLAN-typed-expression-engine.md}).
  * Under both variable-cursor scopes ({@link BindingScope#PER_VARIABLE} and
  * {@link BindingScope#PER_VARIABLE_ROW}) a binding is a variable — the dataset's column, or the
  * Define-XML ItemDef under the DEFINE universe — matching D41's own example, which keys the

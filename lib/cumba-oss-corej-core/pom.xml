@@ -166,7 +166,7 @@
              cumba-oss-corej-core, so no cycle. Lets the engine read define_* operands straight from the
              parsed Define-XML (OdmDefineXMLProvider), bypassing the lossy Define-XML to
              IMetadataLibrary (datatable) conversion. See
-             plans/PLAN-define-item-metadata-parity-929-1081.md. -->
+             plans/done/PLAN-define-item-metadata-parity-929-1081.md. -->
         <dependency>
             <groupId>net.cumba</groupId>
             <artifactId>cumba-oss-cdisc-define</artifactId>

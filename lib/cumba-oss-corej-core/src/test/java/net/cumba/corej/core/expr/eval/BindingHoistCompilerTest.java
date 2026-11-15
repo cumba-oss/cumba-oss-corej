@@ -16,7 +16,7 @@ import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Phase 6 of {@code plans/PLAN-typed-expression-engine.md} — the binding-hoist arm of
+ * Phase 6 of {@code plans/done/PLAN-typed-expression-engine.md} — the binding-hoist arm of
  * {@code ExprCompiler}'s cache decorators: with a {@code bindingHoist} memo on the context, a pure
  * subtree's result is computed once per (canonical text × row range) and reused by every
  * per-binding context sharing the memo; without one, behaviour is byte-identical to phase 5b.

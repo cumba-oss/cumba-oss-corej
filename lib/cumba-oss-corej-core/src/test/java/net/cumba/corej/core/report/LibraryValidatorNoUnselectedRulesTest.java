@@ -33,8 +33,9 @@ import org.junit.jupiter.api.Test;
  * The engine used to mint rules in Java at run time — {@code GEN-*} identities carrying no
  * {@code Standards} block, therefore belonging to no package, therefore selected by nobody — and
  * merge them into the executed set on every dataset of every run. Fix #366 disabled that;
- * {@code plans/PLAN-remove-rule-generator.md} deleted it. <b>The property is now structural</b>: no
- * code path can mint a rule, so there is no longer anything for the engine to leak.
+ * {@code plans/done/PLAN-remove-rule-generator.md} deleted it. <b>The property is now
+ * structural</b>: no code path can mint a rule, so there is no longer anything for the engine to
+ * leak.
  * </p>
  *
  * <p>

@@ -39,8 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * End-to-end proof of owner ruling X1 ({@code plans/PLAN-use-case-scope-filter.md}): <i>"a client
- * can provide a use case and if a use case is given the filter should exclude all rules that
+ * End-to-end proof of owner ruling X1 ({@code plans/done/PLAN-use-case-scope-filter.md}): <i>"a
+ * client can provide a use case and if a use case is given the filter should exclude all rules that
  * mention a use case but a different one."</i>
  *
  * <p>

@@ -3506,12 +3506,12 @@ public final class Primitives
 
     /**
      * ⭐ <b>The TEMPORAL arm of D81's {@code in}-is-a-disjunction-of-{@code ==}</b>
-     * ({@code plans/PLAN-membership-as-equality.md} phase 1a). {@link #isMember} has a textual and
-     * a numeric arm and <b>no temporal one</b>: {@code ==} reaches the interval hull rule through a
-     * separate compile path ({@code ExprCompiler.compileDate}), which membership — selected on the
-     * {@code IN}/{@code NOT_IN} op before any temporal typing — could never enter. So a date probe
-     * compared ISO text against ISO text, and {@code 2020-01} did not match {@code 2020-01-15}
-     * where {@code date(A) == date(B)} three lines away said it did.
+     * ({@code plans/done/PLAN-membership-as-equality.md} phase 1a). {@link #isMember} has a textual
+     * and a numeric arm and <b>no temporal one</b>: {@code ==} reaches the interval hull rule
+     * through a separate compile path ({@code ExprCompiler.compileDate}), which membership —
+     * selected on the {@code IN}/{@code NOT_IN} op before any temporal typing — could never enter.
+     * So a date probe compared ISO text against ISO text, and {@code 2020-01} did not match
+     * {@code 2020-01-15} where {@code date(A) == date(B)} three lines away said it did.
      *
      * <p>
      * This routes each member through {@link #compareCells} at {@code direction == 0} — the

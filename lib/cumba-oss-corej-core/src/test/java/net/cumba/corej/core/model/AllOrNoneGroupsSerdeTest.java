@@ -13,11 +13,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The {@code Requirements.Variables.All_Or_None} binding ({@code plans/PLAN-join-key-pairing.md},
- * ruling D1b: spelled like {@code Any}). The parse table itself is {@link AnyGroupsJson}'s and is
- * pinned by {@link AnyGroupsSerdeTest}; this class pins that the second facet goes through the same
- * table — flat is ONE group, nested is several, the mixed flag is set, the key is <em>known</em>
- * (never an unknown key), the write half round-trips, and the messages name the right facet.
+ * The {@code Requirements.Variables.All_Or_None} binding
+ * ({@code plans/done/PLAN-join-key-pairing.md}, ruling D1b: spelled like {@code Any}). The parse
+ * table itself is {@link AnyGroupsJson}'s and is pinned by {@link AnyGroupsSerdeTest}; this class
+ * pins that the second facet goes through the same table — flat is ONE group, nested is several,
+ * the mixed flag is set, the key is <em>known</em> (never an unknown key), the write half
+ * round-trips, and the messages name the right facet.
  */
 class AllOrNoneGroupsSerdeTest
 {

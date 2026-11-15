@@ -172,7 +172,7 @@ class RuleRunnerQualifiedVariableScopeTest
 
     /**
      * ⭐ <b>Inverted 2026-09-10 by owner ruling</b> (disposition (b) of
-     * {@code plans/PLAN-qualified-requirements-cross-standard.md} §8.4). It used to assert the
+     * {@code plans/done/PLAN-qualified-requirements-cross-standard.md} §8.4). It used to assert the
      * opposite — <i>"a resolver without an inventory must not skip the rule"</i> — on the grounds
      * that skipping would silence every qualified rule in the plain-{@code .cdt} preview. That
      * reasoning was measured and found to cost more than it saved: with the entry ignored, a rule

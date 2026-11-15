@@ -49,14 +49,14 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * ⭐ <b>What a {@code null} source MEANS changed on 2026-09-10</b> (owner ruling, disposition (b) of
- * {@code <meta>/plans/PLAN-qualified-requirements-cross-standard.md} §8.4). It used to mean "ignore
- * qualified entries" plus a one-time WARN — which left a rule whose {@code Check}-side guard had
- * been hoisted into {@code Requirements} running with nothing in its place. An undecidable entry
- * now skips the rule with a reason naming the <em>resolver</em>, not the dataset — the only policy
- * since K6 (2026-09-25) retired the "ignore" option. No WARN is emitted any more, in any leg. In
- * the {@code Any} leg an undecidable entry is a mismatch like any other, so a decidable sibling in
- * the same group can still satisfy the group on its own; when none does, the group reports the
- * undecidable reason rather than "absent" ({@code ScopeMatcher.describeAnyLeg}).
+ * {@code <meta>/plans/done/PLAN-qualified-requirements-cross-standard.md} §8.4). It used to mean
+ * "ignore qualified entries" plus a one-time WARN — which left a rule whose {@code Check}-side
+ * guard had been hoisted into {@code Requirements} running with nothing in its place. An
+ * undecidable entry now skips the rule with a reason naming the <em>resolver</em>, not the dataset
+ * — the only policy since K6 (2026-09-25) retired the "ignore" option. No WARN is emitted any more,
+ * in any leg. In the {@code Any} leg an undecidable entry is a mismatch like any other, so a
+ * decidable sibling in the same group can still satisfy the group on its own; when none does, the
+ * group reports the undecidable reason rather than "absent" ({@code ScopeMatcher.describeAnyLeg}).
  * </p>
  *
  * <h2>Threading</h2> The production path validates rules in parallel

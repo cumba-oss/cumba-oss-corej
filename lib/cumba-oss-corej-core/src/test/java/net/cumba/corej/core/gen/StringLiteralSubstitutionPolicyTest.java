@@ -19,8 +19,8 @@ import net.cumba.corej.core.model.CheckConditionExpression;
 import org.junit.jupiter.api.Test;
 
 /**
- * Phase 1 of {@code plans/PLAN-expansion-over-all-variables.md} — the string-literal substitution
- * policy, and the two-sided property that makes it safe.
+ * Phase 1 of {@code plans/done/PLAN-expansion-over-all-variables.md} — the string-literal
+ * substitution policy, and the two-sided property that makes it safe.
  *
  * <p>
  * <b>Why this exists.</b> {@code ExprCompiler.metadataPlan} accepts a variable-scope accessor's

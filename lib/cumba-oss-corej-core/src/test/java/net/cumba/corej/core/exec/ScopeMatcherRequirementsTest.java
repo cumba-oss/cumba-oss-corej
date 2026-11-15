@@ -44,8 +44,8 @@ import org.junit.jupiter.api.Test;
  * {@code rules-src} rules carry a {@code None} facet and <b>221</b> shipped instances across
  * <b>25</b> packages do. The claim came from {@code VariableRequirement}'s javadoc, which carried
  * it too and is corrected in the same pass. What genuinely has zero carriers is the {@code :N} /
- * {@code :C} <em>type suffix</em> ({@code plans/PLAN-variable-type-requirements.md}), and it is
- * that — not the facet — whose tests are all hand-authored
+ * {@code :C} <em>type suffix</em> ({@code plans/done/PLAN-variable-type-requirements.md}), and it
+ * is that — not the facet — whose tests are all hand-authored
  * ({@code [[hand-authored-gate-tests-are-vacuous]]}).
  * </p>
  */
@@ -246,9 +246,9 @@ class ScopeMatcherRequirementsTest
          * {@code foreign == null} means the resolver in effect cannot enumerate datasets
          * ({@code ScopeVariableSource.of} answers {@code null} for a bare {@code DatasetResolver}).
          * Under the one policy the engine has — owner ruling 2026-09-10,
-         * {@code plans/PLAN-qualified-requirements-cross-standard.md} §8.4 disposition (b) — an
-         * undecidable entry is a mismatch whose reason names the <em>resolver</em>, so the report
-         * cannot be read as "the column was absent".
+         * {@code plans/done/PLAN-qualified-requirements-cross-standard.md} §8.4 disposition (b) —
+         * an undecidable entry is a mismatch whose reason names the <em>resolver</em>, so the
+         * report cannot be read as "the column was absent".
          * </p>
          *
          * <p>

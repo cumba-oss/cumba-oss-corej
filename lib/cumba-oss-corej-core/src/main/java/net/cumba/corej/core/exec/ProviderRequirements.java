@@ -43,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * ⚠⚠ <b>Why surface 2 delegates rather than re-implementing.</b> Until
- * {@code plans/PLAN-metadata-cache-unification.md} P0b this type read only the operand
+ * {@code plans/done/PLAN-metadata-cache-unification.md} P0b this type read only the operand
  * <em>prefix</em>: an {@code Expr.Ref} whose name starts {@code library_}. But
  * {@code var_codelist_extensible("LIBRARY")} is an {@code Expr.Call}, and {@link #classifyCall}
  * returns early on a call that is not a declared operation — so the accessor form was invisible
@@ -189,8 +189,8 @@ public record ProviderRequirements(boolean library, boolean define, boolean dict
 
     /**
      * The rules of a run that <b>will</b> SKIP for want of a metadata provider, decided
-     * <em>before</em> evaluation starts ({@code plans/PLAN-metadata-cache-unification.md} &#167;6.1
-     * gap 2).
+     * <em>before</em> evaluation starts ({@code plans/done/PLAN-metadata-cache-unification.md}
+     * &#167;6.1 gap 2).
      *
      * <p>
      * ⭐ <b>Why up front matters.</b> The same fact is already discoverable at the far end of a run

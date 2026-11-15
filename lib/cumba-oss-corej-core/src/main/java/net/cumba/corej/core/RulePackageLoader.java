@@ -579,7 +579,7 @@ public final class RulePackageLoader
      * rejection became unreachable for the corpus (EC-74) — while staying reachable for the
      * {@code CDISC-AD0591-<domain>-<var>} rules the {@code CROSS_DATASET_METADATA} generator built
      * per dataset, which never came through here (that generator is now deleted:
-     * {@code plans/PLAN-remove-rule-generator.md}). ⚑ That grouper is retired
+     * {@code plans/done/PLAN-remove-rule-generator.md}). ⚑ That grouper is retired
      * ({@code PLAN-retire-cohort-runner.md}); the example stands as the clearest illustration of
      * this pass's reach, and the reach itself is unchanged. The engine's merged view runs an entry
      * that reaches it without a {@code Join_Type} as {@code inner} — the S2 default this pass
@@ -589,10 +589,11 @@ public final class RulePackageLoader
      *
      * <p>
      * ⚑ <b>That family no longer exists.</b> Fix #366 stopped {@code CROSS_DATASET_METADATA} — the
-     * sole minter of those rules — from firing, and {@code plans/PLAN-remove-rule-generator.md}
-     * deleted the generator itself. No production path mints a rule that bypasses this loader; test
-     * fixtures that build a {@code Rule} by hand do, and stamp {@code Join_Type} themselves since
-     * U15 of {@code PLAN-retire-dead-multi-match-lookup} — the retired key-match expander's former
+     * sole minter of those rules — from firing, and
+     * {@code plans/done/PLAN-remove-rule-generator.md} deleted the generator itself. No production
+     * path mints a rule that bypasses this loader; test fixtures that build a {@code Rule} by hand
+     * do, and stamp {@code Join_Type} themselves since U15 of
+     * {@code PLAN-retire-dead-multi-match-lookup} — the retired key-match expander's former
      * {@code left} fallback for an absent value is gone, and the merged view reads an absent one as
      * the S2 {@code inner}. ⚑ Its former companion, the {@code getJoinType() != null} rejection, is
      * already <b>deleted</b> rather than merely unreachable — it lived in the retired
@@ -1935,8 +1936,8 @@ public final class RulePackageLoader
     private static final String TUPLE_FUNCTION = "tuple";
 
     /**
-     * ⭐ <b>§4b of {@code plans/PLAN-membership-as-equality.md} (owner Q1 and Q4, 2026-09-21): a
-     * tuple comparison whose operands cannot correspond must not load.</b> Composite membership
+     * ⭐ <b>§4b of {@code plans/done/PLAN-membership-as-equality.md} (owner Q1 and Q4, 2026-09-21):
+     * a tuple comparison whose operands cannot correspond must not load.</b> Composite membership
      * ({@code tuple(c1, …) [not] in $set}) is plain positional equality, with no check today that
      * the probe and the reference set agree — so a probe whose columns are a <b>permutation</b> of
      * the set's, or of a different <b>length</b>, can never match, and nothing says so.
@@ -3752,7 +3753,7 @@ public final class RulePackageLoader
 
 
     /**
-     * Gate <b>G3</b> of {@code plans/PLAN-expansion-over-all-variables.md} — a rule may use an
+     * Gate <b>G3</b> of {@code plans/done/PLAN-expansion-over-all-variables.md} — a rule may use an
      * {@code over: all_*} expansion <b>or</b> the variable cursor, never both.
      *
      * <p>
@@ -5203,7 +5204,7 @@ public final class RulePackageLoader
 
     /**
      * Gate <b>R9</b> — the {@code :N} / {@code :C} type suffix
-     * ({@code plans/PLAN-variable-type-requirements.md}). Two arms:
+     * ({@code plans/done/PLAN-variable-type-requirements.md}). Two arms:
      *
      * <ol>
      * <li><b>D1</b> — a type suffix in {@code None} is a load error. {@code None: ["X:N"]} reads as
@@ -9444,9 +9445,9 @@ public final class RulePackageLoader
 
 
     /**
-     * Gate <b>R-4.10 / R-4.10a</b> ({@code plans/PLAN-use-case-scope-filter.md}, ruling T1-4): a
-     * {@code Scope.Use_Case} that is not a comma-separated list of upper-case codes, or that lists
-     * one code more than once, is a load error.
+     * Gate <b>R-4.10 / R-4.10a</b> ({@code plans/done/PLAN-use-case-scope-filter.md}, ruling T1-4):
+     * a {@code Scope.Use_Case} that is not a comma-separated list of upper-case codes, or that
+     * lists one code more than once, is a load error.
      *
      * <p>
      * Since the run's use case filters rules (owner ruling X1), a misspelt value is no longer

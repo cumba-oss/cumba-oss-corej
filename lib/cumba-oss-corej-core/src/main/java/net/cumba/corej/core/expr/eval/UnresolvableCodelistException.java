@@ -3,7 +3,7 @@ package net.cumba.corej.core.expr.eval;
 /**
  * A {@code var_codelist_extensible("LIBRARY")} read hit a variable whose bound codelist cannot be
  * resolved in the loaded controlled terminology (F-corej-ct-02, {@code
- * plans/PLAN-define-driven-ct-selection.md} P1).
+ * plans/done/PLAN-define-driven-ct-selection.md} P1).
  *
  * <p>
  * The unresolvable case must be <em>distinguishable</em>: every shipped consumer gates on

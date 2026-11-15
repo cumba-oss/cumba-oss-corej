@@ -25,8 +25,8 @@ import net.cumba.datatable.values.DataValueType;
 import org.junit.jupiter.api.Test;
 
 /**
- * Phase 2 of {@code plans/PLAN-expansion-over-all-variables.md} — the three {@code over: all_*}
- * expansion sources.
+ * Phase 2 of {@code plans/done/PLAN-expansion-over-all-variables.md} — the three
+ * {@code over: all_*} expansion sources.
  *
  * <p>
  * The fixture is a <b>hand-built</b> {@link DataTableMeta} rather than a loaded table, because the

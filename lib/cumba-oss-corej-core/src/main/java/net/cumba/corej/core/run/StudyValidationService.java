@@ -1250,7 +1250,7 @@ public final class StudyValidationService
 
     /**
      * The one up-front line about what this run cannot check — {@code §6.1} gap 2 of
-     * {@code plans/PLAN-metadata-cache-unification.md}.
+     * {@code plans/done/PLAN-metadata-cache-unification.md}.
      *
      * <p>
      * ⭐ It is emitted <b>before</b> the first dataset is validated, and it is silent when nothing
