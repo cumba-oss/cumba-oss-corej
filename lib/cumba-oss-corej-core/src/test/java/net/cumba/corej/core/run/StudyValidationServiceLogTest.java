@@ -335,8 +335,8 @@ class StudyValidationServiceLogTest
                     .getParameters());
             assertArrayEquals(new Object[]
             {
-                    "ValueListDef VL.DM.USUBJID ItemRef IT.DM.USUBJID.X has no WhereClauseRef; it"
-                            + " can never match a record"
+                    "no WhereClauseRef on 1 ItemRef; such an ItemRef can never match a record:"
+                            + " ValueListDef VL.DM.USUBJID ItemRef IT.DM.USUBJID.X"
             }, at(Level.WARNING, only(log, "Define-XML value-level metadata")).getParameters());
             absent(log, "Using data library");
             absent(log, "Direct Define-XML parse failed");

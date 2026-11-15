@@ -130,7 +130,7 @@ public final class ScopeClassLadder
                 // head up in this identity map, so the head must be one this caller put there.
                 LOGGER.log(Level.DEBUG,
                         "AP dataset {0}: parent domain {1} not in study (or a split that cannot be"
-                                + " unioned); classifying by the parent's code",
+                                + " unioned); classifying by the parent''s code",
                         aMemberName, parentDomain);
                 HeadFacts codeHead = new HeadFacts(parentDomain, parentDomain, named.columns(),
                         named.caseSensitiveColumns());

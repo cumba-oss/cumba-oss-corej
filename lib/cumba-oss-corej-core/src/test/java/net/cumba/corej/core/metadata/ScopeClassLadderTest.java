@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.text.MessageFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,7 +131,9 @@ class ScopeClassLadderTest
     /**
      * An AP dataset whose parent domain is not in the study is classified by the parent's code (the
      * IG view's LB here), and the DEBUG trace names the dataset and the parent it looked for (Pack
-     * CJ-2 W4) and says the code classifies it.
+     * CJ-2 W4) and says the code classifies it. The FORMATTED line is asserted, not the raw
+     * pattern: a lone apostrophe in a MessageFormat pattern is swallowed ("the parents code"), and
+     * only the formatted text shows it.
      */
     @Test
     void anApDatasetWhoseParentIsAbsentIsClassifiedByItsCodeAndSaysWhich()
@@ -141,8 +144,10 @@ class ScopeClassLadderTest
             assertEquals("Findings", classOfAplb(study), "no LB in the study: the code LB");
             int at = log.indexOfMessageContaining("parent domain");
             assertTrue(at >= 0, log.messages().toString());
-            assertTrue(log.messages().get(at).contains("classifying by the parent's code"),
-                    log.messages().toString());
+            assertEquals(
+                    "AP dataset APLB: parent domain LB not in study (or a split that cannot"
+                            + " be unioned); classifying by the parent's code",
+                    MessageFormat.format(log.messages().get(at), log.parametersOf(at)));
             assertEquals(Level.FINE, log.records().get(at).getLevel(), "System.Logger DEBUG");
             assertEquals(List.of("APLB", "LB"), List.of(log.parametersOf(at)));
         }
