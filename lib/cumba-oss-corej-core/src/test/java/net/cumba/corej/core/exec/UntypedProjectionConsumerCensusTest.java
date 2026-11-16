@@ -167,14 +167,17 @@ class UntypedProjectionConsumerCensusTest
     private static final Pattern HAND_OVER = Pattern.compile(
             "\\b(?:firstValue|handOver|datasetLevelValue|resolveVariable|definedVariable)\\s*\\(");
 
-    /** The exact hand-over roster, per file, at the retirement (49 lines). */
+    /**
+     * The exact hand-over roster, per file (49 lines at the retirement; 48 since RuleRunner hands
+     * every VAR binding over against the cursor).
+     */
     private static final Map<String, Integer> HAND_OVER_ROSTER = ceiling("exec/BindingValue.java=4",
             "exec/EvaluationContext.java=2", "exec/GroupSplice.java=8",
             "exec/GroupedAggregate.java=1", "exec/OperatorRegistry.java=2",
-            "exec/RuleRunner.java=2", "expr/eval/BroadcastFold.java=5",
+            "exec/RuleRunner.java=1", "expr/eval/BroadcastFold.java=5",
             "expr/eval/ExprCompiler.java=23", "expr/eval/spi/BuiltinFunctions.java=2");
 
-    private static final int HAND_OVER_TOTAL = 49;
+    private static final int HAND_OVER_TOTAL = 48;
 
     /**
      * T2 fold L5 (coordinator ruling by precedent: residue (4)'s roster above) —

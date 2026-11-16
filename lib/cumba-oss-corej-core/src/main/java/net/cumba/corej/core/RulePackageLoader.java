@@ -3519,6 +3519,16 @@ public final class RulePackageLoader
                 canonical.size());
         for (net.cumba.corej.core.model.CompiledBinding binding : canonical)
         {
+            if (readsVariableCursorBesideMap(binding.expression(), kinds))
+            {
+                // owner ruling 2026-11-16 ("Agree to a, the load error."): the map is evaluated
+                // once for every variable, without the cursor, so a read of the current variable
+                // in the same binding would silently answer nothing
+                rule.addLoadError("binding `" + binding.name() + "`: a per-variable map call and"
+                        + " a read of the current variable cannot share one binding — split them"
+                        + " into two bindings");
+                return;
+            }
             try
             {
                 net.cumba.corej.core.expr.eval.NativeExprEvaluator
@@ -3535,6 +3545,23 @@ public final class RulePackageLoader
             installed.add(binding.withDomain(kinds.domainOf(binding.name())));
         }
         rule.setCompiledBindings(installed);
+    }
+
+
+    /**
+     * Whether a binding's expression is a per-variable map call ({@code FunctionDescriptor
+     * .perVariableMap} — only ever a binding's whole expression,
+     * {@link #rejectInlinePerVariableCalls}) one of whose arguments reads the variable cursor, as
+     * {@code DomainScan} classifies it (no second list of cursor readers).
+     */
+    private static boolean readsVariableCursorBesideMap(net.cumba.corej.core.expr.ast.Expr e,
+            net.cumba.corej.core.expr.eval.BindingDomains kinds)
+    {
+        return e instanceof net.cumba.corej.core.expr.ast.Expr.Call c
+                && answersPerVariable(c.name())
+                && java.util.stream.Stream.concat(c.args().stream(), c.kwargs().values().stream())
+                        .anyMatch(a -> net.cumba.corej.core.expr.eval.DomainScan.infer(a, kinds)
+                                .varCursor());
     }
 
 

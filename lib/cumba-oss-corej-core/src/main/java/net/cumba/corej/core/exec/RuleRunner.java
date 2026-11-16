@@ -3486,22 +3486,19 @@ public final class RuleRunner
                     perColVars.put(ve.getKey(), compiled);
                     continue;
                 }
-                // A VAR-only binding hands over its value for this column (the per-variable map
-                // builder: the whole map, projected below) exactly as resolveVariable does.
-                if (readsVariableCursor(compiled))
+                // A VAR-only binding hands over its value for this column, against the column's
+                // cursor, exactly as resolveVariable does. The per-variable map builder takes the
+                // same path: it cannot read the cursor (a map call beside a cursor read is a load
+                // error, owner ruling 2026-11-16), so the cursor changes nothing in its answer —
+                // the whole map, projected below — and its literal-argument call is memoised per
+                // dataset (ExprCompiler.aggregatePlan), so it is not rebuilt per column.
+                if (cursorCtx == null)
                 {
-                    if (cursorCtx == null)
-                    {
-                        Map<String, Object> cursorVars = new LinkedHashMap<>(variables);
-                        cursorVars.put(VARIABLE_NAME, colName);
-                        cursorCtx = ctx.toBuilder().variables(cursorVars).build();
-                    }
-                    entryVal = compiled.handOver(cursorCtx);
+                    Map<String, Object> cursorVars = new LinkedHashMap<>(variables);
+                    cursorVars.put(VARIABLE_NAME, colName);
+                    cursorCtx = ctx.toBuilder().variables(cursorVars).build();
                 }
-                else
-                {
-                    entryVal = compiled.handOver(ctx);
-                }
+                entryVal = compiled.handOver(cursorCtx);
             }
             if (entryVal instanceof VariableMetadataResult vmr)
             {
@@ -3514,47 +3511,6 @@ public final class RuleRunner
         }
         perColVars.put(VARIABLE_NAME, colName);
         return perColVars;
-    }
-
-
-    /**
-     * Whether {@code compiled} must be handed over against the column: its derived domain carries
-     * the VAR cursor and it is not a per-variable map builder
-     * ({@code FunctionDescriptor.perVariableMap}; see {@link #projectVariablesForColumn}).
-     */
-    private static boolean readsVariableCursor(BindingValue compiled)
-    {
-        Domain domain = compiled.binding().domain();
-        return domain != null && domain.varCursor()
-                && !containsPerVariableMapCall(compiled.binding().expression());
-    }
-
-
-    /** Whether {@code e} contains, at any depth, a call declared to answer a per-variable map. */
-    private static boolean containsPerVariableMapCall(Expr e)
-    {
-        return switch (e)
-        {
-        case Expr.Call c -> answersPerVariable(c.name())
-                || c.args().stream().anyMatch(RuleRunner::containsPerVariableMapCall)
-                || c.kwargs().values().stream().anyMatch(RuleRunner::containsPerVariableMapCall);
-        case Expr.And a -> a.parts().stream().anyMatch(RuleRunner::containsPerVariableMapCall);
-        case Expr.Or o -> o.parts().stream().anyMatch(RuleRunner::containsPerVariableMapCall);
-        case Expr.Not n -> containsPerVariableMapCall(n.inner());
-        case Expr.Binary b -> containsPerVariableMapCall(b.left())
-                || containsPerVariableMapCall(b.right());
-        case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST && ((List<?>) lit.value()).stream()
-                .anyMatch(i -> i instanceof Expr x && containsPerVariableMapCall(x));
-        case Expr.Ref _ -> false;
-        };
-    }
-
-
-    private static boolean answersPerVariable(String name)
-    {
-        net.cumba.corej.core.expr.eval.FunctionDescriptor d = net.cumba.corej.core.expr.eval.FunctionRegistry
-                .descriptor(name);
-        return d != null && d.perVariableMap();
     }
 
 
