@@ -193,6 +193,31 @@ class CompiledBindingTest
     }
 
 
+    /**
+     * The rule guide: "`name` is the `$`-variable the check will use". A name without the `$` can
+     * never be read (a bare word is a column, or a function), so it is a load error, not a silently
+     * dead binding (coordinator ruling by precedent, PF-cumba-corej round 4).
+     */
+    @Test
+    void aBindingNameWithoutTheDollarIsALoadError() throws Exception
+    {
+        for (String name : new String[]
+        {
+                "x", "o1", "FLAG", "$"
+        })
+        {
+            Rule rule = load("AETERM == \"A\"", List.of(), name, "upper(AETERM)");
+            assertNotNull(rule.getLoadError(), name);
+            assertTrue(
+                    rule.getLoadError()
+                            .contains("binding name `" + name + "` is not a `$`-variable"),
+                    rule.getLoadError());
+        }
+        assertNull(load("AETERM == \"A\"", List.of(), "$x", "upper(AETERM)").getLoadError(),
+                "control: a `$`-name loads");
+    }
+
+
     @Test
     void aCompiledBindingWithoutANameIsALoadError() throws Exception
     {

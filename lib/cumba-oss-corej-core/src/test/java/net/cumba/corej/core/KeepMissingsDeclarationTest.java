@@ -123,7 +123,7 @@ class KeepMissingsDeclarationTest
         // A FIELD-FORM operation never passes through fromCall, so Jackson would bind the parameter
         // on a non-consuming operator without complaint if the loader did not re-run the guard.
         Rule rule = load("{\"Core\":{\"Id\":\"X-1\"},"
-                + "\"Bindings\":[{\"name\": \"o1\", \"expression\": \"variable_count(AVAL, keep_missings=true)\"}],"
+                + "\"Bindings\":[{\"name\": \"$o1\", \"expression\": \"variable_count(AVAL, keep_missings=true)\"}],"
                 + "\"Check\":{\"expression\":\"AVAL > 1\"}}");
         assertNotNull(rule.getLoadError(),
                 "the field form must reach the same rejection as the call form");

@@ -176,7 +176,7 @@ class ExpansionSurfacesTest
             new Exempt("/Bindings/*/name", Fate.CARRIED_VERBATIM,
                     "a binding's own $-name, the identifier a $-reference reads — never a token"
                             + " position; kept verbatim in the compiled binding, which is not"
-                            + " serialised, and a `&NAME&` name cannot be referenced"),
+                            + " serialised, and a `$&NAME&` name cannot be referenced"),
             new Exempt("/wildcardExclude/*", Fate.NOT_CARRIED,
                     "the wildcard mechanism's own field (WildcardExpander), never part of a token"
                             + " expansion"),
@@ -241,6 +241,11 @@ class ExpansionSurfacesTest
         if (path.matches("/Bindings/\\d+/expression"))
         {
             return "record_count(filter=(" + token + " == \"1\"))";
+        }
+        if (path.matches("/Bindings/\\d+/name"))
+        {
+            // a binding name is a $-variable (a name without `$` is a load error, round 4)
+            return "$" + token;
         }
         if (path.matches("/Match_Datasets/\\d+/Filter"))
         {

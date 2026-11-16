@@ -108,17 +108,17 @@ class ListOperandLevelEdgesTest
 
 
     /**
-     * A bare word is a column read (F14), judged by the scan even where a binding happens to carry
-     * the same name without its {@code $}: only a {@code $}-reference reads a binding's installed
-     * domain. The binding {@code FLAG} holds a dataset-level list; the column {@code FLAG} is read
-     * per row.
+     * A bare word is a column read (F14), judged by the scan even where a binding carries the same
+     * name behind its {@code $} (a binding name is always a {@code $}-variable, PF-cumba-corej
+     * round 4): only a {@code $}-reference reads a binding's installed domain. The binding
+     * {@code $FLAG} holds a dataset-level list; the column {@code FLAG} is read per row.
      */
     @Test
     void aBareColumnIsNoBindingReadEvenUnderABindingsName() throws IOException
     {
-        Rule rule = rule("FLAG", "[\"A\"]");
-        assertNotNull(rule.compiledBinding("FLAG"));
-        assertFalse(rule.compiledBinding("FLAG").needsCursor(), "the binding is dataset level");
+        Rule rule = rule("$FLAG", "[\"A\"]");
+        assertNotNull(rule.compiledBinding("$FLAG"));
+        assertFalse(rule.compiledBinding("$FLAG").needsCursor(), "the binding is dataset level");
         assertTrue(ListOperandLevel.needsCursor(parse("FLAG"), rule), "the column is per row");
         assertTrue(ListOperandLevel.readsRowCursor(parse("FLAG"), rule));
     }

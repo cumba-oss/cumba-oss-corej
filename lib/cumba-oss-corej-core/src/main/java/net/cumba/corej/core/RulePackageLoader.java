@@ -750,6 +750,15 @@ public final class RulePackageLoader
                         + expression + "` declares no `name:` — a binding is read only through its"
                         + " `$`-name");
             }
+            if (name.length() < 2 || name.charAt(0) != '$')
+            {
+                // the rule guide: "`name` is the `$`-variable the check will use" — a name
+                // without `$` can never be read (a bare word is a column), so it is refused
+                // (coordinator ruling by precedent, PF-cumba-corej round 4)
+                throw new net.cumba.corej.core.expr.RuleDefinitionException("binding name `" + name
+                        + "` is not a `$`-variable — a binding name is a `$`-variable (write `$"
+                        + name + "`): a name without `$` can never be read");
+            }
             if (!seen.add(name))
             {
                 throw new net.cumba.corej.core.expr.RuleDefinitionException("binding name `" + name
