@@ -1133,10 +1133,10 @@ public final class RuleRunner
                 List<CheckLevelPlan> levels = levelSkips == null ? null
                         : buildLevelPlans(rule, runnableLevels, declaredLevels, levelSkips,
                                 capabilityGaps.levelGaps(), check, ctx);
-                logKeyDropWarnings(keyDropWarnings);
+                RuleExecutionResult evaluated;
                 try
                 {
-                    return stampMerge(rule, mergedView,
+                    evaluated = stampMerge(rule, mergedView,
                             executeAgainst(rule, ruleId, message, check, ctx, levels));
                 }
                 catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)
@@ -1149,6 +1149,15 @@ public final class RuleRunner
                     return unusableProviderSkip(unusable, libraryProvider, ruleId, message,
                             ctx.getTable());
                 }
+                // CJ-2 C59: the drops are logged once the outcome is known, and only for a rule
+                // that did not SKIP — a skip raised DURING evaluation (an unusable inline Library
+                // answer above, an unresolvable codelist, a SKIPPED result) logs none
+                // (PF-cumba-corej round 3, RV-PF2 LOW-1: they were logged before evaluation)
+                if (evaluated.getStatus() != RuleExecutionStatus.SKIPPED)
+                {
+                    logKeyDropWarnings(keyDropWarnings);
+                }
+                return evaluated;
             }
             finally
             {

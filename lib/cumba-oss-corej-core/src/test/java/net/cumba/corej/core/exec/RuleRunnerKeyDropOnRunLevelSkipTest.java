@@ -35,4 +35,38 @@ class RuleRunnerKeyDropOnRunLevelSkipTest
                 lines.stream().filter(l -> l.contains("Match_Datasets SV")).toList(),
                 "C59: a rule a skip stopped reports no key it ignored");
     }
+
+    /** A Library whose codelist-attribute answer is empty — nothing usable. */
+    private static final class EmptyAttributes extends RuleRunnerEdgesTest.BaseProvider
+    {
+
+        @Override
+        public List<String> getCodelistAttribute(String aCtPackageId, String aCtAttribute)
+        {
+            return List.of();
+        }
+    }
+
+    /**
+     * C59 for a skip raised DURING evaluation: an inline per-record Library call whose provider
+     * answers nothing usable skips the rule (G-415) after the Check began — no key drop is logged
+     * (RV-PF2 LOW-1: the drops were logged before evaluation).
+     */
+    @Test
+    void anEvaluationTimeSkipLogsNoKeyDrop()
+    {
+        Rule rule = RuleRunnerEdgesTest.keyDropRule("TSVALCD not in get_codelist_attributes("
+                + "TSVCDREF, TSVCDVER, ct_attribute=\"Term CCODE\")", null);
+        IDataTable ae = RuleRunnerEdgesTest.keyDropAe();
+        List<RuleExecutionResult> out = new ArrayList<>();
+        List<String> lines = JoinKeyDropWarningTest.warnings(RuleRunner.class,
+                () -> out.add(RuleRunnerCalls.execute(rule, ae,
+                        RealTables.inventoryOf(ae, RuleRunnerEdgesTest.sv()), null,
+                        new EmptyAttributes())));
+        assertEquals(RuleExecutionStatus.SKIPPED, out.get(0).getStatus(),
+                out.get(0).getStatusMessage());
+        assertEquals(List.of(),
+                lines.stream().filter(l -> l.contains("Match_Datasets SV")).toList(),
+                "C59: a rule a skip stopped reports no key it ignored");
+    }
 }
