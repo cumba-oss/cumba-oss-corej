@@ -1157,6 +1157,14 @@ public final class RuleRunner
                 logAbsentColumnFolds(ruleId, evalTable, ctx);
             }
         }
+        catch (net.cumba.corej.core.expr.eval.UnresolvableCodelistException
+                | net.cumba.corej.core.expr.eval.UndeclaredRunOptionException skip)
+        {
+            // CJ-2 C59: execute() turns these into the rule's SKIP — a rule a skip stopped logs no
+            // key-drop WARNING (PF-cumba-corej round 2: it did, an undeclared
+            // collected_date_convention's run-level SKIP logged "key column … is ignored")
+            throw skip;
+        }
         catch (RuntimeException e)
         {
             logKeyDropWarnings(keyDropWarnings);
