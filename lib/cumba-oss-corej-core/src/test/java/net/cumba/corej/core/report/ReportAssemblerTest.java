@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * a header with no report at all, and the merge-partner guards of the v2 {@code Findings} rows (a
  * misaligned partner slab is refused, a row naming no record carries no partners).
  */
-class ReportAssemblerEdgesTest
+class ReportAssemblerTest
 {
 
     private static final String LEAD = "codetable_terms: ";

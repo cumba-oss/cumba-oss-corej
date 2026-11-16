@@ -11,10 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import net.cumba.corej.core.expr.RuleDefinitionException;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * {@link CaseFold} — the {@code upper()} / {@code lower()} fold compared without a folded copy
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Test;
  * Kelvin {@code K}, {@code Å}, {@code Ω}, {@code ϴ}), the fast limits themselves ({@code µ},
  * {@code À}) and the ASCII letter boundaries — and the fast path is measured to allocate nothing.
  */
+@Timeout(value = 3, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class CaseFoldTest
 {
 

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Pattern;
@@ -21,6 +22,7 @@ import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * ⭐ {@link GroupIndex} — the identity partition of {@code PLAN-corej-memory-footprint} phase 3 —
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test;
  * {@link #aWeakMixIsHarmlessWithTheVerificationAndCaughtWithout}) compare against the verified
  * index.
  */
+@Timeout(value = 3, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class GroupIndexTest
 {
 

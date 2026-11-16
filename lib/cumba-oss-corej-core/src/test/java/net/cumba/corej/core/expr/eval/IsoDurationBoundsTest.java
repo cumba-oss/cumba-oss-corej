@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -20,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * ranges</b> (Q1, owner 2026-10-07: {@code P1M} = [28 d, 31 d], {@code P1Y} = [365 d, 366 d]); a
  * leading {@code -} negates the hull; an invalid duration is unpositionable.
  */
+@Timeout(value = 3, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class IsoDurationBoundsTest
 {
 

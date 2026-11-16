@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.SplittableRandom;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * CJ-2 W7 (BOUND): {@link ScalarSemantics}' tolerant numeric equality at its exact boundary.
  */
+@Timeout(value = 1, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ScalarSemanticsTest
 {
 
@@ -29,6 +32,15 @@ class ScalarSemanticsTest
         assertTrue(ScalarSemantics.numericEquals(a, b));
         assertTrue(ScalarSemantics.numericEquals(b, a));
         assertFalse(ScalarSemantics.numericEquals(a, 999_999_999_989.0), "beyond ε");
+    }
+
+
+    /** One step of the multiplication: {@code 10^1} is ten, {@code 10^2} a hundred. */
+    @Test
+    void theFirstPowersOfTenAreTheirProducts()
+    {
+        assertEquals(10.0d, ScalarSemantics.exactPowerOfTen(1));
+        assertEquals(100.0d, ScalarSemantics.exactPowerOfTen(2));
     }
 
 

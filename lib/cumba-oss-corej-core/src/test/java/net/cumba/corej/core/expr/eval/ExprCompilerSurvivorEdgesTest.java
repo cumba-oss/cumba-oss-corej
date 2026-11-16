@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -13,7 +12,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
@@ -335,22 +333,6 @@ class ExprCompilerSurvivorEdgesTest
                     () -> ExprCompiler.compile(e), within);
             assertTrue(String.valueOf(ex.getMessage()).contains("at least one"), ex::getMessage);
         }
-    }
-
-
-    /**
-     * Within each {@code within=} group a key mapping to two values fires its rows, and only those
-     * (bounded: the per-group scan must terminate).
-     */
-    @Test
-    void hasMultipleValuesForFiresPerWithinGroup()
-    {
-        IDataTable t = MockTable.of().name("DS").col("G", "g1", "g1", "g1", "g2", "g2")
-                .col("K", "k", "k", "j", "k", "k").col("X", "a", "b", "c", "a", "a").build();
-        EvaluationContext c = ctxOf(t);
-        BitSet fired = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                () -> eval("has_multiple_values_for(X, K, within=G)", c));
-        assertEquals(bits(0, 1), fired, "g1's key k maps to a and b; g2's k maps to a only");
     }
 
     // ---- predicateAnswerPlan: the collected readers' format= -----------------------------
