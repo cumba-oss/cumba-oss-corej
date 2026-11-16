@@ -409,6 +409,15 @@ public final class SortKeys
                     && "desc".equals(c.name());
             Nulls nulls = nullsOf(fn, member);
             Expr column = column(member);
+            if (isDescriptor(column))
+            {
+                // SPEC §sort keys: a key is asc(COL) / desc(COL) / a bare column — a descriptor
+                // wraps a column (or num(COL)), never another descriptor (PF-cumba-corej round 3:
+                // asc(asc(X)) read the inner descriptor as a computed name member, at both slot
+                // forms; only the list form with a num() inside was refused, by stage A)
+                throw new ExpressionException(fn + " sort key " + ExpressionPrinter.print(member)
+                        + " must be a column, num(COL), asc(COL) or desc(COL)");
+            }
             if (column instanceof Expr.Call numCall && isNumericKey(numCall))
             {
                 // EL1: num(COL) — read before the computed-member reading (a num() is not a name
