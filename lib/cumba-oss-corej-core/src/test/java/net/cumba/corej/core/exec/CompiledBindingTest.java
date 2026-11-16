@@ -203,18 +203,62 @@ class CompiledBindingTest
     {
         for (String name : new String[]
         {
-                "x", "o1", "FLAG", "$"
+                "x", "o1", "FLAG"
         })
         {
             Rule rule = load("AETERM == \"A\"", List.of(), name, "upper(AETERM)");
             assertNotNull(rule.getLoadError(), name);
-            assertTrue(
-                    rule.getLoadError()
-                            .contains("binding name `" + name + "` is not a `$`-variable"),
+            assertTrue(rule.getLoadError()
+                    .contains("binding name `" + name
+                            + "` is not a `$`-variable — a binding name is a `$`-variable (write `$"
+                            + name + "`)"),
                     rule.getLoadError());
         }
         assertNull(load("AETERM == \"A\"", List.of(), "$x", "upper(AETERM)").getLoadError(),
                 "control: a `$`-name loads");
+    }
+
+
+    /**
+     * CL-PF3 LOW-A / LOW-B: a name led by {@code $} must be ONE identifier of the check language
+     * (the lexer's rule) as a whole — a lone {@code $}, an inner or trailing blank, or a character
+     * that ends the identifier is a load error, and it carries no "write `$X`" hint (the name has
+     * its {@code $} already; a lone {@code $} must not be told to write {@code $$}).
+     */
+    @Test
+    void aDollarNameThatIsNotOneIdentifierIsALoadErrorWithoutAHint() throws Exception
+    {
+        for (String name : new String[]
+        {
+                "$", "$a b", "$ a", "$a ", "$a)", "$a==1", "$a+b", "$\"q\"", "$a,b", "$a&b"
+        })
+        {
+            Rule rule = load("AETERM == \"A\"", List.of(), name, "upper(AETERM)");
+            assertNotNull(rule.getLoadError(), name);
+            assertTrue(rule.getLoadError().contains("binding name `" + name
+                    + "` is not a `$`-variable — a binding name is a `$`-variable: `$` and an"
+                    + " identifier that a check reads as one name"), rule.getLoadError());
+            assertFalse(rule.getLoadError().contains("(write"), rule.getLoadError());
+        }
+    }
+
+
+    /**
+     * The lexer is the authority on what one identifier is: a name it reads as one token loads, and
+     * a check reads the binding through it — including identifier characters beyond letters, digits
+     * and {@code _} that the lexer allows (here {@code -}).
+     */
+    @Test
+    void aDollarNameTheLexerReadsAsOneIdentifierLoadsAndIsRead() throws Exception
+    {
+        for (String name : new String[]
+        {
+                "$x", "$a_1", "$A1", "$-x", "$a-b"
+        })
+        {
+            Rule rule = loadClean(name + " == \"HEADACHE\"", name, "upper(AETERM)");
+            assertEquals(Set.of(0L, 2L), firedRows(run(rule, ae())), name);
+        }
     }
 
 

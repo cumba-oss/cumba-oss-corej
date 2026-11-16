@@ -723,6 +723,33 @@ public final class RulePackageLoader
 
 
     /**
+     * Whether {@code name} (led by {@code $}) is exactly one identifier token of the check
+     * language, so a check can read it as one {@code $}-reference: {@code $x}, {@code $a_1},
+     * {@code $&DOM&} are; a lone {@code $}, {@code $a b}, {@code $a)} or text the lexer refuses are
+     * not. The lexer is the authority — no second copy of its character classes.
+     */
+    static boolean isOneIdentifier(String name)
+    {
+        if (name.length() < 2)
+        {
+            return false;
+        }
+        List<net.cumba.corej.core.expr.Token> tokens;
+        try
+        {
+            tokens = net.cumba.corej.core.expr.ExpressionLexer.tokenize(name);
+        }
+        catch (net.cumba.corej.core.expr.ExpressionException unreadable)
+        {
+            return false;
+        }
+        return tokens.size() == 2
+                && tokens.get(0).type() == net.cumba.corej.core.expr.TokenType.IDENT
+                && name.equals(tokens.get(0).text());
+    }
+
+
+    /**
      * Wave 0 ({@code PLAN-binding-expressions} §5.1 R1), W8: parses each authored binding once.
      *
      * @return the compiled bindings in authored order, or {@code null} when there are none
@@ -750,7 +777,7 @@ public final class RulePackageLoader
                         + expression + "` declares no `name:` — a binding is read only through its"
                         + " `$`-name");
             }
-            if (name.length() < 2 || name.charAt(0) != '$')
+            if (name.charAt(0) != '$')
             {
                 // the rule guide: "`name` is the `$`-variable the check will use" — a name
                 // without `$` can never be read (a bare word is a column), so it is refused
@@ -758,6 +785,14 @@ public final class RulePackageLoader
                 throw new net.cumba.corej.core.expr.RuleDefinitionException("binding name `" + name
                         + "` is not a `$`-variable — a binding name is a `$`-variable (write `$"
                         + name + "`): a name without `$` can never be read");
+            }
+            if (!isOneIdentifier(name))
+            {
+                // the whole name must be what a check reads as ONE `$`-reference: the lexer's
+                // identifier, nothing before, after or inside it (round 5, CL-PF3 LOW-B)
+                throw new net.cumba.corej.core.expr.RuleDefinitionException("binding name `" + name
+                        + "` is not a `$`-variable — a binding name is a `$`-variable: `$` and"
+                        + " an identifier that a check reads as one name");
             }
             if (!seen.add(name))
             {
