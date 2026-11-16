@@ -1059,8 +1059,9 @@ public final class GroupedAggregate
                             List.of(groupedNames.get(i)), recordTable, List.of(recordNames.get(i)));
                     continue;
                 }
-                // the source column's DECLARED type: the merged column maps MISSING (unknown, no
-                // kind — D4-R6a) to STRING, which would judge a Char/Num pair no column has.
+                // the source column's DECLARED type: the joined column the group read appends
+                // (GroupReadTable.resolve) maps MISSING (unknown, no kind — D4-R6a) to STRING,
+                // which would judge a Char/Num pair no column has.
                 // SVY OQ11 (B5 T7 / M2): the blankness too is the SOURCE column's, asked of the
                 // entry's lookup — the merged column reads blank wherever no row matched (D72a-1)
                 DataValueType declared = sourceTypes.get(i);

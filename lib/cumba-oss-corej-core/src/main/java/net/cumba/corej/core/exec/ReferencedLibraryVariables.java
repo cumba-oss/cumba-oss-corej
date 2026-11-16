@@ -134,8 +134,6 @@ public final class ReferencedLibraryVariables
         {
             return EMPTY;
         }
-        List<Object> out = List.copyOf(names);
-        ListValueGuard.requireNoNullElement(out, () -> NAME + "(" + aDomain + ")");
-        return out;
+        return List.copyOf(names);
     }
 }

@@ -5,19 +5,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.expr.CheckToExpr;
-import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.convert.BindingInliner;
 import net.cumba.corej.core.expr.eval.MetadataExprScan;
 import net.cumba.corej.core.model.CheckCondition;
-import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.LevelCheck;
 import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.VariableUniverse;
 import net.cumba.datatable.report.Severity;
-import org.jspecify.annotations.Nullable;
 
 /**
  * ⭐ <b>The one decision whether a rule can run without a Define-XML</b>
@@ -174,19 +171,13 @@ public record DefineNeed(boolean reads, boolean unguarded)
     }
 
 
-    /** One condition's reads: its expression, or a typed tree's bare operand gate, unguarded. */
+    /**
+     * One condition's reads: its expression surface ({@link CheckToExpr#toExpr} is total over the
+     * sealed condition tree, so every level has one).
+     */
     private static void walkCondition(Walk walk, CheckCondition condition)
     {
-        Expr expr = expressionOf(condition);
-        if (expr != null)
-        {
-            walk.visit(expr, false);
-        }
-        else if (RuleRunner.referencesOperandPrefix(condition, "define_"))
-        {
-            // a typed tree with no expression surface: its bare operand gate, unguarded
-            walk.read(false);
-        }
+        walk.visit(CheckToExpr.toExpr(condition), false);
     }
 
 
@@ -240,23 +231,6 @@ public record DefineNeed(boolean reads, boolean unguarded)
             return false;
         }
         return unguarded || presence != DefinePresence.ABSENT;
-    }
-
-
-    private static @Nullable Expr expressionOf(CheckCondition level)
-    {
-        if (level instanceof CheckConditionExpression expression)
-        {
-            return expression.expr();
-        }
-        try
-        {
-            return CheckToExpr.toExpr(level);
-        }
-        catch (ExpressionException _)
-        {
-            return null;
-        }
     }
 
 

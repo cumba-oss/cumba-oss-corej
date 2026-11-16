@@ -102,30 +102,6 @@ public final class CodelistAttributes
     }
 
 
-    /**
-     * The union of {@code attribute} over every distinct CT package the rows resolve to, in row
-     * order. Mirrors the retired operation arm exactly: a missing target or version cell reads as
-     * {@code ""}.
-     *
-     * @param provider
-     *            the Library provider
-     * @param target
-     *            the target values ({@code TSVCDREF})
-     * @param version
-     *            the version values ({@code TSVCDVER})
-     * @param attribute
-     *            the CT attribute to extract
-     * @param rowCount
-     *            the rows to read
-     * @return the attribute values; empty when nothing resolves
-     */
-    static List<String> resolve(MetadataProvider provider, Vector target, Vector version,
-            String attribute, int rowCount)
-    {
-        return attributes(provider, packageIds(provider, target, version, rowCount), attribute);
-    }
-
-
     /** The distinct CT package ids the rows resolve, in row order. */
     private static List<String> packageIds(MetadataProvider provider, Vector target, Vector version,
             int rowCount)

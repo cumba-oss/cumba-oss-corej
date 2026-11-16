@@ -602,8 +602,6 @@ public final class Distinct
         {
             List<Object> values = valueSet(memberAt, block, keep);
             Object key = block.key();
-            // Register NNL §1 — the birth site of a per-row list value.
-            ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + key);
             if (byKey.put(key, values) != null)
             {
                 throw GroupedAggregate.sharedKey(NAME, key);

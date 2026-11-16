@@ -156,10 +156,7 @@ public final class ReferencedDatasetVariables
         {
             return EMPTY;
         }
-        List<Object> names = List.copyOf(columns);
-        // Register NNL §1 — the birth site of a per-row list value.
-        ListValueGuard.requireNoNullElement(names, () -> NAME + "(" + domain + ")");
-        return names;
+        return List.copyOf(columns);
     }
 
 

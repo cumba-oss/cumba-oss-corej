@@ -278,7 +278,6 @@ public final class Sequence
         int rowCount = (int) Math.min(Integer.MAX_VALUE, table.getRowCount());
         List<Object> values = ordered(targetCells(ctx, table, spec.target(), foreign), table, keys,
                 IndexHelper.Rows.all(rowCount), keep);
-        ListValueGuard.requireNoNullElement(values, () -> NAME);
         return ConstVector.of(values, () -> NAME);
     }
 
@@ -346,7 +345,6 @@ public final class Sequence
         {
             List<Object> values = ordered(cellAt, table, keys, block, keep);
             Object key = block.key();
-            ListValueGuard.requireNoNullElement(values, () -> NAME + " group " + key);
             if (byKey.put(key, values) != null)
             {
                 throw GroupedAggregate.sharedKey(NAME, key);

@@ -1262,8 +1262,6 @@ public final class LibraryLists
             {
                 List<Object> terms = List.copyOf(submissionValues(
                         provider.getCodelistsOfInstrument(ctClass, ctRole, category)));
-                ListValueGuard.requireNoNullElement(terms,
-                        () -> CT_CLASS_TERMS + "(instrument=" + category + ")");
                 byInstrument.put(category, terms);
             }
         }
