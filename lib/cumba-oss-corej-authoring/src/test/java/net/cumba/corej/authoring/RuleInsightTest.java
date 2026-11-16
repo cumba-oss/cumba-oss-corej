@@ -255,6 +255,10 @@ class RuleInsightTest
         u.entries().forEach(e -> byName.put(e.dataset(), e));
         assertTrue(byName.get("ADAE").inScope(), byName.get("ADAE").toString());
         assertFalse(byName.get("OCCDS").inScope(), byName.get("OCCDS").toString());
+        String why = byName.get("OCCDS").mismatch();
+        assertNotNull(why);
+        assertTrue(why.startsWith("no subclass detected but rule has Scope.Subclasses.Include")
+                && why.contains("is in Scope.Subclasses.Within"), why);
         assertTrue(byName.get("ADMDBDS").inScope(), byName.get("ADMDBDS").toString());
         assertTrue(byName.get("BDS for TTE").inScope(), byName.get("BDS for TTE").toString());
     }

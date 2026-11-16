@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.List;
 import net.cumba.corej.authoring.FunctionHelp.Entry;
 import net.cumba.corej.authoring.FunctionHelp.Parameter;
@@ -13,6 +15,12 @@ import org.junit.jupiter.api.Test;
 
 class FunctionHelpTest
 {
+
+    /**
+     * The bound on one parse: a few milliseconds of work, so a row scan that stops advancing (an
+     * escaped pipe read again and again) fails here instead of hanging the run.
+     */
+    private static final Duration BOUND = Duration.ofSeconds(2);
 
     private static final String PAGE = """
             # Function reference
@@ -59,10 +67,16 @@ class FunctionHelpTest
             The variable currently iterated.
             """;
 
+    private static FunctionHelp parse(String aMarkdown)
+    {
+        return assertTimeoutPreemptively(BOUND, () -> FunctionHelp.parse(aMarkdown));
+    }
+
+
     @Test
     void sectionsBecomeEntries()
     {
-        FunctionHelp help = FunctionHelp.parse(PAGE);
+        FunctionHelp help = parse(PAGE);
         assertEquals(List.of("concat", "var_exists", "varname"),
                 List.copyOf(help.entries().keySet()));
         Entry concat = help.entry("concat");
@@ -87,7 +101,7 @@ class FunctionHelpTest
     @Test
     void aSectionWithoutATableHasNoParameters()
     {
-        FunctionHelp help = FunctionHelp.parse(PAGE);
+        FunctionHelp help = parse(PAGE);
         Entry varname = help.entry("varname");
         assertNotNull(varname);
         assertEquals(List.of(), varname.parameters());
@@ -99,7 +113,7 @@ class FunctionHelpTest
     @Test
     void anAliasPointsAtItsSection()
     {
-        FunctionHelp help = FunctionHelp.parse(PAGE);
+        FunctionHelp help = parse(PAGE);
         assertNull(help.entry("var_not_exists"));
         assertEquals("var_exists", help.aliasOf("var_not_exists"));
         assertNull(help.aliasOf("concat"), "a section of its own is not an alias");
@@ -111,7 +125,7 @@ class FunctionHelpTest
     @Test
     void anEmptyPageHasNoEntries()
     {
-        assertEquals(0, FunctionHelp.parse("# nothing here\n").entries().size());
+        assertEquals(0, parse("# nothing here\n").entries().size());
     }
 
 
@@ -122,7 +136,7 @@ class FunctionHelpTest
     @Test
     void aShortOrUnclosedRowKeepsWhatItHas()
     {
-        Entry f = FunctionHelp.parse("""
+        Entry f = parse("""
                 ### f
 
                 `f(a, b, c, d)` → **value**

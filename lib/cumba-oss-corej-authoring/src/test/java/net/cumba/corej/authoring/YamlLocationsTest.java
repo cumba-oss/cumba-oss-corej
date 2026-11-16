@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import net.cumba.corej.authoring.RuleDiagnostic.TextRange;
 import net.cumba.corej.authoring.RuleDiagnostic.YamlPath;
 import org.junit.jupiter.api.Test;
@@ -75,7 +77,8 @@ class YamlLocationsTest
         YamlLocations.ValueLocation v = YamlLocations.index(aDoc)
                 .valueOf(YamlPath.of("Check/expression"));
         assertNotNull(v, "the expression value is indexed");
-        return v.rangeAt(aOffset);
+        // bounded: a re-scan that stops advancing fails here instead of hanging the run
+        return assertTimeoutPreemptively(Duration.ofSeconds(2), () -> v.rangeAt(aOffset));
     }
 
 

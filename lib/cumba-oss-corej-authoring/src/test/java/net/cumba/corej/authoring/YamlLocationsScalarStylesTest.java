@@ -3,9 +3,12 @@ package net.cumba.corej.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import net.cumba.corej.authoring.RuleDiagnostic.TextRange;
 import net.cumba.corej.authoring.RuleDiagnostic.YamlPath;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +29,29 @@ class YamlLocationsScalarStylesTest
 {
 
     /**
+     * The bound on one re-scan: microseconds of work, so a scan that stops advancing (an escape or
+     * a fold read again and again) fails here instead of hanging the run.
+     */
+    private static final Duration BOUND = Duration.ofSeconds(2);
+
+    /** {@link YamlLocations.ValueLocation#rangeAt(int)} under {@link #BOUND}. */
+    private static @Nullable TextRange bounded(YamlLocations.ValueLocation aValue, int aOffset)
+    {
+        return assertTimeoutPreemptively(BOUND, () -> aValue.rangeAt(aOffset));
+    }
+
+    /** A value built directly on line 1, column 1, whose re-scan is bounded. */
+    private record Raw(YamlLocations.ValueLocation value)
+    {
+
+        @Nullable
+        TextRange rangeAt(int aOffset)
+        {
+            return bounded(value, aOffset);
+        }
+    }
+
+    /**
      * Every offset of the value at {@code aPath}, 0 to the text's length inclusive, as
      * {@code "offset=line:column"} (or {@code offset=null}).
      */
@@ -42,7 +68,7 @@ class YamlLocationsScalarStylesTest
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i <= aValue.text().length(); i++)
         {
-            TextRange r = aValue.rangeAt(i);
+            TextRange r = bounded(aValue, i);
             if (i > 0)
             {
                 sb.append(' ');
@@ -60,10 +86,16 @@ class YamlLocationsScalarStylesTest
     }
 
 
-    /** A value built directly on line 1, column 1 of {@code aLines}. */
-    private static YamlLocations.ValueLocation raw(String aText, String... aLines)
+    private static String offsets(Raw aValue)
     {
-        return new YamlLocations.ValueLocation(aLines, 1, 1, aText);
+        return offsets(aValue.value());
+    }
+
+
+    /** A value built directly on line 1, column 1 of {@code aLines}. */
+    private static Raw raw(String aText, String... aLines)
+    {
+        return new Raw(new YamlLocations.ValueLocation(aLines, 1, 1, aText));
     }
 
     @Nested
@@ -237,6 +269,16 @@ class YamlLocationsScalarStylesTest
         }
 
 
+        /** An anchor or a tag before the scalar on its line is skipped, not mapped. */
+        @Test
+        void aPropertyBeforeTheScalarIsSkipped()
+        {
+            assertEquals("0=2:18 1=2:19", expression("Check:\n  expression: &a X\n"));
+            assertEquals("0=2:21 1=2:22", expression("Check:\n  expression: !!str X\n"));
+            assertEquals("0=2:24 1=2:25", expression("Check:\n  expression: !!str &a X\n"));
+        }
+
+
         /** An anchor or a tag that ends its line: the scalar's own line is not re-scanned. */
         @Test
         void aPropertyThatEndsItsLineHasNoRange()
@@ -323,6 +365,56 @@ class YamlLocationsScalarStylesTest
             assertNull(raw("abc", "\"ab\\").rangeAt(0), "an escaped break on the last line");
             assertNull(raw("abX", "\"ab\\", "   ").rangeAt(0),
                     "an escaped break onto a blank line");
+        }
+
+
+        /** A quoted scalar whose source never closes its quote is refused. */
+        @Test
+        void aQuotedScalarWithoutItsClosingQuoteIsRefused()
+        {
+            assertNull(raw("ab", "\"ab").rangeAt(0), "double-quoted");
+            assertNull(raw("ab", "'ab").rangeAt(0), "single-quoted");
+        }
+
+
+        /**
+         * A single-quoted scalar ends at a quote that is not the first of a doubled one, whatever
+         * follows it.
+         */
+        @Test
+        void aSingleQuotedScalarEndsAtAnUndoubledQuote()
+        {
+            assertEquals("0=1:2 1=1:3 2=1:4", offsets(raw("ab", "'ab':")));
+            assertEquals("0=1:2 1=1:3 2=1:4", offsets(raw("ab", "'ab'")));
+            assertNull(raw("ab", "'ab''").rangeAt(0), "a doubled quote continues the scalar");
+        }
+
+
+        /** A plain scalar may end at a key's {@code ":"} — before a blank or the line's end. */
+        @Test
+        void aPlainScalarEndsAtAKeyIndicator()
+        {
+            assertEquals("0=1:1 1=1:2 2=1:3", offsets(raw("ab", "ab: 1")));
+            assertEquals("0=1:1 1=1:2 2=1:3", offsets(raw("ab", "ab:")));
+            assertEquals("0=1:1 1=1:2 2=1:3", offsets(raw("ab", "ab, c")));
+            assertNull(raw("ab", "ab:c").rangeAt(0), "a ':' inside the scalar");
+        }
+
+
+        /**
+         * Two escapes in a row each map to their own source; an escape the text disagrees with, one
+         * that is not an escape at all, or a hex escape that names no code point refuses the map
+         * even before the text is complete.
+         */
+        @Test
+        void escapesAreReadOnceEach()
+        {
+            assertEquals("0=1:3 1=1:5 2=1:6", offsets(raw("\n\n", "\"\\n\\n\"")));
+            assertNull(raw("\uD83D\uD83D\uDE00", "\"\\U0001F600\"").rangeAt(0),
+                    "the second half of a surrogate pair the text lacks");
+            assertNull(raw("A", "\"\\q\"").rangeAt(0), "an unknown escape");
+            assertNull(raw("A", "\"\\xZZ\"").rangeAt(0), "not hex");
+            assertNull(raw("A", "\"\\U00110000\"").rangeAt(0), "not a code point");
         }
 
 

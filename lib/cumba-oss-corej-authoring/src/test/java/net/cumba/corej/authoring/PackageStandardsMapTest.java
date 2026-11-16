@@ -61,6 +61,22 @@ class PackageStandardsMapTest
 
 
     /**
+     * D11: the {@code .cdt} harness asks with the library token ({@code adamig}), the map is keyed
+     * by the display name ({@code ADaMIG}): one spelling decides, case-insensitively.
+     */
+    @Test
+    void theStandardIsLookedUpCaseInsensitively(@TempDir Path aBase) throws IOException
+    {
+        write(aBase, MAP);
+        PackageStandardsMap map = PackageStandardsMap.load(aBase);
+        assertEquals(map.forPackage("ADaMIG", "1.3"), map.forPackage("adamig", "1.3"));
+        assertEquals(List.of(new StandardRef("sdtmig/3-4", StandardRef.Role.PRIMARY)),
+                map.forPackage("sdtmig", "3.4"), "the second key of the map");
+        assertEquals(List.of(), map.forPackage("sendig", "3.1"), "still unmapped");
+    }
+
+
+    /**
      * {@code PLAN-engine-tig-standard-runs} X-21 / X-34 (PN-C11): a TIG leg package answers its one
      * primary, and the ADaM leg its declared SDTM-leg companion (TX-D10) — the map's existing
      * shape, keyed by the leg package's standard token.

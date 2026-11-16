@@ -1,6 +1,7 @@
 package net.cumba.corej.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -158,7 +159,7 @@ class StrictYamlParserTest
             p.nextToken();
             p.nextToken();
             assertEquals(JsonToken.START_ARRAY, p.currentToken());
-            p.skipChildren();
+            assertSame(p, p.skipChildren(), "skipping a sequence answers the parser itself");
             assertEquals(JsonToken.END_ARRAY, p.currentToken());
             assertEquals(JsonToken.FIELD_NAME, p.nextToken());
             assertEquals("c", p.currentName());
@@ -181,5 +182,24 @@ class StrictYamlParserTest
         assertEquals(3, flow.length());
         assertEquals(List.of("m", "k"), flow.path());
         assertEquals(1, refusal("a: 1\na: 2\n").length(), "a plain key is its text");
+    }
+
+
+    /**
+     * An explicit key ({@code ? }) may end its line on its closing quote, or not close on its line
+     * at all: the first is ranged as written, the second (a multi-line key) falls back to its text.
+     */
+    @Test
+    void anExplicitQuotedKeyIsRangedOnItsOwnLine()
+    {
+        assertEquals(3, refusal("? 'a'\n: 1\n? 'a'\n: 2\n").length(),
+                "a single-quoted key closing at the line's end");
+        assertEquals(3, refusal("? \"a\"\n: 1\n? \"a\"\n: 2\n").length(),
+                "a double-quoted key closing at the line's end");
+        YamlStrictnessException e = refusal("? \"a\n  b\"\n: 1\n? \"a\n  b\"\n: 2\n");
+        assertEquals(List.of("a b"), e.path());
+        assertEquals(3, e.length(), "a key that does not close on its line is its text");
+        assertEquals(3, refusal("? 'a\n  b'\n: 1\n? 'a\n  b'\n: 2\n").length(),
+                "single-quoted, over two lines");
     }
 }

@@ -183,4 +183,65 @@ class DirectiveHelpTest
         assertEquals("the directive reference has two sections #test: the second would silently"
                 + " replace the first", e.getMessage());
     }
+
+
+    /**
+     * A fence is opaque: a known title inside it, even at a paragraph start within the fence, opens
+     * no sub-section.
+     */
+    @Test
+    void aTitleInsideAFenceOpensNoSubSection()
+    {
+        Entry e = DirectiveHelp.parse("""
+                ### #x
+
+                `#x`
+
+                The summary.
+
+                **Example**
+
+                ```
+                #x one
+
+                **Constraints** inside the fence
+                ```
+                """).entry("x");
+        assertNotNull(e);
+        assertEquals(List.of("Example"), List.copyOf(e.sections().keySet()));
+        assertEquals("```\n#x one\n\n**Constraints** inside the fence\n```",
+                e.sections().get("Example"));
+    }
+
+
+    /**
+     * Outside a sub-section a fence ends a summary that precedes it, but not one that has not
+     * started: the summary is the first paragraph of text, never code.
+     */
+    @Test
+    void aFenceEndsTheSummaryOnlyOnceItHasStarted()
+    {
+        Entry after = DirectiveHelp.parse("""
+                ### #x
+
+                The summary.
+                ```
+                code
+                ```
+                More text.
+                """).entry("x");
+        assertNotNull(after);
+        assertEquals("The summary.", after.summary());
+        Entry before = DirectiveHelp.parse("""
+                ### #x
+
+                ```
+                code
+                ```
+                The summary.
+                """).entry("x");
+        assertNotNull(before);
+        assertEquals("The summary.", before.summary());
+        assertEquals(Map.of(), before.sections());
+    }
 }
