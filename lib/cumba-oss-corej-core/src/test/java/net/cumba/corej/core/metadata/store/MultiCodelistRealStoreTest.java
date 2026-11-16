@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,9 +15,6 @@ import java.util.Objects;
 import net.cumba.cdisc.metadata.store.MetadataStore;
 import net.cumba.cdisc.metadata.store.RealCorpusLocator;
 import net.cumba.cdisc.metadata.store.StoredCtPackage;
-import net.cumba.cdisc.metadata.store.pickle.LocalPickleSource;
-import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
-import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
 import net.cumba.cdisc.metadata.store.standards.StandardsMetadata;
 import net.cumba.cdisc.metadata.store.standards.StandardsRequest;
 import net.cumba.corej.core.RulePackageLoader;
@@ -48,7 +43,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} section 4 rows 16-19, 21-25; T2 and
@@ -97,9 +91,6 @@ class MultiCodelistRealStoreTest
 
     private static final DatasetResolver NO_RESOLVER = _ -> null;
 
-    @TempDir
-    private static Path sharedTemp;
-
     private static @Nullable MetadataStore store;
 
     private static @Nullable StoreMetadataProviderFactory factory;
@@ -108,18 +99,10 @@ class MultiCodelistRealStoreTest
     static void seedTheProductsAndEightCtPackages() throws IOException
     {
         assumeTrue(RealCorpusLocator.locate().isPresent(), RealCorpusLocator.ABSENT_MESSAGE);
-        Path corpus = RealCorpusLocator.locate().orElseThrow();
-        Path source = Files.createDirectories(sharedTemp.resolve("products-and-ct"));
-        for (String file : List.of("standards_details.pkl", "standards_models.pkl",
-                SDTMCT_2025 + ".pkl", CDASHCT_2025 + ".pkl", SDTMCT_2021 + ".pkl",
-                CDASHCT_2021 + ".pkl", SDTMCT_2021_06 + ".pkl", SDTMCT_2019_09 + ".pkl",
-                SENDCT_2025 + ".pkl", ADAMCT_2025 + ".pkl"))
-        {
-            Files.copy(corpus.resolve(file), source.resolve(file));
-        }
-        Path target = sharedTemp.resolve("store.zip");
-        new PickleStoreSeeder(new LocalPickleSource(source)).seed(StoreSeedOptions.of(target));
-        store = MetadataStore.open(target);
+        store = MetadataStore.open(RealCorpusStores.seeded(List.of("standards_details.pkl",
+                "standards_models.pkl", SDTMCT_2025 + ".pkl", CDASHCT_2025 + ".pkl",
+                SDTMCT_2021 + ".pkl", CDASHCT_2021 + ".pkl", SDTMCT_2021_06 + ".pkl",
+                SDTMCT_2019_09 + ".pkl", SENDCT_2025 + ".pkl", ADAMCT_2025 + ".pkl")).store());
         factory = new StoreMetadataProviderFactory(store);
     }
 

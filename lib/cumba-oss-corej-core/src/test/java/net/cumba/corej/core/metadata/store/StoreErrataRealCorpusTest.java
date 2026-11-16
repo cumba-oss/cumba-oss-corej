@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -23,16 +21,12 @@ import net.cumba.cdisc.metadata.store.StoredField;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
 import net.cumba.cdisc.metadata.store.StoredVariableSet;
-import net.cumba.cdisc.metadata.store.pickle.LocalPickleSource;
-import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
 import net.cumba.cdisc.metadata.store.seed.SeedFixtures;
-import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
 import net.cumba.cdisc.metadata.store.seed.StoreSeedReport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * ⭐ The errata register against the REAL seed source (PLAN-store-library-content-errata, D4): a
@@ -60,9 +54,6 @@ import org.junit.jupiter.api.io.TempDir;
 class StoreErrataRealCorpusTest
 {
 
-    @TempDir
-    private static Path sharedTemp;
-
     private static @Nullable StoreSeedReport report;
 
     private static @Nullable MetadataStore store;
@@ -71,18 +62,11 @@ class StoreErrataRealCorpusTest
     static void seedProductsOnly() throws IOException
     {
         assumeTrue(RealCorpusLocator.locate().isPresent(), RealCorpusLocator.ABSENT_MESSAGE);
-        Path corpus = RealCorpusLocator.locate().orElseThrow();
-        Path source = Files.createDirectories(sharedTemp.resolve("products-only"));
         // PLAN-bugfix-ct-quoted-values P1b: the one CT package the register names (ct.1, #493)
-        for (String file : List.of("standards_details.pkl", "standards_models.pkl",
-                "sendct-2018-12-21.pkl"))
-        {
-            Files.copy(corpus.resolve(file), source.resolve(file));
-        }
-        Path target = sharedTemp.resolve("store.zip");
-        report = new PickleStoreSeeder(new LocalPickleSource(source))
-                .seed(StoreSeedOptions.of(target));
-        store = MetadataStore.open(target);
+        RealCorpusStores.Seeded seeded = RealCorpusStores.seeded(
+                List.of("standards_details.pkl", "standards_models.pkl", "sendct-2018-12-21.pkl"));
+        report = seeded.report();
+        store = MetadataStore.open(seeded.store());
     }
 
 

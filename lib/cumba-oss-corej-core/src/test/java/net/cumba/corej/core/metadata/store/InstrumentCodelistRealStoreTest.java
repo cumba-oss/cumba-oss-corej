@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,9 +14,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import net.cumba.cdisc.metadata.store.MetadataStore;
 import net.cumba.cdisc.metadata.store.RealCorpusLocator;
-import net.cumba.cdisc.metadata.store.pickle.LocalPickleSource;
-import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
-import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
 import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.MetadataKeys;
@@ -28,7 +23,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The instrument convention of {@code ct_class_terms(…, instrument=)} on OUR metadata store seeded
@@ -52,9 +46,6 @@ class InstrumentCodelistRealStoreTest
     private static final Map<String, List<String>> MISSES = Map.of("Questionnaire/Test Code",
             List.of("FACT104TC"), "Questionnaire/Test Name", List.of("FACT104TN"));
 
-    @TempDir
-    private static Path sharedTemp;
-
     private static @Nullable MetadataStore store;
 
     private static @Nullable MetadataProvider provider;
@@ -63,15 +54,9 @@ class InstrumentCodelistRealStoreTest
     static void seedTheProductsAndOneCtPackage() throws IOException
     {
         assumeTrue(RealCorpusLocator.locate().isPresent(), RealCorpusLocator.ABSENT_MESSAGE);
-        Path corpus = RealCorpusLocator.locate().orElseThrow();
-        Path source = Files.createDirectories(sharedTemp.resolve("products-and-ct"));
-        for (String file : List.of("standards_details.pkl", "standards_models.pkl", CT + ".pkl"))
-        {
-            Files.copy(corpus.resolve(file), source.resolve(file));
-        }
-        Path target = sharedTemp.resolve("store.zip");
-        new PickleStoreSeeder(new LocalPickleSource(source)).seed(StoreSeedOptions.of(target));
-        store = MetadataStore.open(target);
+        store = MetadataStore.open(RealCorpusStores
+                .seeded(List.of("standards_details.pkl", "standards_models.pkl", CT + ".pkl"))
+                .store());
         provider = new StoreMetadataProviderFactory(store).forSdtm("sdtmig", "3-4", List.of(CT))
                 .orElseThrow();
     }

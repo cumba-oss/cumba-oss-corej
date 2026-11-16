@@ -7,16 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.cumba.cdisc.metadata.store.MetadataStore;
 import net.cumba.cdisc.metadata.store.RealCorpusLocator;
-import net.cumba.cdisc.metadata.store.pickle.LocalPickleSource;
-import net.cumba.cdisc.metadata.store.seed.PickleStoreSeeder;
-import net.cumba.cdisc.metadata.store.seed.StoreSeedOptions;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RuleExecutionResult;
@@ -25,6 +20,7 @@ import net.cumba.corej.core.exec.RuleRunnerCalls;
 import net.cumba.corej.core.exec.Violation;
 import net.cumba.corej.core.expr.eval.CdashCtRuleTexts;
 import net.cumba.corej.core.metadata.DefineMetadataListCodec;
+import net.cumba.corej.core.metadata.store.RealCorpusStores;
 import net.cumba.corej.core.metadata.store.StoreMetadataProviderFactory;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
@@ -33,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * G-515 ({@code PLAN-corej-engine-cdash-multi-codelist-fields} section 4 rows 23-24, T5; review
@@ -57,9 +52,6 @@ class MultiCodelistPartialResolutionRunTest
     /** No ISBDAGT yet (first published in {@code sdtmct-2021-09-24}). */
     private static final String SDTMCT_2021_06 = "sdtmct-2021-06-25";
 
-    @TempDir
-    private static Path sharedTemp;
-
     private static @Nullable MetadataStore store;
 
     private static @Nullable StoreMetadataProviderFactory factory;
@@ -68,16 +60,8 @@ class MultiCodelistPartialResolutionRunTest
     static void seedTheProductsAndTwoSdtmCtPackages() throws IOException
     {
         assumeTrue(RealCorpusLocator.locate().isPresent(), RealCorpusLocator.ABSENT_MESSAGE);
-        Path corpus = RealCorpusLocator.locate().orElseThrow();
-        Path source = Files.createDirectories(sharedTemp.resolve("products-and-ct"));
-        for (String file : List.of("standards_details.pkl", "standards_models.pkl",
-                SDTMCT_2025 + ".pkl", SDTMCT_2021_06 + ".pkl"))
-        {
-            Files.copy(corpus.resolve(file), source.resolve(file));
-        }
-        Path target = sharedTemp.resolve("store.zip");
-        new PickleStoreSeeder(new LocalPickleSource(source)).seed(StoreSeedOptions.of(target));
-        store = MetadataStore.open(target);
+        store = MetadataStore.open(RealCorpusStores.seeded(List.of("standards_details.pkl",
+                "standards_models.pkl", SDTMCT_2025 + ".pkl", SDTMCT_2021_06 + ".pkl")).store());
         factory = new StoreMetadataProviderFactory(store);
     }
 
