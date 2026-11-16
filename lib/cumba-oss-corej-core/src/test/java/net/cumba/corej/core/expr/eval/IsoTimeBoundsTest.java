@@ -39,11 +39,12 @@ class IsoTimeBoundsTest
 
 
     @Test
-    void leadingTAndWhitespaceAreAccepted()
+    void leadingTAndTrailingWhitespaceAreAccepted()
     {
-        // SPEC §1.1 spells the partial time "T10".
+        // SPEC §1.1 spells the partial time "T10". A leading blank is no shape (GS4 (b) by
+        // precedent, PF-cumba-corej round 5: IsoTimePaddingTest); a trailing one is dropped.
         assertEquals("10:00:00", IsoTimeBounds.lower("T10"));
-        assertEquals("08:30:00", IsoTimeBounds.lower(" T08:30 "));
+        assertEquals("08:30:00", IsoTimeBounds.lower("T08:30 "));
     }
 
 

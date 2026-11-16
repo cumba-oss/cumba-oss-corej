@@ -17,8 +17,10 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * <b>Accepted shapes</b>, after trimming: an optional leading {@code 'T'} (SPEC §1.1 spells the
- * partial time {@code T10}), then {@code HH}, {@code HH:MM} or {@code HH:MM:SS}, optionally with a
+ * <b>Accepted shapes</b>, after trailing blanks are trimmed (a value led by a blank — any char up
+ * to U+0020 — is no shape: GS4 (b), a numeric-parse ruling, applied to times by precedent as to the
+ * dates, coordinator 2026-11-16): an optional leading {@code 'T'} (SPEC §1.1 spells the partial
+ * time {@code T10}), then {@code HH}, {@code HH:MM} or {@code HH:MM:SS}, optionally with a
  * fractional-second tail ({@code .fff} — stripped, exactly as {@link IsoDateBounds#core} strips it)
  * and a trailing offset ({@code Z} / {@code ±HH:MM} / {@code ±HHMM}). An offset is applied
  * <b>instant-preserving</b> and the value rendered in UTC (D25's normalisation feature, via
@@ -69,11 +71,12 @@ public final class IsoTimeBounds
 
 
     /**
-     * The normalised, validated core of a time value — trimmed, offset applied instant-preserving
-     * (UTC rendering, D25), fractional seconds stripped, the optional leading {@code 'T'} removed —
-     * or {@code null} when {@code s} is not a positionable time-of-day. The core's <b>length</b> is
-     * its precision tier: {@link #HOUR_PRECISION}, {@link #MINUTE_PRECISION} or
-     * {@link #SECOND_PRECISION}.
+     * The normalised, validated core of a time value — trailing blanks dropped
+     * ({@link String#trim()}'s set), a value led by a blank refused, offset applied
+     * instant-preserving (UTC rendering, D25), fractional seconds stripped, the optional leading
+     * {@code 'T'} removed — or {@code null} when {@code s} is not a positionable time-of-day. The
+     * core's <b>length</b> is its precision tier: {@link #HOUR_PRECISION},
+     * {@link #MINUTE_PRECISION} or {@link #SECOND_PRECISION}.
      */
     static @Nullable String core(@Nullable String s)
     {
@@ -81,11 +84,13 @@ public final class IsoTimeBounds
         {
             return null;
         }
-        String t = s.trim();
-        if (t.isEmpty())
+        // GS4 (b) by precedent, as IsoDateBounds.core: a leading char <= U+0020 is no shape; the
+        // tail is trimmed by trim()'s set, as before (PF-cumba-corej round 5)
+        if (s.isEmpty() || s.charAt(0) <= ' ')
         {
             return null;
         }
+        String t = s.trim();
         // Offset arithmetic reuses the SAME normalisation the date family uses (never a copy):
         // normalizeToUtc applies a bare-time offset instant-preserving and renders in UTC at the
         // input's precision. Shapes it cannot position (hour-only with an offset) fall back to
