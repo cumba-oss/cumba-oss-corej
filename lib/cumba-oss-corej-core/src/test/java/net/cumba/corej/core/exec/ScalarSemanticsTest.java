@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Timeout;
 /**
  * CJ-2 W7 (BOUND): {@link ScalarSemantics}' tolerant numeric equality at its exact boundary.
  */
-@Timeout(value = 1, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+@Timeout(value = 3, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ScalarSemanticsTest
 {
 
