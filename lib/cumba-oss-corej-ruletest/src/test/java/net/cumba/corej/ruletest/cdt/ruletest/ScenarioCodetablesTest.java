@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import net.cumba.cdisc.metadata.store.CodetableEdition;
 import net.cumba.cdisc.metadata.store.CodetablePairing;
@@ -126,14 +128,14 @@ class ScenarioCodetablesTest
                 + " codelist=C66742 terms=N,U,Y\n"
                 + "#codetable ONCOLOGY edition=2025-09-26 domain=RS key=RSCAT,RSTESTCD"
                 + " value=\"XXCAT 1.1,XXTEST4\" codelist=C96785 terms=* role=unit\n" + DD;
-        RuleTestScenario s = RuleTestCdt.parse(file, "s.cdt", null);
+        RuleTestScenario s = cdt(file);
         String written = RuleTestCdt.toString(s);
         assertTrue(written.contains("\n#codetable DD edition=2023-06-30 domain=DD key=DDTESTCD"
                 + " value=XXTEST2 codelist=C66742 terms=N,U,Y\n"), written);
         assertTrue(written.contains("\n#codetable ONCOLOGY edition=2025-09-26 domain=RS"
                 + " key=RSCAT,RSTESTCD value=\"XXCAT 1.1,XXTEST4\" codelist=C96785 terms=*"
                 + " role=unit\n"), written);
-        assertEquals(s.getCodetables(), RuleTestCdt.parse(written, "s.cdt", null).getCodetables());
+        assertEquals(s.getCodetables(), cdt(written).getCodetables());
     }
 
 
@@ -463,17 +465,27 @@ class ScenarioCodetablesTest
     // -----------------------------------------------------------------------
 
 
+    /**
+     * {@link RuleTestCdt#parse} under a bound: the {@code #codetable} item scan is a hand-written
+     * loop, so a scan that stops advancing fails here instead of hanging the run.
+     */
+    private static RuleTestScenario cdt(String aText)
+    {
+        return assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> RuleTestCdt.parse(aText, "s.cdt", null));
+    }
+
+
     private static RuleTestScenario parse(String aBody, String aDirectives)
     {
-        return RuleTestCdt.parse("#!RuleTest\n" + aDirectives + aBody, "s.cdt", null);
+        return cdt("#!RuleTest\n" + aDirectives + aBody);
     }
 
 
     private static String refusal(String aDirectives)
     {
         return assertThrows(RuleTestCdtException.class,
-                () -> RuleTestCdt.parse("#!RuleTest\n" + aDirectives + "\n" + DD, "s.cdt", null))
-                        .getMessage();
+                () -> cdt("#!RuleTest\n" + aDirectives + "\n" + DD)).getMessage();
     }
 
 

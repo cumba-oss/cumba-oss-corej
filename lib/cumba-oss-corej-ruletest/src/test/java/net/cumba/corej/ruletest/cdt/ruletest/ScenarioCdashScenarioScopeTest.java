@@ -171,6 +171,19 @@ class ScenarioCdashScenarioScopeTest
     }
 
 
+    /**
+     * The positive arm of the roster check: a {@code cdash_scenario=} the BOUND roster has (a
+     * {@code #library-ref} run) is no undeclarable scenario — the rule runs in it.
+     */
+    @Test
+    void aDeclaredScenarioTheBoundRosterHasRunsTheRule() throws IOException
+    {
+        ScenarioRunResult r = run(rule(CENTRAL), "#test SCN-1 expect=violation domain=EG\n" + REF,
+                "dataset EG cdash_scenario=\"" + CENTRAL + "\"", "STUDYID,EGTESTCD");
+        assertEquals(Outcome.PASS, r.outcome(), r.code() + " " + r.detail());
+    }
+
+
     @Test
     void aLibraryRefScenarioInfersFromTheColumns() throws IOException
     {

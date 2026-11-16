@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -914,5 +916,20 @@ class RuleTestCdtTest
         // The writer sorts expectations, so compare order-independently.
         assertEquals(Set.copyOf(original.getExpectedViolations()),
                 Set.copyOf(rt.getExpectedViolations()));
+    }
+
+
+    /**
+     * A backslash inside a quoted token escapes the next character, which is kept, and the scan
+     * moves past it. Bounded: a scan that stepped back onto the backslash would never end. (Here,
+     * in the parser's own test class, so a mutation test runs it before the unbounded tests that
+     * also read an escape.)
+     */
+    @Test
+    void parse_quotedBackslashEscape_consumesTheEscapedCharacter()
+    {
+        RuleTestScenario s = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> parseLoc("#note \"say \\\"hi\\\" \\\\ done\""));
+        assertEquals("say \"hi\" \\ done", s.getNote());
     }
 }

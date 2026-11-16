@@ -85,6 +85,15 @@ class ScenarioReportsTest
         ReportSections fromRef = ScenarioReports.sections(rule, ref, List.of(), "test");
         assertEquals("SENDIG", fromRef.conformanceDetails().get("Standard"));
         assertEquals("V3.1.1", fromRef.conformanceDetails().get("Version"));
+        // only a TIG ref names a leg; any other ref reports no Sub_Standard
+        assertFalse(fromRef.conformanceDetails().containsKey("Sub_Standard"));
+
+        // PLAN-engine-tig-standard-runs: a TIG ref reports its leg as Sub_Standard, as a run does
+        RuleTestScenario tig = RuleTestCdt
+                .parse(SCENARIO.replace("#library standard=sdtmig" + " version=3-4",
+                        "#library-ref standard=tig version=1-0 substandard=sdtm"), "tig.cdt", null);
+        ReportSections fromTig = ScenarioReports.sections(rule, tig, List.of(), "test");
+        assertEquals("sdtm", fromTig.conformanceDetails().get("Sub_Standard"));
 
         RuleTestScenario neither = RuleTestCdt.parse(
                 SCENARIO.replace("#library standard=sdtmig" + " version=3-4\n", ""), "none.cdt",
