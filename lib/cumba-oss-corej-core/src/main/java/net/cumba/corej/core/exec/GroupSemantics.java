@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import net.cumba.corej.core.exec.group.GroupIndex;
@@ -544,47 +543,29 @@ public final class GroupSemantics
     /**
      * Builds the composite tuple key for row {@code r} over {@code keyColIds} — one {@link KeyPart}
      * per key column, so distinct tuples cannot collide by construction ({@code W38-A1}; record
-     * equality is component-wise, no string joining is involved). For each key column with a
-     * non-{@code null} {@code colPattern} entry, a {@link KeyPart.Present} value is first replaced
-     * by its first regex match; a non-matching (or empty-matching) cell becomes
-     * {@link KeyPart#EMPTY} — the bucket a literal-{@code ""} cell of that column occupies.
-     * (Pre-W38-A1 every blank shared that bucket; a marker-missing cell now keeps its own identity,
-     * so a non-matching value merges with {@code ""} cells but no longer with genuine missings —
-     * the ruled identity, applied to the normalized value.) Blank cells are never regex-normalized:
-     * whether to normalize is a question about a <em>value</em>, so it is answered by the
-     * component's type, not by its rendering. Mirrors Python {@code is_unique_set}'s per-column
-     * {@code apply_regex} normalization.
+     * equality is component-wise, no string joining is involved). The parts are the cells' own
+     * identities: the regex-normalised key of {@code is_unique_set} is {@link GroupIndex}'s
+     * (through {@link #regexColumnPatterns}), never this one's (PF-cumba-corej round 3: the pattern
+     * parameter every caller passed as an array of nulls is gone).
      *
      * @param table
      *            the dataset
      * @param keyColIds
      *            the key column indices
-     * @param colPattern
-     *            per-key-column pattern (parallel to {@code keyColIds}); {@code null} entry ⇒ no
-     *            normalization for that column
      * @param r
      *            the absolute row
+     * @param policy
+     *            the missing-key policy
      * @return the composite key — the per-column {@link KeyPart} tuple (list equality is the key
      *         identity)
      */
-    private static List<KeyPart> foldedKey(IDataTable table, int[] keyColIds,
-            @Nullable Pattern[] colPattern, long r, GroupKeyPolicy policy)
+    private static List<KeyPart> foldedKey(IDataTable table, int[] keyColIds, long r,
+            GroupKeyPolicy policy)
     {
         List<KeyPart> parts = new ArrayList<>(keyColIds.length);
-        for (int i = 0; i < keyColIds.length; i++)
+        for (int keyColId : keyColIds)
         {
-            KeyPart v = keyComponent(table.getColumn(keyColIds[i]), r, policy);
-            Pattern p = colPattern[i];
-            if (p != null && v.present())
-            {
-                // A regex-extracted key is a DERIVED text identity, for numeric components too —
-                // the pattern always matched the rendered text before D84a, and a computed key's
-                // drift is the author's problem (D64g).
-                Matcher m = p.matcher(v.reportingForm());
-                String g = m.find() ? m.group() : "";
-                v = g.isEmpty() ? KeyPart.EMPTY : new KeyPart.Present(g);
-            }
-            parts.add(v);
+            parts.add(keyComponent(table.getColumn(keyColId), r, policy));
         }
         return parts;
     }
@@ -716,28 +697,9 @@ public final class GroupSemantics
     /**
      * For one group, orders the rows by {@code orderCol} ({@link #sortByOrderColumn}:
      * {@link CellOrder}) and flags every row except the last whose {@code nameCol} value is
-     * missing/empty ({@code empty_within_except_last_row}).
-     *
-     * @param nameCol
-     *            the checked column
-     * @param orderCol
-     *            the ordering column
-     * @param rows
-     *            the group's absolute row indices (sorted in place)
-     * @param result
-     *            the absolute-row violation set to populate
-     */
-    public static void flagEmptyExceptLastRow(IDataTableColumn nameCol, IDataTableColumn orderCol,
-            int[] rows, BitSet result)
-    {
-        flagEmptyExceptLastRow(nameCol, orderCol, false, rows, result);
-    }
-
-
-    /**
-     * {@link #flagEmptyExceptLastRow(IDataTableColumn, IDataTableColumn, int[], BitSet)} with a
-     * {@code num(COL)} key ({@code PLAN-feature-engine-language} EL1): {@code numeric} orders the
-     * group by the converted cells.
+     * missing/empty ({@code empty_within_except_last_row}); with a {@code num(COL)} key
+     * ({@code PLAN-feature-engine-language} EL1) {@code numeric} orders the group by the converted
+     * cells.
      *
      * @param nameCol
      *            the checked column
@@ -996,10 +958,8 @@ public final class GroupSemantics
         }
         // UG-1 (UG-D1): the within key is the composite tuple of the members present (EC-44: an
         // absent member drops out; none left = the whole table one group), built by the one tuple
-        // builder — an array of nulls, never null: foldedKey reads colPattern[i] unguarded
+        // builder
         int[] withinKeyIdx = presentColumnIds(meta, withinCols);
-        @Nullable
-        Pattern[] verbatim = new Pattern[withinKeyIdx.length];
         Map<List<KeyPart>, List<Integer>> groups = new LinkedHashMap<>();
         for (int r = 0; r < rowCount; r++)
         {
@@ -1009,7 +969,7 @@ public final class GroupSemantics
                 // blank-keyed rows. Never reached under the shipped FOLD_BLANK_KEYS default.
                 continue;
             }
-            groups.computeIfAbsent(foldedKey(table, withinKeyIdx, verbatim, r, policy),
+            groups.computeIfAbsent(foldedKey(table, withinKeyIdx, r, policy),
                     _ -> new ArrayList<>()).add(r);
         }
 
@@ -1346,13 +1306,11 @@ public final class GroupSemantics
         {
             IDataTable table = tables.get(t);
             int[] ids = keyColumnIds(table, keyCols.get(t));
-            @Nullable
-            Pattern[] verbatim = new Pattern[ids.length];
             long rows = table.getRowCount();
             for (long r = 0; r < rows; r++)
             {
                 if (!rowKeyDiscarded(table, ids, r, policy)
-                        && !seen.add(foldedKey(table, ids, verbatim, r, policy)))
+                        && !seen.add(foldedKey(table, ids, r, policy)))
                 {
                     return true;
                 }
@@ -1425,10 +1383,6 @@ public final class GroupSemantics
         {
             return out;
         }
-        @Nullable
-        Pattern[] noMemberPattern = new Pattern[memberIds.length];
-        @Nullable
-        Pattern[] noGroupPattern = new Pattern[groupIds.length];
         Map<List<KeyPart>, Set<List<KeyPart>>> setsByGroup = new LinkedHashMap<>();
         Map<List<KeyPart>, BitSet> rowsByGroup = new HashMap<>();
         for (int r = 0; r < rowCount; r++)
@@ -1438,8 +1392,8 @@ public final class GroupSemantics
             {
                 continue;
             }
-            List<KeyPart> group = foldedKey(table, groupIds, noGroupPattern, r, policy);
-            List<KeyPart> member = foldedKey(table, memberIds, noMemberPattern, r, policy);
+            List<KeyPart> group = foldedKey(table, groupIds, r, policy);
+            List<KeyPart> member = foldedKey(table, memberIds, r, policy);
             setsByGroup.computeIfAbsent(group, _ -> new HashSet<>()).add(member);
             rowsByGroup.computeIfAbsent(group, _ -> new BitSet()).set(r);
         }

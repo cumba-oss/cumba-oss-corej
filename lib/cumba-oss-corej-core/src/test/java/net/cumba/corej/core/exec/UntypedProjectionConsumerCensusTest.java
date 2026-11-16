@@ -130,9 +130,9 @@ class UntypedProjectionConsumerCensusTest
 
     /** The exact roster of the record accessors' {@code .present()} code lines, per file. */
     private static final Map<String, Integer> ACCESSOR_ROSTER = ceiling("RulePackageLoader.java=3",
-            "exec/GroupSemantics.java=7", "exec/IndexHelper.java=2", "expr/eval/Primitives.java=4");
+            "exec/GroupSemantics.java=6", "exec/IndexHelper.java=2", "expr/eval/Primitives.java=4");
 
-    private static final int ACCESSOR_TOTAL = 16;
+    private static final int ACCESSOR_TOTAL = 15;
 
     /**
      * {@code PLAN-in-cell-member-exact-value} (C7) lowered it by one: the per-row bound member
@@ -141,7 +141,9 @@ class UntypedProjectionConsumerCensusTest
      * {@code PLAN-merged-table-scan-operators} T3 raised it by one: {@code Primitives.MemberProbe}
      * reads the member set's {@code MemberSet.present()} (the record accessor, not the carrier's)
      * once per membership call, to prepare its members. The T2 fold (L1) split the 87 lines by
-     * receiver: 71 carrier reads, 16 record accessors ({@link #ACCESSOR_ROSTER}).
+     * receiver: 71 carrier reads, 16 record accessors ({@link #ACCESSOR_ROSTER}). PF-cumba-corej
+     * round 3 lowered the accessors to 15: GroupSemantics.foldedKey's dead regex branch (the
+     * {@code KeyPart.present()} test of a normalised key) is gone.
      */
     private static final int PRESENT_TOTAL = 71;
 
