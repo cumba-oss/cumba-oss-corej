@@ -719,13 +719,16 @@ class IsoDateComparisonReadableCoreTest
          * so the leading-space assertion is about the LEADING side specifically.
          */
         @Test
-        void aLeadingSpaceOperandNowComparesThroughItsCore()
+        void aLeadingSpaceOperandHasNoCore()
         {
             Operator eq = OPERATORS.get(0);
             assertFalse(eq.rawFastPathFormula(" 2012-06-15", "2012-06-15"),
                     "raw: the leading space keeps the pair unequal — the family is real");
-            assertTrue(eq.fires(" 2012-06-15", "2012-06-15"),
-                    "the core is trimmed, so the pair now compares equal");
+            // GS4 (b) (PF-cumba-corej round 3): a leading blank is no ISO 8601 shape, so the
+            // padded operand has no core and is not equal to the date (until then the core was
+            // trimmed and the pair compared equal)
+            assertFalse(eq.fires(" 2012-06-15", "2012-06-15"),
+                    "a leading-blank operand has no core, so the pair does not compare equal");
             assertTrue(eq.rawFastPathFormula("2012-06-15 ", "2012-06-15"),
                     "control: TRAILING space was already equal raw (truncation eats it)");
             assertTrue(eq.fires("2012-06-15 ", "2012-06-15"), "and still is");

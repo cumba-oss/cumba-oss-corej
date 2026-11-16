@@ -261,12 +261,21 @@ class ExtremesTest
                 "2020-01-01T08:00:00.9");
         assertMaxInBothOrders("2020-01-01T08:00:00.9", "2020-01-01T08:00:00.1",
                 "2020-01-01T08:00:00.9");
-        // the trimmed length: a leading blank is not "more explicit"
-        assertMinInBothOrders("2020-01-01T08:00Z", " 2020-01-01T08:00", "2020-01-01T08:00Z");
-        // the raw text last (CJ-2 W4): an equal trimmed text spelt with a leading blank ranks by
-        // its raw code points, the blank first — ascending for a min, descending for a max
-        assertMinInBothOrders(" 2020-01-01", "2020-01-01", " 2020-01-01");
-        assertMaxInBothOrders("2020-01-01", "2020-01-01", " 2020-01-01");
+        // GS4 (b) (PF-cumba-corej round 3): a leading blank is no ISO 8601 shape, so a padded
+        // member has no hull and reads exactly as any other unpositionable text — no tie on its
+        // trimmed spelling (CJ-2 W4's raw-text order of an equal trimmed text is moot)
+        for (String[] pair : List.of(new String[]
+        {
+                " 2020-01-01T08:00", "2020-01-01T08:00Z"
+        }, new String[]
+        {
+                " 2020-01-01", "2020-01-01"
+        }))
+        {
+            assertEquals(min("not a date", pair[1]), min(pair[0], pair[1]), pair[0]);
+            assertEquals(max("not a date", pair[1]), max(pair[0], pair[1]), pair[0]);
+            assertEquals(min(pair[1], "not a date"), min(pair[1], pair[0]), pair[0]);
+        }
         // the one instant across midnight in two offsets (the date_diff_days shape, T7 (ii))
         assertMinInBothOrders("2020-01-01T23:30-01:00", "2020-01-02T00:30Z",
                 "2020-01-01T23:30-01:00");

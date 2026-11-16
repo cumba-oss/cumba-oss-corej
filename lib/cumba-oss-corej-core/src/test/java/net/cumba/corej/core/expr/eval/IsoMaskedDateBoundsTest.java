@@ -255,7 +255,7 @@ class IsoMaskedDateBoundsTest
                 "2003-12-15T13:-:17.5  | 2003-12-15T13:00:17 | 2003-12-15T13:59:17 | 2003-12-15T13:00:17 | 2003-12-15T13:59:17 | true",
                 "2003----T07+05:30     | 2003-01-01T01:30:00 | 2003-12-31T02:29:59 | 2003-01-01T01:30    | 2003-12-31T02:29    | false",
                 "2003----T07+05        | 2003-01-01T02:00:00 | 2003-12-31T02:59:59 | 2003-01-01T02       | 2003-12-31T02       | false",
-                "' 2003-12-15T-:15 '   | 2003-12-15T00:15:00 | 2003-12-15T23:15:59 | 2003-12-15T00:15    | 2003-12-15T23:15    | true"
+                "'2003-12-15T-:15 '    | 2003-12-15T00:15:00 | 2003-12-15T23:15:59 | 2003-12-15T00:15    | 2003-12-15T23:15    | true"
         })
         void placed(String s, String lower, String upper, String earliest, String latest,
                 boolean determined)
@@ -289,7 +289,8 @@ class IsoMaskedDateBoundsTest
                 "2003-12-15T-:15-99:99 | an out-of-range offset (C13)",
                 "9999-12-31T-:15-05:00 | a shift past year 9999 (review H1): both ends null",
                 "0000-01-01T-:15+05:30 | a shift before year 0000 (review H1): both ends null",
-                "-----T07:15/PT2H      | a duration interval without a year (MB2; MB9 was retired by PLAN-iso-duration-interval-bounds)"
+                "-----T07:15/PT2H      | a duration interval without a year (MB2; MB9 was retired by PLAN-iso-duration-interval-bounds)",
+                "' 2003-12-15T-:15'    | a leading blank: no ISO 8601 shape (GS4 (b), PF-cumba-corej round 3)"
         })
         void unplaced(String s, String why)
         {

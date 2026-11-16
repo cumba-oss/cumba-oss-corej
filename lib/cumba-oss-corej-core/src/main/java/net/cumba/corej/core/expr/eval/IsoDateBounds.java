@@ -635,7 +635,11 @@ public final class IsoDateBounds
     /**
      * Invariant 2 — apply any offset instant-preserving BEFORE deriving the hull, reusing the
      * existing helper rather than re-implementing offset arithmetic. Returns {@code null} for a
-     * blank input or one whose offset cannot be applied.
+     * blank input, one led by a blank, or one whose offset cannot be applied. A leading blank is
+     * not part of an ISO 8601 shape (GS4 (b), owner 2026-10-25: "a leading blank stays
+     * non-numeric"; ruled by precedent for the bounds in PF-cumba-corej round 3), so
+     * {@code lower(" 2003-12-15")} is missing like {@code year(" 2003-12-15")}; a trailing blank is
+     * dropped, as a loaded string arrives right-trimmed anyway.
      *
      * <p>
      * Package-private rather than private so {@link IsoDateComparison} can classify an operand
@@ -650,8 +654,8 @@ public final class IsoDateBounds
         {
             return null;
         }
-        String trimmed = s.trim();
-        if (trimmed.isEmpty())
+        String trimmed = s.stripTrailing();
+        if (trimmed.isEmpty() || Character.isWhitespace(trimmed.charAt(0)))
         {
             return null;
         }
