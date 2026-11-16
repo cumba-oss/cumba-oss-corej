@@ -1,14 +1,21 @@
 package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.Reference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -303,20 +310,139 @@ class ExpressionResultCacheSoftTest
     }
 
 
+    /**
+     * Bounded: a re-entry that waited on its own in-flight slot would never return.
+     */
     @Test
     void reEntryOnTheComputingThreadComputesUncached()
     {
         ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20);
         BitSet inner = bits(64);
         BitSet outer = bits(128);
-        Object result = cache.computeIfAbsent(key("a"), () ->
-        {
-            assertSame(inner, cache.computeIfAbsent(key("a"), () -> inner),
-                    "re-entry computes on the same thread instead of waiting on itself");
-            return outer;
-        });
+        Object result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> cache.computeIfAbsent(key("a"), () ->
+                {
+                    assertSame(inner, cache.computeIfAbsent(key("a"), () -> inner),
+                            "re-entry computes on the same thread instead of waiting on itself");
+                    return outer;
+                }));
         assertSame(outer, result);
         assertSame(outer, cache.computeIfAbsent(key("a"), () -> bits(8)));
+    }
+
+
+    /**
+     * A reference the GC cleared AND queued is dropped by the next request for ANY key — its bytes
+     * leave the accounting and it counts as cleared — while a cleared reference that is not queued
+     * stays until its own key is read.
+     */
+    @Test
+    void aQueuedClearedReferenceIsExpungedByTheNextRequest()
+    {
+        ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20);
+        BitSet a = bits(64);
+        BitSet b = bits(128);
+        cache.computeIfAbsent(key("a"), () -> a);
+        assertEquals(1, cache.clearReferences(true));
+        cache.computeIfAbsent(key("b"), () -> b);
+        assertEquals(1, cache.size(), "a was expunged");
+        assertEquals(SizeEstimate.of(b), cache.totalBytes());
+        assertEquals(1L, cache.counters().get("cleared.gc"));
+
+        assertEquals(1, cache.clearReferences(false));
+        cache.computeIfAbsent(key("c"), () -> bits(64));
+        assertEquals(2, cache.size(), "b's unqueued cleared reference waits for its reader");
+        assertEquals(1L, cache.counters().get("cleared.gc"));
+    }
+
+
+    /** A queued cleared entry estimated at 0 bytes is still expunged and counted as cleared. */
+    @Test
+    void aZeroByteClearedEntryIsCountedWhenExpunged()
+    {
+        ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20, _ -> 0L);
+        cache.computeIfAbsent(key("a"), () -> bits(64));
+        assertEquals(1, cache.clearReferences(true));
+        cache.computeIfAbsent(key("b"), () -> bits(64));
+        assertEquals(1L, cache.counters().get("cleared.gc"));
+        assertEquals(1, cache.size());
+    }
+
+
+    /**
+     * The GC queues a reference some time after clearing it: when the key's reader has already
+     * dropped the cleared entry and stored a recomputation, the late-queued reference must not drop
+     * the NEW entry (the queue is drained by the next request, of any key).
+     */
+    @Test
+    void aLateQueuedReferenceLeavesTheRecomputedEntry() throws ReflectiveOperationException
+    {
+        ExpressionResultCache cache = ExpressionResultCache.soft(1 << 20);
+        cache.computeIfAbsent(key("a"), () -> bits(64));
+        Reference<?> first = heldReference(cache, key("a"));
+        assertEquals(1, cache.clearReferences(false));
+        BitSet second = bits(128);
+        assertSame(second, cache.computeIfAbsent(key("a"), () -> second), "recomputed");
+        assertTrue(first.enqueue(), "the GC's late queueing of the first reference");
+        cache.computeIfAbsent(key("b"), () -> bits(64));
+        assertEquals(2, cache.size(), "the recomputed a survived the expunge");
+        assertSame(second, cache.computeIfAbsent(key("a"), () -> bits(8)), "and is a hit");
+        assertEquals(cache.heldBytes(), cache.totalBytes());
+        assertEquals(1L, cache.counters().get("cleared.gc"), "only the reader's drop");
+    }
+
+
+    /** The soft reference of {@code aKey}'s held entry (the GC's handle, not the cache's API). */
+    private static Reference<?> heldReference(ExpressionResultCache aCache,
+            DatasetExpressionCache.Key aKey)
+        throws ReflectiveOperationException
+    {
+        Field softField = ExpressionResultCache.class.getDeclaredField("soft");
+        softField.setAccessible(true);
+        Object soft = softField.get(aCache);
+        Field slotsField = soft.getClass().getDeclaredField("slots");
+        slotsField.setAccessible(true);
+        Object held = ((Map<?, ?>) slotsField.get(soft)).get(aKey);
+        Method ref = held.getClass().getDeclaredMethod("ref");
+        ref.setAccessible(true);
+        return (Reference<?>) ref.invoke(held);
+    }
+
+
+    /** A budget filled EXACTLY is not over it: nothing is evicted. */
+    @Test
+    void aBudgetFilledExactlyEvictsNothing()
+    {
+        ExpressionResultCache cache = ExpressionResultCache.soft(400, _ -> 100L);
+        for (String k : List.of("a", "b", "c", "d"))
+        {
+            cache.computeIfAbsent(key(k), () -> bits(64));
+        }
+        assertEquals(4, cache.size());
+        assertEquals(400, cache.totalBytes());
+        assertEquals(0L, cache.counters().get("evicted.budget"));
+    }
+
+
+    /**
+     * The soft cache's store limit is a quarter of its budget, its budget is the one given, it is
+     * soft, and it reports the forms built under {@code built.<form>}.
+     */
+    @Test
+    void theSoftCacheReportsItsLimitBudgetAndForms()
+    {
+        ExpressionResultCache.Budget budget = new ExpressionResultCache.Budget(1000);
+        assertEquals(1000, budget.maxBytes());
+        ExpressionResultCache cache = ExpressionResultCache.soft(budget);
+        assertTrue(cache.isSoft());
+        assertFalse(new ExpressionResultCache().isSoft());
+        assertEquals(250, cache.storeLimit());
+        assertEquals(Long.MAX_VALUE, new ExpressionResultCache().storeLimit());
+        cache.noteBuiltForm("compacted");
+        cache.noteBuiltForm("compacted");
+        cache.noteBuiltForm("wide");
+        assertEquals(2L, cache.counters().get("built.compacted"));
+        assertEquals(1L, cache.counters().get("built.wide"));
     }
 
 

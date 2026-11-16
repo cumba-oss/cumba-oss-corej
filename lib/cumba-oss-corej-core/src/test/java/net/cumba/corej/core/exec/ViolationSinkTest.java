@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import net.cumba.corej.core.model.MatchDataset;
@@ -173,22 +175,27 @@ class ViolationSinkTest
         // a finding that is no record-level occurrence first: it gets a filler once a record
         // arrives
         sink.add(v(Violation.NO_ROW));
-        long row = 99;
-        while (sink.wantsMore() && row >= 0)
+        // bounded: a slab that doubled on every store would grow past any heap
+        long last = assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
         {
-            // rows 2k and 2k + 1 of the top 40 share an identity: the second of each pair is a
-            // duplicate the claim drops — neither stored nor recorded
-            if (row < 60 || sink.claim("pair " + row / 2))
+            long row = 99;
+            while (sink.wantsMore() && row >= 0)
             {
-                sink.store(v(row), view, row);
+                // rows 2k and 2k + 1 of the top 40 share an identity: the second of each pair
+                // is a duplicate the claim drops — neither stored nor recorded
+                if (row < 60 || sink.claim("pair " + row / 2))
+                {
+                    sink.store(v(row), view, row);
+                }
+                if (row == 50)
+                {
+                    sink.store(v(Violation.NO_ROW)); // a filler in the middle
+                }
+                row--;
             }
-            if (row == 50)
-            {
-                sink.store(v(Violation.NO_ROW)); // a filler in the middle
-            }
-            row--;
-        }
-        sink.recordSkipped(row + 1);
+            return row;
+        });
+        sink.recordSkipped(last + 1);
         assertFalse(sink.wantsMore(), "the fixture reaches the cap");
 
         List<Violation> stored = sink.stored();

@@ -639,6 +639,37 @@ class ExprCompilerReachTest
 
 
     /**
+     * A qualified LIST accessor ({@code var_codelist_coded_values("J.X")}) reads the joined
+     * dataset's published list and answers it as one list value.
+     */
+    @Test
+    void aQualifiedListAccessorAnswersTheJoinedList()
+    {
+        FakeProvider define = new FakeProvider();
+        define.vars.put("J|X", Map.of("codelist_coded_values", "[\"A\",\"B\"]"));
+        Vector v = value("var_codelist_coded_values(\"J.X\", \"DEFINE\")",
+                joined(define, null, true));
+        assertNotNull(v);
+        assertEquals(List.of("A", "B"), v.value(0).present());
+    }
+
+
+    /**
+     * A literal name led by a dot has no qualifier: {@code var_label(".X")} reads the variable
+     * {@code .X} of the dataset under evaluation, never a joined dataset's.
+     */
+    @Test
+    void aDotLedAccessorNameReadsThePrimarysVariable()
+    {
+        FakeProvider define = new FakeProvider();
+        define.vars.put("P|.X", Map.of("label", "Dot X"));
+        Vector v = value("var_label(\".X\", \"DEFINE\")", joined(define, null, true));
+        assertNotNull(v);
+        assertEquals("Dot X", v.value(0).present());
+    }
+
+
+    /**
      * The list accessors' birth-site guard: a provider list with a {@code null} element is refused
      * naming the accessor — on the qualified read and on the computed-name read alike.
      */
