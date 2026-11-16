@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.List;
 import net.cumba.corej.core.expr.eval.ComputedVector;
 import net.cumba.datatable.IDataTable;
@@ -24,6 +26,49 @@ class GroupReadTableTest
 {
 
     /**
+     * {@link GroupReadTable#valueColumnName}, bounded: its padding loop runs while the name is
+     * taken, so a name it could never free would hang the test instead of failing it.
+     */
+    private static String boundedName(IDataTable table, int index)
+    {
+        return assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> GroupReadTable.valueColumnName(table, index));
+    }
+
+
+    /** A table carrying no value column name takes the reserved name unpadded. */
+    @Test
+    void aFreeReservedNameIsTakenUnpadded()
+    {
+        assertEquals("#value0", boundedName(RealTables.of("AE").str("AETERM", "a").build(), 0));
+        assertEquals("#value3", boundedName(RealTables.of("AE").str("AETERM", "a").build(), 3));
+    }
+
+
+    /**
+     * A value column and a merged ({@code J.S}) column answer the evaluated table's row count, and
+     * a value member's missing cell is handed through as that very cell (its identity kept).
+     */
+    @Test
+    void theAppendedColumnsAnswerTheTablesRowsAndAMissingValueCellIsHandedThrough()
+    {
+        IDataTable t = RealTables.of("AE").str("AETERM", "a", "b", "c").build();
+        IDataValue missing = net.cumba.datatable.values.DataValueSupport.getAsDataValue(null,
+                DataValueType.STRING);
+        ComputedVector perRow = new ComputedVector(3, DataValueType.STRING,
+                row -> row == 1 ? missing : "v" + row);
+        String name = boundedName(t, 0);
+        IDataTable grown = GroupReadTable.withValues(t, List.of(name), List.of(perRow),
+                List.of(false));
+        int col = grown.getMetaData().getColumnIndex(name);
+        assertEquals(3L, grown.getColumn(col).getRowCount());
+        IDataValue cell = grown.getColumn(col).getDataValue(1);
+        assertSame(missing, cell, "the missing cell itself, its identity kept");
+        assertEquals("v2", grown.getColumn(col).getDataValue(2).getValueAsString());
+    }
+
+
+    /**
      * CJ-2 W4 (MSG): the run-time list refusal names the row as an author counts it — row 2 for
      * index 1 — so the message points at the record that carries the list.
      */
@@ -33,7 +78,7 @@ class GroupReadTableTest
         IDataTable t = RealTables.of("AE").str("AETERM", "a", "b", "c").build();
         ComputedVector perRow = new ComputedVector(3, DataValueType.STRING,
                 row -> row == 1 ? List.of("x", "y") : "v" + row);
-        String name = GroupReadTable.valueColumnName(t, 0);
+        String name = boundedName(t, 0);
         IDataTable grown = GroupReadTable.withValues(t, List.of(name), List.of(perRow),
                 List.of(false));
         int col = grown.getMetaData().getColumnIndex(name);
@@ -64,7 +109,7 @@ class GroupReadTableTest
 
     private static IDataTable grownByOneValue(IDataTable base)
     {
-        String name = GroupReadTable.valueColumnName(base, 0);
+        String name = boundedName(base, 0);
         return GroupReadTable.withValues(base, List.of(name),
                 List.of(new ComputedVector(Math.toIntExact(base.getRowCount()),
                         DataValueType.STRING, row -> "v" + row)),
@@ -243,8 +288,8 @@ class GroupReadTableTest
     void aValueColumnTakesItsVectorsType()
     {
         IDataTable t = RealTables.of("AE").str("AETERM", "a", "b").build();
-        String first = GroupReadTable.valueColumnName(t, 0);
-        String second = GroupReadTable.valueColumnName(t, 1);
+        String first = boundedName(t, 0);
+        String second = boundedName(t, 1);
         IDataTable grown = GroupReadTable.withValues(t, List.of(first, second),
                 List.of(new ComputedVector(2, DataValueType.LONG, row -> (long) row),
                         new ComputedVector(2, DataValueType.MISSING, row -> "v" + row)),
@@ -289,9 +334,9 @@ class GroupReadTableTest
     void aReservedNameTakenByTheFirstColumnIsPadded()
     {
         IDataTable free = RealTables.of("AE").str("AETERM", "a").build();
-        String name = GroupReadTable.valueColumnName(free, 1);
+        String name = boundedName(free, 1);
         IDataTable taken = RealTables.of("AE").str(name, "a").str("AETERM", "b").build();
-        assertEquals(name + "#", GroupReadTable.valueColumnName(taken, 1));
+        assertEquals(name + "#", boundedName(taken, 1));
     }
 
 
@@ -384,6 +429,8 @@ class GroupReadTableTest
         IDataTable table = GroupReadTable.of(ctx, List.of("J.S", "G"));
         org.junit.jupiter.api.Assertions.assertInstanceOf(GroupReadTable.class, table,
                 "J.S is a merged column");
+        assertEquals(4L, table.getColumn(table.getMetaData().getColumnIndex("J.S")).getRowCount(),
+                "the merged column answers the evaluated table's rows");
         // rows: (a, g) (b, g) ("", h) (a, g)
         assertEquals(List.of(List.of(0, 3), List.of(1), List.of(2)),
                 blocks(table, net.cumba.datatable.values.GroupKeyPolicy.KEEP_MISSING_KEYS));

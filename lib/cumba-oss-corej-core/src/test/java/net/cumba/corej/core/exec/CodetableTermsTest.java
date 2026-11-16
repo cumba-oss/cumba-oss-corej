@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -89,6 +90,23 @@ class CodetableTermsTest
         IDataTable dd = RealTables.of("DD").str("DDTESTCD", nullString(), "XXTEST2", "").build();
         assertEquals(List.of(List.of(), List.of("N", "Y"), List.of()),
                 rows(dd, List.of("DDTESTCD"), CodetableRole.RESULT));
+    }
+
+
+    /**
+     * Every empty answer of a run — a missing key value, a blank one, a key tuple the codetable
+     * does not pair — is the answer's one shared empty list, never a per-row copy.
+     */
+    @Test
+    void everyEmptyAnswerIsTheOneSharedEmptyList()
+    {
+        IDataTable dd = RealTables.of("DD").str("DDTESTCD", nullString(), "", "XYZ").build();
+        Vector v = CodetableTerms.evaluate(run(dd, provider()), "DD", List.of("DDTESTCD"),
+                CodetableRole.RESULT);
+        Object unpaired = v.value(2).present();
+        assertEquals(List.of(), unpaired);
+        assertSame(unpaired, v.value(0).present(), "a missing key value");
+        assertSame(unpaired, v.value(1).present(), "a blank key value");
     }
 
 

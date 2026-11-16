@@ -420,6 +420,32 @@ class PkNormalizationTest
 
 
     /**
+     * The empty-union SKIP names what it found: no codelist of the class at all (the reason ends at
+     * the class), or codelists of the class holding no term (named after "with a term").
+     */
+    @Test
+    void anEmptyUnionSkipNamesTheTermlessCodelistsOfTheClass()
+    {
+        IDataTable pp = RealTables.of("PP").str("PPTESTCD", "CMAX").build();
+        StoredCtPackage none = new StoredCtPackage("sdtmct-2016-06-24",
+                List.of(unitCodelist("PKUNIT", "C85494", PKUNIT_PREF, "h*ug/L")));
+        UnusableProviderAnswerException noCodelist = assertThrows(
+                UnusableProviderAnswerException.class, () -> unitTerms(pp, provider(none), "dose"));
+        assertTrue(
+                noCodelist.getMessage().endsWith("no PK unit codelist for the normalization dose"),
+                noCodelist.getMessage());
+        StoredCtPackage termless = new StoredCtPackage("sdtmct-2016-06-24",
+                List.of(unitCodelist("PKUNIT", "C85494", PKUNIT_PREF, "h*ug/L"),
+                        unitCodelist("PKUDMG", "C128685",
+                                "CDISC SDTM PK Unit of Measure Milligram Dose Terminology")));
+        UnusableProviderAnswerException noTerm = assertThrows(UnusableProviderAnswerException.class,
+                () -> unitTerms(pp, provider(termless), "dose"));
+        assertTrue(noTerm.getMessage().contains("for the normalization dose with a term ("),
+                noTerm.getMessage());
+    }
+
+
+    /**
      * T2 E-L4 ({@code PLAN-corej-engine-pack-l-gaps}): a codelist whose preferred term names a PK
      * unit codelist the classifier cannot class (a reworded qualifier, or a quantity no class
      * serves) is never dropped silently — its terms could belong to any class, so the union of no
