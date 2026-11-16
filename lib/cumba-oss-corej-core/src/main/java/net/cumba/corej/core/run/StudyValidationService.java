@@ -3366,12 +3366,17 @@ public final class StudyValidationService
             return;
         }
         net.cumba.corej.core.exec.CdashScenarioRoster roster = aProvider.cdashScenarioRoster();
+        // keyed as DomainAliases keys them (extension stripped, upper case): a declaration spelled
+        // with its file's extension (`dm.csv=DM:…`, the CLI's spelling) places the data set there,
+        // so it is checked here too (PF-cumba-corej h5: it was looked up by the stripped key only)
+        Map<String, StudyValidationParams.DeclaredScenario> byStem = new LinkedHashMap<>();
+        aDeclared.forEach((name, scenario) -> byStem.putIfAbsent(stripExtUpper(name), scenario));
         for (DatasetEntry d : aDatasets)
         {
             String key = stripExtUpper(d.fileName() != null ? d.fileName() : d.domain());
-            StudyValidationParams.DeclaredScenario byFile = aDeclared.get(key);
+            StudyValidationParams.DeclaredScenario byFile = byStem.get(key);
             StudyValidationParams.DeclaredScenario declared = byFile != null ? byFile
-                    : aDeclared.get(stripExtUpper(d.domain()));
+                    : byStem.get(stripExtUpper(d.domain()));
             if (declared == null)
             {
                 continue;
