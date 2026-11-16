@@ -1,5 +1,6 @@
 package net.cumba.corej.core.exec;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,7 +17,6 @@ import java.util.function.Consumer;
 import net.cumba.corej.core.expr.eval.CalendarDates;
 import net.cumba.corej.core.expr.eval.IsoDatePortion;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -103,6 +103,35 @@ class IsoDatePartDifferentialTest
     private static Pairs pairs;
 
     /**
+     * The whole differential: one pass over the population, then every arm.
+     *
+     * <p>
+     * One test, not one per arm: the pass used to run in a class-level {@code @BeforeAll}, which a
+     * mutation tester runs again for every test it runs on its own and counts in no test's measured
+     * time — so each arm's time limit, derived from a few milliseconds, cut the pass (seconds)
+     * short on every mutant that reached it, and each such mutant was recorded as timed out without
+     * the comparison ever being made. Here the pass is part of the measured test.
+     * </p>
+     *
+     * @throws InterruptedException
+     *             if interrupted while waiting for the pass
+     */
+    @Test
+    void everyArmAnswersTheStartHeadVerdict() throws InterruptedException
+    {
+        compare();
+        assertAll(this::theTwoStartHeadOraclesAgreeOnEveryInput, this::epochDayAnswersTheJdkParser,
+                this::isCompleteAnswersTheStartHeadVerdict,
+                this::isCompleteDatePartAnswersTheStartHeadVerdict,
+                this::isCompleteDatePartOfAPReadsTheDatePortion,
+                this::theSingleInputPopulationIsNotVacuous,
+                this::studyDayAnswersTheStartHeadVerdict,
+                this::daysBetweenAnswersTheStartHeadVerdict,
+                this::thePairPopulationMeetsItsCategoryFloors);
+    }
+
+
+    /**
      * One pass over the population, on a thread of its own: the oracle {@code LocalDate.parse}
      * throws for each of about a million rejected inputs, and an exception's cost grows with the
      * stack it records — under the test runner's stack the pass took twice as long.
@@ -110,8 +139,7 @@ class IsoDatePartDifferentialTest
      * @throws InterruptedException
      *             if interrupted while waiting for the pass
      */
-    @BeforeAll
-    static void compare() throws InterruptedException
+    private static void compare() throws InterruptedException
     {
         Throwable[] failure = new Throwable[1];
         Thread pass = new Thread(() ->
@@ -141,8 +169,7 @@ class IsoDatePartDifferentialTest
     // ---------------------------------------------------------------- the single-input arms
 
 
-    @Test
-    void theTwoStartHeadOraclesAgreeOnEveryInput()
+    private void theTwoStartHeadOraclesAgreeOnEveryInput()
     {
         // plan F4: CalendarDates.isCompleteDatePart's language is exactly LocalDate.parse's over
         // the ten-character prefix — the premise that lets one decoder replace both
@@ -150,29 +177,25 @@ class IsoDatePartDifferentialTest
     }
 
 
-    @Test
-    void epochDayAnswersTheJdkParser()
+    private void epochDayAnswersTheJdkParser()
     {
         assertEmpty("IsoDatePart.epochDay", singles.epochDay);
     }
 
 
-    @Test
-    void isCompleteAnswersTheStartHeadVerdict()
+    private void isCompleteAnswersTheStartHeadVerdict()
     {
         assertEmpty("IsoDatePart.isComplete", singles.isComplete);
     }
 
 
-    @Test
-    void isCompleteDatePartAnswersTheStartHeadVerdict()
+    private void isCompleteDatePartAnswersTheStartHeadVerdict()
     {
         assertEmpty("CalendarDates.isCompleteDatePart", singles.completeDatePart);
     }
 
 
-    @Test
-    void isCompleteDatePartOfAPReadsTheDatePortion()
+    private void isCompleteDatePartOfAPReadsTheDatePortion()
     {
         assertEmpty("CalendarDates.isCompleteDatePart, P arm", singles.completeDatePartOfP);
         assertEquals(P_INPUTS, singles.pInputs, "inputs starting with P");
@@ -182,8 +205,7 @@ class IsoDatePartDifferentialTest
     }
 
 
-    @Test
-    void theSingleInputPopulationIsNotVacuous()
+    private void theSingleInputPopulationIsNotVacuous()
     {
         // the accepted floor alone cannot see a shrunken (1): (2) and (5) feed accepted dates too
         assertEquals(EVERY_DATE, singles.everyDate,
@@ -207,22 +229,19 @@ class IsoDatePartDifferentialTest
     // ---------------------------------------------------------------- the pair arms
 
 
-    @Test
-    void studyDayAnswersTheStartHeadVerdict()
+    private void studyDayAnswersTheStartHeadVerdict()
     {
         assertEmpty("StudyDay.studyDay", pairs.studyDay);
     }
 
 
-    @Test
-    void daysBetweenAnswersTheStartHeadVerdict()
+    private void daysBetweenAnswersTheStartHeadVerdict()
     {
         assertEmpty("DateDiffDays.daysBetween", pairs.daysBetween);
     }
 
 
-    @Test
-    void thePairPopulationMeetsItsCategoryFloors()
+    private void thePairPopulationMeetsItsCategoryFloors()
     {
         assertTrue(pairs.sameDay >= 1_000, () -> "same day (study day 1): " + pairs.sameDay);
         assertTrue(pairs.dayBefore >= 1_000,
