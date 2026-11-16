@@ -196,6 +196,23 @@ class StudyValidationServiceReachTest
 
 
     /**
+     * A member whose URI path names no segment ({@code file:///}) has no file name — as a member
+     * without a URI, the readers name it by its domain; the root's {@code "/"} is no file name.
+     */
+    @Test
+    void aMemberAtTheRootHasNoFileName() throws IOException
+    {
+        IDataTableManager root = StudyValidationServiceLogTest.Fake.manager(Map.of(),
+                "DM=file:///");
+
+        ReportAssembler.DatasetInfo dm = run(customRun(root, customRules()).build()).datasets()
+                .get(0);
+
+        assertNull(dm.filename());
+    }
+
+
+    /**
      * CJ-2 W7 (lane F): the filter key of a name that is only an extension ({@code .xpt}) is empty
      * — the part before the last dot, as {@code FolderMember} names such a file.
      */

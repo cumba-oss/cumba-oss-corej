@@ -2991,6 +2991,13 @@ public final class StudyValidationService
     }
 
 
+    /**
+     * The member's file name: the last non-empty segment of the URI's path (a directory member's
+     * path ends in {@code /}, CJ-2 C140), or {@code null} when the path names none — no path, an
+     * empty one, or only slashes ({@code file:///}). {@code null} is "no file name", as for a
+     * member without a URI: Dataset_Details reports none; the root's {@code "/"} is no file name
+     * (PF-cumba-corej round 2: it was reported as one).
+     */
     private static @Nullable String fileNameOf(@Nullable URI uri)
     {
         if (uri == null)
@@ -3010,6 +3017,10 @@ public final class StudyValidationService
             end--;
         }
         String trimmed = path.substring(0, end);
+        if ("/".equals(trimmed))
+        {
+            return null;
+        }
         int slash = trimmed.lastIndexOf('/');
         return slash >= 0 && slash < trimmed.length() - 1 ? trimmed.substring(slash + 1) : trimmed;
     }
