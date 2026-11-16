@@ -133,6 +133,21 @@ class ScalarSemanticsDateSemanticsPinsTest
 
 
     /**
+     * GS4 (b) (owner 2026-10-25: a leading blank stays non-numeric): a shape check does not accept
+     * surrounding blanks, so a padded masked date is not masked — red before PF-cumba-corej round
+     * 2, when this predicate trimmed and {@code " --06-15"} was masked yet decoded to nothing.
+     */
+    @Test
+    void aPaddedMaskedDateIsNotMasked()
+    {
+        assertTrue(ScalarSemantics.isMaskedDate("2012---15"));
+        assertFalse(ScalarSemantics.isMaskedDate(" --06-15"), "a leading blank");
+        assertFalse(ScalarSemantics.isMaskedDate("2012---15 "), "a trailing blank");
+        assertFalse(ScalarSemantics.isMaskedDate(" 2012-06--"), "a leading blank, day masked");
+    }
+
+
+    /**
      * Pins isYearMasked's positional reads (line 1120/1121): the month digits sit at
      * {@code [lead, lead+2)} and the separator at {@code lead+2}. The MathMutator's
      * {@code lead+2}→{@code lead-2} swap re-points the separator check into the leading hyphen run

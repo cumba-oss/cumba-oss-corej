@@ -1699,13 +1699,14 @@ public final class ScalarSemantics
      * <em>trailing</em> components ({@code 2012}, {@code 2012-06}) — and rejected a hyphen
      * placeholder for a <em>middle</em> unknown as a different convention. {@code Fix #215} widened
      * it, so <b>a value {@code isMaskedDate} accepts now decodes structurally</b> and the two are
-     * no longer opposites. &#9888; With one asymmetry that predates both and is deliberately not
-     * changed here: <b>this predicate trims and the structural gate does not</b>, so a value padded
-     * with whitespace is masked here and not a partial date there. Nothing routes on that —
-     * {@code IsoDateBounds.core} trims before it asks — but do not read the implication as
-     * unconditional. What this one still answers alone is <em>which</em> of the two conventions a
-     * value uses — the question {@code IsoDateBounds.bound} dispatches on, because a masked value's
-     * hull is a non-contiguous set rather than a right-open interval.
+     * no longer opposites. Neither trims: <b>a value padded with whitespace is not masked</b> (GS4
+     * (b), owner 2026-10-25: a leading blank stays non-numeric — a shape check does not accept
+     * surrounding blanks; until PF-cumba-corej round 2 this predicate trimmed, so
+     * {@code " --06-15"} was masked here yet decoded to nothing). {@code IsoDateBounds.core} trims
+     * before it asks, so the bounds read a padded value as before. What this one still answers
+     * alone is <em>which</em> of the two conventions a value uses — the question
+     * {@code IsoDateBounds.bound} dispatches on, because a masked value's hull is a non-contiguous
+     * set rather than a right-open interval.
      * {@code plans/done/PLAN-partial-date-extreme-selection.md} records that {@code --DTC}
      * variables <b>legally</b> carry masked components, which is why widening was the right call.
      * </p>
@@ -1740,7 +1741,7 @@ public final class ScalarSemantics
         // UNCAUGHT NumberFormatException / DateTimeException out of the evaluator. Accepting them
         // here routes them to maskedBound, whose anchored patterns do not match a decorated value,
         // so they answer null — the pre-Fix-#215 verdict, restored exactly.
-        String t = s.trim();
+        String t = s;
         if (t.length() < 4)
         {
             // The shortest masked form is --09 (an omitted year, right-truncated after the month:

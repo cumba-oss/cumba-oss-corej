@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -155,4 +156,27 @@ class BuiltinFunctionsSurvivorEdgesTest
         assertEquals(expected, out, "only Abc holds an upper-case A");
     }
 
+
+    /**
+     * DP-C4 reads a masked start half's components at their own positions; GS4 (b) (owner
+     * 2026-10-25: a leading blank stays non-numeric) — a padded value is no masked date, so its
+     * component is missing, as every shape-checked reader answers a padded value.
+     */
+    @Test
+    void aMaskedDateReadsItsComponentsAndAPaddedOneNone()
+    {
+        IDataTable t = MockTable.of().name("DS").col("X", "a").build();
+        EvaluationContext c = EvaluationContext.builder().table(t).build();
+        assertEquals(6L, ExprCompiler
+                .evaluateValueExpression(CheckExpressionParser.parse("month(\"--06-15\")"), c)
+                .value(0).present());
+        assertEquals(15L, ExprCompiler
+                .evaluateValueExpression(CheckExpressionParser.parse("day(\"2012---15\")"), c)
+                .value(0).present());
+        for (String e : List.of("month(\" --06-15\")", "day(\" 2012---15\")"))
+        {
+            assertTrue(ExprCompiler.evaluateValueExpression(CheckExpressionParser.parse(e), c)
+                    .value(0).isMissing(), e);
+        }
+    }
 }

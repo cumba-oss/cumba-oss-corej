@@ -267,7 +267,9 @@ class IsoMaskedDateBoundsTest
             assertTrue(IsoDateBounds.canPosition(s), "canPosition");
             assertEquals(determined, IsoDateBounds.isDetermined(s), "isDetermined");
             assertTrue(CalendarDates.isValidDate(s.trim()), "valid (unchanged)");
-            assertTrue(ScalarSemantics.isMaskedDate(s), "masked (unchanged)");
+            // the bounds trim (IsoDateBounds.core); the shape check does not (GS4 (b))
+            assertTrue(ScalarSemantics.isMaskedDate(s.trim()), "masked (unchanged)");
+            assertEquals(s.equals(s.trim()), ScalarSemantics.isMaskedDate(s), "padded: not masked");
         }
 
 
