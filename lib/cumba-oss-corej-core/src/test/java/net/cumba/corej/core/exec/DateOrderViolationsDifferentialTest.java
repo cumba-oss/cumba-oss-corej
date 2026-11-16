@@ -9,11 +9,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.IsoDateBounds;
 import net.cumba.corej.core.expr.eval.IsoDateComparison;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * EL5 ({@code PLAN-engine-limits-unowned} §6b, R8) — the {@code O(n log n)} sweep of
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Test;
  * complete-vs-complete core compare and every decorated form.
  * </p>
  */
+@ExtendWith(ShallowStackExtension.class)
 class DateOrderViolationsDifferentialTest
 {
 

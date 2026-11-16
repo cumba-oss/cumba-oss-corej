@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.expr.eval.ColumnVector;
 import net.cumba.corej.core.expr.eval.Primitives;
 import net.cumba.datatable.IColumnReader;
@@ -29,6 +30,7 @@ import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * {@code PLAN-merged-table-scan-operators} T9 — the proof of T4. {@link Primitives#regexFind}
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.Test;
  * reuses the matcher. Every row's verdict and every row's box reads are compared, the latter
  * against the rows the design sends to the box. Byte-identical in both engine twins.
  */
+@ExtendWith(ShallowStackExtension.class)
 class RegexRouteEquivalenceTest
 {
 

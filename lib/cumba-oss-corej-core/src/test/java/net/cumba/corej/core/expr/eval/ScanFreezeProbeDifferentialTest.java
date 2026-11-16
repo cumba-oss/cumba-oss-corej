@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import net.cumba.datatable.help.CDT;
 import net.cumba.datatable.values.DataValueMissing;
@@ -23,6 +24,7 @@ import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * {@code PLAN-engine-operand-carrier-allocation} §8 (b) — the semantic proof of FZ-1 (OC-Q1 (a)):
@@ -49,6 +51,7 @@ import org.junit.jupiter.api.Test;
  * second reader interleaved; a {@code storeForm} while the freeze is armed.
  * </p>
  */
+@ExtendWith(ShallowStackExtension.class)
 class ScanFreezeProbeDifferentialTest
 {
 

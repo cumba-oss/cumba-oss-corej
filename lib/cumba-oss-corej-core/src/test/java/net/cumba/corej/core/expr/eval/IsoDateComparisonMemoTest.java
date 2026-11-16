@@ -15,9 +15,11 @@ import java.util.Random;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * {@code PLAN-corej-sdtm-big-hotspots} HS-3: a {@code date_*} comparison reads each distinct
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test;
  * {@code orEqual} / {@code negate}; forced slot collisions and two texts of one hash; and the build
  * counter: 10 000 rows of one left text build at most one left {@code Side}.
  */
+@ExtendWith(ShallowStackExtension.class)
 class IsoDateComparisonMemoTest
 {
 

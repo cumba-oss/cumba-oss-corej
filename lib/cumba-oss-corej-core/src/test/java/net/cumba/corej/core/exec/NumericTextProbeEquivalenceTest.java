@@ -18,10 +18,12 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * {@code PLAN-corej-sdtm-big-hotspots} HS-2: the exception-free numeric probe
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Test;
  * three ways (no {@code e/E} exemption, no {@code p/P} exemption, no trim) and require each to be
  * caught. The ISO comparison tests' literals are read from this module's test sources.
  */
+@ExtendWith(ShallowStackExtension.class)
 class NumericTextProbeEquivalenceTest
 {
 

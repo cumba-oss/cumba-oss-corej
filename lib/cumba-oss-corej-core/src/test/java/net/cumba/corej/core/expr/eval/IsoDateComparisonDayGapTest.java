@@ -8,9 +8,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.exec.IsoDateCorpus;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -19,6 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
  * calendar-day distance from the latest instant of an end to the earliest instant of the next
  * start, read from the UTC-normalised hulls; {@link Long#MIN_VALUE} for an unbounded hull.
  */
+@ExtendWith(ShallowStackExtension.class)
 class IsoDateComparisonDayGapTest
 {
 

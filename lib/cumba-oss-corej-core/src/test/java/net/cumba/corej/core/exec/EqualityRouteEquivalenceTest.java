@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.expr.eval.ColumnVector;
 import net.cumba.corej.core.expr.eval.Primitives;
 import net.cumba.datatable.IColumnReader;
@@ -29,6 +30,7 @@ import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * {@code PLAN-merged-table-scan-operators} T7 — the proof of T1. {@link Primitives#equality}
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Test;
  * here independently of the engine ({@link ScanRouteFixtures#equalityReadsTyped},
  * {@link ScanRouteFixtures#equalityTypedBoxReads}). Byte-identical in both engine twins.
  */
+@ExtendWith(ShallowStackExtension.class)
 class EqualityRouteEquivalenceTest
 {
 

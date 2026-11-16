@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.exec.IsoDateCorpus;
 import net.cumba.corej.core.exec.ScalarSemantics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * The fast path's two guarded normalisation fixes, pinned differentially against the raw pre-Q16
@@ -107,6 +109,7 @@ import org.junit.jupiter.api.Test;
  * read the same predicate through the bound and determinacy paths.
  * </p>
  */
+@ExtendWith(ShallowStackExtension.class)
 @DisplayName("Fix #229 + #250 — the fast path requires readable cores and compares them")
 class IsoDateComparisonReadableCoreTest
 {

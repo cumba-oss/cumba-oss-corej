@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.cumba.corej.core.ShallowStackExtension;
 import net.cumba.corej.core.expr.eval.ColumnVector;
 import net.cumba.corej.core.expr.eval.Primitives;
 import net.cumba.corej.core.expr.eval.Primitives.MemberSet;
@@ -29,6 +30,7 @@ import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * {@code PLAN-merged-table-scan-operators} T8 — the proof of T3. {@link Primitives#membership}
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.Test;
  * row's verdict and every row's box reads are compared, the latter against the rows the design
  * sends to the box, computed independently of the engine. Byte-identical in both engine twins.
  */
+@ExtendWith(ShallowStackExtension.class)
 class MembershipRouteEquivalenceTest
 {
 
