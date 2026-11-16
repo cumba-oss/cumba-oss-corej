@@ -2,6 +2,7 @@ package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -732,6 +733,38 @@ class IsoDateComparisonReadableCoreTest
             assertTrue(eq.rawFastPathFormula("2012-06-15 ", "2012-06-15"),
                     "control: TRAILING space was already equal raw (truncation eats it)");
             assertTrue(eq.fires("2012-06-15 ", "2012-06-15"), "and still is");
+            // RV-PF3 LOW-2, the user-visible consequence: one side unbounded, so != FIRES on a
+            // leading-blank date (it did not while the core was trimmed); every ordering is false
+            Operator ne = OPERATORS.get(1);
+            assertTrue(ne.fires(" 2012-06-15", "2012-06-15"),
+                    "!= fires: a leading-blank operand has no hull");
+            for (Operator op : OPERATORS.subList(2, OPERATORS.size()))
+            {
+                assertFalse(op.fires(" 2012-06-15", "2012-06-15"), op.symbol());
+            }
+        }
+
+
+        /**
+         * RV-PF3 MED-1: the trailing padding a core drops is {@link String#trim()}'s set (every
+         * char up to U+0020), the same set the raw-text readers strip — a trailing NUL is dropped,
+         * an ideographic space (U+3000) is not, and an hour with a sub-hour offset padded by one is
+         * unpositionable rather than read as a determined minute (the hull of its unpadded twin is
+         * the whole local hour).
+         */
+        @Test
+        void trailingPaddingIsTrimsSetOnEveryReader()
+        {
+            Operator eq = OPERATORS.get(0);
+            Operator ne = OPERATORS.get(1);
+            assertTrue(eq.fires("2012-06-15\u0000", "2012-06-15"), "a trailing NUL is dropped");
+            assertFalse(ne.fires("2012-06-15\u0000", "2012-06-15"));
+            assertNull(IsoDateBounds.lower("2012-06-15\u3000"), "an ideographic space is kept");
+            assertTrue(ne.fires("2012-06-15\u3000", "2012-06-15"));
+            assertNull(IsoDateBounds.lower("2003-12-15T08+05:30\u3000"));
+            assertNull(IsoDateBounds.upper("2003-12-15T08+05:30\u3000"));
+            assertFalse(OPERATORS.get(OPERATORS.size() - 1).fires("2003-12-15T08+05:30\u3000",
+                    "2003-12-15T02:45Z"), "no verdict from a wrong hull");
         }
 
 

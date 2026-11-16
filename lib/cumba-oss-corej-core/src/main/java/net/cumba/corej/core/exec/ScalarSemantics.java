@@ -1702,9 +1702,9 @@ public final class ScalarSemantics
      * no longer opposites. Neither trims: <b>a value padded with whitespace is not masked</b> (GS4
      * (b), owner 2026-10-25: a leading blank stays non-numeric — a shape check does not accept
      * surrounding blanks; until PF-cumba-corej round 2 this predicate trimmed, so
-     * {@code " --06-15"} was masked here yet decoded to nothing). {@code IsoDateBounds.core} trims
-     * before it asks, so the bounds read a padded value as before. What this one still answers
-     * alone is <em>which</em> of the two conventions a value uses — the question
+     * {@code " --06-15"} was masked here yet decoded to nothing). {@code IsoDateBounds.core}
+     * refuses a value led by a blank as well (round 3), and drops trailing blanks. What this one
+     * still answers alone is <em>which</em> of the two conventions a value uses — the question
      * {@code IsoDateBounds.bound} dispatches on, because a masked value's hull is a non-contiguous
      * set rather than a right-open interval.
      * {@code plans/done/PLAN-partial-date-extreme-selection.md} records that {@code --DTC}

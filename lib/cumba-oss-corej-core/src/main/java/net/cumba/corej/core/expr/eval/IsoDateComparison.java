@@ -72,13 +72,13 @@ import org.jspecify.annotations.Nullable;
  * ({@link CalendarDates#isCompleteDate}, i.e. day precision or finer) <b>and both cores are
  * readable</b> ({@link IsoDateBounds#isReadableCore}) the comparison is delegated to
  * {@link ScalarSemantics#compareIso} + {@link ScalarSemantics#matchCmp} over the operands'
- * <b>cores</b> ({@link IsoDateBounds#core} — trimmed, normalised to UTC, fractional seconds
- * stripped; {@code Fix #250}). A value's precision is its <b>uncertainty</b> only when it is
- * incomplete; a complete date is a known point at its own granularity, and two complete dates are
- * compared at the coarser of the two core precisions — the owner's 2026-08-13 ruling: <i>"if the
- * date is complete in both and none is partial, we take the minimal precision of both values and
- * use fast path compare (no interval). We only take the interval if one of the values has a
- * definitive partial."</i>
+ * <b>cores</b> ({@link IsoDateBounds#core} — trailing blanks dropped, a value led by a blank
+ * refused, normalised to UTC, fractional seconds stripped; {@code Fix #250}). A value's precision
+ * is its <b>uncertainty</b> only when it is incomplete; a complete date is a known point at its own
+ * granularity, and two complete dates are compared at the coarser of the two core precisions — the
+ * owner's 2026-08-13 ruling: <i>"if the date is complete in both and none is partial, we take the
+ * minimal precision of both values and use fast path compare (no interval). We only take the
+ * interval if one of the values has a definitive partial."</i>
  * </p>
  *
  * <h2>&#9873;&#9873; The readability conjunct ({@code Fix #229}) — why it is not redundant</h2>
@@ -116,9 +116,11 @@ import org.jspecify.annotations.Nullable;
  * {@code false} &rarr; {@code true}, 520 the other way). {@code Fix #250} hands the cores to
  * {@code compareIso}, closing the family with zero residue (the core reading is idempotent,
  * measured). The unmeasured sibling — a <b>leading-space</b> operand, which
- * {@code Primitives.dateComparison} passes through untrimmed and no corpus value or fixture carries
- * — moves the same way: {@code fires(" 2012-06-15", "2012-06-15", ==)} is now {@code true}.
- * {@code IsoDateComparisonReadableCoreTest} pins both families differentially.
+ * {@code Primitives.dateComparison} passes through untrimmed — briefly compared through a trimmed
+ * core; since PF-cumba-corej round 3 (GS4 (b) applied to the date shapes by precedent) a value led
+ * by a blank has no core and no hull, so {@code fires(" 2012-06-15", "2012-06-15", ==)} is
+ * {@code false} and the {@code !=} of it fires (one side unbounded).
+ * {@code IsoDateComparisonReadableCoreTest} pins both.
  * </p>
  * <p>
  * Otherwise — at least one operand is a truncated partial, a masked form, blank or junk — the hull

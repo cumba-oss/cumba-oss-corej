@@ -276,6 +276,10 @@ class ExtremesTest
             assertEquals(max("not a date", pair[1]), max(pair[0], pair[1]), pair[0]);
             assertEquals(min(pair[1], "not a date"), min(pair[1], pair[0]), pair[0]);
         }
+        // RV-PF3 LOW-2, the user-visible consequence: one padded member and the group's extreme
+        // is no value (an unpositionable member wins, the class javadoc)
+        assertNull(min(" 2020-01-01", "2020-01-01"));
+        assertNull(max("2020-01-01", " 2020-01-01"));
         // the one instant across midnight in two offsets (the date_diff_days shape, T7 (ii))
         assertMinInBothOrders("2020-01-01T23:30-01:00", "2020-01-02T00:30Z",
                 "2020-01-01T23:30-01:00");

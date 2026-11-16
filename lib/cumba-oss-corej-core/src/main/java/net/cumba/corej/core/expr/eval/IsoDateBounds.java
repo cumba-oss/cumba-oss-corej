@@ -635,11 +635,12 @@ public final class IsoDateBounds
     /**
      * Invariant 2 — apply any offset instant-preserving BEFORE deriving the hull, reusing the
      * existing helper rather than re-implementing offset arithmetic. Returns {@code null} for a
-     * blank input, one led by a blank, or one whose offset cannot be applied. A leading blank is
-     * not part of an ISO 8601 shape (GS4 (b), owner 2026-10-25: "a leading blank stays
-     * non-numeric"; ruled by precedent for the bounds in PF-cumba-corej round 3), so
-     * {@code lower(" 2003-12-15")} is missing like {@code year(" 2003-12-15")}; a trailing blank is
-     * dropped, as a loaded string arrives right-trimmed anyway.
+     * blank input, one led by a blank (any char up to U+0020), or one whose offset cannot be
+     * applied. A leading blank is not part of an ISO 8601 shape (GS4 (b), owner 2026-10-25: "a
+     * leading blank stays non-numeric" — a numeric-parse ruling, applied to the date shapes by
+     * precedent, coordinator 2026-11-16), so {@code lower(" 2003-12-15")} is missing like
+     * {@code year(" 2003-12-15")}; trailing blanks are dropped by {@link String#trim()}'s set, as
+     * before, and as a loaded string arrives right-trimmed anyway.
      *
      * <p>
      * Package-private rather than private so {@link IsoDateComparison} can classify an operand
@@ -654,11 +655,14 @@ public final class IsoDateBounds
         {
             return null;
         }
-        String trimmed = s.stripTrailing();
-        if (trimmed.isEmpty() || Character.isWhitespace(trimmed.charAt(0)))
+        // a leading blank (any char <= U+0020) is no shape; a trailing one is stripped by trim()'s
+        // own set, exactly as before round 3 and as every raw-text reader of this value
+        // (subHourOffsetAt, maskedHalfBound, maskedPrecision) strips it (RV-PF3 MED-1)
+        if (s.isEmpty() || s.charAt(0) <= ' ')
         {
             return null;
         }
+        String trimmed = s.trim();
         return ScalarSemantics.stripFractionalSeconds(ScalarSemantics.normalizeToUtc(trimmed));
     }
 
@@ -678,7 +682,9 @@ public final class IsoDateBounds
      */
     static String @Nullable [] intervalHalves(@Nullable String s)
     {
-        if (s == null)
+        // GS4 (b) for the interval as a whole, as core applies it per half: a value led by a
+        // blank is no shape (a half led by one is refused by core) — RV-PF3 LOW-1
+        if (s == null || s.isEmpty() || s.charAt(0) <= ' ')
         {
             return null;
         }
