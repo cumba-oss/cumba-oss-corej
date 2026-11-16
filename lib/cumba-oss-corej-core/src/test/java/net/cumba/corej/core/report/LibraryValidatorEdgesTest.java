@@ -40,7 +40,13 @@ class LibraryValidatorEdgesTest
 {
 
     /** How long a slow table takes to open: a lower bound every measured runtime must reach. */
-    private static final long OPEN_MILLIS = 30;
+    private static final long OPEN_MILLIS = 100;
+
+    /**
+     * Slack for a millisecond clock of coarse granularity (a Windows tick is about 16 ms): the
+     * product measures with {@code currentTimeMillis}, the test with {@code nanoTime}.
+     */
+    private static final long CLOCK_SLACK_MILLIS = 40;
 
     private static final String LOGGER_NAME = LibraryValidator.class.getName();
 
@@ -134,12 +140,12 @@ class LibraryValidatorEdgesTest
 
 
     /**
-     * The milliseconds since {@code aStartNanos} on the monotonic clock, rounded up, plus one for
-     * the product's millisecond clock (an elapsed span it reads can round up by one).
+     * The milliseconds since {@code aStartNanos} on the monotonic clock, rounded up, plus the slack
+     * of the product's millisecond clock ({@link #CLOCK_SLACK_MILLIS}).
      */
     private static long wallMillisSince(long aStartNanos)
     {
-        return (System.nanoTime() - aStartNanos + 999_999) / 1_000_000 + 1;
+        return (System.nanoTime() - aStartNanos + 999_999) / 1_000_000 + CLOCK_SLACK_MILLIS;
     }
 
 
@@ -177,7 +183,8 @@ class LibraryValidatorEdgesTest
 
         DatasetExecutionSummary ae = summary(validator, "AE");
         assertWithin(ae.runtimeMillis(), wall, "the data set");
-        assertTrue(ae.runtimeMillis() >= OPEN_MILLIS - 1, () -> "the open is measured: " + ae);
+        assertTrue(ae.runtimeMillis() >= OPEN_MILLIS - CLOCK_SLACK_MILLIS,
+                () -> "the open is measured: " + ae);
         assertEquals(1, ae.ruleExecutions().size(), ae::toString);
         assertWithin(ae.ruleExecutions().get(0).runtimeMillis(), wall, "the rule");
     }
@@ -200,7 +207,8 @@ class LibraryValidatorEdgesTest
         DatasetExecutionSummary ae = summary(validator, "AE");
         assertEquals(1, ae.errors().size(), ae::toString);
         assertWithin(ae.runtimeMillis(), wall, "the table-open failure");
-        assertTrue(ae.runtimeMillis() >= OPEN_MILLIS - 1, () -> "the attempt is measured: " + ae);
+        assertTrue(ae.runtimeMillis() >= OPEN_MILLIS - CLOCK_SLACK_MILLIS,
+                () -> "the attempt is measured: " + ae);
     }
 
 

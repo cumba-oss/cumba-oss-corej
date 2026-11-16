@@ -36,6 +36,15 @@ import org.junit.jupiter.api.io.TempDir;
 class StudyValidationServiceEdgesTest
 {
 
+    /** How long the slow manager takes to open a table: a lower bound the run time must reach. */
+    private static final long OPEN_MILLIS = 100;
+
+    /**
+     * Slack for a millisecond clock of coarse granularity (a Windows tick is about 16 ms): the
+     * product measures with {@code currentTimeMillis}, the test with {@code nanoTime}.
+     */
+    private static final double CLOCK_SLACK_SECONDS = 0.04;
+
     private static final String LOGGER_NAME = StudyValidationService.class.getName();
 
     @TempDir
@@ -221,22 +230,49 @@ class StudyValidationServiceEdgesTest
     }
 
 
+    /** {@code aManager}, opening every table {@link #OPEN_MILLIS} late. */
+    private static IDataTableManager slowOpening(IDataTableManager aManager)
+    {
+        return (IDataTableManager) java.lang.reflect.Proxy
+                .newProxyInstance(IDataTableManager.class.getClassLoader(), new Class<?>[]
+                {
+                        IDataTableManager.class
+                }, (proxy, method, args) ->
+                {
+                    if ("getDataTable".equals(method.getName()))
+                    {
+                        Thread.sleep(OPEN_MILLIS);
+                    }
+                    try
+                    {
+                        return method.invoke(aManager, args);
+                    }
+                    catch (java.lang.reflect.InvocationTargetException e)
+                    {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+
     /**
-     * The reported run time is the run's wall time in seconds: measured (more than nothing — a run
-     * loads its rules), never more than the wall time (monotonic clock, one millisecond of slack
-     * for the product's millisecond clock).
+     * The reported run time is the run's wall time in seconds: measured — it holds a table open
+     * that takes {@link #OPEN_MILLIS} — and never more than the wall time, robust to a coarse
+     * millisecond clock ({@link #CLOCK_SLACK_SECONDS}).
      */
     @Test
     void theReportedRunTimeIsTheRunsWallTimeInSeconds() throws IOException
     {
-        StudyValidationParams params = customRun(StudyValidationServiceLogTest.Fake.manager())
-                .build();
+        StudyValidationParams params = customRun(
+                slowOpening(StudyValidationServiceLogTest.Fake.manager())).build();
         long before = System.nanoTime();
         StudyValidationResult result = run(params);
         double wall = (System.nanoTime() - before) / 1e9;
 
         double reported = result.totalRuntimeSeconds();
-        assertTrue(reported > 0 && reported <= wall + 0.001,
+        assertTrue(
+                reported >= OPEN_MILLIS / 1000.0 - CLOCK_SLACK_SECONDS
+                        && reported <= wall + CLOCK_SLACK_SECONDS,
                 () -> "reported " + reported + " s for a run of " + wall + " s");
         assertEquals(String.format(java.util.Locale.ROOT, "%.2f seconds", reported),
                 result.sections().conformanceDetails().get("Total_Runtime"),
