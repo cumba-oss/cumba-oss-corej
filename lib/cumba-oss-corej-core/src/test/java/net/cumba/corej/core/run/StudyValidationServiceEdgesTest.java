@@ -221,18 +221,22 @@ class StudyValidationServiceEdgesTest
     }
 
 
-    /** The reported run time is the run's wall time in seconds: never negative, never more. */
+    /**
+     * The reported run time is the run's wall time in seconds: measured (more than nothing — a run
+     * loads its rules), never more than the wall time (monotonic clock, one millisecond of slack
+     * for the product's millisecond clock).
+     */
     @Test
     void theReportedRunTimeIsTheRunsWallTimeInSeconds() throws IOException
     {
         StudyValidationParams params = customRun(StudyValidationServiceLogTest.Fake.manager())
                 .build();
-        long before = System.currentTimeMillis();
+        long before = System.nanoTime();
         StudyValidationResult result = run(params);
-        double wall = (System.currentTimeMillis() - before) / 1000.0;
+        double wall = (System.nanoTime() - before) / 1e9;
 
         double reported = result.totalRuntimeSeconds();
-        assertTrue(reported >= 0 && reported <= wall + 0.001,
+        assertTrue(reported > 0 && reported <= wall + 0.001,
                 () -> "reported " + reported + " s for a run of " + wall + " s");
         assertEquals(String.format(java.util.Locale.ROOT, "%.2f seconds", reported),
                 result.sections().conformanceDetails().get("Total_Runtime"),

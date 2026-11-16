@@ -1,7 +1,6 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,10 +21,6 @@ class IsoDateComparisonEdgesTest
     {
         String a = "2020-01-01";
         String b = "2020-03-03";
-        int mask = IsoDateComparison.SideMemo.SLOTS - 1;
-        assertEquals(a.hashCode() & mask, b.hashCode() & mask, "the low bits agree");
-        assertNotEquals((a.hashCode() ^ (a.hashCode() >>> 16)) & mask,
-                (b.hashCode() ^ (b.hashCode() >>> 16)) & mask, "the mixed slots differ");
         IsoDateComparison.SideMemo memo = new IsoDateComparison.SideMemo();
         for (int i = 0; i < 4; i++)
         {

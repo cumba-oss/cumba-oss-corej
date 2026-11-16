@@ -95,7 +95,8 @@ class GroupingCountersEdgesTest
     void currentIsTheBoundInstance()
     {
         GroupingCounters counters = new GroupingCounters();
-        assertNull(GroupingCounters.current());
+        // no premise on the state before binding: a mutant that leaves a binding behind on a
+        // reused Pitest thread must not fail a later mutant here (RV-PF LOW-5)
         try (var _ = GroupingCounters.bind(counters))
         {
             assertSame(counters, GroupingCounters.current());

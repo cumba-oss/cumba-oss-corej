@@ -39,6 +39,9 @@ import org.junit.jupiter.api.Test;
 class LibraryValidatorEdgesTest
 {
 
+    /** How long a slow table takes to open: a lower bound every measured runtime must reach. */
+    private static final long OPEN_MILLIS = 30;
+
     private static final String LOGGER_NAME = LibraryValidator.class.getName();
 
     private static Rule one(String aJson, String aId) throws Exception
@@ -130,19 +133,51 @@ class LibraryValidatorEdgesTest
     }
 
 
-    /** A data set's and a rule's runtime are measured, and never exceed the run's wall time. */
+    /**
+     * The milliseconds since {@code aStartNanos} on the monotonic clock, rounded up, plus one for
+     * the product's millisecond clock (an elapsed span it reads can round up by one).
+     */
+    private static long wallMillisSince(long aStartNanos)
+    {
+        return (System.nanoTime() - aStartNanos + 999_999) / 1_000_000 + 1;
+    }
+
+
+    /** Sleeps {@link #OPEN_MILLIS} — the table's open takes at least that long. */
+    private static void slowOpen()
+    {
+        try
+        {
+            Thread.sleep(OPEN_MILLIS);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+
+    /**
+     * A data set's and a rule's runtime are measured, and never exceed the run's wall time; the
+     * data set's includes its table's open (at least {@link #OPEN_MILLIS}).
+     */
     @Test
     void theMeasuredRuntimesAreTheElapsedWallTime() throws Exception
     {
         LibraryValidator validator = LibraryValidator.builder().provider(provider())
-                .rules(List.of(studyidRule())).targetDataset("AE", "ae.json", ae()).sequential(true)
-                .build();
-        long before = System.currentTimeMillis();
+                .rules(List.of(studyidRule())).targetDataset("AE", "ae.json", () ->
+                {
+                    slowOpen();
+                    return ae();
+                }).sequential(true).build();
+        long before = System.nanoTime();
         validator.validate();
-        long wall = System.currentTimeMillis() - before;
+        long wall = wallMillisSince(before);
 
         DatasetExecutionSummary ae = summary(validator, "AE");
         assertWithin(ae.runtimeMillis(), wall, "the data set");
+        assertTrue(ae.runtimeMillis() >= OPEN_MILLIS - 1, () -> "the open is measured: " + ae);
         assertEquals(1, ae.ruleExecutions().size(), ae::toString);
         assertWithin(ae.ruleExecutions().get(0).runtimeMillis(), wall, "the rule");
     }
@@ -155,15 +190,17 @@ class LibraryValidatorEdgesTest
         LibraryValidator validator = LibraryValidator.builder().provider(provider())
                 .rules(List.of(studyidRule())).targetDataset("AE", "ae.json", () ->
                 {
+                    slowOpen();
                     throw new IllegalStateException("unreadable on purpose");
                 }).sequential(true).build();
-        long before = System.currentTimeMillis();
+        long before = System.nanoTime();
         validator.validate();
-        long wall = System.currentTimeMillis() - before;
+        long wall = wallMillisSince(before);
 
         DatasetExecutionSummary ae = summary(validator, "AE");
         assertEquals(1, ae.errors().size(), ae::toString);
         assertWithin(ae.runtimeMillis(), wall, "the table-open failure");
+        assertTrue(ae.runtimeMillis() >= OPEN_MILLIS - 1, () -> "the attempt is measured: " + ae);
     }
 
 
@@ -174,9 +211,9 @@ class LibraryValidatorEdgesTest
         LibraryValidator validator = LibraryValidator.builder().provider(throwingProvider())
                 .rules(List.of(studyidRule())).targetDataset("AE", "ae.json", ae()).sequential(true)
                 .build();
-        long before = System.currentTimeMillis();
+        long before = System.nanoTime();
         validator.validate();
-        long wall = System.currentTimeMillis() - before;
+        long wall = wallMillisSince(before);
 
         DatasetExecutionSummary ae = summary(validator, "AE");
         assertTrue(ae.errors().get(0).message().contains("Rule generation failed"), ae::toString);
