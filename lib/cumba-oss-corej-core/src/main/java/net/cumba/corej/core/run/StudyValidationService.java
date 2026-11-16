@@ -457,7 +457,11 @@ public final class StudyValidationService
                 effectiveProducts, runStandard, tigLeg, ctSelection);
         // DS-D5: a declared scenario the bound CDASHIG lacks, or declared for another domain than
         // the data set's, aborts the run here — before any rule runs (the D3 / CT precedent)
-        checkDeclaredScenarios(params.datasetCdashScenarios(), datasets, provider);
+        List<ReferenceDataset> placed = new ArrayList<>();
+        datasets.forEach(d -> placed.add(new ReferenceDataset(d.domain(), d.tableSupplier())));
+        placed.addAll(loaded.references());
+        placed.addAll(externalReferences);
+        checkDeclaredScenarios(params.datasetCdashScenarios(), placed, provider);
         // §4.2 — a divergence between what the define declares and what the run used is a
         // run-level note (a property of the RUN, never a finding on the data). Reported on every
         // divergent run, whichever way the precedence went.
@@ -3345,13 +3349,20 @@ public final class StudyValidationService
     /**
      * {@code PLAN-corej-engine-cdash-scenarios} DS-D5 — every declared scenario names a scenario of
      * the bound CDASHIG version for the data set's resolved domain, else the run aborts with a
-     * {@link StudyValidationException} (the CLI's exit 2). A declaration naming no target data set
-     * is the loader's warning, never an abort (as an unmatched alias).
+     * {@link StudyValidationException} (the CLI's exit 2). The declarations checked are exactly the
+     * ones applied: {@link DomainAliases} places a data set by its member name against the
+     * declaration's extension-stripped key, and so does this check — for every data set a
+     * declaration is applied to, the targets and the reference data sets alike (PF-cumba-corej
+     * round 2, RV-PF MED-1 / LOW-1: the check keyed by the member's FILE name first, so it judged a
+     * declaration the loader never applied — a workbook's {@code SUPPDM} sheet under
+     * {@code dm.xlsx=DM:…} — and it never judged a reference). A declaration naming no member is
+     * the loader's warning ({@link DomainAliases#warnUnmatched}), never an abort.
      *
      * @param aDeclared
-     *            the run's declarations, by member name
-     * @param aDatasets
-     *            the run's targets
+     *            the run's declarations, by the key as written
+     * @param aPlaced
+     *            every data set of the run a declaration may place: the targets, then the
+     *            references, each by its member name
      * @param aProvider
      *            the run's provider, whose roster binds the version
      * @throws StudyValidationException
@@ -3359,29 +3370,25 @@ public final class StudyValidationService
      */
     private static void checkDeclaredScenarios(
             Map<String, StudyValidationParams.DeclaredScenario> aDeclared,
-            List<DatasetEntry> aDatasets, MetadataProvider aProvider)
+            List<ReferenceDataset> aPlaced, MetadataProvider aProvider)
     {
         if (aDeclared.isEmpty())
         {
             return;
         }
         net.cumba.corej.core.exec.CdashScenarioRoster roster = aProvider.cdashScenarioRoster();
-        // keyed as DomainAliases keys them (extension stripped, upper case): a declaration spelled
-        // with its file's extension (`dm.csv=DM:…`, the CLI's spelling) places the data set there,
-        // so it is checked here too (PF-cumba-corej h5: it was looked up by the stripped key only)
+        // keyed as DomainAliases keys them (extension stripped, upper case)
         Map<String, StudyValidationParams.DeclaredScenario> byStem = new LinkedHashMap<>();
         aDeclared.forEach((name, scenario) -> byStem.putIfAbsent(stripExtUpper(name), scenario));
-        for (DatasetEntry d : aDatasets)
+        for (ReferenceDataset d : aPlaced)
         {
-            String key = stripExtUpper(d.fileName() != null ? d.fileName() : d.domain());
-            StudyValidationParams.DeclaredScenario byFile = byStem.get(key);
-            StudyValidationParams.DeclaredScenario declared = byFile != null ? byFile
-                    : byStem.get(stripExtUpper(d.domain()));
+            String key = stripExtUpper(d.domain());
+            StudyValidationParams.DeclaredScenario declared = byStem.get(key);
             if (declared == null)
             {
                 continue;
             }
-            String at = "--cdash-scenario " + key + "=" + declared.domain() + ":"
+            String at = "--cdash-scenario " + d.domain() + "=" + declared.domain() + ":"
                     + declared.scenario();
             if (!roster.isBound())
             {
@@ -3390,7 +3397,7 @@ public final class StudyValidationService
                         + " in (select a CDASHIG rule package).");
             }
             String resolved = net.cumba.corej.core.metadata.CdiscDomainResolver
-                    .cdiscDomainOf(d.tableSupplier().get());
+                    .cdiscDomainOf(d.supplier().get());
             if (!declared.domain().equals(resolved))
             {
                 throw new StudyValidationException(at + ": the data set's domain is " + resolved

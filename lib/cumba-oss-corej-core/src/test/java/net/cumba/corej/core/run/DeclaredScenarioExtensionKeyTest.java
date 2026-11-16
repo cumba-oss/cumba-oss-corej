@@ -1,15 +1,17 @@
 package net.cumba.corej.core.run;
 
 import static net.cumba.corej.core.run.ProxyFakes.fake;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
+import java.util.Set;
 import net.cumba.cdisc.metadata.store.MetadataStoreWriter;
 import net.cumba.cdisc.metadata.store.StoredClass;
 import net.cumba.cdisc.metadata.store.StoredDomain;
@@ -25,24 +27,22 @@ import net.cumba.datatable.manager.IDataTableRef;
 import net.cumba.datatable.manager.ILibraryMemberRef;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.testkit.TestMetadataFixtures;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code PLAN-corej-engine-cdash-scenarios} DS-D5: every declared CDASHIG scenario names a scenario
- * of the bound IG, else the run aborts — also a declaration keyed by a file name WITH its extension
- * ({@code dm.csv=DM:...}, the CLI's own spelling). {@code StudyValidationParams} keeps that key as
- * written ({@code DM.CSV}) and {@code DomainAliases} places the data set by its stripped stem, so
- * the check reads the declarations by the same stem (PF-cumba-corej h5: red before, the lookup took
- * the stripped key only and never checked such a declaration). The fixture is
- * {@link DeclaredScenarioCheckRunTest}'s.
+ * {@code PLAN-corej-engine-cdash-scenarios} DS-D5 on the spellings and places a declaration meets:
+ * the check judges exactly the declarations the loader applies — by member name, the declaration's
+ * extension stripped (RV-PF MED-1) — on every data set it applies them to, references included
+ * (RV-PF LOW-1). Red before PF-cumba-corej round 2: {@code dm.csv=DM:…} on member DM was never
+ * checked (c54de086); then the file-name keying judged a workbook's {@code SUPPDM} sheet under
+ * {@code dm.xlsx=DM:…} and aborted a valid run; a reference data set was never checked at all.
  */
 class DeclaredScenarioExtensionKeyTest
 {
 
     private static final String SINGLE = "Birth date collection using a single date field";
-
-    private static final String THREE = "Birth date collection using three date fields";
 
     @TempDir
     Path tempDir;
@@ -72,41 +72,63 @@ class DeclaredScenarioExtensionKeyTest
     }
 
 
-    /** One member, {@code DM}, read from the file {@code aFile} (by default {@code demog.csv}). */
-    private static IDataTableManager manager(String aFile)
+    private static IDataTable dm()
     {
-        IDataTable dm = MockTable.of().name("DM").col("STUDYID", "S1", "S1")
-                .col("SUBJID", "001", "002").col("BRTHDAT", "01-JAN-1970", "02-FEB-1980").build();
-        ILibraryMemberRef member = fake(ILibraryMemberRef.class, (m, a) -> switch (m.getName())
+        return MockTable.of().name("DM").col("STUDYID", "S1", "S1").col("SUBJID", "001", "002")
+                .col("BRTHDAT", "01-JAN-1970", "02-FEB-1980").build();
+    }
+
+
+    /** A SUPP data set: no DOMAIN column, so its CDISC domain is its own name. */
+    private static IDataTable suppdm()
+    {
+        return MockTable.of().name("SUPPDM").col("STUDYID", "S1").col("RDOMAIN", "DM")
+                .col("USUBJID", "S1-001").col("QNAM", "X").col("QVAL", "Y").build();
+    }
+
+
+    private static IDataTable ae()
+    {
+        return MockTable.of().name("AE").col("STUDYID", "S1").col("DOMAIN", "AE")
+                .col("USUBJID", "S1-001").col("AETERM", "HEADACHE").build();
+    }
+
+
+    /** A library of the given members (name → URI, table), in order. */
+    private static IDataTableManager manager(Map<String, Map.Entry<String, IDataTable>> aMembers)
+    {
+        Map<ILibraryMemberRef, IDataTableRef> refs = new LinkedHashMap<>();
+        Map<IDataTableRef, IDataTable> tables = new LinkedHashMap<>();
+        aMembers.forEach((name, uriAndTable) ->
         {
-        case "getName" -> "DM";
-        case "getUri" -> "file:///study/" + aFile;
-        default -> ProxyFakes.emptyAnswer(m.getReturnType());
+            ILibraryMemberRef member = fake(ILibraryMemberRef.class, (m, a) -> switch (m.getName())
+            {
+            case "getName" -> name;
+            case "getUri" -> uriAndTable.getKey();
+            default -> ProxyFakes.emptyAnswer(m.getReturnType());
+            });
+            IDataTableRef ref = fake(IDataTableRef.class,
+                    (m, a) -> ProxyFakes.emptyAnswer(m.getReturnType()));
+            refs.put(member, ref);
+            tables.put(ref, uriAndTable.getValue());
         });
-        IDataTableRef ref = fake(IDataTableRef.class,
-                (m, a) -> ProxyFakes.emptyAnswer(m.getReturnType()));
         IDataTableLibraryRef lib = fake(IDataTableLibraryRef.class,
                 (m, a) -> "getUri".equals(m.getName()) ? "file:///study"
                         : ProxyFakes.emptyAnswer(m.getReturnType()));
         return fake(IDataTableManager.class, (m, a) -> switch (m.getName())
         {
         case "getLibraryRef" -> lib;
-        case "getLibraryMembers" -> Stream.of(member);
-        case "getDataTableRef" -> ref;
-        case "getDataTable" -> dm;
+        case "getLibraryMembers" -> refs.keySet().stream();
+        case "getDataTableRef" -> refs.get(a[0]);
+        case "getDataTable" -> tables.get(a[0]);
         case "getMetadataLibrary" -> TestMetadataFixtures.lib("study").build();
         default -> ProxyFakes.emptyAnswer(m.getReturnType());
         });
     }
 
 
-    private StudyValidationResult run(Map<String, String> aScenarios) throws IOException
-    {
-        return run("demog.csv", aScenarios);
-    }
-
-
-    private StudyValidationResult run(String aFile, Map<String, String> aScenarios)
+    private StudyValidationResult run(IDataTableManager aManager, Map<String, String> aScenarios,
+            @Nullable Set<String> aFilter)
         throws IOException
     {
         Path dir = Files.createDirectory(tempDir.resolve("rules-" + System.nanoTime()));
@@ -123,45 +145,63 @@ class DeclaredScenarioExtensionKeyTest
                 List.of(new RulePackageManifest.Entry(fileName, "COREJ", "CDASHIG", "2.3", 1,
                         List.of(new StandardRef("cdashig/2-3", StandardRef.Role.PRIMARY)))))
                                 .writeTo(dir);
-        return new StudyValidationService("0.0.0-test").validate(StudyValidationParams.builder()
-                .manager(manager(aFile)).dataLibrary(tempDir.toString()).rulesDir(dir.toString())
+        StudyValidationParams.Builder params = StudyValidationParams.builder().manager(aManager)
+                .dataLibrary(tempDir.toString()).rulesDir(dir.toString())
                 .rulesPackages(List.of("corej-cdashig-2-3")).metadataStore(store().toString())
-                .datasetCdashScenarios(aScenarios).build());
+                .datasetCdashScenarios(aScenarios);
+        if (aFilter != null)
+        {
+            params.datasetFilter(aFilter);
+        }
+        return new StudyValidationService("0.0.0-test").validate(params.build());
     }
 
 
-    private void assertAborts(String aKey) throws IOException
-    {
-        StudyValidationException e = assertThrows(StudyValidationException.class,
-                () -> run(Map.of(aKey, "DM:" + THREE)), aKey);
-        assertTrue(e.getMessage().contains("CDASHIG 2-3 has no DM scenario \"" + THREE
-                + "\" (its scenarios: [" + SINGLE + "]"), e.getMessage());
-    }
-
-
-    /**
-     * A declaration by the file name WITH its extension — the CLI's own spelling — is checked as
-     * well: an invalid one aborts (DS-D5: every declared scenario names a scenario of the bound IG,
-     * else the run aborts).
-     */
-    @Test
-    void aDeclarationByFileNameWithItsExtensionIsChecked() throws IOException
-    {
-        assertAborts("demog.csv");
-    }
-
-
-    /**
-     * The same for the common shape — member {@code DM} read from {@code dm.csv}, declared as
-     * {@code dm.csv=DM:...}: the declaration PLACES the data set (the loader strips the extension)
-     * yet was never checked, so a scenario the IG lacks ran instead of aborting.
-     */
+    /** DM read from {@code dm.csv}, declared as {@code dm.csv=DM:…} — applied, so checked. */
     @Test
     void aDeclarationOfTheMembersOwnFileIsChecked() throws IOException
     {
+        IDataTableManager csv = manager(Map.of("DM", Map.entry("file:///study/dm.csv", dm())));
         StudyValidationException e = assertThrows(StudyValidationException.class,
-                () -> run("dm.csv", Map.of("dm.csv", "DM:" + THREE)));
+                () -> run(csv, Map.of("dm.csv", "DM:Birth date collection by guesswork"), null));
         assertTrue(e.getMessage().contains("CDASHIG 2-3 has no DM scenario"), e.getMessage());
     }
 
+
+    /**
+     * A workbook {@code dm.xlsx} with the sheets DM and SUPPDM, declared {@code dm.xlsx=DM:…}
+     * (valid): the declaration places the sheet DM only, so the SUPPDM sheet — of the same file —
+     * is not judged against it, and the run proceeds.
+     */
+    @Test
+    void aWorkbookDeclarationJudgesOnlyTheSheetItPlaces() throws IOException
+    {
+        Map<String, Map.Entry<String, IDataTable>> members = new LinkedHashMap<>();
+        members.put("DM", Map.entry("file:///study/dm.xlsx#DM", dm()));
+        members.put("SUPPDM", Map.entry("file:///study/dm.xlsx#SUPPDM", suppdm()));
+        StudyValidationResult result = run(manager(members), Map.of("dm.xlsx", "DM:" + SINGLE),
+                null);
+        assertEquals(1, result.executionSummaries().stream()
+                .flatMap(s -> s.ruleExecutions().stream())
+                .filter(r -> "P-DM-ORDER".equals(r.coreId()) && "EXECUTED".equals(r.status()))
+                .count(), () -> String.valueOf(result.executionSummaries()));
+    }
+
+
+    /**
+     * A declaration applied to a REFERENCE data set (DM, outside the {@code --dataset AE} filter,
+     * loaded only for cross-dataset reads) is checked like a target's: an invalid one aborts.
+     */
+    @Test
+    void aReferenceDataSetsDeclarationIsChecked() throws IOException
+    {
+        Map<String, Map.Entry<String, IDataTable>> members = new LinkedHashMap<>();
+        members.put("AE", Map.entry("file:///study/ae.csv", ae()));
+        members.put("DM", Map.entry("file:///study/dm.csv", dm()));
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> run(manager(members), Map.of("dm", "DM:Birth date collection by guesswork"),
+                        Set.of("AE")));
+        assertTrue(e.getMessage().contains("--cdash-scenario DM=DM:Birth date collection by"
+                + " guesswork: CDASHIG 2-3 has no DM scenario"), e.getMessage());
+    }
 }
