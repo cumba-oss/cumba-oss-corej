@@ -26,8 +26,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Owner ruling 2026-11-16 ("Agree to a, the load error."): a binding holding a per-variable map
  * call ({@code FunctionDescriptor.perVariableMap}) that also reads the current variable is a load
- * error — the map is evaluated once for every variable, without the cursor, so the cursor read
- * would silently answer nothing.
+ * error — a map is one value for the dataset, projected per variable; a cursor read inside its call
+ * would make it a different map for every variable, which the ruling refuses.
  *
  * <p>
  * The only shipped map function, {@code cross_dataset_variable_metadata}, cannot carry such a read
@@ -112,6 +112,9 @@ class PerVariableMapCursorBindingTest
         assertRefused(rule("$v", PROBE + "(varname())"));
         assertRefused(rule("$v", PROBE + "(concat(\"AD\", varname()))"));
         assertRefused(rule("$v", PROBE + "(value())"));
+        // the cursor read passed by keyword (a map function's cursor-capable parameter, as the
+        // shipped one's domain=, is a keyword)
+        assertRefused(rule("$v", PROBE + "(x=varname())"));
         // through an earlier binding that reads the cursor (its derived domain carries it)
         assertRefused(rule("$n", "varname()", "$v", PROBE + "($n)"));
     }

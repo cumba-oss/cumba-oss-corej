@@ -3431,17 +3431,18 @@ public final class RuleRunner
      * cursor) it answered {@code null} for every column and a Check such as
      * {@code not empty($adsl_label) and …} passed silently. Every binding whose derived domain
      * carries the VAR cursor is therefore evaluated in a context that carries the column's
-     * {@code variable_name} — except the per-variable MAP builder
-     * ({@code cross_dataset_variable_metadata}), whose one value is projected below and is built
-     * once for the loop against the outer context (its memo is keyed by the variables map, so a
-     * per-column hand-over would rebuild the map per column).
+     * {@code variable_name} — the per-variable MAP builder
+     * ({@code cross_dataset_variable_metadata}) included: it cannot read the cursor (a load error,
+     * owner ruling 2026-11-16), so its one value is the same for every column and is projected
+     * below; its literal-argument call is memoised per dataset
+     * ({@code ExprCompiler.aggregatePlan}), so the per-column hand-over does not rebuild it.
      * </p>
      *
      * <p>
-     * ⛔ <b>Only VAR-only bindings are handed over</b> — the per-variable map builder and the
-     * bindings that read the VAR cursor (round 2 H1; confirmation look L-a). A binding whose
-     * derived domain carries the ROW cursor is copied into the view as the {@link BindingValue}
-     * itself: its hand-over is a per-row Vector, which the compiler reads only through the binding
+     * ⛔ <b>Only VAR-only bindings are handed over</b> — the bindings that read the VAR cursor and
+     * the per-variable map builder (round 2 H1; confirmation look L-a). A binding whose derived
+     * domain carries the ROW cursor is copied into the view as the {@link BindingValue} itself: its
+     * hand-over is a per-row Vector, which the compiler reads only through the binding
      * ({@code ExprCompiler.boundVector}) — stored as a plain value it read as one constant, the
      * Vector's text, and {@code $flag == "Y"} beside {@code var_type("DATA")} never fired. A
      * dataset-level binding is kept as the binding for the same reason: the compiler's membership
@@ -3490,8 +3491,12 @@ public final class RuleRunner
                 // cursor, exactly as resolveVariable does. The per-variable map builder takes the
                 // same path: it cannot read the cursor (a map call beside a cursor read is a load
                 // error, owner ruling 2026-11-16), so the cursor changes nothing in its answer —
-                // the whole map, projected below — and its literal-argument call is memoised per
-                // dataset (ExprCompiler.aggregatePlan), so it is not rebuilt per column.
+                // the whole map, projected below. Its rebuild is avoided only through the
+                // per-dataset memo of ExprCompiler.aggregatePlan, which memoises a call whose
+                // arguments are literals or plain / dotted columns: the old outer-context arm is
+                // dead for literal / plain-column arguments (the shipped map function takes string
+                // literals only); a dataset-level binding argument ($d) or a nested call would
+                // rebuild the map per column.
                 if (cursorCtx == null)
                 {
                     Map<String, Object> cursorVars = new LinkedHashMap<>(variables);

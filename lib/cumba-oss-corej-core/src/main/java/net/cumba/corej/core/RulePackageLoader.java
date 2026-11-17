@@ -3521,9 +3521,9 @@ public final class RulePackageLoader
         {
             if (readsVariableCursorBesideMap(binding.expression(), kinds))
             {
-                // owner ruling 2026-11-16 ("Agree to a, the load error."): the map is evaluated
-                // once for every variable, without the cursor, so a read of the current variable
-                // in the same binding would silently answer nothing
+                // owner ruling 2026-11-16 ("Agree to a, the load error."): a map is one value
+                // for the dataset, projected per variable; a read of the current variable inside
+                // its call would make it a different map for every variable — refused by ruling
                 rule.addLoadError("binding `" + binding.name() + "`: a per-variable map call and"
                         + " a read of the current variable cannot share one binding — split them"
                         + " into two bindings");

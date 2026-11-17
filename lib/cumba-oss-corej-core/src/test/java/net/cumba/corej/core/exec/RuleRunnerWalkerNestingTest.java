@@ -167,15 +167,13 @@ class RuleRunnerWalkerNestingTest
 
 
     /**
-     * {@code readsVariableCursor}'s per-variable-map probe ({@code containsPerVariableMapCall}) at
-     * a binding root that is a call or a comparison (review MED-2 of CJ-2 W1): a VAR-cursor binding
-     * with no per-variable map call anywhere is handed over against the COLUMN, whatever its root.
-     * The probe's FALSE path through the binary arm is reached by the comparison roots; its list
-     * arm is reached through the membership operand of {@code varname() in [...]} — a list literal
-     * cannot itself be a VAR-cursor binding's root (a list binding holds plain literals only). A
-     * probe that answered "map builder" there would hand the binding over against the row context,
-     * where {@code varname()} names no column. The AETERM cells name the variables AESEQ (row 1)
-     * and AETERM (row 3).
+     * A VAR-cursor binding is handed over against the COLUMN whatever its root — a call or a
+     * comparison (review MED-2 of CJ-2 W1; {@code RuleRunner.projectVariablesForColumn} hands every
+     * VAR-only binding the column's cursor). The comparison roots cover the binary forms; the
+     * membership root {@code varname() in [...]} covers a list operand — a list literal cannot
+     * itself be a VAR-cursor binding's root (a list binding holds plain literals only). A binding
+     * handed over against the row context instead would read {@code varname()} as naming no column.
+     * The AETERM cells name the variables AESEQ (row 1) and AETERM (row 3).
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value =
