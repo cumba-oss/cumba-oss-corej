@@ -160,6 +160,8 @@ class IsoDateComparisonDayGapTest
     {
         assertEquals(20200102030405L, IsoDateComparison.packed("2020-01-02T03:04:05"),
                 "the control: the documented shape");
+        assertEquals(20190929095959L, IsoDateComparison.packed("2019-09-29T09:59:59"),
+                "the digit range's upper edge");
         for (String malformed : List.of("2020-01-02T03:04", "2020-01-02T03:04:05Z",
                 "2020/01-02T03:04:05", "2020-01-02 03:04:05", "2020-01-02T03:04-05",
                 "2020-0x-02T03:04:05", "2020-01-02T03:04:5/"))

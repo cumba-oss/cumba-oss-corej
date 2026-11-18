@@ -33,6 +33,21 @@ class TokenExpanderProjectedCountTest
     }
 
 
+    /**
+     * The saturation test's edge: before the last directive the product is exactly
+     * {@code Long.MAX_VALUE / 2} ({@code 2^62 - 1 = (2^31 - 1) * 3 * 715827883}), so doubling it
+     * still fits ({@code 2^63 - 2}) and must be answered exactly, not saturated.
+     */
+    @Test
+    void aProductAtTheEdgeIsExact()
+    {
+        List<List<Integer>> edge = List.of(Collections.nCopies(Integer.MAX_VALUE, 0),
+                Collections.nCopies(3, 0), Collections.nCopies(715_827_883, 0),
+                Collections.nCopies(2, 0));
+        assertEquals(Long.MAX_VALUE - 1, TokenExpander.projectedExpansionCount(edge));
+    }
+
+
     @Test
     void aProductPastTheLimitSaturates()
     {
