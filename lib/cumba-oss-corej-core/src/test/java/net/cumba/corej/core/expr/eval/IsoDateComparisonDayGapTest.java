@@ -1,6 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.DateTimeException;
@@ -129,5 +130,44 @@ class IsoDateComparisonDayGapTest
     void anUnboundedHullPositionsNothing(String end, String start)
     {
         assertEquals(UNBOUNDED, IsoDateComparison.certainGapDays(end, start));
+    }
+
+
+    /**
+     * {@link IsoDateComparison#dayGap}'s catch (UNREACHABLE-AUDIT group 2): every bound
+     * {@link IsoDateBounds} renders reads a calendar day, so no value reaches it — a bound that
+     * does not (a broken promise of the renderer) positions nothing rather than fail the run.
+     */
+    @Test
+    void aRenderedBoundThatReadsNoCalendarDayPositionsNothing()
+    {
+        assertEquals(2, IsoDateComparison.dayGap("2020-01-01T23:59:59", "2020-01-03T00:00:00"),
+                "the control: two well-formed bounds");
+        assertEquals(UNBOUNDED, IsoDateComparison.dayGap("2020-01-01T23:59:59", "2020-02-30T00:00"),
+                "no such day");
+        assertEquals(UNBOUNDED, IsoDateComparison.dayGap("2020-01", "2020-01-03T00:00:00"),
+                "shorter than a day");
+    }
+
+
+    /**
+     * {@link IsoDateComparison#packed}'s fail-loud (UNREACHABLE-AUDIT group 2): a bound outside
+     * {@code yyyy-MM-ddTHH:mm:ss} is an engine invariant broken, refused rather than ordered
+     * wrongly — the length, a separator and a digit position each.
+     */
+    @Test
+    void aMalformedBoundIsRefusedLoudly()
+    {
+        assertEquals(20200102030405L, IsoDateComparison.packed("2020-01-02T03:04:05"),
+                "the control: the documented shape");
+        for (String malformed : List.of("2020-01-02T03:04", "2020-01-02T03:04:05Z",
+                "2020/01-02T03:04:05", "2020-01-02 03:04:05", "2020-01-02T03:04-05",
+                "2020-0x-02T03:04:05", "2020-01-02T03:04:5/"))
+        {
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> IsoDateComparison.packed(malformed), malformed);
+            assertEquals("IsoDateBounds rendered a bound outside yyyy-MM-ddTHH:mm:ss: '" + malformed
+                    + "'", e.getMessage());
+        }
     }
 }

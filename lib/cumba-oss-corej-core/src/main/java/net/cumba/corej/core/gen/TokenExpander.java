@@ -991,10 +991,10 @@ public final class TokenExpander
      *            the bindings of each directive, in order
      * @return the tuple count, saturated at {@link Long#MAX_VALUE}
      */
-    private static long projectedExpansionCount(List<List<Binding>> perDirective)
+    static long projectedExpansionCount(List<? extends List<?>> perDirective)
     {
         long product = 1;
-        for (List<Binding> bindings : perDirective)
+        for (List<?> bindings : perDirective)
         {
             if (bindings.isEmpty())
             {

@@ -352,6 +352,25 @@ public final class IsoDateComparison
         {
             return Long.MIN_VALUE;
         }
+        return dayGap(endUpper, startLower);
+    }
+
+
+    /**
+     * The calendar days from {@code endUpper}'s day to {@code startLower}'s, two bounds
+     * {@link IsoDateBounds} rendered ({@code yyyy-MM-dd…}); {@link Long#MIN_VALUE} when either
+     * reads no calendar day. That cannot happen for a bound of the documented shape — the catch
+     * guards the promise {@link IsoDateBounds} makes, and positions nothing rather than fail a
+     * whole run.
+     *
+     * @param endUpper
+     *            the earlier record's upper bound
+     * @param startLower
+     *            the next record's lower bound
+     * @return the day distance, or {@link Long#MIN_VALUE}
+     */
+    static long dayGap(String endUpper, String startLower)
+    {
         try
         {
             return epochDay(startLower) - epochDay(endUpper);
@@ -458,7 +477,7 @@ public final class IsoDateComparison
      * compare as plain strings). A bound of any other shape is an engine invariant broken, never
      * data — refused loudly rather than ordered wrongly.
      */
-    private static long packed(String bound)
+    static long packed(String bound)
     {
         if (bound.length() != MAX_PRECISION)
         {

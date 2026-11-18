@@ -4062,7 +4062,7 @@ public final class RulePackageLoader
      * comparison or a bare reference can reach here only in an authored Precondition, which R8
      * refuses: CJ-2 C20).
      */
-    private static boolean isBroadcastVerdictExpr(net.cumba.corej.core.expr.ast.Expr expr)
+    static boolean isBroadcastVerdictExpr(net.cumba.corej.core.expr.ast.Expr expr)
     {
         return switch (expr)
         {

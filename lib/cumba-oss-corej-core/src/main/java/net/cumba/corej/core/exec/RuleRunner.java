@@ -2767,7 +2767,7 @@ public final class RuleRunner
      *            the execution's result
      * @return the result, carrying the merge when it has one
      */
-    private static RuleExecutionResult stampMerge(Rule rule, MergedEvaluation.@Nullable Built view,
+    static RuleExecutionResult stampMerge(Rule rule, MergedEvaluation.@Nullable Built view,
             RuleExecutionResult result)
     {
         net.cumba.datatable.report.FindingMerge merge = view == null ? null : view.findingMerge();

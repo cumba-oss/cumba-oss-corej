@@ -4,6 +4,7 @@ import static net.cumba.corej.core.exec.CdashScenarioFixtures.DM_SINGLE;
 import static net.cumba.corej.core.exec.CdashScenarioFixtures.LB_CENTRAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -11,6 +12,9 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.cumba.cdisc.metadata.store.StoredField;
+import net.cumba.cdisc.metadata.store.StoredScenario;
+import net.cumba.cdisc.metadata.store.standards.CdashDomain;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.report.LibraryValidator;
@@ -199,5 +203,41 @@ class CdashScenarioReadsTest
         assertEquals(1, declared.get("T-INV").violations(),
                 "the single-date scenario's order is [STUDYID, BRTHDAT]");
         assertEquals(0, declared.get("T-ORD").violations());
+    }
+
+
+    /**
+     * DS-D14's other half (UNREACHABLE-AUDIT, the refuted {@code MetadataLibraryProvider} claim): a
+     * dataset placed in ONE scenario whose field table the study library does not hold is no
+     * ambiguity — it refuses as the unplaced form does ({@code libraryReadRefusal}'s javadoc:
+     * "every other read refuses as the unplaced form does"), never with the two-or-more message.
+     * The placed scenario is one the roster names and the store's library lacks; the declared
+     * single-date scenario, which the library holds, is the control that answers.
+     */
+    @Test
+    void onePlacedScenarioWithoutATableRefusesAsUnplaced()
+    {
+        CdashScenarioRoster real = cdash.cdashScenarioRoster();
+        StoredScenario phantom = new StoredScenario("Phantom", "Demographics", "DM", "9",
+                List.of(StoredField.builder().name("STUDYID").ordinal("1").core("HR").build(),
+                        StoredField.builder().name("BRTHDAT").ordinal("2").core("R/C").build()));
+        CdashScenarioRoster roster = CdashScenarioRoster.of(real.igName(),
+                List.of(new CdashDomain("DM", "Demographics", "Special-Purpose", List.of(),
+                        List.of(phantom))));
+        MockTable dm = MockTable.of().name("DM").col("STUDYID", "S1").col("BRTHDAT", "x");
+        CdashPlacement one = CdashPlacement.of(
+                dm.metaValue(CdashPlacement.DECLARED_SCENARIO_KEY, "Phantom").build(), "DM",
+                roster);
+        assertEquals(1, one.placed().size(), "the premise: placed in exactly one scenario");
+        String unplaced = cdash.libraryReadRefusal(LibraryRead.DOMAIN_FIELDS, "DM");
+        assertNotNull(unplaced);
+        assertEquals(unplaced, cdash.libraryReadRefusal(LibraryRead.DOMAIN_FIELDS, "DM", one));
+        CdashPlacement declared = CdashPlacement.of(
+                MockTable.of().name("DM").col("STUDYID", "S1").col("BRTHDAT", "x")
+                        .metaValue(CdashPlacement.DECLARED_SCENARIO_KEY, DM_SINGLE).build(),
+                "DM", real);
+        assertEquals(1, declared.placed().size());
+        assertNull(cdash.libraryReadRefusal(LibraryRead.DOMAIN_FIELDS, "DM", declared),
+                "the control: a placed scenario the library holds answers");
     }
 }
