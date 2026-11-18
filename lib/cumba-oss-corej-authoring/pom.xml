@@ -40,16 +40,20 @@
         <!-- Repo-root anchor, depth 2 (see the root pom). -->
         <repo.root.dir>${project.basedir}/../..</repo.root.dir>
 
-        <!-- Pitest floors (test-strength programme, TS-Q1 / TS-Q3): the cold KILLED-only
-             measurement minus 2 points, truncated. Never lowered; re-seated from a cold run
-             after every kill wave. The measured figures live in the programme reports,
-             never in this pom. -->
-        <pitest.mutation.target>94</pitest.mutation.target>
-        <pitest.coverage.target>94</pitest.coverage.target>
-        <pitest.test.strength.target>94</pitest.test.strength.target>
-        <!-- JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
-             line ratio minus 0.02, truncated to two decimals; never lowered. -->
-        <jacoco.line.coverage>0.95</jacoco.line.coverage>
+        <!--
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
+        -->
+        <pitest.mutation.target>83</pitest.mutation.target>
+        <pitest.coverage.target>86</pitest.coverage.target>
+        <pitest.test.strength.target>85</pitest.test.strength.target>
+        <jacoco.line.coverage>0.87</jacoco.line.coverage>
         <!-- PLAN-engine-lf-output: the forked-JVM line-ending test runs its writer in-process too,
              so pitest would select it (one JVM launch per mutant) as a self-referential killer.
              It keeps running in every surefire pass. -->

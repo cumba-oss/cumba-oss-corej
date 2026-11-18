@@ -37,15 +37,21 @@
         <!--
             ⚠⚠ Read this module's coverage only from CLEAN runs: a non-clean run's jacoco.exec is
             appended to, not replaced, so it merges coverage from earlier runs whose tests no
-            longer exist here — that is how an earlier reading of this value came out flattering
-            and wrong.
-
-            JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
-            line ratio minus 0.02, truncated to two decimals; never lowered.
-            It is measured on this module's OWN suite, which is the only thing its gates can see:
-            the scenarios for this code live here, not only in the rule corpus.
+            longer exist here - that is how an earlier reading of this value came out flattering
+            and wrong. It is measured on this module's OWN suite, which is the only thing its
+            gates can see: the scenarios for this code live here, not only in the rule corpus.
         -->
-        <jacoco.line.coverage>0.95</jacoco.line.coverage>
+        <!--
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
+        -->
+        <jacoco.line.coverage>0.86</jacoco.line.coverage>
 
         <!-- PLAN-engine-lf-output: the forked-JVM line-ending test runs its writer in-process too,
              so pitest would select it (one JVM launch per mutant) as a self-referential killer.
@@ -53,36 +59,23 @@
         <pitest.excludedTestClasses>net.cumba.corej.define.conformance.engine.JsonReportLineEndingTest</pitest.excludedTestClasses>
 
         <!--
-            Pitest floors (test-strength programme, TS-Q1 / TS-Q3): the cold KILLED-only
-            measurement minus 2 points, truncated. Never lowered; re-seated from a cold run
-            after every kill wave. The measured figures live in the programme reports,
-            never in this pom.
-
-            ⛔ A floor is never lowered. If a change drops this module below one of them, the change
-            is wrong or its tests are missing - do not re-base the number.
-
             ⚠ pitest.coverage.target is a LINE coverage threshold, NOT "share of mutants covered";
             deriving it from the latter sets it above what the gate actually measures and reds the
-            build.
+            build. Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2), so a
+            negative control must be set above the EXACT score at two decimals to prove anything.
 
-            Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2), so a negative
-            control must be set above the EXACT score at two decimals to prove anything.
-
-            ⚠ The three Pitest targets are inert unless the gate is armed: the pitest-fail-on-error
-            profile (-Dpitest.failOnError=true) is what promotes .target to the effective threshold,
-            and it must be combined with -P Pitest to run at all.
-            ⛔ Never pass -Dpitest.coverage.threshold / -Dpitest.mutation.threshold /
-            -Djacoco.line.coverage on the command line - a CLI -D clobbers every module's override
-            at once.
+            ⚠ The three Pitest targets are inert unless the gate is armed: the
+            pitest-fail-on-error profile (-Dpitest.failOnError=true) is what promotes .target to
+            the effective threshold, and it must be combined with -P Pitest to run at all.
         -->
-        <pitest.coverage.target>94</pitest.coverage.target>
-        <pitest.mutation.target>97</pitest.mutation.target>
+        <pitest.coverage.target>85</pitest.coverage.target>
+        <pitest.mutation.target>88</pitest.mutation.target>
         <!--
             The root default is 0, i.e. no strength gate at all: mutation score alone can be met by
             deleting tests until the uncovered code stops being counted, which is the one failure
             mode test strength (kills over COVERED mutants) cannot be fooled by.
         -->
-        <pitest.test.strength.target>97</pitest.test.strength.target>
+        <pitest.test.strength.target>88</pitest.test.strength.target>
     </properties>
 
     <dependencies>

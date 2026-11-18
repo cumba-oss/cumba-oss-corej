@@ -65,28 +65,27 @@
              oracle; LfJsonTest and the byte tests are the killers. -->
         <pitest.excludedTestClasses>net.cumba.corej.core.exec.JoinCacheConcurrencyTest,net.cumba.corej.core.metadata.store.StoreMetadataProviderFactoryAdamTest,net.cumba.corej.core.exec.GroupIndexAllocationTest,net.cumba.corej.core.RulePackageManifestLineEndingTest,net.cumba.corej.core.exec.IsoDatePartAllocationTest,net.cumba.corej.core.exec.OperandCarrierAllocationTest</pitest.excludedTestClasses>
         <!--
-            Mutation ratchet. The targets sit a few points under this module's score from a
-            COLD full-module run (a warm/incremental run reuses prior verdicts and measures
-            slightly higher), so ordinary churn does not trip the gate but a real regression
-            does. A floor is never lowered - if a change drops below one, the change or its test
-            is wrong. Raise them again as coverage improves - in THIS file, never via a
-            command-line -D, which would clobber every module's override at once.
-
-            ⚠⚠ These targets are only reachable with
-            CompiledProgramCacheIsolationExtension active (see its javadoc in the
-            test sources). Without it, NativeExprEvaluator's static program cache
-            makes pitest attribute each ExprCompiler line to the FIRST test that
-            compiled that expression, which produces phantom survivors on
-            ExprCompiler. If this gate starts failing after a test-infrastructure
-            change, check that the extension still loads before touching the
-            numbers below.
+            ⚠⚠ These targets are only reachable with CompiledProgramCacheIsolationExtension active
+            (see its javadoc in the test sources). Without it, NativeExprEvaluator's static
+            program cache makes pitest attribute each ExprCompiler line to the FIRST test that
+            compiled that expression, which produces phantom survivors on ExprCompiler. If this
+            gate starts failing after a test-infrastructure change, check that the extension still
+            loads before touching the numbers below.
         -->
-        <pitest.mutation.target>94</pitest.mutation.target>
-        <pitest.coverage.target>94</pitest.coverage.target>
-        <pitest.test.strength.target>95</pitest.test.strength.target>
-        <!-- JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
-             line ratio minus 0.02, truncated to two decimals; never lowered. -->
-        <jacoco.line.coverage>0.95</jacoco.line.coverage>
+        <!--
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
+        -->
+        <pitest.mutation.target>85</pitest.mutation.target>
+        <pitest.coverage.target>86</pitest.coverage.target>
+        <pitest.test.strength.target>86</pitest.test.strength.target>
+        <jacoco.line.coverage>0.88</jacoco.line.coverage>
     </properties>
 
     <dependencies>

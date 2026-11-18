@@ -34,40 +34,34 @@
         <mockito.agent>-javaagent:${org.mockito:mockito-core:jar}</mockito.agent>
 
         <!--
-            Pitest floors (test-strength programme, TS-Q1 / TS-Q3): the cold KILLED-only
-            measurement minus 2 points, truncated. Never lowered; re-seated from a cold run
-            after every kill wave. The measured figures live in the programme reports,
-            never in this pom.
-
-            JaCoCo line floor of this module (test-strength programme, TS-Q1): the measured
-            line ratio minus 0.02, truncated to two decimals; never lowered.
-
             ⚠ The module is a few small classes with only a handful of mutants, so treat a green
             here as weak evidence and read the tests, not the percentage. It is still worth
             arming: the inherited root defaults include a test-strength floor of 0, which cannot
             fail at any score.
 
-            ⛔ A floor is never lowered. If a change drops this module below one of them, the change
-            is wrong or its tests are missing - do not re-base the number.
-
             ⚠ pitest.coverage.target is a LINE coverage threshold, NOT "share of mutants covered";
             deriving it from the latter sets it above what the gate actually measures and reds the
-            build.
+            build. Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2), so a
+            negative control must be set above the EXACT score at two decimals to prove anything.
 
-            Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2), so a negative
-            control must be set above the EXACT score at two decimals to prove anything.
-
-            ⚠ The three Pitest targets are inert unless the gate is armed: the pitest-fail-on-error
-            profile (-Dpitest.failOnError=true) is what promotes .target to the effective threshold,
-            and it must be combined with -P Pitest to run at all.
-            ⛔ Never pass -Dpitest.coverage.threshold / -Dpitest.mutation.threshold /
-            -Djacoco.line.coverage on the command line - a CLI -D clobbers every module's override
-            at once.
+            ⚠ The three Pitest targets are inert unless the gate is armed: the
+            pitest-fail-on-error profile (-Dpitest.failOnError=true) is what promotes .target to
+            the effective threshold, and it must be combined with -P Pitest to run at all.
         -->
-        <pitest.mutation.target>98</pitest.mutation.target>
-        <pitest.coverage.target>98</pitest.coverage.target>
-        <pitest.test.strength.target>98</pitest.test.strength.target>
-        <jacoco.line.coverage>0.98</jacoco.line.coverage>
+        <!--
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
+        -->
+        <pitest.mutation.target>90</pitest.mutation.target>
+        <pitest.coverage.target>90</pitest.coverage.target>
+        <pitest.test.strength.target>90</pitest.test.strength.target>
+        <jacoco.line.coverage>0.90</jacoco.line.coverage>
     </properties>
 
     <dependencies>
