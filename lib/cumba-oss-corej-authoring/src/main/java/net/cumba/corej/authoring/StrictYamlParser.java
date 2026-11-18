@@ -161,7 +161,7 @@ final class StrictYamlParser extends JsonParserDelegate
      * ({@code "a\"b"}, {@code 'it''s'}), a plain one is its text. Falls back to the text's length
      * when the location does not point at a quote.
      */
-    private int keyLength(JsonLocation aAt, String aName)
+    int keyLength(JsonLocation aAt, String aName)
     {
         String[] all = lines;
         if (all == null)

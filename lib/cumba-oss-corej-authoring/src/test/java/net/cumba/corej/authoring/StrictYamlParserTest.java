@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.io.ContentReference;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import java.io.IOException;
 import java.util.List;
@@ -201,5 +203,32 @@ class StrictYamlParserTest
         assertEquals(3, e.length(), "a key that does not close on its line is its text");
         assertEquals(3, refusal("? 'a\n  b'\n: 1\n? 'a\n  b'\n: 2\n").length(),
                 "single-quoted, over two lines");
+    }
+
+
+    /**
+     * {@link StrictYamlParser#keyLength}'s range guard (UNREACHABLE-AUDIT group 2): the parser's
+     * own locations always lie inside the text, so a location outside it is a broken promise of the
+     * YAML reader — answered with the key's text length, never an index error. Each bound is probed
+     * at its edge; the in-range control reads the quoted key as written.
+     */
+    @Test
+    void aKeyLocationOutsideTheTextFallsBackToTheKeyText() throws IOException
+    {
+        String yaml = "\"ab\": 1\n";
+        try (StrictYamlParser p = parser(yaml))
+        {
+            assertEquals(4, p.keyLength(at(1, 1), "ab"), "in range: the quoted key as written");
+            assertEquals(2, p.keyLength(at(0, 1), "ab"), "a line before the first");
+            assertEquals(2, p.keyLength(at(3, 1), "ab"), "a line past the last");
+            assertEquals(2, p.keyLength(at(1, 0), "ab"), "a column before the first");
+            assertEquals(2, p.keyLength(at(1, 8), "ab"), "a column at the line's end");
+        }
+    }
+
+
+    private static JsonLocation at(int aLine, int aColumn)
+    {
+        return new JsonLocation(ContentReference.unknown(), -1L, aLine, aColumn);
     }
 }
