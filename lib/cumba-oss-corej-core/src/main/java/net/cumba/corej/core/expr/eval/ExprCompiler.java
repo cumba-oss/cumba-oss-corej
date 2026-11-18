@@ -12215,7 +12215,7 @@ public final class ExprCompiler
     }
 
 
-    private static String literalText(Expr e)
+    static String literalText(Expr e)
     {
         if (e instanceof Expr.Lit lit)
         {
@@ -12240,7 +12240,12 @@ public final class ExprCompiler
                 throw unsupported("a $ binding (" + ref.name() + ") is never a list member — bind"
                         + " the whole list or spell the values in the literal");
             }
-            return ref.name();
+            // BW (owner 2026-10-21): "A bare word should never be treated as text" — every
+            // membership route refuses a reference member first (BareWordAdvice,
+            // memberReadAsText); should one slip past, it is refused here too, never read as its
+            // name (UNREACHABLE-AUDIT: this arm answered ref.name())
+            throw unsupported("the member " + ref.name() + " is a bare word, and a bare word is"
+                    + " never text: quote each member as the text it stands for");
         }
         throw unsupported("expected a literal or reference operand");
     }
