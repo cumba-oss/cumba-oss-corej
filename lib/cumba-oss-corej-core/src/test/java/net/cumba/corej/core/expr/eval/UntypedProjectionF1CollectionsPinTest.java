@@ -85,13 +85,11 @@ class UntypedProjectionF1CollectionsPinTest
                 {
                         Vector.class, int.class, boolean.class, rowElementTest
                 }, null, v, 1, false, anyElement)));
-        Class<?> mode = type("net.cumba.corej.core.expr.eval.Primitives$SubstringMode");
-        Object contains = mode.getEnumConstants()[0];
         pins.each("Primitives.membershipOperand",
                 v -> unchecked(() -> invoke(Primitives.class, "membershipOperand", new Class<?>[]
                 {
-                        Vector.class, int.class, mode
-                }, null, v, 0, contains)));
+                        Vector.class, int.class
+                }, null, v, 0)));
         pins.each("Primitives.containsAny[x]",
                 v -> Primitives.containsAny(v, constant(List.of("a")), 1, false));
         pins.each("Primitives.notContainsAllTokens",

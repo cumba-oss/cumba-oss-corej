@@ -2145,7 +2145,7 @@ public final class Primitives
             // contains(CODE, 100) probes "100" (not "100.0"). A String needle (column / quoted
             // literal) is unchanged — canonicalNeedle returns it verbatim.
             String needle = canonicalNeedle(raw);
-            Collection<?> asCollection = collectionCapable ? membershipOperand(v, r, mode) : null;
+            Collection<?> asCollection = collectionCapable ? membershipOperand(v, r) : null;
             if (asCollection != null)
             {
                 return containsElement(asCollection, needle, caseInsensitive);
@@ -2215,16 +2215,16 @@ public final class Primitives
      * ({@code PLAN-engine-operand-carrier-allocation} CC-3).
      * </p>
      *
+     * <p>
+     * The CONTAINS-only restriction is the caller's: {@link #substring} asks only for a
+     * {@code CONTAINS} probe ({@code collectionCapable}), so this method takes no mode.
+     * </p>
+     *
      * @return the collection to test membership against, or {@code null} when this row's operand is
-     *         not a collection (or the mode is not {@code CONTAINS}) — the caller then runs the
-     *         ordinary substring logic.
+     *         not a collection — the caller then runs the ordinary substring logic.
      */
-    private static @Nullable Collection<?> membershipOperand(Vector v, int row, SubstringMode mode)
+    private static @Nullable Collection<?> membershipOperand(Vector v, int row)
     {
-        if (mode != SubstringMode.CONTAINS)
-        {
-            return null;
-        }
         TypedValue value = v.value(row);
         return value.missing() == null && value.present() instanceof Collection<?> col ? col : null;
     }
