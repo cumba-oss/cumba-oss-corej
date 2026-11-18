@@ -184,6 +184,32 @@ class DefineConformanceEngineEdgesTest
 
 
     /**
+     * A bare {@code <!DOCTYPE ODM>} (no external id, no internal subset; well-formed) is refused
+     * exactly like {@code <!DOCTYPE ODM [ ]>} ({@link #aDoctypeRefusalNamesItsCause}): one
+     * {@code DEFINE-XML-XSD} naming the DOCTYPE, and no rule runs. Red before the fix: the
+     * pre-pass's version sniff let the JDK parser's {@link NullPointerException} escape
+     * {@code validate}, so the run failed instead of reporting the refusal.
+     */
+    @Test
+    void aBareDoctypeIsRefusedLikeAnyDoctype(@TempDir Path aDir) throws IOException
+    {
+        DefineConformanceReport report = new DefineConformanceEngine(
+                List.of(exists("NoSuchAttribute", "2.1")))
+                        .validate(DefineConformanceInput
+                                .builder(write(aDir, "doctype-bare.xml",
+                                        fixture("xsd-clean-21.xml").replaceFirst(
+                                                "(<\\?xml[^>]*\\?>)", "$1\n<!DOCTYPE ODM>")))
+                                .useDefaultSubmissionFolder(false).build());
+        List<ConformanceFinding> findings = report.findings();
+        assertEquals(List.of(DOCTYPE_MESSAGE),
+                findings.stream().filter(f -> "DEFINE-XML-XSD".equals(f.getRuleId()))
+                        .map(ConformanceFinding::getMessage).toList(),
+                findings::toString);
+        assertEquals(List.of(), report.executions(), "a refused document runs no rule");
+    }
+
+
+    /**
      * DD-1 ({@code PLAN-bugfix-define-doctype-refusal} E2): the DOCTYPE refusal is recognised by
      * the feature URI the JDK parser inserts verbatim into its refusal in every locale, so the
      * finding appears whatever the JVM's default locale.

@@ -39,6 +39,8 @@ import org.xml.sax.helpers.DefaultHandler;
 public final class DefinePrePass
 {
 
+    private static final System.Logger LOGGER = System.getLogger(DefinePrePass.class.getName());
+
     /** The JDK XML property that makes a parser skip a DOCTYPE ({@code ignore}). */
     private static final String DTD_SUPPORT_PROPERTY = "jdk.xml.dtd.support";
 
@@ -114,24 +116,41 @@ public final class DefinePrePass
      * and schema-checked as 2.1 whatever it is. Read from a second parse that skips the DOCTYPE
      * entirely ({@link #versionSniffFactory}); its document serves version detection only and is
      * dropped. A document the sniff cannot parse either (not well-formed, or using an entity the
-     * skipped DOCTYPE would have declared) has no detected version, as before. A Define-XML 1.0
+     * skipped DOCTYPE would have declared) has no detected version, as before; so has one the JDK
+     * parser fails on unchecked (a bare {@code <!DOCTYPE ODM>}: logged at DEBUG). A Define-XML 1.0
      * document with a DOCTYPE is thereby recognised and takes the engine's out-of-scope path.
      */
     private static DefineXmlConverter.@Nullable Version sniffVersion(byte[] aDocumentBytes)
     {
-        Document sniffed;
+        DocumentBuilder builder;
         try
         {
-            DocumentBuilder builder = versionSniffFactory().newDocumentBuilder();
-            builder.setErrorHandler(new DefaultHandler());
-            sniffed = builder.parse(new ByteArrayInputStream(aDocumentBytes));
+            builder = versionSniffFactory().newDocumentBuilder();
         }
         catch (ParserConfigurationException e)
         {
             throw new IllegalStateException("cannot harden the Define-XML version sniff", e);
         }
+        builder.setErrorHandler(new DefaultHandler());
+        Document sniffed;
+        try
+        {
+            sniffed = builder.parse(new ByteArrayInputStream(aDocumentBytes));
+        }
         catch (IOException | SAXException _)
         {
+            return null;
+        }
+        catch (RuntimeException e)
+        {
+            // the JDK parser itself fails unchecked on some well-formed input: a bare
+            // <!DOCTYPE ODM> (no external id, no internal subset) with the DOCTYPE ignored throws
+            // a NullPointerException inside Xerces (JDK 25). That is no detected version, never a
+            // failure of the run; only the parse call is guarded, so our own code still fails
+            // loudly
+            LOGGER.log(System.Logger.Level.DEBUG,
+                    "The Define-XML version sniff failed inside the JDK parser; no version detected",
+                    e);
             return null;
         }
         return DefineXmlConverter.detectVersion(sniffed);
