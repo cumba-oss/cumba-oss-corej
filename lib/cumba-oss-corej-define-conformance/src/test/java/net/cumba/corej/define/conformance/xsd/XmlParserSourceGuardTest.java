@@ -64,9 +64,14 @@ class XmlParserSourceGuardTest
     private static final String MAIN_ANCHOR = "src/main/java/net/cumba/corej/define/conformance/xsd/DefinePrePass.java";
 
     /** The XML parser sites of this module, one entry per site: file, site, what it parses. */
-    private static final List<Allowed> ALLOWED = List.of(new Allowed("src/main/java/net/cumba/corej/define/conformance/xsd/DefinePrePass.java", "DocumentBuilderFactory.new", "versionSniffFactory: the define's version sniff"),
-            new Allowed("src/main/java/net/cumba/corej/define/conformance/xsd/XsdValidator.java", "newValidator", "validates define bytes against our XSDs"),
-            new Allowed("src/main/java/net/cumba/corej/define/conformance/xsd/XsdValidator.java", "SchemaFactory.new", "compiles the classpath XSDs"));
+    private static final List<Allowed> ALLOWED = List.of(
+            new Allowed("src/main/java/net/cumba/corej/define/conformance/xsd/DefinePrePass.java",
+                    "DocumentBuilderFactory.new",
+                    "versionSniffFactory: the define's version sniff"),
+            new Allowed("src/main/java/net/cumba/corej/define/conformance/xsd/XsdValidator.java",
+                    "newValidator", "validates define bytes against our XSDs"),
+            new Allowed("src/main/java/net/cumba/corej/define/conformance/xsd/XsdValidator.java",
+                    "SchemaFactory.new", "compiles the classpath XSDs"));
 
     private static final String NEW = "\\s*(?:\\.|::)\\s*new\\w*";
 

@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Handler;
 import java.util.logging.Level;
-import java.util.logging.Logger;
 import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 import net.cumba.cdisc.define.NamespaceAgnosticAttrFactory;
 import net.cumba.cdisc.metadata.store.CtSelection;
@@ -52,7 +52,6 @@ class StudyValidationServiceDoctypeDefineTest
     private String marker;
 
     private Path define;
-
 
     @BeforeEach
     void setUp() throws IOException
@@ -119,7 +118,6 @@ class StudyValidationServiceDoctypeDefineTest
         return dir;
     }
 
-
     /**
      * Every record of the root logger while open (the engine logs through {@code System.Logger},
      * whose default backend is java.util.logging). Inline, so the OSS twin ports it unchanged.
@@ -162,7 +160,6 @@ class StudyValidationServiceDoctypeDefineTest
             Logger.getLogger("").removeHandler(this);
         }
     }
-
 
     /** A log record as a handler would print it: message, parameters, thrown. */
     private static String render(LogRecord aRecord)
