@@ -19,6 +19,7 @@ import net.cumba.corej.core.exec.JoinCache;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleRunner;
+import net.cumba.corej.core.exec.ScopeAbsence;
 import net.cumba.corej.core.exec.ScopeVariableSource;
 import net.cumba.corej.core.exec.TigLegs;
 import net.cumba.corej.core.exec.Violation;
@@ -117,6 +118,17 @@ import org.jspecify.annotations.Nullable;
  * <td>{@link Outcome#FAIL} {@code VERDICT}</td>
  * </tr>
  * <tr>
+ * <td>{@code #absent} in {@code judge} ({@code PLAN-feature-engine-absent-dataset-record}
+ * D-AR-8)</td>
+ * <td>the scope stopped the rule on the {@code domain=} dataset, and the engine's absence record
+ * ({@code ScopeAbsence}, carried in {@link ScenarioEvaluation#absentRecord()}) lacks a declared
+ * name, or a matched entry's reason lacks the {@code #expect-skip-reason} text, or no record was
+ * computed ({@link #ABSENT_NO_RECORD}); or the scope did NOT stop the rule there
+ * ({@link #ABSENT_IN_SCOPE}). The {@code domain=} dataset's scope text is never evidence; a PASS
+ * carries {@link SkipReason.Kind#ABSENT} with the record's reasons</td>
+ * <td>{@link Outcome#FAIL} {@code VERDICT}</td>
+ * </tr>
+ * <tr>
  * <td>{@code ExecutionVerdictCheck} / {@code ViolationLocationCheck} assertTrue</td>
  * <td>the verdict or a location assertion fails</td>
  * <td>{@link Outcome#FAIL} {@code VERDICT} / {@code LOCATION}</td>
@@ -153,6 +165,17 @@ public final class ScenarioRunner
 {
 
     private static final System.Logger LOGGER = System.getLogger(ScenarioRunner.class.getName());
+
+    /**
+     * The {@code #absent} FAIL of a scenario whose {@code domain=} dataset the rule's scope admits
+     * (D-AR-8, RV-EN-3). ⚠ Frozen at the plan's hand-over H-AR.
+     */
+    public static final String ABSENT_IN_SCOPE = "#absent needs a domain= dataset outside the rule's scope";
+
+    /**
+     * The {@code #absent} FAIL when no absence record was computed (CL-EX-4). ⚠ Frozen at H-AR.
+     */
+    public static final String ABSENT_NO_RECORD = "#absent: no absence record was computed";
 
     /**
      * Loaded once per directory: the dummy dictionary bundle a scenario names. ⚠ Never evicted, by
@@ -293,6 +316,12 @@ public final class ScenarioRunner
         {
             /** The scope pre-gate kept the rule from running. */
             SCOPE,
+            /**
+             * An {@code #absent} scenario passed on the engine's absence record
+             * ({@code ScopeAbsence}): the text is the matched record entries' reasons, never the
+             * {@code domain=} dataset's scope text.
+             */
+            ABSENT,
             /** {@code Requirements.Variables} / {@code Requirements.Datasets} not met. */
             REQUIREMENTS,
             /** No CDISC Library metadata, or the Library could not be consulted. */
@@ -430,14 +459,40 @@ public final class ScenarioRunner
      * @param stop
      *            why the run stopped before execution ({@code FAIL} or {@code ABORTED}), or
      *            {@code null}
+     * @param absentRecord
+     *            the engine's absence record for the rule ({@code ScopeAbsence.of} on the
+     *            scenario's resolver and use case), computed only for an {@code #absent} scenario
+     *            the scope stopped; {@code null} otherwise
      */
     public record ScenarioEvaluation(ScopeGate scopeGate, @Nullable EvalOutcome outcome,
-            List<RuleExecutionResult> results, @Nullable Stop stop)
+            List<RuleExecutionResult> results, @Nullable Stop stop,
+            @Nullable List<ScopeAbsence.Entry> absentRecord)
     {
 
         public ScenarioEvaluation
         {
             results = List.copyOf(results);
+            absentRecord = absentRecord == null ? null : List.copyOf(absentRecord);
+        }
+
+
+        /**
+         * An evaluation without an absence record — every scenario but an out-of-scope
+         * {@code #absent} one.
+         *
+         * @param scopeGate
+         *            the pre-gate's verdict
+         * @param outcome
+         *            the folded engine outcome, or {@code null}
+         * @param results
+         *            the engine's results
+         * @param stop
+         *            the stop before execution, or {@code null}
+         */
+        public ScenarioEvaluation(ScopeGate scopeGate, @Nullable EvalOutcome outcome,
+                List<RuleExecutionResult> results, @Nullable Stop stop)
+        {
+            this(scopeGate, outcome, results, stop, null);
         }
     }
 
@@ -658,7 +713,7 @@ public final class ScenarioRunner
                 return new ScenarioEvaluation(gate, null, List.of(),
                         new Stop(Outcome.FAIL, "SCOPE", scopeFailure(aScenario, scopeMismatch)));
             }
-            return new ScenarioEvaluation(gate, null, List.of(), null);
+            return outOfScope(aRule, aScenario, gate, aScenarioFile, aEnvironment);
         }
 
         DatasetResolver.WithInventory resolver = aScenario.resolver();
@@ -694,7 +749,7 @@ public final class ScenarioRunner
                 return new ScenarioEvaluation(gate, null, List.of(),
                         new Stop(Outcome.FAIL, "SCOPE", scopeFailure(aScenario, scenarioMismatch)));
             }
-            return new ScenarioEvaluation(gate, null, List.of(), null);
+            return outOfScope(aRule, aScenario, gate, aScenarioFile, aEnvironment);
         }
 
         // Define axis: a #define-xml sidecar yields the production wiring (define provider + VLM
@@ -764,6 +819,45 @@ public final class ScenarioRunner
     }
 
 
+    /**
+     * The evaluation of an out-of-scope primary with {@code expect=skipped}: the rule is never run
+     * (production never emits it for this dataset). An {@code #absent} scenario additionally
+     * carries the engine's absence record ({@code PLAN-feature-engine-absent-dataset-record}
+     * D-AR-8), computed by the one function production's report reads, {@link ScopeAbsence#of}, on
+     * the scenario's resolver with its Define's declared domains — as
+     * {@code LibraryValidator.buildResolver} wires them, so a zero-row or {@code DOMAIN}-less split
+     * member counts the same in both (CL-EX-5) — and the scenario's use case. A {@code #define-xml}
+     * sidecar is parsed here as the in-scope path parses it, and a sidecar that cannot be read is
+     * the same {@code SIDECAR} stop.
+     */
+    private static ScenarioEvaluation outOfScope(Rule aRule, RuleTestScenario aScenario,
+            ScopeGate aGate, @Nullable Path aScenarioFile, RunEnvironment aEnvironment)
+    {
+        if (aScenario.getAbsentDatasets().isEmpty())
+        {
+            return new ScenarioEvaluation(aGate, null, List.of(), null);
+        }
+        MetadataProvider define = aScenario.getDefine();
+        if (aScenario.getDefineXml() != null)
+        {
+            try
+            {
+                define = new DefineXmlMetadataProvider(parseDefineXml(aScenarioFile,
+                        aScenario.getDefineXml(), aEnvironment.sidecars()), null);
+            }
+            catch (IOException | UncheckedIOException e)
+            {
+                return new ScenarioEvaluation(aGate, null, List.of(), new Stop(Outcome.FAIL,
+                        "SIDECAR", e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        }
+        DatasetResolver.WithInventory resolver = DatasetResolver.WithInventory
+                .withDeclaredDomains(aScenario.resolver(), define);
+        return new ScenarioEvaluation(aGate, null, List.of(), null,
+                ScopeAbsence.of(aRule, resolver, aScenario.getUseCase()));
+    }
+
+
     /** The {@code SCOPE} failure text for an out-of-scope primary, per declared verdict. */
     private static String scopeFailure(RuleTestScenario aScenario, String aScopeMismatch)
     {
@@ -808,6 +902,10 @@ public final class ScenarioRunner
             return stopped(aEvaluation.stop(), aEvaluation.scopeGate());
         }
         EvalOutcome outcome = aEvaluation.outcome();
+        if (outcome == null && !aScenario.getAbsentDatasets().isEmpty())
+        {
+            return judgeAbsent(aScenario, aEvaluation);
+        }
         if (outcome == null)
         {
             // out of scope with expect=skipped, the only expectation the gate accepts (C1):
@@ -831,6 +929,19 @@ public final class ScenarioRunner
         SkipReason skip = outcome.executed() ? null
                 : SkipReason.classify(String.valueOf(outcome.notExecutedReason()),
                         outcome.errored(), outcome.providerSkipCause());
+        if (!aScenario.getAbsentDatasets().isEmpty())
+        {
+            // D-AR-8 / RV-EN-3: the scope did not stop the rule on the domain= dataset, so it ran
+            // (or was skipped by its own gates) there — no absence record was taken, and an
+            // expect=skipped would state a falsehood about that dataset. Never judged on whatever
+            // the run's own skip text happens to contain (C10d).
+            ExecutionVerdictCheck.Result inScope = new ExecutionVerdictCheck.Result(false,
+                    aScenario.getCoreId() + ": " + ABSENT_IN_SCOPE + " — " + aScenario.getDomain()
+                            + " is in the rule's scope, so the rule was not stopped there;"
+                            + " give the scenario a domain= dataset the rule's scope excludes.");
+            return new ScenarioRunResult(Outcome.FAIL, "VERDICT", inScope.detail(),
+                    aEvaluation.scopeGate(), outcome, aEvaluation.results(), skip, inScope, null);
+        }
 
         // #library-ref only: the store served the product (NO_STORE / PRODUCT_NOT_SERVED stopped
         // before judge) but not what the rule asked — SkipReason.storeUnservable(), the engine's
@@ -880,6 +991,85 @@ public final class ScenarioRunner
         }
         return new ScenarioRunResult(Outcome.PASS, "OK", verdict.detail(), aEvaluation.scopeGate(),
                 outcome, aEvaluation.results(), skip, verdict, loc);
+    }
+
+
+    /**
+     * The {@code #absent} verdict ({@code PLAN-feature-engine-absent-dataset-record} D-AR-8,
+     * EG-C5): judged on the engine's absence record alone, never on the {@code domain=} dataset's
+     * scope text. PASS iff every {@code #absent} name has a record entry and the
+     * {@code #expect-skip-reason} text occurs in each such entry's reason (the substring match of
+     * {@link ExecutionVerdictCheck#skipReason}); the PASS carries {@link SkipReason.Kind#ABSENT}
+     * with the matched reasons. A missing record (a stop path that computed none) is a FAIL, never
+     * a PASS on the mismatch text.
+     */
+    private static ScenarioRunResult judgeAbsent(RuleTestScenario aScenario,
+            ScenarioEvaluation aEvaluation)
+    {
+        ScopeGate gate = aEvaluation.scopeGate();
+        SkipReason scopeSkip = SkipReason.of(SkipReason.Kind.SCOPE,
+                String.valueOf(gate.mismatch()));
+        List<ScopeAbsence.Entry> record = aEvaluation.absentRecord();
+        if (record == null)
+        {
+            return absentFailure(aScenario.getCoreId() + ": " + ABSENT_NO_RECORD, gate, scopeSkip);
+        }
+        List<String> reasons = new ArrayList<>();
+        for (String name : aScenario.getAbsentDatasets())
+        {
+            ScopeAbsence.Entry entry = null;
+            for (ScopeAbsence.Entry e : record)
+            {
+                if (e.dataset().equalsIgnoreCase(name))
+                {
+                    entry = e;
+                    break;
+                }
+            }
+            if (entry == null)
+            {
+                return absentFailure(
+                        aScenario.getCoreId() + ": #absent " + name + ": no record names " + name
+                                + "; the record holds: " + recordDatasets(record),
+                        gate, scopeSkip);
+            }
+            ExecutionVerdictCheck.Result reason = ExecutionVerdictCheck.skipReason(aScenario,
+                    entry.reason());
+            if (!reason.pass())
+            {
+                return new ScenarioRunResult(Outcome.FAIL, "VERDICT", reason.detail(), gate, null,
+                        List.of(), scopeSkip, reason, null);
+            }
+            reasons.add(entry.reason());
+        }
+        String text = String.join("; ", reasons);
+        return new ScenarioRunResult(Outcome.PASS, "OK", text, gate, null, List.of(),
+                SkipReason.of(SkipReason.Kind.ABSENT, text), null, null);
+    }
+
+
+    private static ScenarioRunResult absentFailure(String aDetail, ScopeGate aGate,
+            SkipReason aSkip)
+    {
+        ExecutionVerdictCheck.Result failed = new ExecutionVerdictCheck.Result(false, aDetail);
+        return new ScenarioRunResult(Outcome.FAIL, "VERDICT", aDetail, aGate, null, List.of(),
+                aSkip, failed, null);
+    }
+
+
+    /** The record's datasets for a failure message, or {@code nothing}. */
+    private static String recordDatasets(List<ScopeAbsence.Entry> aRecord)
+    {
+        if (aRecord.isEmpty())
+        {
+            return "nothing";
+        }
+        List<String> names = new ArrayList<>(aRecord.size());
+        for (ScopeAbsence.Entry e : aRecord)
+        {
+            names.add(e.dataset());
+        }
+        return String.join(", ", names);
     }
 
 

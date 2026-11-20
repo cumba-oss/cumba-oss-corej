@@ -220,9 +220,16 @@ class RulesReportSkippedStatusChannelsTest
                 .targetDataset("AE", "ae.json", ae()).targetDataset("VS", "vs.json", vs()).build()
                 .validate();
 
-        assertEquals(2, report.getSkippedRules().stream()
-                .filter(e -> "SCOPE-LB".equals(e.getCoreId())).count(),
-                "one generation-time skip per dataset");
+        // one generation-time skip per dataset, then the third channel's row naming the LB the
+        // study lacks (PLAN-feature-engine-absent-dataset-record)
+        assertEquals(List.of("AE", "VS", "LB"),
+                report.getSkippedRules().stream().filter(e -> "SCOPE-LB".equals(e.getCoreId()))
+                        .map(SkippedRuleEntry::getDataset).toList(),
+                "one generation-time skip per dataset, then the absent-dataset row");
+        assertEquals("dataset LB is not in the study; Scope.Domains.Include [LB] names it", report
+                .getSkippedRules().stream()
+                .filter(e -> "SCOPE-LB".equals(e.getCoreId()) && "LB".equals(e.getDataset()))
+                .findFirst().orElseThrow().getReason());
         assertEquals("SKIPPED", statusOf(report, rules, "SCOPE-LB"));
     }
 

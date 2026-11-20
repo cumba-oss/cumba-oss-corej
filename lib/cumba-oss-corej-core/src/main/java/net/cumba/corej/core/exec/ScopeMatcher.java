@@ -2238,7 +2238,7 @@ public final class ScopeMatcher
      * upper-cased rule scopes.
      * </p>
      */
-    private static @Nullable String firstMatchingDomainEntry(List<String> patterns, String name)
+    static @Nullable String firstMatchingDomainEntry(List<String> patterns, String name)
     {
         for (String pattern : patterns)
         {
@@ -2284,6 +2284,39 @@ public final class ScopeMatcher
             }
         }
         return null;
+    }
+
+
+    /**
+     * Whether a {@code Scope.Domains} entry names one dataset explicitly ({@code EX}, {@code ADSL},
+     * {@code SUPPAE}) — not the {@code ALL} / {@code NONE} sentinels, not a strict {@code --}
+     * token, not a glob or {@code /…/} pattern. The entry vocabulary is
+     * {@link #firstMatchingDomainEntry}'s; {@link ScopeAbsence} records only such names
+     * ({@code PLAN-feature-engine-absent-dataset-record} D-AR-2), since only they name a dataset a
+     * study can lack.
+     *
+     * @param entry
+     *            a {@code Scope.Domains.Include} entry of a rule without a load error
+     * @return {@code true} for an explicit dataset name
+     */
+    static boolean isExplicitDomainName(String entry)
+    {
+        return !ALL.equals(entry) && !NONE.equals(entry) && !entry.contains(WILDCARD)
+                && scopePattern(entry) == null && !normalize(entry).isEmpty();
+    }
+
+
+    /**
+     * Whether a {@code Scope.Domains.Include} list holds the {@code ALL} sentinel, the entry
+     * {@link #firstMatchingDomainEntry} lets match every dataset.
+     *
+     * @param include
+     *            the entries
+     * @return {@code true} when one entry is {@code ALL}
+     */
+    static boolean includesAll(List<String> include)
+    {
+        return include.contains(ALL);
     }
 
 

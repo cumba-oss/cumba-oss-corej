@@ -23,6 +23,7 @@ import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleExecutionStatus;
 import net.cumba.corej.core.exec.RuleRunner;
+import net.cumba.corej.core.exec.ScopeAbsence;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.exec.StudyRuleClassifier;
 import net.cumba.corej.core.gen.GeneratedRuleInfo;
@@ -616,6 +617,17 @@ public final class LibraryValidator
             // is also what the Python reference engine emits (dataset='STUDY'). Passing
             // sr.fileName() here surfaced an arbitrary "ae.json" against a STUDY domain.
             reportBuilder.add(STUDY_DATASET, null, sr.rule(), sr.result());
+        }
+        // PLAN-feature-engine-absent-dataset-record D-AR-5 / D-AR-7: after the dataset and study
+        // rows, one row per dataset a rule's Scope.Domains.Include names explicitly and the study
+        // lacks — rules in run order, names in Include order. The load-error and use-case filters
+        // live inside ScopeAbsence.of, the one function the scenario harness's #absent reads too.
+        for (Rule rule : rules)
+        {
+            for (ScopeAbsence.Entry e : ScopeAbsence.of(rule, resolver, useCase))
+            {
+                reportBuilder.absentScopedDataset(e.dataset(), rule, e.reason());
+            }
         }
         // Runbook W2 DP1b (PLAN-engine-gap-define-presence Q2): a supplied Define-XML that could
         // not be parsed is ONE study-level ERROR — countable and severity-graded, beside the

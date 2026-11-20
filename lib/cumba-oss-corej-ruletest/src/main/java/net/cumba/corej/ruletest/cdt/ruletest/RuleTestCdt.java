@@ -61,7 +61,7 @@ public final class RuleTestCdt
             "expectViolationCount", "expectViolationAt", "dictionaries", "runLevel", "define-xml",
             "ct-packages", "ct-available", "expect-abort", "expect-execution-error",
             "expect-skip-reason", "expect-ct-mismatch", "run-product", "use-case",
-            "collected-dates", "reported-absent");
+            "collected-dates", "reported-absent", "absent");
 
     /** The keywords reserved for a future version: refused with their own message. */
     private static final Set<String> RESERVED = Set.of("setup", "teardown");
@@ -88,7 +88,7 @@ public final class RuleTestCdt
     }
 
 
-    /** {@code #test, #note, …, or #reported-absent}: every directive, in list order. */
+    /** {@code #test, #note, …, or #absent}: every directive, in list order. */
     private static String expectedDirectives()
     {
         StringBuilder sb = new StringBuilder();
@@ -243,6 +243,9 @@ public final class RuleTestCdt
         // #reported-absent: the datasets the scenario declares absent AND reported (Fix #222).
         List<String> reportedAbsent = null;
         int reportedAbsentLine = -1;
+        // #absent: the datasets the rule's scope names and the study lacks (D-AR-8)
+        List<String> absent = null;
+        int absentLine = -1;
         List<ScenarioCodetables.Line> codetableLines = new ArrayList<>();
         int codetableLine = -1;
 
@@ -426,6 +429,15 @@ public final class RuleTestCdt
                 reportedAbsent = parseReportedAbsentPayload(tokens, aSource, d.lineIdx);
                 reportedAbsentLine = d.lineIdx;
             }
+            case "absent" ->
+            {
+                if (absent != null)
+                {
+                    throw error(aSource, d.lineIdx, "duplicate #absent directive");
+                }
+                absent = parseAbsentPayload(tokens, aSource, d.lineIdx);
+                absentLine = d.lineIdx;
+            }
             case "setup", "teardown" -> throw error(aSource, d.lineIdx, "directive '#" + keyword
                     + "' is reserved for a future version and not implemented in v1");
             // gated above: a keyword reaching here is in DIRECTIVES but has no case
@@ -527,6 +539,15 @@ public final class RuleTestCdt
                                     + "\") is true, so the " + "engine never treats it as absent)");
                 }
             }
+        }
+
+        // #absent (PLAN-feature-engine-absent-dataset-record D-AR-8): the scenario is judged on the
+        // engine's absence record, so it must state the skip contract and the reason it pins — a
+        // bare #absent with expect=noViolation would pass on zero findings, the evidence EG-C5
+        // forbids — and it may not hold the dataset it declares absent.
+        if (absent != null)
+        {
+            checkAbsent(absent, absentLine, testExpect, expectSkipReason, seen, aSource);
         }
 
         LibraryRef libraryRef = buildLibraryRef(libraryRefLines, aSource);
@@ -650,7 +671,70 @@ public final class RuleTestCdt
                 .expectCtMismatch(expectCtMismatch).expectErrorMessage(expectErrorMessage)
                 .expectSkipReason(expectSkipReason).runProduct(runProduct).useCase(useCase)
                 .collectedDates(collectedDates).codetables(codetableLines)
-                .reportedAbsent(reportedAbsent == null ? List.of() : reportedAbsent).build();
+                .reportedAbsent(reportedAbsent == null ? List.of() : reportedAbsent)
+                .absentDatasets(absent == null ? List.of() : absent).build();
+    }
+
+
+    /**
+     * The {@code #absent} parse refusals (D-AR-8): {@code expect=skipped} and
+     * {@code #expect-skip-reason} are required, and no name may be a dataset block of the file. ⚠
+     * The texts are frozen at the plan's hand-over H-AR (the rule round's scenarios pin them).
+     */
+    private static void checkAbsent(List<String> aAbsent, int aLine, Verdict aExpect,
+            @Nullable String aExpectSkipReason, Set<String> aDatasetNames, String aSource)
+    {
+        if (aExpect != Verdict.SKIPPED)
+        {
+            throw error(aSource, aLine,
+                    "#absent requires expect=skipped (the rule never runs on"
+                            + " a dataset its scope does not name; declared expect="
+                            + aExpect.token() + ")");
+        }
+        if (aExpectSkipReason == null)
+        {
+            throw error(aSource, aLine, "#absent requires #expect-skip-reason (the text the"
+                    + " engine's absence record must contain, e.g. #expect-skip-reason \"dataset "
+                    + aAbsent.get(0) + " is not in the study\")");
+        }
+        for (String name : aAbsent)
+        {
+            if (aDatasetNames.contains(name))
+            {
+                throw error(aSource, aLine, "#absent " + name + ": the fixture holds " + name
+                        + " (the directive declares the dataset absent from the study)");
+            }
+        }
+    }
+
+
+    /**
+     * {@code #absent DS [DS ...]}: one or more dataset names, upper-cased, in file order. An empty
+     * list and a name given twice are errors.
+     */
+    private static List<String> parseAbsentPayload(List<String> aTokens, String aSource,
+            int aLineIdx)
+    {
+        if (aTokens.size() < 2)
+        {
+            throw error(aSource, aLineIdx,
+                    "#absent expects one or more dataset names, e.g. '#absent EX'");
+        }
+        List<String> names = new ArrayList<>();
+        for (String tok : aTokens.subList(1, aTokens.size()))
+        {
+            String name = tok.toUpperCase(Locale.ROOT);
+            if (name.isBlank())
+            {
+                throw error(aSource, aLineIdx, "#absent: empty dataset name");
+            }
+            if (names.contains(name))
+            {
+                throw error(aSource, aLineIdx, "#absent: duplicate dataset " + name);
+            }
+            names.add(name);
+        }
+        return List.copyOf(names);
     }
 
 
@@ -1228,6 +1312,17 @@ public final class RuleTestCdt
         {
             aOut.write("#reported-absent");
             for (String name : reportedAbsent)
+            {
+                aOut.write(' ');
+                aOut.write(quoteIfNeeded(name));
+            }
+            aOut.write('\n');
+        }
+        List<String> absent = aScenario.getAbsentDatasets();
+        if (!absent.isEmpty())
+        {
+            aOut.write("#absent");
+            for (String name : absent)
             {
                 aOut.write(' ');
                 aOut.write(quoteIfNeeded(name));

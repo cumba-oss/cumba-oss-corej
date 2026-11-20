@@ -117,6 +117,8 @@ class DatasetNameResolutionRosterTest
                     "C18 AbsentDatasetSkip: the exact probe before the widened one"),
             Map.entry("exec/AbsentDatasetSkip#decide:SplitDomainResolution.isPresentAsDomain",
                     "C18 AbsentDatasetSkip: a present family dependency"),
+            Map.entry("exec/ScopeAbsence#of:SplitDomainResolution.isPresentAsDomain",
+                    "C18 the absent-scoped-dataset record: the scope's own presence legs (ScopeAbsenceTest C2 / C2b)"),
             // ---- the merge and the chooser (SuppMergeSourcesTest, C19)
             Map.entry("exec/MergedEvaluation#buildWithFacts:SplitDomainResolution.suppMergeSources",
                     "C19 the primary's SUPP sources"),

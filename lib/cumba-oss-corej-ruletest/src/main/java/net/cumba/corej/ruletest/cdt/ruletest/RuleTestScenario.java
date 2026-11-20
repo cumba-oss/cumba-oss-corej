@@ -264,6 +264,19 @@ public class RuleTestScenario
     List<String> reportedAbsent;
 
     /**
+     * The datasets the scenario asserts the rule's scope names and the study lacks, from an
+     * {@code #absent DS [DS ...]} directive ({@code PLAN-feature-engine-absent-dataset-record}
+     * D-AR-8) — upper-cased, in file order; empty when the directive is absent. The scenario is
+     * judged on the engine's own record ({@code net.cumba.corej.core.exec.ScopeAbsence}), never on
+     * the {@code domain=} dataset's scope text: it passes only when every name has a record entry
+     * whose reason contains the {@code #expect-skip-reason} text. The parser requires
+     * {@code expect=skipped} with {@code #expect-skip-reason} and rejects a name the file holds as
+     * a dataset block.
+     */
+    @Singular("absentDataset")
+    List<String> absentDatasets;
+
+    /**
      * The dataset whose name equals {@code getDomain()} (case-insensitive).
      *
      * @return the primary table, or {@code null} if the domain does not match any declared dataset

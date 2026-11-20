@@ -82,6 +82,8 @@ class RuleTestCdtDirectivesTest
         m.put("use-case", List.of("violation", "#use-case INDH"));
         m.put("collected-dates", List.of("violation", "#collected-dates layout=DD.MM.YYYY"));
         m.put("reported-absent", List.of("violation", "#reported-absent DM"));
+        m.put("absent", List.of("skipped", "#expect-skip-reason \"dataset EX is not in the study\"",
+                "#absent EX"));
         return m;
     }
 
@@ -167,7 +169,7 @@ class RuleTestCdtDirectivesTest
     {
         assertEquals(RuleTestCdt.DIRECTIVES.size(),
                 RuleTestCdt.DIRECTIVES.stream().distinct().count());
-        assertEquals(23, RuleTestCdt.DIRECTIVES.size());
+        assertEquals(24, RuleTestCdt.DIRECTIVES.size());
         for (String reserved : List.of("setup", "teardown"))
         {
             assertFalse(RuleTestCdt.DIRECTIVES.contains(reserved), reserved);

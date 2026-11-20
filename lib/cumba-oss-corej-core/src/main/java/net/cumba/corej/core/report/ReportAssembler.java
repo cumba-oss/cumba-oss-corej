@@ -85,7 +85,11 @@ import org.jspecify.annotations.Nullable;
  * <li><b>Additive Java extension</b>: the {@code Skipped_Rules} section lists every skipped (rule ×
  * dataset) pair with its human-readable reason — the failing scope criterion for generation-time
  * skips (including the run's use case, e.g. {@code "use case NONCLIN not in Scope.Use_Case
- * [INDH]"}), the runner's status message for execution-time skips.</li>
+ * [INDH]"}), the runner's status message for execution-time skips, and — the third channel
+ * ({@code PLAN-feature-engine-absent-dataset-record}) — one row per dataset a rule's
+ * {@code Scope.Domains.Include} names explicitly and the study lacks, whose {@code dataset} is the
+ * absent one ({@code "dataset EX is not in the study; Scope.Domains.Include [EX] names it"},
+ * {@code net.cumba.corej.core.exec.ScopeAbsence}).</li>
  * <li><b>Name-only columns</b> ({@code PLAN-finding-values-record-level-only}, owner 2026-10-04 /
  * Q-A, Q-B 2026-10-05): a raw column's value prints only on a record-level finding; every other
  * finding lists the column by name. v2 carries that list as the additive finding-level
@@ -978,8 +982,10 @@ public final class ReportAssembler
      * <li><b>executed</b> — occurrences in the report's executed multiset (one entry per
      * non-skipped execution, errored ones included) minus the errored count; clamped at zero for
      * error findings with no matching execution record (the synthetic dataset-load id).</li>
-     * <li><b>skipped</b> — the rule's {@code Skipped_Rules} entries, both channels (execution-time
-     * and generation-time skips).</li>
+     * <li><b>skipped</b> — the rule's {@code Skipped_Rules} entries, all three channels
+     * (execution-time skips, generation-time skips, and the absent scoped datasets of
+     * {@code ScopeAbsence}). A rule whose only rows are absent-dataset rows and that executed
+     * nowhere is therefore {@code SKIPPED}, never a false {@code SUCCESS} (D-AR-6).</li>
      * </ul>
      */
     private ExecutionCounts executionCounts(String coreId, Map<String, RuleStatus> statusByCoreId,
@@ -1163,7 +1169,10 @@ public final class ReportAssembler
      * execution-time skips (e.g. {@code "Rule skipped — no Library access"}) and the scope
      * describer's text verbatim for generation-time skips (e.g. {@code "domain EX not in
      * Scope.Domains.Include [AE, CM]"}, or the run-level {@code "use case NONCLIN not in
-     * Scope.Use_Case [INDH]"}, one row per target dataset).
+     * Scope.Use_Case [INDH]"}, one row per target dataset), and the absent-dataset record's text
+     * for the third channel ({@code ScopeAbsence}: one row per dataset a rule's
+     * {@code Scope.Domains.Include} names explicitly and the study lacks, after the dataset and
+     * study rows; its {@code dataset} names no {@code Dataset_Details} row).
      */
     private List<Map<String, Object>> buildSkippedRules()
     {
@@ -1204,10 +1213,12 @@ public final class ReportAssembler
      * </ul>
      *
      * <p>
-     * Both skip channels feed this: execution-time skips (a rule the runner declined to evaluate)
-     * and generation-time skips (a rule whose scope did not match the dataset, filtered out before
-     * execution). They are indistinguishable here by design — a rule skipped only through the
-     * second channel never ran either.
+     * All three skip channels feed this: execution-time skips (a rule the runner declined to
+     * evaluate), generation-time skips (a rule whose scope did not match the dataset, filtered out
+     * before execution) and the absent scoped datasets ({@code ScopeAbsence}: a dataset the rule's
+     * scope names and the study lacks). They are indistinguishable here by design — a rule skipped
+     * only through the second or third channel never ran either. The third is what turns a rule of
+     * a run without a target dataset for it from a false {@code SUCCESS} into {@code SKIPPED}.
      * </p>
      */
     private Set<String> buildSkippedEverywhereCoreIds()

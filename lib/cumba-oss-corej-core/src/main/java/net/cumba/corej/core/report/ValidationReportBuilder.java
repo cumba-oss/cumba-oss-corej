@@ -84,9 +84,10 @@ public final class ValidationReportBuilder
     private final Map<String, MemberAccumulator> members = new LinkedHashMap<>();
 
     /**
-     * Skipped (rule × dataset) entries in insertion order. Fed from two sources: execution-time
-     * SKIPPED {@link RuleExecutionResult}s via {@link #add} and generation-time scope skips via
-     * {@link #skippedRule}. Never findings — surfaced as the report's own skipped-rules section.
+     * Skipped (rule × dataset) entries in insertion order. Fed from three sources: execution-time
+     * SKIPPED {@link RuleExecutionResult}s via {@link #add}, generation-time scope skips via
+     * {@link #skippedRule}, and the absent scoped datasets via {@link #absentScopedDataset}. Never
+     * findings — surfaced as the report's own skipped-rules section.
      */
     private final List<SkippedRuleEntry> skippedRules = new ArrayList<>();
 
@@ -261,7 +262,9 @@ public final class ValidationReportBuilder
      * Records a generation-time skip: a rule whose scope did not match the dataset and that was
      * therefore filtered out before execution. The reason is the scope describer's text verbatim
      * (e.g. {@code "domain EX not in Scope.Domains.Include [AE, CM]"}). One entry per (rule ×
-     * dataset) pair — skipping is a per-dataset verdict.
+     * dataset) pair — skipping is a per-dataset verdict. (The third channel,
+     * {@link #absentScopedDataset}, names a dataset the study lacks rather than one the rule was
+     * skipped on.)
      *
      * @param aDomain
      *            the dataset (table / domain name) the rule was skipped on
@@ -282,6 +285,33 @@ public final class ValidationReportBuilder
         Objects.requireNonNull(aRule, "rule");
         Objects.requireNonNull(aReason, "reason");
         skippedRules.add(SkippedRuleEntry.builder().coreId(coreIdOf(aRule)).dataset(aDomain)
+                .reason(aReason).build());
+        return this;
+    }
+
+
+    /**
+     * Records the third skip channel: a dataset the rule's {@code Scope.Domains.Include} names
+     * explicitly and the study does not hold — one {@code net.cumba.corej.core.exec.ScopeAbsence}
+     * entry ({@code PLAN-feature-engine-absent-dataset-record} D-AR-7). The row has the existing
+     * {@code {core_id, dataset, reason}} shape; its {@code dataset} is the <em>absent</em> one,
+     * which no {@code Dataset_Details} row names. It counts in the rule's {@code Rules_Report}
+     * {@code skipped} like every other row (D-AR-6).
+     *
+     * @param aDataset
+     *            the absent dataset
+     * @param aRule
+     *            the rule whose scope names it
+     * @param aReason
+     *            the record's reason ({@code ScopeAbsence.REASON_FORMAT})
+     * @return this builder
+     */
+    public ValidationReportBuilder absentScopedDataset(String aDataset, Rule aRule, String aReason)
+    {
+        Objects.requireNonNull(aDataset, "dataset");
+        Objects.requireNonNull(aRule, "rule");
+        Objects.requireNonNull(aReason, "reason");
+        skippedRules.add(SkippedRuleEntry.builder().coreId(coreIdOf(aRule)).dataset(aDataset)
                 .reason(aReason).build());
         return this;
     }

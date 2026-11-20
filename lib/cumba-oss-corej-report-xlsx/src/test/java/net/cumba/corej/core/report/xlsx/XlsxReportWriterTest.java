@@ -594,6 +594,25 @@ class XlsxReportWriterTest
         }
     }
 
+
+    @Test
+    void absentScopedDatasetRowWritten() throws Exception
+    {
+        // PLAN-feature-engine-absent-dataset-record: the third skip channel reaches the sheet as
+        // an ordinary row of the existing three columns, naming the ABSENT dataset
+        String reason = "dataset EX is not in the study; Scope.Domains.Include [EX] names it";
+        ValidationReport report = new net.cumba.corej.core.report.ValidationReportBuilder()
+                .absentScopedDataset("EX", rule("COREJ-SDTM-5000"), reason).build();
+        try (XSSFWorkbook wb = render(new ReportAssembler().report(report)
+                .rules(List.of(rule("COREJ-SDTM-5000"))).sections(), 10_000))
+        {
+            Row r1 = wb.getSheet("Skipped Rules").getRow(1);
+            assertEquals("COREJ-SDTM-5000", r1.getCell(0).getStringCellValue());
+            assertEquals("EX", r1.getCell(1).getStringCellValue());
+            assertEquals(reason, r1.getCell(2).getStringCellValue());
+        }
+    }
+
     // ------------------------------------------------------------------
     // Truncation
     // ------------------------------------------------------------------
