@@ -56,7 +56,8 @@ import org.junit.jupiter.api.Test;
  * {@code RdataTableProvider.copyFactorData} as a raw null, so a {@code MIS} key, until
  * {@code PLAN-rds-reader-factor-na-integer64}; it now reads as {@code MissingValue.NA}, as R's
  * other {@code NA}s do, and joins only another {@code NA} key (an R {@code NaN} reads as
- * {@code MissingValue.R_NAN} since {@code PLAN-rds-reader-alignment}: its own key).
+ * {@code MissingValue.NAN} - {@code R_NAN} from {@code PLAN-rds-reader-alignment} until
+ * {@code PLAN-feature-infinity-missing-values} -: its own key).
  * </p>
  *
  * <p>
