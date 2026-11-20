@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +67,17 @@ public final class RuleTemplates
     /** A COREJ id with a sibling suffix, refused with its own message. */
     private static final Pattern COREJ_SUFFIXED = Pattern
             .compile("COREJ-(SDTM|SEND|CDASH|ADAM)-\\d{4}-?[A-Z]");
+
+    /**
+     * The letter codes each publisher family uses (census of the corpus, RV-P31 L5): another code
+     * is well-formed but warned about.
+     */
+    public static final Map<String, List<String>> FAMILY_CODES = Map.of("CDISC",
+            List.of("AD", "CG", "SEND"), "FDA", List.of("SD", "SE", "CT"), "PMDA",
+            List.of("AD", "SD", "CT"));
+
+    /** The letter code that opens a publisher id's tail. */
+    private static final Pattern LETTER_CODE = Pattern.compile("[A-Z]+");
 
     /** A DRAFT id: six digits. */
     private static final Pattern DRAFT_ID = Pattern.compile("DRAFT-\\d{6}");
@@ -208,13 +220,55 @@ public final class RuleTemplates
         }
         return switch (family)
         {
-        case "COREJ" -> COREJ_SUFFIXED.matcher(aId).matches()
-                ? "COREJ ids have no suffix (catalog id allocation)"
+        case "COREJ" -> COREJ_SUFFIXED.matcher(aId).matches() ? "COREJ ids have no suffix"
                 : "a COREJ id is COREJ-SDTM-, COREJ-SEND-, COREJ-CDASH- or COREJ-ADAM- and four digits";
         case "DRAFT" -> "a DRAFT id is DRAFT- and six digits";
         default -> "a " + family + " id is " + family
                 + "- , a letter code and four digits, optionally .n and a sibling letter";
         };
+    }
+
+
+    /**
+     * What looks off about a well-formed new id, as warnings — never a refusal, the publisher
+     * grammars are loose by design (RV-P31 L5): a CDISC, FDA or PMDA id whose letter code is none
+     * the family uses ({@link #FAMILY_CODES}), and an id that differs from an existing one of its
+     * family only by dashes ({@code FDA-SD0002A} beside {@code FDA-SD0002-A},
+     * {@code CDISC-SEND0001} beside {@code CDISC-SEND-0001}) — the same rule written another way,
+     * which neither the exact-id check nor the named-id index can see. COREJ and DRAFT ids have one
+     * shape each, so they get none.
+     *
+     * @param aId
+     *            a well-formed id ({@link #idProblem} is {@code null})
+     * @param aExisting
+     *            the ids the family already has; the id itself among them is ignored
+     * @return the warnings, in a fixed order, empty when nothing looks off
+     * @throws IllegalArgumentException
+     *             when {@link #idProblem} finds the id malformed
+     */
+    public static List<String> idWarnings(String aId, Collection<String> aExisting)
+    {
+        String family = requireValid(aId);
+        List<String> codes = FAMILY_CODES.get(family);
+        if (codes == null)
+        {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        String tail = aId.substring(family.length() + 1);
+        Matcher code = LETTER_CODE.matcher(tail);
+        if (code.lookingAt() && !codes.contains(code.group()))
+        {
+            out.add(family + " ids use the codes " + String.join(", ", codes) + "; " + code.group()
+                    + " is none of them.");
+        }
+        String undashed = aId.replace("-", "");
+        aExisting.stream()
+                .filter(e -> !e.equals(aId) && e.startsWith(family + "-")
+                        && e.replace("-", "").equals(undashed))
+                .sorted().findFirst().ifPresent(e -> out.add(aId + " differs from the existing " + e
+                        + " only by dashes: it may be the same rule written another way."));
+        return out;
     }
 
 

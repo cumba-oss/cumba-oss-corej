@@ -297,10 +297,8 @@ class RuleTemplatesTest
     @Test
     void malformedIdsAreRefusedWithTheirReason()
     {
-        assertEquals("COREJ ids have no suffix (catalog id allocation)",
-                RuleTemplates.idProblem("COREJ-SDTM-0001-A"));
-        assertEquals("COREJ ids have no suffix (catalog id allocation)",
-                RuleTemplates.idProblem("COREJ-SDTM-0001B"));
+        assertEquals("COREJ ids have no suffix", RuleTemplates.idProblem("COREJ-SDTM-0001-A"));
+        assertEquals("COREJ ids have no suffix", RuleTemplates.idProblem("COREJ-SDTM-0001B"));
         for (String id : List.of("COREJ-SDTM-001", "COREJ-DEFINE-0001", "COREJ-SDTM-00001",
                 "DRAFT-00001", "DRAFT-X00001", "CDISC-0001", "CDISC-CG001", "FDA-SD0001-AB",
                 "PMDA-SD0001.12", "CORE-000001", "cdisc-CG0001", "CDISC", "", "CDISCCG0001"))
@@ -311,6 +309,59 @@ class RuleTemplatesTest
                 () -> RuleTemplates.general("COREJ-SDTM-0001-A"));
         assertTrue(e.getMessage().contains("no suffix"), e.getMessage());
         assertThrows(IllegalArgumentException.class, () -> RuleTemplates.generalDocs("X-1"));
+    }
+
+
+    @Test
+    void aForeignFamilyCodeIsAWarningNeverARefusal()
+    {
+        for (String id : List.of("CDISC-SD0001", "FDA-AD0001", "PMDA-SE0001", "CDISC-XY0001-A"))
+        {
+            assertNull(RuleTemplates.idProblem(id), id);
+            String code = id.substring(id.indexOf('-') + 1, id.indexOf('-') + 3);
+            String family = id.substring(0, id.indexOf('-'));
+            assertEquals(
+                    List.of(family + " ids use the codes "
+                            + String.join(", ", RuleTemplates.FAMILY_CODES.get(family)) + "; "
+                            + code + " is none of them."),
+                    RuleTemplates.idWarnings(id, List.of()), id);
+        }
+        for (String id : List.of("CDISC-AD0001", "CDISC-CG0001", "CDISC-SEND-0001", "FDA-SD0001",
+                "FDA-SE0001", "FDA-CT0001", "PMDA-AD0001", "PMDA-SD0001", "PMDA-CT0001",
+                "COREJ-SDTM-0001", "DRAFT-000001"))
+        {
+            assertEquals(List.of(), RuleTemplates.idWarnings(id, List.of()), id);
+        }
+        assertEquals(Map.of("CDISC", List.of("AD", "CG", "SEND"), "FDA", List.of("SD", "SE", "CT"),
+                "PMDA", List.of("AD", "SD", "CT")), RuleTemplates.FAMILY_CODES);
+    }
+
+
+    @Test
+    void anIdThatDiffersFromAnExistingOneOnlyByDashesIsWarned()
+    {
+        List<String> existing = List.of("FDA-SD0002-A", "CDISC-SEND-0001", "CDISC-AD0010");
+        assertEquals(
+                List.of("FDA-SD0002A differs from the existing FDA-SD0002-A only by dashes: "
+                        + "it may be the same rule written another way."),
+                RuleTemplates.idWarnings("FDA-SD0002A", existing));
+        assertEquals(
+                List.of("CDISC-SEND0001 differs from the existing CDISC-SEND-0001 only by "
+                        + "dashes: it may be the same rule written another way."),
+                RuleTemplates.idWarnings("CDISC-SEND0001", existing));
+        assertEquals(
+                List.of("CDISC-AD-0010 differs from the existing CDISC-AD0010 only by "
+                        + "dashes: it may be the same rule written another way."),
+                RuleTemplates.idWarnings("CDISC-AD-0010", existing));
+        // the id itself, another number, another sibling: nothing
+        assertEquals(List.of(), RuleTemplates.idWarnings("FDA-SD0002-A", existing));
+        assertEquals(List.of(), RuleTemplates.idWarnings("FDA-SD0002", existing));
+        assertEquals(List.of(), RuleTemplates.idWarnings("FDA-SD0002B", existing));
+        assertEquals(List.of(), RuleTemplates.idWarnings("CDISC-SEND-0001.1", existing));
+        // both warnings, the code first
+        assertEquals(2, RuleTemplates.idWarnings("CDISC-SD-0003", List.of("CDISC-SD0003")).size());
+        assertThrows(IllegalArgumentException.class,
+                () -> RuleTemplates.idWarnings("COREJ-SDTM-0001-A", existing));
     }
 
 
