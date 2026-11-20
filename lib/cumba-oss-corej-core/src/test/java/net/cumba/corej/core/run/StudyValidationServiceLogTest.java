@@ -554,6 +554,40 @@ class StudyValidationServiceLogTest
     }
 
 
+    /**
+     * RV-P16b M1: a caller may name a rules file by its REAL path - the data browser's runner does
+     * - while the library lists it through a link; it is still skipped as data, not validated as a
+     * table.
+     */
+    @Test
+    void aRulesFileNamedByItsRealPathIsSkippedAsDataThoughTheLibraryListsItThroughALink()
+        throws IOException
+    {
+        Path rules = customRules();
+        Path pkgFile = rules.resolve("rules-custom-1-0.json");
+        Path alias = tempDir.resolve("alias-" + System.nanoTime());
+        try
+        {
+            Files.createSymbolicLink(alias, rules);
+        }
+        catch (UnsupportedOperationException | IOException ex)
+        {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "no symbolic links here: " + ex);
+        }
+        IDataTableManager manager = Fake.manager(Map.of(), "DM",
+                "RULES=" + alias.resolve("rules-custom-1-0.json").toUri());
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, customRun(manager, rules)
+                    .rulesFiles(List.of(pkgFile.toRealPath().toString())).build());
+
+            assertEquals(List.of("DM"),
+                    result.datasets().stream().map(d -> String.valueOf(d.domain())).toList(),
+                    "the rules file is not validated as a dataset");
+        }
+    }
+
+
     @Test
     void aReleaseThatFailsIsWarnedAndTheRunStillCompletes() throws IOException
     {

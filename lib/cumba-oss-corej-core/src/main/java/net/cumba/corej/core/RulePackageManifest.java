@@ -83,7 +83,8 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
      *            the rules directory (the same one a run resolves packages from)
      * @return the parsed manifest, or an empty manifest if {@code packages.json} is absent
      * @throws IOException
-     *             if the manifest exists but cannot be read or parsed
+     *             if the manifest exists but cannot be read or parsed, or an entry names no plain
+     *             package file name ({@link #isPlainPackageFileName})
      */
     public static RulePackageManifest load(Path rulesDir) throws IOException
     {
@@ -92,10 +93,54 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
         {
             return new RulePackageManifest(List.of());
         }
+        RulePackageManifest manifest;
         try (InputStream in = Files.newInputStream(path))
         {
-            return READER.readValue(in, RulePackageManifest.class);
+            manifest = READER.readValue(in, RulePackageManifest.class);
         }
+        for (Entry entry : manifest.packages())
+        {
+            // ⛔ an entry names a package file OF THIS DIRECTORY: an absolute path or a walk would
+            // make every reader of the entry (the absence check, a family union) reach - or probe -
+            // a file anywhere (RV-P16b M2)
+            if (entry.file() != null && !isPlainPackageFileName(entry.file()))
+            {
+                throw new IOException("invalid " + path + ": the entry \"" + entry.file()
+                        + "\" is no plain package file name (rules-<short>.json, no directory,"
+                        + " no '..'); a manifest names files of its own rules directory only");
+            }
+        }
+        return manifest;
+    }
+
+
+    /**
+     * Whether a manifest entry's {@code file} is a plain package file name: {@code rules-}, at
+     * least one character, {@code .json}, and no {@code /}, {@code \}, {@code :}, {@code ..} or
+     * control character - a file of the manifest's own directory, never a path (RV-P16b M2). Every
+     * shipped {@code packages.json} (the data corpus, its release tree, the Define-XML corpus, of
+     * both corpus repositories) names only such files (measured 2026-11-20).
+     *
+     * @param aFile
+     *            the entry's file name.
+     * @return {@code true} for a plain package file name.
+     */
+    public static boolean isPlainPackageFileName(String aFile)
+    {
+        if (!aFile.startsWith("rules-") || !aFile.endsWith(".json")
+                || aFile.length() <= "rules-".length() + ".json".length() || aFile.contains(".."))
+        {
+            return false;
+        }
+        for (int i = 0; i < aFile.length(); i++)
+        {
+            char c = aFile.charAt(i);
+            if (c == '/' || c == '\\' || c == ':' || c < 0x20 || c == 0x7f)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
 

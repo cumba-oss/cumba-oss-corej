@@ -97,14 +97,16 @@ public record DefineRulePackageManifest(@JsonProperty("generatedFrom") String ge
      * Reads {@code packages.json} from a directory.
      *
      * <p>
-     * Five shapes are refused at load, each a {@link DefineRuleSelectionException} naming the file,
+     * Six shapes are refused at load, each a {@link DefineRuleSelectionException} naming the file,
      * because with an open family set nothing else would catch them: an entry without a file and an
      * entry without a version (neither could ever be selected or resolved — each would reach
      * {@code find} / {@code versionsFor} as {@code null}); an entry without a family (it could
      * never be selected and would reach every comparison as {@code null}); a family spelled like an
      * engine category ({@code XSD} / {@code SCHEMA} / {@code SPECIFICATION}, ignoring case — its
      * findings would merge into that category); and two entries whose families differ only in case
-     * (one spelling per family, so {@link #canonicalFamily} has one answer).
+     * (one spelling per family, so {@link #canonicalFamily} has one answer); and an entry whose
+     * file is no plain package file name ({@link #isPlainPackageFileName}: the engine loads it from
+     * this directory, so a path would load a file anywhere - RV-P16b M2).
      * </p>
      */
     public static DefineRulePackageManifest load(Path aDirectory) throws IOException
@@ -122,6 +124,36 @@ public record DefineRulePackageManifest(@JsonProperty("generatedFrom") String ge
     }
 
 
+    /**
+     * Whether a manifest entry's {@code file} is a plain package file name: {@code rules-}, at
+     * least one character, {@code .json}, and no {@code /}, {@code \}, {@code :}, {@code ..} or
+     * control character - a file of the manifest's own directory, never a path (RV-P16b M2; the
+     * data corpus' manifest has the same rule). Every shipped Define-XML {@code packages.json}
+     * names only such files (measured 2026-11-20).
+     *
+     * @param aFile
+     *            the entry's file name, not blank.
+     * @return {@code true} for a plain package file name.
+     */
+    static boolean isPlainPackageFileName(String aFile)
+    {
+        if (!aFile.startsWith("rules-") || !aFile.endsWith(".json")
+                || aFile.length() <= "rules-".length() + ".json".length() || aFile.contains(".."))
+        {
+            return false;
+        }
+        for (int i = 0; i < aFile.length(); i++)
+        {
+            char c = aFile.charAt(i);
+            if (c == '/' || c == '\\' || c == ':' || c < 0x20 || c == 0x7f)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
     private void validateFamilies(Path aFile)
     {
         List<String> seen = new ArrayList<>();
@@ -135,6 +167,16 @@ public record DefineRulePackageManifest(@JsonProperty("generatedFrom") String ge
             {
                 throw new DefineRuleSelectionException("invalid " + aFile + ": an entry (family "
                         + family + ", version " + entry.version() + ") names no file");
+            }
+            // ⛔ an entry names a package file OF THIS DIRECTORY: the engine loads
+            // dir.resolve(file), so an absolute path or a walk would load a file anywhere
+            // (RV-P16b M2)
+            if (!isPlainPackageFileName(entry.file()))
+            {
+                throw new DefineRuleSelectionException("invalid " + aFile + ": the entry \""
+                        + entry.file() + "\" is no plain package file name (rules-<short>.json,"
+                        + " no directory, no '..'); a manifest names files of its own directory"
+                        + " only");
             }
             if (entry.version() == null || entry.version().isBlank())
             {

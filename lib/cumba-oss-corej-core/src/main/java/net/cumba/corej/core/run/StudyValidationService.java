@@ -860,24 +860,52 @@ public final class StudyValidationService
      * Resolves the set of library files that must never be enumerated as datasets: the configured
      * {@link StudyValidationParams#defineXmlPath()} and every
      * {@link StudyValidationParams#rulesFiles()} entry. Paths are absolute + normalized so they
-     * compare equal to the {@code file://} member URIs produced by the folder library.
-     * Reference-data files are deliberately not excluded — they are meant to be loaded as tables.
+     * compare equal to the {@code file://} member URIs produced by the folder library, and each is
+     * also held by its REAL path: a caller may name a rules file by its real path (the data
+     * browser's runner does, RV-P16b M1) while the library lists it through a link. Reference-data
+     * files are deliberately not excluded — they are meant to be loaded as tables.
      */
     private static Set<Path> excludedLibraryFiles(StudyValidationParams params)
     {
         Set<Path> out = new LinkedHashSet<>();
         if (params.defineXmlPath() != null)
         {
-            out.add(Path.of(params.defineXmlPath()).toAbsolutePath().normalize());
+            addExcluded(out, Path.of(params.defineXmlPath()));
         }
         for (String rulesFile : params.rulesFiles())
         {
             if (rulesFile != null && !rulesFile.isBlank())
             {
-                out.add(Path.of(rulesFile).toAbsolutePath().normalize());
+                addExcluded(out, Path.of(rulesFile));
             }
         }
         return out;
+    }
+
+
+    /** A designated file by its normalised absolute path and, when it exists, its real path. */
+    private static void addExcluded(Set<Path> aExcluded, Path aFile)
+    {
+        aExcluded.add(aFile.toAbsolutePath().normalize());
+        Path real = realPathOrNull(aFile);
+        if (real != null)
+        {
+            aExcluded.add(real);
+        }
+    }
+
+
+    /** The real path of a file; {@code null} when it does not exist or cannot be resolved. */
+    private static @Nullable Path realPathOrNull(Path aFile)
+    {
+        try
+        {
+            return aFile.toRealPath();
+        }
+        catch (IOException | SecurityException ex)
+        {
+            return null;
+        }
     }
 
 
@@ -917,7 +945,8 @@ public final class StudyValidationService
             if (!excludedFiles.isEmpty() && memberFile != null)
             {
                 Path memberPath = memberFile.toAbsolutePath().normalize();
-                if (excludedFiles.contains(memberPath))
+                if (excludedFiles.contains(memberPath)
+                        || excludedFiles.contains(realPathOrNull(memberFile)))
                 {
                     LOGGER.log(System.Logger.Level.INFO,
                             "  [skipped] {0} — designated define.xml/rules file, not a dataset",
@@ -2475,7 +2504,12 @@ public final class StudyValidationService
         for (String file : params.rulesFiles())
         {
             Path p = Path.of(file);
-            if (!Files.exists(p))
+            // ⛔ The path whose existence is checked is the path that is loaded (RV-P16b M1): its
+            // folder's REAL path and its own name (packageFileOf). A physical exists() followed by
+            // a lexical normalize() loaded another file whenever a symbolic link preceded a "..":
+            // <dir>/link/../x exists through the link's target, yet normalises to <dir>/x.
+            Path pack = packageFileOf(p);
+            if (pack == null || !Files.exists(pack))
             {
                 // ⚑ Warn-and-continue is the PRE-EXISTING contract (pinned by
                 // CdiscValidateTest.run_rulesFileMissing_logsWarning_continues). Plan 2 does not
@@ -2484,7 +2518,7 @@ public final class StudyValidationService
                 LOGGER.log(System.Logger.Level.WARNING, "Rules file not found: {0}", p);
                 continue;
             }
-            if (!selected.add(p.toAbsolutePath().normalize()) && !params.rulesPackages().isEmpty())
+            if (!selected.add(pack) && !params.rulesPackages().isEmpty())
             {
                 LOGGER.log(System.Logger.Level.INFO,
                         "Rules file {0} is already selected by --rules-package; loaded once.", p);
@@ -2745,6 +2779,23 @@ public final class StudyValidationService
     static void validateManifestAgainstDisk(Path rulesDir,
             net.cumba.corej.core.RulePackageManifest manifest)
     {
+        // ⛔ An entry names a package file OF THIS DIRECTORY, by its plain name: an absolute path
+        // or a walk would make the absence check below an existence probe of any path, its error
+        // listing which of them are absent (RV-P16b M2). Refused before anything is looked up;
+        // RulePackageManifest.load refuses such a manifest already, this guards any other caller.
+        List<String> notPlain = manifest.packages().stream()
+                .map(net.cumba.corej.core.RulePackageManifest.Entry::file)
+                .filter(f -> f != null
+                        && !net.cumba.corej.core.RulePackageManifest.isPlainPackageFileName(f))
+                .sorted().toList();
+        if (!notPlain.isEmpty())
+        {
+            throw new StudyValidationException("packages.json in " + rulesDir.toAbsolutePath()
+                    + " names " + notPlain.size() + " entry(ies) that are no plain package file"
+                    + " name (rules-<short>.json, no directory, no '..'): "
+                    + String.join(", ", notPlain) + ". The manifest names files of its own rules"
+                    + " directory only.");
+        }
         List<String> missing = manifest.packages().stream()
                 .map(net.cumba.corej.core.RulePackageManifest.Entry::file)
                 .filter(f -> f != null && !Files.isRegularFile(rulesDir.resolve(f))).sorted()
@@ -2790,6 +2841,15 @@ public final class StudyValidationService
      * error naming the directory searched and the names that <em>are</em> available; it is never
      * skipped.
      * </p>
+     *
+     * <p>
+     * ⛔ A short name is a plain name ({@link #isPlainPackageShortName}): it becomes a file name in
+     * {@code rulesDir}, so a separator, a drive colon, a {@code ..} or a control character would
+     * make it a path out of the directory - {@code x/../../elsewhere/secret} loaded
+     * {@code elsewhere/secret.json} wherever a folder {@code rules-x} existed (RV-P16b, the open
+     * question; the data browser's runner refuses the same names before the engine). A package is
+     * selected by the path its existence was checked on ({@link #packageFileOf}, RV-P16b M1).
+     * </p>
      */
     private static List<Path> resolvePackageShortNames(Path rulesDir, List<String> shortNames)
     {
@@ -2801,16 +2861,84 @@ public final class StudyValidationService
             {
                 continue;
             }
+            if (!isPlainPackageShortName(trimmed))
+            {
+                throw new StudyValidationException("Rule package '" + trimmed + "' is no package"
+                        + " name: a short name such as cdisc-sdtmig-3-4 names its file in the"
+                        + " rules directory, so it holds no '/', '\\', ':', '..' or control"
+                        + " character.");
+            }
             Path candidate = rulesDir.resolve(RULE_PACKAGE_PREFIX + trimmed + RULE_PACKAGE_SUFFIX);
-            if (!Files.isRegularFile(candidate))
+            Path pack = packageFileOf(candidate);
+            if (pack == null || !Files.isRegularFile(pack))
             {
                 throw new StudyValidationException("Unknown rule package '" + trimmed + "' — no "
                         + candidate.getFileName() + " in " + rulesDir.toAbsolutePath()
                         + ". Available: " + String.join(", ", availableShortNames(rulesDir)));
             }
-            out.add(candidate.toAbsolutePath().normalize());
+            out.add(pack);
         }
         return out;
+    }
+
+
+    /**
+     * The path a package file is checked AND loaded by (RV-P16b M1): its folder's real path joined
+     * with its own name - physically the file the given path names, never a lexical normal form of
+     * it. The name stays the one given, so a package that is a link keeps the file name its
+     * manifest entry knows it by ({@link #declaredStandards}); both arms of the selection use this
+     * one form, so a package named by both is loaded once.
+     *
+     * @param aFile
+     *            the package path as named.
+     * @return the path to check and load; {@code null} when its folder does not exist or cannot be
+     *         resolved.
+     */
+    static @Nullable Path packageFileOf(Path aFile)
+    {
+        Path absolute = aFile.toAbsolutePath();
+        Path name = absolute.getFileName();
+        Path folder = absolute.getParent();
+        try
+        {
+            if (name == null || folder == null)
+            {
+                return absolute.toRealPath();
+            }
+            return folder.toRealPath().resolve(name.toString());
+        }
+        catch (IOException ex)
+        {
+            // the folder is not there (or cannot be read): nothing to check or load
+            return null;
+        }
+    }
+
+
+    /**
+     * Whether a rule-package short name is a plain name - no {@code /}, {@code \}, {@code :},
+     * {@code ..} or control character - so {@code rules-<name>.json} is a file of the rules
+     * directory and never a path out of it (RV-P16b).
+     *
+     * @param aName
+     *            the trimmed short name.
+     * @return {@code true} for a plain name.
+     */
+    static boolean isPlainPackageShortName(String aName)
+    {
+        if (aName.isEmpty() || aName.contains(".."))
+        {
+            return false;
+        }
+        for (int i = 0; i < aName.length(); i++)
+        {
+            char c = aName.charAt(i);
+            if (c == '/' || c == '\\' || c == ':' || c < 0x20 || c == 0x7f)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
 
