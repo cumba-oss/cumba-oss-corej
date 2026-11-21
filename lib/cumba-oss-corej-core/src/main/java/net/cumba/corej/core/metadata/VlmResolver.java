@@ -24,10 +24,10 @@ import net.cumba.cdisc.define.RangeCheck;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.WhereClauseDef;
 import net.cumba.cdisc.define.WhereClauseRef;
-import net.cumba.datatable.ValueLevelCell;
 import net.cumba.datatable.ValueLevelCheck;
 import net.cumba.datatable.ValueLevelMatch;
 import net.cumba.datatable.ValueLevelOwners;
+import net.cumba.datatable.ValueLevelReader;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,9 +62,9 @@ import org.jspecify.annotations.Nullable;
  * order, each with its slices as {@link ValueLevelCheck}s and its {@link VlmMatch} built once; the
  * code-list collections of a match are built once per {@link CodeList} and shared by every match
  * naming it. A caller looks a column's {@link CompiledValueList} up once per run ({@link #lookup})
- * and per record only evaluates it ({@link #resolve(CompiledValueList, Function)}). The heap is
- * held for the run whether or not a {@code vlm_*} rule runs; a malformed model element fails here,
- * not on a record.
+ * and per record only evaluates it ({@link #resolve(CompiledValueList, ValueLevelReader, int)}).
+ * The heap is held for the run whether or not a {@code vlm_*} rule runs; a malformed model element
+ * fails here, not on a record.
  * </p>
  *
  * <p>
@@ -118,7 +118,7 @@ public final class VlmResolver
     /**
      * One value list compiled for evaluation: its ItemRefs in {@code OrderNumber} order. Immutable
      * and opaque; obtained from {@link #lookup} and evaluated by
-     * {@link VlmResolver#resolve(CompiledValueList, Function)}.
+     * {@link VlmResolver#resolve(CompiledValueList, ValueLevelReader, int)}.
      */
     public static final class CompiledValueList
     {
@@ -231,23 +231,24 @@ public final class VlmResolver
      *            the dataset name / domain being evaluated
      * @param variable
      *            the target variable (e.g. {@code LBSTRESC})
-     * @param cell
-     *            reads the record's cell of an arbitrary variable name (the where-clause operands;
-     *            {@link ValueLevelCell})
+     * @param reader
+     *            reads the record's cell of a where-clause variable ({@link ValueLevelReader})
+     * @param row
+     *            the record's row
      * @return the matched value-level metadata, or {@code null} when no where-clause matches (⇒ the
      *         {@code vlm_*} accessor yields {@code null} ⇒ the predicate does not fire)
      */
     public @Nullable VlmMatch resolve(@Nullable String domain, @Nullable String variable,
-            Function<String, ValueLevelCell> cell)
+            ValueLevelReader reader, int row)
     {
-        return resolve(lookup(domain, variable), cell);
+        return resolve(lookup(domain, variable), reader, row);
     }
 
 
     /**
      * The compiled value list of a column. It does not depend on the record, so a caller looks it
      * up once per run and evaluates it per record with
-     * {@link #resolve(CompiledValueList, Function)}.
+     * {@link #resolve(CompiledValueList, ValueLevelReader, int)}.
      *
      * @param domain
      *            the dataset name / domain being evaluated
@@ -273,12 +274,15 @@ public final class VlmResolver
      *
      * @param list
      *            the compiled list ({@link #lookup}), or {@code null}
-     * @param cell
-     *            reads the record's cell of an arbitrary variable name ({@link ValueLevelCell})
+     * @param reader
+     *            reads the record's cell of a where-clause variable ({@link ValueLevelReader}; it
+     *            allocates nothing, so neither does a resolve)
+     * @param row
+     *            the record's row
      * @return the match, or {@code null} when none holds (or {@code list} is {@code null})
      */
     public static @Nullable VlmMatch resolve(@Nullable CompiledValueList list,
-            Function<String, ValueLevelCell> cell)
+            ValueLevelReader reader, int row)
     {
         if (list == null)
         {
@@ -289,7 +293,7 @@ public final class VlmResolver
             List<List<ValueLevelCheck>> slices = ref.slices();
             for (int i = 0, n = slices.size(); i < n; i++)
             {
-                if (ValueLevelMatch.holds(slices.get(i), cell))
+                if (ValueLevelMatch.holds(slices.get(i), reader, row))
                 {
                     return ref.match();
                 }

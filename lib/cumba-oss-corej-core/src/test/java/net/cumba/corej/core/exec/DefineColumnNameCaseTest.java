@@ -18,6 +18,7 @@ import net.cumba.corej.core.metadata.VlmResolver;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.ValueLevelCell;
+import net.cumba.datatable.ValueLevelReader;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -109,9 +110,9 @@ class DefineColumnNameCaseTest
     void theValueLevelLookupIgnoresTheCaseOfTheColumnName()
     {
         Map<String, String> row = Map.of("LBTESTCD", "GLUC");
-        VlmResolver.VlmMatch upper = vlm.resolve("LB", "LBSTRESC", cells(row));
+        VlmResolver.VlmMatch upper = vlm.resolve("LB", "LBSTRESC", cells(row), 0);
         assertNotNull(upper, "control: the upper-case name resolves the GLUC where-clause");
-        VlmResolver.VlmMatch lower = vlm.resolve("LB", "lbstresc", cells(row));
+        VlmResolver.VlmMatch lower = vlm.resolve("LB", "lbstresc", cells(row), 0);
         assertNotNull(lower, "a lowercase lbstresc reads LBSTRESC's value-level metadata");
         assertEquals(upper.dataType(), lower.dataType());
         assertEquals(upper.length(), lower.length());
@@ -233,10 +234,24 @@ class DefineColumnNameCaseTest
 
 
     /** A row of present texts as a value-level cell reader; any other name is an absent column. */
-    private static java.util.function.Function<String, ValueLevelCell> cells(
-            Map<String, String> aRow)
+    private static ValueLevelReader cells(Map<String, String> aRow)
     {
-        return n -> aRow.containsKey(n) ? ValueLevelCell.text(aRow.get(n))
-                : ValueLevelCell.State.ABSENT;
+        return new ValueLevelReader()
+        {
+
+            @Override
+            public ValueLevelCell cell(String aVariable, int aIndex)
+            {
+                return aRow.containsKey(aVariable) ? ValueLevelCell.State.TEXT
+                        : ValueLevelCell.State.ABSENT;
+            }
+
+
+            @Override
+            public String text(String aVariable, int aIndex)
+            {
+                return aRow.getOrDefault(aVariable, "");
+            }
+        };
     }
 }

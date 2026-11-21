@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import net.cumba.cdisc.define.Alias;
 import net.cumba.cdisc.define.CheckValue;
 import net.cumba.cdisc.define.CodeList;
@@ -31,6 +30,7 @@ import net.cumba.cdisc.define.ValueListRef;
 import net.cumba.cdisc.define.WhereClauseDef;
 import net.cumba.cdisc.define.WhereClauseRef;
 import net.cumba.datatable.ValueLevelCell;
+import net.cumba.datatable.ValueLevelReader;
 import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -57,12 +57,24 @@ class VlmResolverTest
      * Reads a value map as the resolver's per-row cell accessor: a present text per entry, an
      * absent column for any other name.
      */
-    private static Function<String, ValueLevelCell> row(Map<String, String> cells)
+    private static ValueLevelReader row(Map<String, String> cells)
     {
-        return name ->
+        return new ValueLevelReader()
         {
-            String v = cells.get(name);
-            return v != null ? ValueLevelCell.text(v) : ValueLevelCell.State.ABSENT;
+
+            @Override
+            public ValueLevelCell cell(String aVariable, int aRow)
+            {
+                return cells.containsKey(aVariable) ? ValueLevelCell.State.TEXT
+                        : ValueLevelCell.State.ABSENT;
+            }
+
+
+            @Override
+            public String text(String aVariable, int aRow)
+            {
+                return cells.getOrDefault(aVariable, "");
+            }
         };
     }
 
@@ -147,7 +159,7 @@ class VlmResolverTest
     {
         VlmResolver r = VlmResolver.from(sampleMdv());
         assertNotNull(r);
-        VlmResolver.VlmMatch m = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")));
+        VlmResolver.VlmMatch m = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")), 0);
         assertNotNull(m, "LBTESTCD=GLUC must match the GLUC value-level ItemDef");
         assertEquals("float", m.dataType());
         assertEquals(3, m.length());
@@ -164,15 +176,14 @@ class VlmResolverTest
         assertNotNull(r);
         // Both predicates hold -> match the NAK condition.
         VlmResolver.VlmMatch hit = r.resolve("LB", "LBSTRESC",
-                row(Map.of("LBTESTCD", "SODIUM", "LBSPEC", "URINE")));
+                row(Map.of("LBTESTCD", "SODIUM", "LBSPEC", "URINE")), 0);
         assertNotNull(hit);
         assertEquals("text", hit.dataType());
         assertEquals(8, hit.length());
         // First predicate holds but the second (LBSPEC=URINE) does not -> NO match (parity guard:
         // Python previously ignored the second RangeCheck; both engines now AND all).
-        assertNull(
-                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM", "LBSPEC", "BLOOD"))),
-                "compound WhereClause must require every RangeCheck");
+        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM", "LBSPEC", "BLOOD")),
+                0), "compound WhereClause must require every RangeCheck");
     }
 
 
@@ -181,11 +192,13 @@ class VlmResolverTest
     {
         VlmResolver r = VlmResolver.from(sampleMdv());
         assertNotNull(r);
-        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB"))));
-        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of())),
+        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB")), 0));
+        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of()), 0),
                 "an absent condition column reads \"\" (BF-Q1 (i)), which no EQ / IN slice names");
-        assertNull(r.resolve("LB", "AGE", row(Map.of("LBTESTCD", "GLUC"))), "variable with no VLM");
-        assertNull(r.resolve("XX", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC"))), "unknown domain");
+        assertNull(r.resolve("LB", "AGE", row(Map.of("LBTESTCD", "GLUC")), 0),
+                "variable with no VLM");
+        assertNull(r.resolve("XX", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")), 0),
+                "unknown domain");
     }
 
 
@@ -231,7 +244,7 @@ class VlmResolverTest
                 .whereClauseDefs(List.of(wc)).build();
         VlmResolver r = VlmResolver.from(mdv);
         assertNotNull(r);
-        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", "X")));
+        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", "X")), 0);
         assertNotNull(m);
         assertEquals("integer", m.dataType(), "OrderNumber 1 (IT.A) must win over OrderNumber 2");
     }
@@ -358,8 +371,8 @@ class VlmResolverTest
                 .whereClauseDefs(List.of(wc)).build());
         assertNotNull(r);
         assertEquals("DM.ARMCD", r.compiled("D", "P").get(0).slices().get(0).get(0).variable());
-        assertNull(r.resolve("D", "P", row(Map.of("ARMCD", "Y"))));
-        assertNull(r.resolve("D", "P", row(Map.of())));
+        assertNull(r.resolve("D", "P", row(Map.of("ARMCD", "Y")), 0));
+        assertNull(r.resolve("D", "P", row(Map.of()), 0));
     }
 
 
@@ -415,7 +428,7 @@ class VlmResolverTest
                 .whereClauseDefs(List.of(wc)).codeLists(List.of(aCodelist)).build();
         VlmResolver r = VlmResolver.from(mdv);
         assertNotNull(r);
-        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", "X")));
+        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", "X")), 0);
         assertNotNull(m);
         return m.codelistCCode();
     }
@@ -425,14 +438,25 @@ class VlmResolverTest
     private static void assertMatch(String comparator, String actual, List<String> bounds,
             boolean expectMatch)
     {
-        assertMatchCell(comparator, ValueLevelCell.text(actual), bounds, expectMatch);
+        assertMatchRead(comparator, ValueLevelCell.State.TEXT, actual, bounds, expectMatch);
     }
 
 
     /**
-     * {@link #assertMatch} over any cell; a {@code null} bound is a text-less {@code CheckValue}.
+     * {@link #assertMatch} over a cell that is not a present value (a missing or unread one).
      */
     private static void assertMatchCell(String comparator, ValueLevelCell actual,
+            List<String> bounds, boolean expectMatch)
+    {
+        assertMatchRead(comparator, actual, "", bounds, expectMatch);
+    }
+
+
+    /**
+     * {@link #assertMatch} over a cell's state and, for a present value, its text; a {@code null}
+     * bound is a text-less {@code CheckValue}.
+     */
+    private static void assertMatchRead(String comparator, ValueLevelCell actual, String text,
             List<String> bounds, boolean expectMatch)
     {
         List<CheckValue> cvs = bounds.stream().map(VlmResolverTest::cv).toList();
@@ -458,9 +482,25 @@ class VlmResolverTest
                 .whereClauseDefs(List.of(wc)).build();
         VlmResolver r = VlmResolver.from(mdv);
         assertNotNull(r);
-        VlmResolver.VlmMatch m = r.resolve("D", "P",
-                name -> "T".equals(name) ? actual : ValueLevelCell.State.ABSENT);
-        assertEquals(expectMatch, m != null, comparator + "(" + actual + " vs " + bounds + ")");
+        ValueLevelReader cells = new ValueLevelReader()
+        {
+
+            @Override
+            public ValueLevelCell cell(String aVariable, int aRow)
+            {
+                return "T".equals(aVariable) ? actual : ValueLevelCell.State.ABSENT;
+            }
+
+
+            @Override
+            public String text(String aVariable, int aRow)
+            {
+                return text;
+            }
+        };
+        VlmResolver.VlmMatch m = r.resolve("D", "P", cells, 0);
+        String shown = actual == ValueLevelCell.State.TEXT ? "\"" + text + "\"" : actual.toString();
+        assertEquals(expectMatch, m != null, comparator + "(" + shown + " vs " + bounds + ")");
     }
 
     // ------------------------------------------------------------------
@@ -514,7 +554,7 @@ class VlmResolverTest
 
     private static String dataTypeAt(VlmResolver r, String t)
     {
-        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", t)));
+        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", t)), 0);
         return m == null ? "no match" : String.valueOf(m.dataType());
     }
 
@@ -666,7 +706,8 @@ class VlmResolverTest
         assertTrue(warnings.size() <= 1, warnings.toString());
         assertEquals(List.of("Define-XML 1.0 defines no where clauses (1 value list, 3 items);"
                 + " vlm_* reads find no entry"), warnings);
-        assertNull(r.resolve("D", "P", row(Map.of())), "a 1.0 value list still matches no record");
+        assertNull(r.resolve("D", "P", row(Map.of()), 0),
+                "a 1.0 value list still matches no record");
     }
 
 
@@ -771,17 +812,17 @@ class VlmResolverTest
     {
         VlmResolver r = VlmResolver.from(methodMdv());
         assertNotNull(r);
-        VlmResolver.VlmMatch gluc = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")));
-        VlmResolver.VlmMatch hgb = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB")));
-        VlmResolver.VlmMatch sodium = r.resolve("LB", "LBSTRESC",
-                row(Map.of("LBTESTCD", "SODIUM")));
+        VlmResolver.VlmMatch gluc = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")), 0);
+        VlmResolver.VlmMatch hgb = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB")), 0);
+        VlmResolver.VlmMatch sodium = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM")),
+                0);
         assertNotNull(gluc);
         assertNotNull(hgb);
         assertNotNull(sodium);
         assertTrue(gluc.hasMethod(), "ItemRef/@MethodOID on the value-level ItemRef");
         assertFalse(hgb.hasMethod(), "the parent ItemRef's MethodOID does not count (Q3 (b))");
         assertFalse(sodium.hasMethod());
-        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "XXX"))),
+        assertNull(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "XXX")), 0),
                 "an unmatched record has no entry: the accessors answer missing");
     }
 
@@ -791,12 +832,12 @@ class VlmResolverTest
     {
         VlmResolver r = VlmResolver.from(methodMdv());
         assertNotNull(r);
-        assertFalse(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC"))).hasComment(),
+        assertFalse(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")), 0).hasComment(),
                 "the parent ItemDef's CommentOID does not count");
-        assertTrue(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB"))).hasComment(),
+        assertTrue(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB")), 0).hasComment(),
                 "ItemDef/@def:CommentOID on the value-level ItemDef, read as var_has_comment"
                         + " reads it");
-        assertFalse(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM"))).hasComment());
+        assertFalse(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM")), 0).hasComment());
     }
 
 
@@ -806,13 +847,13 @@ class VlmResolverTest
         VlmResolver r = VlmResolver.from(methodMdv());
         assertNotNull(r);
         assertEquals("Derived",
-                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC"))).originType(),
+                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")), 0).originType(),
                 "def:Origin/@Type");
         assertEquals("Collected",
-                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB"))).originType(),
+                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB")), 0).originType(),
                 "the v1.0 ItemDef/@Origin fallback");
         assertEquals("",
-                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM"))).originType(),
+                r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "SODIUM")), 0).originType(),
                 "no origin on a matched entry is the empty string, as var_origin_type (D14)");
     }
 
@@ -875,7 +916,7 @@ class VlmResolverTest
 
         for (String key : List.of("LBCH", "LB"))
         {
-            VlmResolver.VlmMatch m = r.resolve(key, "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")));
+            VlmResolver.VlmMatch m = r.resolve(key, "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")), 0);
             assertNotNull(m, key);
             assertEquals("float", m.dataType(),
                     key + ": the where-clause-less and dangling refs" + " never match");
@@ -896,13 +937,14 @@ class VlmResolverTest
     {
         VlmResolver r = VlmResolver.from(sampleMdv());
         assertNotNull(r);
-        VlmResolver.VlmMatch first = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")));
+        VlmResolver.VlmMatch first = r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC")),
+                0);
         VlmResolver.VlmMatch second = r.resolve("LB", "LBSTRESC",
-                row(Map.of("LBTESTCD", "GLUC", "LBSPEC", "SERUM")));
+                row(Map.of("LBTESTCD", "GLUC", "LBSPEC", "SERUM")), 0);
         assertNotNull(first);
         assertSame(first, second);
-        assertSame(first,
-                VlmResolver.resolve(r.lookup("LB", "LBSTRESC"), row(Map.of("LBTESTCD", "GLUC"))));
+        assertSame(first, VlmResolver.resolve(r.lookup("LB", "LBSTRESC"),
+                row(Map.of("LBTESTCD", "GLUC")), 0));
     }
 
 
@@ -953,8 +995,8 @@ class VlmResolverTest
                         .codeLists(List.of(cl)).build());
         assertNotNull(r);
 
-        VlmResolver.VlmMatch m1 = r.resolve("D", "P", row(Map.of("T", "X")));
-        VlmResolver.VlmMatch m2 = r.resolve("D", "P", row(Map.of("T", "Y")));
+        VlmResolver.VlmMatch m1 = r.resolve("D", "P", row(Map.of("T", "X")), 0);
+        VlmResolver.VlmMatch m2 = r.resolve("D", "P", row(Map.of("T", "Y")), 0);
         assertNotNull(m1);
         assertNotNull(m2);
         assertEquals("integer", m1.dataType());

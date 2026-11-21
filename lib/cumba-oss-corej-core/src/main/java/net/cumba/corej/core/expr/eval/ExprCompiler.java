@@ -51,6 +51,7 @@ import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.ValueLevelCell;
+import net.cumba.datatable.ValueLevelReader;
 import net.cumba.datatable.values.DataValueDouble;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
@@ -7514,12 +7515,14 @@ public final class ExprCompiler
             // (domain and target variable are), so it is looked up ONCE here; per row only its
             // where clauses are evaluated
             VlmResolver.CompiledValueList vlmList = vlm.lookup(domain, targetVar);
+            // owner ruling 2026-11-21 on BF-C10: ONE where-clause reader per vector, the row an
+            // argument, so a resolve allocates nothing (no reader per row, no cell per check)
+            VlmCells vlmCells = new VlmCells(table, meta);
             // TN-2: the LONG accessors (vlm_length / vlm_value_length) compute a number
             return ComputedVector.ofKind(run.rowCount(), type,
                     type == DataValueType.LONG ? ColumnTypeGate.Kind.NUMERIC : null, null, row ->
                     {
-                        VlmResolver.VlmMatch m = VlmResolver.resolve(vlmList,
-                                name -> vlmCell(table, meta, name, row));
+                        VlmResolver.VlmMatch m = VlmResolver.resolve(vlmList, vlmCells, row);
                         if (m == null)
                         {
                             // runbook W2 VL (F I7): no value-level entry matches — the computed MIS
@@ -7560,37 +7563,83 @@ public final class ExprCompiler
         };
     }
 
-
     /**
-     * A value-level where clause's cell of {@code name} at {@code row}
-     * (PLAN-bugfix-vlm-matcher-missing-ne 4.1): an absent column is
+     * The value-level where clause's cells of one table (PLAN-bugfix-vlm-matcher-missing-ne 4.1;
+     * owner ruling 2026-11-21 on BF-C10, the allocation-free reader): an absent column is
      * {@link ValueLevelCell.State#ABSENT} (it reads its default, owner ruling BF-Q1 (i)); a present
-     * character value its {@link ValueLevelCell.Text text}; a missing or invalid cell its
-     * {@link ValueLevelCell.Missing missing kind} ({@link TypedValue#missingIdentityOf}, a bare NaN
-     * being {@code MIS}, BNM E5), never {@code null}; any other value its string form. A missing
-     * cell allocates nothing (one cached cell per kind); a present one allocates one {@code Text}
-     * (BF-C10).
+     * character value is {@link ValueLevelCell.State#TEXT}, its text the stored string; a missing
+     * or invalid cell is its {@link ValueLevelCell.Missing missing kind}
+     * ({@link TypedValue#missingIdentityOf}, a bare NaN being {@code MIS}, BNM E5), never
+     * {@code null}; any other value is {@link ValueLevelCell.State#TEXT}, its text its string form.
+     * Built once per vector: a resolve allocates nothing on the character path (a numeric
+     * where-clause cell formats its text, as the string reader before it did).
+     *
+     * <p>
+     * A one-entry memo keeps the last variable's column: {@link DataTableMeta#getColumnIndex} is a
+     * linear, case-insensitive scan, the matcher asks {@link #cell} and then {@link #text} for one
+     * variable, and the slices of a value list mostly check the same variable, so the scan leaves
+     * the per-row path. The memo is mutable, and safe because the reader is confined to the thread
+     * of the {@link ComputedVector} that owns it, which must not be shared across rule threads.
+     * </p>
      */
-    private static ValueLevelCell vlmCell(IDataTable table, DataTableMeta meta, String name,
-            int row)
+    private static final class VlmCells implements ValueLevelReader
     {
-        int idx = meta.getColumnIndex(name);
-        if (idx < 0)
-        {
-            return ValueLevelCell.State.ABSENT;
-        }
-        IDataTableColumn column = table.getColumn(idx);
-        if (column.getValue(row) instanceof String s)
-        {
-            return ValueLevelCell.text(s);
-        }
-        IDataValue dv = column.getDataValue(row);
-        // missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49): a kind, else MIS
-        MissingValue kind = TypedValue.missingIdentityOf(dv);
-        return kind != null ? ValueLevelCell.missing(kind)
-                : ValueLevelCell.text(dv.getValueAsString());
-    }
 
+        private final IDataTable table;
+
+        private final DataTableMeta meta;
+
+        /** The variable {@link #lastIndex} was looked up for; {@code null} before the first. */
+        private @Nullable String lastName;
+
+        private int lastIndex = -1;
+
+        VlmCells(IDataTable aTable, DataTableMeta aMeta)
+        {
+            table = aTable;
+            meta = aMeta;
+        }
+
+
+        private int index(String aName)
+        {
+            if (!aName.equals(lastName))
+            {
+                lastIndex = meta.getColumnIndex(aName);
+                lastName = aName;
+            }
+            return lastIndex;
+        }
+
+
+        @Override
+        public ValueLevelCell cell(String aVariable, int aRow)
+        {
+            int idx = index(aVariable);
+            if (idx < 0)
+            {
+                return ValueLevelCell.State.ABSENT;
+            }
+            IDataTableColumn column = table.getColumn(idx);
+            if (column.getValue(aRow) instanceof String)
+            {
+                return ValueLevelCell.State.TEXT;
+            }
+            // missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49): a kind, else
+            // MIS
+            MissingValue kind = TypedValue.missingIdentityOf(column.getDataValue(aRow));
+            return kind != null ? ValueLevelCell.missing(kind) : ValueLevelCell.State.TEXT;
+        }
+
+
+        @Override
+        public String text(String aVariable, int aRow)
+        {
+            IDataTableColumn column = table.getColumn(index(aVariable));
+            return column.getValue(aRow) instanceof String s ? s
+                    : column.getDataValue(aRow).getValueAsString();
+        }
+    }
 
     /**
      * Reads the string form of {@code name}'s cell at {@code row}, or {@code null} when
