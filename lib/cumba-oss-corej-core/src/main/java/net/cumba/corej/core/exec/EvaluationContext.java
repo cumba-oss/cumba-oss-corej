@@ -310,6 +310,16 @@ public class EvaluationContext
     MergedEvaluation.@Nullable Built mergedView;
 
     /**
+     * The function partners of this execution ({@code PLAN-feature-finding-merge-function-partners}
+     * FP-D6, FP-D7, {@link FunctionPartners}): the rule's keyed cross-dataset calls whose group key
+     * is decided, and whose partner row is selected, on {@link #table} — or {@code null} for every
+     * rule without such a call, which then records nothing new. {@code toBuilder} carries it into
+     * every derived context; a derived context over another table (a nested call's, a filter's)
+     * records nothing through it, because its table is not the execution's.
+     */
+    FunctionPartners.@Nullable Execution functionPartners;
+
+    /**
      * The record-key mode of this execution: the run's own {@code findingKeyMode} when the run
      * named one, else {@link FindingKeyMode#configured()} (the property / environment chain), read
      * at this call as before (RD-27).

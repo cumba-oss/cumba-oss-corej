@@ -1078,6 +1078,21 @@ public final class RuleRunner
             CheckCondition check = rule.getCheck();
 
             net.cumba.corej.core.expr.typed.TypeExpectations expectations = typeExpectations(rule);
+            // PLAN-feature-finding-merge-function-partners FP-D6 / FP-D7: the partners the rule
+            // reads through a keyed cross-dataset function — null for every rule without such a
+            // call (no cost); the merged view's parts precede them when they are the finding's
+            // merge (stampMerge's test, decided once here so every level's sink counts alike)
+            MergedEvaluation.Built viewForPartners = mergedView;
+            Rule ruleForPartners = rule;
+            FunctionPartners.Execution functionPartners = FunctionPartners.forExecution(rule,
+                    evalTable,
+                    () -> viewForPartners != null && (viewForPartners.mergesDeclaredParts()
+                            || readsSuppQualifier(ruleForPartners, viewForPartners))
+                                    ? viewForPartners
+                                    : null,
+                    joinCache != null ? joinCache.mergeStandard()
+                            : net.cumba.datatable.merge.MergeStandard.UNKNOWN,
+                    domainPrefix);
             // RunFacts: the run's providers (library, define + VLM, dictionaries), define
             // presence, collected-date tokens (DS-D13) and shared index cache
             EvaluationContext ctx = runFacts.builder().table(evalTable).variables(variables)
@@ -1099,7 +1114,8 @@ public final class RuleRunner
                     // of a validation run shares it; without a run cache the context's own default
                     // is
                     // used (per-execute scope, still cached).
-                    .wildcardColumns(runWildcardColumns(joinCache)).mergedView(mergedView).build();
+                    .wildcardColumns(runWildcardColumns(joinCache)).mergedView(mergedView)
+                    .functionPartners(functionPartners).build();
             try
             {
                 // The rule's joins and its context are built BEFORE the eager "answered but
@@ -1136,7 +1152,7 @@ public final class RuleRunner
                 RuleExecutionResult evaluated;
                 try
                 {
-                    evaluated = stampMerge(rule, mergedView,
+                    evaluated = stampMerge(rule, mergedView, functionPartners,
                             executeAgainst(rule, ruleId, message, check, ctx, levels));
                 }
                 catch (net.cumba.corej.core.expr.eval.UnusableProviderAnswerException unusable)
@@ -2730,6 +2746,21 @@ public final class RuleRunner
     private static void storeRecordLevel(ViolationSink violations, EvaluationContext ctx,
             long evalRow, Violation violation)
     {
+        FunctionPartners.Execution partners = ctx.getFunctionPartners();
+        if (partners != null)
+        {
+            // PLAN-feature-finding-merge-function-partners: the merged view's parts (when they are
+            // the merge) and the function stage's, one fixed part count for the execution
+            if (partners.table() == ctx.getTable())
+            {
+                violations.store(violation, partners, evalRow);
+            }
+            else
+            {
+                violations.store(violation);
+            }
+            return;
+        }
         MergedEvaluation.Built view = ctx.getMergedView();
         // a row of the view's own evaluation table is the merged view's row (MergedEvaluation)
         if (view != null && view.table() == ctx.getTable())
@@ -2770,6 +2801,43 @@ public final class RuleRunner
     static RuleExecutionResult stampMerge(Rule rule, MergedEvaluation.@Nullable Built view,
             RuleExecutionResult result)
     {
+        return stampMerge(rule, view, null, result);
+    }
+
+
+    /**
+     * {@link #stampMerge(Rule, MergedEvaluation.Built, RuleExecutionResult)} with the execution's
+     * function partners ({@code PLAN-feature-finding-merge-function-partners} FP-D7): when the rule
+     * reads a partner through a keyed cross-dataset function, the finding's merge is the view's
+     * stages — when they are its merge, by the same test — followed by one stage of the function
+     * parts the execution reached, and the partner rows are reduced to those parts; a rule without
+     * {@code Match_Datasets} gets a merge of the function stage alone.
+     *
+     * @param rule
+     *            the executed rule
+     * @param view
+     *            the execution's merged view, or {@code null}
+     * @param partners
+     *            the execution's function partners, or {@code null} (then exactly the view's rule)
+     * @param result
+     *            the execution's result
+     * @return the result, carrying the merge when it has one
+     */
+    static RuleExecutionResult stampMerge(Rule rule, MergedEvaluation.@Nullable Built view,
+            FunctionPartners.@Nullable Execution partners, RuleExecutionResult result)
+    {
+        if (partners != null)
+        {
+            net.cumba.datatable.report.FindingMerge merge = result.isError() || result.isSkipped()
+                    || result.getViolations().isEmpty() ? null : partners.merge();
+            if (merge == null)
+            {
+                return result.getPartnerRows() == null ? result
+                        : result.toBuilder().partnerRows(null).build();
+            }
+            return result.toBuilder().merge(merge)
+                    .partnerRows(partners.compact(result.getPartnerRows())).build();
+        }
         net.cumba.datatable.report.FindingMerge merge = view == null ? null : view.findingMerge();
         if (view == null || merge == null || result.isError() || result.isSkipped()
                 || result.getViolations().isEmpty()

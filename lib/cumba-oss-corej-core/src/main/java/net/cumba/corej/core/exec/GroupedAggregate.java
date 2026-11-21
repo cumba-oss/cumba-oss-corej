@@ -222,6 +222,35 @@ public final class GroupedAggregate
 
 
     /**
+     * Which row of a block a {@code RECORD} function read its answer from
+     * ({@code PLAN-feature-finding-merge-function-partners} FP-D4, FP-D6) — asked only while a
+     * recordable call site's {@link FunctionPartners.Recording} is built, after the block's
+     * {@link Aggregator#aggregate} answered, so the value path is the same with or without it.
+     */
+    @FunctionalInterface
+    interface RowSelector
+    {
+
+        /**
+         * The block's selected row.
+         *
+         * @param cellAt
+         *            the target cell of an absolute row of the target table
+         * @param rows
+         *            the block's absolute row indices
+         * @param keep
+         *            the filter mask over the target table, or {@code null} for every row
+         * @param answer
+         *            the block's value, as {@link Aggregator#aggregate} answered it
+         * @return the absolute row the answer was read from, or {@code -1} when no row was read or
+         *         several rows tie at the extreme (no single record, FP-D4)
+         */
+        int selectedRow(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
+                @Nullable BitSet keep, IDataValue answer);
+    }
+
+
+    /**
      * A grouped aggregate call as authored, read at load (D-W2-1's strict-reader shape).
      *
      * @param function
@@ -284,8 +313,10 @@ public final class GroupedAggregate
             // Only max is column-typed (its result is its target column's type); max_date /
             // min_date answer a date, so an absent column keeps their no-group missing.
             return broadcast(run, function, target, dataset, filter, members, policy, canonical,
-                    aggregator, _ -> ScalarSemantics.computedMissing(),
-                    MAX.equals(function) ? site : null);
+                    aggregator,
+                    MAX.equals(function) ? GroupedAggregate::maxRowOf
+                            : GroupedAggregate::dateExtremeRowOf,
+                    _ -> ScalarSemantics.computedMissing(), MAX.equals(function) ? site : null);
         }
     }
 
@@ -1000,6 +1031,18 @@ public final class GroupedAggregate
 
 
         /**
+         * The names the record side reads, position-wise with {@link #groupedNames()} — a bare
+         * member's name, a qualified {@code J.X}, a sided member's left column.
+         *
+         * @return the record side's names
+         */
+        List<String> recordNames()
+        {
+            return recordNames;
+        }
+
+
+        /**
          * The table the record side's names are read on — the evaluated table, grown by the merged
          * columns a qualified member needs (its rows are the evaluated table's, one for one).
          *
@@ -1146,7 +1189,15 @@ public final class GroupedAggregate
                         DatasetExpressionCache.keyOf(ctx.getTable(), "sidedKey:" + memoKey,
                                 ctx.getDomainPrefix()),
                         () -> sidedKey(ctx, fn, grouped, groupNames, warn));
-        return (SidedKey) Objects.requireNonNull(memo, "the memo never stores null");
+        SidedKey key = (SidedKey) Objects.requireNonNull(memo, "the memo never stores null");
+        // PLAN-feature-finding-merge-function-partners: a recordable call site is reached when its
+        // key is decided on the execution's own rows — the prepass before any row, or the read
+        FunctionPartners.Execution partners = ctx.getFunctionPartners();
+        if (partners != null)
+        {
+            partners.keyDecided(ctx, memoKey, grouped, key);
+        }
+        return key;
     }
 
 
@@ -1587,6 +1638,9 @@ public final class GroupedAggregate
      *            the canonical call text (the memo key, plus the spliced names — {@link #memoKey})
      * @param aggregator
      *            the block aggregator
+     * @param selector
+     *            the row a block's answer was read from — asked only for a recordable call site
+     *            ({@link FunctionPartners}); every other call never calls it
      * @param noGroup
      *            the value of a primary row whose key has no group, by the target's type
      * @param site
@@ -1594,9 +1648,10 @@ public final class GroupedAggregate
      *            or {@code null}, when an absent column keeps the {@code noGroup} answer
      * @return the broadcast vector
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     static Vector broadcast(EvalRun run, String fn, Expr target, @Nullable String dataset,
             @Nullable Expr filter, List<GroupSplice.Member> members, GroupKeyPolicy policy,
-            String canonical, Aggregator aggregator,
+            String canonical, Aggregator aggregator, RowSelector selector,
             java.util.function.Function<DataValueType, IDataValue> noGroup,
             Expr.@Nullable Call site)
     {
@@ -1604,7 +1659,7 @@ public final class GroupedAggregate
         List<String> groupNames = groupNames(fn, members, ctx, dataset != null);
         String memoKey = memoKey(canonical, members, groupNames);
         return broadcast(run, memoKey, () -> groupTarget(ctx, fn, target, dataset, filter,
-                groupNames, memoKey, policy, aggregator, noGroup), noGroup, site);
+                groupNames, memoKey, policy, aggregator, selector, noGroup), noGroup, site);
     }
 
 
@@ -1688,9 +1743,10 @@ public final class GroupedAggregate
     }
 
 
+    @SuppressWarnings("checkstyle:ParameterNumber")
     private static Grouped groupTarget(EvaluationContext ctx, String fn, Expr target,
             @Nullable String dataset, @Nullable Expr filter, List<String> groupNames,
-            String memoKey, GroupKeyPolicy policy, Aggregator aggregator,
+            String memoKey, GroupKeyPolicy policy, Aggregator aggregator, RowSelector selector,
             java.util.function.Function<DataValueType, IDataValue> noGroup)
     {
         boolean foreign = dataset != null;
@@ -1753,6 +1809,13 @@ public final class GroupedAggregate
         // never share a key (the retired per-block key tripwire, §1.3 item 3).
         Map<Object, IDataValue> results = new java.util.LinkedHashMap<>(
                 Math.max(16, blockValues.length * 2));
+        // PLAN-feature-finding-merge-function-partners FP-D6: a recordable call site — a keyed
+        // RECORD call evaluated on the execution's own rows — also keeps, per group key, the real
+        // row its answer was read from; every other call allocates nothing and asks nothing more
+        FunctionPartners.Execution partners = sided == null ? null : ctx.getFunctionPartners();
+        ObjectIntIndex selected = partners != null && partners.records(ctx, memoKey, table)
+                ? new ObjectIntIndex(blockValues.length)
+                : null;
         for (int b = 0; b < blockValues.length; b++)
         {
             IndexHelper.GroupBlock block = blocks.get(b);
@@ -1762,6 +1825,17 @@ public final class GroupedAggregate
             {
                 throw sharedKey(fn, key);
             }
+            if (selected != null)
+            {
+                int row = selector.selectedRow(cellAt, block, keep, blockValues[b]);
+                selected.put(key, row < 0 ? ObjectIntIndex.ABSENT
+                        : Math.toIntExact(table.getRealRowIndex(row)));
+            }
+        }
+        if (partners != null && selected != null && sided != null)
+        {
+            partners.recorded(ctx, memoKey,
+                    new FunctionPartners.Recording(sided.keyer(), selected));
         }
         if (sided == null)
         {
@@ -2253,6 +2327,122 @@ public final class GroupedAggregate
                                                                                    // one of the
                                                                                    // cells (CJ-2
                                                                                    // C51)
+    }
+
+
+    /**
+     * {@code max}'s {@link RowSelector} ({@code PLAN-feature-finding-merge-function-partners}
+     * FP-D4): the one candidate row that carries the winning cell, ranked as {@link #maxOf} ranked
+     * the block — numerically when every candidate is a present number (an equal number ties), else
+     * as text (the same candidate text ties) — or {@code -1} when the answer is a missing (no
+     * candidate won) or two rows tie at the extreme.
+     *
+     * @param cellAt
+     *            the target cell by absolute row
+     * @param rows
+     *            the block's rows
+     * @param keep
+     *            the filter mask, or {@code null}
+     * @param answer
+     *            the block's value ({@link #maxOf})
+     * @return the selected row, or {@code -1}
+     */
+    static int maxRowOf(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
+            @Nullable BitSet keep, IDataValue answer)
+    {
+        if (TypedValue.missingIdentityOf(answer) != null)
+        {
+            return -1;
+        }
+        int rowsSize = rows.size();
+        boolean textual = false;
+        for (int i = 0; i < rowsSize && !textual; i++)
+        {
+            int r = rows.row(i);
+            if (keep != null && !keep.get(r))
+            {
+                continue;
+            }
+            IDataValue cell = cellAt.apply(r);
+            textual = TypedValue.missingIdentityOf(cell) == null && !isPresentNumber(cell)
+                    && Extremes.extremeCandidate(cell) != null;
+        }
+        Number best = textual || !isPresentNumber(answer) ? null : (Number) answer.getValue();
+        String winner = best != null ? null : Extremes.extremeCandidate(answer);
+        int found = -1;
+        int ties = 0;
+        for (int i = 0; i < rowsSize; i++)
+        {
+            int r = rows.row(i);
+            if (keep != null && !keep.get(r))
+            {
+                continue;
+            }
+            IDataValue cell = cellAt.apply(r);
+            if (TypedValue.missingIdentityOf(cell) != null)
+            {
+                continue;
+            }
+            boolean atExtreme = best != null
+                    ? isPresentNumber(cell) && compareNumeric((Number) cell.getValue(), best) == 0
+                    : winner != null && winner.equals(Extremes.extremeCandidate(cell));
+            if (atExtreme)
+            {
+                found = r;
+                ties++;
+            }
+        }
+        return ties == 1 ? found : -1;
+    }
+
+
+    /** A present, valid number — {@link #maxOf}'s numeric candidate. */
+    private static boolean isPresentNumber(IDataValue cell)
+    {
+        return cell.getValue() instanceof Number && !cell.isMissingOrInvalid();
+    }
+
+
+    /**
+     * {@code max_date} / {@code min_date}'s {@link RowSelector}
+     * ({@code PLAN-feature-finding-merge-function-partners} FP-D4): the one kept row whose
+     * candidate text is the winner's — the accumulator's order is total
+     * ({@code Extremes.DateExtreme}, DT3), so only the same text ties — or {@code -1} when the
+     * answer is a missing (no extreme could be determined) or two rows carry the winning text.
+     *
+     * @param cellAt
+     *            the target cell by absolute row
+     * @param rows
+     *            the block's rows
+     * @param keep
+     *            the filter mask, or {@code null}
+     * @param answer
+     *            the block's value ({@link #dateExtremeOf})
+     * @return the selected row, or {@code -1}
+     */
+    static int dateExtremeRowOf(IntFunction<IDataValue> cellAt, IndexHelper.Rows rows,
+            @Nullable BitSet keep, IDataValue answer)
+    {
+        String winner = TypedValue.missingIdentityOf(answer) != null ? null
+                : Extremes.extremeCandidate(answer);
+        if (winner == null)
+        {
+            return -1;
+        }
+        int found = -1;
+        int ties = 0;
+        int rowsSize = rows.size();
+        for (int i = 0; i < rowsSize; i++)
+        {
+            int r = rows.row(i);
+            if ((keep == null || keep.get(r))
+                    && winner.equals(Extremes.extremeCandidate(cellAt.apply(r))))
+            {
+                found = r;
+                ties++;
+            }
+        }
+        return ties == 1 ? found : -1;
     }
 
     /**

@@ -1,9 +1,11 @@
 package net.cumba.corej.core.report;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -78,7 +80,7 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     /** The v2-only section key; absent from a v1 document. */
     static final String FINDINGS = "Findings";
 
-    /** The v2 discriminator key; its values are {@code "2.0"} and {@code "2.1"}. */
+    /** The v2 discriminator key; its values are {@code "2.0"}, {@code "2.1"} and {@code "2.2"}. */
     static final String REPORT_VERSION = "Report_Version";
 
     private static final String REPORT_VERSION_2 = "2.0";
@@ -89,6 +91,21 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
      * refuses the two fields, so only a document that holds them says {@code "2.1"}.
      */
     private static final String REPORT_VERSION_2_1 = "2.1";
+
+    /**
+     * The {@link #REPORT_VERSION} of a document some finding of which carries a function partner's
+     * merge part ({@code PLAN-feature-finding-merge-function-partners} FP-D8, the FMV-R11 shape): a
+     * reader of {@code "2.1"} refuses its five fields, so only a document that holds them says
+     * {@code "2.2"}.
+     */
+    private static final String REPORT_VERSION_2_2 = "2.2";
+
+    /**
+     * The fields only a function partner's merge part carries — what makes a document {@code "2.2"}
+     * ({@code FindingMergePart#carriesFunctionFields()}, read off the document).
+     */
+    private static final Set<String> FUNCTION_PART_FIELDS = Set.of("function", "filtered",
+            "selects", "target", "via");
 
     /**
      * ⭐ <b>v2-only</b> key carrying the run's effective numeric-comparison tolerance (decision
@@ -240,11 +257,12 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     /**
      * Projects these sections into the <b>v2</b> combined-finding export document: the flat
      * {@code Issue_Details} is replaced by the combined {@code Findings} array and a
-     * {@code Report_Version} discriminator leads the document — {@code "2.1"} when a finding
-     * carries the merge it was evaluated on, else {@code "2.0"}
-     * ({@code PLAN-feature-finding-merge-view} FMV-R11: a report without a merge finding stays
-     * readable by every released reader). The shared metadata sections come from the same assembly
-     * as v1.
+     * {@code Report_Version} discriminator leads the document — {@code "2.2"} when a finding's
+     * merge carries a function partner's part ({@code PLAN-feature-finding-merge-function-partners}
+     * FP-D8), {@code "2.1"} when a finding carries the merge it was evaluated on, else
+     * {@code "2.0"} ({@code PLAN-feature-finding-merge-view} FMV-R11: a report without a merge
+     * finding stays readable by every released reader, one without a function part by every reader
+     * of 2.1). The shared metadata sections come from the same assembly as v1.
      *
      * <p>
      * ⚠ {@code Conformance_Details} is the <b>one</b> section that is not byte-identical to v1: it
@@ -265,8 +283,9 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     public Map<String, Object> toCombinedExportDocument()
     {
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put(REPORT_VERSION,
-                carriesMergeFields(combinedFindings()) ? REPORT_VERSION_2_1 : REPORT_VERSION_2);
+        List<Map<String, Object>> findings = combinedFindings();
+        root.put(REPORT_VERSION, carriesFunctionParts(findings) ? REPORT_VERSION_2_2
+                : carriesMergeFields(findings) ? REPORT_VERSION_2_1 : REPORT_VERSION_2);
         root.put(CONFORMANCE_DETAILS, conformanceDetails());
         root.put(DATASET_DETAILS, datasetDetails());
         root.put(ISSUE_SUMMARY, issueSummary());
@@ -300,6 +319,39 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
                             && cells.containsKey(ReportAssembler.FIELD_PARTNERS))
                     {
                         return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * Whether a finding's merge carries a function partner's part
+     * ({@code PLAN-feature-finding-merge-function-partners} FP-D8) — a part with any of
+     * {@link #FUNCTION_PART_FIELDS} — read off the document's merge trees, so a recovered document
+     * answers as the fresh one did.
+     */
+    private static boolean carriesFunctionParts(List<Map<String, Object>> findings)
+    {
+        for (Map<String, Object> finding : findings)
+        {
+            if (finding.get(ReportAssembler.FIELD_MERGE) instanceof Map<?, ?> merge
+                    && merge.get("stages") instanceof List<?> stages)
+            {
+                for (Object stage : stages)
+                {
+                    if (stage instanceof List<?> parts)
+                    {
+                        for (Object part : parts)
+                        {
+                            if (part instanceof Map<?, ?> fields
+                                    && !Collections.disjoint(fields.keySet(), FUNCTION_PART_FIELDS))
+                            {
+                                return true;
+                            }
+                        }
                     }
                 }
             }

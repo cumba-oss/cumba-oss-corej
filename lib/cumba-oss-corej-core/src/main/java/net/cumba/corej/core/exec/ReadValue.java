@@ -176,7 +176,9 @@ public final class ReadValue
                 // (D13's no-match answer), never an error.
                 return GroupedAggregate.broadcast(run, NAME,
                         new Expr.Ref(column, OperandKind.COLUMN), dataset, filter, members, policy,
-                        canonical, this::selectWithin, DataValueSupport::defaultForType, site);
+                        canonical, this::selectWithin,
+                        (cellAt, rows, keep, _) -> selectRow(cellAt, rows, keep),
+                        DataValueSupport::defaultForType, site);
             }
             EvaluationContext ctx = run.ctx();
             // F-W8-2: a `--` in the domain= literal resolves as every other dataset-name position
@@ -289,6 +291,20 @@ public final class ReadValue
         private IDataValue selectWithin(java.util.function.IntFunction<IDataValue> cellAt,
                 IndexHelper.Rows rows, @Nullable BitSet keep, DataValueType type)
         {
+            int best = selectRow(cellAt, rows, keep);
+            return best < 0 ? DataValueSupport.defaultForType(type) : cellAt.apply(best);
+        }
+
+
+        /**
+         * The row the grouped selection reads within a block: the mode applied to the block's kept
+         * rows, {@code -1} for none — the answer of {@link #selectWithin} is that row's own cell
+         * ({@code PLAN-feature-finding-merge-function-partners} FP-D4: so it is the partner row a
+         * recordable call site records, ties included — the answer IS that row's cell).
+         */
+        private int selectRow(java.util.function.IntFunction<IDataValue> cellAt,
+                IndexHelper.Rows rows, @Nullable BitSet keep)
+        {
             int best = -1;
             int matches = 0;
             int size = rows.size();
@@ -322,7 +338,7 @@ public final class ReadValue
                     best = r;
                 }
             }
-            return best < 0 ? DataValueSupport.defaultForType(type) : cellAt.apply(best);
+            return best;
         }
 
 

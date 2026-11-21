@@ -379,7 +379,11 @@ final class GroupKeyPrepass
     }
 
 
-    private static List<Expr> children(Expr e)
+    /**
+     * The direct sub-expressions of {@code e}: a call's arguments and keyword values, the operands
+     * of an operator, a list literal's expression items — the walk {@code FunctionPartners} shares.
+     */
+    static List<Expr> children(Expr e)
     {
         return switch (e)
         {

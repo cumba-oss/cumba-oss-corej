@@ -161,7 +161,7 @@ public final class MergedEvaluation
 
 
     /** The built view and what the execution reads from it. */
-    public static final class Built
+    public static final class Built implements ViolationSink.PartnerSource
     {
 
         private final MergedTable view;
@@ -389,6 +389,7 @@ public final class MergedEvaluation
          *
          * @return the part count, 0 without a descriptor
          */
+        @Override
         public int partCount()
         {
             return recorded == null ? 0 : recorded.partStage.length;
@@ -402,6 +403,7 @@ public final class MergedEvaluation
          *
          * @return whether {@link #partnerRows} can write a record
          */
+        @Override
         public boolean recordsPartners()
         {
             return recorded != null && recorded.anyRecorded;
@@ -434,6 +436,7 @@ public final class MergedEvaluation
          * @throws ArithmeticException
          *             when a partner's real row exceeds the {@code int} range
          */
+        @Override
         public void partnerRows(long evalRow, int[] into, int offset)
         {
             Recorded r = recorded;
