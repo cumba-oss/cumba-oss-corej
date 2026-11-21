@@ -1170,6 +1170,26 @@ public final class StudyValidationService
             throw new StudyValidationException(
                     java.util.Objects.requireNonNullElse(e.getMessage(), e.toString()), e);
         }
+        return dictionaryProviderFrom(dir, requestedVersions);
+    }
+
+
+    /**
+     * The provider over the directory {@link #buildDictionaryProvider} resolved: none (logged at
+     * INFO, naming the three ways to configure one) when no directory is configured or present,
+     * none (logged at WARNING) when the store cannot be loaded, else the loaded store.
+     * Package-private: a test hands over "no directory" directly, since the conventional
+     * {@code ./dictionaries} the resolver falls back to may exist in the working directory.
+     *
+     * @param dir
+     *            the resolved dictionary directory, or empty for none
+     * @param requestedVersions
+     *            the caller-side version selection
+     * @return the provider, or {@code null} when there is no usable store
+     */
+    static net.cumba.datatable.dictionary.house.@Nullable RuntimeDictionaryProvider dictionaryProviderFrom(
+            Optional<Path> dir, Map<String, String> requestedVersions)
+    {
         if (dir.isEmpty())
         {
             LOGGER.log(System.Logger.Level.INFO,
