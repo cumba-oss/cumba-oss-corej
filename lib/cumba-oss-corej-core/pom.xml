@@ -82,9 +82,9 @@
             evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
             -Djacoco.line.coverage on the command line: it clobbers every module's override.
         -->
-        <pitest.mutation.target>85</pitest.mutation.target>
-        <pitest.coverage.target>86</pitest.coverage.target>
-        <pitest.test.strength.target>86</pitest.test.strength.target>
+        <pitest.mutation.target>87</pitest.mutation.target>
+        <pitest.coverage.target>87</pitest.coverage.target>
+        <pitest.test.strength.target>88</pitest.test.strength.target>
         <jacoco.line.coverage>0.88</jacoco.line.coverage>
     </properties>
 
