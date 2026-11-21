@@ -83,7 +83,7 @@ class DeclaredDomainTableTest
     void everyReadOfTheInterfaceIsForwarded() throws NoSuchMethodException
     {
         Set<String> displayFormatReads = Set.of("getFormatCatalog", "getFormatAt",
-                "getFormattedDataValue");
+                "getFormattedDataValue", "getCellFormat");
         List<String> notForwarded = new ArrayList<>();
         for (Method m : IDataTable.class.getMethods())
         {
