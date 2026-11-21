@@ -56,9 +56,9 @@
             pitest-fail-on-error profile (-Dpitest.failOnError=true) is what promotes .target to
             the effective threshold, and it must be combined with -P Pitest to run at all.
         -->
-        <pitest.coverage.target>86</pitest.coverage.target>
-        <pitest.mutation.target>88</pitest.mutation.target>
-        <pitest.test.strength.target>88</pitest.test.strength.target>
+        <pitest.coverage.target>87</pitest.coverage.target>
+        <pitest.mutation.target>89</pitest.mutation.target>
+        <pitest.test.strength.target>89</pitest.test.strength.target>
     </properties>
 
     <dependencies>

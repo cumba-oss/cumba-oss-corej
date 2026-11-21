@@ -343,6 +343,80 @@ class ReportMergeFieldsTest
     }
 
 
+    /** AE reading the subject's DM arm through a keyed read_value (a function partner). */
+    private static Rule functionRule()
+    {
+        return load("X-FUNCTION",
+                "\"Bindings\":[{\"name\":\"$arm\",\"expression\":"
+                        + "\"read_value(ARM, domain=DM, group=[USUBJID], mode=\\\"FIRST\\\")\"}],"
+                        + "\"Check\":{\"expression\":\"not empty($arm)\"},\"Outcome\":{"
+                        + "\"Message\":\"f\",\"Output_Variables\":[\"AETERM\",\"$arm\"]}");
+    }
+
+
+    @Test
+    @DisplayName("T9 (FP-D8): a function partner's finding makes the report 2.2, the other findings "
+            + "stay as they were")
+    void aFunctionPartFindingMakesTheReportVersion22()
+    {
+        Rule plain = plainRule();
+        Rule merge = mergeRule("not empty(DM.ARM)");
+        Rule function = functionRule();
+        RuleExecutionResult plainResult = run(plain, ae());
+        RuleExecutionResult mergeResult = run(merge, ae());
+        RuleExecutionResult functionResult = run(function, ae());
+        Map<String, Object> without = document(
+                new ValidationReportBuilder().add("AE", "ae.xpt", plain, plainResult)
+                        .add("AE", "ae.xpt", merge, mergeResult).build());
+        Map<String, Object> with = document(new ValidationReportBuilder()
+                .add("AE", "ae.xpt", plain, plainResult).add("AE", "ae.xpt", merge, mergeResult)
+                .add("AE", "ae.xpt", function, functionResult).build());
+
+        assertEquals("2.1", without.get("Report_Version"), "no function part: 2.1 as before");
+        assertEquals("2.2", with.get("Report_Version"));
+        List<Map<String, Object>> others = new ArrayList<>(documentFindings(with));
+        Map<String, Object> finding = others.stream()
+                .filter(f -> "X-FUNCTION".equals(f.get("core_id"))).findFirst().orElseThrow();
+        others.remove(finding);
+        assertEquals(documentFindings(without), others,
+                "the other findings' objects do not move beside a function partner's");
+        FindingMerge descriptor = functionResult.getMerge();
+        assertNotNull(descriptor);
+        assertTrue(descriptor.hasFunctionPart());
+        assertEquals(JSON.convertValue(descriptor, LinkedHashMap.class), finding.get("merge"));
+        assertEquals(descriptor, JSON.convertValue(finding.get("merge"), FindingMerge.class),
+                "every function field reads back");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> part = ((List<List<Map<String, Object>>>) ((Map<String, Object>) finding
+                .get("merge")).get("stages")).get(0).get(0);
+        assertEquals("read_value", part.get("function"));
+        assertEquals("RECORD", part.get("selects"));
+        assertEquals("ARM", part.get("target"));
+        assertEquals(List.of("$arm"), part.get("via"));
+        assertFalse(part.containsKey("filtered"), "filtered is written only when true");
+        List<Object> partners = new ArrayList<>();
+        for (Map<String, Object> row : rowsOf(finding))
+        {
+            partners.add(row.get("row") + "->" + row.get("partners"));
+        }
+        assertEquals(List.of("1->[1]", "2->[3]", "3->[2]", "4->[3]"), partners,
+                "each AE record's subject's DM record, 1-based");
+    }
+
+
+    @Test
+    @DisplayName("T9: a 2.2 report read back from its export stays 2.2")
+    void theVersion22SurvivesTheExportRoundTrip()
+    {
+        Rule function = functionRule();
+        Map<String, Object> document = document(report(function, run(function, ae())));
+        assertEquals("2.2", document.get("Report_Version"));
+        Map<String, Object> again = ReportSections.fromExportDocument(document)
+                .toCombinedExportDocument();
+        assertEquals(document, again);
+    }
+
+
     @Test
     @DisplayName("the version follows the document: a 2.1 report read back from its export stays 2.1")
     void theVersionSurvivesTheExportRoundTrip()

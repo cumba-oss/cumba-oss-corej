@@ -453,6 +453,29 @@ class StudyValidationServiceLogTest
         }
     }
 
+
+    /**
+     * No dictionary directory configured or present: no provider, so every dictionary rule SKIPs,
+     * and the run says so at INFO, naming the three ways to configure a store.
+     */
+    @Test
+    void aMissingDictionaryDirectoryIsNarratedAtInfo()
+    {
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            assertEquals(null,
+                    StudyValidationService.dictionaryProviderFrom(java.util.Optional.empty(),
+                            Map.of()),
+                    "no directory yields no provider, so every dictionary rule SKIPs");
+            String told = at(Level.INFO, only(log, "No dictionary directory configured or present"))
+                    .getMessage();
+            assertTrue(told.contains("dictionary rules will SKIP"), told);
+            assertTrue(told.contains("--dictionaries-dir"), told);
+            assertTrue(told.contains("COREJ_DICTIONARIES_DIR"), told);
+            assertTrue(told.contains("-Dcorej.dictionariesDir"), told);
+        }
+    }
+
     // ------------------------------------------------------------------
     // Library members, reference libraries, rule files
     // ------------------------------------------------------------------

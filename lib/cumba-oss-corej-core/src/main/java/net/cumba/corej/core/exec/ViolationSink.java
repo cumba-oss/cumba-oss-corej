@@ -55,7 +55,11 @@ import org.jspecify.annotations.Nullable;
  * {@link #store(Violation, MergedEvaluation.Built, long)}, and the sink keeps the partner record of
  * each part in one growing {@code int} slab aligned with {@link #stored()} — no array and no object
  * per finding, and {@link Violation} carries nothing of it. The slab exists only once such a store
- * happened on a view that records a partner; every other execution allocates nothing.
+ * happened on a view that records a partner; every other execution allocates nothing. An execution
+ * whose rule reads a partner through a keyed function stores through its
+ * {@link FunctionPartners.Execution} instead
+ * ({@code PLAN-feature-finding-merge-function-partners}), whose parts are the view's and the
+ * function stage's.
  * </p>
  *
  * <p>
@@ -81,6 +85,46 @@ public final class ViolationSink
     private int @Nullable [] partners;
 
     private int partCount;
+
+    /**
+     * What records the partner rows of an execution's merge for one evaluation row
+     * ({@code PLAN-feature-finding-merge-view} FMV-D15): the merged view
+     * ({@link MergedEvaluation.Built}), or the execution's function partners with the view's parts
+     * before them ({@code PLAN-feature-finding-merge-function-partners},
+     * {@link FunctionPartners.Execution}). The part count is fixed for an execution.
+     */
+    interface PartnerSource
+    {
+
+        /**
+         * The number of parts of the execution's merge — the entries {@link #partnerRows} writes.
+         *
+         * @return the part count
+         */
+        int partCount();
+
+
+        /**
+         * Whether any part's partner record can be recorded; when not, nothing is collected.
+         *
+         * @return whether {@link #partnerRows} can write a record
+         */
+        boolean recordsPartners();
+
+
+        /**
+         * Writes {@link #partCount()} entries from {@code offset}: each part's partner real row, or
+         * {@link net.cumba.datatable.report.PartnerRowSlab#NONE}.
+         *
+         * @param evalRow
+         *            a row of the execution's evaluation table
+         * @param into
+         *            receives the rows
+         * @param offset
+         *            the index of the first entry
+         */
+        void partnerRows(long evalRow, int[] into, int offset);
+    }
 
     /**
      * @param cap
@@ -132,12 +176,34 @@ public final class ViolationSink
      */
     public void store(Violation v, MergedEvaluation.Built view, long evalRow)
     {
-        if (!view.recordsPartners())
+        // through the interface: the Built overload is the more specific one
+        PartnerSource source = view;
+        store(v, source, evalRow);
+    }
+
+
+    /**
+     * {@link #store(Violation, MergedEvaluation.Built, long)} over any {@link PartnerSource}: the
+     * merged view alone, or an execution's merge with its function partners
+     * ({@code PLAN-feature-finding-merge-function-partners}, {@link FunctionPartners.Execution}).
+     *
+     * @param v
+     *            the finding
+     * @param source
+     *            what records the partner rows of the execution's merge
+     * @param evalRow
+     *            the finding's row on the execution's evaluation table
+     * @throws IllegalStateException
+     *             when an earlier store recorded another part count
+     */
+    void store(Violation v, PartnerSource source, long evalRow)
+    {
+        if (!source.recordsPartners())
         {
             store(v);
             return;
         }
-        int parts = view.partCount();
+        int parts = source.partCount();
         int at = stored.size() * parts;
         int[] slab = partners;
         if (slab == null)
@@ -160,7 +226,7 @@ public final class ViolationSink
             slab = Arrays.copyOf(slab, Math.max(at + parts, slab.length * 2));
         }
         partners = slab;
-        view.partnerRows(evalRow, slab, at);
+        source.partnerRows(evalRow, slab, at);
         stored.add(v);
         total++;
     }
