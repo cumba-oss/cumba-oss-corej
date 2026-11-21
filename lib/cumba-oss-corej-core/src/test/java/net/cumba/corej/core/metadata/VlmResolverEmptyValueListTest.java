@@ -12,6 +12,7 @@ import net.cumba.cdisc.define.ItemRef;
 import net.cumba.cdisc.define.MetaDataVersion;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.ValueListRef;
+import net.cumba.datatable.ValueLevelCell;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,7 +37,16 @@ class VlmResolverEmptyValueListTest
         VlmResolver.CompiledValueList list = r.lookup("LB", "LBSTRESC");
         assertNotNull(list, "the column has a value list");
         assertEquals(List.of(), r.compiled("LB", "LBSTRESC"));
-        assertNull(r.resolve("LB", "LBSTRESC", Map.of("LBTESTCD", "GLUC")::get));
+        assertNull(r.resolve("LB", "LBSTRESC", cells(Map.of("LBTESTCD", "GLUC"))));
         assertNull(r.lookup("LB", "LBTESTCD"), "a column without a value list has none");
+    }
+
+
+    /** A row of present texts as a value-level cell reader; any other name is an absent column. */
+    private static java.util.function.Function<String, ValueLevelCell> cells(
+            Map<String, String> aRow)
+    {
+        return n -> aRow.containsKey(n) ? ValueLevelCell.text(aRow.get(n))
+                : ValueLevelCell.State.ABSENT;
     }
 }

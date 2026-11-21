@@ -24,8 +24,10 @@ import net.cumba.cdisc.define.RangeCheck;
 import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.WhereClauseDef;
 import net.cumba.cdisc.define.WhereClauseRef;
+import net.cumba.datatable.ValueLevelCell;
 import net.cumba.datatable.ValueLevelCheck;
 import net.cumba.datatable.ValueLevelMatch;
+import net.cumba.datatable.ValueLevelOwners;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  * <h2>Semantics (grounded in {@code plans/done/PLAN-engine-vlm.md} §5.3)</h2>
  * <p>
  * The where-clause predicate — the range checks of a {@link WhereClauseDef} AND-ed, the
- * comparators, the {@code null} and blank cells, the numeric parse — is {@link ValueLevelMatch},
+ * comparators, the missing, absent and blank cells, the numeric parse — is {@link ValueLevelMatch},
  * shared with the value-level reader below the engine ({@code cumba-datatable-cdisc}'s
  * {@code DefineValueLevel}); its class comment is the one statement of it. Around it, as there:
  * several {@link WhereClauseRef}s on one {@link ItemRef} are alternative <b>slices</b>, a logical
@@ -162,11 +164,13 @@ public final class VlmResolver
                 WhereClauseDef::getOid);
         Map<String, CodeList> codeLists = index(mdv.getCodeLists(), CodeList::getOid);
         Map<String, ValueListDef> valueLists = index(mdv.getValueListDefs(), ValueListDef::getOid);
-        // one compiled list per value list, by identity (a list shared by groups is built once);
-        // one set of code-list collections per CodeList OID, shared by every match naming it
-        IdentityHashMap<ValueListDef, CompiledValueList> compiled = new IdentityHashMap<>();
+        // the owner sets, before any list compiles (PLAN-bugfix-vlm-matcher-missing-ne 4.2); one
+        // compiled list per (value list, domain), by identity: a list shared by the groups of one
+        // domain is built once, a list shared across domains once per domain (its owner sets
+        // differ); one set of code-list collections per CodeList OID, shared by every match
+        ValueLevelOwners owners = owners(mdv.getItemGroupDefs(), itemDefs);
+        IdentityHashMap<ValueListDef, Map<String, CompiledValueList>> compiled = new IdentityHashMap<>();
         Map<String, CodeListPayload> payloads = new LinkedHashMap<>();
-        Compiler compiler = new Compiler(itemDefs, whereClauses, codeLists, payloads);
 
         Map<String, VarKeyed> byVar = new LinkedHashMap<>();
         List<String> warnings = new ArrayList<>();
@@ -178,6 +182,7 @@ public final class VlmResolver
                 {
                     continue;
                 }
+                String domainKey = ValueLevelOwners.domainKey(group(igd));
                 Map<String, CompiledValueList> vars = new LinkedHashMap<>();
                 for (ItemRef ref : igd.getItemRefs())
                 {
@@ -186,10 +191,15 @@ public final class VlmResolver
                     {
                         continue;
                     }
-                    ValueListDef vl = valueLists.get(def.getValueListRef().getValueListOID());
+                    String listOid = def.getValueListRef().getValueListOID();
+                    ValueListDef vl = valueLists.get(listOid);
                     if (vl != null)
                     {
-                        vars.put(def.getName(), compiled.computeIfAbsent(vl, compiler::compile));
+                        vars.put(def.getName(),
+                                compiled.computeIfAbsent(vl, _ -> new LinkedHashMap<>())
+                                        .computeIfAbsent(domainKey,
+                                                k -> new Compiler(itemDefs, whereClauses, codeLists,
+                                                        payloads, owners, listOid, k).compile(vl)));
                     }
                 }
                 if (!vars.isEmpty())
@@ -222,13 +232,13 @@ public final class VlmResolver
      * @param variable
      *            the target variable (e.g. {@code LBSTRESC})
      * @param cell
-     *            reads the record's value of an arbitrary variable name (the where-clause
-     *            operands); returns {@code null} for an absent column
+     *            reads the record's cell of an arbitrary variable name (the where-clause operands;
+     *            {@link ValueLevelCell})
      * @return the matched value-level metadata, or {@code null} when no where-clause matches (⇒ the
      *         {@code vlm_*} accessor yields {@code null} ⇒ the predicate does not fire)
      */
     public @Nullable VlmMatch resolve(@Nullable String domain, @Nullable String variable,
-            Function<String, @Nullable String> cell)
+            Function<String, ValueLevelCell> cell)
     {
         return resolve(lookup(domain, variable), cell);
     }
@@ -264,12 +274,11 @@ public final class VlmResolver
      * @param list
      *            the compiled list ({@link #lookup}), or {@code null}
      * @param cell
-     *            reads the record's value of an arbitrary variable name; returns {@code null} for
-     *            an absent column
+     *            reads the record's cell of an arbitrary variable name ({@link ValueLevelCell})
      * @return the match, or {@code null} when none holds (or {@code list} is {@code null})
      */
     public static @Nullable VlmMatch resolve(@Nullable CompiledValueList list,
-            Function<String, @Nullable String> cell)
+            Function<String, ValueLevelCell> cell)
     {
         if (list == null)
         {
@@ -336,7 +345,8 @@ public final class VlmResolver
 
     /** Compiles the value lists of one {@link MetaDataVersion} (used by {@link #from} only). */
     private record Compiler(Map<String, ItemDef> itemDefs, Map<String, WhereClauseDef> whereClauses,
-            Map<String, CodeList> codeLists, Map<String, CodeListPayload> payloads)
+            Map<String, CodeList> codeLists, Map<String, CodeListPayload> payloads,
+            ValueLevelOwners owners, String list, String domainKey)
     {
 
         CompiledValueList compile(ValueListDef vl)
@@ -382,12 +392,23 @@ public final class VlmResolver
                 {
                     ItemDef condVar = itemDefs.get(rc.getItemOID());
                     String comparator = rc.getComparator();
-                    checks.add(new ValueLevelCheck(condVar == null ? null : condVar.getName(),
+                    checks.add(new ValueLevelCheck(variable(rc.getItemOID(), condVar),
                             comparator == null ? "" : comparator, values(rc.getCheckValues())));
                 }
                 out.add(List.copyOf(checks));
             }
             return out;
+        }
+
+
+        /**
+         * The variable a check reads for this (list, domain): own plain, another dataset's
+         * qualified ({@link ValueLevelOwners#variable}), {@code null} when unresolved.
+         */
+        private @Nullable String variable(@Nullable String itemOid, @Nullable ItemDef def)
+        {
+            String name = def == null ? null : def.getName();
+            return itemOid == null ? name : owners.variable(list, domainKey, itemOid, name);
         }
 
 
@@ -417,6 +438,44 @@ public final class VlmResolver
         }
     }
 
+    /** The owner-set index of a define's groups (the pre-pass of section 4.2). */
+    private static ValueLevelOwners owners(@Nullable List<ItemGroupDef> groups,
+            Map<String, ItemDef> itemDefs)
+    {
+        List<ValueLevelOwners.Group> out = new ArrayList<>();
+        if (groups != null)
+        {
+            for (ItemGroupDef igd : groups)
+            {
+                out.add(group(igd));
+            }
+        }
+        return ValueLevelOwners.of(out, oid ->
+        {
+            ItemDef d = itemDefs.get(oid);
+            return d != null && d.getValueListRef() != null ? d.getValueListRef().getValueListOID()
+                    : null;
+        });
+    }
+
+
+    private static ValueLevelOwners.Group group(ItemGroupDef igd)
+    {
+        List<String> oids = new ArrayList<>();
+        if (igd.getItemRefs() != null)
+        {
+            for (ItemRef r : igd.getItemRefs())
+            {
+                if (r.getItemOID() != null)
+                {
+                    oids.add(r.getItemOID());
+                }
+            }
+        }
+        return new ValueLevelOwners.Group(igd.getName(), igd.getDomain(), oids);
+    }
+
+
     private static int orderOf(ItemRef ref)
     {
         return ref.getOrderNumber() == null ? Integer.MAX_VALUE : ref.getOrderNumber();
@@ -445,10 +504,10 @@ public final class VlmResolver
         List<String> out = new ArrayList<>();
         for (CheckValue cv : checkValues)
         {
-            if (cv.getValue() != null)
-            {
-                out.add(cv.getValue());
-            }
+            // a text-less <CheckValue/> parses to null: the define's spelling of "no value", kept
+            // as "" (ruling BF-Q2; the CDISC MSG define pairs DSSCAT NE <blank> with EQ <blank>)
+            String v = cv.getValue();
+            out.add(v != null ? v : "");
         }
         return out;
     }

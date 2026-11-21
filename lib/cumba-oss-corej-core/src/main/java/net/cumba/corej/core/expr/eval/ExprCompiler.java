@@ -50,6 +50,7 @@ import net.cumba.datatable.DataTableColumnMeta;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
+import net.cumba.datatable.ValueLevelCell;
 import net.cumba.datatable.values.DataValueDouble;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
@@ -7518,7 +7519,7 @@ public final class ExprCompiler
                     type == DataValueType.LONG ? ColumnTypeGate.Kind.NUMERIC : null, null, row ->
                     {
                         VlmResolver.VlmMatch m = VlmResolver.resolve(vlmList,
-                                name -> cellString(table, meta, name, row));
+                                name -> vlmCell(table, meta, name, row));
                         if (m == null)
                         {
                             // runbook W2 VL (F I7): no value-level entry matches — the computed MIS
@@ -7557,6 +7558,37 @@ public final class ExprCompiler
                         return answer != null ? answer : ScalarSemantics.computedMissing();
                     });
         };
+    }
+
+
+    /**
+     * A value-level where clause's cell of {@code name} at {@code row}
+     * (PLAN-bugfix-vlm-matcher-missing-ne 4.1): an absent column is
+     * {@link ValueLevelCell.State#ABSENT} (it reads its default, owner ruling BF-Q1 (i)); a present
+     * character value its {@link ValueLevelCell.Text text}; a missing or invalid cell its
+     * {@link ValueLevelCell.Missing missing kind} ({@link TypedValue#missingIdentityOf}, a bare NaN
+     * being {@code MIS}, BNM E5), never {@code null}; any other value its string form. A missing
+     * cell allocates nothing (one cached cell per kind); a present one allocates one {@code Text}
+     * (BF-C10).
+     */
+    private static ValueLevelCell vlmCell(IDataTable table, DataTableMeta meta, String name,
+            int row)
+    {
+        int idx = meta.getColumnIndex(name);
+        if (idx < 0)
+        {
+            return ValueLevelCell.State.ABSENT;
+        }
+        IDataTableColumn column = table.getColumn(idx);
+        if (column.getValue(row) instanceof String s)
+        {
+            return ValueLevelCell.text(s);
+        }
+        IDataValue dv = column.getDataValue(row);
+        // missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49): a kind, else MIS
+        MissingValue kind = TypedValue.missingIdentityOf(dv);
+        return kind != null ? ValueLevelCell.missing(kind)
+                : ValueLevelCell.text(dv.getValueAsString());
     }
 
 

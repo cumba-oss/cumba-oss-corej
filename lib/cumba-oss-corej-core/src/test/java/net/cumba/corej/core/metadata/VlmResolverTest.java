@@ -30,6 +30,8 @@ import net.cumba.cdisc.define.ValueListDef;
 import net.cumba.cdisc.define.ValueListRef;
 import net.cumba.cdisc.define.WhereClauseDef;
 import net.cumba.cdisc.define.WhereClauseRef;
+import net.cumba.datatable.ValueLevelCell;
+import net.cumba.datatable.values.MissingValue;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +45,7 @@ import org.junit.jupiter.api.Test;
 class VlmResolverTest
 {
 
-    private static CheckValue cv(String value)
+    private static CheckValue cv(@Nullable String value)
     {
         CheckValue c = new CheckValue();
         c.setValue(value);
@@ -51,10 +53,17 @@ class VlmResolverTest
     }
 
 
-    /** Reads a value map as the resolver's per-row cell accessor. */
-    private static Function<String, String> row(Map<String, String> cells)
+    /**
+     * Reads a value map as the resolver's per-row cell accessor: a present text per entry, an
+     * absent column for any other name.
+     */
+    private static Function<String, ValueLevelCell> row(Map<String, String> cells)
     {
-        return cells::get;
+        return name ->
+        {
+            String v = cells.get(name);
+            return v != null ? ValueLevelCell.text(v) : ValueLevelCell.State.ABSENT;
+        };
     }
 
 
@@ -174,7 +183,7 @@ class VlmResolverTest
         assertNotNull(r);
         assertNull(r.resolve("LB", "LBSTRESC", row(Map.of("LBTESTCD", "HGB"))));
         assertNull(r.resolve("LB", "LBSTRESC", row(Map.of())),
-                "missing condition column -> no match");
+                "an absent condition column reads \"\" (BF-Q1 (i)), which no EQ / IN slice names");
         assertNull(r.resolve("LB", "AGE", row(Map.of("LBTESTCD", "GLUC"))), "variable with no VLM");
         assertNull(r.resolve("XX", "LBSTRESC", row(Map.of("LBTESTCD", "GLUC"))), "unknown domain");
     }
@@ -272,24 +281,85 @@ class VlmResolverTest
 
 
     /**
-     * CJ-2 C125 (RULED 2026-10-23, (a)): a blank cell satisfies NO ordering RangeCheck — it sorted
-     * before every bound and so matched every LT / LE; it is selected only by the equality family
-     * against "" (a blank stays a valid missing value; its validity is the type / CT /
-     * required-value rules' job, not where-clause matching).
+     * PLAN-bugfix-vlm-matcher-missing-ne R4 (the owner's BF-Q4 (b), the SAS order: <i>"missing is
+     * lower than all non missing values"</i>), which <b>supersedes</b> CJ-2 C125 for value-level
+     * where clauses: a blank cell orders below every non-blank bound — it satisfies every LT / LE
+     * and no GT / GE (C125 had it satisfy none). The equality family compares it as "" as before.
      */
     @Test
-    void aBlankCellSatisfiesNoOrderingRangeCheck()
+    void aBlankCellOrdersBelowEveryNonBlankBound()
     {
-        for (String comparator : List.of("LT", "LE", "GT", "GE"))
+        for (String bound : List.of("5", "-5", "A"))
         {
-            assertMatch(comparator, "", List.of("5"), false);
-            assertMatch(comparator, "", List.of("-5"), false);
-            assertMatch(comparator, "", List.of("A"), false);
+            assertMatch("LT", "", List.of(bound), true);
+            assertMatch("LE", "", List.of(bound), true);
+            assertMatch("GT", "", List.of(bound), false);
+            assertMatch("GE", "", List.of(bound), false);
         }
         assertMatch("EQ", "", List.of(""), true);
         assertMatch("IN", "", List.of("", "X"), true);
         assertMatch("NE", "", List.of("X"), true);
         assertMatch("NOTIN", "", List.of(""), false);
+    }
+
+
+    /**
+     * PLAN-bugfix-vlm-matcher-missing-ne R0 / R2 / R4: a missing cell is a value — NE / NOTIN match
+     * it, a blank check value (a text-less {@code CheckValue}, BF-C7) equals it, and it orders
+     * below every non-blank bound.
+     */
+    @Test
+    void aMissingCellIsAValue()
+    {
+        ValueLevelCell mis = ValueLevelCell.missing(MissingValue.MIS);
+        assertMatchCell("NE", mis, List.of("X"), true);
+        assertMatchCell("NOTIN", mis, List.of("X", "Y"), true);
+        assertMatchCell("EQ", mis, List.of("X"), false);
+        assertMatchCell("EQ", mis, Arrays.asList((String) null), true);
+        assertMatchCell("NE", mis, Arrays.asList((String) null), false);
+        assertMatchCell("LT", mis, List.of("-5"), true);
+        assertMatchCell("GE", mis, List.of("-5"), false);
+        assertMatchCell("NE", ValueLevelCell.State.UNREAD, List.of("X"), false);
+        // a text-less CheckValue reads "" (BF-C7): it equals a stored "" too
+        assertMatch("EQ", "", Arrays.asList((String) null), true);
+        assertMatch("NE", "X", Arrays.asList((String) null), true);
+    }
+
+
+    /**
+     * PLAN-bugfix-vlm-matcher-missing-ne BF-C13 / BF-Q1 (ii): a check naming a variable only
+     * another group references compiles qualified ({@code DM.ARMCD}) and never holds — even when
+     * the evaluated row happens to carry a column of that name, and where an unqualified reading of
+     * the absent column would hold ({@code "" NE X}).
+     */
+    @Test
+    void aForeignCheckVariableNeverHolds()
+    {
+        WhereClauseDef wc = WhereClauseDef.builder().oid("WC")
+                .rangeChecks(List.of(RangeCheck.builder().comparator("NE").itemOID("IT.ARMCD")
+                        .checkValues(List.of(cv("X"))).build()))
+                .build();
+        ItemDef armcd = ItemDef.builder().oid("IT.ARMCD").name("ARMCD").dataType("text").build();
+        ItemDef parent = ItemDef.builder().oid("IT.P").name("P").dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL.P").build()).build();
+        ItemDef v = ItemDef.builder().oid("IT.V").name("V").dataType("float").build();
+        ValueListDef vl = ValueListDef.builder().oid("VL.P")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.V").orderNumber(1)
+                        .whereClauseRefs(
+                                List.of(WhereClauseRef.builder().whereClauseOID("WC").build()))
+                        .build()))
+                .build();
+        ItemGroupDef dm = ItemGroupDef.builder().oid("IG.DM").name("DM").domain("DM")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.ARMCD").build())).build();
+        ItemGroupDef d = ItemGroupDef.builder().oid("IG.D").name("D").domain("D")
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT.P").build())).build();
+        VlmResolver r = VlmResolver.from(MetaDataVersion.builder().itemGroupDefs(List.of(dm, d))
+                .itemDefs(List.of(armcd, parent, v)).valueListDefs(List.of(vl))
+                .whereClauseDefs(List.of(wc)).build());
+        assertNotNull(r);
+        assertEquals("DM.ARMCD", r.compiled("D", "P").get(0).slices().get(0).get(0).variable());
+        assertNull(r.resolve("D", "P", row(Map.of("ARMCD", "Y"))));
+        assertNull(r.resolve("D", "P", row(Map.of())));
     }
 
 
@@ -355,6 +425,16 @@ class VlmResolverTest
     private static void assertMatch(String comparator, String actual, List<String> bounds,
             boolean expectMatch)
     {
+        assertMatchCell(comparator, ValueLevelCell.text(actual), bounds, expectMatch);
+    }
+
+
+    /**
+     * {@link #assertMatch} over any cell; a {@code null} bound is a text-less {@code CheckValue}.
+     */
+    private static void assertMatchCell(String comparator, ValueLevelCell actual,
+            List<String> bounds, boolean expectMatch)
+    {
         List<CheckValue> cvs = bounds.stream().map(VlmResolverTest::cv).toList();
         WhereClauseDef wc = WhereClauseDef.builder().oid("WC").rangeChecks(List.of(RangeCheck
                 .builder().comparator(comparator).itemOID("IT.T").checkValues(cvs).build()))
@@ -378,7 +458,8 @@ class VlmResolverTest
                 .whereClauseDefs(List.of(wc)).build();
         VlmResolver r = VlmResolver.from(mdv);
         assertNotNull(r);
-        VlmResolver.VlmMatch m = r.resolve("D", "P", row(Map.of("T", actual)));
+        VlmResolver.VlmMatch m = r.resolve("D", "P",
+                name -> "T".equals(name) ? actual : ValueLevelCell.State.ABSENT);
         assertEquals(expectMatch, m != null, comparator + "(" + actual + " vs " + bounds + ")");
     }
 

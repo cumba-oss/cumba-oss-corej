@@ -986,11 +986,13 @@ class ExprCompilerReachTest
 
 
     /**
-     * {@code cellString}: an absent where-clause column is NO value — it satisfies no range check,
-     * not even a {@code NE} one (a blank would).
+     * PLAN-bugfix-vlm-matcher-missing-ne (re-pinned from
+     * {@code anAbsentWhereClauseColumnSatisfiesNoRangeCheck}): an absent where-clause column of the
+     * evaluated dataset reads its default {@code ""} (owner ruling BF-Q1 (i)), so a {@code NE}
+     * check holds on it.
      */
     @Test
-    void anAbsentWhereClauseColumnSatisfiesNoRangeCheck() throws IOException
+    void anAbsentWhereClauseColumnReadsItsDefault() throws IOException
     {
         String ne = fixture().replace(
                 "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"EQ\">\n"
@@ -1003,10 +1005,74 @@ class ExprCompilerReachTest
                 "premise: XXX is NE SODIUM, so the SODIUM entry matches it");
         IDataTable noCode = MockTable.of().name("LB").col("LBSTRESC", "5.1", "14").build();
         EvaluationContext c = vlmCtx(noCode, r);
-        Vector v = value("vlm_data_type(varname())", c);
-        assertNotNull(v);
-        assertTrue(v.value(0).isMissing() && v.value(1).isMissing(),
-                "no LBTESTCD column: no entry matches");
+        assertEquals("float", at("vlm_data_type(varname())", c, 0),
+                "no LBTESTCD column: it reads \"\", which is NE SODIUM");
+        assertEquals(false, at("vlm_has_method(varname())", c, 1),
+                "the SODIUM entry, not GLUC's (EQ GLUC does not hold on \"\")");
+    }
+
+
+    /**
+     * PLAN-bugfix-vlm-matcher-missing-ne R0 (owner, 2026-11-17: <i>"A condition that is NE or NOT
+     * IN should match a missing value"</i>): the engine's cell reader hands a missing where-clause
+     * cell to the matcher as a missing value, never as no value — {@code LBTESTCD NE SODIUM}
+     * selects a record whose LBTESTCD is missing (control K7).
+     */
+    @Test
+    void aMissingWhereClauseCellMatchesNe() throws IOException
+    {
+        String ne = fixture().replace(
+                "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"EQ\">\n"
+                        + "          <CheckValue>SODIUM",
+                "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"NE\">\n"
+                        + "          <CheckValue>SODIUM");
+        IDataTable t = MockTable.of().name("LB").colSasMissing("LBTESTCD", "GLUC", null, "SODIUM")
+                .col("LBSTRESC", "5.1", "14", "140").build();
+        EvaluationContext c = vlmCtx(t, vlm(ne));
+        assertEquals(true, at("vlm_has_method(varname())", c, 0), "premise: GLUC's entry");
+        assertEquals("float", at("vlm_data_type(varname())", c, 1),
+                "a missing LBTESTCD is NE SODIUM: the SODIUM entry matches");
+        assertEquals(false, at("vlm_has_method(varname())", c, 1));
+        Vector sodium = value("vlm_data_type(varname())", c);
+        assertNotNull(sodium);
+        assertTrue(sodium.value(2).isMissing(), "SODIUM is not NE SODIUM: no entry");
+    }
+
+
+    /**
+     * PLAN-bugfix-vlm-matcher-missing-ne BF-C7 / R2, the shape of the CDISC MSG define
+     * ({@code DSSCAT NE <blank>} beside {@code DSSCAT EQ <blank>}): a text-less {@code CheckValue}
+     * is "no value", so {@code EQ <blank>} selects a missing and a blank cell and
+     * {@code NE <blank>} a present one; {@code vlm_origin_type} answers the selected entry's
+     * origin.
+     */
+    @Test
+    void aTextlessCheckValuePairSelectsByPresence() throws IOException
+    {
+        String pair = fixture()
+                .replace(
+                        "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"EQ\">\n"
+                                + "          <CheckValue>HGB</CheckValue>",
+                        "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"EQ\">\n"
+                                + "          <CheckValue></CheckValue>")
+                .replace(
+                        "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"EQ\">\n"
+                                + "          <CheckValue>SODIUM</CheckValue>",
+                        "def:ItemOID=\"IT.LB.LBTESTCD\" Comparator=\"NE\">\n"
+                                + "          <CheckValue/>");
+        assertTrue(pair.contains("<CheckValue></CheckValue>") && pair.contains("<CheckValue/>"),
+                "both edits applied");
+        IDataTable t = MockTable.of().name("LB").colSasMissing("LBTESTCD", "GLUC", null, "", "X")
+                .col("LBSTRESC", "5.1", "14", "1", "2").build();
+        EvaluationContext c = vlmCtx(t, vlm(pair));
+        assertEquals("Derived", at("vlm_origin_type(varname())", c, 0), "premise: GLUC");
+        assertEquals("Collected", at("vlm_origin_type(varname())", c, 1),
+                "a missing LBTESTCD selects the EQ <blank> entry (HGB, @Origin Collected)");
+        assertEquals("Collected", at("vlm_origin_type(varname())", c, 2),
+                "a blank LBTESTCD selects it too");
+        assertEquals(false, at("vlm_has_comment(varname())", c, 3),
+                "a present LBTESTCD selects the NE <blank> entry (SODIUM, no comment)");
+        assertEquals(true, at("vlm_has_comment(varname())", c, 1), "HGB carries the comment");
     }
 
 

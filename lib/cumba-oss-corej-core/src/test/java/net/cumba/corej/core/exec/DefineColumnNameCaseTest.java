@@ -17,6 +17,7 @@ import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
 import net.cumba.corej.core.metadata.VlmResolver;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.ValueLevelCell;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -108,9 +109,9 @@ class DefineColumnNameCaseTest
     void theValueLevelLookupIgnoresTheCaseOfTheColumnName()
     {
         Map<String, String> row = Map.of("LBTESTCD", "GLUC");
-        VlmResolver.VlmMatch upper = vlm.resolve("LB", "LBSTRESC", row::get);
+        VlmResolver.VlmMatch upper = vlm.resolve("LB", "LBSTRESC", cells(row));
         assertNotNull(upper, "control: the upper-case name resolves the GLUC where-clause");
-        VlmResolver.VlmMatch lower = vlm.resolve("LB", "lbstresc", row::get);
+        VlmResolver.VlmMatch lower = vlm.resolve("LB", "lbstresc", cells(row));
         assertNotNull(lower, "a lowercase lbstresc reads LBSTRESC's value-level metadata");
         assertEquals(upper.dataType(), lower.dataType());
         assertEquals(upper.length(), lower.length());
@@ -228,5 +229,14 @@ class DefineColumnNameCaseTest
             assertEquals(2, result.getViolationCount(),
                     names + ": r0 GLUC and r2 PH+URINE are the matched overlong values");
         }
+    }
+
+
+    /** A row of present texts as a value-level cell reader; any other name is an absent column. */
+    private static java.util.function.Function<String, ValueLevelCell> cells(
+            Map<String, String> aRow)
+    {
+        return n -> aRow.containsKey(n) ? ValueLevelCell.text(aRow.get(n))
+                : ValueLevelCell.State.ABSENT;
     }
 }

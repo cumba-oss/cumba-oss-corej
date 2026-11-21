@@ -908,12 +908,14 @@ public final class Primitives
 
     /**
      * ⭐ <b>The total order itself, written down ONCE</b> (D34 #5/#5-1) — the single place the
-     * engine decides where a {@link MissingValue} sits relative to another operand. Every consumer
-     * of the missing boundary derives from this: {@link #orderWithMissing} for the four order
-     * operators, {@link #equalsWithMissing} for {@code ==}/{@code !=}, membership and the length
-     * operators. Trichotomy is therefore structural rather than asserted — the order and equality
-     * families cannot answer contradictory things about one pair, which is exactly what they did
-     * between phase 6c and this fix ({@code X == Y} true while {@code X < Y} was also true).
+     * engine decides where a {@link MissingValue} sits relative to another operand. It delegates to
+     * {@link MissingValue#compareTotal}, the one statement the engine shares with the value-level
+     * where-clause matcher ({@code ValueLevelMatch}). Every consumer of the missing boundary
+     * derives from this: {@link #orderWithMissing} for the four order operators,
+     * {@link #equalsWithMissing} for {@code ==}/{@code !=}, membership and the length operators.
+     * Trichotomy is therefore structural rather than asserted — the order and equality families
+     * cannot answer contradictory things about one pair, which is exactly what they did between
+     * phase 6c and this fix ({@code X == Y} true while {@code X < Y} was also true).
      *
      * @param lhs
      *            the left operand's missing identity, or {@code null} when it is present
@@ -923,14 +925,12 @@ public final class Primitives
      */
     private static int compareWithMissing(@Nullable MissingValue lhs, @Nullable MissingValue rhs)
     {
-        if (lhs != null && rhs != null)
-        {
-            // #5-1 — two missings sort by their value byte, and are equal iff they are the same
-            // missing.
-            return Integer.compare(lhs.getValue(), rhs.getValue());
-        }
-        // #5 — every missing is below every non-missing value.
-        return lhs != null ? -1 : 1;
+        // #5 — every missing is below every non-missing value; #5-1 — two missings sort by their
+        // value byte, and are equal iff they are the same missing. The statement itself lives in
+        // MissingValue.compareTotal, shared with the value-level where-clause matcher below the
+        // engine (PLAN-bugfix-vlm-matcher-missing-ne BF-C15); every caller here guards that at
+        // least one side is a missing, its precondition.
+        return MissingValue.compareTotal(lhs, rhs);
     }
 
 

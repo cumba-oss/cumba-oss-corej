@@ -18,6 +18,7 @@ import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
 import net.cumba.corej.core.metadata.VlmResolver;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.ValueLevelCell;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -78,9 +79,9 @@ class DefineCaseVariantNamesTest
     void theValueLevelLookupPrefersTheExactSpellingAndOtherwiseTheFirstDeclared()
     {
         Map<String, String> gluc = Map.of("LBTESTCD", "GLUC");
-        VlmResolver.VlmMatch upper = vlm.resolve("LB", "LBSTRESC", gluc::get);
-        VlmResolver.VlmMatch lower = vlm.resolve("LB", "lbstresc", gluc::get);
-        VlmResolver.VlmMatch mixed = vlm.resolve("LB", "LbStResc", gluc::get);
+        VlmResolver.VlmMatch upper = vlm.resolve("LB", "LBSTRESC", cells(gluc));
+        VlmResolver.VlmMatch lower = vlm.resolve("LB", "lbstresc", cells(gluc));
+        VlmResolver.VlmMatch mixed = vlm.resolve("LB", "LbStResc", cells(gluc));
         assertNotNull(upper);
         assertNotNull(lower);
         assertNotNull(mixed);
@@ -147,5 +148,14 @@ class DefineCaseVariantNamesTest
         assertTrue(declared.stream().anyMatch(v -> v.get("name") == null),
                 "precondition: one ItemDef carries no Name");
         assertEquals(List.of("PARAMCD", "PARAM", "param"), define.getColumnOrder("XX"));
+    }
+
+
+    /** A row of present texts as a value-level cell reader; any other name is an absent column. */
+    private static java.util.function.Function<String, ValueLevelCell> cells(
+            Map<String, String> aRow)
+    {
+        return n -> aRow.containsKey(n) ? ValueLevelCell.text(aRow.get(n))
+                : ValueLevelCell.State.ABSENT;
     }
 }
