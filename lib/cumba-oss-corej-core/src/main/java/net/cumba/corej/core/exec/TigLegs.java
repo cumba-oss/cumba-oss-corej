@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import java.util.Locale;
+import net.cumba.datatable.merge.MergeStandard;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,9 +27,9 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
- * Readers: {@code StudyValidationService} (the run's kind, CT roots and merge standard),
- * {@link LibraryLists} ({@code valid_codelist_dates()} without types), {@link CodelistAttributes}
- * (the Trial Summary CT package of {@code get_codelist_attributes}),
+ * Readers: {@code StudyValidationService} (the run's kind, CT roots and merge standard,
+ * {@link #mergeStandardOf}), {@link LibraryLists} ({@code valid_codelist_dates()} without types),
+ * {@link CodelistAttributes} (the Trial Summary CT package of {@code get_codelist_attributes}),
  * {@code MetadataLibraryProvider} (the dataset-class ladder's family) and the {@code .cdt}
  * harness's {@code #library-ref} / {@code #run-product} resolution.
  * </p>
@@ -132,6 +133,34 @@ public final class TigLegs
     public static @Nullable String familyOf(@Nullable String aStandard, @Nullable String aVersion)
     {
         return isTig(aStandard) ? familyOfLeg(legOf(aVersion)) : aStandard;
+    }
+
+
+    /**
+     * The standard a provider's or run's {@code (standard, version)} reads its {@code SUPP--} and
+     * {@code RELREC} datasets under: for {@code tig}, its leg's family by name alone
+     * ({@link #familyOfLeg}; the version names the TIG, not the leg's IG); any other standard by
+     * name and version ({@link MergeStandard#ofStandard}: SENDIG 3.0 is
+     * {@link MergeStandard#SEND_3_0}, EG-CG-W5R-1). The one mapping the run and the {@code .cdt}
+     * harness share.
+     *
+     * @param aStandard
+     *            the provider's or run's standard, may be {@code null}
+     * @param aVersion
+     *            its version, may be {@code null}; not read for {@code tig}
+     * @param aLeg
+     *            the TIG leg ({@code send} …; {@link #legOf} of a provider's version), may be
+     *            {@code null}; read for {@code tig} only
+     * @return the merge standard, never null
+     */
+    public static MergeStandard mergeStandardOf(@Nullable String aStandard,
+            @Nullable String aVersion, @Nullable String aLeg)
+    {
+        if (isTig(aStandard))
+        {
+            return MergeStandard.ofStandardName(familyOfLeg(aLeg));
+        }
+        return MergeStandard.ofStandard(aStandard, aVersion);
     }
 
 

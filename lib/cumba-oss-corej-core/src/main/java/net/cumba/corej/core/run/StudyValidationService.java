@@ -2589,7 +2589,10 @@ public final class StudyValidationService
      * {@code sdtm…} is SDTM; an ADaM run (whose merges join ADaM datasets) stays {@code UNKNOWN},
      * the POOLID inference. A {@code tig} run reads as its leg's family
      * ({@code PLAN-engine-tig-standard-runs} X-39, {@link TigLegs#familyOfLeg}): the SEND leg is
-     * SEND, the SDTM leg SDTM, the CDASH and ADaM legs {@code UNKNOWN}.
+     * SEND, the SDTM leg SDTM, the CDASH and ADaM legs {@code UNKNOWN}. The run's version reaches
+     * it too ({@link net.cumba.datatable.merge.MergeStandard#ofStandard}): a SENDIG 3.0 run is
+     * {@code SEND_3_0}, whose RELREC relationships are scoped to the subject or pool (EG-CG-W5R-1);
+     * a TIG run's version names the TIG, not its leg's IG, so it is not passed.
      *
      * @param aRunStandard
      *            the derived run standard
@@ -2600,9 +2603,7 @@ public final class StudyValidationService
     public static net.cumba.datatable.merge.MergeStandard mergeStandardOf(RunStandard aRunStandard,
             @Nullable String aTigLeg)
     {
-        String standard = TigLegs.isTig(aRunStandard.standard()) ? TigLegs.familyOfLeg(aTigLeg)
-                : aRunStandard.standard();
-        return net.cumba.datatable.merge.MergeStandard.ofStandardName(standard);
+        return TigLegs.mergeStandardOf(aRunStandard.standard(), aRunStandard.version(), aTigLeg);
     }
 
 

@@ -392,6 +392,32 @@ class RulesReportExecutionCountsTest
                 rows(result.sections().toCombinedExportDocument()).get(0).get(RELREC_KEY));
     }
 
+
+    /**
+     * EG-CG-W5R-1: a SENDIG 3.0 run states SENDIG 3.0's key — its {@code RELID} is unique within
+     * {@code USUBJID} (or {@code POOLID}) — read from the conformance's {@code Version} exactly as
+     * {@code StudyValidationService.mergeStandardOf} reads the run's; a TIG run's version names the
+     * TIG and is not read.
+     */
+    @Test
+    void aSendig30RunStatesTheSubjectScopedKey()
+    {
+        ValidationReport report = ValidationReport.builder().members(List.of())
+                .executedCoreIds(List.of(CORE_001)).build();
+        ReportAssembler.Conformance send30 = ReportAssembler.Conformance.builder()
+                .standard("sendig").version("3-0").build();
+        StudyValidationResult result = new StudyValidationResult(report, send30, List.of(),
+                List.of(forwardRelrec(rule(CORE_001))), 0, 0.0, List.of(), Map.of(), Set.of());
+        assertEquals("STUDYID, USUBJID or POOLID, RELID",
+                rows(result.sections().toCombinedExportDocument()).get(0).get(RELREC_KEY));
+        ReportAssembler tig30 = new ReportAssembler().report(report)
+                .rules(List.of(forwardRelrec(rule(CORE_001))))
+                .conformance(ReportAssembler.Conformance.builder().standard("tig").version("3-0")
+                        .subStandard("send").build());
+        assertEquals("STUDYID, RELID",
+                rows(tig30.sections().toCombinedExportDocument()).get(0).get(RELREC_KEY));
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------

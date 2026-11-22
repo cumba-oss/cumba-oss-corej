@@ -344,6 +344,38 @@ class RelrecMergedViewTest
         assertEquals(2, result.getTotalRows(), "real rows (OD-6)");
     }
 
+
+    /**
+     * EG-CG-W5R-1: a SENDIG 3.0 run ({@code MergeStandard.SEND_3_0} on the run's join cache) groups
+     * a relationship within the animal — the 3.0 {@code RELID} is "unique value within USUBJID"
+     * (SENDIG 3.0 sec. 8.3) — so two animals that both use RELID 1 never pair each other's records:
+     * each PP record meets its own PC record and agrees with it. A SENDIG 3.1.1 run reads the same
+     * RELREC as one study-wide relationship: every PP record also meets the other animal's PC
+     * record, and those two cross pairs fire.
+     */
+    @Test
+    void sendig30_twoAnimalsReusingARelid_neverPairAcrossAnimals()
+    {
+        IDataTable pp = RealTableFixture.of("PP").str("STUDYID", "S1", "S1")
+                .str("DOMAIN", "PP", "PP").str("USUBJID", "A1", "A2").str("POOLID", "", "")
+                .lng("PPSEQ", 1L, 1L).str("PPSPEC", "SERUM", "URINE").build();
+        IDataTable pc = RealTableFixture.of("PC").str("STUDYID", "S1", "S1")
+                .str("DOMAIN", "PC", "PC").str("USUBJID", "A1", "A2").str("POOLID", "", "")
+                .lng("PCSEQ", 1L, 1L).str("PCSPEC", "SERUM", "URINE").build();
+        IDataTable rr = RealTableFixture.of("RELREC").str("STUDYID", "S1", "S1", "S1", "S1")
+                .str("RDOMAIN", "PP", "PC", "PP", "PC").str("USUBJID", "A1", "A1", "A2", "A2")
+                .str("POOLID", "", "", "", "").str("IDVAR", "PPSEQ", "PCSEQ", "PPSEQ", "PCSEQ")
+                .str("IDVARVAL", "1", "1", "1", "1").str("RELID", "1", "1", "1", "1").build();
+        Rule rule = rule(RELREC_ENTRY, "PC._matched_ and PPSPEC != PC.PCSPEC", "\"PPSPEC\"", null);
+        RuleExecutionResult v30 = RuleRunnerCalls.execute(rule, pp, resolver(pp, pc, rr), "PP",
+                null, new JoinCache(null, net.cumba.datatable.merge.MergeStandard.SEND_3_0));
+        assertEquals(RuleExecutionStatus.EXECUTED, v30.getStatus(), String.valueOf(v30));
+        assertEquals(0, v30.getViolations().size(), "each animal meets its own PC record only");
+        RuleExecutionResult v311 = RuleRunnerCalls.execute(rule, pp, resolver(pp, pc, rr), "PP",
+                null, new JoinCache(null, net.cumba.datatable.merge.MergeStandard.SEND));
+        assertEquals(2, v311.getViolations().size(), "study-wide: the two cross pairs fire");
+    }
+
     // ------------------------------------------------------------------ OD-5 / OD-9 RELTYPE
 
 

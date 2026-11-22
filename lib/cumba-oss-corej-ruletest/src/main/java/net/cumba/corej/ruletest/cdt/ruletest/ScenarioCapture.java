@@ -314,12 +314,14 @@ public final class ScenarioCapture
         // dictionary or VLM provider, empty coverage sets, the default severity threshold) —
         // PLAN-retire-dead-multi-match-lookup K5.
         // the scenario's `#library standard=` is the run standard its merges are read under
-        // (T2 fold, H1), carried by a throwaway per-execution JoinCache like the factory's
+        // (T2 fold, H1), carried by a throwaway per-execution JoinCache like the factory's (name
+        // and version: a SENDIG 3.0 library is SEND_3_0, EG-CG-W5R-1)
         net.cumba.corej.core.exec.JoinCache joinCache = new net.cumba.corej.core.exec.JoinCache(
                 null,
-                net.cumba.datatable.merge.MergeStandard.ofStandardName(aLibrary != null
-                        ? TigLegs.familyOf(aLibrary.getStandard(), aLibrary.getVersion())
-                        : null));
+                aLibrary != null
+                        ? TigLegs.mergeStandardOf(aLibrary.getStandard(), aLibrary.getVersion(),
+                                TigLegs.legOf(aLibrary.getVersion()))
+                        : net.cumba.datatable.merge.MergeStandard.UNKNOWN);
         // ... and the dataset class the factory hands in (datasetClass, EG-CG-W5S-1), so a
         // ds_class("DATA") read answers here as it will there
         RuleExecutionResult res = RuleRunner.execute(aRule, aPrimary, resolver, aDomain, aLibrary,

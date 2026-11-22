@@ -3,8 +3,10 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.cumba.datatable.merge.MergeStandard;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -48,6 +50,27 @@ class TigLegsTest
         assertEquals("sendig", TigLegs.familyOf("sendig", "dart-1-1/send"),
                 "a non-tig version is never read for a leg");
         assertNull(TigLegs.familyOf(null, "1-0/sdtm"));
+    }
+
+
+    /**
+     * EG-CG-W5R-1: the merge standard the run and the {@code .cdt} harness share — a TIG run or
+     * provider by its leg's family alone (its version names the TIG), any other by name and
+     * version, so a SENDIG 3.0 library or run is {@code SEND_3_0}.
+     */
+    @Test
+    void theMergeStandardReadsTheVersionExceptForATigRun()
+    {
+        assertSame(MergeStandard.SEND_3_0, TigLegs.mergeStandardOf("sendig", "3-0", null));
+        assertSame(MergeStandard.SEND, TigLegs.mergeStandardOf("sendig", "3-1-1", null));
+        assertSame(MergeStandard.SDTM, TigLegs.mergeStandardOf("sdtmig", "3-4", "send"),
+                "the leg is read for a tig run only");
+        assertSame(MergeStandard.SEND,
+                TigLegs.mergeStandardOf("tig", "3-0/send", TigLegs.legOf("3-0/send")),
+                "a tig version never selects SENDIG 3.0");
+        assertSame(MergeStandard.SDTM, TigLegs.mergeStandardOf("TIG", "1-0", "sdtm"));
+        assertSame(MergeStandard.UNKNOWN, TigLegs.mergeStandardOf("tig", "1-0", null));
+        assertSame(MergeStandard.UNKNOWN, TigLegs.mergeStandardOf(null, null, null));
     }
 
 

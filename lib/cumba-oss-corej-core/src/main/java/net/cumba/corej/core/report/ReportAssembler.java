@@ -1372,7 +1372,9 @@ public final class ReportAssembler
      * {@code Standard} (the run standard's name, {@code StudyValidationService}'s
      * {@code runStandard.standard()}) through {@link MergeStandard#ofStandardName}; for a
      * {@code tig} conformance the family of its {@code Sub_Standard} leg
-     * ({@link TigLegs#familyOfLeg}, {@code PLAN-engine-tig-standard-runs} X-39). That is exactly
+     * ({@link TigLegs#familyOfLeg}, {@code PLAN-engine-tig-standard-runs} X-39); for any other run
+     * the conformance's {@code Version} too ({@link TigLegs#mergeStandardOf}: SENDIG 3.0 is
+     * {@link MergeStandard#SEND_3_0}, EG-CG-W5R-1). That is exactly
      * {@code StudyValidationService.mergeStandardOf} on the same strings: the merge and the report
      * cannot disagree. {@link MergeStandard#UNKNOWN} with no conformance.
      */
@@ -1382,18 +1384,18 @@ public final class ReportAssembler
         {
             return MergeStandard.ofStandardName(null);
         }
-        return MergeStandard.ofStandardName(
-                TigLegs.isTig(conformance.standard) ? TigLegs.familyOfLeg(conformance.subStandard)
-                        : conformance.standard);
+        return TigLegs.mergeStandardOf(conformance.standard, conformance.version,
+                conformance.subStandard);
     }
 
 
     /**
      * The RELREC key a forward {@code RELREC} merge pairs the related records on under
      * {@code aStandard}, as {@code Rules_Report} states it (OD-9): SDTMIG 3.4 sec. 8.2's
-     * {@code (STUDYID, USUBJID, RELID)}, SENDIG 3.1.1 sec. 8.2's {@code (STUDYID, RELID)}, and
-     * under {@link MergeStandard#UNKNOWN} the inference the merge applied, spelled out — the
-     * assembler never sees the data, so it states the rule, not its outcome.
+     * {@code (STUDYID, USUBJID, RELID)}, SENDIG 3.1.1 sec. 8.2's {@code (STUDYID, RELID)}, SENDIG
+     * 3.0 sec. 8.3's {@code (STUDYID, USUBJID or POOLID, RELID)} (EG-CG-W5R-1), and under
+     * {@link MergeStandard#UNKNOWN} the inference the merge applied, spelled out — the assembler
+     * never sees the data, so it states the rule, not its outcome.
      *
      * @param aStandard
      *            the run's merge standard
@@ -1405,6 +1407,7 @@ public final class ReportAssembler
         {
         case SDTM -> "STUDYID, USUBJID, RELID";
         case SEND -> "STUDYID, RELID";
+        case SEND_3_0 -> "STUDYID, USUBJID or POOLID, RELID";
         case UNKNOWN -> "inferred from the data: STUDYID, RELID when RELREC carries POOLID,"
                 + " else STUDYID, USUBJID, RELID";
         };

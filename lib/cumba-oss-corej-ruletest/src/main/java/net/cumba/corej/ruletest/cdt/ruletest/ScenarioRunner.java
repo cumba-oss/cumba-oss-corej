@@ -1438,11 +1438,13 @@ public final class ScenarioRunner
         // cache carries the derived run standard. An undeclared library ("test") stays UNKNOWN,
         // the POOLID inference.
         // PLAN-engine-tig-standard-runs X-39: a TIG provider reads as its leg's family (its
-        // version carries the leg), exactly as StudyValidationService.mergeStandardOf
+        // version carries the leg), exactly as StudyValidationService.mergeStandardOf; any other
+        // library by name and version (TigLegs.mergeStandardOf): a SENDIG 3.0 library is
+        // SEND_3_0, its RELREC relationships scoped to the subject or pool (EG-CG-W5R-1)
         JoinCache joinCache = new JoinCache(null,
-                MergeStandard.ofStandardName(aLibrary != null
-                        ? TigLegs.familyOf(aLibrary.getStandard(), aLibrary.getVersion())
-                        : null));
+                aLibrary != null ? TigLegs.mergeStandardOf(aLibrary.getStandard(),
+                        aLibrary.getVersion(), TigLegs.legOf(aLibrary.getVersion()))
+                        : MergeStandard.UNKNOWN);
         // J-a fold R3 LOW: the cross-standard dataset names come from the resolved provider,
         // exactly as StudyValidationService derives them for a production run (Fix #218) — a
         // companion-wrapped ADaM scenario then SKIPs a rule whose whole Check depends on an SDTM
