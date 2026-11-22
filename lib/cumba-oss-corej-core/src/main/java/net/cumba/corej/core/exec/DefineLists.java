@@ -10,12 +10,14 @@ import net.cumba.corej.core.expr.eval.Vector;
 import net.cumba.corej.core.metadata.CdiscDomainResolver;
 
 /**
- * The three sponsor-Define-XML-backed dataset-level list functions of runbook wave 4
- * ({@code PLAN-list-functions} §2.2): what the Define declares — dataset names, a domain's variable
- * names, a domain's key variables — read through the run's define provider
- * ({@code DefineXmlMetadataProvider} / {@code OdmDefineXMLProvider}). {@code RuleRunner} SKIPs a
- * rule binding one of these before any row is read when no Define-XML is supplied (the descriptor's
- * {@code DEFINE} capability); {@link ListFunctionSupport#define} is the second layer.
+ * The sponsor-Define-XML-backed dataset-level list functions — the three of runbook wave 4
+ * ({@code PLAN-list-functions} §2.2) and {@code define_no_data_dataset_names()}
+ * ({@code PLAN-engine-gap-define-has-no-data}): what the Define declares — dataset names, a
+ * domain's variable names, a domain's key variables, the datasets marked as without data — read
+ * through the run's define provider ({@code DefineXmlMetadataProvider} /
+ * {@code OdmDefineXMLProvider}). {@code RuleRunner} SKIPs a rule binding one of these before any
+ * row is read when no Define-XML is supplied (the descriptor's {@code DEFINE} capability);
+ * {@link ListFunctionSupport#define} is the second layer.
  */
 public final class DefineLists
 {
@@ -28,6 +30,9 @@ public final class DefineLists
 
     /** {@code define_key_variables()}. */
     public static final String DEFINE_KEY_VARIABLES = "define_key_variables";
+
+    /** {@code define_no_data_dataset_names()}. */
+    public static final String DEFINE_NO_DATA_DATASET_NAMES = "define_no_data_dataset_names";
 
     private DefineLists()
     {
@@ -69,6 +74,31 @@ public final class DefineLists
         MetadataProvider define = ListFunctionSupport.define(run, DEFINE_DATASET_NAMES);
         return ListFunctionSupport.broadcast(DEFINE_DATASET_NAMES,
                 upperCaseAll(define.getDatasetNames()));
+    }
+
+
+    /**
+     * {@code define_no_data_dataset_names()} — the datasets the Define declares as planned but
+     * without data: the names of the {@code ItemGroupDef}s carrying {@code def:HasNoData="Yes"}
+     * (Define-XML 2.1 §5.3.11), upper-cased like {@code define_dataset_names()} so that
+     * {@code minus(define_dataset_names(), subtract=define_no_data_dataset_names())} is the set of
+     * datasets the Define says carry data. Not domain-scoped, version-independent. A bound Define
+     * without such a definition answers the empty list (a real answer, register NNL); no Define
+     * SKIPs the rule (the DEFINE need). ⚑ The mark is read from the parsed ODM only: on the
+     * degraded path (the Define-XML could not be parsed, the datatable define conversion stands
+     * alone) this answers the empty list, as {@code define_dataset_names()} does there (HND-D13).
+     *
+     * @param run
+     *            the evaluation run
+     * @param args
+     *            no arguments
+     * @return the broadcast list
+     */
+    public static Vector defineNoDataDatasetNames(EvalRun run, List<Vector> args)
+    {
+        MetadataProvider define = ListFunctionSupport.define(run, DEFINE_NO_DATA_DATASET_NAMES);
+        return ListFunctionSupport.broadcast(DEFINE_NO_DATA_DATASET_NAMES,
+                upperCaseAll(define.getNoDataDatasetNames()));
     }
 
 

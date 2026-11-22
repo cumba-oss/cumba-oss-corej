@@ -143,6 +143,7 @@ public final class ElementTable
             Map.entry("define_variable_names", new ListOf(Primitive.STRING)),
             Map.entry("define_dataset_names", new ListOf(Primitive.STRING)),
             Map.entry("define_key_variables", new ListOf(Primitive.STRING)),
+            Map.entry("define_no_data_dataset_names", new ListOf(Primitive.STRING)),
             Map.entry("get_column_order_from_dataset", new ListOf(Primitive.STRING)),
             Map.entry("dataset_names", new ListOf(Primitive.STRING)),
             Map.entry("study_domains", new ListOf(Primitive.STRING)),

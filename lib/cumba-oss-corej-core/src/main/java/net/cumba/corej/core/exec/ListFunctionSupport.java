@@ -49,11 +49,12 @@ public final class ListFunctionSupport
             LibraryLists.GET_MODEL_FILTERED_VARIABLES, LibraryLists.VALID_CODELIST_DATES,
             LibraryLists.CODELIST_TERMS, LibraryLists.CT_CLASS_TERMS, ParentModelColumnOrder.NAME,
             DefineLists.DEFINE_VARIABLE_NAMES, DefineLists.DEFINE_DATASET_NAMES,
-            DefineLists.DEFINE_KEY_VARIABLES, InventoryLists.GET_COLUMN_ORDER_FROM_DATASET,
-            InventoryLists.DATASET_NAMES, InventoryLists.STUDY_DOMAINS,
-            InventoryLists.SPLIT_SIBLING_LENGTH_MISMATCH, InventoryLists.DUPLICATE_LABEL_VARIABLES,
-            Minus.NAME, Union.NAME, CdashModelReads.ROOTS, CdashModelReads.TIMING_FIELDS,
-            PkNormalization.UNIT_TERMS, CollectedDateConvention.NAME);
+            DefineLists.DEFINE_KEY_VARIABLES, DefineLists.DEFINE_NO_DATA_DATASET_NAMES,
+            InventoryLists.GET_COLUMN_ORDER_FROM_DATASET, InventoryLists.DATASET_NAMES,
+            InventoryLists.STUDY_DOMAINS, InventoryLists.SPLIT_SIBLING_LENGTH_MISMATCH,
+            InventoryLists.DUPLICATE_LABEL_VARIABLES, Minus.NAME, Union.NAME, CdashModelReads.ROOTS,
+            CdashModelReads.TIMING_FIELDS, PkNormalization.UNIT_TERMS,
+            CollectedDateConvention.NAME);
 
     private ListFunctionSupport()
     {

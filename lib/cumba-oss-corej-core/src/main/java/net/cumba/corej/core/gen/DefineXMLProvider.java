@@ -125,6 +125,23 @@ public interface DefineXMLProvider
 
 
     /**
+     * {@code PLAN-engine-gap-define-has-no-data} (EG-2, board G-612): the names of the dataset
+     * definitions the Define-XML marks as planned but without data — the {@code ItemGroupDef}s
+     * carrying {@code def:HasNoData="Yes"} (Define-XML 2.1 §5.3.11), in declaration order. Exactly
+     * the value {@code "Yes"} marks a definition (any other value, or none, marks nothing — a wrong
+     * value is define conformance's finding); a nameless or blank-named definition is skipped, as
+     * {@link #getDatasetNames()} skips it. Version-independent. The default marks nothing; only the
+     * ODM reader overrides it.
+     *
+     * @return the marked dataset names, never {@code null}
+     */
+    default List<String> getNoDataDatasetNames()
+    {
+        return List.of();
+    }
+
+
+    /**
      * Returns the key variables for a dataset as defined in Define-XML.
      *
      * @param datasetName

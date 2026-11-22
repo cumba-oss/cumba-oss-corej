@@ -156,6 +156,7 @@ class QualifiedNameUniformityTest
             day | x | N | V:day(@D)
             define_dataset_names | - | - | nullary
             define_key_variables | - | - | nullary
+            define_no_data_dataset_names | - | - | nullary
             define_variable_decode_matches | name | - | varname() only (compileDefineVariableDecodeMatches refuses any other argument)
             define_variable_names | - | - | nullary
             dictionary_available | type | - | static string
@@ -896,7 +897,7 @@ class QualifiedNameUniformityTest
     {
         // +1 descriptor / +2 parameters / +1 accessor since PLAN-library-template-label-resolution
         // (matches_label_template(label, template) and label_template(…, "LIBRARY")).
-        assertEquals(177, FunctionRegistry.all().size(),
+        assertEquals(178, FunctionRegistry.all().size(),
                 "registered descriptors (165 + any / all / none / joined, PLAN-cg0218; + 2"
                         + " column-status predicates, PLAN-present-empty-column-fold; + the nullary"
                         + " get_permitted_column_order, PLAN-permitted-addition-position; + union,"
@@ -918,7 +919,7 @@ class QualifiedNameUniformityTest
                         + " + model_qualifier_name, PLAN-engine-model-qualifier-fragment G-414;"
                         + " + define_variable_term_code, PLAN-corej-engine-pack-l-gaps EG-FSC-03;"
                         + " + pk_normalization / pk_unit_terms, U4; + collected_date_convention,"
-                        + " P10b)");
+                        + " P10b; + define_no_data_dataset_names, PLAN-engine-gap-define-has-no-data)");
         assertEquals(324,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
@@ -1067,7 +1068,8 @@ class QualifiedNameUniformityTest
         // +2 for the levels of var_codelist_term_synonyms / _pref_terms
         // (PLAN-corej-engine-cdash-codelist-synonyms G-514).
         // +2 for ds_is_nonstandard's name and level (PLAN-corej-engine-pack-l-gaps EG-FSC-01).
-        assertEquals(191, rows.stream().filter(r -> !r.name()).count(),
+        // +1 for the nullary define_no_data_dataset_names (PLAN-engine-gap-define-has-no-data).
+        assertEquals(192, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 2 put / putn format, PLAN-feature-engine-language EL3;"
                         + " + 1 var_vlm_origin_types_unexplained level, EL6-VLM;"

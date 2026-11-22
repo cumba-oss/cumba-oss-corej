@@ -414,6 +414,16 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
 
 
     @Override
+    public List<String> getNoDataDatasetNames()
+    {
+        // The def:HasNoData mark is read from the ODM only (HND-D4): the datatable-backed define
+        // carries no such attribute, and when the ODM declares no ItemGroupDef (the case the
+        // fallback above serves) no definition can carry the mark either.
+        return define.getNoDataDatasetNames();
+    }
+
+
+    @Override
     public List<String> getKeyVariables(String domain)
     {
         // The Define-XML KeySequence ordering is authoritative and read straight from the ODM

@@ -504,6 +504,31 @@ class StudyRuleClassifierTest
     }
 
 
+    /**
+     * {@code PLAN-engine-gap-define-has-no-data} row 9: the companion shape (COREJ-SDTM-4813 /
+     * COREJ-SEND-4507) reads {@code define_no_data_dataset_names()} alone — a study-level fact, so
+     * one finding per study; and the subtracting shape of COREJ-SDTM-4807 stays study-level.
+     */
+    @Test
+    void defineNoDataDatasetNamesIsAStudyLevelFact() throws Exception
+    {
+        Rule companion = ruleWithOperations("{\"name\": \"$no_data_datasets\", \"expression\":"
+                + " \"define_no_data_dataset_names()\"}", "$no_data_datasets");
+        assertNull(companion.getLoadError(), companion.getLoadError());
+        assertTrue(StudyRuleClassifier.isAnchorEligible(companion),
+                "define_no_data_dataset_names reads the Define, never the dataset under evaluation");
+
+        Rule subtracting = ruleWithOperations(
+                "{\"name\": \"$no\", \"expression\": \"define_no_data_dataset_names()\"},"
+                        + " {\"name\": \"$def\", \"expression\":"
+                        + " \"minus(define_dataset_names(), subtract=$no)\"}",
+                "$def");
+        assertNull(subtracting.getLoadError(), subtracting.getLoadError());
+        assertTrue(StudyRuleClassifier.isAnchorEligible(subtracting),
+                "minus over the two define lists stays study-level");
+    }
+
+
     /** `minus` composes two operands; both must themselves be study-level. */
     @Test
     void minusIsStudySafeOnlyWhenBothOperandsAre() throws Exception

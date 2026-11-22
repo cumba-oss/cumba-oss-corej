@@ -75,6 +75,22 @@ class RuleClassifierTest
     }
 
 
+    /**
+     * {@code PLAN-engine-gap-define-has-no-data} row 6b (CL-EG2 MED-1): the companion shape — a
+     * binding of {@code define_no_data_dataset_names()} read by {@code not empty(…)} — derives
+     * {@code STUDY}. Without the name in {@code ListFunctionSupport.FUNCTION_NAMES}
+     * {@code callUsage} gave the call no usage and the derivation answered {@code null}.
+     */
+    @Test
+    void theCompanionShapeOverTheNoDataListDerivesStudy()
+    {
+        assertEquals(Sensitivity.STUDY,
+                sensitivity("{\"Bindings\":[{\"name\":\"$no_data_datasets\",\"expression\":"
+                        + "\"define_no_data_dataset_names()\"}],"
+                        + "\"Check\":{\"expression\":\"not empty($no_data_datasets)\"}}"));
+    }
+
+
     private static String binding(String aExpression)
     {
         return "{\"Bindings\":[{\"name\":\"$b\",\"expression\":\"" + aExpression + "\"}],"

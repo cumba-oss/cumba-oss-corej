@@ -61,9 +61,9 @@ class BuiltinFunctionsRegistrationTest
             "cdash_model_roots/1/VALUE", "cdash_model_timing_fields/0/VALUE",
             // PLAN-ct-class-exemption-data-rules CC1: the class-exemption lookup
             "ct_class_terms/2-3/VALUE", "dataset_names/0/VALUE", "define_dataset_names/0/VALUE",
-            "define_key_variables/0/VALUE", "define_variable_names/0/VALUE",
-            "duplicate_label_variables/0/VALUE", "expected_variables/0/VALUE",
-            "get_column_order_from_dataset/0/VALUE",
+            "define_key_variables/0/VALUE", "define_no_data_dataset_names/0/VALUE",
+            "define_variable_names/0/VALUE", "duplicate_label_variables/0/VALUE",
+            "expected_variables/0/VALUE", "get_column_order_from_dataset/0/VALUE",
             // PLAN-corej-engine-pack-l-gaps G-517: library_domain=
             "get_column_order_from_library/0-2/VALUE", "get_dataset_filtered_variables/0-2/VALUE",
             "get_model_column_order/0/VALUE", "get_permitted_column_order/0/VALUE",

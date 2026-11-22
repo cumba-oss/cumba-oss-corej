@@ -90,6 +90,8 @@ public final class StudyRuleClassifier
      */
     private static final Set<String> STUDY_LEVEL_FUNCTIONS = Set.of("dataset_names",
             "define_dataset_names", "study_domains", "standard_domains", "minus", "union",
+            // PLAN-engine-gap-define-has-no-data (EG-2): the Define's def:HasNoData definitions
+            "define_no_data_dataset_names",
             // runbook W1b DP1a: whether the run was given a Define-XML — one finding per study
             "define_available");
 
@@ -337,9 +339,10 @@ public final class StudyRuleClassifier
         if (isStudyLevelFunction(name))
         {
             // Wave 4 (PLAN-list-functions D-W4-6): the study-level list functions
-            // (dataset_names, define_dataset_names, study_domains, standard_domains) interrogate
-            // the study inventory or the Define, never the primary table; minus is study-safe
-            // exactly when every operand is — the operation-era recursive rule, as an operand walk.
+            // (dataset_names, define_dataset_names, define_no_data_dataset_names, study_domains,
+            // standard_domains) interrogate the study inventory or the Define, never the primary
+            // table; minus is study-safe exactly when every operand is — the operation-era
+            // recursive rule, as an operand walk.
             return anyReadsPrimaryDataset(call.args(), rule)
                     || anyReadsPrimaryDataset(List.copyOf(call.kwargs().values()), rule);
         }

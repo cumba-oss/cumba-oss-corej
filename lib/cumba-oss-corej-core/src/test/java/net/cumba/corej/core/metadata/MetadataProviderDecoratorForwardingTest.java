@@ -322,6 +322,8 @@ class MetadataProviderDecoratorForwardingTest
                 List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
         assertEquals("BASE:define-version", p.getDefineVersion());
         assertEquals(List.of("BASE:keys/AE"), p.getKeyVariables("AE"));
+        assertEquals(List.of("BASE:no-data-datasets"), p.getNoDataDatasetNames(),
+                "PLAN-engine-gap-define-has-no-data: the def:HasNoData definitions, the base's");
         assertEquals(List.of(Map.of("name", "BASE:model-variables/AE")), p.getModelVariables("AE"));
         assertEquals(List.of("BASE:ct-packages"), p.getPublishedCtPackages());
         assertEquals(List.of("BASE:standard-variables"), p.getStandardVariableNames());
@@ -540,6 +542,13 @@ class MetadataProviderDecoratorForwardingTest
         public List<String> getDatasetNames()
         {
             return list("datasets");
+        }
+
+
+        @Override
+        public List<String> getNoDataDatasetNames()
+        {
+            return list("no-data-datasets");
         }
 
 
