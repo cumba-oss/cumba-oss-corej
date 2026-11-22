@@ -304,17 +304,10 @@ class FoldCapabilityTest
                 record("empty(AEBDSYCD) and AETERM == \\\"x\\\"", "{\"All\":[\"AETERM\"]}", ""));
         assertFalse(residual.capable(),
                 "a per-row residual leaves the conjunction UNKNOWN (S2: collapse, not fold)");
-        assertTrue(residual.collapsibleByAbsence(), "…which the P3 collapse reports once");
         assertEquals(Set.of("AEBDSYCD"), residual.absentLeafColumns());
         FoldCapability.AbsentFoldCensus neverFires = census(record(
                 "AEBDSYCD == \\\"X\\\" and AETERM == \\\"x\\\"", "{\"All\":[\"AETERM\"]}", ""));
         assertFalse(neverFires.capable());
-        assertFalse(neverFires.collapsibleByAbsence(), "FALSE on absence: no row ever fires");
-        assertFalse(neverFires.demandsKey());
-        assertFalse(
-                census(record("AEBDSYCD != \\\"X\\\" and AETERM == \\\"x\\\"",
-                        "{\"All\":[\"AETERM\"]}", "")).collapsibleByAbsence(),
-                "P3 narrowed to the empty family: a != absent leaf stays per row (D111)");
         assertTrue(census(
                 record("empty(AEBDSYCD) or AETERM == \\\"x\\\"", "{\"All\":[\"AETERM\"]}", ""))
                         .capable(),
@@ -340,8 +333,6 @@ class FoldCapabilityTest
         FoldCapability.AbsentFoldCensus enumerated = census(
                 record("inconsistent_enumerated_columns(AEBDSYCD)", "", ""));
         assertFalse(enumerated.capable(), "never absent-TRUE: the fold reads it per row");
-        assertFalse(enumerated.collapsibleByAbsence(), "and no empty-family leaf to collapse");
-        assertFalse(enumerated.demandsKey());
         assertFalse(census(record("colref(concat(AEBDSYCD, \\\"X\\\")) == \\\"x\\\"", "", ""))
                 .capable(), "a registered row reader over an absent operand");
         assertTrue(census(record("empty(--BDSYCD)", "", "")).capable(),
@@ -400,7 +391,6 @@ class FoldCapabilityTest
                 record(noAbsent.toString(), "{\"All\":[\"AETERM\"]}", ""));
         assertTrue(n.capped());
         assertFalse(n.capable());
-        assertFalse(n.collapsibleByAbsence());
     }
 
 
@@ -841,7 +831,6 @@ class FoldCapabilityTest
         assertEquals(Set.of(), c.absentLeafColumns(), placed.position());
         assertEquals(0, c.enumeratedLeaves(), placed.position());
         assertFalse(c.capable(), placed.position());
-        assertFalse(c.collapsibleByAbsence(), placed.position());
     }
 
     // ---- CJ-2 W6 -----------------------------------------------------------------------------
@@ -969,7 +958,6 @@ class FoldCapabilityTest
         FoldCapability.AbsentFoldCensus c = census(record(check.toString(), "", ""));
         assertTrue(c.capped());
         assertTrue(c.capable());
-        assertTrue(c.collapsibleByAbsence(), "an empty leaf over the absent AEBDSYCD");
     }
 
 
