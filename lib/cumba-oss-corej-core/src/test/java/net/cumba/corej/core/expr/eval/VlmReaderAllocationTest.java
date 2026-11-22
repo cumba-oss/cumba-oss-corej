@@ -25,7 +25,10 @@ import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
 import net.cumba.corej.core.metadata.VlmResolver;
 import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueType;
+import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,6 +67,20 @@ import org.junit.jupiter.api.io.TempDir;
  * Pitest's coverage instrumentation allocates inside the measured methods. Planted control: a
  * reader that copies the present text ({@code new String(s)}) reds it.
  * </p>
+ *
+ * <p>
+ * ⚑ <b>The numeric arm</b> (review CL-P29b LOW-1): the same value list over a {@code DOUBLE}
+ * {@code LBTESTCD}. A present numeric cell has no stored text, so reading it allocates (the cell's
+ * data value, its missing identity, its formatted text): the bound is not zero but <b>one read per
+ * check</b>, the bytes the probe measures for reading that column directly three times per row with
+ * the calls the reader's {@code cell} and {@code text} make once between them ({@code getValue},
+ * {@code getDataValue}, {@code TypedValue.missingIdentityOf}, {@code getValueAsString}). The reader
+ * that read the cell again in {@code text} allocated a second data value per check, beyond that
+ * bound. This arm runs in a probe JVM of its own <b>in the interpreter</b> ({@code -Xint}, fewer
+ * rows): the interpreter allocates exactly what the code says, so the calibration's read and the
+ * reader's are the same bytes whatever the compiler would eliminate in one loop and not the other.
+ * Planted control: {@code text} reading the table afresh on every call reds it.
+ * </p>
  */
 class VlmReaderAllocationTest
 {
@@ -77,10 +94,20 @@ class VlmReaderAllocationTest
     /** The accessor whose value list both tables resolve; every row answers {@code float}. */
     static final String EXPRESSION = "vlm_data_type(varname()) == \"float\"";
 
+    /** The present numeric where-clause value of the numeric arm; it is NE SODIUM. */
+    static final double NUMERIC_CODE = 1.5;
+
+    /** The where-clause checks a row makes before it selects the SODIUM entry. */
+    static final int CHECKS = 3;
+
+    /** Rows per evaluation of the numeric arm, which runs in the interpreter. */
+    static final int NUMERIC_ROWS = 5_000;
+
     private static Map<String, long[]> measured = Map.of();
 
     /**
-     * Runs the probe JVM once; each test asserts one fact of its output.
+     * Runs the two probe JVMs (the string arm compiled, the numeric arm interpreted); each test
+     * asserts one fact of their output.
      *
      * @param dir
      *            a scratch directory for the result and the log
@@ -90,24 +117,9 @@ class VlmReaderAllocationTest
     @BeforeAll
     static void measure(@TempDir Path dir) throws Exception
     {
-        Path result = dir.resolve("allocated.txt");
-        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        Process probe = new ProcessBuilder(java, "-Xmx512m", "-XX:-DoEscapeAnalysis",
-                "-Duser.home=" + System.getProperty("user.home"), "-cp",
-                System.getProperty("java.class.path"), Probe.class.getName(), result.toString())
-                        .redirectErrorStream(true).redirectOutput(dir.resolve("probe.log").toFile())
-                        .start();
-        assertTrue(probe.waitFor(300, TimeUnit.SECONDS), "the probe JVM finished");
-        assertEquals(0, probe.exitValue(), () -> read(dir.resolve("probe.log")));
         Map<String, long[]> bytes = new HashMap<>();
-        for (String line : Files.readAllLines(result))
-        {
-            String[] parts = line.split(" ", -1);
-            bytes.put(parts[0], new long[]
-            {
-                    Long.parseLong(parts[1]), Long.parseLong(parts[2])
-            });
-        }
+        probe(dir, Probe.STRING, "-XX:-DoEscapeAnalysis", bytes);
+        probe(dir, Probe.NUMERIC, "-Xint", bytes);
         measured = bytes;
         long[] subject = bytes.get("subject");
         long[] twin = bytes.get("twin");
@@ -117,6 +129,40 @@ class VlmReaderAllocationTest
                         + " beyond the twin %.2f B per resolve%n",
                 ROWS, subject[0], subject[0] / (double) ROWS, twin[0], twin[0] / (double) ROWS,
                 (subject[0] - twin[0]) / (double) ROWS);
+        long[] numeric = bytes.get("numeric");
+        long[] numericTwin = bytes.get("numericTwin");
+        long[] oneRead = bytes.get("oneRead");
+        System.out.printf(
+                "VlmReaderAllocationTest numeric arm (%d resolves each, interpreted): %d B, twin"
+                        + " %d B, beyond the twin %.2f B per resolve; one read per check %.2f B per"
+                        + " resolve%n",
+                NUMERIC_ROWS, numeric[0], numericTwin[0],
+                (numeric[0] - numericTwin[0]) / (double) NUMERIC_ROWS,
+                oneRead[0] / (double) NUMERIC_ROWS);
+    }
+
+
+    /** Runs one probe JVM in {@code aMode} with the JIT option {@code aJit}; adds its lines. */
+    private static void probe(Path aDir, String aMode, String aJit, Map<String, long[]> aBytes)
+        throws Exception
+    {
+        Path result = aDir.resolve(aMode + ".txt");
+        Path log = aDir.resolve(aMode + ".log");
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process probe = new ProcessBuilder(java, "-Xmx512m", aJit,
+                "-Duser.home=" + System.getProperty("user.home"), "-cp",
+                System.getProperty("java.class.path"), Probe.class.getName(), result.toString(),
+                aMode).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        assertTrue(probe.waitFor(300, TimeUnit.SECONDS), "the probe JVM finished");
+        assertEquals(0, probe.exitValue(), () -> read(log));
+        for (String line : Files.readAllLines(result))
+        {
+            String[] parts = line.split(" ", -1);
+            aBytes.put(parts[0], new long[]
+            {
+                    Long.parseLong(parts[1]), Long.parseLong(parts[2])
+            });
+        }
     }
 
 
@@ -126,6 +172,10 @@ class VlmReaderAllocationTest
     {
         assertEquals(ROWS, measured.get("subject")[1], "the present LBTESTCD XXX is NE SODIUM");
         assertEquals(ROWS, measured.get("twin")[1], "the absent LBTESTCD reads \"\", NE SODIUM");
+        assertEquals(NUMERIC_ROWS, measured.get("numeric")[1],
+                "the present LBTESTCD 1.5 is NE SODIUM");
+        assertEquals(NUMERIC_ROWS, measured.get("numericTwin")[1],
+                "the absent LBTESTCD reads \"\", NE SODIUM");
     }
 
 
@@ -139,6 +189,26 @@ class VlmReaderAllocationTest
                         "reading a present where-clause cell allocated %d B beyond the twin over %d"
                                 + " resolves (%.2f B per resolve)",
                         beyond, ROWS, beyond / (double) ROWS));
+    }
+
+
+    /**
+     * Reading a present numeric where-clause cell allocates no more than one read of it per check:
+     * {@code text} reuses what {@code cell} read for the same variable and row.
+     */
+    @Test
+    void aPresentNumericWhereClauseCellIsReadOncePerCheck()
+    {
+        long beyond = measured.get("numeric")[0] - measured.get("numericTwin")[0];
+        long oneRead = measured.get("oneRead")[0];
+        assertTrue(oneRead > 0, "reading a double cell allocates (the bound is not vacuous)");
+        assertTrue(beyond < oneRead + ALLOWANCE_PER_RESOLVE * NUMERIC_ROWS,
+                () -> String.format(
+                        "reading a present numeric where-clause cell allocated %d B beyond the twin"
+                                + " over %d resolves (%.2f B per resolve), one read per check is"
+                                + " %d B (%.2f B per resolve)",
+                        beyond, NUMERIC_ROWS, beyond / (double) NUMERIC_ROWS, oneRead,
+                        oneRead / (double) NUMERIC_ROWS));
     }
 
 
@@ -158,6 +228,12 @@ class VlmReaderAllocationTest
     static final class Probe
     {
 
+        /** The mode of the string arm: the present text against the absent twin. */
+        static final String STRING = "string";
+
+        /** The mode of the numeric arm: the present double against the absent twin. */
+        static final String NUMERIC = "numeric";
+
         private Probe()
         {
         }
@@ -168,7 +244,7 @@ class VlmReaderAllocationTest
          * three measured evaluations per arm.
          *
          * @param args
-         *            the result file
+         *            the result file and the mode ({@link #STRING} or {@link #NUMERIC})
          * @throws Exception
          *             on a failure to read the fixture or write the result
          */
@@ -182,8 +258,21 @@ class VlmReaderAllocationTest
             }
             VlmResolver resolver = resolver();
             Expr expr = CheckExpressionParser.parse(EXPRESSION);
-            IDataTable subject = lb(true);
-            IDataTable twin = lb(false);
+            if (NUMERIC.equals(args[1]))
+            {
+                // interpreted (class comment): no warm-up to wait for; the least of three passes
+                // leaves the first pass's class loading out
+                IDataTable numeric = lbNumeric(NUMERIC_ROWS);
+                IDataTable twin = lb(false, NUMERIC_ROWS);
+                long[] n = least(mx, expr, numeric, resolver);
+                long[] t = least(mx, expr, twin, resolver);
+                long r = oneRead(mx, numeric, NUMERIC_ROWS);
+                Files.writeString(Path.of(args[0]), "numeric " + n[0] + " " + n[1]
+                        + "\nnumericTwin " + t[0] + " " + t[1] + "\noneRead " + r + " 0\n");
+                return;
+            }
+            IDataTable subject = lb(true, ROWS);
+            IDataTable twin = lb(false, ROWS);
             for (int i = 0; i < 3; i++)
             {
                 NativeExprEvaluator.evaluate(expr, ctx(subject, resolver));
@@ -193,6 +282,41 @@ class VlmReaderAllocationTest
             long[] t = least(mx, expr, twin, resolver);
             Files.writeString(Path.of(args[0]),
                     "subject " + s[0] + " " + s[1] + "\ntwin " + t[0] + " " + t[1] + "\n");
+        }
+
+
+        /**
+         * The least allocation of three passes that read the numeric table's LBTESTCD once per
+         * check of every row, with the calls the reader's {@code cell} and {@code text} make
+         * between them.
+         */
+        private static long oneRead(com.sun.management.ThreadMXBean aMx, IDataTable aTable,
+                int aRows)
+        {
+            IDataTableColumn column = aTable.getColumn(0);
+            long least = Long.MAX_VALUE;
+            long sink = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                long before = aMx.getCurrentThreadAllocatedBytes();
+                for (int row = 0; row < aRows; row++)
+                {
+                    for (int check = 0; check < CHECKS; check++)
+                    {
+                        Object raw = column.getValue(row);
+                        IDataValue value = column.getDataValue(row);
+                        MissingValue kind = TypedValue.missingIdentityOf(value);
+                        String text = value.getValueAsString();
+                        sink += text.length() + (raw instanceof String || kind != null ? 0 : 1);
+                    }
+                }
+                least = Math.min(least, aMx.getCurrentThreadAllocatedBytes() - before);
+            }
+            if (sink != 3L * aRows * CHECKS * (String.valueOf(NUMERIC_CODE).length() + 1))
+            {
+                throw new IllegalStateException("the numeric column reads " + sink);
+            }
+            return least;
         }
 
 
@@ -248,10 +372,10 @@ class VlmReaderAllocationTest
 
 
         /** LB with ({@code aPresent}) or without the where-clause column LBTESTCD. */
-        private static IDataTable lb(boolean aPresent)
+        private static IDataTable lb(boolean aPresent, int aRows)
         {
-            Object[] code = new Object[ROWS];
-            Object[] result = new Object[ROWS];
+            Object[] code = new Object[aRows];
+            Object[] result = new Object[aRows];
             Arrays.fill(code, "XXX");
             Arrays.fill(result, "1");
             if (aPresent)
@@ -271,6 +395,23 @@ class VlmReaderAllocationTest
             {
                     DataValueType.STRING
             }, result);
+        }
+
+
+        /** LB whose where-clause column LBTESTCD is a {@code DOUBLE}, {@value #NUMERIC_CODE}. */
+        private static IDataTable lbNumeric(int aRows)
+        {
+            Object[] code = new Object[aRows];
+            Object[] result = new Object[aRows];
+            Arrays.fill(code, NUMERIC_CODE);
+            Arrays.fill(result, "1");
+            return GroupingFixtures.table("LB", new String[]
+            {
+                    "LBTESTCD", "LBSTRESC"
+            }, new DataValueType[]
+            {
+                    DataValueType.DOUBLE, DataValueType.STRING
+            }, code, result);
         }
 
 

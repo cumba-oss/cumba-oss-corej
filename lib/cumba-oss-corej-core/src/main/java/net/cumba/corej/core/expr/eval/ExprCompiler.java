@@ -7581,6 +7581,14 @@ public final class ExprCompiler
      * the per-row path. The memo is mutable, and safe because the reader is confined to the thread
      * of the {@link ComputedVector} that owns it, which must not be shared across rule threads.
      * </p>
+     *
+     * <p>
+     * A second one-entry memo keeps the value {@link #cell} read (the stored string, or the cell's
+     * data value) for its variable and row, and {@link #text} answers from it when asked for the
+     * same pair, as the matcher does directly after a present state: a numeric where-clause cell is
+     * then read once per check, not twice (each read of a double cell builds a data value). Asked
+     * for another pair, {@link #text} reads afresh (the tooltip's {@code ModelCells} precedent).
+     * </p>
      */
     private static final class VlmCells implements ValueLevelReader
     {
@@ -7593,6 +7601,15 @@ public final class ExprCompiler
         private @Nullable String lastName;
 
         private int lastIndex = -1;
+
+        /** The variable {@link #lastValue} was read for by {@link #cell}; {@code null} before. */
+        private @Nullable String lastCellVariable;
+
+        /** The row {@link #lastValue} was read at. */
+        private int lastCellRow = -1;
+
+        /** What {@link #cell} read last: the stored {@link String} or the cell's data value. */
+        private @Nullable Object lastValue;
 
         VlmCells(IDataTable aTable, DataTableMeta aMeta)
         {
@@ -7621,23 +7638,42 @@ public final class ExprCompiler
                 return ValueLevelCell.State.ABSENT;
             }
             IDataTableColumn column = table.getColumn(idx);
-            if (column.getValue(aRow) instanceof String)
+            Object raw = column.getValue(aRow);
+            if (raw instanceof String)
             {
+                remember(aVariable, aRow, raw);
                 return ValueLevelCell.State.TEXT;
             }
+            IDataValue value = column.getDataValue(aRow);
+            remember(aVariable, aRow, value);
             // missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49): a kind, else
             // MIS
-            MissingValue kind = TypedValue.missingIdentityOf(column.getDataValue(aRow));
+            MissingValue kind = TypedValue.missingIdentityOf(value);
             return kind != null ? ValueLevelCell.missing(kind) : ValueLevelCell.State.TEXT;
+        }
+
+
+        private void remember(String aVariable, int aRow, Object aValue)
+        {
+            lastCellVariable = aVariable;
+            lastCellRow = aRow;
+            lastValue = aValue;
         }
 
 
         @Override
         public String text(String aVariable, int aRow)
         {
-            IDataTableColumn column = table.getColumn(index(aVariable));
-            return column.getValue(aRow) instanceof String s ? s
-                    : column.getDataValue(aRow).getValueAsString();
+            Object value = lastValue;
+            if (value == null || aRow != lastCellRow || !aVariable.equals(lastCellVariable))
+            {
+                // outside the protocol the table is read afresh
+                IDataTableColumn column = table.getColumn(index(aVariable));
+                Object raw = column.getValue(aRow);
+                value = raw instanceof String ? raw : column.getDataValue(aRow);
+            }
+            // else the protocol: the value cell read directly before, a present one
+            return value instanceof String s ? s : ((IDataValue) value).getValueAsString();
         }
     }
 
