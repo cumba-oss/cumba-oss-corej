@@ -63,6 +63,12 @@ class BindingReaderCensusTest
                     "QK19 (b): walks compiled binding EXPRESSIONS for domain= grouped call"
                             + " sites (the effective Check's closure + unreferenced bindings);"
                             + " never evaluates a binding (PLAN-structural-group-key-check SG-2)"),
+            Map.entry("core/exec/FunctionPartners.java",
+                    "FMV-G2 sitesOf: walks compiled binding EXPRESSIONS in authored order (then"
+                            + " the Check and the levels) for the keyed cross-dataset function"
+                            + " calls that become merge parts, a site's via naming the bindings"
+                            + " it stands in; never evaluates a binding"
+                            + " (PLAN-feature-finding-merge-function-partners)"),
             Map.entry("core/exec/RuleRunner.java",
                     "R10 one BindingValue per compiled binding in authored order, I2 operand"
                             + " gate over compiled expressions"),
