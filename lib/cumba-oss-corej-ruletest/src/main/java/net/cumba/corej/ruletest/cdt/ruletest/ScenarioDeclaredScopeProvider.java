@@ -219,9 +219,7 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
     /**
      * The scenario's {@code class=} declaration, verbatim, or {@code null} when it declares none —
-     * what the class axis of the scope gate ({@code ScenarioScopeGate}) judges. The gate judges the
-     * class axis only on a declared class, by design; the class a rule READS is
-     * {@link #datasetClass}.
+     * the first step of {@link #datasetClass}, the class the scope gate judges and a rule reads.
      *
      * @param aPrimary
      *            the scenario's primary dataset
@@ -241,9 +239,10 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
      * scenario's provider ({@code getDatasetClass}: the store's ladder under {@code #library-ref},
      * an inline {@code #library dataset-class}) and, where that answers nothing or no library slot
      * is occupied, by {@link DatasetClassLadder}'s tiers that need no Library: the curated map and
-     * the column sniffer (and ADaM OTHER under an ADaM standard). The scope gate keeps judging the
-     * class axis on a declared class only ({@link #declaredClass}). {@code ScenarioRunner} and
-     * {@code ScenarioCapture} both call it, so capture and factory agree.
+     * the column sniffer (and ADaM OTHER under an ADaM standard). The scope gate
+     * ({@code ScenarioScopeGate}, coordinator ruling after RV-DSCLASS), {@code ScenarioRunner} and
+     * {@code ScenarioCapture} all judge this one class, so the harness admits a dataset to a rule
+     * exactly where production's {@code DatasetRuleResolver} does, and capture and factory agree.
      *
      * @param aPrimary
      *            the scenario's primary dataset

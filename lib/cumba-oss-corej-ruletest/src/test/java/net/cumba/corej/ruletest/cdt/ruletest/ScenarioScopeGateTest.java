@@ -68,6 +68,14 @@ class ScenarioScopeGateTest
     }
 
 
+    /** One row of an SDTM-shaped dataset: USUBJID, DOMAIN = {@code aDomain}, and a topic column. */
+    private static OverlayDataTable sdtm(String aDatasetLine, String aDomain, String aTopic)
+    {
+        return CdtLoader.parse(aDatasetLine + "\ncol USUBJID type=Char\ncol DOMAIN type=Char\ncol "
+                + aTopic + " type=Char\n---\n01 | " + aDomain + " | X\n", "ScenarioScopeGateTest");
+    }
+
+
     private static OverlayDataTable table(String aDatasetLine, String... aColumns)
     {
         StringBuilder cdt = new StringBuilder(aDatasetLine).append('\n');
@@ -182,6 +190,38 @@ class ScenarioScopeGateTest
         assertEquals("data structure " + BDS + " not in Scope.Classes.Include [" + OCCDS + "]",
                 ScenarioScopeGate.describeScopeMismatch(rule(occdsClass),
                         table("dataset ADLB", "USUBJID", "PARAMCD")));
+    }
+
+
+    /**
+     * The class axis is judged on the class production's ladder gives the dataset
+     * ({@link ScenarioDeclaredScopeProvider#datasetClass}), not only on a declared {@code class=}
+     * (coordinator ruling after RV-DSCLASS): an AE without {@code class=} is EVENTS (curated map)
+     * and a FINDINGS-scoped rule skips it, as production's {@code DatasetRuleResolver} does; a
+     * custom XX with an {@code XXTESTCD} topic is FINDINGS (sniffer) and runs it; a declared class
+     * still wins; a dataset nothing places keeps the structure-set path (no SDTM verdict).
+     */
+    @Test
+    void theClassAxisIsJudgedOnTheLaddersClass()
+    {
+        Scope findings = domains("ALL");
+        findings.setClasses(classes(List.of("FINDINGS"), null));
+        assertEquals("class EVENTS not in Scope.Classes.Include [FINDINGS]",
+                ScenarioScopeGate.describeScopeMismatch(rule(findings),
+                        sdtm("dataset AE", "AE", "AETERM")),
+                "no class=: the ladder places AE in EVENTS, so a FINDINGS rule never runs there");
+        assertNull(
+                ScenarioScopeGate.describeScopeMismatch(rule(findings),
+                        sdtm("dataset XX", "XX", "XXTESTCD")),
+                "no class=: the sniffer places XX (XXTESTCD) in FINDINGS");
+        assertNull(
+                ScenarioScopeGate.describeScopeMismatch(rule(findings),
+                        sdtm("dataset AE class=FINDINGS", "AE", "AETERM")),
+                "a declared class= wins over the ladder");
+        assertNull(
+                ScenarioScopeGate.describeScopeMismatch(rule(findings),
+                        table("dataset ZZ", "USUBJID", "ZZVAL")),
+                "nothing places ZZ: no SDTM class verdict, as before");
     }
 
 
