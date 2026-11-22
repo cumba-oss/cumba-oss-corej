@@ -917,6 +917,20 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
     }
 
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * Exactly {@code "Yes"} marks a definition (HND-D2): Define-XML 2.1 §5.3.11 allows no other
+     * value, and define conformance reports any other spelling (also {@code "yes"}), so a wrong
+     * value is that check's finding, never re-interpreted here. The precedent is this reader's
+     * strict {@code def:ExtendedValue} read ({@link #extendedValues}, {@code "Yes".equals}); the
+     * one lenient sibling is the {@code def:IsNonStandard} read of {@link #getStandardReference}
+     * (case-insensitive, stripped), which this read deliberately does not follow (RV-P35 MED-1,
+     * coordinator: keep strict). A nameless or blank {@code Name} names nothing and is skipped, as
+     * in {@link #getDatasetNames} (register NNL §1).
+     * </p>
+     */
     @Override
     public List<String> getNoDataDatasetNames()
     {
@@ -925,9 +939,6 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
         {
             return List.of();
         }
-        // Exactly "Yes" marks a definition (Define-XML 2.1 §5.3.11 allows no other value; a wrong
-        // value is define conformance's finding, never re-interpreted here). A nameless or blank
-        // Name names nothing and is skipped, as in getDatasetNames (register NNL §1).
         return mdv.getItemGroupDefs().stream().filter(g -> "Yes".equals(g.getHasNoData()))
                 .map(ItemGroupDef::getName).filter(n -> n != null && !n.isBlank()).toList();
     }

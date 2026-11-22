@@ -522,7 +522,18 @@ class MetadataProviderDecoratorDelegationGuardTest
          * note naming an absent class excuses the row against nothing and the guard silently stops
          * guarding the method. Re-derived 2026-09-08.
          */
-        NOT_YET_ENFORCED
+        NOT_YET_ENFORCED,
+        /**
+         * The define's <b>own statement</b> ({@code PLAN-engine-gap-define-has-no-data}, RV-P35
+         * LOW-1): the Define provider answers it from its {@code DefineXMLProvider} and never from
+         * its datatable-backed fallback (HND-D4), so the capability rule (forward to every
+         * delegate) cannot hold for it; every OTHER decorator must forward it to its delegate, and
+         * the Define provider must read its define and not name a delegate field. Both halves are
+         * checked by {@link #everyDecoratorForwardsTheDefinesOwnStatements} over
+         * {@link #DEFINE_OWN_STATEMENTS}, so a future decorator that forgets the forward reds
+         * instead of answering "not stated".
+         */
+        DEFINE_OWN_STATEMENT
     }
 
 
@@ -587,7 +598,7 @@ class MetadataProviderDecoratorDelegationGuardTest
             // PLAN-corej-engine-followups-0e EF5 (a) (2026-10-24), classified by
             // PLAN-corej-engine-gaps-send phase 3 — the EF5 commit added the default without
             // running this guard, which then red on the unclassified signature.
-            inheritable("getDefineDeclaredSubClasses(String)", Why.NOT_YET_ENFORCED,
+            inheritable("getDefineDeclaredSubClasses(String)", Why.DEFINE_OWN_STATEMENT,
                     "not forwarded by DefineXmlMetadataProvider, deliberately: the accessor is the "
                             + "define's OWN def:SubClass statement behind ds_subclass(\"DEFINE\") "
                             + "(null when the define does not declare the dataset), and a forward "
@@ -602,7 +613,7 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "the decorators)"),
             // PLAN-corej-engine-pack-l-gaps P4 (EG-FSC-01), classified the way its precedent
             // getDefineDeclaredSubClasses is
-            inheritable("getDefineStandardReference(String)", Why.NOT_YET_ENFORCED,
+            inheritable("getDefineStandardReference(String)", Why.DEFINE_OWN_STATEMENT,
                     "not forwarded by DefineXmlMetadataProvider, deliberately: the accessor is the "
                             + "define's OWN def:IsNonStandard / def:StandardOID statement behind "
                             + "ds_is_nonstandard(\"DEFINE\"), which the datatable-backed fallback "
@@ -614,7 +625,7 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "everyProviderMethodIsDelegatedWithItsArgumentsAndAnswer"),
             // PLAN-engine-gap-define-has-no-data (EG-2, HND-D4), classified the way its
             // precedents getDefineDeclaredSubClasses / getDefineStandardReference are
-            inheritable("getNoDataDatasetNames()", Why.NOT_YET_ENFORCED,
+            inheritable("getNoDataDatasetNames()", Why.DEFINE_OWN_STATEMENT,
                     "not forwarded by DefineXmlMetadataProvider to its fallback, deliberately: the "
                             + "def:HasNoData mark is the define's OWN statement behind "
                             + "define_no_data_dataset_names(), which the datatable-backed fallback "
@@ -626,6 +637,22 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "everyProviderMethodIsDelegatedWithItsArgumentsAndAnswer and "
                             + "DefineNoDataDatasetNamesTest.theDefineProviderForwardsTheOdmAndNever"
                             + "FallsBack"));
+
+    /**
+     * The declaration patterns of the {@link Why#DEFINE_OWN_STATEMENT} rows of
+     * {@link #INHERITABLE_DEFAULTS} (RV-P35 LOW-1); the two lists are held equal by
+     * {@link #everyDecoratorForwardsTheDefinesOwnStatements}.
+     */
+    private static final List<Capability> DEFINE_OWN_STATEMENTS = List.of(
+            capability("getDefineDeclaredSubClasses(String)", LIST_OF_STRING),
+            capability("getDefineStandardReference(String)",
+                    "(?<![\\w.])(?:[\\w.]+\\.)?DefineStandardReference\\s+%s\\s*"
+                            + "\\(\\s*String\\s+(\\w+)\\s*\\)"),
+            capability("getNoDataDatasetNames()", LIST_OF_STRING_NULLARY));
+
+    /** A class-body field typed {@code DefineXMLProvider} marks the Define provider itself. */
+    private static final Pattern DEFINE_XML_PROVIDER_TYPE = Pattern
+            .compile("\\bDefineXMLProvider\\b");
 
     /**
      * One capability method, as its human-readable signature plus the pattern that proves a
@@ -1152,6 +1179,127 @@ class MetadataProviderDecoratorDelegationGuardTest
             out.add(m.group(1) + "(" + parameterTypes(src.substring(open + 1, close)) + ")");
         }
         return out;
+    }
+
+
+    /**
+     * RV-P35 LOW-1: the {@link Why#DEFINE_OWN_STATEMENT} rows. The Define provider (the decorator
+     * holding a {@code DefineXMLProvider} field) must override each one, read its define and name
+     * no delegate field — the fallback carries no such statement (HND-D4); every other decorator
+     * must override each one and forward it to a delegate with its arguments. Before, the three
+     * rows were NOT_YET_ENFORCED and only behavioural tests per decorator noticed a missing
+     * forward.
+     */
+    @Test
+    void everyDecoratorForwardsTheDefinesOwnStatements() throws IOException
+    {
+        Set<String> rows = new TreeSet<>();
+        for (InheritableDefault d : INHERITABLE_DEFAULTS)
+        {
+            if (d.why() == Why.DEFINE_OWN_STATEMENT)
+            {
+                rows.add(d.signature());
+            }
+        }
+        Set<String> patterned = new TreeSet<>();
+        for (Capability c : DEFINE_OWN_STATEMENTS)
+        {
+            patterned.add(c.signature());
+        }
+        assertEquals(rows, patterned,
+                "every DEFINE_OWN_STATEMENT row needs a declaration pattern in "
+                        + "DEFINE_OWN_STATEMENTS, and only those rows");
+
+        List<Impl> impls = providerSources();
+        Pattern providerTypeName = providerTypeNames(impls);
+        List<String> offenders = new ArrayList<>();
+        List<String> defineProviders = new ArrayList<>();
+        int decorators = 0;
+        int checks = 0;
+        for (Impl impl : impls)
+        {
+            List<String> fields = delegateFields(impl, providerTypeName);
+            if (fields.isEmpty())
+            {
+                continue;
+            }
+            decorators++;
+            String src = impl.stripped();
+            List<String> defineFields = new ArrayList<>();
+            int[] depth = braceDepths(src);
+            Matcher f = FIELD.matcher(src);
+            while (f.find())
+            {
+                if (depth[f.start()] == 1 && DEFINE_XML_PROVIDER_TYPE.matcher(f.group(1)).find())
+                {
+                    defineFields.add(f.group(2));
+                }
+            }
+            if (!defineFields.isEmpty())
+            {
+                defineProviders.add(impl.fileName());
+            }
+            for (Capability method : DEFINE_OWN_STATEMENTS)
+            {
+                checks++;
+                Matcher m = method.declaration().matcher(src);
+                if (!m.find())
+                {
+                    offenders.add(impl.fileName() + " does not declare " + method.signature());
+                    continue;
+                }
+                int prev = Math.max(
+                        Math.max(src.lastIndexOf(';', m.start()), src.lastIndexOf('}', m.start())),
+                        src.lastIndexOf('{', m.start()));
+                String body = bodyAfter(src, m.end());
+                if (!src.substring(prev + 1, m.start()).contains("@Override") || body == null)
+                {
+                    offenders.add(impl.fileName() + " declares " + method.signature()
+                            + " without @Override or without a readable body");
+                    continue;
+                }
+                if (!defineFields.isEmpty())
+                {
+                    boolean readsDefine = defineFields.stream()
+                            .anyMatch(d -> Pattern
+                                    .compile("(?<![\\w.])" + Pattern.quote(d) + "\\s*\\.")
+                                    .matcher(body).find());
+                    boolean namesDelegate = fields.stream()
+                            .anyMatch(d -> Pattern.compile("(?<![\\w.])" + Pattern.quote(d) + "\\b")
+                                    .matcher(body).find());
+                    if (!readsDefine || namesDelegate)
+                    {
+                        offenders.add(impl.fileName() + " " + method.signature()
+                                + " must answer from " + defineFields + " and name none of "
+                                + fields + " (the define's own statement, HND-D4)");
+                    }
+                    continue;
+                }
+                List<String> params = new ArrayList<>();
+                for (int g = 1; g <= m.groupCount(); g++)
+                {
+                    if (m.group(g) != null)
+                    {
+                        params.add(m.group(g));
+                    }
+                }
+                if (!forwards(body, method.name(), params, fields))
+                {
+                    offenders.add(impl.fileName() + " declares " + method.signature()
+                            + " but its body does not forward to one of " + fields);
+                }
+            }
+        }
+        assertEquals(List.of(), offenders,
+                "a decorator inherits or mis-forwards the define's own statement: it would answer "
+                        + "'not stated' (null / NOT_SERVED / no marked dataset) on behalf of a "
+                        + "define that states it");
+        assertEquals(List.of("DefineXmlMetadataProvider.java"), defineProviders,
+                "exactly one decorator is the Define provider (a DefineXMLProvider field); if the "
+                        + "scan sees none, the define half above checked nothing");
+        assertEquals(MIN_DECORATORS, decorators, "the decorators PINNED names");
+        assertEquals(MIN_DECORATORS * DEFINE_OWN_STATEMENTS.size(), checks,
+                "one check per (decorator x own-statement method)");
     }
 
 
