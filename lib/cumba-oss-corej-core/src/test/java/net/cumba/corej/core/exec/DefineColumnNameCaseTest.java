@@ -182,16 +182,49 @@ class DefineColumnNameCaseTest
     }
 
 
-    /** The unique-match fallback ({@code ETCD} → {@code ELEMENT}) on lowercase columns. */
+    /**
+     * The conventions step ({@code ETCD} → {@code ELEMENT}, P41) on lowercase columns. Until P41
+     * this pair was the unique-match fallback's; that claim moved to
+     * {@link #decodeMatchesReachesTheFallbackPartnerOnLowercaseColumns()}.
+     */
     @Test
-    void decodeMatchesReachesTheFallbackPartnerOnLowercaseColumns()
+    void decodeMatchesReachesTheConventionsPartnerOnLowercaseColumns()
     {
         assertEquals(1, decodeMismatches(RealTables.of("XX").str("ETCD", "SCRN", "PBO")
                 .str("ELEMENT", "Screen", "Screen").build()), "control: upper case");
         assertEquals(1,
                 decodeMismatches(RealTables.of("XX").str("etcd", "SCRN", "PBO")
                         .str("element", "Screen", "Screen").build()),
-                "PBO should decode to Placebo — found through the fallback on lowercase columns");
+                "PBO should decode to Placebo — found by the conventions step on lowercase columns");
+    }
+
+
+    /**
+     * The unique-match fallback on lowercase columns: {@code aeptcd} has no suffix stem and no
+     * conventions row, and {@code aedecod} is the one column whose define codelist holds
+     * {@code AEPTCD}'s decodes ({@code define-decode-partner-e2e.xml}).
+     */
+    @Test
+    void decodeMatchesReachesTheFallbackPartnerOnLowercaseColumns() throws IOException
+    {
+        MetadataProvider partnerDefine = new DefineXmlMetadataProvider(
+                new OdmDefineXMLProvider(parse("/define/define-decode-partner-e2e.xml")), null);
+        Rule r = rule("CIT1-DECODE", "{\"all\":[{\"expression\": \"not empty(value())\"},"
+                + "{\"expression\": \"define_variable_decode_matches(varname()) == false\"}]}",
+                "\"variable_name\",\"variable_value\"");
+        for (boolean lowercase : new boolean[]
+        {
+                false, true
+        })
+        {
+            IDataTable ae = RealTables.of("AE").str(lowercase ? "aeterm" : "AETERM", "HA", "SICK")
+                    .str(lowercase ? "aeptcd" : "AEPTCD", "10019211", "10028813")
+                    .str(lowercase ? "aedecod" : "AEDECOD", "Headache", "Headache").build();
+            assertEquals(1,
+                    RuleRunnerCalls.execute(r, ae, _ -> null, "AE", null, null, partnerDefine, null)
+                            .getViolationCount(),
+                    "10028813 should decode to Nausea — lowercase=" + lowercase);
+        }
     }
 
 

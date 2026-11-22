@@ -7896,11 +7896,15 @@ public final class ExprCompiler
     /**
      * CT2003/CT2006 — whether the record's paired decode value matches the value-level codelist
      * decode of its code value. The code variable is the cursor ({@code codeVar}); its paired
-     * decode variable follows the CDISC {@code --TESTCD}→{@code --TEST} convention (drop a trailing
-     * {@code "CD"}). Returns {@code null} (no decision ⇒ no fire) when the code value is empty, the
-     * decode variable cannot be derived / is absent, or the code value is not a term in the
-     * value-level codelist (the latter is SD0037's concern), so the check only fires on a genuine
-     * decode <em>mismatch</em>.
+     * decode variable is told by {@link #resolvePartner} with no metadata confirmation (every
+     * candidate {@code UNKNOWN}), so by name alone: the code variable's name without its
+     * {@code NUM} / {@code CD} / {@code N} suffix ({@code --TESTCD}→{@code --TEST}), else the
+     * closed table of {@link DecodePartnerConventions} ({@code AVAL}→{@code AVALC}, {@code ETCD}→
+     * {@code ELEMENT}, …); the unique-match fallback cannot answer here. Returns {@code null} (no
+     * decision ⇒ no fire) when the code value is empty, no decode variable can be told, the code
+     * value is not a term in the value-level codelist (the latter is SD0037's concern), or the
+     * decode variable is blank on the record (P41 EDP-D6: a blank decode is not a mismatch, as the
+     * library sibling answers), so the check only fires on a genuine decode <em>mismatch</em>.
      */
     private static @Nullable Object vlmDecodeMatches(VlmResolver.VlmMatch m, String codeVar,
             @Nullable String decodeVar, IDataTable table, DataTableMeta meta, int row)
@@ -7919,7 +7923,12 @@ public final class ExprCompiler
         {
             return null;
         }
-        return expectedDecode.equals(cellString(table, meta, decodeVar, row));
+        String decodeVal = cellString(table, meta, decodeVar, row);
+        if (decodeVal == null || decodeVal.isEmpty())
+        {
+            return null; // P41 EDP-D6: a blank decode variable is not a mismatch
+        }
+        return expectedDecode.equals(decodeVal);
     }
 
 
@@ -7932,11 +7941,11 @@ public final class ExprCompiler
      *
      * <p>
      * Returns {@code null} (no decision ⇒ no fire) when the code value is empty, the variable binds
-     * no decode-carrying codelist, no decode partner can be resolved/confirmed, or the code value
-     * is not a term of the codelist (an out-of-codelist value is SD0037's concern) — so the check
-     * fires only on a genuine decode <b>mismatch</b>. A {@code null} define provider yields
-     * {@code null} for every row and the rule SKIPs via the {@link MetadataLevel#DEFINE} provider
-     * gate in {@code RuleRunner}.
+     * no decode-carrying codelist, no decode partner can be resolved/confirmed, the code value is
+     * not a term of the codelist (an out-of-codelist value is SD0037's concern), or the decode
+     * variable is blank on the record (P41 EDP-D6) — so the check fires only on a genuine decode
+     * <b>mismatch</b>. A {@code null} define provider yields {@code null} for every row and the
+     * rule SKIPs via the {@link MetadataLevel#DEFINE} provider gate in {@code RuleRunner}.
      * </p>
      *
      * <p>
@@ -7993,7 +8002,13 @@ public final class ExprCompiler
                 {
                     return ScalarSemantics.computedMissing();
                 }
-                return expected.equals(cellString(table, meta, decodeColumn, row));
+                // P41 EDP-D6: a blank decode variable is no verdict, as the library sibling answers
+                String decodeVal = cellString(table, meta, decodeColumn, row);
+                if (decodeVal == null || decodeVal.isEmpty())
+                {
+                    return ScalarSemantics.computedMissing();
+                }
+                return expected.equals(decodeVal);
             });
         };
     }
@@ -8007,9 +8022,11 @@ public final class ExprCompiler
      * <li><b>Suffix step.</b> Strip each of {@link #DECODE_PARTNER_SUFFIXES} (longest first). A
      * candidate must exist as a column <i>and</i> be confirmed. This resolves the collisions that
      * decode-set matching alone cannot — {@code TRTPN}→{@code TRTP}, not {@code TRTA}.</li>
-     * <li><b>Unique-match fallback.</b> If no suffix candidate confirmed, scan the remaining
-     * columns and accept only when <b>exactly one</b> confirms. This is what reaches the genuine
-     * non-suffix pair {@code ETCD}→{@code ELEMENT}; ambiguity yields {@code null}.</li>
+     * <li><b>Conventions step.</b> Otherwise the closed table of {@link DecodePartnerConventions}
+     * ({@code ETCD}→{@code ELEMENT}, {@code AVAL}→{@code AVALC}, …): the first named candidate that
+     * is a column and not rejected.</li>
+     * <li><b>Unique-match fallback.</b> If neither step paired, scan the remaining columns and
+     * accept only when <b>exactly one</b> confirms; ambiguity yields {@code null}.</li>
      * </ol>
      *
      * <p>
@@ -8089,10 +8106,17 @@ public final class ExprCompiler
      * CDISC-conventional name is itself evidence, so an {@link PartnerVerdict#UNKNOWN} candidate is
      * accepted here. This resolves collisions no content check can ({@code TRTPN}→{@code TRTP}, not
      * {@code TRTA}).</li>
+     * <li><b>Conventions step</b> (P41, G-604) — otherwise the candidates the closed table
+     * {@link DecodePartnerConventions#partnersOf} names for the code variable, in order: the first
+     * that is a column and is not {@link PartnerVerdict#REJECTED}. The table holds the IG pairs no
+     * suffix tells ({@code AVAL}→{@code AVALC}, the BDS shortened names such as
+     * {@code AVALCA1N}→{@code AVALCAT1}, {@code ETCD}→{@code ELEMENT}, {@code QNAM}→
+     * {@code QLABEL}); it names no {@code xFN}→{@code xFL} pair. Because the suffix step runs
+     * first, no pair it resolves moves.</li>
      * <li><b>Unique-match fallback</b> — otherwise accept the single
      * {@link PartnerVerdict#CONFIRMED} column, if there is exactly one. Positive metadata evidence
-     * is required here because there is no naming evidence; this is what reaches genuine non-suffix
-     * pairs such as {@code ETCD}→{@code ELEMENT}. Ambiguity yields {@code null}.</li>
+     * is required here because there is no naming evidence; this is what reaches the non-convention
+     * pairs a define confirms. Ambiguity yields {@code null}.</li>
      * </ol>
      *
      * <p>
@@ -8125,6 +8149,19 @@ public final class ExprCompiler
             // The partner is named in the dataset's own spelling, like every column the engine
             // binds.
             String candidate = idx >= 0 ? meta.getColumn(idx).getName() : null;
+            if (candidate != null && confirm.apply(candidate) != PartnerVerdict.REJECTED)
+            {
+                return candidate;
+            }
+        }
+        // P41 (G-604): the closed conventions table, for the pairs no suffix tells (AVAL / AVALC,
+        // the BDS shortened names, ETCD / ELEMENT, QNAM / QLABEL); an UNKNOWN candidate is
+        // accepted as in the suffix step, a REJECTED one falls through to the fallback
+        for (String named : DecodePartnerConventions.partnersOf(codeVar))
+        {
+            int idx = meta.getColumnIndex(named);
+            String candidate = idx >= 0 ? meta.getColumn(idx).getName() : null;
+            // (no table row names its own code variable, so the cursor needs no exclusion here)
             if (candidate != null && confirm.apply(candidate) != PartnerVerdict.REJECTED)
             {
                 return candidate;
@@ -8380,17 +8417,19 @@ public final class ExprCompiler
     /**
      * CT2003 — per-record {@code library_variable_code_pair_matches} accessor (rule type
      * {@code Value Check against Library Metadata}). The current variable is the code variable
-     * (e.g. {@code --TESTCD}); its paired decode variable follows the CDISC convention (drop a
-     * trailing {@code "CD"}). For each row the code value is mapped to its CDISC-CT term concept id
-     * (via {@link MetadataProvider#getCodelistCodeMap} for the code variable's bound codelist) and
-     * the paired decode value is mapped to its term concept id (the decode variable's codelist
-     * map); the accessor returns {@code true} when the two concept ids are equal — paired
-     * {@code --TESTCD} / {@code --TEST} terms share their concept id in the CDISC CT. Returns
-     * {@code null} (no decision ⇒ no fire) when the code value is empty, the decode variable cannot
-     * be derived / is absent, or either value is not a term of its codelist — so the check fires
-     * only on a genuine cross-codelist mismatch. A {@code null} library provider yields
-     * {@code null} for every row and the rule SKIPs via the {@link MetadataLevel#LIBRARY} provider
-     * gate in {@code RuleRunner}.
+     * (e.g. {@code --TESTCD}); its paired decode variable is told by the shared resolver
+     * {@link #resolvePartner} — the suffix step ({@code NUM} / {@code CD} / {@code N}), the closed
+     * conventions table ({@link DecodePartnerConventions}), then the unique-match fallback — each
+     * candidate confirmed by CDISC-CT concept ids. For each row the code value is mapped to its
+     * CDISC-CT term concept id (via {@link MetadataProvider#getCodelistCodeMap} for the code
+     * variable's bound codelist) and the paired decode value is mapped to its term concept id (the
+     * decode variable's codelist map); the accessor returns {@code true} when the two concept ids
+     * are equal — paired {@code --TESTCD} / {@code --TEST} terms share their concept id in the
+     * CDISC CT. Returns {@code null} (no decision ⇒ no fire) when the code value is empty, the
+     * decode variable cannot be derived / is absent, or either value is not a term of its codelist
+     * — so the check fires only on a genuine cross-codelist mismatch. A {@code null} library
+     * provider yields {@code null} for every row and the rule SKIPs via the
+     * {@link MetadataLevel#LIBRARY} provider gate in {@code RuleRunner}.
      */
     private static ValuePlan compileLibraryCodePairMatches(Expr.Call c)
     {

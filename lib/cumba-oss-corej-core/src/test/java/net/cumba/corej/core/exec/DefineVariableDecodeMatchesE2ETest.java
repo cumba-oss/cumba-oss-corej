@@ -30,9 +30,10 @@ import org.junit.jupiter.api.Test;
  * "suffix proposes, metadata confirms" resolver: {@code PARAMCD}/{@code PARAM} (a {@code CD} suffix
  * confirmed by the partner's own codelist), {@code AVISITN}/{@code AVISIT} (an {@code N} suffix
  * accepted on the naming convention because the partner binds no codelist to judge by),
- * {@code ETCD}/{@code ELEMENT} (no shared stem — reached only by the unique-match fallback),
- * {@code SHIFTN}/{@code SHIFT} (a suffix candidate whose content disagrees, so the pair is
- * rejected) and {@code AGE} (no decode-carrying codelist at all).
+ * {@code ETCD}/{@code ELEMENT} (no shared stem — paired by the closed conventions table since P41;
+ * the unique-match fallback is pinned on {@code AEPTCD}/{@code AEDECOD} in
+ * {@code DefineVlmE2ETest}), {@code SHIFTN}/{@code SHIFT} (a suffix candidate whose content
+ * disagrees, so the pair is rejected) and {@code AGE} (no decode-carrying codelist at all).
  * </p>
  */
 class DefineVariableDecodeMatchesE2ETest
@@ -111,14 +112,15 @@ class DefineVariableDecodeMatchesE2ETest
 
 
     @Test
-    void nonSuffixPairReachedByTheUniqueMatchFallback() throws IOException
+    void nonSuffixPairReachedByTheConventionsStep() throws IOException
     {
-        // ETCD strips to "ET", which is not a column, so the suffix step fails. ELEMENT is the
-        // only column whose coded values equal ETCD's decodes -> the fallback resolves it.
+        // ETCD strips to "ET", which is not a column, so the suffix step fails; the conventions
+        // table names ELEMENT (SDTMIG SE: "ETCD (the companion to ELEMENT)"), whose coded values
+        // equal ETCD's decodes (CONFIRMED, so not rejected). P41: this was the fallback's case.
         IDataTable xx = MockTable.of().name("XX").col("ETCD", "SCRN", "PBO")
                 .col("ELEMENT", "Screen", "Screen").build();
         assertEquals(1, run(xx, define).getViolationCount(),
-                "PBO should decode to 'Placebo' — found only via the non-suffix fallback");
+                "PBO should decode to 'Placebo' — found by the conventions step");
     }
 
 

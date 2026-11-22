@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ODM ODMVersion="1.3.2" FileType="Snapshot" FileOID="DEF.DECODEPARTNER"
+     CreationDateTime="2026-11-22T00:00:00">
+  <Study OID="S1">
+    <MetaDataVersion OID="MDV.1" Name="Decode partner pairs" DefineVersion="2.0.0"
+                     StandardName="SDTM-IG" StandardVersion="3.4">
+      <!-- PLAN-engine-gap-vlm-decode-partner-pairs (P41) EDP-T4 fixture for
+           define_variable_decode_matches, one dataset per resolver step:
+             SE ETCD/ELEMENT    - no suffix stem; the conventions step pairs it although ELEMENT
+                                  binds no codelist (UNKNOWN); UNPLAN with ELEMENT null is no verdict
+             QS QSTESTCD/QSTEST - the CD suffix; a blank QSTEST is no verdict (EDP-D6)
+             AE AEPTCD/AEDECOD  - no suffix stem and no table row; reached only by the unique-match
+                                  fallback, AEDECOD's coded values being AEPTCD's decodes -->
+      <ItemGroupDef OID="IG.SE" Name="SE" Domain="SE" Repeating="Yes" Purpose="Tabulation"
+                    SASDatasetName="SE">
+        <ItemRef ItemOID="IT.SE.ETCD"    OrderNumber="1" Mandatory="Yes" Role="Topic"/>
+        <ItemRef ItemOID="IT.SE.ELEMENT" OrderNumber="2" Mandatory="No" Role="Synonym Qualifier"/>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.QS" Name="QS" Domain="QS" Repeating="Yes" Purpose="Tabulation"
+                    SASDatasetName="QS">
+        <ItemRef ItemOID="IT.QS.QSTESTCD" OrderNumber="1" Mandatory="Yes" Role="Topic"/>
+        <ItemRef ItemOID="IT.QS.QSTEST"   OrderNumber="2" Mandatory="Yes" Role="Synonym Qualifier"/>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.AE" Name="AE" Domain="AE" Repeating="Yes" Purpose="Tabulation"
+                    SASDatasetName="AE">
+        <ItemRef ItemOID="IT.AE.AETERM"  OrderNumber="1" Mandatory="Yes" Role="Topic"/>
+        <ItemRef ItemOID="IT.AE.AEPTCD"  OrderNumber="2" Mandatory="No" Role="Variable Qualifier"/>
+        <ItemRef ItemOID="IT.AE.AEDECOD" OrderNumber="3" Mandatory="Yes" Role="Synonym Qualifier"/>
+      </ItemGroupDef>
+
+      <ItemDef OID="IT.SE.ETCD" Name="ETCD" DataType="text" Length="8">
+        <CodeListRef CodeListOID="CL.ETCD"/>
+      </ItemDef>
+      <ItemDef OID="IT.SE.ELEMENT" Name="ELEMENT" DataType="text" Length="40"/>
+      <ItemDef OID="IT.QS.QSTESTCD" Name="QSTESTCD" DataType="text" Length="8">
+        <CodeListRef CodeListOID="CL.QSTESTCD"/>
+      </ItemDef>
+      <ItemDef OID="IT.QS.QSTEST" Name="QSTEST" DataType="text" Length="40"/>
+      <ItemDef OID="IT.AE.AETERM" Name="AETERM" DataType="text" Length="200"/>
+      <ItemDef OID="IT.AE.AEPTCD" Name="AEPTCD" DataType="integer" Length="8">
+        <CodeListRef CodeListOID="CL.AEPTCD"/>
+      </ItemDef>
+      <ItemDef OID="IT.AE.AEDECOD" Name="AEDECOD" DataType="text" Length="200">
+        <CodeListRef CodeListOID="CL.AEDECOD"/>
+      </ItemDef>
+
+      <CodeList OID="CL.ETCD" Name="Element Code" DataType="text">
+        <CodeListItem CodedValue="SCRN">
+          <Decode><TranslatedText xml:lang="en">Screening</TranslatedText></Decode>
+        </CodeListItem>
+        <CodeListItem CodedValue="UNPLAN">
+          <Decode><TranslatedText xml:lang="en">Unplanned Element</TranslatedText></Decode>
+        </CodeListItem>
+      </CodeList>
+      <CodeList OID="CL.QSTESTCD" Name="Test Code" DataType="text">
+        <CodeListItem CodedValue="WALK">
+          <Decode><TranslatedText xml:lang="en">Walk Test</TranslatedText></Decode>
+        </CodeListItem>
+      </CodeList>
+      <CodeList OID="CL.AEPTCD" Name="Preferred Term Code" DataType="integer">
+        <CodeListItem CodedValue="10019211">
+          <Decode><TranslatedText xml:lang="en">Headache</TranslatedText></Decode>
+        </CodeListItem>
+        <CodeListItem CodedValue="10028813">
+          <Decode><TranslatedText xml:lang="en">Nausea</TranslatedText></Decode>
+        </CodeListItem>
+      </CodeList>
+      <CodeList OID="CL.AEDECOD" Name="Preferred Term" DataType="text">
+        <EnumeratedItem CodedValue="Headache"/>
+        <EnumeratedItem CodedValue="Nausea"/>
+      </CodeList>
+    </MetaDataVersion>
+  </Study>
+</ODM>

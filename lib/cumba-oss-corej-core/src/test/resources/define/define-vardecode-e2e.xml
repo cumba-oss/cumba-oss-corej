@@ -7,7 +7,8 @@
       <!-- Fix #123 fixture. Every resolver path of define_variable_decode_matches:
              PARAMCD/PARAM  - "CD" suffix, partner codelisted        -> confirmed
              AVISITN/AVISIT - "N"  suffix, partner NOT codelisted     -> confirmed by observed values
-             ETCD/ELEMENT   - no shared stem                          -> confirmed by unique fallback
+             ETCD/ELEMENT   - no shared stem                          -> the conventions step (P41;
+                                                                         was the unique fallback)
              SHIFTN/SHIFT   - "N"  suffix, partner disagrees          -> confirmation FAILS
              AGE            - no decode-carrying codelist             -> never evaluated       -->
       <ItemGroupDef OID="IG.XX" Name="XX" Domain="XX" Repeating="Yes" Purpose="Tabulation"

@@ -274,6 +274,153 @@ class VlmAccessorNativeTest
     }
 
 
+    /**
+     * P41 (G-604) — a define whose {@code codeVar} carries, where {@code whereVar} EQ
+     * {@code whereValue}, a value-level codelist with the given {@code coded → decode} items, over
+     * a dataset of the three variables plus {@code decodeVar} (which binds no codelist).
+     */
+    private static VlmResolver pairResolver(String domain, String whereVar, String whereValue,
+            String codeVar, String decodeVar, Map<String, String> codeDecode)
+    {
+        ItemDef where = ItemDef.builder().oid("IT." + whereVar).name(whereVar).dataType("text")
+                .build();
+        ItemDef decodeDef = ItemDef.builder().oid("IT." + decodeVar).name(decodeVar)
+                .dataType("text").build();
+        ItemDef code = ItemDef.builder().oid("IT." + codeVar).name(codeVar).dataType("text")
+                .valueListRef(ValueListRef.builder().valueListOID("VL." + codeVar).build()).build();
+        CodeList cl = CodeList.builder().oid("CL.P")
+                .codeListItems(codeDecode.entrySet().stream().map(e -> CodeListItem.builder()
+                        .codedValue(e.getKey()).decode(decode(e.getValue())).build()).toList())
+                .build();
+        ItemDef vlItem = ItemDef.builder().oid("IT." + codeVar + ".V").name(codeVar + "_V")
+                .dataType("text").codeListRef(CodeListRef.builder().codeListOID("CL.P").build())
+                .build();
+        WhereClauseDef wc = WhereClauseDef
+                .builder().oid("WC.V").rangeChecks(List.of(RangeCheck.builder().comparator("EQ")
+                        .itemOID("IT." + whereVar).checkValues(List.of(cv(whereValue))).build()))
+                .build();
+        ValueListDef vl = ValueListDef.builder().oid("VL." + codeVar)
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT." + codeVar + ".V").orderNumber(1)
+                        .whereClauseRefs(
+                                List.of(WhereClauseRef.builder().whereClauseOID("WC.V").build()))
+                        .build()))
+                .build();
+        ItemGroupDef ig = ItemGroupDef.builder().oid("IG." + domain).name(domain).domain(domain)
+                .itemRefs(List.of(ItemRef.builder().itemOID("IT." + whereVar).build(),
+                        ItemRef.builder().itemOID("IT." + codeVar).build(),
+                        ItemRef.builder().itemOID("IT." + decodeVar).build()))
+                .build();
+        MetaDataVersion mdv = MetaDataVersion.builder().itemGroupDefs(List.of(ig))
+                .itemDefs(List.of(where, code, decodeDef, vlItem)).valueListDefs(List.of(vl))
+                .whereClauseDefs(List.of(wc)).codeLists(List.of(cl)).build();
+        return java.util.Objects.requireNonNull(VlmResolver.from(mdv));
+    }
+
+
+    /** Evaluates the CT2006 / 1187 / 4802 / 4502 Check with {@code codeVar} as the cursor. */
+    private static BitSet decodeCheck(IDataTable t, String domain, VlmResolver r, String codeVar)
+    {
+        EvaluationContext ctx = EvaluationContext.builder().table(t).datasetResolver(_ -> null)
+                .domainName(domain).vlmResolver(r).variables(Map.of("variable_name", codeVar))
+                .build();
+        return NativeExprEvaluator.evaluate(
+                parse("not empty(value()) and vlm_decode_matches(varname()) == false"), ctx);
+    }
+
+
+    /**
+     * EDP-T3 — {@code AVAL} is paired with {@code AVALC} (ADaMIG §3.1.1 item 6, the conventions
+     * step): a wrong decode fires, the right one does not, and a blank {@code AVALC} — permitted
+     * beside a populated {@code AVAL} (ADaMIG 1.3 p. 39:18–19) — is no verdict (EDP-D6). Red first:
+     * no suffix pairs {@code AVAL}, so nothing fired.
+     */
+    @Test
+    void avalIsPairedWithAvalcAndABlankAvalcIsNoVerdict()
+    {
+        VlmResolver r = pairResolver("ADLB", "PARAMCD", "SEV", "AVAL", "AVALC",
+                Map.of("1", "MILD", "2", "MODERATE"));
+        IDataTable t = MockTable.of().name("ADLB").col("PARAMCD", "SEV", "SEV", "SEV", "OTHER")
+                .col("AVAL", "1", "2", "2", "2").col("AVALC", "MILD", "MILD", "", "MILD").build();
+        BitSet bits = decodeCheck(t, "ADLB", r, "AVAL");
+        assertFalse(bits.get(0), "1 with MILD is the codelist's item -> no fire");
+        assertTrue(bits.get(1), "2 with MILD is not the item 2 = MODERATE -> fire");
+        assertFalse(bits.get(2), "a blank AVALC is no verdict (EDP-D6)");
+        assertFalse(bits.get(3), "no value-level condition met -> no fire");
+        assertEquals(1, bits.cardinality());
+    }
+
+
+    /** EDP-T3 — a BDS shortened numeric name pairs with its partner, the index carried. */
+    @Test
+    void aShortenedBdsNameIsPairedWithItsIndexCarried()
+    {
+        VlmResolver r = pairResolver("ADVS", "PARAMCD", "SYSBP", "AVALCA3N", "AVALCAT3",
+                Map.of("1", "<120", "2", ">=120"));
+        IDataTable t = MockTable.of().name("ADVS").col("PARAMCD", "SYSBP", "SYSBP")
+                .col("AVALCA3N", "1", "2").col("AVALCAT1", ">=120", "<120")
+                .col("AVALCAT3", "<120", "<120").build();
+        BitSet bits = decodeCheck(t, "ADVS", r, "AVALCA3N");
+        assertFalse(bits.get(0), "1 with <120 matches; AVALCAT1 is not the partner of AVALCA3N");
+        assertTrue(bits.get(1), "2 with <120 -> fire");
+    }
+
+
+    /** EDP-T3 — the tabulation pairs no suffix tells: ETCD / ELEMENT (SE), QNAM / QLABEL. */
+    @Test
+    void etcdIsPairedWithElementAndQnamWithQlabel()
+    {
+        VlmResolver se = pairResolver("SE", "DOMAIN", "SE", "ETCD", "ELEMENT",
+                Map.of("SCRN", "Screening", "UNPLAN", "Unplanned Element"));
+        IDataTable seT = MockTable.of().name("SE").col("DOMAIN", "SE", "SE", "SE")
+                .col("ETCD", "SCRN", "SCRN", "UNPLAN").col("ELEMENT", "Screening", "Screen", "")
+                .build();
+        BitSet seBits = decodeCheck(seT, "SE", se, "ETCD");
+        assertFalse(seBits.get(0), "the item's decode -> no fire");
+        assertTrue(seBits.get(1), "Screen is not the decode Screening -> fire");
+        assertFalse(seBits.get(2), "UNPLAN with ELEMENT null (SDTMIG 3.4 p. 80:19) -> no verdict");
+        VlmResolver supp = pairResolver("SUPPAE", "RDOMAIN", "AE", "QNAM", "QLABEL",
+                Map.of("AESOSP", "Other Medically Important SAE"));
+        IDataTable suppT = MockTable.of().name("SUPPAE").col("RDOMAIN", "AE", "AE")
+                .col("QNAM", "AESOSP", "AESOSP")
+                .col("QLABEL", "Other Medically Important SAE", "Specify").build();
+        BitSet suppBits = decodeCheck(suppT, "SUPPAE", supp, "QNAM");
+        assertFalse(suppBits.get(0));
+        assertTrue(suppBits.get(1), "QLABEL Specify is not the decode -> fire");
+    }
+
+
+    /**
+     * EDP-T3 / EDP-D3 (RV-EG7 HIGH-1) — the numeric flag is NOT paired with its character flag: a
+     * define may decode {@code CRIT1FN} as {@code 1 = Yes}, while {@code CRIT1FL} holds {@code Y}
+     * (ADaMIG item 8), so pairing by name would fire on conforming data.
+     */
+    @Test
+    void aNumericFlagIsNotPairedWithItsCharacterFlag()
+    {
+        VlmResolver r = pairResolver("ADVS", "PARAMCD", "SYSBP", "CRIT1FN", "CRIT1FL",
+                Map.of("1", "Yes", "0", "No"));
+        IDataTable t = MockTable.of().name("ADVS").col("PARAMCD", "SYSBP", "SYSBP")
+                .col("CRIT1FN", "1", "0").col("CRIT1FL", "Y", "N").build();
+        assertTrue(decodeCheck(t, "ADVS", r, "CRIT1FN").isEmpty(),
+                "xFN / xFL is not judged by name");
+    }
+
+
+    /**
+     * EDP-T3 / EDP-D6 — a suffix pair with a blank decode variable is no verdict. Red first: the
+     * blank QSTEST was compared with the decode and fired.
+     */
+    @Test
+    void aSuffixPairWithABlankDecodeIsNoVerdict()
+    {
+        IDataTable t = MockTable.of().col("QSCAT", "X", "X").col("QSTESTCD", "CODE1", "CODE1")
+                .col("QSTEST", "", "Wrong").build();
+        BitSet bits = decodeCheck(t, "QS", decodeResolver(), "QSTESTCD");
+        assertFalse(bits.get(0), "blank QSTEST -> no verdict");
+        assertTrue(bits.get(1), "a populated wrong decode still fires");
+    }
+
+
     private static net.cumba.cdisc.define.Decode decode(String text)
     {
         net.cumba.cdisc.define.TranslatedText tt = new net.cumba.cdisc.define.TranslatedText();

@@ -343,6 +343,52 @@ class DefineVlmE2ETest
                 "only the matched code with a wrong paired decode fires (CT2006)");
     }
 
+
+    /**
+     * EDP-T4 ({@code PLAN-engine-gap-vlm-decode-partner-pairs}) —
+     * {@code define_variable_decode_matches} over the dedicated
+     * {@code define-decode-partner-e2e.xml}: the conventions step pairs {@code ETCD} with
+     * {@code ELEMENT} although {@code ELEMENT} binds no codelist (an {@code UNKNOWN} verdict, which
+     * the fallback alone would not accept); a blank decode variable is no verdict on a convention
+     * pair ({@code UNPLAN} with {@code ELEMENT} null, SDTMIG 3.4 SE p. 80:19) and on a suffix pair
+     * (EDP-D6; red first: it fired); the unique-match fallback still reaches the pair no name tells
+     * ({@code AEPTCD} / {@code AEDECOD}).
+     */
+    @Test
+    void defineDecodePartner_conventionsStep_blankDecode_fallback() throws IOException
+    {
+        MetadataProvider partnerDefine;
+        try (InputStream in = DefineVlmE2ETest.class
+                .getResourceAsStream("/define/define-decode-partner-e2e.xml"))
+        {
+            partnerDefine = new DefineXmlMetadataProvider(
+                    new OdmDefineXMLProvider(new DefineXmlParser().parse(in)), null);
+        }
+        Rule draft = rule("DRAFT-900025", "{\"all\":[{\"expression\": \"not empty(value())\"},"
+                + "{\"expression\": \"define_variable_decode_matches(varname()) == false\"}]}",
+                "\"variable_name\",\"variable_value\"");
+        IDataTable se = MockTable.of().name("SE").col("ETCD", "SCRN", "SCRN", "UNPLAN")
+                .col("ELEMENT", "Screening", "Screen", "").build();
+        RuleExecutionResult seR = RuleRunnerCalls.execute(draft, se, _ -> null, "SE", null, null,
+                partnerDefine, null);
+        assertEquals(1, seR.getViolationCount(),
+                "SCRN with Screen fires; Screening matches; UNPLAN with ELEMENT null is no verdict");
+        assertEquals("SCRN", seR.getViolations().get(0).getValues().get("variable_value"));
+        IDataTable qs = MockTable.of().name("QS").col("QSTESTCD", "WALK", "WALK")
+                .col("QSTEST", "", "Walk").build();
+        assertEquals(1,
+                RuleRunnerCalls.execute(draft, qs, _ -> null, "QS", null, null, partnerDefine, null)
+                        .getViolationCount(),
+                "a blank QSTEST is no verdict; Walk is not the decode Walk Test");
+        IDataTable ae = MockTable.of().name("AE").col("AETERM", "HA", "SICK")
+                .col("AEPTCD", "10019211", "10028813").col("AEDECOD", "Headache", "Headache")
+                .build();
+        assertEquals(1,
+                RuleRunnerCalls.execute(draft, ae, _ -> null, "AE", null, null, partnerDefine, null)
+                        .getViolationCount(),
+                "the unique-match fallback pairs AEPTCD with AEDECOD: 10028813 is Nausea");
+    }
+
     // ---- SD1229: mandatory value-level variable null ----------------------------------------
 
 
