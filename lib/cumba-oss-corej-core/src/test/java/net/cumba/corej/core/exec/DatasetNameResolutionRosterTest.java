@@ -117,8 +117,11 @@ class DatasetNameResolutionRosterTest
                     "C18 AbsentDatasetSkip: the exact probe before the widened one"),
             Map.entry("exec/AbsentDatasetSkip#decide:SplitDomainResolution.isPresentAsDomain",
                     "C18 AbsentDatasetSkip: a present family dependency"),
-            Map.entry("exec/ScopeAbsence#of:SplitDomainResolution.isPresentAsDomain",
-                    "C18 the absent-scoped-dataset record: the scope's own presence legs (ScopeAbsenceTest C2 / C2b)"),
+            Map.entry(
+                    "exec/ScopeAbsence#presentOrUnreadable:SplitDomainResolution.isPresentAsDomain",
+                    "C18 the absent-scoped-dataset record: the scope's own presence legs for a name the inventory does not list (ScopeAbsenceTest C2 / C2b)"),
+            Map.entry("exec/ScopeAbsence#hasMemberOfDomain:inv.resolve",
+                    "§9 an inventory walk by member name: the record's split leg, an unreadable member counting as present (ScopeAbsenceTest C14c / C16b)"),
             // ---- the merge and the chooser (SuppMergeSourcesTest, C19)
             Map.entry("exec/MergedEvaluation#buildWithFacts:SplitDomainResolution.suppMergeSources",
                     "C19 the primary's SUPP sources"),
