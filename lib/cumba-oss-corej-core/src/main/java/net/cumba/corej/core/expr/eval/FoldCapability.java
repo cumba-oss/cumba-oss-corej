@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.cumba.corej.core.exec.CensusJoins;
 import net.cumba.corej.core.exec.EvaluationContext;
 import net.cumba.corej.core.expr.OperandKind;
 import net.cumba.corej.core.expr.ast.Expr;
@@ -722,12 +723,25 @@ public final class FoldCapability
     /**
      * The evaluation context the census runs in: {@code table} (the gated columns only, any row
      * count), the rule's own type expectations (so an absent numeric-expected column reads
-     * {@code MIS}, D76), the wildcard prefixes, no variables and no joins.
+     * {@code MIS}, D76), the wildcard prefixes, no variables — and, per dataset whose qualified
+     * columns the gate guarantees ({@code Variables.All: DS.DSUSCHFL}), one presence-only join
+     * carrying exactly those columns ({@link CensusJoins}), every other column of it absent. No
+     * other join.
+     *
+     * <p>
+     * ⚠ Why the joins (engine gap EG-CG-W5R-2): the level calculus answers a qualified name from
+     * the join map alone ({@link BroadcastFold#bindColumnLevel}), so with no join a gated
+     * {@code DS.DSUSCHFL} read ABSENT here while {@link #mayAbsentFold} and {@link #refusals} count
+     * it present ({@link #guaranteedPresent}) — the census demanded a key the loader refuses
+     * ({@code COREJ-SEND-0962} once its {@code not empty(DS.DSDECOD)} guard went). The census's
+     * presence is now the gate's presence, for bare and qualified columns alike; the caller's
+     * {@code table} still carries the bare ones only.
+     * </p>
      *
      * @param specialised
      *            the specialised rule
      * @param table
-     *            a table carrying exactly {@link #guaranteedPresent}'s columns
+     *            a table carrying exactly {@link #guaranteedPresent}'s bare columns
      * @param prefix
      *            the variable wildcard prefix the rule was specialised with
      * @return the context
@@ -740,7 +754,32 @@ public final class FoldCapability
                 .numericExpectedDynamicSites(expectations.numericDynamicSites())
                 .domainPrefix(prefix).variableWildcardPrefix(prefix)
                 .domainName(table.getMetaData().getName())
-                .evaluationDomain(specialised.getEvaluationDomain()).build();
+                .evaluationDomain(specialised.getEvaluationDomain())
+                .mergedView(CensusJoins.view(table, gatedQualifiedColumns(specialised, prefix)))
+                .build();
+    }
+
+
+    /**
+     * The gate's qualified columns ({@link #guaranteedPresent} entries {@code J.X}) by qualifier
+     * {@code J}, both matched ignoring letter case as the gate compares — the parts the census
+     * stands for ({@link #censusContext}).
+     */
+    private static Map<String, Set<String>> gatedQualifiedColumns(Rule specialised,
+            @Nullable String prefix)
+    {
+        Map<String, Set<String>> out = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String gated : guaranteedPresent(specialised, prefix))
+        {
+            int dot = gated.indexOf('.');
+            if (dot > 0 && dot < gated.length() - 1)
+            {
+                out.computeIfAbsent(gated.substring(0, dot),
+                        _ -> new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER))
+                        .add(gated.substring(dot + 1));
+            }
+        }
+        return out;
     }
 
     /** One census evaluation over one root: leaf classification, memoised leaf verdicts. */

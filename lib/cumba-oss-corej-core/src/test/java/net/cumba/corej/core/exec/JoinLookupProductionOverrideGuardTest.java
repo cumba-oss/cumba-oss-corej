@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Modifier;
@@ -71,20 +72,24 @@ class JoinLookupProductionOverrideGuardTest
      */
     private static final String MISSING_A_COLUMN = "AVAL";
 
-    /** One built implementation plus the primary table and row to probe it at. */
-    private record Probe(JoinLookup lookup, IDataTable primary, long row)
+    /**
+     * One built implementation plus the primary table and row to probe it at, and whether it serves
+     * VALUES of its present columns — {@code false} only for a presence-only part
+     * ({@link CensusJoins}), which must refuse such a read loudly instead (the identity arm).
+     */
+    private record Probe(JoinLookup lookup, IDataTable primary, long row, boolean servesValues)
     {
     }
 
     /**
      * The production {@link JoinLookup} implementations of this module — since W6 of
-     * {@code PLAN-merged-evaluation-table} the merged view's alone (the key-join and the expanded
-     * lookups retired with the legacy pipeline) — each paired with a BUILT INSTANCE the behavioural
-     * probe can call. ⛔ Exact equality against the discovered set in both directions: a new one
-     * must be READ (does it honour the expectation?) <em>and</em> a probe must be built for it, and
-     * a departed one must be accounted for. ⚑ Requiring an instance rather than a name is
-     * deliberate — it is what makes the roster impossible to satisfy without exercising the
-     * behaviour.
+     * {@code PLAN-merged-evaluation-table} the merged view's (the key-join and the expanded lookups
+     * retired with the legacy pipeline), and since EG-CG-W5R-2 the fold census's presence-only part
+     * ({@link CensusJoins}) — each paired with a BUILT INSTANCE the behavioural probe can call. ⛔
+     * Exact equality against the discovered set in both directions: a new one must be READ (does it
+     * honour the expectation?) <em>and</em> a probe must be built for it, and a departed one must
+     * be accounted for. ⚑ Requiring an instance rather than a name is deliberate — it is what makes
+     * the roster impossible to satisfy without exercising the behaviour.
      */
     private static Map<String, Probe> probes()
     {
@@ -108,7 +113,12 @@ class JoinLookupProductionOverrideGuardTest
         // ⭐ keyed by the FULL class name (E12, R7): a simple-name key let two implementations of
         // one simple name share one probe — the second was never probed at all
         out.put(MergedViewLookup.class.getName(), new Probe(new MergedViewLookup(view, keyedPart,
-                view::partOf, false, Map.of(), null, viewChild), viewPrimary, 0));
+                view::partOf, false, Map.of(), null, viewChild), viewPrimary, 0, true));
+        // EG-CG-W5R-2: the fold census's presence-only part, carrying the probed present column
+        // (it has no cells: its present-column read must THROW, never mint a value)
+        out.put(CensusJoins.PresenceLookup.class.getName(),
+                new Probe(new CensusJoins.PresenceLookup("DM", List.of(MISSING_A_COLUMN)),
+                        viewPrimary, 0, false));
         return out;
     }
 
@@ -170,7 +180,17 @@ class JoinLookupProductionOverrideGuardTest
                 ignoresTheExpectation.add(c.getSimpleName());
             }
             // E12 (R7): the present-but-missing identity arm, roster-wide — .A stays .A, the
-            // value channel never mints MIS for it nor answers null (NF §1)
+            // value channel never mints MIS for it nor answers null (NF §1); a presence-only
+            // part (EG-CG-W5R-2) holds no cell, so it must refuse the read loudly instead
+            if (!probe.servesValues())
+            {
+                assertThrows(UnsupportedOperationException.class,
+                        () -> probe.lookup().lookupValue(probe.primary(), probe.row(),
+                                MISSING_A_COLUMN, true),
+                        c.getName() + ": a presence-only part never mints a present column's"
+                                + " value");
+                continue;
+            }
             IDataValue missingA = probe.lookup().lookupValue(probe.primary(), probe.row(),
                     MISSING_A_COLUMN, true);
             assertEquals(MissingValue.MIS_A, TypedValue.missingIdentityOf(missingA), c.getName()
@@ -194,11 +214,14 @@ class JoinLookupProductionOverrideGuardTest
     @Test
     void anImplementationSharingASimpleNameNeedsAProbeOfItsOwn()
     {
-        List<Class<?>> population = List.of(MergedViewLookup.class, Shadow.MergedViewLookup.class);
+        List<Class<?>> population = List.of(MergedViewLookup.class,
+                CensusJoins.PresenceLookup.class, Shadow.MergedViewLookup.class);
         assertEquals(List.of("no probe: " + Shadow.MergedViewLookup.class.getName()),
                 rosterMismatch(population, probes()),
                 "two implementations of one simple name, one probe: the second is unprobed");
-        assertEquals(List.of(), rosterMismatch(List.of(MergedViewLookup.class), probes()),
+        assertEquals(List.of(),
+                rosterMismatch(List.of(MergedViewLookup.class, CensusJoins.PresenceLookup.class),
+                        probes()),
                 "control: the real population is probed exactly once");
     }
 
@@ -243,7 +266,8 @@ class JoinLookupProductionOverrideGuardTest
                             + " probe is not reaching the absent-column arm (wrong column name?)"
                             + " and the behavioural check above reports on a branch never taken");
         }
-        assertFalse(honoursTheRuleExpectation(new Probe(new FlagIgnoringLookup(), primary, 0)),
+        assertFalse(
+                honoursTheRuleExpectation(new Probe(new FlagIgnoringLookup(), primary, 0, true)),
                 "CONTROL FAILED: an override that ignores numericExpected must be detected as NOT"
                         + " honouring the expectation. If this passes, the behavioural check is"
                         + " blind and the guard checks nothing.");
