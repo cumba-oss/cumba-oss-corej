@@ -18,6 +18,7 @@ import net.cumba.corej.core.model.CheckConditionAny;
 import net.cumba.corej.core.model.CheckConditionExpression;
 import net.cumba.corej.core.model.CheckConditionNot;
 import net.cumba.corej.core.model.LevelCheck;
+import net.cumba.corej.core.model.MatchDataset;
 import net.cumba.corej.core.model.Outcome;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.Sensitivity;
@@ -61,7 +62,7 @@ import org.jspecify.annotations.Nullable;
  * that can never fold <em>or</em> collapse (P2 widens C7's "never collapse"), on a
  * non-{@code Record} rule (C7 R2 b, P1: a dataset-sensitivity rule keeps {@code Message}) and on a
  * variable-cursor Check (C7 R2 c). The corpus coverage lint reads {@link #absentTrueCapable} and
- * {@link #collapsible} to demand the key on every rule that can fold — after the switch (Q6) a rule
+ * {@link #triggers} to demand the key on every rule that can fold — after the switch (Q6) a rule
  * without the key reports per row on an absent column, with no error anywhere, so that lint is what
  * keeps the corpus folding.
  * </p>
@@ -284,21 +285,16 @@ public final class FoldCapability
      * <li>{@code capable} — some assignment of the enumerated leaves makes the fold TRUE <b>with an
      * absent column deciding it</b> (the same assignment is not TRUE absent-blind, P4): the
      * absent-column fold can report this rule, under {@code Message_Folded};</li>
-     * <li>{@code collapsibleByAbsence} — some {@code empty}-family leaf over an absent column is
-     * decided while the whole Check stays UNKNOWN for some assignment: the rule reaches the row
-     * path and the P3 collapse can report it once ({@code EmptyColumnCollapse});</li>
      * <li>{@code absentLeafColumns} — the ungated columns the decided leaves read, as the Check
      * names them (what a folded message names);</li>
      * <li>{@code enumeratedLeaves} / {@code capped} — how many dataset-constant leaves were
-     * enumerated, and whether the enumeration was cut off at {@link #ENUMERATION_CAP} (then both
-     * verdicts are {@code true} by policy, not by evaluation — provided some leaf is decided by an
-     * absent column at all).</li>
+     * enumerated, and whether the enumeration was cut off at {@link #ENUMERATION_CAP} (then
+     * {@code capable} is {@code true} by policy, not by evaluation — provided some leaf is decided
+     * by an absent column at all).</li>
      * </ul>
      *
      * @param capable
      *            whether the absent fold can decide the rule TRUE through an absent column
-     * @param collapsibleByAbsence
-     *            whether the P3 collapse can report the rule on absent columns
      * @param absentLeafColumns
      *            the absent columns the decided leaves read
      * @param enumeratedLeaves
@@ -306,8 +302,8 @@ public final class FoldCapability
      * @param capped
      *            whether the enumeration was skipped for exceeding the cap
      */
-    public record AbsentFoldCensus(boolean capable, boolean collapsibleByAbsence,
-            Set<String> absentLeafColumns, int enumeratedLeaves, boolean capped)
+    public record AbsentFoldCensus(boolean capable, Set<String> absentLeafColumns,
+            int enumeratedLeaves, boolean capped)
     {
 
         /** Defensive, unmodifiable copy of the column set (SpotBugs EI_EXPOSE_REP). */
@@ -316,21 +312,15 @@ public final class FoldCapability
             absentLeafColumns = java.util.Collections
                     .unmodifiableSet(new LinkedHashSet<>(absentLeafColumns));
         }
-
-
-        /** Whether a record-level rule of this census must declare {@code Message_Folded}. */
-        public boolean demandsKey()
-        {
-            return capable || collapsibleByAbsence;
-        }
     }
 
     /**
-     * P5 — the census verdict for one rule, evaluated against a context whose table carries
-     * <b>exactly</b> the columns the rule's gate guarantees ({@link #guaranteedPresent}) and
-     * nothing else, so that every other column the Check reads is absent. The rule must be the
-     * specialised one (names concrete, {@code RuleSpecialiser.specialise} with the same prefix the
-     * context carries) and the context is built by {@link #censusContext}.
+     * P5 — the census verdict for one rule, evaluated against a context on which <b>exactly</b> the
+     * columns the rule's gate guarantees ({@link #guaranteedPresent}) are present — the bare ones
+     * in its table, the qualified ones of a declared join through that join's presence-only part
+     * ({@link #censusContext}) — so that every other column the Check reads is absent. The rule
+     * must be the specialised one (names concrete, {@code RuleSpecialiser.specialise} with the same
+     * prefix the context carries) and the context is built by {@link #censusContext}.
      *
      * <p>
      * Leaf classes: a leaf the level calculus classifies {@code DATASET_WITH_ABSENT} on this
@@ -353,7 +343,6 @@ public final class FoldCapability
     {
         List<Expr> roots = compiledRoots(specialised);
         boolean capable = false;
-        boolean collapsible = false;
         Set<String> columns = new LinkedHashSet<>();
         int enumerated = 0;
         boolean capped = false;
@@ -372,18 +361,15 @@ public final class FoldCapability
             }
             if (census.enumerated.size() > ENUMERATION_CAP)
             {
-                // Capped: both verdicts by policy — but only where an absent column can decide
-                // a leaf at all; a Check of presence facts and per-row reads never absent-folds.
+                // Capped: capable by policy — but only where an absent column can decide a leaf
+                // at all; a Check of presence facts and per-row reads never absent-folds.
                 capped = true;
-                capable |= census.anyAbsentLeaf(false);
-                collapsible |= census.anyAbsentLeaf(true);
+                capable |= census.anyAbsentLeaf();
                 continue;
             }
-            Census.Verdicts outcome = census.verdicts(root);
-            capable |= outcome.absentTrue();
-            collapsible |= outcome.unknown() && census.anyAbsentLeaf(true);
+            capable |= census.absentTrue(root);
         }
-        return new AbsentFoldCensus(capable, collapsible, Set.copyOf(columns), enumerated, capped);
+        return new AbsentFoldCensus(capable, Set.copyOf(columns), enumerated, capped);
     }
 
     /**
@@ -724,9 +710,9 @@ public final class FoldCapability
      * The evaluation context the census runs in: {@code table} (the gated columns only, any row
      * count), the rule's own type expectations (so an absent numeric-expected column reads
      * {@code MIS}, D76), the wildcard prefixes, no variables — and, per dataset whose qualified
-     * columns the gate guarantees ({@code Variables.All: DS.DSUSCHFL}), one presence-only join
-     * carrying exactly those columns ({@link CensusJoins}), every other column of it absent. No
-     * other join.
+     * columns the gate guarantees ({@code Variables.All: DS.DSUSCHFL}) and which a
+     * non-{@code Child} {@code Match_Datasets} entry declares, one presence-only join carrying
+     * exactly those columns ({@link CensusJoins}), every other column of it absent. No other join.
      *
      * <p>
      * ⚠ Why the joins (engine gap EG-CG-W5R-2): the level calculus answers a qualified name from
@@ -763,16 +749,31 @@ public final class FoldCapability
     /**
      * The gate's qualified columns ({@link #guaranteedPresent} entries {@code J.X}) by qualifier
      * {@code J}, both matched ignoring letter case as the gate compares — the parts the census
-     * stands for ({@link #censusContext}).
+     * stands for ({@link #censusContext}). Only a qualifier a non-{@code Child}
+     * {@code Match_Datasets} entry names (ignoring case) gets a part (RV-FOLD MED-1): at run time
+     * an undeclared qualifier has no join, so its columns read the not-supplied marker whatever the
+     * gate says, and a {@code Child} parent has a part only where a row points at it — those stay
+     * absent here, the direction that demands the key rather than withholding it.
      */
     private static Map<String, Set<String>> gatedQualifiedColumns(Rule specialised,
             @Nullable String prefix)
     {
+        Set<String> declared = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (specialised.getMatchDatasets() != null)
+        {
+            for (MatchDataset m : specialised.getMatchDatasets())
+            {
+                if (m != null && m.getName() != null && !Boolean.TRUE.equals(m.getChild()))
+                {
+                    declared.add(m.getName());
+                }
+            }
+        }
         Map<String, Set<String>> out = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (String gated : guaranteedPresent(specialised, prefix))
         {
             int dot = gated.indexOf('.');
-            if (dot > 0 && dot < gated.length() - 1)
+            if (dot > 0 && dot < gated.length() - 1 && declared.contains(gated.substring(0, dot)))
             {
                 out.computeIfAbsent(gated.substring(0, dot),
                         _ -> new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER))
@@ -839,6 +840,10 @@ public final class FoldCapability
 
         private LeafClass classifyLeaf(Expr leaf)
         {
+            if (enumeratesAPart(leaf))
+            {
+                return LeafClass.UNDECIDED;
+            }
             if (BroadcastFold.absentColumnLeafLevel(leaf,
                     ctx) == BroadcastFold.AbsentLeafLevel.DATASET_WITH_ABSENT
                     && NativeExprEvaluator.isSupported(leaf))
@@ -852,6 +857,56 @@ public final class FoldCapability
             }
             return absentColumnsOf(leaf).isEmpty() ? LeafClass.ENUMERATED
                     : LeafClass.ENUMERATED_ABSENT;
+        }
+
+
+        /**
+         * Whether the leaf holds a {@code find_vars} call that may enumerate the columns of a
+         * presence-only part ({@link CensusJoins}): a literal qualified entry whose qualifier has a
+         * part, or a computed entry while any part exists (it may name one). A part knows only the
+         * gated columns — the joined dataset's other columns differ from study to study — so the
+         * enumeration is data, never decided here (RV-FOLD LOW-1); an entry naming a dataset with
+         * no part enumerates nothing, as at run time, and stays evaluable.
+         */
+        private boolean enumeratesAPart(Expr e)
+        {
+            return switch (e)
+            {
+            case Expr.Call c ->
+            {
+                if (net.cumba.corej.core.exec.FindVars.NAME.equals(c.name()) && !c.args().isEmpty())
+                {
+                    Expr entry = c.args().getFirst();
+                    if (!(entry instanceof Expr.Lit lit && lit.value() instanceof String text))
+                    {
+                        if (!ctx.joins().isEmpty())
+                        {
+                            yield true;
+                        }
+                    }
+                    else
+                    {
+                        // the entry as find_vars itself parses it (FindVars.names)
+                        String qualifier = net.cumba.corej.core.exec.ScopeVariableEntry.parse(text)
+                                .qualifier();
+                        if (qualifier != null && ctx.joins().containsKey(qualifier))
+                        {
+                            yield true;
+                        }
+                    }
+                }
+                yield c.args().stream().anyMatch(this::enumeratesAPart)
+                        || c.kwargs().values().stream().anyMatch(this::enumeratesAPart);
+            }
+            case Expr.Not not -> enumeratesAPart(not.inner());
+            case Expr.And and -> and.parts().stream().anyMatch(this::enumeratesAPart);
+            case Expr.Or or -> or.parts().stream().anyMatch(this::enumeratesAPart);
+            case Expr.Binary b -> enumeratesAPart(b.left()) || enumeratesAPart(b.right());
+            case Expr.Lit lit -> lit.kind() == Expr.LitKind.LIST
+                    && lit.value() instanceof List<?> items
+                    && items.stream().anyMatch(i -> i instanceof Expr x && enumeratesAPart(x));
+            case Expr.Ref _ -> false;
+            };
         }
 
 
@@ -872,19 +927,13 @@ public final class FoldCapability
 
 
         /**
-         * Whether some {@code empty}-family leaf over a plain absent column is decided here — the
-         * P3 trigger shape (C7 D9 read literally); a {@code !=} / {@code ==} absent leaf is
-         * evaluated by the fold but is no collapse trigger.
+         * Whether some leaf is decided by an absent column here (evaluated or absent-enumerated).
          */
-        boolean anyAbsentLeaf(boolean emptyFamilyOnly)
+        boolean anyAbsentLeaf()
         {
-            for (var e : classes.entrySet())
+            for (LeafClass c : classes.values())
             {
-                boolean absentDecided = e.getValue() == LeafClass.EVALUATED
-                        || e.getValue() == LeafClass.ENUMERATED_ABSENT;
-                boolean emptyFamily = e.getKey() instanceof Expr.Call c
-                        && EmptyColumnCollapse.plainColumnLeaf(c) != null;
-                if (absentDecided && (!emptyFamilyOnly || emptyFamily))
+                if (c == LeafClass.EVALUATED || c == LeafClass.ENUMERATED_ABSENT)
                 {
                     return true;
                 }
@@ -949,21 +998,17 @@ public final class FoldCapability
             };
         }
 
+
         /**
          * Over every assignment of the enumerated leaves: whether some assignment is TRUE with the
          * evaluated (absent-decided) leaves counted and not TRUE with them blind — an absent column
-         * decided it (P4's discriminator) — and whether some assignment leaves the Check UNKNOWN
-         * (the row path, where P3 collapses).
+         * decided it (P4's discriminator).
          */
-        record Verdicts(boolean absentTrue, boolean unknown)
+        boolean absentTrue(Expr root)
         {
-        }
-
-        Verdicts verdicts(Expr root)
-        {
-            boolean[] found = new boolean[2]; // [absentTrue, unknown]
+            boolean[] found = new boolean[1];
             assign(root, 0, 0L, found);
-            return new Verdicts(found[0], found[1]);
+            return found[0];
         }
 
 
@@ -982,7 +1027,6 @@ public final class FoldCapability
                 {
                     found[0] = true;
                 }
-                found[1] |= full == BroadcastFold.Verdict.UNKNOWN;
                 return;
             }
             assign(root, leaf + 1, bits, found);

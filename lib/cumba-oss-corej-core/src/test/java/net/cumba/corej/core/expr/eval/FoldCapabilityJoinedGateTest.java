@@ -69,6 +69,23 @@ class FoldCapabilityJoinedGateTest
     }
 
 
+    /**
+     * A Record rule on {@code domain} with the given Requirements and Match_Datasets JSON members
+     * (each ending in a comma, or empty) and Check — the free-form fixture of the RV-FOLD cases.
+     */
+    private static Rule ruleOf(String domain, String requirements, String matches, String check)
+        throws IOException
+    {
+        String json = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"T-FCJ\"},"
+                + "\"Sensitivity\":\"Record\",\"Scope\":{\"Domains\":{\"Include\":[\"" + domain
+                + "\"]}}," + requirements + matches + "\"Check\":{\"expression\":\"" + check
+                + "\"}," + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"USUBJID\"]}}}}";
+        Rule rule = RulePackageLoader.loadFromString(json).getRules().get("x");
+        assertNotNull(rule, "the fixture must bind");
+        return rule;
+    }
+
+
     private static Rule specialised(Rule rule)
     {
         return Objects.requireNonNull(RuleSpecialiser.specialise(rule, null, PREFIX));
@@ -106,9 +123,7 @@ class FoldCapabilityJoinedGateTest
         assertFalse(FoldCapability.mayAbsentFold(rule), "the gate guarantees DS.DSUSCHFL");
         FoldCapability.AbsentFoldCensus c = censusOf(rule);
         assertFalse(c.capable(), "the census must not fold a column the gate guarantees: " + c);
-        assertFalse(c.collapsibleByAbsence(), c.toString());
         assertEquals(Set.of(), c.absentLeafColumns());
-        assertFalse(c.demandsKey(), "the census demands no key");
         // the loader's side of the same question: the key is refused (a)
         Rule keyed = rule(",\"DS.DSUSCHFL:C\"", "DS.DSUSCHFL != \\\"Y\\\"", FOLDED);
         String error = keyed.getLoadError();
@@ -195,6 +210,46 @@ class FoldCapabilityJoinedGateTest
         assertNull(ctx.suppQualifier("DSUSCHFL"));
         assertEquals(BroadcastFold.BindColumnLevel.DATASET_ABSENT,
                 BroadcastFold.bindColumnLevel("DSUSCHFL", ctx));
+    }
+
+
+    @Test
+    void aGatedQualifierNoMatchDatasetsEntryDeclaresGetsNoPart() throws IOException
+    {
+        // RV-FOLD MED-1: TA is gated and required as a dataset, never joined — at run time
+        // TA.TAETORD has no join and reads the not-supplied marker, so the census keeps it absent
+        // (the direction that demands the key)
+        Rule rule = ruleOf("SE",
+                "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\",\"TA.TAETORD\"]},"
+                        + "\"Datasets\":[\"TA\"]},",
+                "", "TA.TAETORD != \\\"1\\\"");
+        Rule spec = specialised(rule);
+        EvaluationContext ctx = census(spec);
+        assertEquals(List.of(), List.copyOf(ctx.joins().keySet()), "no part for an undeclared TA");
+        assertEquals(BroadcastFold.BindColumnLevel.DATASET_ABSENT,
+                BroadcastFold.bindColumnLevel("TA.TAETORD", ctx));
+        FoldCapability.AbsentFoldCensus c = FoldCapability.absentTrueCapable(spec, ctx);
+        assertTrue(c.capable(), "an undeclared qualifier's gated column stays absent: " + c);
+        assertEquals(Set.of("TA.TAETORD"), c.absentLeafColumns());
+    }
+
+
+    @Test
+    void aQualifiedFindVarsOverAPartIsUndecidedNotThrown() throws IOException
+    {
+        // RV-FOLD LOW-1: a part knows only its gated columns, so enumerating ADSL's columns is
+        // data — the leaf is undecided, never evaluated against the part's column list
+        Rule rule = ruleOf("ADAE",
+                "\"Requirements\":{\"Variables\":{\"All\":[\"USUBJID\",\"ADSL.TRTSEQP\"],"
+                        + "\"All_Or_None\":[[\"USUBJID\",\"ADSL.USUBJID\"]]}},",
+                "\"Match_Datasets\":[{\"Name\":\"ADSL\",\"Keys\":[\"USUBJID\"]}],",
+                "count(find_vars(\\\"ADSL.TRTxxP\\\")) > APERIOD");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        Rule spec = specialised(rule);
+        EvaluationContext ctx = census(spec);
+        assertEquals(Set.of("ADSL"), Set.copyOf(ctx.joins().keySet()));
+        FoldCapability.AbsentFoldCensus c = FoldCapability.absentTrueCapable(spec, ctx);
+        assertFalse(c.capable(), "the enumeration over ADSL's part is undecided: " + c);
     }
 
 
