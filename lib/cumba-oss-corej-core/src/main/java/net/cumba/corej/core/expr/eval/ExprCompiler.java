@@ -252,14 +252,15 @@ public final class ExprCompiler
     private static final Pattern BRACKETED_TOKEN = Pattern.compile("\\[[^\\]]*\\]");
 
     /**
-     * A decimal number as Define-XML's {@code float} data type reads it (Define-XML 2.0 §4.2.1, 2.1
-     * §4.3.1: "the set of all the decimal numbers"): an optional sign, digits with at most one
-     * point ({@code 5.} and {@code .5} included), an optional exponent; ASCII digits only (no
-     * {@code UNICODE_CHARACTER_CLASS}), no blanks, no type suffix, no hexadecimal, no {@code NaN} /
-     * {@code Infinity}. {@link #vlmTypeConforms}'s {@code float} arm.
+     * A decimal number as Define-XML's {@code float} data type spells it: Define-XML's
+     * {@code DataType} is ODM's, and ODM 1.3.2 §2.13 defines {@code float} as XML Schema's
+     * {@code xs:decimal} (Define-XML 2.0 §4.2.1, 2.1 §4.3.1: "the set of all the decimal numbers").
+     * An optional sign, digits with at most one point ({@code 5.} and {@code .5} included); no
+     * exponent, ASCII digits only (no {@code UNICODE_CHARACTER_CLASS}), no blanks, no type suffix,
+     * no hexadecimal, no {@code NaN} / {@code Infinity}. {@link #vlmTypeConforms}'s {@code float}
+     * arm.
      */
-    private static final Pattern DECIMAL_NUMBER = Pattern
-            .compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?");
+    private static final Pattern DECIMAL_NUMBER = Pattern.compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)");
 
     /**
      * Labels already reported by {@link #substitutePlaceholder}. These are <b>per-dataset</b>
@@ -7709,8 +7710,8 @@ public final class ExprCompiler
      * SD1230 — whether {@code value} conforms to the Define-XML value-level {@code dataType}. An
      * empty value or an unknown/text-family type conforms (populated-ness is SD1229's concern; the
      * check enforces {@code integer}/{@code float}/{@code date}/{@code datetime} lexical form).
-     * {@code float} is a decimal number ({@link #DECIMAL_NUMBER}: optional sign, digits with at
-     * most one point, optional exponent, nothing around it), never the JVM's number literals
+     * {@code float} is an {@code xs:decimal} ({@link #DECIMAL_NUMBER}: optional sign, digits with
+     * at most one point, nothing around it), never an exponent, never the JVM's number literals
      * ({@code NaN}, {@code Infinity}, {@code 1.5f}, {@code 0x1p3}) and never a padded value.
      */
     private static @Nullable Boolean vlmTypeConforms(@Nullable String dataType,

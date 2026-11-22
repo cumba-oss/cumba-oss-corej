@@ -33,11 +33,12 @@ import org.junit.jupiter.api.Test;
 /**
  * {@code vlm_type_conforms} under a {@code float} value-level definition
  * (PLAN-bugfix-vlm-type-conforms-float-grammar, VTF-T1 to VTF-T3): a character value conforms only
- * when it spells a decimal number — an optional sign, digits with at most one point, an optional
- * exponent, nothing else (Define-XML 2.0 §4.2.1 / 2.1 §4.3.1: {@code float} is "the set of all the
- * decimal numbers"). The JVM's number literals ({@code NaN}, {@code Infinity}, a type suffix, a
- * hexadecimal float) and a padded value do not. Every case runs through the accessor on a table,
- * the way a rule reads it.
+ * when it spells a decimal number — an optional sign, digits with at most one point, nothing else.
+ * Define-XML's {@code DataType} is ODM's, and ODM 1.3.2 §2.13 defines {@code float} as XML Schema's
+ * {@code xs:decimal} (Define-XML 2.0 §4.2.1 / 2.1 §4.3.1: "the set of all the decimal numbers"). An
+ * exponent, the JVM's number literals ({@code NaN}, {@code Infinity}, a type suffix, a hexadecimal
+ * float) and a padded value do not. Every case runs through the accessor on a table, the way a rule
+ * reads it.
  */
 class VlmTypeConformsFloatTest
 {
@@ -121,8 +122,19 @@ class VlmTypeConformsFloatTest
     @Test
     void aDecimalNumberConforms()
     {
-        assertVerdicts(List.of("36.6", "-1", "+0.5", ".5", "5.", "1e3", "1.5E-3", "007", "0",
-                "-0.0", "1E+5", "+.5e-0"), true);
+        assertVerdicts(List.of("36.6", "-1", "+0.5", ".5", "5.", "007", "0", "-0.0", "+.5",
+                "123456789012345678901234567890.5"), true);
+    }
+
+
+    /**
+     * RV-P39 (coordinator ruling (a)): {@code xs:decimal} has no exponent, so an E-notation does
+     * not spell a {@code float} value, however exactly it denotes one.
+     */
+    @Test
+    void anExponentDoesNotConform()
+    {
+        assertVerdicts(List.of("1e3", "1.5E-3", "1E+5", "+.5e-0", "1e99999999999", "2E0"), false);
     }
 
 
@@ -186,13 +198,15 @@ class VlmTypeConformsFloatTest
 
     /**
      * VTF-T2: over the alphabet {@code 0-9 . + - e E x p f d N a I n} and a blank, the accessor
-     * accepts exactly what {@code new BigDecimal(s)} accepts — exhaustively for lengths 1 to 4,
-     * then 200 000 seeded strings of lengths 5 to 8. Within this alphabet the two grammars meet;
-     * the two places they part are asserted by name in
-     * {@link #theTwoKnownDivergencesFromBigDecimal} rather than filtered out of this population.
+     * accepts exactly what the oracle accepts — {@code new BigDecimal(s)} reads it and it holds no
+     * {@code e} / {@code E} ({@code xs:decimal} is {@code BigDecimal}'s grammar without the
+     * exponent, over ASCII digits) — exhaustively for lengths 1 to 4, then 200 000 seeded strings
+     * of lengths 5 to 8. The one place the accessor and the oracle part is asserted by name in
+     * {@link #anEmptyValueIsTheOneDivergenceFromTheOracle} rather than filtered out of this
+     * population.
      */
     @Test
-    void theGrammarIsBigDecimalsOverTheAsciiAlphabet()
+    void theGrammarIsXsDecimalOverTheAsciiAlphabet()
     {
         char[] alphabet = "0123456789.+-eExpfdNaIn ".toCharArray();
         List<String> population = new ArrayList<>();
@@ -214,7 +228,7 @@ class VlmTypeConformsFloatTest
         int accepted = 0;
         for (int i = 0; i < population.size(); i++)
         {
-            boolean oracle = bigDecimalReads(population.get(i));
+            boolean oracle = xsDecimal(population.get(i));
             accepted += oracle ? 1 : 0;
             if (oracle == refused.get(i) && divergent.size() < 20)
             {
@@ -230,16 +244,13 @@ class VlmTypeConformsFloatTest
 
 
     /**
-     * VTF-T2's named divergences: an exponent outside {@code int} range is a decimal number to the
-     * grammar and refused by {@code BigDecimal}; an empty value is not judged by the accessor
-     * (populated-ness is another rule's concern) and refused by {@code BigDecimal}.
+     * VTF-T2's named divergence: an empty value is not judged by the accessor (populated-ness is
+     * another rule's concern) and is refused by the oracle.
      */
     @Test
-    void theTwoKnownDivergencesFromBigDecimal()
+    void anEmptyValueIsTheOneDivergenceFromTheOracle()
     {
-        assertFalse(bigDecimalReads("1e99999999999"));
-        assertVerdicts(List.of("1e99999999999"), true);
-        assertFalse(bigDecimalReads(""));
+        assertFalse(xsDecimal(""));
         assertVerdicts(List.of(""), true);
     }
 
@@ -275,6 +286,13 @@ class VlmTypeConformsFloatTest
         {
             exhaustive(aAlphabet, aPrefix + c, aDepth - 1, aOut);
         }
+    }
+
+
+    /** The oracle: {@code xs:decimal} = what {@code BigDecimal} reads, without an exponent. */
+    private static boolean xsDecimal(String aText)
+    {
+        return aText.indexOf('e') < 0 && aText.indexOf('E') < 0 && bigDecimalReads(aText);
     }
 
 
