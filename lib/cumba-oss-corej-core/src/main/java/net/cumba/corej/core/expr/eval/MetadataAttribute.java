@@ -321,11 +321,14 @@ public enum MetadataAttribute
     /**
      * The dataset's CDISC domain <em>as {@code Scope.Domains} resolves it</em> — the base leg
      * {@code DatasetIdentity.unsplitNameFromData}: the row-0 {@code DOMAIN} cell <em>verbatim</em>
-     * when present and non-empty, else {@code SUPP}/{@code SQ} + the row-0 {@code RDOMAIN} for a
-     * split supplemental dataset, else the raw dataset name. So {@code AE}&rarr;{@code AE},
-     * {@code LBXY(DOMAIN=LB)}&rarr;{@code LB}, {@code SUPPLBHM(RDOMAIN=LB)}&rarr;{@code SUPPLB}, a
-     * 0-row {@code AE}&rarr;{@code AE}. An author who writes {@code Scope.Domains.Include: [X]} and
-     * {@code dataset_domain == "X"} gets the same answer from both, by construction.
+     * when present and non-empty (never for a data set the SDTM Model names — {@code SUPP…},
+     * {@code SQ…}, RELREC, RELSUB, RELSPEC, RELREF, POOLDEF, APRELSUB: there the cell is an extra
+     * variable, {@code PLAN-engine-gap-model-column-order-supp-relrec} MCO-D3), else
+     * {@code SUPP}/{@code SQ} + the row-0 {@code RDOMAIN} for a split supplemental dataset, else
+     * the raw dataset name. So {@code AE}&rarr;{@code AE}, {@code LBXY(DOMAIN=LB)}&rarr;{@code LB},
+     * {@code SUPPLBHM(RDOMAIN=LB)}&rarr;{@code SUPPLB}, a 0-row {@code AE}&rarr;{@code AE}. An
+     * author who writes {@code Scope.Domains.Include: [X]} and {@code dataset_domain == "X"} gets
+     * the same answer from both, by construction.
      *
      * <p>
      * ⚠ Because the {@code DOMAIN} cell is returned verbatim, a <em>malformed</em> domain stays

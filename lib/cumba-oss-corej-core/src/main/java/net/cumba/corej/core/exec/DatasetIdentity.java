@@ -6,6 +6,7 @@ import java.util.Set;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.merge.SuppMergeSpec;
+import net.cumba.datatable.study.DomainOfHead;
 import net.cumba.datatable.study.SplitDatasets;
 import net.cumba.datatable.values.IDataValue;
 import org.jspecify.annotations.Nullable;
@@ -410,8 +411,13 @@ public final class DatasetIdentity
      * (row 0): a dataset named {@code FAAE} carrying {@code DOMAIN=FA} resolves to {@code FA}, so
      * it is correctly recognised as a split of FA. Resolution order, faithful to Python:
      * <ol>
-     * <li>row-0 {@code DOMAIN} value, when present and non-empty (Python
-     * {@code if self.domain});</li>
+     * <li>row-0 {@code DOMAIN} value, when present and non-empty (Python {@code if self.domain}) —
+     * never for a data set the SDTM Model names
+     * ({@link net.cumba.datatable.study.DomainOfHead#namedByTheModel}: {@code SUPP…}, {@code SQ…},
+     * RELREC, RELSUB, RELSPEC, RELREF, POOLDEF, APRELSUB), which has no {@code DOMAIN} variable at
+     * any SDTM version: there the cell is an extra variable, so a RELREC carrying {@code DOMAIN=AE}
+     * is no split of AE ({@code PLAN-engine-gap-model-column-order-supp-relrec} MCO-D3, the shared
+     * reader's predicate);</li>
      * <li>the domain the data set declares for itself
      * ({@link net.cumba.corej.core.metadata.CdiscDomainResolver#declaredDomainOf}: the run's
      * dataset → domain alias, P5 / E-7; never for a supplemental or relationship data set);</li>
@@ -440,7 +446,10 @@ public final class DatasetIdentity
         {
             name = "";
         }
-        String domainVal = firstRowValue(table, "DOMAIN");
+        // MCO-D3: one predicate with DomainOfHead, so the scope identity and the walk identity
+        // of a Model-named data set cannot drift apart
+        String domainVal = DomainOfHead.namedByTheModel(name) ? null
+                : firstRowValue(table, "DOMAIN");
         if (domainVal != null)
         {
             return domainVal;

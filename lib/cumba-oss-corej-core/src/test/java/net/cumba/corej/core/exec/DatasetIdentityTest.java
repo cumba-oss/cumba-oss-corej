@@ -149,4 +149,31 @@ class DatasetIdentityTest
         assertEquals("SUPPAE", DatasetIdentity.suppFamilyKey(missing),
                 "the control: a supplemental with an RDOMAIN keys its family");
     }
+
+
+    /**
+     * {@code PLAN-engine-gap-model-column-order-supp-relrec} MCO-T4b: a data set the SDTM Model
+     * names has no {@code DOMAIN} variable at any version, so a {@code DOMAIN} cell never makes it
+     * a split of the cell's domain — the scope identity asks the shared reader's predicate
+     * ({@code DomainOfHead.namedByTheModel}). Data sets the Model does not name keep the cell.
+     */
+    @Test
+    void aDomainCellNeverReIdentifiesADatasetTheModelNames()
+    {
+        IDataTable relrec = RealTables.of("RELREC").str("STUDYID", "S1").str("DOMAIN", "AE")
+                .str("RDOMAIN", "AE").build();
+        assertEquals("RELREC", DatasetIdentity.unsplitNameFromData(relrec));
+        IDataTable suppae = RealTables.of("SUPPAE").str("STUDYID", "S1").str("DOMAIN", "AE")
+                .str("RDOMAIN", "AE").build();
+        assertEquals("SUPPAE", DatasetIdentity.unsplitNameFromData(suppae),
+                "SUPP + RDOMAIN, not the cell");
+        IDataTable pooldef = RealTables.of("POOLDEF").str("STUDYID", "S1").str("DOMAIN", "DM")
+                .build();
+        assertEquals("POOLDEF", DatasetIdentity.unsplitNameFromData(pooldef));
+        IDataTable lbhe = RealTables.of("LBHE").str("STUDYID", "S1").str("DOMAIN", "LB").build();
+        assertEquals("LB", DatasetIdentity.unsplitNameFromData(lbhe),
+                "a real split keeps its cell");
+        IDataTable dr = RealTables.of("DR").str("STUDYID", "S1").str("DOMAIN", "XX").build();
+        assertEquals("XX", DatasetIdentity.unsplitNameFromData(dr), "DR lists DOMAIN");
+    }
 }

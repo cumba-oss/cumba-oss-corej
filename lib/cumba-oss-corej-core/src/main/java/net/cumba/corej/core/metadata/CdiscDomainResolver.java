@@ -29,8 +29,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * {@link #cdiscDomainOf(IDataTable)} resolves the first concept by reading the {@code DOMAIN}
- * column on row 0 when present. When the column is absent (e.g. a domain that doesn't carry
- * {@code DOMAIN}, or a zero-row dataset), it falls back to
+ * column on row 0 when present (never for a data set the SDTM Model names, which has no
+ * {@code DOMAIN} variable — {@code DomainOfHead#namedByTheModel}). When the column is absent (e.g.
+ * a domain that doesn't carry {@code DOMAIN}, or a zero-row dataset), it falls back to
  * {@link SplitDatasets#unsplitName(String)} on the member name — which handles digit-suffix splits
  * ({@code LB1} → {@code LB}) and SUPP/AP letter-suffix splits ({@code SUPPLBHM} → {@code SUPPLBH}).
  * For LBHE-style splits that {@code SplitDatasets} doesn't recognise the member name is returned
@@ -71,8 +72,9 @@ public final class CdiscDomainResolver
     /**
      * The domain {@code aTable} declares for itself ({@link #DECLARED_DOMAIN_KEY}), upper-cased, or
      * {@code null} when it declares none. ⚠ Like the Define's declaration it is <b>never</b> read
-     * for a supplemental or relationship data set (an {@code RDOMAIN} column, or named
-     * {@code SUPP…} / {@code SQ…}): such a data set is no member of a domain.
+     * for a supplemental or relationship data set (an {@code RDOMAIN} column, or a data set the
+     * SDTM Model names — {@code SUPP…} / {@code SQ…}, RELREC, RELSUB, RELSPEC, RELREF, POOLDEF,
+     * APRELSUB, {@code DomainOfHead#namedByTheModel}): such a data set is no member of a domain.
      *
      * @param aTable
      *            the data set, or {@code null}
@@ -87,9 +89,7 @@ public final class CdiscDomainResolver
         {
             return null;
         }
-        String name = aTable.getMetaData().getName();
-        String upperName = name == null ? "" : name.toUpperCase(Locale.ROOT);
-        if (upperName.startsWith("SUPP") || upperName.startsWith("SQ")
+        if (DomainOfHead.namedByTheModel(aTable.getMetaData().getName())
                 || aTable.getMetaData().getColumnIndex("RDOMAIN") >= 0)
         {
             return null;
@@ -106,7 +106,10 @@ public final class CdiscDomainResolver
      * </p>
      * <ol>
      * <li>Value of the {@code DOMAIN} column on row 0 (when the column exists and the row count is
-     * &gt; 0 and the value is non-missing/non-empty).</li>
+     * &gt; 0 and the value is non-missing/non-empty) — never for a data set the SDTM Model names
+     * ({@code DomainOfHead#namedByTheModel}: {@code SUPP…}, {@code SQ…}, RELREC, RELSUB, RELSPEC,
+     * RELREF, POOLDEF, APRELSUB — no {@code DOMAIN} variable at any SDTM version, so the cell is an
+     * extra variable; {@code PLAN-engine-gap-model-column-order-supp-relrec} MCO-D3).</li>
      * <li>The data set's own declared domain ({@link #declaredDomainOf}: the run's dataset → domain
      * alias, P5 / E-7).</li>
      * <li>{@link SplitDatasets#unsplitName(String)} of the member name — handles digit- and SUPP/AP
@@ -129,7 +132,8 @@ public final class CdiscDomainResolver
      * the {@code DOMAIN} cell and the name ({@code PLAN-bugfix-engine-leftovers} EB2, ruling EB-Q2
      * (c), 2026-10-24):
      * <ol>
-     * <li>the {@code DOMAIN} cell on row 0, as before;</li>
+     * <li>the {@code DOMAIN} cell on row 0, as before (never for a Model-named data set,
+     * MCO-D3);</li>
      * <li>when the member has no such cell (zero rows, no or a blank {@code DOMAIN} column) and the
      * resolver's Define declares the member
      * ({@link DatasetResolver.WithInventory#declaredDomainOf}), the declared {@code Domain} — a
