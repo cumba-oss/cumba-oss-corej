@@ -529,6 +529,37 @@ class StudyRuleClassifierTest
     }
 
 
+    /**
+     * {@code PLAN-engine-gap-define-version-accessor} row 4 (EGV-M2): {@code define_version()} is a
+     * run-level fact of the bound Define, like {@code define_available()} — a rule reading only it
+     * (through a binding, the COREJ rules' shape) is anchor-eligible: one finding per study; read
+     * beside a column it is not. (Inline, the loader's {@code available(<call>)} gate in the
+     * Precondition is itself read as a primary read, as for every provider-backed call.)
+     */
+    @Test
+    void defineVersionIsAStudyLevelFact() throws Exception
+    {
+        assertTrue(StudyRuleClassifier.isAnchorEligible(versionRule("$v == \\\"2.1.0\\\"")),
+                "define_version reads the Define, never the dataset under evaluation");
+        assertFalse(
+                StudyRuleClassifier.isAnchorEligible(
+                        versionRule("$v == \\\"2.1.0\\\" and USUBJID == \\\"X\\\"")),
+                "beside a column the rule reads the dataset under evaluation");
+    }
+
+
+    private static Rule versionRule(String check) throws Exception
+    {
+        Rule r = rule("\"Sensitivity\": \"Study\","
+                + " \"Scope\": {\"Domains\": {\"Include\": [\"ALL\"]}},"
+                + " \"Bindings\": [{\"name\": \"$v\", \"expression\": \"define_version()\"}],"
+                + " \"Check\": {\"expression\": \"" + check
+                + "\"}, \"Outcome\": {\"Message\": \"m\"}");
+        assertNull(r.getLoadError(), r.getLoadError());
+        return r;
+    }
+
+
     /** `minus` composes two operands; both must themselves be study-level. */
     @Test
     void minusIsStudySafeOnlyWhenBothOperandsAre() throws Exception

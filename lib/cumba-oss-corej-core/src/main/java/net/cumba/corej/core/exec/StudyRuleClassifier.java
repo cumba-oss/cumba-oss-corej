@@ -93,7 +93,10 @@ public final class StudyRuleClassifier
             // PLAN-engine-gap-define-has-no-data (EG-2): the Define's def:HasNoData definitions
             "define_no_data_dataset_names",
             // runbook W1b DP1a: whether the run was given a Define-XML — one finding per study
-            "define_available");
+            "define_available",
+            // PLAN-engine-gap-define-version-accessor (EG-3, EGV-M2): the bound define's version,
+            // a run-level fact like define_available
+            "define_version");
 
     /**
      * Whether {@code function} names a registry function whose result is a study-level fact — it

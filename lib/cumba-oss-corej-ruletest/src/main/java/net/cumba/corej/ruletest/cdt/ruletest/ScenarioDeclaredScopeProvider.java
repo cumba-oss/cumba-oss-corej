@@ -920,6 +920,13 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
 
     @Override
+    public @Nullable String getBoundDefineVersion()
+    {
+        return base.getBoundDefineVersion();
+    }
+
+
+    @Override
     public @Nullable String getVersion()
     {
         return base.getVersion();

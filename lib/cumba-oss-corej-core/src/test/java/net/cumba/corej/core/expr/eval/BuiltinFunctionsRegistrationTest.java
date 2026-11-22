@@ -62,7 +62,9 @@ class BuiltinFunctionsRegistrationTest
             // PLAN-ct-class-exemption-data-rules CC1: the class-exemption lookup
             "ct_class_terms/2-3/VALUE", "dataset_names/0/VALUE", "define_dataset_names/0/VALUE",
             "define_key_variables/0/VALUE", "define_no_data_dataset_names/0/VALUE",
-            "define_variable_names/0/VALUE", "duplicate_label_variables/0/VALUE",
+            "define_variable_names/0/VALUE",
+            // PLAN-engine-gap-define-version-accessor (EG-3): the bound define's version
+            "define_version/0/VALUE", "duplicate_label_variables/0/VALUE",
             "expected_variables/0/VALUE", "get_column_order_from_dataset/0/VALUE",
             // PLAN-corej-engine-pack-l-gaps G-517: library_domain=
             "get_column_order_from_library/0-2/VALUE", "get_dataset_filtered_variables/0-2/VALUE",

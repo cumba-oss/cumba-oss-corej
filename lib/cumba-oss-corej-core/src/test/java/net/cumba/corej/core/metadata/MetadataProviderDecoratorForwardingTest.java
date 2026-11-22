@@ -146,6 +146,9 @@ class MetadataProviderDecoratorForwardingTest
 
         assertEquals("FB:class/AE", p.getDatasetClass("AE"));
         assertEquals("FB:define-version", p.getDefineVersion());
+        // PLAN-engine-gap-define-version-accessor (EGV-D2): no parsed MetaDataVersion here, so the
+        // bound version is the fallback's own bound answer
+        assertEquals("FB:bound-define-version", p.getBoundDefineVersion());
         assertEquals("FB:standard", p.getStandard());
         assertEquals(Optional.of(Boolean.FALSE), p.isCodelistExtensible("C66769"));
         assertEquals("FB:C66769", p.getCodelist("C66769").map(ICodeList::getName).orElseThrow());
@@ -240,6 +243,7 @@ class MetadataProviderDecoratorForwardingTest
         assertNull(p.getStandardDatasetNames());
         assertNull(p.getDatasetClass("AE"));
         assertNull(p.getDefineVersion());
+        assertNull(p.getBoundDefineVersion(), "no ODM version and no fallback: nothing is known");
         assertNull(p.getStandard());
         assertNull(p.getStandardModelVariables(AE, NO_DATASETS));
         assertNull(p.getStandardModelVariablesDetailed(AE, NO_DATASETS));
@@ -321,6 +325,8 @@ class MetadataProviderDecoratorForwardingTest
         assertEquals(codetableAnswer("BASE"), p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
         assertEquals("BASE:define-version", p.getDefineVersion());
+        assertEquals("BASE:bound-define-version", p.getBoundDefineVersion(),
+                "PLAN-engine-gap-define-version-accessor: the bound define's version, the base's");
         assertEquals(List.of("BASE:keys/AE"), p.getKeyVariables("AE"));
         assertEquals(List.of("BASE:no-data-datasets"), p.getNoDataDatasetNames(),
                 "PLAN-engine-gap-define-has-no-data: the def:HasNoData definitions, the base's");
@@ -500,6 +506,13 @@ class MetadataProviderDecoratorForwardingTest
         public String getDefineVersion()
         {
             return tag + ":define-version";
+        }
+
+
+        @Override
+        public String getBoundDefineVersion()
+        {
+            return tag + ":bound-define-version";
         }
 
 

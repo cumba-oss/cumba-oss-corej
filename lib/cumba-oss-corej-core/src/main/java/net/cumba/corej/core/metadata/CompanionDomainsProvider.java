@@ -522,6 +522,13 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     }
 
 
+    @Override
+    public @Nullable String getBoundDefineVersion()
+    {
+        return base.getBoundDefineVersion();
+    }
+
+
     /** The run provider's version: a TIG ADaM leg's {@code <v>/adam} (TX-D5). */
     @Override
     public @Nullable String getVersion()

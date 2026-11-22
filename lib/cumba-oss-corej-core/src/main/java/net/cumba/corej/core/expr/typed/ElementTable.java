@@ -221,7 +221,9 @@ public final class ElementTable
             Map.entry("vlm_origin_type", Primitive.STRING),
             Map.entry("codelist_decode", Primitive.STRING),
             // PLAN-corej-engine-pack-l-gaps P5 (EG-FSC-03): the record's term C-code
-            Map.entry("define_variable_term_code", Primitive.STRING));
+            Map.entry("define_variable_term_code", Primitive.STRING),
+            // PLAN-engine-gap-define-version-accessor (EG-3): the bound define's version
+            Map.entry("define_version", Primitive.STRING));
 
     /**
      * Result types of the value functions whose answer is the attribute their static key literal

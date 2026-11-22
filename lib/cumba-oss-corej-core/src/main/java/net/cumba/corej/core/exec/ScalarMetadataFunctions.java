@@ -39,6 +39,12 @@ import org.jspecify.annotations.Nullable;
  * are read <b>once per call</b>, which is why the compile seam holds them to literals (D-W4b-6): a
  * column bound there would read row 0 and silently stand for every row.
  * </p>
+ *
+ * <p>
+ * {@link #DEFINE_VERSION} ({@code PLAN-engine-gap-define-version-accessor}, EG-3) joined them
+ * later: the bound Define-XML's version, one run-level value of the same shape, which is why it
+ * shares their roster ({@link #FUNCTION_NAMES}, read by {@code RuleClassifier}).
+ * </p>
  */
 public final class ScalarMetadataFunctions
 {
@@ -61,6 +67,9 @@ public final class ScalarMetadataFunctions
     /** {@code column_series_metadata(name, name_pattern=, min_length=)}. */
     public static final String COLUMN_SERIES_METADATA = "column_series_metadata";
 
+    /** {@code define_version()} ({@code PLAN-engine-gap-define-version-accessor}, EG-3). */
+    public static final String DEFINE_VERSION = "define_version";
+
     /** The metadata key / template / base-column parameter the ported callables share. */
     public static final String NAME_PARAMETER = "name";
 
@@ -82,10 +91,14 @@ public final class ScalarMetadataFunctions
     public static final Set<String> VARIABLE_METADATA_FIELDS = Set.of("label", "data_type",
             "length", "format");
 
-    /** The wave-4b functions, by their authored names. */
+    /**
+     * The wave-4b functions and {@link #DEFINE_VERSION}, by their authored names. ⚠ A dataset-level
+     * scalar missing here derives no {@code Sensitivity} from a rule reading only it
+     * ({@code RuleClassifier.callUsage}, EGV-D12).
+     */
     public static final Set<String> FUNCTION_NAMES = Set.of(DOMAIN_IS_CUSTOM,
             DATASET_CLASS_FROM_LIBRARY, EXTRACT_METADATA, CROSS_DATASET_VARIABLE_METADATA,
-            VARIABLE_COUNT, COLUMN_SERIES_METADATA);
+            VARIABLE_COUNT, COLUMN_SERIES_METADATA, DEFINE_VERSION);
 
     private static final System.Logger LOGGER = System
             .getLogger(ScalarMetadataFunctions.class.getName());
@@ -159,6 +172,35 @@ public final class ScalarMetadataFunctions
         }
         // NF §1: no class name is the computed missing, never a null broadcast
         return className == null ? ConstVector.computedMissing() : ConstVector.of(className);
+    }
+
+
+    /**
+     * {@code define_version()} — the bound Define-XML's {@code def:DefineVersion}, verbatim
+     * ({@code "2.0.0"}, {@code "2.1.0"}): the one fact a rule needs where the two specifications
+     * differ (Define-XML 2.1 §4.3.1 Note against 2.0 §4.2.1 Note on the planned specificity of the
+     * date and time data types). A run-level constant, read through
+     * {@link MetadataProvider#getBoundDefineVersion()} (the parsed ODM first, EGV-D2). No Define
+     * SKIPs the rule (the {@code DEFINE} need, EGV-D3); a Define without the attribute answers the
+     * computed missing (NF §1), so only a leg that reads the version goes quiet — the rule's other
+     * legs still run. ⚠ That holds for the version read through a binding
+     * ({@code $define_version = define_version()}, the COREJ rules' shape): written inline in the
+     * Check the call gets the loader's rule-wide {@code available(<call>)} gate, as every
+     * provider-backed call does, and a missing version then SKIPs the whole rule. A binding of it
+     * is no derived finding column ({@code OutputVariableDeriver}'s bulk set).
+     *
+     * @param run
+     *            the evaluation run
+     * @param args
+     *            no arguments
+     * @return the broadcast version, or the missing value
+     */
+    public static Vector defineVersion(EvalRun run, List<Vector> args)
+    {
+        MetadataProvider define = ListFunctionSupport.define(run, DEFINE_VERSION);
+        String version = define.getBoundDefineVersion();
+        return version == null || version.isBlank() ? ConstVector.computedMissing()
+                : ConstVector.of(version);
     }
 
 

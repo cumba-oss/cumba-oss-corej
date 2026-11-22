@@ -70,9 +70,13 @@ class ScalarMetadataFunctionsTest
             assertTrue(d.aggregate(), name + ": one value for the dataset");
             boolean library = ScalarMetadataFunctions.DOMAIN_IS_CUSTOM.equals(name)
                     || ScalarMetadataFunctions.DATASET_CLASS_FROM_LIBRARY.equals(name);
-            assertEquals(library ? ProviderNeed.LIBRARY : null, d.provider(), name);
+            // PLAN-engine-gap-define-version-accessor (EGV-D4): define_version reads the Define
+            boolean define = ScalarMetadataFunctions.DEFINE_VERSION.equals(name);
+            assertEquals(library ? ProviderNeed.LIBRARY : define ? ProviderNeed.DEFINE : null,
+                    d.provider(), name);
         }
-        assertEquals(6, ScalarMetadataFunctions.FUNCTION_NAMES.size());
+        // + define_version (EGV-D12)
+        assertEquals(7, ScalarMetadataFunctions.FUNCTION_NAMES.size());
     }
 
     // ============================================================ domain_is_custom

@@ -389,6 +389,29 @@ class OutputVariableDeriverTest
     }
 
 
+    /**
+     * {@code PLAN-engine-gap-define-version-accessor} (EG-3): a binding of {@code define_version()}
+     * — how a rule reads the version without the rule-wide {@code available()} gate — is bulk like
+     * {@code extract_metadata}'s: the study constant is no derived finding column, but an authored
+     * one is kept.
+     */
+    @Test
+    void aDefineVersionBindingIsNotDerivedUnlessAuthored()
+    {
+        Expr check = new Expr.And(List.of(eq(col("AETERM"), str("X")),
+                call("starts_with", opRef("$define_version"), str("2.1"))));
+        Rule r = rule(check);
+        r.setCompiledBindings(List.of(binding("$define_version", call("define_version"))));
+        List<String> effective = OutputVariableDeriver.derive(r);
+        assertTrue(effective.contains("AETERM"), effective::toString);
+        assertFalse(effective.contains("$define_version"), effective::toString);
+
+        Rule authored = rule(List.of("$define_version"), check);
+        authored.setCompiledBindings(List.of(binding("$define_version", call("define_version"))));
+        assertTrue(OutputVariableDeriver.derive(authored).contains("$define_version"));
+    }
+
+
     @Test
     void authoredBulkResultOperationIdIsKept()
     {

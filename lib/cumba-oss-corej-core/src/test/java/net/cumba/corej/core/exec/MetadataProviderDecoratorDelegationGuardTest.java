@@ -307,6 +307,12 @@ class MetadataProviderDecoratorDelegationGuardTest
                     "(?<![\\w.])boolean\\s+%s\\s*\\(\\s*\\)"),
             capability("isLibraryUnavailable()", "(?<![\\w.])boolean\\s+%s\\s*\\(\\s*\\)"),
             capability("getDefineVersion()", "(?<![\\w.])String\\s+%s\\s*\\(\\s*\\)"),
+            // PLAN-engine-gap-define-version-accessor (EGV-D2): the bound define's version. Its
+            // default answers the decorator's OWN getDefineVersion(), which for a decorator over
+            // DefineXmlMetadataProvider skips the parsed ODM — so define_version() would read the
+            // computed missing in every .cdt scenario. DefineXmlMetadataProvider reads the ODM,
+            // then forwards to its fallback.
+            capability("getBoundDefineVersion()", "(?<![\\w.])String\\s+%s\\s*\\(\\s*\\)"),
             // PLAN-engine-tig-standard-runs P2 (TX-D5): re-added to the interface. A TIG
             // provider's version carries its leg (<v>/<leg>); a decorator inheriting the null
             // default makes the wrapped run read as no family (TigLegs.familyOf), and
@@ -500,7 +506,7 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 44;
+    private static final int MIN_CAPABILITIES = 45;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
     private static final int MIN_INTERFACE_DEFAULTS = 33;

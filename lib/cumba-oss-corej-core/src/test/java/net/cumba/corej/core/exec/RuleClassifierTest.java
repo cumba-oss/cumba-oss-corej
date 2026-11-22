@@ -91,6 +91,20 @@ class RuleClassifierTest
     }
 
 
+    /**
+     * {@code PLAN-engine-gap-define-version-accessor} row 1b (EGV-D12): a rule reading only
+     * {@code define_version()} derives {@code STUDY} — the run-level define fact, like
+     * {@code define_available()}. Without the name in
+     * {@code ScalarMetadataFunctions.FUNCTION_NAMES} {@code callUsage} gave the call no usage.
+     */
+    @Test
+    void aRuleReadingOnlyTheDefineVersionDerivesStudy()
+    {
+        assertEquals(Sensitivity.STUDY, sensitivity(
+                "{\"Check\":{\"expression\":\"starts_with(define_version(), \\\"2.1\\\")\"}}"));
+    }
+
+
     private static String binding(String aExpression)
     {
         return "{\"Bindings\":[{\"name\":\"$b\",\"expression\":\"" + aExpression + "\"}],"

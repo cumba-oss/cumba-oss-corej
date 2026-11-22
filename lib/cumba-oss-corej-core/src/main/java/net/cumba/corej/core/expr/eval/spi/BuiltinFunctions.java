@@ -2258,6 +2258,11 @@ public final class BuiltinFunctions implements FunctionProvider
                 ScalarMetadataFunctions::domainIsCustom, library);
         listFn(fns, ScalarMetadataFunctions.DATASET_CLASS_FROM_LIBRARY, List.of(),
                 ScalarMetadataFunctions::datasetClassFromLibrary, library);
+        // PLAN-engine-gap-define-version-accessor (EG-3, EGV-D4): the bound define's
+        // def:DefineVersion, a run-level STRING; no Define SKIPs (the DEFINE need)
+        listFn(fns, ScalarMetadataFunctions.DEFINE_VERSION, List.of(),
+                ScalarMetadataFunctions::defineVersion,
+                net.cumba.corej.core.expr.eval.ProviderNeed.DEFINE);
         // extract_metadata("file_format") — the metadata KEY, any dataset-level string since W1a
         // BS1 (R6: KEEP-name).
         listFn(fns, ScalarMetadataFunctions.EXTRACT_METADATA,

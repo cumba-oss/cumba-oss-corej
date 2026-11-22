@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.cumba.cdisc.define.MetaDataVersion;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.DefineStandardReference;
 import net.cumba.corej.core.exec.LibraryRead;
@@ -789,6 +790,27 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
     public @Nullable String getDefineVersion()
     {
         return fallback != null ? fallback.getDefineVersion() : null;
+    }
+
+
+    /**
+     * {@code PLAN-engine-gap-define-version-accessor} (EGV-D2): the parsed ODM's
+     * {@code MetaDataVersion} {@code def:DefineVersion} first, then the fallback's answer. The ODM
+     * comes first because the {@code .cdt} harness binds no fallback
+     * ({@code new DefineXmlMetadataProvider(parsed, null)}), so {@link #getDefineVersion()} is
+     * {@code null} there; it keeps its Fix #369 meaning untouched. A blank attribute counts as
+     * absent.
+     */
+    @Override
+    public @Nullable String getBoundDefineVersion()
+    {
+        MetaDataVersion mdv = define.metaDataVersion();
+        String odm = mdv != null ? mdv.getDefineVersion() : null;
+        if (odm != null && !odm.isBlank())
+        {
+            return odm;
+        }
+        return fallback != null ? fallback.getBoundDefineVersion() : null;
     }
 
 

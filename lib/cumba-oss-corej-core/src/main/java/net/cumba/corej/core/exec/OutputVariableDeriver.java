@@ -63,12 +63,18 @@ public final class OutputVariableDeriver
      * functions that were members of {@code BULK_RESULT_OPERATIONS} (retired in runbook W7) as
      * operations — a metadata value, the per-variable map, the series verdict — keep their bulk
      * classification as registry functions: a compiled binding whose root is one of them is never
-     * derived, only honoured when authored, exactly as before the port.
+     * derived, only honoured when authored, exactly as before the port. {@code define_version}
+     * ({@code PLAN-engine-gap-define-version-accessor}) joined them as the same kind of value.
      */
     private static final Set<String> BULK_RESULT_FUNCTIONS = Set.of(
             ScalarMetadataFunctions.EXTRACT_METADATA,
             ScalarMetadataFunctions.CROSS_DATASET_VARIABLE_METADATA,
-            ScalarMetadataFunctions.COLUMN_SERIES_METADATA);
+            ScalarMetadataFunctions.COLUMN_SERIES_METADATA,
+            // PLAN-engine-gap-define-version-accessor (EG-3): the bound define's version, a
+            // run-level metadata value like extract_metadata's — a rule binds it to read it
+            // without the rule-wide available() gate (a missing version is an answer, EGV-D3),
+            // and the study constant is no finding column unless authored
+            ScalarMetadataFunctions.DEFINE_VERSION);
 
     /**
      * D2c — functions whose trailing positional operands / {@code keys=[…]} list are COLUMN

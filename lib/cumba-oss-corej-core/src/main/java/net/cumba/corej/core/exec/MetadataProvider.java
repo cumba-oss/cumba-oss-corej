@@ -1243,6 +1243,27 @@ public interface MetadataProvider
 
 
     /**
+     * {@code PLAN-engine-gap-define-version-accessor} (EG-3): the {@code def:DefineVersion} of the
+     * Define-XML the run is bound to, verbatim ({@code "2.0.0"}, {@code "2.1.0"}), or {@code null}
+     * when none is known. Backs {@code define_version()}. Unlike {@link #getDefineVersion()} —
+     * whose meaning {@code LibraryAnswerability} rests on (<em>"this provider's fallback is a
+     * Define-XML library"</em>, Fix #369) — this answers the bound define's own statement: the
+     * Define provider reads its parsed ODM first, so the answer is there also where no
+     * datatable-backed define stands behind it (every {@code .cdt} scenario, EGV-D2). The default
+     * is {@link #getDefineVersion()}, which is the same attribute where a provider holds the define
+     * only as a library ({@code MetadataLibraryProvider}). A <b>decorator must forward it</b>:
+     * inheriting the default would answer its own {@code getDefineVersion()} and skip the base's
+     * ODM.
+     *
+     * @return the bound Define-XML's version, or {@code null}
+     */
+    default @Nullable String getBoundDefineVersion()
+    {
+        return getDefineVersion();
+    }
+
+
+    /**
      * Returns the ordered Model-level variable names that the standard exposes for the dataset's
      * observation class, including the IG-side overrides that {@code Python}'s
      * {@code get_variables_metadata_from_standard_model} produces. This is the load-bearing

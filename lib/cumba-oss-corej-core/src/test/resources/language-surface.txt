@@ -39,6 +39,7 @@ define_no_data_dataset_names() kind=value aggregate provider=define
 define_variable_decode_matches(name:unknown?) kind=value
 define_variable_names() kind=value aggregate provider=define
 define_variable_term_code(name:unknown@name?) kind=value
+define_version() kind=value aggregate provider=define
 dictionary_available(type:string) kind=boolean
 dictionary_has_decode(name:column-reference, external_dictionary_type:string, case_sensitive:boolean?) kind=boolean provider=dictionary<external_dictionary_type>
 distinct(name:unknown, domain:dataset-reference?, filter:unknown?, group:list<column-reference>?, keep_missings:boolean?) kind=value
