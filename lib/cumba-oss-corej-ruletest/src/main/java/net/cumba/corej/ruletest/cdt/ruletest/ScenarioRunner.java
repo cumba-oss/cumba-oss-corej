@@ -691,11 +691,19 @@ public final class ScenarioRunner
         // Production enforces the Domains/Classes scope axes upstream of RuleRunner
         // (DatasetRuleResolver -> ScopeMatcher), so mirror that gate here: an out-of-scope primary
         // dataset means the rule never runs (a non-execution); only expect=skipped passes — see
-        // below. The class axis is only judged when the scenario declares a dataset class
-        // (`dataset NAME class=...`).
+        // below. The class axis is judged on the class production's ladder gives the dataset
+        // (ScenarioDeclaredScopeProvider.datasetClass: the declared class=, else the ladder over
+        // the library slot), so the library is resolved FIRST; its stop is honoured only for an
+        // in-scope primary, below, exactly where it was before.
         // TX-D9 / X-43: the scenario's #use-case is judged first, as production judges it
+        DatasetResolver.WithInventory resolver = aScenario.resolver();
+        // Inline provider for normal scenarios; a real CDISC-Library provider for #library-ref
+        // scenarios (aborts when no Library is configured).
+        LibraryResolution libraryResolution = resolveLibrary(aScenario, aEnvironment.store(),
+                aEnvironment.companions());
         String scopeMismatch = ScenarioScopeGate.describeScopeMismatch(aRule,
-                aScenario.getUseCase(), aPrimary);
+                aScenario.getUseCase(), aPrimary, ScenarioDeclaredScopeProvider
+                        .datasetClass(aPrimary, libraryResolution.provider(), resolver));
         if (scopeMismatch != null)
         {
             // Review F2: an out-of-scope primary is a NON-EXECUTION, exactly like a
@@ -716,11 +724,6 @@ public final class ScenarioRunner
             return outOfScope(aRule, aScenario, gate, aScenarioFile, aEnvironment);
         }
 
-        DatasetResolver.WithInventory resolver = aScenario.resolver();
-        // Inline provider for normal scenarios; a real CDISC-Library provider for #library-ref
-        // scenarios (aborts when no Library is configured).
-        LibraryResolution libraryResolution = resolveLibrary(aScenario, aEnvironment.store(),
-                aEnvironment.companions());
         if (libraryResolution.stop() != null)
         {
             return new ScenarioEvaluation(ScopeGate.IN, null, List.of(), libraryResolution.stop());

@@ -96,8 +96,43 @@ public final class ScenarioScopeGate
     public static @Nullable String describeScopeMismatch(Rule aRule, @Nullable String aUseCase,
             OverlayDataTable aPrimary)
     {
+        return describeScopeMismatch(aRule, aUseCase, aPrimary, standaloneClass(aPrimary));
+    }
+
+
+    /**
+     * The production scope verdict for the scenario's primary dataset, with the run's use case
+     * judged first and the class axis judged on {@code aDatasetClass} — the class
+     * {@link ScenarioDeclaredScopeProvider#datasetClass} gives the dataset (the declared
+     * {@code class=}, else production's ladder over the scenario's library slot), so the harness
+     * gate and production's {@code DatasetRuleResolver} judge one class.
+     *
+     * @param aRule
+     *            the rule
+     * @param aUseCase
+     *            the scenario's {@code #use-case}, or {@code null} (every rule applies)
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aDatasetClass
+     *            the dataset's class, or {@code null} when nothing places it
+     * @return {@code null} when in scope, else the first failing axis's description
+     */
+    public static @Nullable String describeScopeMismatch(Rule aRule, @Nullable String aUseCase,
+            OverlayDataTable aPrimary, @Nullable String aDatasetClass)
+    {
         String useCaseReason = ScopeMatcher.describeUseCaseMismatch(aRule, aUseCase);
-        return useCaseReason != null ? useCaseReason : describeScopeMismatch(aRule, aPrimary);
+        return useCaseReason != null ? useCaseReason
+                : describeScopeMismatch(aRule, aPrimary, aDatasetClass);
+    }
+
+
+    /**
+     * The class of a primary judged on its own — no library slot, no other dataset (an AP-- parent
+     * then classifies by its code): the callers that hold only the dataset.
+     */
+    private static @Nullable String standaloneClass(OverlayDataTable aPrimary)
+    {
+        return ScenarioDeclaredScopeProvider.datasetClass(aPrimary, null, aName -> null);
     }
 
 
@@ -112,6 +147,26 @@ public final class ScenarioScopeGate
      * @return {@code null} when in scope, else the first failing axis's description
      */
     public static @Nullable String describeScopeMismatch(Rule aRule, OverlayDataTable aPrimary)
+    {
+        return describeScopeMismatch(aRule, aPrimary, standaloneClass(aPrimary));
+    }
+
+
+    /**
+     * The production scope verdict for the scenario's primary dataset under the given class, for a
+     * run that names no use case.
+     *
+     * @param aRule
+     *            the rule
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aDatasetClass
+     *            the dataset's class ({@link ScenarioDeclaredScopeProvider#datasetClass}), or
+     *            {@code null} when nothing places it
+     * @return {@code null} when in scope, else the first failing axis's description
+     */
+    public static @Nullable String describeScopeMismatch(Rule aRule, OverlayDataTable aPrimary,
+            @Nullable String aDatasetClass)
     {
         // Same inputs as production (DatasetRuleResolver.describeScopeSkip): the dataset name plus
         // the DOMAIN/RDOMAIN-derived unsplit name, so split datasets (LBHEMAT with DOMAIN=LB) match
@@ -150,8 +205,9 @@ public final class ScenarioScopeGate
         // harness's independent-axes treatment was the divergence.
         List<String> structures = AdamDataStructureDetector.detectAll(name, columns,
                 ScenarioDeclaredScopeProvider.effectiveDeclaredStructure(aPrimary), defineFirst);
-        String datasetClass = ScenarioDeclaredScopeProvider.declaredClass(aPrimary);
-        mismatch = datasetClass != null ? ScopeMatcher.describeClassMismatch(aRule, datasetClass)
+        // The class the ladder gives (declared class= first); where nothing places the dataset,
+        // an ADaM Classes scope is judged on the detected structure set as before (Fix #206).
+        mismatch = aDatasetClass != null ? ScopeMatcher.describeClassMismatch(aRule, aDatasetClass)
                 : describeAdamClassMismatch(aRule, structures);
         if (mismatch != null)
         {
