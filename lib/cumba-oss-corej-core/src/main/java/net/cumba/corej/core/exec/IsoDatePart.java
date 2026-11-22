@@ -121,13 +121,33 @@ public final class IsoDatePart
     }
 
 
-    private static boolean isLeapYear(int year)
+    /**
+     * Whether {@code year} is a leap year of the proleptic Gregorian calendar
+     * ({@code IsoChronology}'s rule, every {@code int} year: year {@code 0} is a leap year, so are
+     * {@code -4} and {@code -400}, not {@code -100}). The engine's one copy of the rule
+     * ({@code CalendarDates.isValidIsoDate} and {@code IsoParts} read it here).
+     *
+     * @param year
+     *            the proleptic year
+     * @return whether February of that year has 29 days
+     */
+    public static boolean isLeapYear(int year)
     {
         return (year & 3) == 0 && (year % 100 != 0 || year % 400 == 0);
     }
 
 
-    private static int lengthOfMonth(int year, int month)
+    /**
+     * The days of {@code month} in {@code year}, proleptic Gregorian, for every {@code int} year
+     * (the engine's one copy, see {@link #isLeapYear}); allocates nothing.
+     *
+     * @param year
+     *            the proleptic year
+     * @param month
+     *            the month, 1&ndash;12 (any other value answers 31: callers range-check first)
+     * @return 28&ndash;31
+     */
+    public static int lengthOfMonth(int year, int month)
     {
         return switch (month)
         {

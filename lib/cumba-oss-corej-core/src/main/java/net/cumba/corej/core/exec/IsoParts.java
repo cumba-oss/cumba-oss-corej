@@ -326,15 +326,14 @@ final class IsoParts
     }
 
 
-    /** The days of {@code month} (1-12) in {@code year}, proleptic Gregorian, no allocation. */
+    /**
+     * The days of {@code month} (1-12) in {@code year}, proleptic Gregorian, no allocation: the
+     * engine's one copy, {@link IsoDatePart#lengthOfMonth} (PLAN-engine-exceptions-as-control-flow
+     * section 4.4).
+     */
     private static int lengthOfMonth(int year, int month)
     {
-        return switch (month)
-        {
-        case 2 -> (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28;
-        case 4, 6, 9, 11 -> 30;
-        default -> 31;
-        };
+        return IsoDatePart.lengthOfMonth(year, month);
     }
 
 

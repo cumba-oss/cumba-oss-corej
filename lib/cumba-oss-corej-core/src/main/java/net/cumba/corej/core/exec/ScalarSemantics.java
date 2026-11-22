@@ -12,11 +12,13 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import net.cumba.corej.core.expr.eval.CalendarDates;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueSupport;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -834,12 +836,14 @@ public final class ScalarSemantics
 
     /**
      * Whether {@code Double.parseDouble(s)} certainly throws — never {@code true} for a text it
-     * accepts (HS-2; {@code NumericTextProbeEquivalenceTest} proves it against the plain parse).
-     * The JDK trims every character up to {@code ' '} first, then accepts a sign only in front or
-     * right after an exponent mark ({@code e}/{@code E} decimal, {@code p}/{@code P} hexadecimal),
-     * and never a {@code ':'} or a {@code '/'}; so a blank text, a time or interval separator, or a
-     * sign anywhere else (an ISO date's {@code -}) is a certain reject. Everything else — signs,
-     * {@code NaN}, {@code Infinity}, hexadecimal, type suffixes — is left to the parse.
+     * accepts. A delegate of {@code cumba-datatable}'s {@link NumberText#cannotBeJavaDouble}, the
+     * one probe below the engine (PLAN-engine-exceptions-as-control-flow EX-Q2 / EX-C6; HS-2's own
+     * grammar, which let letters through, was its first form): a blank text, a first character
+     * after an optional sign that is no digit, {@code .}, {@code N} or {@code I}, a character
+     * outside the JDK's number alphabet, or a sign anywhere but in front or right after an exponent
+     * mark (an ISO date's {@code -}) is a certain reject; everything else is left to the parse.
+     * {@code NumericTextProbeEquivalenceTest} proves the engine's two parses against their verbatim
+     * HEAD copies; {@code NumberTextDifferentialTest} (datatable) proves the grammar.
      *
      * @param s
      *            the text
@@ -847,33 +851,7 @@ public final class ScalarSemantics
      */
     static boolean cannotBeJavaDouble(String s)
     {
-        int from = 0;
-        int to = s.length();
-        while (from < to && s.charAt(from) <= ' ')
-        {
-            from++;
-        }
-        while (to > from && s.charAt(to - 1) <= ' ')
-        {
-            to--;
-        }
-        if (from == to)
-        {
-            return true;
-        }
-        for (int i = from + 1; i < to; i++)
-        {
-            char c = s.charAt(i);
-            if (c == ':' || c == '/')
-            {
-                return true;
-            }
-            if ((c == '-' || c == '+') && "eEpP".indexOf(s.charAt(i - 1)) < 0)
-            {
-                return true;
-            }
-        }
-        return false;
+        return NumberText.cannotBeJavaDouble(s);
     }
 
 
@@ -1152,6 +1130,10 @@ public final class ScalarSemantics
         // EB1 — an offset carrying minutes makes the minute present (tier 16) on an hour value.
         int rendered = tier == 13 && offset.length() == 6 && !"00".equals(offset.substring(4)) ? 16
                 : tier;
+        if (cannotBeIsoOffsetDateTime(dateTime, offset))
+        {
+            return stripped; // what the catch below answers, without its exception (EX-A7)
+        }
         try
         {
             OffsetDateTime odt = OffsetDateTime.parse(dateTime + offset,
@@ -1161,8 +1143,9 @@ public final class ScalarSemantics
         }
         catch (DateTimeParseException _)
         {
-            // The offset is well-formed but the core is not a UTC-shiftable date-time (a masked
-            // hour, an impossible time): the core as written, for its reader to judge.
+            // The offset is well-formed but the core is not a UTC-shiftable date-time: the core as
+            // written, for its reader to judge. Since the predicate above is exact on an unsigned
+            // year, only a signed year it leaves to the parse ("-0000-…") still lands here.
             return stripped;
         }
     }
@@ -1189,6 +1172,10 @@ public final class ScalarSemantics
                 : offset.length() == 3 ? offset + ":00" : offset;
         // Pad a minute-only value for parsing, mirroring the datetime path's :00 pad.
         String padded = time.length() == 5 ? time + ":00" : time;
+        if (cannotBeIsoOffsetTime(padded, colonOffset))
+        {
+            return null; // what the catch below answers, without its exception (EX-A7)
+        }
         try
         {
             OffsetTime utc = OffsetTime.parse(padded + colonOffset)
@@ -1200,6 +1187,254 @@ public final class ScalarSemantics
         {
             return null;
         }
+    }
+
+
+    /**
+     * Whether {@code OffsetDateTime.parse(dateTime + offset, ISO_OFFSET_DATE_TIME)} certainly
+     * throws &mdash; a sound reject (PLAN-engine-exceptions-as-control-flow EX-A7, section 4.4):
+     * {@code true} only where the parse throws, so {@link #normalizeToUtc} answers what its catch
+     * answered without the exception; {@code false} hands the text to the unchanged parse. Reads
+     * the concatenation without building it and allocates nothing.
+     *
+     * <p>
+     * It walks the frame {@code yyyy-MM-ddTHH:mm[:ss[.f{0,9}]]} and then the offset as the
+     * formatter does, and claims a throw at the first certain one: a character off the frame (the
+     * masked hour {@code 2003-12-15T-:15:00}, a non-ASCII digit, a five-digit unsigned year), a
+     * field out of range (the month, the day by {@link CalendarDates#isValidIsoDate}, the hour past
+     * 23, the minute or second past 59), a tenth fraction digit, and anything after the time that
+     * is not exactly one offset to the end of the text ({@link #cannotBeOffsetToTheEnd}, lenient:
+     * the stacked {@code +01:00+01:00} and {@code Z+01:00}, {@code ZZ}, an interval's {@code /…}, a
+     * fraction on the minute, an offset past 18:00). On an unsigned year it is therefore EXACT
+     * &mdash; no such text reaches the parse only to be refused. A signed year ({@code -2020-…},
+     * ISO 8601's expanded form, outside the CDISC profile) is checked for its first four digits and
+     * otherwise left to the parse. The shapes the JDK accepts off the canonical frame are never
+     * claimed (soundness pins in {@code IsoOffsetPredicatePinsTest}): a lower-case {@code t} and
+     * {@code z}, {@code +18:00}, {@code -00:00}, an empty fraction ({@code :00.Z}), the hours-only
+     * offset {@code +05}, an offset with seconds ({@code +05:30:15}), a signed year.
+     * {@code NormalizeToUtcDifferentialTest} proves it sound, and exact on the unsigned year,
+     * against the JDK.
+     * </p>
+     *
+     * @param dateTime
+     *            the date-time core, as {@link #normalizeToUtc} hands it to the parse
+     * @param offset
+     *            the offset it appends
+     * @return {@code true} only if the parse throws
+     */
+    static boolean cannotBeIsoOffsetDateTime(String dateTime, String offset)
+    {
+        int first = concatCharAt(dateTime, offset, 0);
+        if (first == '+' || first == '-')
+        {
+            // A signed year needs at least four digits after its sign (strict EXCEEDS_PAD); what
+            // parses after them, and the negative zero year the JDK refuses, is the JDK's to
+            // decide.
+            return !concatDigits(dateTime, offset, 1, 5);
+        }
+        // An unsigned year is exactly four digits: a fifth digit at index 4 throws (a longer year
+        // needs its '+'), so does anything but the '-'. Every field after it is fixed-width, so the
+        // frame below sits at fixed indices.
+        if (!concatDigits(dateTime, offset, 0, 4) || concatCharAt(dateTime, offset, 4) != '-'
+                || !concatDigits(dateTime, offset, 5, 7) || concatCharAt(dateTime, offset, 7) != '-'
+                || !concatDigits(dateTime, offset, 8, 10))
+        {
+            return true;
+        }
+        int t = concatCharAt(dateTime, offset, 10);
+        if (t != 'T' && t != 't')
+        {
+            return true; // the formatter parses case-insensitively: 't' is a 'T'
+        }
+        // A calendar-impossible date is resolved strictly: a parse that gets this far still throws.
+        return !CalendarDates.isValidIsoDate(concatNumber(dateTime, offset, 0, 4),
+                concatNumber(dateTime, offset, 5, 7), concatNumber(dateTime, offset, 8, 10))
+                || cannotBeIsoTimeAndOffset(dateTime, offset, 11, true);
+    }
+
+
+    /**
+     * Whether {@code OffsetTime.parse(time + offset)} ({@code ISO_OFFSET_TIME}) certainly throws
+     * &mdash; the sound reject in front of {@link #normalizeBareTimeToUtc}'s parse, by the time and
+     * offset rules of {@link #cannotBeIsoOffsetDateTime} from index 0 (EX-A7), EXACT on every text.
+     * &#9888; Not one offset reading with the date-time's: {@code ISO_OFFSET_TIME} parses its
+     * offset strictly and refuses the hours-only {@code +05} that {@code ISO_OFFSET_DATE_TIME}
+     * accepts, so this predicate claims that shape and the date-time one does not.
+     *
+     * @param time
+     *            the time, as {@link #normalizeBareTimeToUtc} hands it to the parse
+     * @param offset
+     *            the offset it appends
+     * @return {@code true} only if the parse throws
+     */
+    static boolean cannotBeIsoOffsetTime(String time, String offset)
+    {
+        return cannotBeIsoTimeAndOffset(time, offset, 0, false);
+    }
+
+
+    /**
+     * The time and offset half of {@link #cannotBeIsoOffsetDateTime} and
+     * {@link #cannotBeIsoOffsetTime}, from index {@code at} of {@code a + b}: {@code HH:mm}, then
+     * an optional {@code :ss} with an optional fraction of at most nine digits after a {@code '.'},
+     * then exactly one offset to the end, read leniently ({@code ISO_OFFSET_DATE_TIME}) or strictly
+     * ({@code ISO_OFFSET_TIME}). Exact from {@code at} on: {@code true} iff the parse throws there.
+     */
+    private static boolean cannotBeIsoTimeAndOffset(String a, String b, int at,
+            boolean lenientOffset)
+    {
+        if (!concatDigits(a, b, at, at + 2) || concatCharAt(a, b, at + 2) != ':'
+                || !concatDigits(a, b, at + 3, at + 5))
+        {
+            return true;
+        }
+        int hour = concatNumber(a, b, at, at + 2);
+        int minute = concatNumber(a, b, at + 3, at + 5);
+        int second = 0;
+        int end = at + 5;
+        if (concatCharAt(a, b, end) == ':')
+        {
+            if (!concatDigits(a, b, end + 1, end + 3))
+            {
+                // the optional seconds roll back, and the offset cannot start with ':'
+                return true;
+            }
+            second = concatNumber(a, b, end + 1, end + 3);
+            end += 3;
+            if (concatCharAt(a, b, end) == '.')
+            {
+                int digits = 0;
+                while (digits < 10 && isConcatDigit(concatCharAt(a, b, end + 1 + digits)))
+                {
+                    digits++;
+                }
+                if (digits == 10)
+                {
+                    return true; // nine digits are the most a fraction takes; the tenth meets the
+                                 // offset
+                }
+                end += 1 + digits;
+            }
+        }
+        if (hour > 23 || minute > 59 || second > 59)
+        {
+            return true; // resolved strictly: 24:00 and a leap second throw
+        }
+        return cannotBeOffsetToTheEnd(a, b, end, lenientOffset);
+    }
+
+
+    /**
+     * Whether the offset the formatter reads at index {@code at} of {@code a + b} certainly fails
+     * to end the text there &mdash; exact: {@code true} iff its parse throws. The formatter reads
+     * ONE offset ({@code appendOffsetId}, pattern {@code +HH:MM:ss}) and then needs the end of the
+     * text: {@code Z} (compared case-insensitively, so {@code z}), or a sign, a two-digit hour,
+     * then {@code :mm} &mdash; optional when lenient ({@code ISO_OFFSET_DATE_TIME} reads
+     * {@code +05}), mandatory when strict ({@code ISO_OFFSET_TIME}) &mdash; and an optional
+     * {@code :ss}; each group two ASCII digits of at most 59, the hour at most 23, the whole at
+     * most 18:00. What follows a complete offset is unparsed text: {@code +01:00+01:00},
+     * {@code Z+01:00}, {@code ZZ}, an interval's {@code /…}. Nothing at all, or any other first
+     * character ({@code .} after a minute, {@code /}, a space), is no offset.
+     */
+    private static boolean cannotBeOffsetToTheEnd(String a, String b, int at, boolean lenient)
+    {
+        int length = a.length() + b.length();
+        int sign = concatCharAt(a, b, at);
+        if (sign == 'Z' || sign == 'z')
+        {
+            return at + 1 != length;
+        }
+        if ((sign != '+' && sign != '-') || !concatDigits(a, b, at + 1, at + 3))
+        {
+            return true;
+        }
+        int hours = concatNumber(a, b, at + 1, at + 3);
+        int end = at + 3;
+        int minutes = offsetGroup(a, b, end);
+        int seconds = 0;
+        if (minutes >= 0)
+        {
+            end += 3;
+            int group = offsetGroup(a, b, end);
+            if (group >= 0)
+            {
+                seconds = group;
+                end += 3;
+            }
+        }
+        else if (lenient)
+        {
+            minutes = 0;
+        }
+        else
+        {
+            return true;
+        }
+        return end != length || hours > 23
+                || (hours * 60 + minutes) * 60 + seconds > MAX_OFFSET_MINUTES * 60;
+    }
+
+
+    /**
+     * The value of an offset group {@code :dd} at index {@code at} of {@code a + b} &mdash; two
+     * ASCII digits of at most 59 after a colon &mdash; or {@code -1} where none is (the formatter
+     * then reads the offset without it).
+     */
+    private static int offsetGroup(String a, String b, int at)
+    {
+        if (concatCharAt(a, b, at) != ':' || !concatDigits(a, b, at + 1, at + 3))
+        {
+            return -1;
+        }
+        int value = concatNumber(a, b, at + 1, at + 3);
+        return value <= 59 ? value : -1;
+    }
+
+
+    /**
+     * The character at {@code i} of {@code a + b}, without building it; {@code -1} past its end.
+     */
+    private static int concatCharAt(String a, String b, int i)
+    {
+        int n = a.length();
+        if (i < n)
+        {
+            return a.charAt(i);
+        }
+        return i - n < b.length() ? b.charAt(i - n) : -1;
+    }
+
+
+    /** Whether {@code a + b} holds an ASCII digit at every index in {@code [from, to)}. */
+    private static boolean concatDigits(String a, String b, int from, int to)
+    {
+        for (int i = from; i < to; i++)
+        {
+            if (!isConcatDigit(concatCharAt(a, b, i)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    /** The value of the ASCII digits at {@code [from, to)} of {@code a + b}. */
+    private static int concatNumber(String a, String b, int from, int to)
+    {
+        int value = 0;
+        for (int i = from; i < to; i++)
+        {
+            value = value * 10 + concatCharAt(a, b, i) - '0';
+        }
+        return value;
+    }
+
+
+    /** Whether {@code c} (a {@link #concatCharAt} answer) is an ASCII digit. */
+    private static boolean isConcatDigit(int c)
+    {
+        return c >= '0' && c <= '9';
     }
 
 
@@ -1881,7 +2116,7 @@ public final class ScalarSemantics
      */
     public static boolean isIntegerString(String s)
     {
-        if (s == null || s.isEmpty() || isJdkOnlyNumberForm(s))
+        if (s == null || s.isEmpty() || isJdkOnlyNumberForm(s) || NumberText.cannotBeJavaDouble(s))
         {
             return false;
         }

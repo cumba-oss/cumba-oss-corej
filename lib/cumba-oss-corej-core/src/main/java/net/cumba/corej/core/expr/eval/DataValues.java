@@ -2,6 +2,7 @@ package net.cumba.corej.core.expr.eval;
 
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -184,14 +185,9 @@ public final class DataValues
                 }
                 if (value instanceof String s)
                 {
-                    try
-                    {
-                        return Double.parseDouble(s);
-                    }
-                    catch (NumberFormatException _)
-                    {
-                        return Double.NaN;
-                    }
+                    // the parse, or NaN where it throws -- exact: the reject answer is NaN either
+                    // way, and "NaN" parses to the same NaN
+                    return NumberText.parseDoubleOr(s, Double.NaN);
                 }
                 return Double.NaN;
             }

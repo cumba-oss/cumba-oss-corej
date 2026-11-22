@@ -12,6 +12,7 @@ import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -805,6 +806,10 @@ public final class Primitives
     /** {@code Double.parseDouble}, or {@code null} when the text is not a number. */
     private static @Nullable Double parseOrNull(String text)
     {
+        if (NumberText.cannotBeJavaDouble(text))
+        {
+            return null;
+        }
         try
         {
             return Double.parseDouble(text);
@@ -4146,7 +4151,7 @@ public final class Primitives
     {
         // the one caller returns first on a missing (so an empty) cell, and parseDouble refuses
         // "" anyway (CJ-2 C72)
-        if (ScalarSemantics.isJdkOnlyNumberForm(s))
+        if (ScalarSemantics.isJdkOnlyNumberForm(s) || NumberText.cannotBeJavaDouble(s))
         {
             return false;
         }

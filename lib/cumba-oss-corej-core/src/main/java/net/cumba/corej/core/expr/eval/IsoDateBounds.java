@@ -1,7 +1,5 @@
 package net.cumba.corej.core.expr.eval;
 
-import java.time.DateTimeException;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -1117,13 +1115,9 @@ public final class IsoDateBounds
         }
         int day = c.day() != absent ? c.day()
                 : high ? YearMonth.of(c.year(), month).lengthOfMonth() : 1;
-        try
+        if (!CalendarDates.isValidIsoDate(c.year(), month, day))
         {
-            LocalDate.of(c.year(), month, day); // leap-aware; rejects 2003-02-30T-:15
-        }
-        catch (DateTimeException _)
-        {
-            return null;
+            return null; // leap-aware; rejects 2003-02-30T-:15
         }
         return four(c.year()) + '-' + two(month) + '-' + two(day) + 'T' + two(hour) + ':'
                 + two(minute) + ':' + two(second);
@@ -1230,28 +1224,28 @@ public final class IsoDateBounds
     private static @Nullable String hull(String year, @Nullable String month, @Nullable String day,
             boolean high)
     {
-        try
-        {
-            int y = Integer.parseInt(year);
-            int m = month != null ? Integer.parseInt(month) : high ? 12 : 1;
-            if (m < 1 || m > 12)
-            {
-                return null;
-            }
-            int d = day != null ? Integer.parseInt(day)
-                    : high ? YearMonth.of(y, m).lengthOfMonth() : 1;
-            // A masked month with a known day takes the default month (December high, January
-            // low), which holds every day 1..31 — so no clamp is needed (2012---31 -> December),
-            // and a day > 31 is refused below (CJ-2 C80: the former latestMonthHolding clamp
-            // changed no answer).
-            LocalDate.of(y, m, d); // leap-aware; rejects 2012-02-30, 2012---32, …
-            // locale-free (L-E18 review L1: String.formatted renders Arabic-Indic digits under ar)
-            return four(y) + '-' + two(m) + '-' + two(d) + (high ? HIGH_TIME : LOW_TIME);
-        }
-        catch (NumberFormatException | DateTimeException _)
+        // year, month and day are DAY_MASKED / MONTH_MASKED groups of ASCII digits (\d), so the
+        // parses cannot throw, and a year 0000-9999 with a month 1-12 is a YearMonth: the one
+        // refusal the catch around them carried was LocalDate.of's, which
+        // CalendarDates.isValidIsoDate answers exactly (PLAN-engine-exceptions-as-control-flow
+        // EX-A8).
+        int y = Integer.parseInt(year);
+        int m = month != null ? Integer.parseInt(month) : high ? 12 : 1;
+        if (m < 1 || m > 12)
         {
             return null;
         }
+        int d = day != null ? Integer.parseInt(day) : high ? YearMonth.of(y, m).lengthOfMonth() : 1;
+        // A masked month with a known day takes the default month (December high, January
+        // low), which holds every day 1..31 — so no clamp is needed (2012---31 -> December),
+        // and a day > 31 is refused below (CJ-2 C80: the former latestMonthHolding clamp
+        // changed no answer).
+        if (!CalendarDates.isValidIsoDate(y, m, d))
+        {
+            return null; // leap-aware; rejects 2012-02-30, 2012---32, …
+        }
+        // locale-free (L-E18 review L1: String.formatted renders Arabic-Indic digits under ar)
+        return four(y) + '-' + two(m) + '-' + two(d) + (high ? HIGH_TIME : LOW_TIME);
     }
 
 

@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.cumba.corej.core.ShallowStackExtension;
@@ -34,9 +33,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * {@link Double#doubleToRawLongBits} so {@code -0.0}, {@code NaN} and {@code Infinity} count.
  * Input: every string of length ≤ 4 over a 25-character grammar alphabet, seeded random strings,
  * every ISO 8601 shape of the corpus fixtures and of the ISO comparison tests' literals, and the
- * JDK edge forms. The sensitivity controls run the same comparison with the reject predicate broken
- * three ways (no {@code e/E} exemption, no {@code p/P} exemption, no trim) and require each to be
- * caught. The ISO comparison tests' literals are read from this module's test sources.
+ * JDK edge forms. The ISO comparison tests' literals are read from this module's test sources. The
+ * predicate is {@code cumba-datatable}'s {@code NumberText.cannotBeJavaDouble} since
+ * PLAN-engine-exceptions-as-control-flow (EX-C6): its sensitivity controls (the trim, the exponent
+ * exemptions, the {@code N} / {@code I} start, ...) live in {@code NumberTextDifferentialTest}
+ * there, against the grammar they break; this test keeps the sameness of the engine's two parses.
  */
 @ExtendWith(ShallowStackExtension.class)
 class NumericTextProbeEquivalenceTest
@@ -190,35 +191,6 @@ class NumericTextProbeEquivalenceTest
     }
 
 
-    /**
-     * The sensitivity controls (HS-2 sabotage arms, kept as tests): the comparison catches a reject
-     * predicate without the {@code e/E} exemption ({@code 1e-5}), without the {@code p/P} exemption
-     * ({@code 0x1p-3}), and without the trim ({@code " -1"}).
-     */
-    @Test
-    void brokenRejectPredicates_areCaught()
-    {
-        List<String> inputs = new ArrayList<>(JDK_EDGE_FORMS);
-        exhaustive("", 3, inputs);
-        assertTrue(mismatches(s -> broken(s, false, true, true), inputs).contains("1e-5"),
-                "dropping the e/E exemption must red on 1e-5");
-        assertTrue(mismatches(s -> broken(s, true, false, true), inputs).contains("0x1p-3"),
-                "dropping the p/P exemption must red on 0x1p-3");
-        // without the trim a padded number still parses (" 5"), but a padded SIGNED one is a
-        // false reject: the sign then follows a blank instead of standing first
-        assertTrue(mismatches(s -> broken(s, true, true, false), inputs).contains(" -1"),
-                "dropping the trim must red on \" -1\"");
-        assertEquals(List.of(), mismatches(s -> broken(s, true, true, true), inputs),
-                "the unbroken copy is sound on the same inputs");
-        for (String s : inputs)
-        {
-            // T2 review B, LOW-1: the controls break THIS predicate, not a stale copy of it
-            assertEquals(ScalarSemantics.cannotBeJavaDouble(s), broken(s, true, true, true),
-                    "the unbroken copy answers as the real predicate on " + escape(s));
-        }
-    }
-
-
     private static void assertNoMismatch(String aWhat, List<String> aInputs)
     {
         for (String s : aInputs)
@@ -245,64 +217,6 @@ class NumericTextProbeEquivalenceTest
     private static @Nullable Long bits(@Nullable Double aValue)
     {
         return aValue == null ? null : Double.doubleToRawLongBits(aValue);
-    }
-
-
-    /** The inputs where a reject predicate in front of the parse answers unlike the plain parse. */
-    private static List<String> mismatches(Predicate<String> aReject, List<String> aInputs)
-    {
-        List<String> out = new ArrayList<>();
-        for (String s : aInputs)
-        {
-            Double expected = OldNumericParse.tryNumericRhs(s);
-            Double actual = aReject.test(s) ? null : OldNumericParse.tryNumericRhs(s);
-            if (!Objects.equals(bits(expected), bits(actual)))
-            {
-                out.add(s);
-            }
-        }
-        return out;
-    }
-
-
-    /**
-     * A copy of the reject predicate with each of its three guards switchable, for the controls.
-     */
-    private static boolean broken(String s, boolean aExponentE, boolean aExponentP, boolean aTrim)
-    {
-        int from = 0;
-        int to = s.length();
-        if (aTrim)
-        {
-            while (from < to && s.charAt(from) <= ' ')
-            {
-                from++;
-            }
-            while (to > from && s.charAt(to - 1) <= ' ')
-            {
-                to--;
-            }
-        }
-        if (from == to)
-        {
-            return true;
-        }
-        for (int i = from + 1; i < to; i++)
-        {
-            char c = s.charAt(i);
-            if (c == ':' || c == '/')
-            {
-                return true;
-            }
-            char prev = s.charAt(i - 1);
-            boolean exempt = (aExponentE && (prev == 'e' || prev == 'E'))
-                    || (aExponentP && (prev == 'p' || prev == 'P'));
-            if ((c == '-' || c == '+') && !exempt)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
 

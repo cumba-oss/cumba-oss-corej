@@ -1,8 +1,7 @@
 package net.cumba.corej.core.expr.eval;
 
-import java.time.DateTimeException;
-import java.time.LocalDate;
 import java.time.Month;
+import java.time.Year;
 
 import net.cumba.corej.core.exec.IsoDateComponents;
 import net.cumba.corej.core.exec.IsoDatePart;
@@ -14,9 +13,10 @@ import net.cumba.corej.core.exec.ScalarSemantics;
  * ({@link ScalarSemantics#isoComponents(String)}, the structural decoder: lengths 4/7/10/13/16/19
  * with the right separators and ASCII digits, plus the SDTM masked shapes), these additionally
  * reject calendar-impossible values: month outside 1–12, an impossible day-of-month (leap-year
- * aware via {@link LocalDate}), and out-of-range hour/minute/second. So {@code 2024-13},
- * {@code 2023-02-29} and {@code 2024-01-01T25:00} are <i>invalid</i> here even though the legacy
- * structural validators accept them — an intentional, parity-whitelisted divergence (Phase 5).
+ * aware, exactly {@code LocalDate.of}'s acceptance: {@link #isValidIsoDate}), and out-of-range
+ * hour/minute/second. So {@code 2024-13}, {@code 2023-02-29} and {@code 2024-01-01T25:00} are
+ * <i>invalid</i> here even though the legacy structural validators accept them — an intentional,
+ * parity-whitelisted divergence (Phase 5).
  *
  * <p>
  * &#9873;&#9873; <b>{@code Fix #215} made these mask-aware.</b> An SDTM masked value
@@ -235,17 +235,39 @@ public final class CalendarDates
             // day — February's 29 in a leap year, every other month's fixed length.
             return day <= Month.of(c.month()).maxLength();
         }
-        try
-        {
-            // Leap-aware: throws for 2023-02-29, 2024-04-31, etc. This is the ONLY statement the
-            // handler guards, so the catch cannot silently absorb an unrelated failure.
-            LocalDate.of(c.year(), c.month(), day);
-        }
-        catch (DateTimeException _)
-        {
-            return false;
-        }
-        return true;
+        // Leap-aware, exactly LocalDate.of's acceptance (2023-02-29 and 2024-04-31 are refused),
+        // without the exception it throws for them.
+        return isValidIsoDate(c.year(), c.month(), day);
+    }
+
+
+    /**
+     * Whether {@code LocalDate.of(year, month, day)} accepts the triple &mdash; exactly its
+     * acceptance, without its exception (PLAN-engine-exceptions-as-control-flow EX-A8): the year
+     * within {@link Year#MIN_VALUE} &hellip; {@link Year#MAX_VALUE}, the month 1&ndash;12 and the
+     * day 1 &hellip; the month's length in the proleptic Gregorian calendar
+     * ({@link IsoDatePart#lengthOfMonth}, the engine's one copy of the leap rule). Allocates
+     * nothing and never throws.
+     *
+     * <p>
+     * &#9873; Exact, not merely sound: it replaces the {@code LocalDate.of} call and its catch at
+     * its callers instead of standing in front of them, so it must refuse every triple the JDK
+     * refuses, and accept every other ({@code IsoCalendarValidityDifferentialTest}, exhaustive
+     * against {@code LocalDate.of}).
+     * </p>
+     *
+     * @param year
+     *            the proleptic year
+     * @param month
+     *            the month of the year
+     * @param day
+     *            the day of the month
+     * @return whether the triple is a date
+     */
+    public static boolean isValidIsoDate(int year, int month, int day)
+    {
+        return year >= Year.MIN_VALUE && year <= Year.MAX_VALUE && month >= 1 && month <= 12
+                && day >= 1 && day <= IsoDatePart.lengthOfMonth(year, month);
     }
 
 

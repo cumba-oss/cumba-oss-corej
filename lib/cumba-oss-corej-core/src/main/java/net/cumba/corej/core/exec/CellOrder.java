@@ -5,6 +5,7 @@ import net.cumba.corej.core.expr.eval.Primitives;
 import net.cumba.corej.core.expr.eval.TypedValue;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -457,8 +458,9 @@ public final class CellOrder
         // (ScalarSemantics.isJdkOnlyNumberForm, GS4 (b); CJ-2 C15)
         if (!(Character.isDigit(first) || first == '-' || first == '+' || first == '.')
                 || !(Character.isDigit(last) || last == '.')
-                || ScalarSemantics.isJdkOnlyNumberForm(s))
+                || ScalarSemantics.isJdkOnlyNumberForm(s) || NumberText.cannotBeJavaDouble(s))
         {
+            // the probe last: an ISO date ("2012-01-01") passes the first / last character guard
             return Double.NaN;
         }
         try

@@ -58,6 +58,7 @@ import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -7722,6 +7723,10 @@ public final class ExprCompiler
 
     private static boolean parsesAsNumber(String s)
     {
+        if (NumberText.cannotBeJavaDouble(s))
+        {
+            return false; // the probe trims what trim() trims
+        }
         try
         {
             Double.parseDouble(s.trim());
