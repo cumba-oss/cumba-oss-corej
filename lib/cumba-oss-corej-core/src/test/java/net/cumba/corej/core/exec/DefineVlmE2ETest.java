@@ -169,13 +169,54 @@ class DefineVlmE2ETest
     }
 
 
+    /**
+     * G-605 (PLAN-engine-gap-vlm-value-length-nonconforming EVL-T2), through the parsed
+     * {@code define-vlm-length-types.xml}: one record set, one reporter per defect. 120 under
+     * {@code integer} Length 2 is too long and a whole number: the length compare reports it, the
+     * data type test does not. 72.5 under {@code integer} Length 3 and {@code <5} under
+     * {@code float} Length 1 break their types: the data type test reports them and the length
+     * compare does not (they are not measured; 72.5 used to count 4 &gt; 3 and {@code <5} 2 &gt;
+     * 1). 72 conforms and fits.
+     */
+    @Test
+    void valueLength_aValueThatBreaksItsTypeIsReportedByTheDataTypeTestOnly() throws IOException
+    {
+        ODM odm;
+        try (InputStream in = DefineVlmE2ETest.class
+                .getResourceAsStream("/define/define-vlm-length-types.xml"))
+        {
+            odm = new DefineXmlParser().parse(in);
+        }
+        OdmDefineXMLProvider provider = new OdmDefineXMLProvider(odm);
+        MetadataProvider types = new DefineXmlMetadataProvider(provider, null);
+        VlmResolver typesVlm = VlmResolver.from(provider.metaDataVersion());
+        org.junit.jupiter.api.Assertions.assertNotNull(typesVlm, "value-level metadata");
+        IDataTable lb = RealTables.of("LB").str("LBTESTCD", "INT2", "INT3", "INT3", "FLT1")
+                .str("LBSTRESC", "120", "72.5", "72", "<5").build();
+        assertEquals(List.of(1L), firedRows(lb,
+                "vlm_value_length(\"LBSTRESC\") > vlm_length(\"LBSTRESC\")", types, typesVlm),
+                "only the whole number that is too long is a length finding");
+        assertEquals(List.of(2L, 4L),
+                firedRows(lb, "vlm_type_conforms(\"LBSTRESC\") == false", types, typesVlm),
+                "the values that break their type are the data type test's findings");
+    }
+
+
     private static List<Long> firedRows(IDataTable lb, String check) throws IOException
+    {
+        return firedRows(lb, check, define, vlm);
+    }
+
+
+    private static List<Long> firedRows(IDataTable lb, String check, MetadataProvider def,
+            VlmResolver resolver)
+        throws IOException
     {
         Rule r = rule("VL-" + Integer.toHexString(check.hashCode()),
                 "{\"expression\": \"" + check.replace("\"", "\\\"") + "\"}", "\"LBTESTCD\"");
         // the accessor rule answers once per variable of the record, so a row is listed once
         List<Long> rows = new ArrayList<>();
-        run(r, lb, define, vlm).getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        run(r, lb, def, resolver).getViolations().forEach(v -> rows.add(v.getRowNumber()));
         return rows.stream().distinct().sorted().toList();
     }
 

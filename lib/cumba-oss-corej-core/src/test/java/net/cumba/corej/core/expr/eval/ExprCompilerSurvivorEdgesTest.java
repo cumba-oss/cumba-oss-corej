@@ -538,9 +538,14 @@ class ExprCompilerSurvivorEdgesTest
 
     private static VlmResolver vlm() throws IOException
     {
+        return vlm("/define/define-vlm-method.xml");
+    }
+
+
+    private static VlmResolver vlm(String aResource) throws IOException
+    {
         String xml;
-        try (InputStream in = ExprCompilerSurvivorEdgesTest.class
-                .getResourceAsStream("/define/define-vlm-method.xml"))
+        try (InputStream in = ExprCompilerSurvivorEdgesTest.class.getResourceAsStream(aResource))
         {
             assertNotNull(in, "fixture");
             xml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -574,6 +579,46 @@ class ExprCompilerSurvivorEdgesTest
         assertNotNull(v);
         assertEquals(1L, v.value(0).present(), ".5 is one decimal digit");
         assertEquals(2L, v.value(1).present(), "control: 5.1 is two digits");
+    }
+
+
+    /**
+     * The context over {@code define-vlm-length-types.xml}: {@code LBSTRESC} is declared
+     * {@code integer} where {@code LBTESTCD} is {@code INT2} / {@code INT3}, {@code float} where it
+     * is {@code FLT1} / {@code FLT3} and {@code text} where it is {@code TXT3}.
+     */
+    private static EvaluationContext lengthTypesCtx(IDataTable aTable) throws IOException
+    {
+        return EvaluationContext.builder().table(aTable).datasetResolver(_ -> null).domainName("LB")
+                .vlmResolver(vlm("/define/define-vlm-length-types.xml"))
+                .variables(Map.of("variable_name", "LBSTRESC")).build();
+    }
+
+
+    /**
+     * G-605 (PLAN-engine-gap-vlm-value-length-nonconforming EVL-T1): a value that does not conform
+     * to its {@code integer} / {@code float} type has no width in the Define-XML table's sense and
+     * is not measured (the computed missing), so the length rule stays quiet and the data type rule
+     * is its one reporter; a conforming value keeps its C18 measure, and {@code text} is measured
+     * whatever it spells.
+     */
+    @Test
+    void aValueThatBreaksItsNumericTypeIsNotMeasured() throws IOException
+    {
+        IDataTable t = MockTable.of().name("LB")
+                .col("LBTESTCD", "INT3", "INT3", "INT3", "INT3", "FLT3", "FLT3", "FLT3", "TXT3")
+                .col("LBSTRESC", "72.5", "+5", "-12", "007", "<5", "1e5", ".5", "72.5").build();
+        Vector v = ExprCompiler.evaluateValueExpression(
+                CheckExpressionParser.parse("vlm_value_length(varname())"), lengthTypesCtx(t));
+        assertNotNull(v);
+        assertTrue(v.isMissing(0), "72.5 is no whole number: unmeasured under integer");
+        assertEquals(1L, v.value(1).present(), "+5: the plus sign is not counted");
+        assertEquals(3L, v.value(2).present(), "-12: the minus sign is counted");
+        assertEquals(1L, v.value(3).present(), "007: the leading zeros are not counted");
+        assertTrue(v.isMissing(4), "<5 is no decimal number: unmeasured under float");
+        assertTrue(v.isMissing(5), "1e5 is no decimal number (no exponent): unmeasured");
+        assertEquals(1L, v.value(6).present(), ".5 is one decimal digit");
+        assertEquals(4L, v.value(7).present(), "text measures every character of 72.5");
     }
 
     // ---- resolvePartner ---------------------------------------------------------------------

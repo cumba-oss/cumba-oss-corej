@@ -1175,7 +1175,13 @@ class NameSlotRosterTest
     }
 
 
-    /** VLM for variable {@code n}: where {@code X EQ "a"}, a float of length 3 with a decode. */
+    /**
+     * VLM for variable {@code n}: where {@code X EQ "a"}, a text of length 3 with a decode. Text,
+     * not float (G-605, PLAN-engine-gap-vlm-value-length-nonconforming): {@code n}'s values
+     * ({@code q1}) are no decimal numbers, so under a float definition {@code vlm_value_length}
+     * leaves them unmeasured in the named world as in the other one, and its name slot would
+     * measure DATA; text measures every value.
+     */
     private static VlmResolver vlm(String n)
     {
         CheckValue a = new CheckValue();
@@ -1191,7 +1197,7 @@ class NameSlotRosterTest
                 .codeListItems(
                         List.of(CodeListItem.builder().codedValue("q1").decode(decode).build()))
                 .build();
-        ItemDef valueLevel = ItemDef.builder().oid("IT.N.A").name("SET_A").dataType("float")
+        ItemDef valueLevel = ItemDef.builder().oid("IT.N.A").name("SET_A").dataType("text")
                 .length(3).codeListRef(CodeListRef.builder().codeListOID("CL.U").build()).build();
         WhereClauseDef where = WhereClauseDef.builder().oid("WC.A").rangeChecks(List.of(RangeCheck
                 .builder().comparator("EQ").itemOID("IT.X").checkValues(List.of(a)).build()))

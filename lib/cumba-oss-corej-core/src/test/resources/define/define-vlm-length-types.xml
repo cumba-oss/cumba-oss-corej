@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PLAN-engine-gap-vlm-value-length-nonconforming (G-605, PACK P P42) row 3b: LB.LBSTRESC documented per
+     LBTESTCD by one value-level definition per data type the length is measured for - integer (Length 2 and
+     3), float (Length 1 and 3) and text (Length 3) - so vlm_value_length and vlm_type_conforms can be read
+     against each type over one record set. Read by ExprCompilerSurvivorEdgesTest, DefineVlmE2ETest and
+     VlmValueLengthAgreementTest only. -->
+<ODM xmlns:def="http://www.cdisc.org/ns/def/v2.1" ODMVersion="1.3.2" FileType="Snapshot"
+     FileOID="DEF.VLM.LENGTH.TYPES" CreationDateTime="2026-11-22T00:00:00">
+  <Study OID="S1">
+    <MetaDataVersion OID="MDV.1" Name="Define VLM length per type" DefineVersion="2.1.0"
+                     StandardName="SDTM-IG" StandardVersion="3.4">
+
+      <ItemGroupDef OID="IG.LB" Name="LB" Domain="LB" Repeating="Yes" Purpose="Tabulation"
+                    SASDatasetName="LB">
+        <ItemRef ItemOID="IT.LB.LBTESTCD" OrderNumber="1" Mandatory="Yes" Role="Topic"/>
+        <ItemRef ItemOID="IT.LB.LBSTRESC" OrderNumber="2" Mandatory="No" Role="Result Qualifier"/>
+      </ItemGroupDef>
+
+      <ItemDef OID="IT.LB.LBTESTCD" Name="LBTESTCD" DataType="text" Length="8">
+        <Description><TranslatedText xml:lang="en">Lab Test Code</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBSTRESC" Name="LBSTRESC" DataType="text" Length="20">
+        <Description><TranslatedText xml:lang="en">Character Result/Finding in Std Format</TranslatedText></Description>
+        <def:ValueListRef ValueListOID="VL.LB.LBSTRESC"/>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBSTRESC.INT2" Name="LBSTRESC_INT2" DataType="integer" Length="2">
+        <Description><TranslatedText xml:lang="en">Integer result, two digits</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBSTRESC.INT3" Name="LBSTRESC_INT3" DataType="integer" Length="3">
+        <Description><TranslatedText xml:lang="en">Integer result, three digits</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBSTRESC.FLT1" Name="LBSTRESC_FLT1" DataType="float" Length="1">
+        <Description><TranslatedText xml:lang="en">Float result, one digit</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBSTRESC.FLT3" Name="LBSTRESC_FLT3" DataType="float" Length="3">
+        <Description><TranslatedText xml:lang="en">Float result, three digits</TranslatedText></Description>
+      </ItemDef>
+      <ItemDef OID="IT.LB.LBSTRESC.TXT3" Name="LBSTRESC_TXT3" DataType="text" Length="3">
+        <Description><TranslatedText xml:lang="en">Text result, three characters</TranslatedText></Description>
+      </ItemDef>
+
+      <def:ValueListDef OID="VL.LB.LBSTRESC">
+        <ItemRef ItemOID="IT.LB.LBSTRESC.INT2" OrderNumber="1" Mandatory="No">
+          <def:WhereClauseRef WhereClauseOID="WC.INT2"/>
+        </ItemRef>
+        <ItemRef ItemOID="IT.LB.LBSTRESC.INT3" OrderNumber="2" Mandatory="No">
+          <def:WhereClauseRef WhereClauseOID="WC.INT3"/>
+        </ItemRef>
+        <ItemRef ItemOID="IT.LB.LBSTRESC.FLT1" OrderNumber="3" Mandatory="No">
+          <def:WhereClauseRef WhereClauseOID="WC.FLT1"/>
+        </ItemRef>
+        <ItemRef ItemOID="IT.LB.LBSTRESC.FLT3" OrderNumber="4" Mandatory="No">
+          <def:WhereClauseRef WhereClauseOID="WC.FLT3"/>
+        </ItemRef>
+        <ItemRef ItemOID="IT.LB.LBSTRESC.TXT3" OrderNumber="5" Mandatory="No">
+          <def:WhereClauseRef WhereClauseOID="WC.TXT3"/>
+        </ItemRef>
+      </def:ValueListDef>
+
+      <def:WhereClauseDef OID="WC.INT2">
+        <RangeCheck SoftHard="Soft" def:ItemOID="IT.LB.LBTESTCD" Comparator="EQ">
+          <CheckValue>INT2</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <def:WhereClauseDef OID="WC.INT3">
+        <RangeCheck SoftHard="Soft" def:ItemOID="IT.LB.LBTESTCD" Comparator="EQ">
+          <CheckValue>INT3</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <def:WhereClauseDef OID="WC.FLT1">
+        <RangeCheck SoftHard="Soft" def:ItemOID="IT.LB.LBTESTCD" Comparator="EQ">
+          <CheckValue>FLT1</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <def:WhereClauseDef OID="WC.FLT3">
+        <RangeCheck SoftHard="Soft" def:ItemOID="IT.LB.LBTESTCD" Comparator="EQ">
+          <CheckValue>FLT3</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <def:WhereClauseDef OID="WC.TXT3">
+        <RangeCheck SoftHard="Soft" def:ItemOID="IT.LB.LBTESTCD" Comparator="EQ">
+          <CheckValue>TXT3</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+    </MetaDataVersion>
+  </Study>
+</ODM>

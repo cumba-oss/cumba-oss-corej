@@ -263,6 +263,15 @@ public final class ExprCompiler
     private static final Pattern DECIMAL_NUMBER = Pattern.compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)");
 
     /**
+     * A whole number as Define-XML's {@code integer} data type spells it (2.1 §4.3.1: <i>discrete
+     * whole values (non-fractional)</i>): an optional sign and ASCII digits, nothing else.
+     * {@link #vlmTypeConforms}'s {@code integer} arm, and the values {@link #vlmValueLength}
+     * measures under {@code integer} (G-605: the two answer from one predicate, so they cannot
+     * drift).
+     */
+    private static final Pattern INTEGER_NUMBER = Pattern.compile("[+-]?\\d+");
+
+    /**
      * The shape of a complete date as Define-XML's {@code date} data type spells it (2.1 §4.3.1,
      * the date row: <i>complete (YYYY-MM-DD) dates</i>), ASCII digits only. The shape alone is not
      * the date: {@link #isCalendarDate} then requires a real calendar day ({@code 2020-13-45} and
@@ -7749,7 +7758,7 @@ public final class ExprCompiler
         }
         return switch (dataType.trim().toLowerCase(Locale.ROOT))
         {
-        case "integer" -> value.matches("[+-]?\\d+");
+        case "integer" -> INTEGER_NUMBER.matcher(value).matches();
         case "float" -> DECIMAL_NUMBER.matcher(value).matches();
         // RV-P38 LOW-2: the date shape, then a real calendar day (the proleptic Gregorian calendar
         // java.time's ResolverStyle.STRICT reads, year 0000 included), by arithmetic: no parse,
@@ -7822,10 +7831,13 @@ public final class ExprCompiler
      * {@code integer} is its width ({@code 007} is 1, {@code 0} is 1), a {@code float} its whole
      * number's width plus its decimal digits, the point not counted ({@code 0.50} is 3); a minus
      * sign counts in both (the integer note); {@code text} is the raw length, and every other type
-     * is {@code null} (unmeasured ⇒ the length compare never fires). A missing value never reaches
-     * here ({@link #vlmValueLengthCell} hands its cell through). ⚠ Until C18 this mirrored the
-     * retired Python parity builder (leading zeros stripped to nothing: {@code 0} → 0, {@code 0.50}
-     * → 2).
+     * is {@code null} (unmeasured ⇒ the length compare never fires). A value that does not conform
+     * to its {@code integer} / {@code float} type ({@code 72.5} under {@code integer}, {@code <5}
+     * or {@code 1e5} under {@code float}) has no width in the table's sense and is not measured
+     * either: the data type rule ({@link #vlmTypeConforms}, the same predicate) is its one reporter
+     * (G-605). The empty value conforms and measures 0. A missing value never reaches here
+     * ({@link #vlmValueLengthCell} hands its cell through). ⚠ Until C18 this mirrored the retired
+     * Python parity builder (leading zeros stripped to nothing: {@code 0} → 0, {@code 0.50} → 2).
      */
     private static @Nullable Long vlmValueLength(@Nullable String dataType, String value)
     {
@@ -7835,9 +7847,14 @@ public final class ExprCompiler
         }
         return switch (dataType.trim().toLowerCase(Locale.ROOT))
         {
-        case "integer" -> (long) wholeNumberWidth(value);
+        // G-605: a value that breaks its type is unmeasured, never a second report of one defect
+        case "integer" -> conforms(INTEGER_NUMBER, value) ? (long) wholeNumberWidth(value) : null;
         case "float" ->
         {
+            if (!conforms(DECIMAL_NUMBER, value))
+            {
+                yield null;
+            }
             int point = value.indexOf('.');
             yield point < 0 ? (long) wholeNumberWidth(value)
                     : (long) wholeNumberWidth(value.substring(0, point)) + value.length() - point
@@ -7846,6 +7863,16 @@ public final class ExprCompiler
         case "text" -> (long) value.length();
         default -> null;
         };
+    }
+
+
+    /**
+     * Whether {@code value} spells {@code type}; the empty value conforms, as in
+     * {@link #vlmTypeConforms}.
+     */
+    private static boolean conforms(Pattern type, String value)
+    {
+        return value.isEmpty() || type.matcher(value).matches();
     }
 
 
