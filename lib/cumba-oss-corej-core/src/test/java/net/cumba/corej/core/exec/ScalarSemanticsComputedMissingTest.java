@@ -999,7 +999,13 @@ class ScalarSemanticsComputedMissingTest
     // DataValues.rendered (+1) — READ: the member's exact number with its text, a present
     // NumberCell built from the member's non-null identity and text; never null, never a default
     // (DistinctExactMemberTest.aLiftedKernelReadsANumericMembersExactValue).
-    private static final int EXPECTED_VALUE_PRODUCERS = 49;
+    // 49 -> 50 (EG-CG-W5R-2, the fold census's presence-only joins): CensusJoins.PresenceLookup
+    // .lookupValue (+1) — READ: an absent column of a gated dataset answers
+    // JoinLookup.absentJoinedColumnValue (the computed missing when numeric is expected, else the
+    // STRING default), as the merged view answers an absent partner column; a gated (present)
+    // column is never read by the census and throws naming it. Never null, never a default of its
+    // own.
+    private static final int EXPECTED_VALUE_PRODUCERS = 50;
 
     private static Method declared(Class<?> owner, String name)
     {
