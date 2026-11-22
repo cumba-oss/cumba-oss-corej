@@ -150,10 +150,8 @@ public final class ScenarioScopeGate
         // harness's independent-axes treatment was the divergence.
         List<String> structures = AdamDataStructureDetector.detectAll(name, columns,
                 ScenarioDeclaredScopeProvider.effectiveDeclaredStructure(aPrimary), defineFirst);
-        Object datasetClass = aPrimary.getMetaData()
-                .getMetaData(ScenarioDeclaredScopeProvider.CLASS_KEY);
-        mismatch = datasetClass != null
-                ? ScopeMatcher.describeClassMismatch(aRule, datasetClass.toString())
+        String datasetClass = ScenarioDeclaredScopeProvider.declaredClass(aPrimary);
+        mismatch = datasetClass != null ? ScopeMatcher.describeClassMismatch(aRule, datasetClass)
                 : describeAdamClassMismatch(aRule, structures);
         if (mismatch != null)
         {

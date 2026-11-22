@@ -1457,7 +1457,8 @@ public final class ScenarioRunner
                         : net.cumba.corej.core.exec.DefinePresence.ABSENT,
                 aReportedDatasets,
                 net.cumba.corej.core.run.StudyValidationService.crossStandardDatasets(aLibrary),
-                EngineLimits.resolveSeverityThreshold(aRunLevel), null, aCollectedDates);
+                EngineLimits.resolveSeverityThreshold(aRunLevel), null, aCollectedDates,
+                ScenarioDeclaredScopeProvider.declaredClass(aPrimary));
         if (aObserver != null)
         {
             // PLAN-output-variable-null-key-provenance §2.1: the corpus's finding-map null guard

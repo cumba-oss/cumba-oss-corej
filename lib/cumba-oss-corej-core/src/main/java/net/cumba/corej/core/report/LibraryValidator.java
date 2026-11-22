@@ -848,7 +848,8 @@ public final class LibraryValidator
         {
             // domainPrefix is null: `--` substitution is a per-dataset notion and an anchor-
             // eligible rule carries no wildcard column by construction.
-            RuleExecutionResult result = executeRule(rule, anchor, resolver, null, null, null,
+            // datasetClass is null too: the anchor stands in for the study, no dataset with a class
+            RuleExecutionResult result = executeRule(rule, anchor, resolver, null, null, null, null,
                     STUDY_DATASET, null, reported);
             executed.add(new StudyRuleResult(rule, result));
         }
@@ -1270,7 +1271,7 @@ public final class LibraryValidator
                         provider, null, defineProvider, maxErrorsPerRule, null, dictionaryProvider,
                         vlmResolver, definePresence, presenceReportedDatasets,
                         crossStandardDatasets, severityThreshold, findingKeyMode,
-                        collectedDateTokens);
+                        collectedDateTokens, run.datasetClass());
             }
             catch (RuntimeException e)
             {
@@ -1292,8 +1293,12 @@ public final class LibraryValidator
                 : Set.copyOf(covered);
     }
 
-    /** Where a conditional presence rule's coverage run executes ({@link #reporterRun}). */
-    private record ReporterRun(Rule rule, IDataTable table, @Nullable String domainPrefix)
+    /**
+     * Where a conditional presence rule's coverage run executes ({@link #reporterRun}), with the
+     * dataset class its scope was matched against (read by {@code ds_class("DATA")}).
+     */
+    private record ReporterRun(Rule rule, IDataTable table, @Nullable String domainPrefix,
+            @Nullable String datasetClass)
     {
     }
 
@@ -1325,7 +1330,7 @@ public final class LibraryValidator
         if (studyAnchorPassEnabled() && StudyRuleClassifier.isAnchorEligible(rule))
         {
             return new ReporterRun(rule, net.cumba.datatable.view.OverlayDataTable
-                    .empty(STUDY_DATASET, "Study-level check", 1), null);
+                    .empty(STUDY_DATASET, "Study-level check", 1), null, null);
         }
         for (Dataset target : targetDatasets)
         {
@@ -1365,7 +1370,7 @@ public final class LibraryValidator
             }
             if (!generated.isEmpty())
             {
-                return new ReporterRun(generated.get(0), table, cdiscDomain);
+                return new ReporterRun(generated.get(0), table, cdiscDomain, className);
             }
         }
         return null;
@@ -1488,6 +1493,8 @@ public final class LibraryValidator
         // custom-domain sniffer). The previous metadata-only path missed product and sniffer
         // fallbacks, so QS / LB-style datasets without explicit className metadata had every
         // class-scoped rule skipped under the strict-on-null behaviour from Fix #41.
+        // EG-CG-W5S-1: computed ONCE per dataset — the generator matches Scope.Classes against it
+        // and every rule execution below hands it to RuleRunner, where ds_class("DATA") reads it.
         String className = classNameFor(memberName, cdiscDomain, table, aResolver);
 
         // Created fresh per dataset — no shared state.
@@ -1586,7 +1593,7 @@ public final class LibraryValidator
                 for (Rule rule : generatedRules)
                 {
                     RuleExecutionResult result = executeRule(rule, table, aResolver, domainPrefix,
-                            joinCache, exprCache, domain, fileName, aReported);
+                            className, joinCache, exprCache, domain, fileName, aReported);
                     dsResult.addRuleResult(rule, result);
                 }
             }
@@ -1595,8 +1602,8 @@ public final class LibraryValidator
         {
             // Parallel path — one task per rule (the rule is the unit of work).
             RuleExecutionResult[] slots = executeRulesInParallel(generatedRules,
-                    new RuleRunCtx(table, aResolver, domainPrefix, joinCache, exprCache, domain,
-                            fileName, grouping, aReported));
+                    new RuleRunCtx(table, aResolver, domainPrefix, className, joinCache, exprCache,
+                            domain, fileName, grouping, aReported));
             for (int i = 0; i < generatedRules.size(); i++)
             {
                 dsResult.addRuleResult(generatedRules.get(i), slots[i]);
@@ -1652,7 +1659,8 @@ public final class LibraryValidator
      * listener — safe to call from any worker thread.
      */
     private RuleExecutionResult executeRule(Rule rule, IDataTable table, DatasetResolver resolver,
-            @Nullable String domainPrefix, net.cumba.corej.core.exec.@Nullable JoinCache joinCache,
+            @Nullable String domainPrefix, @Nullable String datasetClass,
+            net.cumba.corej.core.exec.@Nullable JoinCache joinCache,
             net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache, String domain,
             @Nullable String fileName, Set<String> reported)
     {
@@ -1665,7 +1673,7 @@ public final class LibraryValidator
             result = RuleRunner.execute(rule, table, resolver, domainPrefix, provider, joinCache,
                     defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
                     definePresence, reported, crossStandardDatasets, severityThreshold,
-                    findingKeyMode, collectedDateTokens);
+                    findingKeyMode, collectedDateTokens, datasetClass);
         }
         catch (RuntimeException e)
         {
@@ -1720,12 +1728,12 @@ public final class LibraryValidator
     }
 
     /**
-     * Per-dataset runtime context threaded through rule execution. Bundles the 6 fields that stay
-     * constant for every rule within one dataset's validation pass; saves passing them one-by-one
-     * through the parallel path.
+     * Per-dataset runtime context threaded through rule execution. Bundles the fields that stay
+     * constant for every rule within one dataset's validation pass (the dataset class among them,
+     * computed once for the scope match); saves passing them one-by-one through the parallel path.
      */
     private record RuleRunCtx(IDataTable table, DatasetResolver resolver, String domainPrefix,
-            net.cumba.corej.core.exec.JoinCache joinCache,
+            @Nullable String datasetClass, net.cumba.corej.core.exec.JoinCache joinCache,
             net.cumba.corej.core.exec.@Nullable ExpressionResultCache exprCache, String domain,
             @Nullable String fileName,
             net.cumba.corej.core.exec.group.@Nullable GroupingCounters grouping,
@@ -1789,8 +1797,8 @@ public final class LibraryValidator
         try (var _ = net.cumba.corej.core.exec.group.GroupingCounters.bind(ctx.grouping()))
         {
             slots[Objects.requireNonNull(slotByRule.get(rule))] = executeRule(rule, ctx.table(),
-                    ctx.resolver(), ctx.domainPrefix(), ctx.joinCache(), ctx.exprCache(),
-                    ctx.domain(), ctx.fileName(), ctx.reported());
+                    ctx.resolver(), ctx.domainPrefix(), ctx.datasetClass(), ctx.joinCache(),
+                    ctx.exprCache(), ctx.domain(), ctx.fileName(), ctx.reported());
         }
     }
 

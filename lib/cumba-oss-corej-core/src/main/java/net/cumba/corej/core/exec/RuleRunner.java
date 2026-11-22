@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import lombok.CustomLog;
 import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
+import net.cumba.cdisc.metadata.store.standards.SdtmObservationClasses;
 import net.cumba.corej.core.expr.MetadataOperandMapping;
 import net.cumba.corej.core.expr.ast.Expr;
 import net.cumba.corej.core.expr.eval.BindingProgram;
@@ -301,6 +302,40 @@ public final class RuleRunner
      *            the run's token sets
      * @return the result
      */
+    public static RuleExecutionResult execute(Rule rule, IDataTable table, DatasetResolver resolver,
+            @Nullable String domainPrefix, @Nullable MetadataProvider libraryProvider,
+            @Nullable JoinCache joinCache, @Nullable MetadataProvider defineProvider,
+            int maxErrorsPerRule, @Nullable ExpressionResultCache exprCache,
+            @Nullable RuntimeDictionaryProvider dictionaryProvider,
+            @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
+            Set<String> reportedDatasets, Set<String> crossStandardDatasets,
+            Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode,
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
+    {
+        return execute(rule, table, resolver, domainPrefix, libraryProvider, joinCache,
+                defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider, vlmResolver,
+                definePresence, reportedDatasets, crossStandardDatasets, severityThreshold,
+                findingKeyMode, collectedDateTokens, null);
+    }
+
+
+    /**
+     * {@link #execute(Rule, IDataTable, DatasetResolver, String, MetadataProvider, JoinCache, MetadataProvider, int, ExpressionResultCache, RuntimeDictionaryProvider, VlmResolver, DefinePresence, Set, Set, Severity, FindingKeyMode, net.cumba.corej.core.expr.eval.CollectedDateTokens)}
+     * with the evaluated dataset's observation class — the class its {@code Scope.Classes} was
+     * matched against ({@code ScopeClassLadder.classOf}: the define / study class, the store's
+     * product walk, the curated map, the column sniffer, the {@code AP--} parent), computed once
+     * per dataset by the caller that matched the scope and handed in here, never re-derived per
+     * rule. {@code ds_class("DATA")} reads it, upper-cased
+     * ({@code SdtmObservationClasses.normalise}: {@code Findings} → {@code FINDINGS},
+     * {@code Special-Purpose} → {@code SPECIAL PURPOSE}); {@code null} — no tier placed the
+     * dataset, or a caller without a scope match — reads a missing value (EG-CG-W5S-1: until
+     * 2026-11-22 no caller passed it and the read was always missing). The overloads without it
+     * pass {@code null}.
+     *
+     * @param datasetClass
+     *            the evaluated dataset's class as the scope matcher resolved it, or {@code null}
+     * @return the result
+     */
     // One catch per ERROR reason on purpose: EngineErrorMessageContractTest counts these sites
     // and maps each to an ErrorReason classifier key, so identical bodies stay separate.
     @SuppressWarnings(
@@ -315,7 +350,8 @@ public final class RuleRunner
             @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
             Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode,
-            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens,
+            @Nullable String datasetClass)
     {
         try
         {
@@ -323,7 +359,8 @@ public final class RuleRunner
                     executeResolved(rule, table, resolver, domainPrefix, libraryProvider, joinCache,
                             defineProvider, maxErrorsPerRule, exprCache, dictionaryProvider,
                             vlmResolver, definePresence, reportedDatasets, crossStandardDatasets,
-                            severityThreshold, findingKeyMode, collectedDateTokens));
+                            severityThreshold, findingKeyMode, collectedDateTokens,
+                            SdtmObservationClasses.normalise(datasetClass)));
         }
         catch (net.cumba.corej.core.expr.eval.UnresolvableCodelistException
                 | net.cumba.corej.core.expr.eval.UndeclaredRunOptionException e)
@@ -491,7 +528,8 @@ public final class RuleRunner
             @Nullable VlmResolver vlmResolver, DefinePresence definePresence,
             Set<String> reportedDatasets, Set<String> crossStandardDatasets,
             Severity severityThreshold, @Nullable FindingKeyMode findingKeyMode,
-            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens)
+            net.cumba.corej.core.expr.eval.CollectedDateTokens collectedDateTokens,
+            @Nullable String datasetClass)
     {
         String ruleId = rule.effectiveId();
         String message = rule.getOutcome() != null ? rule.getOutcome().getMessage() : null;
@@ -1101,7 +1139,10 @@ public final class RuleRunner
                     .datasetResolver(resolver).domainPrefix(domainPrefix)
                     .variableWildcardPrefix(varWildcardPrefix).suppMerge(rule.isSuppMergeEnabled())
                     .domainName(evalTable.getMetaData().getName())
-                    .evaluationDomain(rule.getEvaluationDomain()).maxErrorsPerRule(maxErrorsPerRule)
+                    // EG-CG-W5S-1: the class Scope.Classes was matched against, read by
+                    // ds_class("DATA"); every derived context (toBuilder) keeps it
+                    .className(datasetClass).evaluationDomain(rule.getEvaluationDomain())
+                    .maxErrorsPerRule(maxErrorsPerRule)
                     // RD-27: the run's record-key mode; null follows FindingKeyMode.configured()
                     .findingKeyMode(findingKeyMode).exprCache(exprCache)
                     .checkExprOverride(absentSkip.effectiveCheckExpr())

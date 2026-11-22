@@ -118,7 +118,16 @@ public class EvaluationContext
     @Nullable
     String domainName;
 
-    /** The observation class (e.g., "EVENTS", "SPECIAL PURPOSE"). */
+    /**
+     * The evaluated dataset's observation class (e.g., "EVENTS", "SPECIAL PURPOSE"), upper-cased —
+     * the class its {@code Scope.Classes} was matched against, handed to {@code RuleRunner.execute}
+     * by the caller that matched the scope ({@code LibraryValidator}, the {@code .cdt} harness) and
+     * read by {@code ds_class("DATA")}. {@code null} when no tier placed the dataset, and on a
+     * fresh context over another table (a {@code domain=} filter, a {@code Match_Datasets} Filter,
+     * the group-key prepass): that table's class is not computed here, so the read is missing
+     * there. A {@code filter=} over the evaluated dataset itself keeps it
+     * ({@code GroupedAggregate.targetContext}).
+     */
     @Nullable
     String className;
 

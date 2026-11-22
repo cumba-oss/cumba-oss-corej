@@ -2078,7 +2078,9 @@ public final class GroupedAggregate
         return RunFacts.from(ctx).table(primary).ruleId(ctx.getRuleId())
                 .suppMerge(ctx.isSuppMerge()).mergedView(ctx.getMergedView())
                 .domainName(primary.getMetaData().getName())
-                .datasetResolver(ctx.getDatasetResolver()).variables(broadcastBindings(ctx, roots))
+                // the evaluated dataset itself, so its class reads as in the Check (EG-CG-W5S-1)
+                .className(ctx.getClassName()).datasetResolver(ctx.getDatasetResolver())
+                .variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
     }

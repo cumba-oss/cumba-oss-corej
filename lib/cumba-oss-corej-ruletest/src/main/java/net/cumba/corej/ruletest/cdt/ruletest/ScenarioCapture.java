@@ -320,9 +320,14 @@ public final class ScenarioCapture
                 net.cumba.datatable.merge.MergeStandard.ofStandardName(aLibrary != null
                         ? TigLegs.familyOf(aLibrary.getStandard(), aLibrary.getVersion())
                         : null));
+        // ... and the dataset class the factory hands in (the declared class=, EG-CG-W5S-1), so a
+        // ds_class("DATA") read answers here as it will there
         RuleExecutionResult res = RuleRunner.execute(aRule, aPrimary, resolver, aDomain, aLibrary,
-                joinCache, null, Integer.MAX_VALUE, null, null, null, Set.of(), Set.of(),
-                EngineLimits.DEFAULT_SEVERITY_THRESHOLD);
+                joinCache, null, Integer.MAX_VALUE, null, null, null,
+                net.cumba.corej.core.exec.DefinePresence.ABSENT, Set.of(), Set.of(),
+                EngineLimits.DEFAULT_SEVERITY_THRESHOLD, null,
+                net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT,
+                ScenarioDeclaredScopeProvider.declaredClass(aPrimary));
         // Row-bearing domain (the leaf-scope successor of RuleType.isValueBased()).
         boolean valueBased = aRule.getEvaluationDomain() == null
                 || aRule.getEvaluationDomain().rowCursor();

@@ -211,6 +211,23 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     }
 
 
+    /**
+     * The scenario's {@code class=} declaration, verbatim, or {@code null} when it declares none —
+     * the harness's dataset class: the class axis of the scope gate ({@code ScenarioScopeGate}) is
+     * judged against it, and {@code ds_class("DATA")} reads it, as production's matcher and engine
+     * share the one class {@code ScopeClassLadder.classOf} resolves (EG-CG-W5S-1).
+     *
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @return the declared class, or {@code null}
+     */
+    public static @Nullable String declaredClass(OverlayDataTable aPrimary)
+    {
+        Object declared = aPrimary.getMetaData().getMetaData(CLASS_KEY);
+        return declared != null ? declared.toString() : null;
+    }
+
+
     /** The scenario's {@code subclass=} declaration as a one-element list, or empty. */
     public static List<String> declaredSubclasses(OverlayDataTable aPrimary)
     {

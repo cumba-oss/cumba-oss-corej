@@ -74,7 +74,10 @@ class RunFactsRosterTest
                     "the evaluated dataset's wildcard; specialisation resolved it"),
             Map.entry("variableWildcardPrefix", "as domainPrefix"),
             Map.entry("domainName", "per site: the fresh table's own name"),
-            Map.entry("className", "the evaluated dataset's observation class"),
+            Map.entry("className",
+                    "the evaluated dataset's observation class (EG-CG-W5S-1): a filter= over that"
+                            + " dataset sets it per site (targetContext); another table's is not"
+                            + " computed"),
             Map.entry("exprCache", "keyed on the evaluated dataset's rule executions"),
             Map.entry("operandForms", "the rule's finding projection"),
             Map.entry("wildcardColumns", "a per-context cache; a fresh context gets its own"),

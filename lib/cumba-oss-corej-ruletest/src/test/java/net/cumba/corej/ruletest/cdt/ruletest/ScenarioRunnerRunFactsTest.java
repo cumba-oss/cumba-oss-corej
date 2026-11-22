@@ -76,6 +76,53 @@ class ScenarioRunnerRunFactsTest
 
 
     /**
+     * EG-CG-W5S-1: the harness hands the engine the dataset class its scope gate judges — the
+     * scenario's declared {@code class=} — so {@code ds_class("DATA")} reads it, upper-cased; a
+     * scenario declaring none reads a missing class.
+     */
+    @Test
+    void theDeclaredClassIsTheDataLevelClass() throws Exception
+    {
+        Rule events = load("""
+                {"rules":{"CDISC-XX0006":{"Core":{"Id":"CDISC-XX0006","Status":"Published",
+                "Version":"1"},"Executability":"Fully Executable",
+                "Scope":{"Domains":{"Include":["AE"]}},
+                "Check":{"expression":"ds_class() == \\"EVENTS\\""},
+                "Outcome":{"Message":"the class is EVENTS"}}}}
+                """, "CDISC-XX0006");
+        Rule missing = load("""
+                {"rules":{"CDISC-XX0007":{"Core":{"Id":"CDISC-XX0007","Status":"Published",
+                "Version":"1"},"Executability":"Fully Executable",
+                "Scope":{"Domains":{"Include":["AE"]}},
+                "Check":{"expression":"empty(ds_class())"},
+                "Outcome":{"Message":"no class"}}}}
+                """, "CDISC-XX0007");
+        String declared = """
+                dataset AE class=Events
+                col USUBJID type=Char
+                ---
+                01
+                ---
+                """;
+        String undeclared = """
+                dataset AE
+                col USUBJID type=Char
+                ---
+                01
+                ---
+                """;
+        assertTrue(evaluate(events, "AE", declared, null, new ArrayList<>()).violated(),
+                "class=Events reads EVENTS at DATA");
+        assertFalse(evaluate(missing, "AE", declared, null, new ArrayList<>()).violated(),
+                "a declared class is not missing");
+        assertFalse(evaluate(events, "AE", undeclared, null, new ArrayList<>()).violated(),
+                "no class= declared: not EVENTS");
+        assertTrue(evaluate(missing, "AE", undeclared, null, new ArrayList<>()).violated(),
+                "no class= declared: the class is missing");
+    }
+
+
+    /**
      * A wildcard set whose every expansion SKIPPED for want of the Library carries the first
      * expansion's provider skip cause, as a single-rule run carries its own.
      */
