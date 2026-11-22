@@ -4262,8 +4262,8 @@ public final class RuleRunner
         Object v = compiled.reportedHandOver(ctx.toBuilder().variables(cursorVars).build());
         if (v instanceof VariableMetadataResult vmr)
         {
-            String s = vmr.getForVariable(variableName);
-            return s != null ? s : vmr.defaultValue();
+            Object s = vmr.getForVariable(variableName);
+            return s != null ? scalarToString(s) : vmr.defaultValue();
         }
         return scalarToString(v);
     }

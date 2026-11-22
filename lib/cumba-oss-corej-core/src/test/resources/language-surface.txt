@@ -400,7 +400,7 @@ column_series_metadata.min_length: literal non-negative-integer plan-build
 column_series_metadata.name: literal
 column_series_metadata.name_pattern: literal
 cross_dataset_variable_metadata.domain: literal
-cross_dataset_variable_metadata.name: literal {data_type,format,label,length}
+cross_dataset_variable_metadata.name: literal {data_type,data_type_values,format,label,label_values,length}
 ct_class_terms.ct_class: literal {Clinical Classification,Functional Test,Questionnaire}
 ct_class_terms.ct_role: literal {Category,Character Response,Original Response,Test Code,Test Name}
 date.format: literal {DD-MON-YYYY,DD-MON-YYYY HH,DD-MON-YYYY HH:MM,DD-MON-YYYY HH:MM:SS}
@@ -459,7 +459,7 @@ nulls: first,last (static string literal; default first)
 keyword-only: empty_within_except_last_row,has_next_corresponding_record,is_last_in_group,is_sorted_by
 single-key: empty_within_except_last_row,has_next_corresponding_record,is_last_in_group (one ascending key)
 keyed-results:
-cross_dataset_variable_metadata: data_type:string,format:string,label:string,length:number
+cross_dataset_variable_metadata: data_type:string,data_type_values:list<string>,format:string,label:string,label_values:list<string>,length:number
 extract_metadata: dataset_label:string,dataset_location:string,dataset_name:string,dataset_size:number,encoding:string,encoding_source:string,file_format:string,filename:string
 keys:
 AUTHORITY: Organization,Rule_Ids,Standards

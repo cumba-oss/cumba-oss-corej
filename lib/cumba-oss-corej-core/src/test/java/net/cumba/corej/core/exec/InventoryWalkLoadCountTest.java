@@ -596,8 +596,11 @@ class InventoryWalkLoadCountTest
                 InventoryLists.splitSiblingLengthMismatch(run(t.get("QSPH"), inv), List.of())));
         assertEquals(unrecordedOnly(a), delta(before, inv), "split_sibling_length_mismatch");
         before = inv.loads();
+        // the "*" scan's SDTM carriers are read for an ADaM dataset under evaluation (EGA-D2 of
+        // PLAN-engine-gap-adam-products-codelists-domain-wildcard): an analysis primary outside
+        // the inventory, so the walk itself is what is counted
         Object labels = value(ScalarMetadataFunctions
-                .crossDatasetVariableMetadata(run(t.get("AE"), inv), args("label", "*")));
+                .crossDatasetVariableMetadata(run(analysisPrimary(), inv), args("label", "*")));
         VariableMetadataResult result = assertInstanceOf(VariableMetadataResult.class, labels);
         assertEquals("Result QS", result.getForVariable("QSORRES"),
                 "QSPH, the first carrier of QSORRES in name order, answers its label");
@@ -685,8 +688,8 @@ class InventoryWalkLoadCountTest
         assertEquals(Map.of(UNREADABLE, 1), delta(before, inv), "suppFamilyMembers");
         before = inv.loads();
         VariableMetadataResult labels = assertInstanceOf(VariableMetadataResult.class,
-                value(ScalarMetadataFunctions.crossDatasetVariableMetadata(run(t.get("AE"), inv),
-                        args("label", "*"))));
+                value(ScalarMetadataFunctions.crossDatasetVariableMetadata(
+                        run(analysisPrimary(), inv), args("label", "*"))));
         assertEquals("Result QS", labels.getForVariable("QSORRES"));
         assertEquals(Map.of(NULL_MEMBER, 1, UNREADABLE, 1), delta(before, inv),
                 "cross_dataset_variable_metadata reads its columns");
@@ -746,4 +749,15 @@ class InventoryWalkLoadCountTest
         assertEquals(2, plainLoads[0], "a resolver without an inventory resolves every time");
     }
 
+
+    /**
+     * An ADaM dataset under evaluation that is no member of the inventory: the
+     * {@code cross_dataset_variable_metadata(…, "*")} walk reads the SDTM carriers only for an
+     * analysis primary (EGA-D2), and a primary outside the inventory is neither loaded nor
+     * excluded.
+     */
+    private static IDataTable analysisPrimary()
+    {
+        return MockTable.of().name("ADXX").col("STUDYID", "S1").build();
+    }
 }

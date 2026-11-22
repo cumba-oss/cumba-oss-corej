@@ -279,7 +279,8 @@ class RuleLanguageSurfaceTest
         assertTrue(surface.contains("\nextract_metadata: dataset_label:string,"), surface);
         assertTrue(surface.contains("encoding_source:string"), surface);
         assertTrue(surface.contains("\ncross_dataset_variable_metadata: data_type:string,"
-                + "format:string,label:string,length:number\n"), surface);
+                + "data_type_values:list<string>,format:string,label:string,"
+                + "label_values:list<string>,length:number\n"), surface);
         // functions stay first: the authoring tools read the listing from the top
         assertTrue(surface.indexOf("\naccessors:\n") > surface.indexOf("functions:\n"));
         assertTrue(surface.indexOf("\nkeys:\n") > surface.indexOf("\nkeyed-results:\n"));

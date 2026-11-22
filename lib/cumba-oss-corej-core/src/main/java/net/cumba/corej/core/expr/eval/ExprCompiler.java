@@ -10590,8 +10590,12 @@ public final class ExprCompiler
             if (foreign != null)
             {
                 // Reuse the operation's own builder so the inline var_*(dataset=) value is
-                // byte-identical to cross_dataset_variable_metadata (label / data_type / length /
-                // format, including the STRING->"Char" / else->"Num" data_type mapping). The
+                // byte-identical to cross_dataset_variable_metadata for a concrete dataset (label /
+                // data_type / length / format, including the STRING->"Char" / else->"Num"
+                // data_type mapping); for "*" the function narrows to the SDTM carriers of an
+                // analysis dataset while this read keeps every dataset (CarrierScope.ALL, the
+                // 4-argument build; EGA-D18 of PLAN-engine-gap-adam-products-codelists-domain-
+                // wildcard: a general accessor with no ADaM purpose). The
                 // excluded "self" is the DATASET under evaluation, exactly as the function passes
                 // it — not its domain: a split QSCG (domain QS) excluded a dataset named "QS" and
                 // so read its own label under dataset="*" (combined review, W3/W4b M4 / F-W4b-2).

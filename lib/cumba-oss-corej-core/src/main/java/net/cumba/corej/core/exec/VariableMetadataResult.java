@@ -3,8 +3,11 @@ package net.cumba.corej.core.exec;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
@@ -22,10 +25,36 @@ import org.jspecify.annotations.Nullable;
  * only on the per-variable loop, which projects it onto the per-column cursor.
  * <p>
  * The map keys are variable names (e.g., "ITTFL", "TRTDUR"), and values are the requested metadata
- * field (e.g., the ADSL label for that variable).
+ * field (e.g., the ADSL label for that variable) — a string, or for a {@code _values} field
+ * ({@link #LIST_FIELDS}) the list of the distinct values over every carrier.
  */
 public final class VariableMetadataResult
 {
+
+    /**
+     * {@code PLAN-engine-gap-adam-products-codelists-domain-wildcard} EGA-D3: the list-valued
+     * fields — per variable, the distinct {@code label} / {@code data_type} over <b>every</b>
+     * carrying dataset, in visiting order (the {@code _values} convention of
+     * {@code library_variable_label_values}). A concrete dataset answers a one-element list.
+     */
+    public static final Set<String> LIST_FIELDS = Set.of("label_values", "data_type_values");
+
+    /**
+     * Which datasets a {@code "*"} read visits (EGA-D18): {@link #ALL} — every inventory member but
+     * the dataset under evaluation (the inline {@code var_*(…, dataset="*")} read, unchanged);
+     * {@link #SDTM_FOR_ANALYSIS} — {@code cross_dataset_variable_metadata}'s own scope: only the
+     * SDTM originals of an analysis dataset (EGA-D1 / D2).
+     */
+    public enum CarrierScope
+    {
+        /** Every inventory member, the primary excluded by name. */
+        ALL,
+        /**
+         * The members that are no analysis dataset (a name beginning {@code AD} or {@code AX}), and
+         * only when the primary is an analysis dataset ({@code AD…}); else nothing.
+         */
+        SDTM_FOR_ANALYSIS
+    }
 
     /**
      * Keyed IGNORING letter case ({@code PLAN-qualified-name-uniformity-review} N14, register
@@ -34,7 +63,7 @@ public final class VariableMetadataResult
      * that the bare {@code var_type("S", "DATA")} found. The first spelling of a name wins, which
      * keeps {@link #buildFromAllDatasets}' first-match order across case variants.
      */
-    private final Map<String, String> variableToValue;
+    private final Map<String, Object> variableToValue;
 
     /** The attribute this map carries ({@code label}, {@code length}, …), or null when unknown. */
     private final @Nullable String metadataField;
@@ -45,7 +74,7 @@ public final class VariableMetadataResult
      * @param variableToValue
      *            variable name to value; {@code null} reads as empty
      */
-    public VariableMetadataResult(Map<String, String> variableToValue)
+    public VariableMetadataResult(Map<String, ?> variableToValue)
     {
         this(variableToValue, null);
     }
@@ -61,11 +90,10 @@ public final class VariableMetadataResult
      *            the attribute the values are ({@code label}, {@code length}, …), or {@code null}
      *            when unknown
      */
-    public VariableMetadataResult(Map<String, String> variableToValue,
-            @Nullable String metadataField)
+    public VariableMetadataResult(Map<String, ?> variableToValue, @Nullable String metadataField)
     {
         this.metadataField = metadataField;
-        Map<String, String> byName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, Object> byName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if (variableToValue != null)
         {
             variableToValue.forEach(byName::putIfAbsent);
@@ -75,10 +103,11 @@ public final class VariableMetadataResult
 
 
     /**
-     * Returns the metadata value for the given variable name, matched ignoring case, or
+     * Returns the metadata value for the given variable name, matched ignoring case — a
+     * {@code String}, or an unmodifiable {@code List<String>} for a {@link #LIST_FIELDS} field — or
      * {@code null} if the variable is not present in the source dataset.
      */
-    public @Nullable String getForVariable(@Nullable String variableName)
+    public @Nullable Object getForVariable(@Nullable String variableName)
     {
         return variableName == null ? null : variableToValue.get(variableName);
     }
@@ -92,6 +121,10 @@ public final class VariableMetadataResult
      */
     public String defaultValue()
     {
+        if (metadataField != null && LIST_FIELDS.contains(metadataField))
+        {
+            return OutputEntryKind.LIST.defaultValue();
+        }
         return OutputEntryKind.of("variable_" + (metadataField == null ? "label" : metadataField))
                 .defaultValue();
     }
@@ -116,6 +149,21 @@ public final class VariableMetadataResult
             @Nullable String domainName, @Nullable String metadataField,
             @Nullable String primaryDatasetName)
     {
+        return build(resolver, domainName, metadataField, primaryDatasetName, CarrierScope.ALL);
+    }
+
+
+    /**
+     * {@link #build(DatasetResolver, String, String, String)} with the {@code "*"} scan's carrier
+     * scope (EGA-D18); a concrete {@code domainName} ignores it.
+     *
+     * @param scope
+     *            which datasets the {@code "*"} scan visits
+     */
+    public static VariableMetadataResult build(DatasetResolver resolver,
+            @Nullable String domainName, @Nullable String metadataField,
+            @Nullable String primaryDatasetName, CarrierScope scope)
+    {
         if (resolver == null || domainName == null)
         {
             return new VariableMetadataResult(Map.of(), metadataField);
@@ -124,7 +172,7 @@ public final class VariableMetadataResult
         // Wildcard domain: search all available datasets for each variable
         if ("*".equals(domainName))
         {
-            return buildFromAllDatasets(resolver, metadataField, primaryDatasetName);
+            return buildFromAllDatasets(resolver, metadataField, primaryDatasetName, scope);
         }
 
         // T1 of PLAN-merged-evaluation-table: the one dataset-name resolution (case-insensitive)
@@ -152,18 +200,35 @@ public final class VariableMetadataResult
      * variable win the "first match" over any ADaM dataset that also carries it. The
      * {@code primaryDatasetName} (the dataset under validation) is skipped so a variable is never
      * compared against its own label.
+     * <p>
+     * ⚠ The order alone did not make it "SDTM" (EG-CG-AR8-1): with no SDTM dataset carrying a
+     * variable, another ADaM dataset's copy won; with two SDTM carriers, the shorter name. Under
+     * {@link CarrierScope#SDTM_FOR_ANALYSIS} — {@code cross_dataset_variable_metadata}'s scope — a
+     * member named {@code AD…} (ADaM Model 2.1 §4.1: analysis datasets are named {@code ADxxxxxx})
+     * or {@code AX…} (ADaMIG 1.3 p. 8: non-ADaM analysis datasets) is no carrier (SDTMIG 3.4 p. 14:
+     * {@code AD} and {@code AX} may not be custom domain codes), and a primary that is no analysis
+     * dataset has no SDTM original: every variable answers missing (EGA-D2). The
+     * {@link #LIST_FIELDS} collect every carrier's value instead of the first (EGA-D3).
+     * </p>
      */
     private static VariableMetadataResult buildFromAllDatasets(DatasetResolver resolver,
-            @Nullable String metadataField, @Nullable String primaryDatasetName)
+            @Nullable String metadataField, @Nullable String primaryDatasetName, CarrierScope scope)
     {
         if (!(resolver instanceof DatasetResolver.WithInventory inventory))
         {
             return new VariableMetadataResult(Map.of(), metadataField);
         }
+        boolean sdtmOnly = scope == CarrierScope.SDTM_FOR_ANALYSIS;
+        if (sdtmOnly && (primaryDatasetName == null || !hasPrefix(primaryDatasetName, "AD")))
+        {
+            return new VariableMetadataResult(Map.of(), metadataField);
+        }
+        boolean list = metadataField != null && LIST_FIELDS.contains(metadataField);
         List<String> ordered = new ArrayList<>(inventory.availableDatasets());
         ordered.sort(
                 Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()));
         Map<String, String> result = new LinkedHashMap<>();
+        Map<String, Set<String>> all = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         InventoryMemberFacts.Memo memo = InventoryMemberFacts.memo(inventory);
         for (String dsName : ordered)
         {
@@ -171,12 +236,25 @@ public final class VariableMetadataResult
             {
                 continue; // never compare a variable against its own dataset
             }
+            if (sdtmOnly && isAnalysisDatasetName(dsName))
+            {
+                continue; // EGA-D1: an analysis dataset is no SDTM original
+            }
             // MT-8 (PLAN-oss-corej-cli-memory-thrash): the member's recorded columns — a member
             // is loaded only to record them; a throw propagates (MT-4)
             for (net.cumba.datatable.DataTableColumnMeta colMeta : columnsOf(memo, inventory,
                     dsName))
             {
                 String varName = colMeta.getName();
+                if (list)
+                {
+                    String value = extractMetadataField(colMeta, singleField(metadataField));
+                    if (value != null)
+                    {
+                        all.computeIfAbsent(varName, _ -> new LinkedHashSet<>()).add(value);
+                    }
+                    continue;
+                }
                 if (result.containsKey(varName))
                 {
                     continue; // first match wins (case variants: the constructor's putIfAbsent)
@@ -188,7 +266,41 @@ public final class VariableMetadataResult
                 }
             }
         }
+        if (list)
+        {
+            Map<String, List<String>> lists = new LinkedHashMap<>();
+            all.forEach((name, values) -> lists.put(name, List.copyOf(values)));
+            return new VariableMetadataResult(lists, metadataField);
+        }
         return new VariableMetadataResult(result, metadataField);
+    }
+
+
+    /**
+     * Whether {@code aName} names an analysis dataset: ADaM ({@code AD…}) or non-ADaM
+     * ({@code AX…}).
+     */
+    private static boolean isAnalysisDatasetName(String aName)
+    {
+        return hasPrefix(aName, "AD") || hasPrefix(aName, "AX");
+    }
+
+
+    private static boolean hasPrefix(String aName, String aPrefix)
+    {
+        return aName.trim().toUpperCase(Locale.ROOT).startsWith(aPrefix);
+    }
+
+
+    /**
+     * The single field a {@link #LIST_FIELDS} field collects ({@code label_values} →
+     * {@code label}).
+     */
+    private static @Nullable String singleField(@Nullable String aField)
+    {
+        return aField != null && aField.endsWith("_values")
+                ? aField.substring(0, aField.length() - "_values".length())
+                : aField;
     }
 
 
@@ -222,15 +334,18 @@ public final class VariableMetadataResult
     {
         net.cumba.datatable.DataTableMeta meta = table.getMetaData();
         int colCount = meta.getColumnCount();
-        Map<String, String> result = new LinkedHashMap<>();
+        boolean list = metadataField != null && LIST_FIELDS.contains(metadataField);
+        Map<String, Object> result = new LinkedHashMap<>();
         for (int c = 0; c < colCount; c++)
         {
             net.cumba.datatable.DataTableColumnMeta colMeta = meta.getColumn(c);
             String varName = colMeta.getName();
-            String value = extractMetadataField(colMeta, metadataField);
+            String value = extractMetadataField(colMeta,
+                    list ? singleField(metadataField) : metadataField);
             if (value != null)
             {
-                result.put(varName, value);
+                // EGA-D3: a concrete dataset answers a list field as a one-element list
+                result.put(varName, list ? List.of(value) : value);
             }
         }
         return new VariableMetadataResult(result, metadataField);

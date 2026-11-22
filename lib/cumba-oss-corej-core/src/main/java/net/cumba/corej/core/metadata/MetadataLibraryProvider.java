@@ -2,6 +2,7 @@ package net.cumba.corej.core.metadata;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,6 +23,7 @@ import net.cumba.cdisc.metadata.store.StoredCtPackage;
 import net.cumba.cdisc.metadata.store.StoredDataStructure;
 import net.cumba.cdisc.metadata.store.StoredProduct;
 import net.cumba.cdisc.metadata.store.StoredVariable;
+import net.cumba.cdisc.metadata.store.StoredVariableSet;
 import net.cumba.cdisc.metadata.store.standards.Answer;
 import net.cumba.cdisc.metadata.store.standards.CdashDomain;
 import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
@@ -195,6 +197,9 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
 
     /** Memoised entries per structure, keyed by {@link SourcedStructure#describe()}. */
     private final Map<String, List<LibraryTemplates.Entry>> entriesCache = new ConcurrentHashMap<>();
+
+    /** {@link #conceptIdIndex()}'s memo; {@code null} until first read. */
+    private volatile @Nullable Map<String, String> conceptIdIndex;
 
     /**
      * Memoised {@link #getCodelistsOfClass} answers per requested class and role — derived data
@@ -1633,7 +1638,10 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * answer is byte-for-byte the domain-keyed one; a structure another declared product publishes
      * — the D10-inferred OCCDS, a second {@code -mp} product — has no library table and is served
      * from its stored variables ({@code scalarAttributes}, {@code role} dropped as ADaM has none),
-     * which carry no codelist keys. The candidate sets are memoised per token set: the governing
+     * completed by the same codelist family the view's columns carry (EGA-D5: before, those entries
+     * carried no codelist key, so every codelist an OCCDS or later product defines was silently
+     * inert, and declaring a supplement first blanked ADSL's and BDS's codelists — the answer
+     * depended on declaration order). The candidate sets are memoised per token set: the governing
      * chain and its provenance log are computed once per (structures, subclasses), not once per
      * read.
      * </p>
@@ -1713,7 +1721,8 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     /**
      * The entries of one sourced structure, memoised per structure: the first declared product's
      * from the library view (its columns carry the codelist family), every other from the store
-     * ({@link LibraryTemplates#storedEntries}).
+     * ({@link LibraryTemplates#storedEntries}) with the same codelist family
+     * ({@link #putStoredCodelistFamily}, EGA-D5).
      */
     private List<LibraryTemplates.Entry> entriesOf(SourcedStructure aSourced)
     {
@@ -1752,7 +1761,112 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                 return List.copyOf(out);
             }
         }
-        return LibraryTemplates.storedEntries(ds);
+        // EGA-D5 (EG-CG-AR8-2): a structure the view does not serve — the D10-inferred OCCDS, a
+        // later declared product — is read from the store, whose scalar attributes carry no list
+        // field (P2 ruling, 2026-09-08); its codelist family comes from each stored variable's
+        // codelistIds, through the same code the view's columns take. storedEntries reads the
+        // named variables by ordinal, so the two lists are zipped by position (the
+        // AdamStandardColumnCatalog precedent), a name mismatch taking no codelist.
+        List<LibraryTemplates.Entry> stored = LibraryTemplates.storedEntries(ds);
+        List<StoredVariable> named = namedByOrdinal(ds);
+        for (int i = 0; i < stored.size(); i++)
+        {
+            LibraryTemplates.Entry entry = stored.get(i);
+            StoredVariable variable = i < named.size() ? named.get(i) : null;
+            if (variable == null || !entry.name().equals(variable.name()))
+            {
+                out.add(entry);
+                continue;
+            }
+            Map<String, String> attrs = new LinkedHashMap<>(entry.attributes());
+            putStoredCodelistFamily(attrs, variable.codelistIds());
+            out.add(new LibraryTemplates.Entry(entry.name(), attrs));
+        }
+        return List.copyOf(out);
+    }
+
+
+    /**
+     * The named variables of a stored structure in {@link LibraryTemplates#storedEntries}' order:
+     * every variable set flattened, by published ordinal, a nameless variable skipped.
+     */
+    private static List<StoredVariable> namedByOrdinal(StoredDataStructure aStructure)
+    {
+        List<StoredVariable> all = new ArrayList<>();
+        for (StoredVariableSet set : aStructure.variableSets())
+        {
+            all.addAll(set.variables());
+        }
+        List<StoredVariable> named = new ArrayList<>(all.size());
+        for (StoredVariable v : StandardVariable.byOrdinal(all))
+        {
+            String name = v.name();
+            if (name != null && !name.isEmpty())
+            {
+                named.add(v);
+            }
+        }
+        return named;
+    }
+
+
+    /**
+     * EGA-D5: a stored variable's codelist family, answered exactly as the library view's column of
+     * the same variable ({@code CdiscLibraryMetadataLibrary.buildColumn}, MC-D6): the head C-code
+     * resolved to the bound CT codelist's name (else kept raw — EGA-D7: without CT the raw id
+     * alone, the F-corej-ct-02 SKIP signature), and two or more named references served as the
+     * whole resolved list (else the head alone), then {@link #putCodelistFamily}.
+     */
+    private void putStoredCodelistFamily(Map<String, String> aAttrs,
+            @Nullable List<String> aCodelistIds)
+    {
+        List<String> ids = aCodelistIds == null ? List.of() : aCodelistIds;
+        String head = ids.isEmpty() ? null : ids.get(0);
+        if (head == null || head.isEmpty())
+        {
+            return;
+        }
+        Map<String, String> index = conceptIdIndex();
+        String codelist = index.getOrDefault(head, head);
+        List<String> resolved = new ArrayList<>(ids.size());
+        for (String id : ids)
+        {
+            if (id != null && !id.isBlank())
+            {
+                resolved.add(index.getOrDefault(id, id));
+            }
+        }
+        List<String> refs = resolved.size() >= 2 && resolved.get(0).equals(codelist)
+                ? List.copyOf(resolved)
+                : List.of(codelist);
+        putCodelistFamily(aAttrs, codelist, refs);
+    }
+
+
+    /**
+     * The bound CT's codelist name by NCI C-code ({@link MetadataKeys#CODELIST_CONCEPT_ID}), the
+     * first codelist of a code winning — the index the library view resolves its columns' codelist
+     * references through ({@code CdiscLibraryMetadataLibrary.buildConceptIdIndex}). Built once; a
+     * racing second build answers the same map.
+     */
+    private Map<String, String> conceptIdIndex()
+    {
+        Map<String, String> index = conceptIdIndex;
+        if (index == null)
+        {
+            Map<String, String> built = new HashMap<>();
+            for (ICodeList cl : library.getCodelists())
+            {
+                Object conceptId = cl.getMetaValue(MetadataKeys.CODELIST_CONCEPT_ID).orElse(null);
+                if (conceptId != null)
+                {
+                    built.putIfAbsent(conceptId.toString(), cl.getName());
+                }
+            }
+            index = Collections.unmodifiableMap(built);
+            conceptIdIndex = index;
+        }
+        return index;
     }
 
 
@@ -2429,38 +2543,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         // signature the evaluator turns into a SKIP on var_codelist_extensible, its reason naming
         // `codelist` — the first reference, which is then always the unresolved one.
         String codelist = codelistOf(aCol);
-        putIfPresent(map, "codelist", codelist);
-        List<String> refs = codelistRefsOf(aCol, codelist);
-        List<ICodeList> members = resolveMembers(refs);
-        if (!members.isEmpty())
-        {
-            ICodeList first = members.get(0);
-            // The first member's NCI C-code (CODELIST_CONCEPT_ID). Backs var_ccode(…,"LIBRARY")
-            // / library_variable_ccode (Java↔Python parity — Python materialises ccode at the
-            // library level in dataset_builders/base_dataset_builder.py).
-            putIfPresent(map, "ccode", ccodeOf(first));
-            // Codelist term submission values, codes and extensibility. Back the
-            // var_codelist_coded_values / _coded_codes / var_codelist_extensible accessors
-            // (value-check-against-library, NRI-008). A no-codelist variable leaves them absent →
-            // the rule's guards no-fire.
-            if (members.size() == 1)
-            {
-                putIfPresent(map, "codelist_coded_values", codelistCodedValues(first));
-                putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(first));
-                map.put("codelist_extensible", String.valueOf(extensibleOf(first)));
-            }
-            else
-            {
-                putIfPresent(map, "codelist_coded_values", codelistCodedValues(members));
-                putIfPresent(map, "codelist_coded_codes", codelistCodedCodes(members));
-                map.put("codelist_extensible", String.valueOf(extensibleOf(members)));
-            }
-            // G-514: the terms' CDISC synonyms and NCI preferred terms (CS-D5), memoised per
-            // reference list (CS-D8, MC-D9); present ("[]" when no member publishes any)
-            TermLists terms = termListsCache.computeIfAbsent(refs, _ -> termListsOf(members));
-            map.put("codelist_term_synonyms", terms.synonyms());
-            map.put("codelist_term_pref_terms", terms.prefTerms());
-        }
+        putCodelistFamily(map, codelist, codelistRefsOf(aCol, codelist));
         // Display format and Mandatory (Define-XML ItemDef/ItemRef): absent at the Library level,
         // so
         // gated non-empty. These back the var_format / var_mandatory accessors (the operands never
@@ -2474,6 +2557,60 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             map.put("length", Integer.toString(aCol.getLength()));
         }
         return Collections.unmodifiableMap(map);
+    }
+
+
+    /**
+     * The codelist family of one variable ({@link LibraryVariableAttributes#CODELIST_ATTRIBUTES}),
+     * written into {@code aMap}: the {@code "codelist"} key and, when its references resolve in the
+     * bound CT, the six keys derived from the one resolved member list (the rules in
+     * {@link #columnToMap}'s comment). ⭐ One body for both ADaM entry paths
+     * ({@code PLAN-engine-gap-adam-products-codelists-domain-wildcard} EGA-D5): the library view's
+     * columns ({@link #columnToMap}) and the stored variables of every structure the view does not
+     * serve ({@link #putStoredCodelistFamily}), so a variable answers the same codelist family
+     * whichever product publishes it.
+     *
+     * @param aMap
+     *            the attribute map to complete
+     * @param aCodelist
+     *            the variable's first codelist (name or raw reference), or {@code null}
+     * @param aRefs
+     *            the variable's codelist references, head first; empty when it has none
+     */
+    private void putCodelistFamily(Map<String, String> aMap, @Nullable String aCodelist,
+            List<String> aRefs)
+    {
+        putIfPresent(aMap, "codelist", aCodelist);
+        List<ICodeList> members = resolveMembers(aRefs);
+        if (!members.isEmpty())
+        {
+            ICodeList first = members.get(0);
+            // The first member's NCI C-code (CODELIST_CONCEPT_ID). Backs var_ccode(…,"LIBRARY")
+            // / library_variable_ccode (Java↔Python parity — Python materialises ccode at the
+            // library level in dataset_builders/base_dataset_builder.py).
+            putIfPresent(aMap, "ccode", ccodeOf(first));
+            // Codelist term submission values, codes and extensibility. Back the
+            // var_codelist_coded_values / _coded_codes / var_codelist_extensible accessors
+            // (value-check-against-library, NRI-008). A no-codelist variable leaves them absent →
+            // the rule's guards no-fire.
+            if (members.size() == 1)
+            {
+                putIfPresent(aMap, "codelist_coded_values", codelistCodedValues(first));
+                putIfPresent(aMap, "codelist_coded_codes", codelistCodedCodes(first));
+                aMap.put("codelist_extensible", String.valueOf(extensibleOf(first)));
+            }
+            else
+            {
+                putIfPresent(aMap, "codelist_coded_values", codelistCodedValues(members));
+                putIfPresent(aMap, "codelist_coded_codes", codelistCodedCodes(members));
+                aMap.put("codelist_extensible", String.valueOf(extensibleOf(members)));
+            }
+            // G-514: the terms' CDISC synonyms and NCI preferred terms (CS-D5), memoised per
+            // reference list (CS-D8, MC-D9); present ("[]" when no member publishes any)
+            TermLists terms = termListsCache.computeIfAbsent(aRefs, _ -> termListsOf(members));
+            aMap.put("codelist_term_synonyms", terms.synonyms());
+            aMap.put("codelist_term_pref_terms", terms.prefTerms());
+        }
     }
 
 

@@ -233,8 +233,9 @@ public final class ElementTable
      * and {@code file_format} ({@code DataTableMetaSupport}); any other key is whatever the
      * dataset's reader publishes, so it stays unknown — the raw, case-sensitive provider spellings
      * of the charset keys included — and {@code cross_dataset_variable_metadata(name, domain=)},
-     * per variable, one of the four attributes its loader admits
-     * ({@code ScalarMetadataFunctions.VARIABLE_METADATA_FIELDS}).
+     * per variable, one of the attributes its loader admits
+     * ({@code ScalarMetadataFunctions.VARIABLE_METADATA_FIELDS}; the two {@code _values} keys a
+     * list of strings, EGA-D3).
      */
     private static final Map<String, Map<String, ExprType>> KEYED_RESULT_TYPES = Map.of(
             "extract_metadata",
@@ -242,8 +243,11 @@ public final class ElementTable
                     "dataset_location", Primitive.STRING, "filename", Primitive.STRING,
                     "file_format", Primitive.STRING, "dataset_size", Primitive.NUMBER, "encoding",
                     Primitive.STRING, "encoding_source", Primitive.STRING),
-            "cross_dataset_variable_metadata", Map.of("label", Primitive.STRING, "data_type",
-                    Primitive.STRING, "format", Primitive.STRING, "length", Primitive.NUMBER));
+            "cross_dataset_variable_metadata",
+            Map.of("label", Primitive.STRING, "data_type", Primitive.STRING, "format",
+                    Primitive.STRING, "length", Primitive.NUMBER, "label_values",
+                    new ListOf(Primitive.STRING), "data_type_values",
+                    new ListOf(Primitive.STRING)));
 
     private ElementTable()
     {

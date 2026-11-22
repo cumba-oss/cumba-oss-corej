@@ -87,9 +87,12 @@ public final class ScalarMetadataFunctions
     /** The {@code domain} value that scans the whole study inventory. */
     public static final String ALL_DATASETS = "*";
 
-    /** The attribute keys {@link #CROSS_DATASET_VARIABLE_METADATA} reads. */
+    /**
+     * The attribute keys {@link #CROSS_DATASET_VARIABLE_METADATA} reads; the two {@code _values}
+     * keys answer a list per variable ({@link VariableMetadataResult#LIST_FIELDS}, EGA-D3).
+     */
     public static final Set<String> VARIABLE_METADATA_FIELDS = Set.of("label", "data_type",
-            "length", "format");
+            "length", "format", "label_values", "data_type_values");
 
     /**
      * The wave-4b functions and {@link #DEFINE_VERSION}, by their authored names. ⚠ A dataset-level
@@ -254,9 +257,21 @@ public final class ScalarMetadataFunctions
     /**
      * {@code cross_dataset_variable_metadata(name, domain=)} — per variable, one metadata attribute
      * ({@code label}, {@code data_type}, {@code length}, {@code format}) of the same-named variable
-     * in another dataset: the named {@code domain}, or with {@code domain="*"} the first dataset of
-     * the study (shortest name first, then alphabetical) that carries it, the dataset under
-     * evaluation excluded by its <b>name</b>.
+     * in another dataset: the named {@code domain}, or with {@code domain="*"} the first
+     * <b>SDTM</b> dataset of the study (shortest name first, then alphabetical) that carries it,
+     * the dataset under evaluation excluded by its <b>name</b>.
+     *
+     * <p>
+     * ⭐ <b>{@code "*"} means the SDTM originals of an analysis dataset</b>
+     * ({@code PLAN-engine-gap-adam-products-codelists-domain-wildcard} EGA-D1 / D2, EG-CG-AR8-1): a
+     * member named {@code AD…} / {@code AX…} is no carrier, and a dataset under evaluation that is
+     * no ADaM dataset ({@code AD…}) has no original, so every variable answers missing. Before, the
+     * name order alone stood for "SDTM": an ADaM-only study compared one ADaM dataset with another
+     * (a false {@code CDISC-AD0002}). The keys {@code label_values} / {@code data_type_values}
+     * answer, per variable, the distinct values over <b>every</b> carrier (EGA-D3) — the copy
+     * matches its source, whichever SDTM dataset that was. ⚠ The inline
+     * {@code var_*(…, "DATA", dataset="*")} read keeps every dataset (EGA-D18).
+     * </p>
      *
      * <p>
      * ⭐ <b>The per-variable shape (D-W4b-1).</b> The answer is ONE value for the dataset — the
@@ -294,8 +309,9 @@ public final class ScalarMetadataFunctions
         {
             return ConstVector.computedMissing();
         }
-        return ConstVector.of(VariableMetadataResult.build(resolver, source, field,
-                table.getMetaData().getName()));
+        return ConstVector.of(
+                VariableMetadataResult.build(resolver, source, field, table.getMetaData().getName(),
+                        VariableMetadataResult.CarrierScope.SDTM_FOR_ANALYSIS));
     }
 
 
