@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.UncheckedIOException;
+import java.nio.file.NoSuchFileException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.MetadataKeys;
@@ -13,6 +17,7 @@ import net.cumba.corej.core.metadata.MetadataLibraryProvider;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.IMetadataLibrary;
+import net.cumba.datatable.report.ValidationFinding;
 import net.cumba.datatable.report.ValidationReport;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.testkit.TestMetadataFixtures;
@@ -186,5 +191,115 @@ class AbsentScopedDatasetReportTest
         Map<String, Object> rr = rulesReportRow(s);
         assertEquals("EXECUTION_ERROR", rr.get("status"));
         assertEquals(0, rr.get(ReportSections.RULES_SKIPPED_COUNT));
+    }
+
+    // ---- RV-T2b P23 fold: a dataset that fails to load keeps its warning and the report
+
+
+    private static Supplier<IDataTable> failing(RuntimeException e)
+    {
+        return () ->
+        {
+            throw e;
+        };
+    }
+
+
+    /** The run's {@code CUMBA-DATASET-LOAD} finding messages on {@code domain}. */
+    private static List<String> loadErrorsOn(ValidationReport report, String domain)
+    {
+        return report.getMembers().stream().filter(m -> domain.equals(m.getDomain()))
+                .flatMap(m -> m.getFindings().stream())
+                .filter(f -> ValidationReportBuilder.DATASET_LOAD_ERROR_RULE_ID
+                        .equals(f.getRuleId()))
+                .map(ValidationFinding::getMessage).toList();
+    }
+
+
+    /** A truncated AE beside DM, a rule {@code Include [AE]}: the report as before P23. */
+    private static void assertUnreadableAeKeepsTheReport(RuntimeException loadFailure)
+        throws Exception
+    {
+        Rule r = rule("{\"Domains\":{\"Include\":[\"AE\"]}}");
+        ValidationReport report = LibraryValidator.builder().provider(provider()).rules(List.of(r))
+                .targetDataset("DM", "dm.json", table("DM", "DM"))
+                .targetDataset("AE", "ae.xpt", failing(loadFailure)).sequential(true).build()
+                .validate();
+        List<String> warnings = loadErrorsOn(report, "AE");
+        assertEquals(1, warnings.size(), () -> "AE's one dataset warning: " + warnings);
+        assertTrue(warnings.get(0).startsWith("Dataset 'AE' could not be opened as a table: "),
+                warnings.get(0));
+        // AE is listed, so it is in the study: no absence row beside its load warning
+        assertEquals(
+                List.of(Map.of("core_id", ID, "dataset", "DM", "reason",
+                        "domain DM not in Scope.Domains.Include [AE]")),
+                rowsOf(sections(report, r).skippedRules()));
+    }
+
+
+    @Test
+    void c17AnUnreadableDatasetKeepsItsWarningAndTheReport() throws Exception
+    {
+        // HIGH-1: before the fold the record pass resolved AE through its supplier after the
+        // per-dataset loop, outside any try — the exception lost the whole report
+        assertUnreadableAeKeepsTheReport(new IllegalStateException("ae.xpt is truncated"));
+    }
+
+
+    @Test
+    void c17bADatasetDeletedBetweenListingAndLoadKeepsTheReport() throws Exception
+    {
+        assertUnreadableAeKeepsTheReport(
+                new UncheckedIOException(new NoSuchFileException("ae.xpt")));
+    }
+
+
+    @Test
+    void c17cAnUnreadableReferenceKeepsTheReport() throws Exception
+    {
+        // a filtered run: AE is an unselected reference; references are never iterated, so before
+        // P23 nothing touched it — after the fold the record does not either
+        Rule r = rule("{\"Domains\":{\"Include\":[\"AE\"]}}");
+        ValidationReport report = LibraryValidator.builder().provider(provider()).rules(List.of(r))
+                .targetDataset("DM", "dm.json", table("DM", "DM"))
+                .referenceDataset("AE", failing(new IllegalStateException("ae.xpt is truncated")))
+                .sequential(true).build().validate();
+        assertEquals(
+                List.of(Map.of("core_id", ID, "dataset", "DM", "reason",
+                        "domain DM not in Scope.Domains.Include [AE]")),
+                rowsOf(sections(report, r).skippedRules()));
+    }
+
+
+    /** A reference supplier that counts its calls. */
+    private static Supplier<IDataTable> counted(AtomicInteger calls, IDataTable table)
+    {
+        return () ->
+        {
+            calls.incrementAndGet();
+            return table;
+        };
+    }
+
+
+    @Test
+    void c18AFilteredRunNeverLoadsTheUnselectedMembersAnIncludeNames() throws Exception
+    {
+        // MED-1: checking DM alone, LB and AE are references "loaded only if needed"; a rule naming
+        // them must not load them just to learn that they exist
+        AtomicInteger lb = new AtomicInteger();
+        AtomicInteger ae = new AtomicInteger();
+        Rule r = rule("{\"Domains\":{\"Include\":[\"LB\",\"AE\"]}}");
+        ValidationReport report = LibraryValidator.builder().provider(provider()).rules(List.of(r))
+                .targetDataset("DM", "dm.json", table("DM", "DM"))
+                .referenceDataset("LB", counted(lb, table("LB", "LB")))
+                .referenceDataset("AE", counted(ae, table("AE", "AE"))).sequential(true).build()
+                .validate();
+        assertEquals(
+                List.of(Map.of("core_id", ID, "dataset", "DM", "reason",
+                        "domain DM not in Scope.Domains.Include [LB, AE]")),
+                rowsOf(sections(report, r).skippedRules()));
+        assertEquals(0, lb.get(), "LB loads");
+        assertEquals(0, ae.get(), "AE loads");
     }
 }

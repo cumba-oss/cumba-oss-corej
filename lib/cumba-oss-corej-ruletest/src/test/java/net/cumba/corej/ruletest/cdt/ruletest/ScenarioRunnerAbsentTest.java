@@ -125,8 +125,10 @@ class ScenarioRunnerAbsentTest
     @Test
     void c10cTheScopeStopIsKeptTheRuleNeverRuns() throws IOException
     {
-        // #library-ref with no store: had the rule gone past the first scope stop, library
-        // resolution would have stopped the scenario (NO_STORE) instead of passing it
+        // #library-ref with no store: library resolution runs before the scope gate and stops
+        // (NO_STORE), but evaluate honours that stop only for an in-scope primary — had the rule
+        // gone past the first scope stop, the scenario would have ended ABORTED NO_STORE instead
+        // of passing
         ScenarioRunResult r = run(exOnly(), """
                 #test T-5000 expect=skipped domain=DM
                 #library-ref standard=sdtmig version=3-4
