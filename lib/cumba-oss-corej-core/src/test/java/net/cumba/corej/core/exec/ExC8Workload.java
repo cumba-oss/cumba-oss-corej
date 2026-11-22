@@ -111,10 +111,13 @@ public final class ExC8Workload
         }
         case "sort-comparator" ->
         {
-            // strictly ascending, calendar-valid sort keys; the targets are texts out of order
+            // strictly ascending, calendar-valid sort keys and non-numeric targets ascending in the
+            // same order: no pair is out of order, so the loop never breaks and the comparator
+            // meets every adjacent pair (one parse refusal each). Targets out of order end the
+            // group's loop at the first violation and leave the site unmeasured (RV-P10c MED-1).
             String[] dates = cells(aCells, i -> String.format(Locale.ROOT, "%04d-%02d-%02d",
                     1000 + i / 336, 1 + i / 28 % 12, 1 + i % 28));
-            String[] targets = cells(aCells, i -> "AE" + (char) ('A' + i % 26) + i);
+            String[] targets = cells(aCells, i -> String.format(Locale.ROOT, "AE%07d", i));
             IDataTable table = RealTables.of("AE").str("AESTDTC", dates).str("AESPID", targets)
                     .build();
             yield () -> digestOf(GroupSemanticsCalls.targetIsNotSortedByViolations(table, aCells,

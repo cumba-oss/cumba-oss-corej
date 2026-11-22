@@ -835,19 +835,23 @@ public final class ScalarSemantics
 
 
     /**
-     * Whether {@code Double.parseDouble(s)} certainly throws — never {@code true} for a text it
-     * accepts. A delegate of {@code cumba-datatable}'s {@link NumberText#cannotBeJavaDouble}, the
+     * Whether {@code Double.parseDouble(s)} throws &mdash; EXACT: {@code true} exactly where it
+     * throws. A delegate of {@code cumba-datatable}'s {@link NumberText#cannotBeJavaDouble}, the
      * one probe below the engine (PLAN-engine-exceptions-as-control-flow EX-Q2 / EX-C6; HS-2's own
-     * grammar, which let letters through, was its first form): a blank text, a first character
-     * after an optional sign that is no digit, {@code .}, {@code N} or {@code I}, a character
-     * outside the JDK's number alphabet, or a sign anywhere but in front or right after an exponent
-     * mark (an ISO date's {@code -}) is a certain reject; everything else is left to the parse.
+     * grammar, which let letters through, was its first form). It reads the JDK's whole double
+     * grammar ({@link Double#valueOf(String)}, JDK 25's {@code FloatingDecimal}): characters up to
+     * U+0020 trimmed around the number, an optional sign, then the whole word {@code NaN} or
+     * {@code Infinity}, or a decimal significand with an optional exponent, or a hexadecimal
+     * significand after {@code 0x} with its mandatory binary exponent {@code p}; at most one type
+     * suffix {@code f} / {@code F} / {@code d} / {@code D}; then the end. Anything else (a blank, a
+     * letter, an ISO date's {@code -}) is a reject; a {@code false} means the JDK reads the text.
      * {@code NumericTextProbeEquivalenceTest} proves the engine's two parses against their verbatim
-     * HEAD copies; {@code NumberTextDifferentialTest} (datatable) proves the grammar.
+     * HEAD copies; {@code NumberTextDifferentialTest} (datatable) proves the grammar on the build's
+     * JDK.
      *
      * @param s
      *            the text
-     * @return {@code true} only where the JDK parse throws
+     * @return {@code true} exactly where the JDK parse throws
      */
     static boolean cannotBeJavaDouble(String s)
     {
@@ -1331,8 +1335,9 @@ public final class ScalarSemantics
      * text: {@code Z} (compared case-insensitively, so {@code z}), or a sign, a two-digit hour,
      * then {@code :mm} &mdash; optional when lenient ({@code ISO_OFFSET_DATE_TIME} reads
      * {@code +05}), mandatory when strict ({@code ISO_OFFSET_TIME}) &mdash; and an optional
-     * {@code :ss}; each group two ASCII digits of at most 59, the hour at most 23, the whole at
-     * most 18:00. What follows a complete offset is unparsed text: {@code +01:00+01:00},
+     * {@code :ss}; each group two ASCII digits of at most 59, the whole at most 18:00 &mdash; a
+     * bound that also covers the hour (an hour past 23 is past 18:00), so the hour has no test of
+     * its own. What follows a complete offset is unparsed text: {@code +01:00+01:00},
      * {@code Z+01:00}, {@code ZZ}, an interval's {@code /…}. Nothing at all, or any other first
      * character ({@code .} after a minute, {@code /}, a space), is no offset.
      */
@@ -1370,8 +1375,7 @@ public final class ScalarSemantics
         {
             return true;
         }
-        return end != length || hours > 23
-                || (hours * 60 + minutes) * 60 + seconds > MAX_OFFSET_MINUTES * 60;
+        return end != length || (hours * 60 + minutes) * 60 + seconds > MAX_OFFSET_MINUTES * 60;
     }
 
 
