@@ -24,6 +24,7 @@ import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.GroupKeyPolicy.KeyPart;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
+import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -1014,6 +1015,10 @@ public final class GroupSemantics
      */
     private static int compareNumericFirstStringFallback(String a, String b)
     {
+        if (NumberText.cannotBeJavaDouble(a) || NumberText.cannotBeJavaDouble(b))
+        {
+            return a.compareTo(b); // one parse certainly throws: the fallback, without the throw
+        }
         try
         {
             return Double.compare(Double.parseDouble(a), Double.parseDouble(b));

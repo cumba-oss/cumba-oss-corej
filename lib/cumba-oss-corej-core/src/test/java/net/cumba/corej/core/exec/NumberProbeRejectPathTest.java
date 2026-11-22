@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.BitSet;
+import java.util.List;
+import java.util.Locale;
+import net.cumba.datatable.IDataTable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -79,6 +83,49 @@ class NumberProbeRejectPathTest
                     sink[0] ^= ScalarSemantics.isIntegerString("1234");
                     sink[0] ^= jdkRefusesDouble("1.2.");
                 }));
+    }
+
+
+    /**
+     * {@code GroupSemantics.compareNumericFirstStringFallback} (tier B), the target comparator of
+     * {@code not is_sorted_by}: one comparison per consecutive pair of a group.
+     */
+    @Test
+    void sortTargetComparatorRefusesTextWithoutAThrow()
+    {
+        IDataTable refused = sortedBy("Y123");
+        IDataTable read = sortedBy("1234");
+        assertEquals(new BitSet(), GroupSemanticsCalls.targetIsNotSortedByViolations(refused,
+                CALLS + 1, "AESPID", List.of("AESTDTC"), null));
+        assertEquals(new BitSet(), GroupSemanticsCalls.targetIsNotSortedByViolations(
+                sortedBy("1.2."), CALLS + 1, "AESPID", List.of("AESTDTC"), null));
+        assertEquals(new BitSet(), GroupSemanticsCalls.targetIsNotSortedByViolations(read,
+                CALLS + 1, "AESPID", List.of("AESTDTC"), null));
+        BitSet[] sink = new BitSet[1];
+        boolean[] thrown = new boolean[1];
+        assertProbeRefusesWithoutThrow("GroupSemantics.compareNumericFirstStringFallback", CALLS,
+                () -> sink[0] = GroupSemanticsCalls.targetIsNotSortedByViolations(refused,
+                        CALLS + 1, "AESPID", List.of("AESTDTC"), null),
+                () ->
+                {
+                    sink[0] = GroupSemanticsCalls.targetIsNotSortedByViolations(read, CALLS + 1,
+                            "AESPID", List.of("AESTDTC"), null);
+                    callsOf(() -> thrown[0] ^= jdkRefusesDouble("1.2."));
+                });
+    }
+
+
+    /** {@link #CALLS} + 1 rows in date order, every target {@code aTarget} (equal: sorted). */
+    private static IDataTable sortedBy(String aTarget)
+    {
+        String[] dates = new String[CALLS + 1];
+        String[] targets = new String[CALLS + 1];
+        for (int r = 0; r <= CALLS; r++)
+        {
+            dates[r] = String.format(Locale.ROOT, "%04d-01-01", 1000 + r);
+            targets[r] = aTarget;
+        }
+        return RealTables.of("AE").str("AESTDTC", dates).str("AESPID", targets).build();
     }
 
 
