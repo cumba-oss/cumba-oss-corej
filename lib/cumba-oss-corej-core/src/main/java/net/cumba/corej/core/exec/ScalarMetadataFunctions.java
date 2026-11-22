@@ -187,7 +187,10 @@ public final class ScalarMetadataFunctions
      * ({@code $define_version = define_version()}, the COREJ rules' shape): written inline in the
      * Check the call gets the loader's rule-wide {@code available(<call>)} gate, as every
      * provider-backed call does, and a missing version then SKIPs the whole rule. A binding of it
-     * is no derived finding column ({@code OutputVariableDeriver}'s bulk set).
+     * is no derived finding column ({@code OutputVariableDeriver}'s bulk set). It reads the
+     * define's own {@code def:DefineVersion}, never the run's Define-XML version override
+     * ({@code -dv} / "Define-XML Version", which labels the report): the define's statement is the
+     * authority on what the define is (RV-P38 LOW-3).
      *
      * @param run
      *            the evaluation run
