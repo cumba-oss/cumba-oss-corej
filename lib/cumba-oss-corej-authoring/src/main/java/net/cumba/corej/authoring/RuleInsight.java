@@ -455,9 +455,10 @@ public final class RuleInsight
         StoreCatalogue catalogue = new StoreCatalogue(aStore);
         for (String key : aProductKeys)
         {
-            // the base-IG view: an AR / DART product plus the base SENDIG datasets it does not
-            // print, as the data and define sides read it (BaseIgView; the model, read through the
-            // store's one IG -> model link, stays raw — models are never composed)
+            // the base-IG view: an AR / DART / GENETOX product plus the base SENDIG datasets it
+            // does not print, as the data and define sides read it (BaseIgView; GENETOX adds
+            // nothing on today's store, CGX-D1; the model, read through the store's one IG ->
+            // model link, stays raw — models are never composed)
             Optional<StoredProduct> product = BaseIgView.productOf(aStore, key);
             if (product.isEmpty())
             {

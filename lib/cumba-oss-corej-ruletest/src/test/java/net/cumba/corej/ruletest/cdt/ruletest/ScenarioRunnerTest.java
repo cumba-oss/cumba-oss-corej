@@ -184,6 +184,66 @@ class ScenarioRunnerTest
         assertTrue(r.detail().contains("declares expect=executionError"), r.detail());
     }
 
+    /** A rule scoped to the FINDINGS class only, over every domain. */
+    private static final String FINDINGS_ONLY = """
+            {"rules":{"CDISC-XX0002":{"Core":{"Id":"CDISC-XX0002","Status":"Published",
+            "Version":"1"},"Executability":"Fully Executable",
+            "Scope":{"Domains":{"Include":["ALL"]},"Classes":{"Include":["FINDINGS"]}},
+            "Check":{"expression":"ZZVAL == \\"X\\""},
+            "Outcome":{"Message":"an X"}}}}
+            """;
+
+    /** A dataset nothing but the scenario's library slot places in a class. */
+    private static final String ZZ = """
+            dataset ZZ label="ZZ"
+            col STUDYID type=Char
+            col USUBJID type=Char
+            col ZZVAL type=Char
+            ---
+            S1 | 01 | X
+            ---
+            """;
+
+    /**
+     * RV-T2d LOW-3 (P44 scope-gate unit {@code a792da4b}): the runner judges the class axis on the
+     * class the scenario's library slot gives the primary, not on the primary alone. {@code ZZ} has
+     * no curated class and nothing the sniffer reads, so only the inline
+     * {@code #library dataset-class} places it: in EVENTS the FINDINGS rule never runs (a SCOPE
+     * failure for {@code expect=violation}); in FINDINGS it runs and fires; without the line it has
+     * no class verdict and runs. A runner that judged without the slot (a {@code null} provider)
+     * would run the EVENTS scenario and pass it.
+     */
+    @Test
+    void theScopeGateJudgesTheClassTheLibrarySlotGives() throws IOException
+    {
+        Rule rule = RulePackageLoader.loadFromString(FINDINGS_ONLY).getRules().get("CDISC-XX0002");
+        assertNotNull(rule);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+
+        ScenarioRunResult events = ScenarioRunner.run(rule,
+                scenario("#test CDISC-XX0002 expect=violation domain=ZZ\n"
+                        + "#library dataset-class ZZ EVENTS\n", ZZ),
+                null, environment(NO_STORE), null);
+        assertEquals(Outcome.FAIL, events.outcome(), events.detail());
+        assertEquals("SCOPE", events.code(), events.detail());
+        assertFalse(events.scopeGate().inScope());
+        assertEquals("class EVENTS not in Scope.Classes.Include [FINDINGS]",
+                events.scopeGate().mismatch());
+
+        ScenarioRunResult findings = ScenarioRunner.run(rule,
+                scenario("#test CDISC-XX0002 expect=violation domain=ZZ\n"
+                        + "#library dataset-class ZZ FINDINGS\n", ZZ),
+                null, environment(NO_STORE), null);
+        assertEquals(Outcome.PASS, findings.outcome(), findings.detail());
+        assertTrue(findings.scopeGate().inScope());
+
+        ScenarioRunResult unplaced = ScenarioRunner.run(rule,
+                scenario("#test CDISC-XX0002 expect=violation domain=ZZ\n", ZZ), null,
+                environment(NO_STORE), null);
+        assertEquals(Outcome.PASS, unplaced.outcome(), unplaced.detail());
+        assertTrue(unplaced.scopeGate().inScope(), "nothing places ZZ: no class verdict");
+    }
+
 
     @Test
     void aLibraryRefWithoutAStoreAbortsAndAFatalStoreFails() throws IOException
