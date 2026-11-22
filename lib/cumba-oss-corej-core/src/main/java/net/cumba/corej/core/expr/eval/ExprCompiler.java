@@ -7658,8 +7658,10 @@ public final class ExprCompiler
             IDataValue value = column.getDataValue(aRow);
             remember(aVariable, aRow, value);
             // missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49): a kind, else
-            // MIS
-            MissingValue kind = TypedValue.missingIdentityOf(value);
+            // MIS. Asked only of such a cell: it reads getValue() first, which boxes a present
+            // double cell's value (review RV-T2c LOW-1, VlmReaderAllocationTest's numeric bound)
+            MissingValue kind = value.isMissingOrInvalid() ? TypedValue.missingIdentityOf(value)
+                    : null;
             return kind != null ? ValueLevelCell.missing(kind) : ValueLevelCell.State.TEXT;
         }
 

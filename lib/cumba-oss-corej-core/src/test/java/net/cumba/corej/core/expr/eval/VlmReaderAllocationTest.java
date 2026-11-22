@@ -28,7 +28,6 @@ import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
-import net.cumba.datatable.values.MissingValue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -71,15 +70,19 @@ import org.junit.jupiter.api.io.TempDir;
  * <p>
  * ⚑ <b>The numeric arm</b> (review CL-P29b LOW-1): the same value list over a {@code DOUBLE}
  * {@code LBTESTCD}. A present numeric cell has no stored text, so reading it allocates (the cell's
- * data value, its missing identity, its formatted text): the bound is not zero but <b>one read per
- * check</b>, the bytes the probe measures for reading that column directly three times per row with
- * the calls the reader's {@code cell} and {@code text} make once between them ({@code getValue},
- * {@code getDataValue}, {@code TypedValue.missingIdentityOf}, {@code getValueAsString}). The reader
- * that read the cell again in {@code text} allocated a second data value per check, beyond that
- * bound. This arm runs in a probe JVM of its own <b>in the interpreter</b> ({@code -Xint}, fewer
- * rows): the interpreter allocates exactly what the code says, so the calibration's read and the
- * reader's are the same bytes whatever the compiler would eliminate in one loop and not the other.
- * Planted control: {@code text} reading the table afresh on every call reds it.
+ * data value, its formatted text): the bound is not zero but <b>one read per check</b>, the bytes
+ * the probe measures for reading that column directly three times per row with the calls the
+ * reader's {@code cell} and {@code text} make once between them for a present cell
+ * ({@code getValue}, {@code getDataValue}, {@code isMissingOrInvalid}, {@code getValueAsString}).
+ * The reader that read the cell again in {@code text} allocated a second data value per check,
+ * beyond that bound. {@code TypedValue.missingIdentityOf} is not in the bound (review RV-T2c
+ * LOW-1): it reads {@code getValue()} first, which boxes a double cell's value, so the reader asks
+ * it only for a cell that {@code isMissingOrInvalid()}; a reader that asks it of a present cell
+ * allocates that box per check, beyond the bound. This arm runs in a probe JVM of its own <b>in the
+ * interpreter</b> ({@code -Xint}, fewer rows): the interpreter allocates exactly what the code
+ * says, so the calibration's read and the reader's are the same bytes whatever the compiler would
+ * eliminate in one loop and not the other. Planted control: {@code text} reading the table afresh
+ * on every call reds it.
  * </p>
  */
 class VlmReaderAllocationTest
@@ -288,7 +291,8 @@ class VlmReaderAllocationTest
         /**
          * The least allocation of three passes that read the numeric table's LBTESTCD once per
          * check of every row, with the calls the reader's {@code cell} and {@code text} make
-         * between them.
+         * between them for a present cell ({@code missingIdentityOf} is asked only of a missing
+         * one).
          */
         private static long oneRead(com.sun.management.ThreadMXBean aMx, IDataTable aTable,
                 int aRows)
@@ -305,9 +309,9 @@ class VlmReaderAllocationTest
                     {
                         Object raw = column.getValue(row);
                         IDataValue value = column.getDataValue(row);
-                        MissingValue kind = TypedValue.missingIdentityOf(value);
+                        boolean missing = value.isMissingOrInvalid();
                         String text = value.getValueAsString();
-                        sink += text.length() + (raw instanceof String || kind != null ? 0 : 1);
+                        sink += text.length() + (raw instanceof String || missing ? 0 : 1);
                     }
                 }
                 least = Math.min(least, aMx.getCurrentThreadAllocatedBytes() - before);
