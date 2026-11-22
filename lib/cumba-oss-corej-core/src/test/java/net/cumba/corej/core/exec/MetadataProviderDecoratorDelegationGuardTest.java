@@ -611,7 +611,21 @@ class MetadataProviderDecoratorDelegationGuardTest
                             + "ScenarioDeclaredScopeProvider DO delegate it, pinned behaviourally: "
                             + "DatasetNonStandardAccessorTest.theDefineProviderAnswersItsOwnDefine"
                             + "AndTheDecoratorsForwardIt and ScenarioDeclaredScopeProviderTest."
-                            + "everyProviderMethodIsDelegatedWithItsArgumentsAndAnswer"));
+                            + "everyProviderMethodIsDelegatedWithItsArgumentsAndAnswer"),
+            // PLAN-engine-gap-define-has-no-data (EG-2, HND-D4), classified the way its
+            // precedents getDefineDeclaredSubClasses / getDefineStandardReference are
+            inheritable("getNoDataDatasetNames()", Why.NOT_YET_ENFORCED,
+                    "not forwarded by DefineXmlMetadataProvider to its fallback, deliberately: the "
+                            + "def:HasNoData mark is the define's OWN statement behind "
+                            + "define_no_data_dataset_names(), which the datatable-backed fallback "
+                            + "does not carry, so it answers from its DefineXMLProvider (HND-D4). "
+                            + "CompanionDomainsProvider and the .cdt harness's "
+                            + "ScenarioDeclaredScopeProvider DO delegate it, pinned behaviourally: "
+                            + "MetadataProviderDecoratorForwardingTest.companionProvider_forwardsTo"
+                            + "TheBaseNotTheCompanion, ScenarioDeclaredScopeProviderTest."
+                            + "everyProviderMethodIsDelegatedWithItsArgumentsAndAnswer and "
+                            + "DefineNoDataDatasetNamesTest.theDefineProviderForwardsTheOdmAndNever"
+                            + "FallsBack"));
 
     /**
      * One capability method, as its human-readable signature plus the pattern that proves a

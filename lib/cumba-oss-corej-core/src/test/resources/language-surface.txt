@@ -35,6 +35,7 @@ day(x:unknown) kind=value elementwise
 define_available() kind=boolean
 define_dataset_names() kind=value aggregate provider=define
 define_key_variables() kind=value aggregate provider=define
+define_no_data_dataset_names() kind=value aggregate provider=define
 define_variable_decode_matches(name:unknown?) kind=value
 define_variable_names() kind=value aggregate provider=define
 define_variable_term_code(name:unknown@name?) kind=value

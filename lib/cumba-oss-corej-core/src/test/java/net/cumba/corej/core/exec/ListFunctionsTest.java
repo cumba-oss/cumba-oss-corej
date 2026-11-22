@@ -91,7 +91,8 @@ class ListFunctionsTest
             assertEquals(ProviderNeed.LIBRARY, descriptor(name).provider(), name);
         }
         for (String name : List.of(DefineLists.DEFINE_VARIABLE_NAMES,
-                DefineLists.DEFINE_DATASET_NAMES, DefineLists.DEFINE_KEY_VARIABLES))
+                DefineLists.DEFINE_DATASET_NAMES, DefineLists.DEFINE_KEY_VARIABLES,
+                DefineLists.DEFINE_NO_DATA_DATASET_NAMES))
         {
             assertEquals(ProviderNeed.DEFINE, descriptor(name).provider(), name);
         }
@@ -104,8 +105,9 @@ class ListFunctionsTest
         }
         // +1 ct_class_terms (PLAN-ct-class-exemption-data-rules CC1); +2 the CDASH Model reads
         // (PLAN-corej-engine-pack-l-gaps G-513); +1 pk_unit_terms (U4); +1
-        // collected_date_convention (P10b)
-        assertEquals(28, ListFunctionSupport.FUNCTION_NAMES.size());
+        // collected_date_convention (P10b); +1 define_no_data_dataset_names
+        // (PLAN-engine-gap-define-has-no-data row 6b)
+        assertEquals(29, ListFunctionSupport.FUNCTION_NAMES.size());
     }
 
     // ============================================================ the LIBRARY walks
@@ -1401,8 +1403,9 @@ class ListFunctionsTest
                 "get_permitted_column_order", "variable_names", "standard_domains",
                 "get_dataset_filtered_variables", "natural_key_variables",
                 "get_model_filtered_variables", "define_variable_names", "define_dataset_names",
-                "define_key_variables", "get_column_order_from_dataset", "dataset_names",
-                "study_domains", "split_sibling_length_mismatch", "duplicate_label_variables"))
+                "define_key_variables", "define_no_data_dataset_names",
+                "get_column_order_from_dataset", "dataset_names", "study_domains",
+                "split_sibling_length_mismatch", "duplicate_label_variables"))
         {
             assertLoads(zeroArg + "()");
         }

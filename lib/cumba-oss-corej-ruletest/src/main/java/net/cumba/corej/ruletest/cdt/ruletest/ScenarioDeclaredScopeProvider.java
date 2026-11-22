@@ -682,6 +682,13 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
 
     @Override
+    public List<String> getNoDataDatasetNames()
+    {
+        return base.getNoDataDatasetNames();
+    }
+
+
+    @Override
     public @Nullable List<String> getStandardVariableNames()
     {
         return base.getStandardVariableNames();

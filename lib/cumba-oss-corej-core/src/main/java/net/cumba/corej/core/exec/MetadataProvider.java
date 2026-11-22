@@ -563,6 +563,24 @@ public interface MetadataProvider
 
 
     /**
+     * {@code PLAN-engine-gap-define-has-no-data} (EG-2): the names of the dataset definitions the
+     * study Define-XML marks {@code def:HasNoData="Yes"} — planned datasets without records, so
+     * without a file (Define-XML 2.1 §5.3.11). Backs {@code define_no_data_dataset_names()}. Only
+     * the Define provider serves a meaningful list, and only from the parsed ODM: the default is an
+     * empty list, which is also the answer of the datatable-backed define conversion
+     * ({@code MetadataLibraryProvider.forDefine}) when it stands alone on the degraded path (the
+     * Define-XML could not be parsed directly) — there it serves no {@link #getDatasetNames()}
+     * either, so the two lists agree (HND-D13).
+     *
+     * @return the marked dataset names, or empty list if none / not applicable
+     */
+    default List<String> getNoDataDatasetNames()
+    {
+        return List.of();
+    }
+
+
+    /**
      * {@code PLAN-corej-engine-gaps-send} G-204: whether the study Define-XML declares the dataset
      * — by {@code Name} or by {@code Domain}, the resolution {@link #getKeyVariables} uses. It is
      * what lets {@code define_key_variables()} answer the <em>empty</em> list for a declared

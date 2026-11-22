@@ -918,6 +918,22 @@ public final class OdmDefineXMLProvider implements DefineXMLProvider
 
 
     @Override
+    public List<String> getNoDataDatasetNames()
+    {
+        MetaDataVersion mdv = mdv();
+        if (mdv == null || mdv.getItemGroupDefs() == null)
+        {
+            return List.of();
+        }
+        // Exactly "Yes" marks a definition (Define-XML 2.1 §5.3.11 allows no other value; a wrong
+        // value is define conformance's finding, never re-interpreted here). A nameless or blank
+        // Name names nothing and is skipped, as in getDatasetNames (register NNL §1).
+        return mdv.getItemGroupDefs().stream().filter(g -> "Yes".equals(g.getHasNoData()))
+                .map(ItemGroupDef::getName).filter(n -> n != null && !n.isBlank()).toList();
+    }
+
+
+    @Override
     public List<String> getKeyVariables(String datasetName)
     {
         ItemGroupDef igd = itemGroup(datasetName);

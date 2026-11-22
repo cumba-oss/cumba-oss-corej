@@ -2209,6 +2209,9 @@ public final class BuiltinFunctions implements FunctionProvider
                 net.cumba.corej.core.exec.DefineLists::defineDatasetNames, define);
         listFn(fns, net.cumba.corej.core.exec.DefineLists.DEFINE_KEY_VARIABLES, List.of(),
                 net.cumba.corej.core.exec.DefineLists::defineKeyVariables, define);
+        // PLAN-engine-gap-define-has-no-data (EG-2): the def:HasNoData="Yes" definitions
+        listFn(fns, net.cumba.corej.core.exec.DefineLists.DEFINE_NO_DATA_DATASET_NAMES, List.of(),
+                net.cumba.corej.core.exec.DefineLists::defineNoDataDatasetNames, define);
         // the inventory / schema walks (no provider)
         listFn(fns, net.cumba.corej.core.exec.InventoryLists.GET_COLUMN_ORDER_FROM_DATASET,
                 List.of(), net.cumba.corej.core.exec.InventoryLists::columnOrderFromDataset, null);

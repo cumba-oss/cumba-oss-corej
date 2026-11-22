@@ -40,6 +40,13 @@ public final class StubMetadataProvider implements MetadataProvider
     private final List<String> defineDatasets = new ArrayList<>();
 
     /**
+     * The dataset names the Define marks {@code def:HasNoData="Yes"}, in registration order. Backs
+     * {@link #getNoDataDatasetNames()} and nothing else
+     * ({@code PLAN-engine-gap-define-has-no-data}).
+     */
+    private final List<String> noDataDatasets = new ArrayList<>();
+
+    /**
      * Dataset name &rarr; dataset-level attributes, keyed exactly as the provider channel expects:
      * {@code name}, {@code label}, {@code className} (see {@code MetadataAttribute.DS_CLASS} and
      * {@code RuleRunner.injectDatasetLevel} — the class attribute is <b>not</b> spelled
@@ -119,6 +126,21 @@ public final class StubMetadataProvider implements MetadataProvider
         if (!defineDatasets.contains(name))
         {
             defineDatasets.add(name);
+        }
+        return this;
+    }
+
+
+    /**
+     * Registers {@code name} as a definition the Define marks {@code def:HasNoData="Yes"}
+     * ({@link #getNoDataDatasetNames()}). Idempotent and order-preserving; it does not register the
+     * name on the dataset list — call {@link #defineDataset(String)} for that.
+     */
+    public StubMetadataProvider noDataDataset(String name)
+    {
+        if (!noDataDatasets.contains(name))
+        {
+            noDataDatasets.add(name);
         }
         return this;
     }
@@ -392,6 +414,13 @@ public final class StubMetadataProvider implements MetadataProvider
         // that change and it turns StubMetadataProviderDefineDatasetTest (3 cases) and the parity
         // lane's DefineDatasetChannelTest (3 cases) red.
         return List.copyOf(defineDatasets);
+    }
+
+
+    @Override
+    public List<String> getNoDataDatasetNames()
+    {
+        return List.copyOf(noDataDatasets);
     }
 
 
