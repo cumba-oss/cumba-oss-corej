@@ -25,6 +25,8 @@ import org.jspecify.annotations.Nullable;
  * ({@code SKIPPED_MISSING_LIBRARY}).</li>
  * <li>{@code versionOverride} ({@code "2.0"}/{@code "2.1"}) forces the applicable-version gate;
  * absent ⇒ the pre-pass detected version is used.</li>
+ * <li>{@code leafFileProbe} answers the referenced-file checks' existence question; {@code null} ⇒
+ * {@link LeafFileProbe#DEFAULT}, the engine's own answer (DL-D11).</li>
  * </ul>
  *
  * <p>
@@ -41,12 +43,13 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         @Nullable Path submissionFolder, boolean useDefaultSubmissionFolder,
         @Nullable String versionOverride, @Nullable LibraryProvider libraryProvider,
         @Nullable Path rulesDir, List<String> families, boolean everyPublishedFamily,
-        List<Path> rulesFiles)
+        List<Path> rulesFiles, LeafFileProbe leafFileProbe)
 {
 
     public DefineConformanceInput
     {
         Objects.requireNonNull(defineXml, "defineXml");
+        leafFileProbe = leafFileProbe == null ? LeafFileProbe.DEFAULT : leafFileProbe;
         families = families == null ? List.of() : List.copyOf(families);
         rulesFiles = rulesFiles == null ? List.of() : List.copyOf(rulesFiles);
         if (everyPublishedFamily && !families.isEmpty())
@@ -54,6 +57,22 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
             throw new IllegalStateException("ambiguous Define-XML family selection: " + families
                     + " named AND every published family requested — choose one");
         }
+    }
+
+
+    /**
+     * The inputs without a leaf-file probe of their own: the engine's {@link LeafFileProbe#DEFAULT}
+     * (kept for source compatibility, PLAN-bugfix-derived-locations-remaining-routes DL-D11).
+     */
+    public DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProvider,
+            @Nullable Path submissionFolder, boolean useDefaultSubmissionFolder,
+            @Nullable String versionOverride, @Nullable LibraryProvider libraryProvider,
+            @Nullable Path rulesDir, List<String> families, boolean everyPublishedFamily,
+            List<Path> rulesFiles)
+    {
+        this(defineXml, ctProvider, submissionFolder, useDefaultSubmissionFolder, versionOverride,
+                libraryProvider, rulesDir, families, everyPublishedFamily, rulesFiles,
+                LeafFileProbe.DEFAULT);
     }
 
 
@@ -104,6 +123,8 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         private boolean everyPublishedFamily;
 
         private List<Path> rulesFiles = List.of();
+
+        private LeafFileProbe leafFileProbe = LeafFileProbe.DEFAULT;
 
         private Builder(Path aDefineXml)
         {
@@ -236,6 +257,18 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
 
 
         /**
+         * The existence probe of the referenced-file checks; {@code null} restores
+         * {@link LeafFileProbe#DEFAULT}, the engine's own answer (the default). A host bounding
+         * what the run may reach installs a checking one (DL-D11).
+         */
+        public Builder leafFileProbe(@Nullable LeafFileProbe aProbe)
+        {
+            leafFileProbe = aProbe == null ? LeafFileProbe.DEFAULT : aProbe;
+            return this;
+        }
+
+
+        /**
          * Builds the input.
          *
          * @throws IllegalStateException
@@ -245,7 +278,7 @@ public record DefineConformanceInput(Path defineXml, @Nullable CtProvider ctProv
         {
             return new DefineConformanceInput(defineXml, ctProvider, submissionFolder,
                     useDefaultSubmissionFolder, versionOverride, libraryProvider, rulesDir,
-                    families, everyPublishedFamily, rulesFiles);
+                    families, everyPublishedFamily, rulesFiles, leafFileProbe);
         }
 
     }

@@ -84,6 +84,10 @@ class DefineConformanceInputTest
                 null, null, null, false, null);
         assertTrue(nulls.families().isEmpty());
         assertTrue(nulls.rulesFiles().isEmpty());
+        // DL-D11: the kept ten-argument constructor and a null probe both mean the engine's own
+        assertSame(LeafFileProbe.DEFAULT, nulls.leafFileProbe());
+        assertSame(LeafFileProbe.DEFAULT, new DefineConformanceInput(DEFINE, null, null, false,
+                null, null, null, null, false, null, null).leafFileProbe());
         assertThrows(NullPointerException.class, () -> new DefineConformanceInput(null, null, null,
                 false, null, null, null, null, false, null));
     }

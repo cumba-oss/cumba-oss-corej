@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import net.cumba.corej.define.conformance.ct.CtProvider;
+import net.cumba.corej.define.conformance.engine.LeafFileProbe;
 import net.cumba.corej.define.conformance.library.LibraryProvider;
 import net.cumba.corej.define.conformance.tree.ElementNode;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +38,8 @@ public final class DocumentContext
 
     @Nullable
     private final LibraryProvider libraryProvider;
+
+    private final LeafFileProbe leafFileProbe;
 
     /**
      * @param aRoot
@@ -78,6 +81,21 @@ public final class DocumentContext
             @Nullable CtProvider aCtProvider, @Nullable Path aSubmissionFolder,
             List<String> aStylesheetHrefs, @Nullable LibraryProvider aLibraryProvider)
     {
+        this(aRoot, aDefineVersion, aCtProvider, aSubmissionFolder, aStylesheetHrefs,
+                aLibraryProvider, LeafFileProbe.DEFAULT);
+    }
+
+
+    /**
+     * The full-input constructor with the existence probe of the referenced-file checks
+     * ({@link LeafFileProbe}; {@code null} ⇒ {@link LeafFileProbe#DEFAULT},
+     * PLAN-bugfix-derived-locations-remaining-routes DL-D11).
+     */
+    public DocumentContext(ElementNode aRoot, String aDefineVersion,
+            @Nullable CtProvider aCtProvider, @Nullable Path aSubmissionFolder,
+            List<String> aStylesheetHrefs, @Nullable LibraryProvider aLibraryProvider,
+            @Nullable LeafFileProbe aLeafFileProbe)
+    {
         // A synthetic node above the root so document-level rules (e.g. "Element ODM must be
         // provided") have a scope to anchor an exists-check on.
         documentNode = SyntheticNodes.document(aRoot);
@@ -88,6 +106,14 @@ public final class DocumentContext
         submissionFolder = aSubmissionFolder;
         stylesheetHrefs = List.copyOf(aStylesheetHrefs);
         libraryProvider = aLibraryProvider;
+        leafFileProbe = aLeafFileProbe == null ? LeafFileProbe.DEFAULT : aLeafFileProbe;
+    }
+
+
+    /** The existence probe of the referenced-file checks (DL-D11). */
+    public LeafFileProbe leafFileProbe()
+    {
+        return leafFileProbe;
     }
 
 

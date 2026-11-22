@@ -2,7 +2,6 @@ package net.cumba.corej.define.conformance.eval;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,6 +18,7 @@ import java.util.regex.Pattern;
 import net.cumba.corej.define.conformance.ct.CodelistClass;
 import net.cumba.corej.define.conformance.ct.CtCodelist;
 import net.cumba.corej.define.conformance.ct.CtProvider;
+import net.cumba.corej.define.conformance.engine.LeafFileProbe;
 import net.cumba.corej.define.conformance.library.LibraryProvider;
 import net.cumba.corej.define.conformance.report.Category;
 import net.cumba.corej.define.conformance.report.ConformanceFinding;
@@ -414,7 +414,7 @@ public final class RuleEvaluator
             {
                 continue;
             }
-            if (hrefMissingInFolder(folder, value.get()))
+            if (hrefMissingInFolder(folder, value.get(), aContext.leafFileProbe()))
             {
                 findings.add(finding(aRule, node, value.get()));
             }
@@ -438,7 +438,7 @@ public final class RuleEvaluator
         {
             for (String href : aContext.stylesheetHrefs())
             {
-                if (hrefMissingInFolder(folder, href))
+                if (hrefMissingInFolder(folder, href, aContext.leafFileProbe()))
                 {
                     findings.add(finding(aRule, node, href));
                 }
@@ -469,7 +469,7 @@ public final class RuleEvaluator
      * create a false clean.</li>
      * </ul>
      */
-    private static boolean hrefMissingInFolder(Path aFolder, String aHref)
+    private static boolean hrefMissingInFolder(Path aFolder, String aHref, LeafFileProbe aProbe)
     {
         String href = aHref;
         int fragment = href.indexOf('#');
@@ -481,17 +481,22 @@ public final class RuleEvaluator
         {
             return false;
         }
-        if (!fileMissingInFolder(aFolder, href))
+        if (!fileMissingInFolder(aFolder, href, aProbe))
         {
             return false;
         }
         String decoded = percentDecodedPath(href);
-        return decoded == null || decoded.equals(href) || fileMissingInFolder(aFolder, decoded);
+        return decoded == null || decoded.equals(href)
+                || fileMissingInFolder(aFolder, decoded, aProbe);
     }
 
 
-    /** Whether one already-decoded relative spelling fails to name a file inside the folder. */
-    private static boolean fileMissingInFolder(Path aFolder, String aRelative)
+    /**
+     * Whether one already-decoded relative spelling fails to name a file inside the folder: the
+     * lexical guard here, the existence question the run's {@link LeafFileProbe} answers on exactly
+     * the resolved path (DL-D11).
+     */
+    private static boolean fileMissingInFolder(Path aFolder, String aRelative, LeafFileProbe aProbe)
     {
         if (aRelative.isBlank())
         {
@@ -507,7 +512,7 @@ public final class RuleEvaluator
             // A spelling this filesystem cannot express names no file in the folder.
             return true;
         }
-        return !resolved.startsWith(aFolder.normalize()) || !Files.isRegularFile(resolved);
+        return !resolved.startsWith(aFolder.normalize()) || !aProbe.isFile(resolved);
     }
 
 

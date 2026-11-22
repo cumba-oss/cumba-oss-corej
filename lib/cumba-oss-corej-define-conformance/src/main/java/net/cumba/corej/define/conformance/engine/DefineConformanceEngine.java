@@ -199,7 +199,8 @@ public final class DefineConformanceEngine
         ElementNode root = ElementNodeBuilder.build(document);
         DocumentContext context = new DocumentContext(root, version, aInput.ctProvider(),
                 aInput.resolvedSubmissionFolder().orElse(null),
-                ElementNodeBuilder.stylesheetHrefs(document), aInput.libraryProvider());
+                ElementNodeBuilder.stylesheetHrefs(document), aInput.libraryProvider(),
+                aInput.leafFileProbe());
 
         List<ConformanceFinding> orderingFindings = orderingCheck.check(root);
 
