@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.MetadataProvider;
@@ -75,28 +76,43 @@ class ScenarioRunnerRunFactsTest
     }
 
 
+    /** A rule on {@code aDomain} whose Check is {@code aClassTest}. */
+    private static Rule classRule(String aId, String aDomain, String aClassTest) throws Exception
+    {
+        return load("{\"rules\":{\"" + aId + "\":{\"Core\":{\"Id\":\"" + aId
+                + "\",\"Status\":\"Published\",\"Version\":\"1\"},"
+                + "\"Executability\":\"Fully Executable\","
+                + "\"Scope\":{\"Domains\":{\"Include\":[\"" + aDomain + "\"]}},"
+                + "\"Check\":{\"expression\":\"" + aClassTest.replace("\"", "\\\"") + "\"},"
+                + "\"Outcome\":{\"Message\":\"m\"}}}}", aId);
+    }
+
+
+    private static boolean fires(Rule aRule, String aDomain, String aDataset,
+            MetadataProvider aLibrary)
+    {
+        RuleTestScenario s = RuleTestCdt.parse("#!RuleTest\n#test " + aRule.effectiveId()
+                + " expect=violation domain=" + aDomain + "\n" + aDataset, "s.cdt", null);
+        EvalOutcome o = ScenarioRunner.evaluate(aRule, s.primaryTable(), s.resolver(), aDomain,
+                aLibrary, null, null, null, null, Set.of(), null, new ArrayList<>());
+        assertTrue(o.executed(),
+                aRule.effectiveId() + " did not execute: " + o.notExecutedReason());
+        return o.violated();
+    }
+
+
     /**
-     * EG-CG-W5S-1: the harness hands the engine the dataset class its scope gate judges — the
-     * scenario's declared {@code class=} — so {@code ds_class("DATA")} reads it, upper-cased; a
-     * scenario declaring none reads a missing class.
+     * EG-CG-W5S-1 and review MED-1 (a): the harness hands the engine production's class — the
+     * scenario's declared {@code class=} when it writes one, else the ladder production runs
+     * ({@code ScopeClassLadder} over the library slot, the curated map and the sniffer without one)
+     * — so {@code ds_class("DATA")} reads in a scenario what it reads in a study, upper-cased; a
+     * dataset nothing places reads a missing class.
      */
     @Test
-    void theDeclaredClassIsTheDataLevelClass() throws Exception
+    void theHarnessClassIsProductionsClass() throws Exception
     {
-        Rule events = load("""
-                {"rules":{"CDISC-XX0006":{"Core":{"Id":"CDISC-XX0006","Status":"Published",
-                "Version":"1"},"Executability":"Fully Executable",
-                "Scope":{"Domains":{"Include":["AE"]}},
-                "Check":{"expression":"ds_class() == \\"EVENTS\\""},
-                "Outcome":{"Message":"the class is EVENTS"}}}}
-                """, "CDISC-XX0006");
-        Rule missing = load("""
-                {"rules":{"CDISC-XX0007":{"Core":{"Id":"CDISC-XX0007","Status":"Published",
-                "Version":"1"},"Executability":"Fully Executable",
-                "Scope":{"Domains":{"Include":["AE"]}},
-                "Check":{"expression":"empty(ds_class())"},
-                "Outcome":{"Message":"no class"}}}}
-                """, "CDISC-XX0007");
+        Rule aeEvents = classRule("CDISC-XX0006", "AE", "ds_class() == \"EVENTS\"");
+        Rule aeMissing = classRule("CDISC-XX0007", "AE", "empty(ds_class())");
         String declared = """
                 dataset AE class=Events
                 col USUBJID type=Char
@@ -107,18 +123,51 @@ class ScenarioRunnerRunFactsTest
         String undeclared = """
                 dataset AE
                 col USUBJID type=Char
+                col DOMAIN type=Char
+                col AETERM type=Char
                 ---
-                01
+                01 | AE | HEADACHE
                 ---
                 """;
-        assertTrue(evaluate(events, "AE", declared, null, new ArrayList<>()).violated(),
-                "class=Events reads EVENTS at DATA");
-        assertFalse(evaluate(missing, "AE", declared, null, new ArrayList<>()).violated(),
-                "a declared class is not missing");
-        assertFalse(evaluate(events, "AE", undeclared, null, new ArrayList<>()).violated(),
-                "no class= declared: not EVENTS");
-        assertTrue(evaluate(missing, "AE", undeclared, null, new ArrayList<>()).violated(),
-                "no class= declared: the class is missing");
+        assertTrue(fires(aeEvents, "AE", declared, null), "class=Events reads EVENTS at DATA");
+        assertFalse(fires(aeMissing, "AE", declared, null), "a declared class is not missing");
+        assertTrue(fires(aeEvents, "AE", undeclared, null),
+                "no class=, no library: the curated map places AE in EVENTS, as in production");
+        assertFalse(fires(aeMissing, "AE", undeclared, null),
+                "the curated map's AE is not missing");
+        assertTrue(
+                fires(aeEvents, "AE", undeclared,
+                        MapBackedLibraryMetadataProvider.builder().standard("sdtmig").version("3-4")
+                                .build()),
+                "a library slot that declares no class: the curated map still answers EVENTS");
+
+        Rule adsl = classRule("CDISC-XX0008", "ADSL",
+                "ds_class() == \"SUBJECT LEVEL ANALYSIS DATASET\"");
+        String adslData = """
+                dataset ADSL
+                col USUBJID type=Char
+                col TRT01P type=Char
+                ---
+                01 | A
+                ---
+                """;
+        assertTrue(
+                fires(adsl, "ADSL", adslData,
+                        MapBackedLibraryMetadataProvider.builder().standard("adamig").version("1-3")
+                                .datasetMetadata("ADSL",
+                                        Map.of("className", "Subject Level Analysis Dataset"))
+                                .build()),
+                "an ADaM library slot classes ADSL through the provider tier, upper-cased");
+
+        Rule zzMissing = classRule("CDISC-XX0009", "ZZ", "empty(ds_class())");
+        assertTrue(fires(zzMissing, "ZZ", """
+                dataset ZZ
+                col USUBJID type=Char
+                col ZZVAL type=Char
+                ---
+                01 | X
+                ---
+                """, null), "no class=, no tier places ZZ (no DOMAIN column): missing");
     }
 
 

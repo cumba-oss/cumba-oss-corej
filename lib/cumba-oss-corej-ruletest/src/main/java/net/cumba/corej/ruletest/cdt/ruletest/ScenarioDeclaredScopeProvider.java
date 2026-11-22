@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.cumba.cdisc.metadata.store.standards.AdamDataStructureDetector;
+import net.cumba.cdisc.metadata.store.standards.DatasetClassLadder;
+import net.cumba.cdisc.metadata.store.standards.Provenance;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.corej.core.exec.DefineStandardReference;
@@ -13,6 +16,9 @@ import net.cumba.corej.core.exec.LibraryRead;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.QualifierLabel;
 import net.cumba.corej.core.exec.QualifierName;
+import net.cumba.corej.core.exec.TigLegs;
+import net.cumba.corej.core.metadata.CdiscDomainResolver;
+import net.cumba.corej.core.metadata.ScopeClassLadder;
 import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.metadata.ICodeList;
@@ -213,9 +219,9 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
     /**
      * The scenario's {@code class=} declaration, verbatim, or {@code null} when it declares none —
-     * the harness's dataset class: the class axis of the scope gate ({@code ScenarioScopeGate}) is
-     * judged against it, and {@code ds_class("DATA")} reads it, as production's matcher and engine
-     * share the one class {@code ScopeClassLadder.classOf} resolves (EG-CG-W5S-1).
+     * what the class axis of the scope gate ({@code ScenarioScopeGate}) judges. The gate judges the
+     * class axis only on a declared class, by design; the class a rule READS is
+     * {@link #datasetClass}.
      *
      * @param aPrimary
      *            the scenario's primary dataset
@@ -225,6 +231,64 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
     {
         Object declared = aPrimary.getMetaData().getMetaData(CLASS_KEY);
         return declared != null ? declared.toString() : null;
+    }
+
+
+    /**
+     * The harness's dataset class, the one {@code ds_class("DATA")} reads (EG-CG-W5S-1; review
+     * MED-1 (a)): the declared {@code class=} when the scenario writes one, else production's
+     * ladder — {@link ScopeClassLadder#classOf} with its AP-- inheritance, each head placed by the
+     * scenario's provider ({@code getDatasetClass}: the store's ladder under {@code #library-ref},
+     * an inline {@code #library dataset-class}) and, where that answers nothing or no library slot
+     * is occupied, by {@link DatasetClassLadder}'s tiers that need no Library: the curated map and
+     * the column sniffer (and ADaM OTHER under an ADaM standard). The scope gate keeps judging the
+     * class axis on a declared class only ({@link #declaredClass}). {@code ScenarioRunner} and
+     * {@code ScenarioCapture} both call it, so capture and factory agree.
+     *
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aProvider
+     *            the scenario's library slot, or {@code null}
+     * @param aResolver
+     *            the scenario's resolver (an AP-- dataset's parent)
+     * @return the class, or {@code null} when nothing places the dataset
+     */
+    public static @Nullable String datasetClass(OverlayDataTable aPrimary,
+            @Nullable MetadataProvider aProvider, DatasetResolver aResolver)
+    {
+        String declared = declaredClass(aPrimary);
+        if (declared != null)
+        {
+            return declared;
+        }
+        Supplier<@Nullable String> family = () -> aProvider == null ? null
+                : DatasetClassLadder.familyOf(
+                        TigLegs.familyOf(aProvider.getStandard(), aProvider.getVersion()));
+        ScopeClassLadder.HeadLadder ladder = (member, domain, columns) -> DatasetClassLadder
+                .classOf(providerClass(aProvider, member, domain, columns),
+                        Provenance.Source.DECLARED, family, domain, () -> columns, null)
+                .value().orElse(null);
+        return ScopeClassLadder.classOf(ladder, aPrimary.getMetaData().getName(),
+                CdiscDomainResolver.cdiscDomainOf(aPrimary, aResolver), aPrimary, aResolver);
+    }
+
+
+    /**
+     * The provider's answer for one head: the member-keyed ladder first (a store provider under
+     * {@code #library-ref} runs production's whole ladder there), else the null-member call — the
+     * library / product class, which is where an inline {@code #library dataset-class} answers
+     * ({@code MapBackedLibraryMetadataProvider} keeps member-keyed calls at {@code null}, C10) —
+     * the harness's stand-in for production's product walk.
+     */
+    private static @Nullable String providerClass(@Nullable MetadataProvider aProvider,
+            @Nullable String aMember, String aDomain, Set<String> aColumns)
+    {
+        if (aProvider == null)
+        {
+            return null;
+        }
+        String keyed = aProvider.getDatasetClass(aMember, aDomain, aColumns);
+        return keyed != null ? keyed : aProvider.getDatasetClass(null, aDomain);
     }
 
 
