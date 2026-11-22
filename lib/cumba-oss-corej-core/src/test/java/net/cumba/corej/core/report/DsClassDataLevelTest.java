@@ -1,15 +1,20 @@
 package net.cumba.corej.core.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import net.cumba.corej.core.KeyedJoinFixtures;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.exec.AbsentDatasetSkip;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.metadata.MetadataKeys;
 import net.cumba.corej.core.metadata.MetadataLibraryProvider;
@@ -126,8 +131,22 @@ class DsClassDataLevelTest
     /** dataset → (probe rule → findings), through one validation run. */
     private static Map<String, Map<String, Integer>> validate(int aRuleThreads) throws Exception
     {
+        return validate(aRuleThreads, ConcurrentHashMap.newKeySet());
+    }
+
+
+    /**
+     * As {@link #validate(int)}, recording the name of every thread a probe rule ran on, so the
+     * parallel test can prove the fan-out was taken (review LOW-3: the builder clamps the rule
+     * thread count to the host's processors, and a one-way fan-out runs the sequential loop).
+     */
+    private static Map<String, Map<String, Integer>> validate(int aRuleThreads,
+            Set<String> aThreads)
+        throws Exception
+    {
         LibraryValidator.Builder b = LibraryValidator.builder().provider(provider()).rules(rules())
-                .ruleThreads(aRuleThreads);
+                .ruleThreads(aRuleThreads)
+                .runtimeListener(e -> aThreads.add(Thread.currentThread().getName()));
         for (String[] ds : new String[][]
         {
                 {
@@ -201,13 +220,79 @@ class DsClassDataLevelTest
     }
 
 
-    /** The parallel path: the rules of one dataset fan out over worker threads. */
+    /**
+     * The parallel path: the rules of one dataset fan out over worker threads — proved taken, not
+     * assumed: every probe ran on a {@code cdisc-rule-<dataset>} worker. A one-processor host
+     * clamps the rule thread count to 1 (the sequential loop), where this test cannot say anything
+     * and is skipped, visibly.
+     */
     @Test
     void theParallelPathSeesTheSameClass() throws Exception
     {
-        Map<String, Map<String, Integer>> actual = validate(4);
-        assertNotNull(actual.get("VS"));
+        assumeTrue(Runtime.getRuntime().availableProcessors() > 1,
+                "one processor: ruleThreads clamps to 1 and the fan-out is never taken");
+        Set<String> threads = ConcurrentHashMap.newKeySet();
+        Map<String, Map<String, Integer>> actual = validate(4, threads);
+        assertTrue(
+                !threads.isEmpty() && threads.stream().allMatch(t -> t.startsWith("cdisc-rule-")),
+                "every probe must run on a rule worker thread, or this test measures the sequential"
+                        + " loop: " + threads);
         assertClasses(actual);
+    }
+
+
+    /**
+     * The conditional-presence coverage run ({@code LibraryValidator.reporterRun}, EL7-ADS) is
+     * handed the class with everything else, but no authored reporter can observe it — pinned here,
+     * so a change that lets one (and then needs a coverage test reading the class) reds this first.
+     * A reporter's Check is a conjunction that may not read the evaluated dataset
+     * ({@code AbsentDatasetSkip.conditionalPresenceDataset}), and {@code ds_class()} reads it, so a
+     * Check naming the class is no reporter; a {@code Precondition} is not an authorable field; and
+     * the coverage decision reads only whether the reporter fired, never a finding's values. The
+     * control without the class is a reporter, so the first assertion is not vacuous.
+     */
+    @Test
+    void aPresenceReporterCannotReadTheClass() throws Exception
+    {
+        String reporter = """
+                {"rules": {"REP-DSCLASS": {
+                  "Core": { "Id": "REP-DSCLASS", "Status": "Published" },
+                  "Sensitivity": "Dataset",
+                  "Scope": { "Domains": { "Include": ["TS"] } },
+                  "Description": "DM must be present",
+                  %s
+                  "Check": { "expression": "not ds_exists(\\"DM\\") and %s" },
+                  "Outcome": { "Message": "DM is not present." }
+                }}}
+                """;
+        assertEquals("DM",
+                AbsentDatasetSkip.conditionalPresenceDataset(
+                        one(reporter.formatted("", "not define_available()"), "REP-DSCLASS")),
+                "control: a condition that reads no dataset makes a conditional reporter");
+        assertNull(AbsentDatasetSkip.conditionalPresenceDataset(
+                one(reporter.formatted("", "ds_class() == \\\"TRIAL DESIGN\\\""), "REP-DSCLASS")),
+                "a Check reading ds_class() reads the evaluated dataset: no reporter");
+        Rule viaPrecondition = RulePackageLoader
+                .loadFromString(
+                        KeyedJoinFixtures
+                                .declared(reporter.formatted(
+                                        "\"Precondition\": { \"expression\": \"ds_class() =="
+                                                + " \\\"TRIAL DESIGN\\\"\" },",
+                                        "not define_available()")))
+                .getRules().get("REP-DSCLASS");
+        assertTrue(
+                viaPrecondition.getLoadError() != null
+                        && viaPrecondition.getLoadError().contains("Precondition"),
+                "a Precondition is not authorable: " + viaPrecondition.getLoadError());
+    }
+
+
+    private static Rule one(String aJson, String aId) throws Exception
+    {
+        Rule rule = RulePackageLoader.loadFromString(KeyedJoinFixtures.declared(aJson)).getRules()
+                .get(aId);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        return rule;
     }
 
 }

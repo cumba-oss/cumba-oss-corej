@@ -87,6 +87,54 @@ public final class ScopeClassLadder
     public static @Nullable String classOf(MetadataProvider aProvider, @Nullable String aMemberName,
             String aCdiscDomain, IDataTable aTable, DatasetResolver aResolver)
     {
+        return classOf(aProvider::getDatasetClass, aMemberName, aCdiscDomain, aTable, aResolver);
+    }
+
+    /**
+     * One head's class from a provider's ladder:
+     * {@link MetadataProvider#getDatasetClass(String, String, Set)}'s shape, so a caller without a
+     * provider (the {@code .cdt} harness with no library slot) runs the same AP-- inheritance over
+     * a ladder of its own.
+     */
+    @FunctionalInterface
+    public interface HeadLadder
+    {
+
+        /**
+         * The class of one head, or {@code null} when no tier places it.
+         *
+         * @param aMemberName
+         *            the head's member name, or {@code null}
+         * @param aCdiscDomain
+         *            the head's CDISC domain code
+         * @param aColumns
+         *            the head's column names
+         * @return the class, or {@code null}
+         */
+        @Nullable
+        String classOf(@Nullable String aMemberName, String aCdiscDomain, Set<String> aColumns);
+    }
+
+    /**
+     * {@link #classOf(MetadataProvider, String, String, IDataTable, DatasetResolver)} over a ladder
+     * given as a function — the one body, so the {@code .cdt} harness's class (EG-CG-W5S-1, review
+     * MED-1) and production's cannot drift apart on the AP-- inheritance.
+     *
+     * @param aLadder
+     *            answers one head's class
+     * @param aMemberName
+     *            the dataset's member (file) name — keys tier 1
+     * @param aCdiscDomain
+     *            the dataset's CDISC domain code — keys tiers 2 and 3
+     * @param aTable
+     *            the loaded dataset, whose columns the sniffer reads
+     * @param aResolver
+     *            resolves an {@code AP--} dataset's parent domain
+     * @return the class, or {@code null}
+     */
+    public static @Nullable String classOf(HeadLadder aLadder, @Nullable String aMemberName,
+            String aCdiscDomain, IDataTable aTable, DatasetResolver aResolver)
+    {
         // The provider's own ladder first; then the AP-- inherit (Python
         // _get_associated_persons_inherit_class), the store API's AssociatedPersons step: an
         // Associated Persons domain carries an APID column and inherits its class from the parent
@@ -110,9 +158,8 @@ public final class ScopeClassLadder
                 aTable.getMetaData().isColumnNameCaseSensitive());
         IdentityHashMap<HeadFacts, Set<String>> columnsOf = new IdentityHashMap<>(2);
         columnsOf.put(named, columns);
-        Function<HeadFacts, @Nullable String> ladder = h -> aProvider.getDatasetClass(
-                h.memberName(), Objects.requireNonNull(h.cdiscDomain()),
-                Objects.requireNonNull(columnsOf.get(h)));
+        Function<HeadFacts, @Nullable String> ladder = h -> aLadder.classOf(h.memberName(),
+                Objects.requireNonNull(h.cdiscDomain()), Objects.requireNonNull(columnsOf.get(h)));
         return AssociatedPersons.inheritClass(named, ladder, parentDomain ->
         {
             // runbook W2 AP (W2-D4): the parent resolves as every dataset name does — ignoring
