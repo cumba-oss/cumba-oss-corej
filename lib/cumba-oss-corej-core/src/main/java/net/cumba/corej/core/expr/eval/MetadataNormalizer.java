@@ -140,8 +140,10 @@ public final class MetadataNormalizer
         {
         case "char", "text", "string" -> "Char";
         case "num", "integer", "float", "double", "decimal" -> "Num";
-        // ISO-8601 date/time families are stored as character columns in CDISC tabulations.
-        case "date", "datetime", "time", "partialdate", "partialtime", "partialdatetime", "incompletedatetime", "durationdatetime" -> "Char";
+        // ISO-8601 date/time families are stored as character columns in CDISC tabulations
+        // (Define-XML 2.1 §4.3.1, the data type table: every date / time type, intervalDatetime
+        // included, is Char).
+        case "date", "datetime", "time", "partialdate", "partialtime", "partialdatetime", "incompletedatetime", "durationdatetime", "intervaldatetime" -> "Char";
         default -> v;
         };
     }

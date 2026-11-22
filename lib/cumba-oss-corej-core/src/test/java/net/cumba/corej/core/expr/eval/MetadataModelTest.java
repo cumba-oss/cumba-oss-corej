@@ -89,6 +89,8 @@ class MetadataModelTest
         assertEquals("Char", MetadataAttribute.VAR_TYPE.normalize("Char"));
         assertEquals("Char", MetadataAttribute.VAR_TYPE.normalize("datetime"));
         assertEquals("Char", MetadataAttribute.VAR_TYPE.normalize("partialDate"));
+        // Define-XML 2.1 §4.3.1: intervalDatetime is Char (G-606)
+        assertEquals("Char", MetadataAttribute.VAR_TYPE.normalize("intervalDatetime"));
         assertEquals("Num", MetadataAttribute.VAR_TYPE.normalize("integer"));
         assertEquals("Num", MetadataAttribute.VAR_TYPE.normalize("float"));
         assertEquals("Num", MetadataAttribute.VAR_TYPE.normalize("Num"));
