@@ -389,6 +389,34 @@ class DefineVlmE2ETest
                 "the unique-match fallback pairs AEPTCD with AEDECOD: 10028813 is Nausea");
     }
 
+
+    /**
+     * EDP-T4 / RV-P41 LOW-1 — {@code define_variable_decode_matches} with a MISSING decode cell
+     * (the Dataset-JSON / Parquet shape of an empty ELEMENT on an UNPLAN record) is no verdict, as
+     * the empty string is; a populated wrong decode on the next row still fires.
+     */
+    @Test
+    void defineDecodePartner_missingDecodeCellIsNoVerdict() throws IOException
+    {
+        MetadataProvider partnerDefine;
+        try (InputStream in = DefineVlmE2ETest.class
+                .getResourceAsStream("/define/define-decode-partner-e2e.xml"))
+        {
+            partnerDefine = new DefineXmlMetadataProvider(
+                    new OdmDefineXMLProvider(new DefineXmlParser().parse(in)), null);
+        }
+        Rule draft = rule("DRAFT-900025", "{\"all\":[{\"expression\": \"not empty(value())\"},"
+                + "{\"expression\": \"define_variable_decode_matches(varname()) == false\"}]}",
+                "\"variable_name\",\"variable_value\"");
+        IDataTable se = MockTable.of().name("SE").col("ETCD", "UNPLAN", "SCRN", "UNPLAN")
+                .col("ELEMENT", null, "Screen", null).build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(draft, se, _ -> null, "SE", null, null,
+                partnerDefine, null);
+        assertEquals(1, r.getViolationCount(),
+                "a missing ELEMENT is no verdict; SCRN/Screen fires");
+        assertEquals("SCRN", r.getViolations().get(0).getValues().get("variable_value"));
+    }
+
     // ---- SD1229: mandatory value-level variable null ----------------------------------------
 
 

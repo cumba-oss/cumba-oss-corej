@@ -421,6 +421,32 @@ class VlmAccessorNativeTest
     }
 
 
+    /**
+     * EDP-T3 / RV-P41 LOW-1 — a MISSING decode cell (the shape Dataset-JSON / Parquet deliver for
+     * an empty ELEMENT on an UNPLAN record, three such rows in the phuse SE) is no verdict as the
+     * empty string is: on a convention pair and on a suffix pair. A {@code null} entry of
+     * {@link MockTable} is a missing character cell, read as {@code null} by the accessor.
+     */
+    @Test
+    void aMissingDecodeCellIsNoVerdict()
+    {
+        VlmResolver se = pairResolver("SE", "DOMAIN", "SE", "ETCD", "ELEMENT",
+                Map.of("TRT", "Treatment", "UNPLAN", "Unplanned Element"));
+        IDataTable seT = MockTable.of().name("SE").col("DOMAIN", "SE", "SE", "SE")
+                .col("ETCD", "UNPLAN", "TRT", "UNPLAN").col("ELEMENT", null, "Screening", null)
+                .build();
+        BitSet seBits = decodeCheck(seT, "SE", se, "ETCD");
+        assertFalse(seBits.get(0), "UNPLAN with a missing ELEMENT -> no verdict");
+        assertTrue(seBits.get(1), "control: a populated wrong decode fires");
+        assertFalse(seBits.get(2));
+        IDataTable qs = MockTable.of().col("QSCAT", "X", "X").col("QSTESTCD", "CODE1", "CODE1")
+                .col("QSTEST", null, "Wrong").build();
+        BitSet qsBits = decodeCheck(qs, "QS", decodeResolver(), "QSTESTCD");
+        assertFalse(qsBits.get(0), "a missing QSTEST -> no verdict");
+        assertTrue(qsBits.get(1));
+    }
+
+
     private static net.cumba.cdisc.define.Decode decode(String text)
     {
         net.cumba.cdisc.define.TranslatedText tt = new net.cumba.cdisc.define.TranslatedText();
