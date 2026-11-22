@@ -455,9 +455,9 @@ public final class DatasetIdentity
             return domainVal;
         }
         // P5 (E-7, PLAN-corej-engine-cdash-metadata): a data set without a DOMAIN cell that
-        // declares its domain (the run's alias, never for a SUPP / SQ / RDOMAIN data set) is a
-        // member of that domain for scope matching too; the Define's declaration outranks it at
-        // the scope site (DatasetRuleResolver's declaredBase)
+        // declares its domain (the run's alias, never for a SUPP / SQ / RDOMAIN / Model-named data
+        // set) is a member of that domain for scope matching too; the Define's declaration
+        // outranks it at the scope site (DatasetRuleResolver's declaredBase)
         String declared = net.cumba.corej.core.metadata.CdiscDomainResolver.declaredDomainOf(table);
         if (declared != null)
         {

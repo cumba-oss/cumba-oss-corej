@@ -148,9 +148,11 @@ public final class CdiscDomainResolver
      *
      * <p>
      * ⚠ The declaration is <b>never</b> read for a supplemental or relationship dataset (one with
-     * an {@code RDOMAIN} column, or named {@code SUPP…} / {@code SQ…}): Define-XML 2.1 requires its
-     * {@code Domain} to be the PARENT's ({@code SUPPFA} → {@code FA}), so reading it would make the
-     * supplemental dataset a member of its parent domain.
+     * an {@code RDOMAIN} column, or a data set the SDTM Model names — {@code SUPP…} / {@code SQ…},
+     * RELREC, RELSUB, RELSPEC, RELREF, POOLDEF, APRELSUB, {@code DomainOfHead#namedByTheModel}):
+     * Define-XML 2.1 requires a supplemental dataset's {@code Domain} to be the PARENT's
+     * ({@code SUPPFA} → {@code FA}), so reading it would make the supplemental dataset a member of
+     * its parent domain, and a relationship data set is no member of a domain.
      * </p>
      *
      * @param aTable
