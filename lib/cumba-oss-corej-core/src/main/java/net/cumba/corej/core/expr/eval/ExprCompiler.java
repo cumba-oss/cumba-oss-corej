@@ -263,6 +263,28 @@ public final class ExprCompiler
     private static final Pattern DECIMAL_NUMBER = Pattern.compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)");
 
     /**
+     * The shape of a complete date as Define-XML's {@code date} data type spells it (2.1 §4.3.1,
+     * the date row: <i>complete (YYYY-MM-DD) dates</i>), ASCII digits only. The shape alone is not
+     * the date: {@link #isCalendarDate} then requires a real calendar day ({@code 2020-13-45} and
+     * {@code 2020-02-30} are no dates). {@link #vlmTypeConforms}'s {@code date} arm.
+     */
+    private static final Pattern VLM_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+
+    /**
+     * The shape {@link #vlmTypeConforms}'s {@code datetime} arm accepts: a complete date, a
+     * {@code T}, hours and minutes, optional seconds, then anything (a fraction, a zone). Its date
+     * part must be a real calendar day too ({@link #isCalendarDate}); the time part is shape only.
+     */
+    private static final Pattern VLM_DATETIME = Pattern
+            .compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?.*");
+
+    /** Days per month of a common year, January first ({@link #isCalendarDate}). */
+    private static final int[] DAYS_IN_MONTH =
+    {
+            31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+    };
+
+    /**
      * Labels already reported by {@link #substitutePlaceholder}. These are <b>per-dataset</b>
      * reads, so an unguarded warning would flood the log with one line per dataset per rule;
      * de-duplicating on the literal label collapses that to one line per distinct wording, which is
@@ -7715,6 +7737,8 @@ public final class ExprCompiler
      * {@code float} is an {@code xs:decimal} ({@link #DECIMAL_NUMBER}: optional sign, digits with
      * at most one point, nothing around it), never an exponent, never the JVM's number literals
      * ({@code NaN}, {@code Infinity}, {@code 1.5f}, {@code 0x1p3}) and never a padded value.
+     * {@code date} is a complete {@code YYYY-MM-DD} naming a real calendar day, and so is the date
+     * part of {@code datetime} ({@link #isCalendarDate}; RV-P38 LOW-2).
      */
     private static @Nullable Boolean vlmTypeConforms(@Nullable String dataType,
             @Nullable String value)
@@ -7727,10 +7751,42 @@ public final class ExprCompiler
         {
         case "integer" -> value.matches("[+-]?\\d+");
         case "float" -> DECIMAL_NUMBER.matcher(value).matches();
-        case "date" -> value.matches("\\d{4}-\\d{2}-\\d{2}");
-        case "datetime" -> value.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?.*");
+        // RV-P38 LOW-2: the date shape, then a real calendar day (the proleptic Gregorian calendar
+        // java.time's ResolverStyle.STRICT reads, year 0000 included), by arithmetic: no parse,
+        // no exception on the hot path
+        case "date" -> VLM_DATE.matcher(value).matches() && isCalendarDate(value);
+        case "datetime" -> VLM_DATETIME.matcher(value).matches() && isCalendarDate(value);
         default -> Boolean.TRUE;
         };
+    }
+
+
+    /**
+     * Whether the {@code YYYY-MM-DD} that {@code value} opens (its shape already matched, ASCII
+     * digits) names a real day of the proleptic Gregorian calendar: a month 01 to 12 and a day 01
+     * to the month's length, 29 February only in a leap year — the days
+     * {@code LocalDate.parse(…, ResolverStyle.STRICT)} accepts, without its exception.
+     */
+    private static boolean isCalendarDate(String value)
+    {
+        int year = digit(value, 0) * 1000 + digit(value, 1) * 100 + digit(value, 2) * 10
+                + digit(value, 3);
+        int month = digit(value, 5) * 10 + digit(value, 6);
+        int day = digit(value, 8) * 10 + digit(value, 9);
+        if (month < 1 || month > 12 || day < 1)
+        {
+            return false;
+        }
+        boolean leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        int length = month == 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
+        return day <= length;
+    }
+
+
+    /** The ASCII digit at {@code index} of {@code value}, as a number. */
+    private static int digit(String value, int index)
+    {
+        return value.charAt(index) - '0';
     }
 
 
