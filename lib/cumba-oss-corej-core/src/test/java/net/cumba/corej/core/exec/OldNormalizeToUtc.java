@@ -18,6 +18,14 @@ import org.jspecify.annotations.Nullable;
  * {@code stripFractionalSeconds}, {@code detectIsoPrecision}) are public and unchanged; the
  * constants are copied with the methods. Permanent: a later edit of the predicates keeps a
  * differential that reds.
+ *
+ * <p>
+ * &#9873; One deliberate departure from the verbatim copy: the year-edge rendering of item 4 (owner
+ * ruling 2026-11-22, option (a); {@code NormalizeToUtcYearEdgeTest}) is applied here as in
+ * {@link ScalarSemantics#normalizeToUtc} &mdash; the tier counted from the year's end
+ * ({@code ScalarSemantics.expandedYearExtra}) &mdash; so the differential keeps isolating the
+ * predicates.
+ * </p>
  */
 final class OldNormalizeToUtc
 {
@@ -61,7 +69,9 @@ final class OldNormalizeToUtc
         {
             stripped = truncated; // yyyy-MM-ddTHH, yyyy-MM-ddTHH:mm, HH:mm, THH:mm
         }
-        int tier = ScalarSemantics.detectIsoPrecision(stripped);
+        int yearExtra = ScalarSemantics.expandedYearExtra(stripped);
+        int tier = ScalarSemantics
+                .detectIsoPrecision(yearExtra == 0 ? stripped : stripped.substring(yearExtra));
         if (tier < 13)
         {
             // Review F7: a BARE TIME with an offset ("13:30:00+02:00", "T13:30+0200") denotes
@@ -91,7 +101,8 @@ final class OldNormalizeToUtc
             OffsetDateTime odt = OffsetDateTime.parse(dateTime + offset,
                     DateTimeFormatter.ISO_OFFSET_DATE_TIME);
             OffsetDateTime utc = odt.withOffsetSameInstant(ZoneOffset.UTC);
-            return UTC_RENDER.format(utc).substring(0, rendered);
+            String full = UTC_RENDER.format(utc);
+            return full.substring(0, rendered + ScalarSemantics.expandedYearExtra(full));
         }
         catch (DateTimeParseException _)
         {

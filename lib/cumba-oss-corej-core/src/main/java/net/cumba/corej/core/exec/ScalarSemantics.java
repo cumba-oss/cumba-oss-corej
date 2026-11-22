@@ -314,7 +314,9 @@ public final class ScalarSemantics
 
     /**
      * UTC renderer at millisecond precision (the finest tier of {@link #detectIsoPrecision});
-     * {@link #normalizeToUtc} substring-truncates its output back to the input's tier.
+     * {@link #normalizeToUtc} substring-truncates its output back to the input's tier, counted from
+     * the year's end: {@code uuuu} writes a year outside 0000-9999 in ISO 8601's expanded form
+     * ({@code +10000}, {@code -0001}), and {@link #expandedYearExtra} measures the extra width.
      */
     private static final DateTimeFormatter UTC_RENDER = DateTimeFormatter
             .ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS", Locale.ROOT);
@@ -1083,6 +1085,16 @@ public final class ScalarSemantics
      * "legacy fallback" that kept an out-of-range offset's value as local time: such a value has no
      * offset at all now and is returned unchanged, tail included.
      * </p>
+     *
+     * <p>
+     * &#9873; <b>A shift across year 9999 or 0000 renders the expanded year in full</b> (P10 item
+     * 4, owner ruling 2026-11-22, option (a)): {@code 9999-12-31T23:00-05:00} is
+     * {@code +10000-01-01T04:00} and {@code 0000-01-01T00:00+05:00} is {@code -0001-12-31T19:00},
+     * ISO 8601's expanded form at the input's tier, the tier counted from the year's end (for a
+     * signed expanded input year as well). Placement is unchanged: such a value still has no hull
+     * ({@code IsoDateBounds} reads a four-digit year only), so comparisons answer as before;
+     * {@code date_part} / {@code time_part} read the true UTC parts.
+     * </p>
      */
     public static String normalizeToUtc(String s)
     {
@@ -1109,7 +1121,10 @@ public final class ScalarSemantics
         {
             stripped = truncated; // yyyy-MM-ddTHH, yyyy-MM-ddTHH:mm, HH:mm, THH:mm
         }
-        int tier = detectIsoPrecision(stripped);
+        // P10 item 4 (owner 2026-11-22, (a)): the tier is counted from the year's end, so a signed
+        // expanded input year ("+12020-…", "-2020-…") keeps the precision it was written at.
+        int yearExtra = expandedYearExtra(stripped);
+        int tier = detectIsoPrecision(yearExtra == 0 ? stripped : stripped.substring(yearExtra));
         if (tier < 13)
         {
             // Review F7: a BARE TIME with an offset ("13:30:00+02:00", "T13:30+0200") denotes
@@ -1143,7 +1158,10 @@ public final class ScalarSemantics
             OffsetDateTime odt = OffsetDateTime.parse(dateTime + offset,
                     DateTimeFormatter.ISO_OFFSET_DATE_TIME);
             OffsetDateTime utc = odt.withOffsetSameInstant(ZoneOffset.UTC);
-            return UTC_RENDER.format(utc).substring(0, rendered);
+            String full = UTC_RENDER.format(utc);
+            // P10 item 4: a shift across year 9999 / 0000 renders the expanded year in full
+            // ("+10000-01-01T04:00", "-0001-12-31T19:00"), never cut mid-field.
+            return full.substring(0, rendered + expandedYearExtra(full));
         }
         catch (DateTimeParseException _)
         {
@@ -1152,6 +1170,31 @@ public final class ScalarSemantics
             // year, only a signed year it leaves to the parse ("-0000-…") still lands here.
             return stripped;
         }
+    }
+
+
+    /**
+     * The characters a signed ISO 8601 expanded year writes beyond a four-digit year (P10 item 4):
+     * {@code 1} for {@code -0001-…} or {@code -2020-…}, {@code 2} for {@code +10000-…}; {@code 0}
+     * for anything else, an unsigned year included (a bare time, garbage, {@code 12020-…}).
+     *
+     * @param s
+     *            a date-time text or a UTC rendering
+     * @return the extra width of its signed year, at least four digits followed by {@code '-'}
+     */
+    static int expandedYearExtra(String s)
+    {
+        if (s.isEmpty() || (s.charAt(0) != '+' && s.charAt(0) != '-'))
+        {
+            return 0;
+        }
+        int i = 1;
+        while (i < s.length() && isAsciiDigit(s.charAt(i)))
+        {
+            i++;
+        }
+        int digits = i - 1;
+        return digits >= 4 && i < s.length() && s.charAt(i) == '-' ? digits - 3 : 0;
     }
 
 
