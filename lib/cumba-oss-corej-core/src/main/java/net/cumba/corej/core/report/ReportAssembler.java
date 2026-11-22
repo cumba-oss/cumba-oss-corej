@@ -1408,7 +1408,8 @@ public final class ReportAssembler
         {
         case SDTM -> "STUDYID, USUBJID, RELID";
         case SEND -> "STUDYID, RELID";
-        case SEND_3_0 -> "STUDYID, RELID; subject rows relate within one USUBJID";
+        case SEND_3_0 -> "STUDYID, RELID; subject rows relate within one USUBJID,"
+                + " pool rows within one POOLID";
         case UNKNOWN -> "inferred from the data: STUDYID, RELID when RELREC carries POOLID,"
                 + " else STUDYID, USUBJID, RELID";
         };

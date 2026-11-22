@@ -408,7 +408,9 @@ class RulesReportExecutionCountsTest
                 .standard("sendig").version("3-0").build();
         StudyValidationResult result = new StudyValidationResult(report, send30, List.of(),
                 List.of(forwardRelrec(rule(CORE_001))), 0, 0.0, List.of(), Map.of(), Set.of());
-        assertEquals("STUDYID, RELID; subject rows relate within one USUBJID",
+        assertEquals(
+                "STUDYID, RELID; subject rows relate within one USUBJID,"
+                        + " pool rows within one POOLID",
                 rows(result.sections().toCombinedExportDocument()).get(0).get(RELREC_KEY));
         ReportAssembler tig30 = new ReportAssembler().report(report)
                 .rules(List.of(forwardRelrec(rule(CORE_001))))
