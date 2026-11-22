@@ -34,8 +34,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * {@link #forSdtm} composes the <b>base-IG view</b> ({@code PLAN-send-base-ig-view},
- * {@link BaseIgView}): a SENDIG-AR 1.0 / SENDIG-DART 1.1 / 1.2 run reads the SENDIG datasets its
- * own IG does not print from the base SENDIG the document names. The store itself is unchanged.
+ * {@link BaseIgView}): a SENDIG-AR 1.0 / SENDIG-DART 1.1 / 1.2 / SENDIG-GENETOX 1.0 run reads the
+ * SENDIG datasets its own IG does not print from the base SENDIG the document names (GENETOX
+ * composes nothing on today's store, whose product carries its base's datasets:
+ * {@code PLAN-engine-gap-genetox-base-ig-view} CGX-D1). The store itself is unchanged.
  * </p>
  *
  * <p>
