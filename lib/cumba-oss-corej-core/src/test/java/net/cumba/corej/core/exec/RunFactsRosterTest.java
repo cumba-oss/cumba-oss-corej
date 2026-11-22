@@ -85,6 +85,9 @@ class RunFactsRosterTest
             Map.entry("severityThreshold", "read by the runner's level loop, not by an expression"),
             Map.entry("levelPlan", "the rung of the rule's own Check"),
             Map.entry("mergedView", "the execution's view; targetContext passes it per site"),
+            Map.entry("functionPartners",
+                    "the execution's function partners; a fresh context evaluates another table,"
+                            + " whose calls name no partner of the evaluated record (FP-G6)"),
             Map.entry("absentColumnFolds", "the execution's fold-note log channel"),
             Map.entry("emptyColumnCollapses", "the execution's fold-note log channel"),
             Map.entry("numericExpectedColumns", "per site: the sub-expression's own expectations"),

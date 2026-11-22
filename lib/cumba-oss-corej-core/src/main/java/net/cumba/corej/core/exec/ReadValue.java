@@ -176,8 +176,7 @@ public final class ReadValue
                 // (D13's no-match answer), never an error.
                 return GroupedAggregate.broadcast(run, NAME,
                         new Expr.Ref(column, OperandKind.COLUMN), dataset, filter, members, policy,
-                        canonical, this::selectWithin,
-                        (cellAt, rows, keep, _) -> selectRow(cellAt, rows, keep),
+                        canonical, this::selectWithin, this::selectWithinRow,
                         DataValueSupport::defaultForType, site);
             }
             EvaluationContext ctx = run.ctx();
@@ -291,21 +290,45 @@ public final class ReadValue
         private IDataValue selectWithin(java.util.function.IntFunction<IDataValue> cellAt,
                 IndexHelper.Rows rows, @Nullable BitSet keep, DataValueType type)
         {
-            int best = selectRow(cellAt, rows, keep);
+            int best = (int) selectRow(cellAt, rows, keep, false);
             return best < 0 ? DataValueSupport.defaultForType(type) : cellAt.apply(best);
         }
 
 
         /**
-         * The row the grouped selection reads within a block: the mode applied to the block's kept
-         * rows, {@code -1} for none — the answer of {@link #selectWithin} is that row's own cell
-         * ({@code PLAN-feature-finding-merge-function-partners} FP-D4: so it is the partner row a
-         * recordable call site records, ties included — the answer IS that row's cell).
+         * {@link #selectWithin} fused with the row it reads
+         * ({@code PLAN-feature-finding-merge-function-partners} FP-D4, RV-P24a L3 / L4): one
+         * selection pass writes the same answer into {@code out[at]} and answers the selected row
+         * with the rows tied at it — {@code MIN} / {@code MAX} rows whose cell orders equal to the
+         * winner's, so a tie names no partner row, as the extremes' do; {@code FIRST} and
+         * {@code ONLY} select one row and never tie.
          */
-        private int selectRow(java.util.function.IntFunction<IDataValue> cellAt,
-                IndexHelper.Rows rows, @Nullable BitSet keep)
+        private long selectWithinRow(java.util.function.IntFunction<IDataValue> cellAt,
+                IndexHelper.Rows rows, @Nullable BitSet keep, DataValueType type, IDataValue[] out,
+                int at)
+        {
+            long packed = selectRow(cellAt, rows, keep, true);
+            int best = (int) (packed >> Integer.SIZE);
+            out[at] = best < 0 ? DataValueSupport.defaultForType(type) : cellAt.apply(best);
+            return best < 0 ? GroupedAggregate.NO_ROW : packed;
+        }
+
+
+        /**
+         * The row the grouped selection reads within a block: the mode applied to the block's kept
+         * rows, {@code -1} for none — the answer of {@link #selectWithin} is that row's own cell.
+         *
+         * @param countTies
+         *            whether to count the rows tied at a {@code MIN} / {@code MAX} winner (only a
+         *            recordable call site asks, {@link #selectWithinRow})
+         * @return the row ({@link GroupedAggregate#packRow packed} with its tie count when
+         *         {@code countTies}, else in the low half with no count)
+         */
+        private long selectRow(java.util.function.IntFunction<IDataValue> cellAt,
+                IndexHelper.Rows rows, @Nullable BitSet keep, boolean countTies)
         {
             int best = -1;
+            int ties = 0;
             int matches = 0;
             int size = rows.size();
             for (int i = 0; i < size; i++)
@@ -319,6 +342,7 @@ public final class ReadValue
                 if (best < 0)
                 {
                     best = r;
+                    ties = 1;
                     if (mode == Mode.FIRST)
                     {
                         break;
@@ -336,9 +360,14 @@ public final class ReadValue
                 if (mode == Mode.MIN ? cmp < 0 : cmp > 0)
                 {
                     best = r;
+                    ties = 1;
+                }
+                else if (cmp == 0)
+                {
+                    ties++;
                 }
             }
-            return best;
+            return countTies ? GroupedAggregate.packRow(best, ties) : best;
         }
 
 

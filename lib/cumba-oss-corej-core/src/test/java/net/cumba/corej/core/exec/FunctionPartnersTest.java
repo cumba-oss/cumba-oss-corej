@@ -299,6 +299,99 @@ class FunctionPartnersTest
         assertEquals(List.of("0->2,0,2", "1->-1,-1,3", "2->4,4,4"), occurrences(result));
     }
 
+
+    @Test
+    @DisplayName("RV-P24a L4: read_value MIN / MAX records NONE on a tie, as the extremes do; "
+            + "FIRST records its row; the answers are unchanged")
+    void readValueExtremeModesRecordNoneForATie()
+    {
+        Rule rule = load(
+                bindings("$top", "read_value(EXDOSE, domain=EX, group=[USUBJID], mode=\"MAX\")",
+                        "$low", "read_value(EXDOSE, domain=EX, group=[USUBJID], mode=\"MIN\")",
+                        "$first", "read_value(EXDOSE, domain=EX, group=[USUBJID], mode=\"FIRST\")")
+                        + "," + check("not empty($top) and not empty($low) and not empty($first)")
+                        + "," + outcome("USUBJID", "$top", "$low", "$first"));
+        RuleExecutionResult result = run(rule, dmPrimary(), "DM", ex());
+
+        assertEquals(List.of("read_value:EX", "read_value:EX#2", "read_value:EX#3"),
+                Objects.requireNonNull(result.getMerge()).getParts().stream()
+                        .map(FindingMergePart::getQualifier).toList());
+        // 01: top dose row 0, lowest row 2, first row 0; 02: its two doses tie at 3 (NONE for
+        // MAX and MIN), its first row is 1; 03: its one row 4 everywhere
+        assertEquals(List.of("0->0,2,0", "1->-1,-1,1", "2->4,4,4"), occurrences(result));
+        // the answer of a tie is unchanged: the first of the tied rows' cell
+        IDataTable dm = dmPrimary();
+        Vector top = vector("read_value(EXDOSE, domain=EX, group=[USUBJID], mode=\"MAX\")",
+                EvaluationContext.builder().table(dm)
+                        .datasetResolver(RealTables.inventoryOf(dm, ex())).domainPrefix("DM")
+                        .build());
+        assertEquals(List.of("9", "3", "1"), values(top, 3));
+    }
+
+
+    @Test
+    @DisplayName("RV-P24a L2: a function part carries its call's keep_missings into the replay")
+    void aFunctionPartCarriesTheCallsKeepMissings()
+    {
+        Rule dropping = load(bindings("$country",
+                "read_value(COUNTRY, domain=DM, group=[USUBJID], mode=\"FIRST\", "
+                        + "keep_missings=false)",
+                "$n", "record_count(domain=DM, group=[USUBJID], keep_missings=false)") + ","
+                + check("not empty($country) and $n > 0") + "," + outcome("USUBJID", "$country"));
+        List<FindingMergePart> parts = Objects
+                .requireNonNull(run(dropping, cm(), "CM", dm()).getMerge()).getParts();
+        assertEquals(List.of("read_value:DM", "record_count:DM"),
+                parts.stream().map(FindingMergePart::getQualifier).toList());
+        assertTrue(parts.stream().noneMatch(FindingMergePart::isKeepMissings),
+                "keep_missings=false on both calls: " + parts);
+        assertTrue(parts.stream().allMatch(FindingMergePart::isTypeChecked),
+                "a keyed call refuses a numeric / character key pair, so its replay does");
+
+        Rule keeping = load(bindings("$country", COUNTRY) + "," + check("not empty($country)") + ","
+                + outcome("USUBJID", "$country"));
+        assertTrue(Objects.requireNonNull(run(keeping, cm(), "CM", dm()).getMerge()).getParts()
+                .get(0).isKeepMissings(), "the call's default keeps blank keys");
+    }
+
+
+    @Test
+    @DisplayName("RV-P24a L5: an unreferenced binding is evaluated and records its row; a site "
+            + "whose key was decided but whose grouping never ran is listed as not recorded")
+    void aReachedSiteThatNeverRanClaimsNoRow()
+    {
+        // the loader accepts a binding no expression reads, and the engine evaluates it: its
+        // site records the row it read (CM row 1 is subject 02, DM record 1)
+        Rule unreferenced = load(bindings("$country", COUNTRY) + "," + check("CMTRT == \"B\"") + ","
+                + outcome("USUBJID"));
+        RuleExecutionResult result = run(unreferenced, cm(), "CM", dm());
+        assertTrue(Objects.requireNonNull(result.getMerge()).getParts().get(0).isPartnerRecorded());
+        assertEquals(List.of("1->1"), occurrences(result));
+
+        // a key decided on the execution's rows (the prepass's step) with no grouping after it,
+        // as when the binding's value is served without evaluating the call
+        IDataTable cm = cm();
+        IDataTable dm = dm();
+        FunctionPartners.Execution partners = FunctionPartners.forExecution(unreferenced, cm,
+                () -> null, MergeStandard.UNKNOWN, "CM");
+        assertNotNull(partners);
+        EvaluationContext ctx = EvaluationContext.builder().table(cm)
+                .datasetResolver(RealTables.inventoryOf(cm, dm)).domainPrefix("CM")
+                .functionPartners(partners).build();
+        GroupedAggregate.decidedSidedKey(ctx, ReadValue.NAME, dm, List.of("USUBJID"),
+                partners.sites().get(0).canonical(), _ ->
+                {
+                });
+        assertTrue(partners.isReached(0), "the site's key was decided");
+        assertEquals(0, partners.recordingsHandedIn(), "and its grouping never ran");
+        FindingMergePart part = Objects.requireNonNull(partners.merge()).getParts().get(0);
+        assertEquals("read_value:DM", part.getQualifier(), "the part is still the merge's");
+        assertFalse(part.isPartnerRecorded(), "it read no row, so it claims none");
+        assertNull(partners.compact(new ViolationPartners(1, new int[]
+        {
+                PartnerRowSlab.NONE
+        })), "no kept part records a row: no partner rows");
+    }
+
     // ------------------------------------------------------------------------------ T5b
 
 

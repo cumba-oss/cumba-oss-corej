@@ -32,7 +32,7 @@ import net.cumba.corej.core.report.ReportWriter;
  *                 Findings, Rules_Report, Skipped_Rules
  * }</pre>
  *
- * <h2>v2 versions: {@code "2.0"} and {@code "2.1"}</h2>
+ * <h2>v2 versions: {@code "2.0"}, {@code "2.1"} and {@code "2.2"}</h2>
  *
  * <p>
  * {@code Report_Version} is {@code "2.1"} exactly when a finding carries one of the two fields that
@@ -52,6 +52,17 @@ import net.cumba.corej.core.report.ReportWriter;
  * {@code ""} where the part supplied no record or records none (a supplemental part, a split
  * domain). A finding's record rows carry it all or none.</li>
  * </ul>
+ * <p>
+ * {@code Report_Version} is {@code "2.2"} exactly when a finding's {@code merge} carries a
+ * <b>function part</b> ({@code PLAN-feature-finding-merge-function-partners} FP-D2, FP-D8): the
+ * partner a rule reads through a keyed cross-dataset function ({@code read_value(COUNTRY,
+ * domain=DM, group=[USUBJID])}, {@code record_count(domain=APRELSUB, group=[APID])}), a keyed part
+ * in a stage after the {@code Match_Datasets} stages with five more fields — {@code function},
+ * {@code filtered} (written only when {@code true}), {@code selects} ({@code RECORD} /
+ * {@code GROUP}), {@code target} and {@code via}. A reader of {@code "2.0"} / {@code "2.1"} refuses
+ * those fields, so a report without a function part keeps its {@code "2.1"} / {@code "2.0"} and its
+ * bytes.
+ * </p>
  *
  * <h2>v1 is FROZEN (owner ruling, 2026-08-11)</h2>
  *

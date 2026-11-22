@@ -67,8 +67,10 @@ import org.jspecify.annotations.Nullable;
  * <li><b>The partner row.</b> For a reached {@code RECORD} site on a dataset that is not a split
  * union, the grouping builds a {@link Recording} beside its value map — the selected row per group
  * key, primitive ({@link ObjectIntIndex}) — and the sink reads the evaluated record's partner
- * through the record side's key. Every other call builds nothing and its value path is
- * untouched.</li>
+ * through the record side's key. Every other call builds nothing and its value path is untouched. A
+ * reached site whose grouping did not run in the execution (its key decided by the prepass, its
+ * value served from elsewhere) handed in no recording: its part says
+ * {@code partnerRecorded = false}, never a row it did not read.</li>
  * <li><b>The part count is fixed per execution</b> — the counted {@code Match_Datasets} parts plus
  * every site — because each level of a rule has its own sink and the levels' partner rows are
  * merged column by column; {@link Execution#compact} drops the columns of the sites that were not
@@ -100,9 +102,12 @@ public final class FunctionPartners
      *            {@code null} (a computed target, a group read)
      * @param via
      *            the bindings the call stands in, in binding order
+     * @param keepMissings
+     *            the call's {@code keep_missings}: whether a blank-keyed row takes part (RV-P24a L2
+     *            — the replay keeps or drops it as the call did)
      */
     record Site(String function, String canonical, String dataset, Selection selects,
-            boolean filtered, @Nullable String target, List<String> via)
+            boolean filtered, @Nullable String target, List<String> via, boolean keepMissings)
     {
 
         Site
@@ -194,7 +199,7 @@ public final class FunctionPartners
         List<String> via = new ArrayList<>(site.via());
         via.add(binding);
         return new Site(site.function(), site.canonical(), site.dataset(), site.selects(),
-                site.filtered(), site.target(), via);
+                site.filtered(), site.target(), via, site.keepMissings());
     }
 
 
@@ -211,7 +216,8 @@ public final class FunctionPartners
                 String dataset = keyedDataset(s.members(), s.dataset());
                 yield dataset == null ? null
                         : new Site(ReadValue.NAME, s.canonical(), dataset, Selection.RECORD,
-                                s.filter() != null, s.column(), List.of());
+                                s.filter() != null, s.column(), List.of(),
+                                s.policy().keepMissings());
             }
             case GroupedAggregate.MAX, GroupedAggregate.MAX_DATE, GroupedAggregate.MIN_DATE ->
             {
@@ -219,28 +225,29 @@ public final class FunctionPartners
                 String dataset = keyedDataset(s.members(), s.dataset());
                 yield dataset == null ? null
                         : new Site(s.function(), s.canonical(), dataset, Selection.RECORD,
-                                s.filter() != null, columnOf(s.target()), List.of());
+                                s.filter() != null, columnOf(s.target()), List.of(),
+                                s.policy().keepMissings());
             }
             case RecordCount.NAME ->
             {
                 RecordCount.Spec s = RecordCount.spec(call);
                 String dataset = keyedDataset(s.members(), s.dataset());
                 yield dataset == null || s.regex() != null ? null
-                        : group(RecordCount.NAME, s.canonical(), dataset, s.filter());
+                        : group(RecordCount.NAME, s.canonical(), dataset, s.filter(), s.policy());
             }
             case Distinct.NAME ->
             {
                 Distinct.Spec s = Distinct.spec(call);
                 String dataset = keyedDataset(s.members(), s.dataset());
                 yield dataset == null ? null
-                        : group(Distinct.NAME, s.canonical(), dataset, s.filter());
+                        : group(Distinct.NAME, s.canonical(), dataset, s.filter(), s.policy());
             }
             case Sequence.NAME ->
             {
                 Sequence.Spec s = Sequence.spec(call);
                 String dataset = keyedDataset(s.members(), s.dataset());
                 yield dataset == null ? null
-                        : group(Sequence.NAME, s.canonical(), dataset, s.filter());
+                        : group(Sequence.NAME, s.canonical(), dataset, s.filter(), s.policy());
             }
             default -> null;
             };
@@ -254,10 +261,10 @@ public final class FunctionPartners
 
 
     private static Site group(String function, String canonical, String dataset,
-            @Nullable Expr filter)
+            @Nullable Expr filter, net.cumba.datatable.values.GroupKeyPolicy policy)
     {
         return new Site(function, canonical, dataset, Selection.GROUP, filter != null, null,
-                List.of());
+                List.of(), policy.keepMissings());
     }
 
 
@@ -625,7 +632,7 @@ public final class FunctionPartners
                 parts.add(FindingMergePart.function(site.function(), n == 1 ? base : base + "#" + n,
                         sourceOf(r.grouped, r.dataset), r.dataset, membersOf(r.grouped, r.dataset),
                         r.keys, site.selects(), site.filtered(), record ? r.target : null,
-                        site.via(), record && !(r.grouped instanceof UnionDataTable)));
+                        site.via(), site.keepMissings(), recordsRows(i)));
             }
             FindingMerge base = built == null ? null : built.findingMerge();
             if (parts.isEmpty())
@@ -688,7 +695,7 @@ public final class FunctionPartners
 
         /**
          * Whether a part {@link #merge} keeps can record a row: the counted view records one, or a
-         * reached {@code RECORD} site reads a dataset that is not a split union.
+         * reached {@code RECORD} site recorded its rows ({@link #recordsRows}).
          */
         private boolean keepsARecordingPart()
         {
@@ -699,13 +706,24 @@ public final class FunctionPartners
             for (int i = 0; i < sites.size(); i++)
             {
                 Reached r = reached.get(i);
-                if (r != null && !r.keys.isEmpty() && sites.get(i).selects() == Selection.RECORD
-                        && !(r.grouped instanceof UnionDataTable))
+                if (r != null && !r.keys.isEmpty() && recordsRows(i))
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+
+        /**
+         * Whether the site at {@code index} recorded its partner rows: a reached {@code RECORD}
+         * site whose grouping handed in its {@link Recording} — never a group read, a split union
+         * (FP-D4) or a site whose key was decided but whose grouping never ran in this execution
+         * (RV-P24a L5: such a part names no row, so it never claims {@code partnerRecorded}).
+         */
+        private boolean recordsRows(int index)
+        {
+            return sites.get(index).selects() == Selection.RECORD && recordingOf(index) != null;
         }
 
 
