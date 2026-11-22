@@ -1,14 +1,11 @@
 package net.cumba.corej.core.exec;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
 import net.cumba.corej.core.expr.eval.ColumnVector;
-import net.cumba.corej.core.expr.eval.ExprCompiler;
 import net.cumba.corej.core.expr.eval.Primitives;
 import net.cumba.datatable.IDataTable;
 
@@ -18,8 +15,9 @@ import net.cumba.datatable.IDataTable;
  * is the real-run census, and the tier-B sites. A column of texts in each site's own reject shape,
  * driven through the site's entry point. Not a Surefire test: the quiet-window script runs it as a
  * plain JVM against the base jars and against the after jars, alternating, median of 3. It uses
- * only API both have (the private {@code ExprCompiler.parsesAsNumber} by reflection, as its pin
- * does).
+ * only API both have. (Its tier-B case {@code parses-as-number} went with the method:
+ * PLAN-bugfix-vlm-type-conforms-float-grammar replaced {@code ExprCompiler.parsesAsNumber} by a
+ * decimal-number grammar that has no JDK parse to guard.)
  *
  * <p>
  * Usage: {@code ExC8Workload <site> [cells]} (default 10^6). One warm-up pass over a tenth of the
@@ -36,7 +34,6 @@ import net.cumba.datatable.IDataTable;
  * <li>{@code sort-comparator} &mdash; tier B
  * {@code GroupSemantics.compareNumericFirstStringFallback}, the target comparator of
  * {@code not is_sorted_by};</li>
- * <li>{@code parses-as-number} &mdash; tier B {@code ExprCompiler.parsesAsNumber}.</li>
  * </ul>
  */
 public final class ExC8Workload
@@ -123,50 +120,8 @@ public final class ExC8Workload
             yield () -> digestOf(GroupSemanticsCalls.targetIsNotSortedByViolations(table, aCells,
                     "AESPID", List.of("AESTDTC"), null));
         }
-        case "parses-as-number" ->
-        {
-            Method parses = parsesAsNumber();
-            String[] texts = cells(aCells, i -> "Y" + i);
-            yield () ->
-            {
-                long d = 0;
-                for (String t : texts)
-                {
-                    d = 31 * d + (invoke(parses, t) ? 1 : 2);
-                }
-                return d;
-            };
-        }
         default -> throw new IllegalArgumentException("unknown site " + aSite);
         };
-    }
-
-
-    private static Method parsesAsNumber()
-    {
-        try
-        {
-            Method parses = ExprCompiler.class.getDeclaredMethod("parsesAsNumber", String.class);
-            parses.setAccessible(true);
-            return parses;
-        }
-        catch (NoSuchMethodException e)
-        {
-            throw new IllegalStateException(e);
-        }
-    }
-
-
-    private static boolean invoke(Method aMethod, String aText)
-    {
-        try
-        {
-            return (Boolean) aMethod.invoke(null, aText);
-        }
-        catch (IllegalAccessException | InvocationTargetException e)
-        {
-            throw new IllegalStateException(e);
-        }
     }
 
 

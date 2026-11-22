@@ -4,8 +4,6 @@ import static net.cumba.corej.core.testsupport.RejectPathCost.assertProbeRefuses
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.BitSet;
 import net.cumba.datatable.IDataTable;
@@ -15,10 +13,10 @@ import net.cumba.datatable.values.IDataValue;
 import org.junit.jupiter.api.Test;
 
 /**
- * The reject-path pins of this package's sites (PLAN-engine-exceptions-as-control-flow EX-A1,
- * EX-A6, EX-A9 and tier B, table 2 "a reject-path pin"): each answers a text the {@code NumberText}
- * probe refuses without reaching its kept JDK parse. Behind the exact double probe no text reaches
- * that parse only to be refused, so each control is a text the JDK reads plus one direct throw
+ * The reject-path pins of this package's sites (PLAN-engine-exceptions-as-control-flow EX-A1, EX-A6
+ * and EX-A9, table 2 "a reject-path pin"): each answers a text the {@code NumberText} probe refuses
+ * without reaching its kept JDK parse. Behind the exact double probe no text reaches that parse
+ * only to be refused, so each control is a text the JDK reads plus one direct throw
  * ({@link #jdkRefusesDouble}). The answer is the same on both paths;
  * {@link net.cumba.corej.core.testsupport.RejectPathCost} tells the paths apart by what they
  * allocate.
@@ -94,43 +92,6 @@ class NumberProbeRejectPathTest
                     sink[0] = Primitives.isNumeric(VectorLayerTest.col(read, "X"), CALLS, false);
                     callsOf(() -> thrown[0] ^= jdkRefusesDouble("1.2."));
                 });
-    }
-
-
-    /**
-     * {@code ExprCompiler.parsesAsNumber} (tier B), the {@code float} arm of
-     * {@code vlm_type_conforms}. Called by reflection: the method is private, and
-     * PLAN-bugfix-vlm-type-conforms-float-grammar deletes it after this plan's PM and takes this
-     * pin over (its row 1b), so its visibility is not widened for the pin.
-     */
-    @Test
-    void parsesAsNumberRefusesALetterTextWithoutAThrow() throws ReflectiveOperationException
-    {
-        Method parses = ExprCompiler.class.getDeclaredMethod("parsesAsNumber", String.class);
-        parses.setAccessible(true);
-        assertEquals(false, parses.invoke(null, "Y123"));
-        assertEquals(false, parses.invoke(null, "1.2."));
-        assertEquals(true, parses.invoke(null, "1234"));
-        Object[] sink = new Object[1];
-        assertProbeRefusesWithoutThrow("ExprCompiler.parsesAsNumber", CALLS,
-                () -> callsOf(() -> sink[0] = invoke(parses, "Y123")), () -> callsOf(() ->
-                {
-                    sink[0] = invoke(parses, "1234");
-                    sink[0] = jdkRefusesDouble("1.2.");
-                }));
-    }
-
-
-    private static Object invoke(Method aMethod, String aText)
-    {
-        try
-        {
-            return aMethod.invoke(null, aText);
-        }
-        catch (IllegalAccessException | InvocationTargetException e)
-        {
-            throw new IllegalStateException(e);
-        }
     }
 
 

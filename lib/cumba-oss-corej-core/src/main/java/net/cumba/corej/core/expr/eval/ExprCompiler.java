@@ -58,7 +58,6 @@ import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.GroupKeyPolicy;
 import net.cumba.datatable.values.IDataValue;
 import net.cumba.datatable.values.MissingValue;
-import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -251,6 +250,16 @@ public final class ExprCompiler
      * 3 has gone inert, so it is logged.
      */
     private static final Pattern BRACKETED_TOKEN = Pattern.compile("\\[[^\\]]*\\]");
+
+    /**
+     * A decimal number as Define-XML's {@code float} data type reads it (Define-XML 2.0 §4.2.1, 2.1
+     * §4.3.1: "the set of all the decimal numbers"): an optional sign, digits with at most one
+     * point ({@code 5.} and {@code .5} included), an optional exponent; ASCII digits only (no
+     * {@code UNICODE_CHARACTER_CLASS}), no blanks, no type suffix, no hexadecimal, no {@code NaN} /
+     * {@code Infinity}. {@link #vlmTypeConforms}'s {@code float} arm.
+     */
+    private static final Pattern DECIMAL_NUMBER = Pattern
+            .compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?");
 
     /**
      * Labels already reported by {@link #substitutePlaceholder}. These are <b>per-dataset</b>
@@ -7700,8 +7709,9 @@ public final class ExprCompiler
      * SD1230 — whether {@code value} conforms to the Define-XML value-level {@code dataType}. An
      * empty value or an unknown/text-family type conforms (populated-ness is SD1229's concern; the
      * check enforces {@code integer}/{@code float}/{@code date}/{@code datetime} lexical form).
-     * Kept deliberately simple and mirrored byte-for-byte by the Python VLM builder's
-     * {@code define_vlm_type_conforms} column so both engines agree.
+     * {@code float} is a decimal number ({@link #DECIMAL_NUMBER}: optional sign, digits with at
+     * most one point, optional exponent, nothing around it), never the JVM's number literals
+     * ({@code NaN}, {@code Infinity}, {@code 1.5f}, {@code 0x1p3}) and never a padded value.
      */
     private static @Nullable Boolean vlmTypeConforms(@Nullable String dataType,
             @Nullable String value)
@@ -7713,29 +7723,11 @@ public final class ExprCompiler
         return switch (dataType.trim().toLowerCase(Locale.ROOT))
         {
         case "integer" -> value.matches("[+-]?\\d+");
-        case "float" -> parsesAsNumber(value);
+        case "float" -> DECIMAL_NUMBER.matcher(value).matches();
         case "date" -> value.matches("\\d{4}-\\d{2}-\\d{2}");
         case "datetime" -> value.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?.*");
         default -> Boolean.TRUE;
         };
-    }
-
-
-    private static boolean parsesAsNumber(String s)
-    {
-        if (NumberText.cannotBeJavaDouble(s))
-        {
-            return false; // the probe trims what trim() trims
-        }
-        try
-        {
-            Double.parseDouble(s.trim());
-            return true;
-        }
-        catch (NumberFormatException _)
-        {
-            return false;
-        }
     }
 
 
