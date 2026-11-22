@@ -555,6 +555,40 @@ public final class MergedEvaluation
         }
     }
 
+    /**
+     * The standard a finding's merge records (EG-CG-W5R-1, RV-RELREC MED-2 (b)):
+     * {@link MergeStandard#SEND_3_0} only for a merge with a {@link MergeKind#RELREC} part, the one
+     * reading it changes; any other SENDIG 3.0 merge records {@link MergeStandard#SEND}, which
+     * reads it identically, so only a report holding a RELREC merge of a SENDIG 3.0 run needs
+     * {@code Report_Version} 2.3 and a remote client of protocol 0.14.
+     *
+     * @param standard
+     *            the run's merge standard
+     * @param stages
+     *            the merge's recorded stages
+     * @return the standard to record, never null
+     */
+    static MergeStandard recordedStandard(MergeStandard standard,
+            List<? extends List<FindingMergePart>> stages)
+    {
+        if (standard != MergeStandard.SEND_3_0)
+        {
+            return standard;
+        }
+        for (List<FindingMergePart> stage : stages)
+        {
+            for (FindingMergePart part : stage)
+            {
+                if (part.getKind() == MergeKind.RELREC)
+                {
+                    return standard;
+                }
+            }
+        }
+        return MergeStandard.SEND;
+    }
+
+
     /** The part of {@code parts} whose column range holds {@code column}, or {@code null}. */
     static @Nullable MergedPart partContaining(List<MergedPart> parts, int column)
     {
@@ -1032,8 +1066,9 @@ public final class MergedEvaluation
                 // a Child merge no row points into: nothing was merged, nothing to record
                 return null;
             }
-            FindingMerge merge = FindingMerge.builder().stages(stages).standard(standard)
-                    .primaryDomain(primaryDomain).replayable(replayable).build();
+            FindingMerge merge = FindingMerge.builder().stages(stages)
+                    .standard(recordedStandard(standard, stages)).primaryDomain(primaryDomain)
+                    .replayable(replayable).build();
             return new Recorded(merge, stageViews,
                     partStage.stream().mapToInt(Integer::intValue).toArray(),
                     partIndex.stream().mapToInt(Integer::intValue).toArray(),

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import net.cumba.corej.core.KeyedJoinFixtures;
 import net.cumba.corej.core.RulePackageLoader;
+import net.cumba.corej.core.exec.JoinCache;
 import net.cumba.corej.core.exec.RealTables;
 import net.cumba.corej.core.exec.RuleExecutionResult;
 import net.cumba.corej.core.exec.RuleExecutionStatus;
@@ -25,6 +26,7 @@ import net.cumba.datatable.impl.databuffer.DataBufferFactory;
 import net.cumba.datatable.impl.databuffer.IDataBufferNumeric;
 import net.cumba.datatable.impl.view.DataTableViewBuffer;
 import net.cumba.datatable.impl.view.ViewDataTable;
+import net.cumba.datatable.merge.MergeStandard;
 import net.cumba.datatable.report.FindingMerge;
 import net.cumba.datatable.report.FindingScope;
 import net.cumba.datatable.report.PartnerRowSlab;
@@ -432,5 +434,73 @@ class ReportMergeFieldsTest
         Map<String, Object> plainDocument = document(report(plain, run(plain, ae())));
         assertEquals("2.0", ReportSections.fromExportDocument(plainDocument)
                 .toCombinedExportDocument().get("Report_Version"));
+    }
+
+    // ------------------------------------------------------------------
+    // EG-CG-W5R-1 / RV-RELREC MED-2: SENDIG 3.0 merges
+    // ------------------------------------------------------------------
+
+
+    /** PP reading its related PC specimen through RELREC. */
+    private static Rule relrecRule()
+    {
+        return load("X-RELREC", "\"Requirements\":{\"Variables\":{\"All\":[\"PPSPEC\"]}},"
+                + "\"Match_Datasets\":[{\"Name\":\"RELREC\"}],"
+                + "\"Check\":{\"expression\":\"PC._matched_ and PPSPEC != PC.PCSPEC\"},"
+                + "\"Outcome\":{\"Message\":\"r\",\"Output_Variables\":[\"PPSPEC\",\"PC.PCSPEC\"]}");
+    }
+
+
+    /** One animal: its PP record (SERUM) related to its PC record (URINE): one finding. */
+    private static ValidationReport relrecReport(MergeStandard aStandard)
+    {
+        IDataTable pp = RealTables.of("PP").str("STUDYID", "S1").str("USUBJID", "A1")
+                .str("POOLID", "").lng("PPSEQ", 1L).str("PPSPEC", "SERUM").build();
+        IDataTable pc = RealTables.of("PC").str("STUDYID", "S1").str("USUBJID", "A1")
+                .str("POOLID", "").lng("PCSEQ", 1L).str("PCSPEC", "URINE").build();
+        IDataTable rr = RealTables.of("RELREC").str("STUDYID", "S1", "S1")
+                .str("RDOMAIN", "PP", "PC").str("USUBJID", "A1", "A1").str("POOLID", "", "")
+                .str("IDVAR", "PPSEQ", "PCSEQ").str("IDVARVAL", "1", "1").str("RELID", "1", "1")
+                .build();
+        Rule rule = relrecRule();
+        RuleExecutionResult result = RuleRunnerCalls.execute(rule, pp,
+                RealTables.inventoryOf(pp, pc, rr), "PP", null, new JoinCache(null, aStandard));
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), String.valueOf(result));
+        return new ValidationReportBuilder().add("PP", "pp.xpt", rule, result).build();
+    }
+
+
+    @Test
+    @DisplayName("RV-RELREC MED-2 (a): a RELREC merge read under SENDIG 3.0 makes the report 2.3;"
+            + " under SENDIG 3.1.1 it stays 2.1")
+    void aSendig30RelrecMergeMakesTheReportVersion23()
+    {
+        Map<String, Object> v30 = document(relrecReport(MergeStandard.SEND_3_0));
+        assertEquals("2.3", v30.get("Report_Version"));
+        assertEquals("SEND_3_0",
+                ((Map<?, ?>) documentFindings(v30).get(0).get("merge")).get("standard"));
+        Map<String, Object> v311 = document(relrecReport(MergeStandard.SEND));
+        assertEquals("2.1", v311.get("Report_Version"));
+        assertEquals("SEND",
+                ((Map<?, ?>) documentFindings(v311).get(0).get("merge")).get("standard"));
+        assertEquals(v30, ReportSections.fromExportDocument(v30).toCombinedExportDocument(),
+                "a 2.3 report read back from its export stays 2.3");
+    }
+
+
+    @Test
+    @DisplayName("RV-RELREC MED-2 (b): a SENDIG 3.0 run's merge without a RELREC part records SEND,"
+            + " so its report stays 2.1")
+    void aSendig30MergeWithoutRelrecRecordsSend()
+    {
+        Rule merge = mergeRule("not empty(DM.ARM)");
+        RuleExecutionResult result = RuleRunnerCalls.execute(merge, ae(),
+                RealTables.inventoryOf(ae(), dm()), null, null,
+                new JoinCache(null, MergeStandard.SEND_3_0));
+        assertEquals(RuleExecutionStatus.EXECUTED, result.getStatus(), String.valueOf(result));
+        FindingMerge recorded = result.getMerge();
+        assertNotNull(recorded);
+        assertEquals(MergeStandard.SEND, recorded.getStandard());
+        assertEquals("2.1", document(report(merge, result)).get("Report_Version"));
     }
 }

@@ -32,7 +32,7 @@ import net.cumba.corej.core.report.ReportWriter;
  *                 Findings, Rules_Report, Skipped_Rules
  * }</pre>
  *
- * <h2>v2 versions: {@code "2.0"}, {@code "2.1"} and {@code "2.2"}</h2>
+ * <h2>v2 versions: {@code "2.0"}, {@code "2.1"}, {@code "2.2"} and {@code "2.3"}</h2>
  *
  * <p>
  * {@code Report_Version} is {@code "2.1"} exactly when a finding carries one of the two fields that
@@ -62,6 +62,13 @@ import net.cumba.corej.core.report.ReportWriter;
  * {@code GROUP}), {@code target} and {@code via}. A reader of {@code "2.0"} / {@code "2.1"} refuses
  * those fields, so a report without a function part keeps its {@code "2.1"} / {@code "2.0"} and its
  * bytes.
+ * </p>
+ * <p>
+ * {@code Report_Version} is {@code "2.3"} exactly when a finding's {@code merge} was read under
+ * SENDIG 3.0 — its {@code standard} is {@code SEND_3_0}, whose RELREC relationships relate subject
+ * rows only within one animal (EG-CG-W5R-1). A reader of {@code "2.2"} or older refuses the value;
+ * only a merge with a RELREC part records it (any other merge records {@code SEND}), so every other
+ * report keeps its version and its bytes.
  * </p>
  *
  * <h2>v1 is FROZEN (owner ruling, 2026-08-11)</h2>

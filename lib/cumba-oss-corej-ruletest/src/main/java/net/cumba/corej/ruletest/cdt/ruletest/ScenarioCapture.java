@@ -300,8 +300,8 @@ public final class ScenarioCapture
      * {@code null} for non-violation captures, when no rule is available, or when the rule does not
      * reproduce on the captured data (a zero-count would contradict {@code expect=violation}).
      */
-    private static ViolationLocationCheck.@Nullable Expectations locationExpectations(
-            @Nullable Rule aRule, Verdict aVerdict, OverlayDataTable aPrimary, String aDomain,
+    static ViolationLocationCheck.@Nullable Expectations locationExpectations(@Nullable Rule aRule,
+            Verdict aVerdict, OverlayDataTable aPrimary, String aDomain,
             List<OverlayDataTable> aDatasets, @Nullable MetadataProvider aLibrary)
     {
         if (aVerdict != Verdict.VIOLATION || aRule == null)

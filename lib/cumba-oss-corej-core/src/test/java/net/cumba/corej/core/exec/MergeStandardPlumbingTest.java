@@ -149,7 +149,7 @@ class MergeStandardPlumbingTest
         assertSame(MergeStandard.SEND, StudyValidationService
                 .mergeStandardOf(RunStandard.of("standards/sendig/dart-1-1"), null));
         // EG-CG-W5R-1: the run's version reaches the merge — a SENDIG 3.0 run groups RELREC
-        // within the subject or pool (its RELID is unique within USUBJID), 3.1 study-wide
+        // subject rows within one USUBJID (its RELID is unique within USUBJID), 3.1 study-wide
         assertSame(MergeStandard.SEND_3_0, StudyValidationService
                 .mergeStandardOf(RunStandard.of("standards/sendig/3-0"), null));
         assertSame(MergeStandard.SEND, StudyValidationService

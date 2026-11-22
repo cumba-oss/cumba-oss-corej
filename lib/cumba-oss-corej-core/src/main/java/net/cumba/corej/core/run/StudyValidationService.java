@@ -2591,8 +2591,8 @@ public final class StudyValidationService
      * ({@code PLAN-engine-tig-standard-runs} X-39, {@link TigLegs#familyOfLeg}): the SEND leg is
      * SEND, the SDTM leg SDTM, the CDASH and ADaM legs {@code UNKNOWN}. The run's version reaches
      * it too ({@link net.cumba.datatable.merge.MergeStandard#ofStandard}): a SENDIG 3.0 run is
-     * {@code SEND_3_0}, whose RELREC relationships are scoped to the subject or pool (EG-CG-W5R-1);
-     * a TIG run's version names the TIG, not its leg's IG, so it is not passed.
+     * {@code SEND_3_0}, whose RELREC relationships relate subject rows only within one USUBJID
+     * (EG-CG-W5R-1); a TIG run's version names the TIG, not its leg's IG, so it is not passed.
      *
      * @param aRunStandard
      *            the derived run standard

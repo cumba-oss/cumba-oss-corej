@@ -640,7 +640,8 @@ public final class FunctionPartners
                 return base;
             }
             return base != null ? base.toBuilder().stage(parts).build()
-                    : FindingMerge.builder().stage(parts).standard(standard)
+                    : FindingMerge.builder().stage(parts)
+                            .standard(MergedEvaluation.recordedStandard(standard, List.of(parts)))
                             .primaryDomain(primaryDomain).build();
         }
 

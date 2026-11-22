@@ -1440,7 +1440,7 @@ public final class ScenarioRunner
         // PLAN-engine-tig-standard-runs X-39: a TIG provider reads as its leg's family (its
         // version carries the leg), exactly as StudyValidationService.mergeStandardOf; any other
         // library by name and version (TigLegs.mergeStandardOf): a SENDIG 3.0 library is
-        // SEND_3_0, its RELREC relationships scoped to the subject or pool (EG-CG-W5R-1)
+        // SEND_3_0, whose RELREC relates subject rows only within one USUBJID (EG-CG-W5R-1)
         JoinCache joinCache = new JoinCache(null,
                 aLibrary != null ? TigLegs.mergeStandardOf(aLibrary.getStandard(),
                         aLibrary.getVersion(), TigLegs.legOf(aLibrary.getVersion()))

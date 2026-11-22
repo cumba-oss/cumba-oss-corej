@@ -1393,9 +1393,10 @@ public final class ReportAssembler
      * The RELREC key a forward {@code RELREC} merge pairs the related records on under
      * {@code aStandard}, as {@code Rules_Report} states it (OD-9): SDTMIG 3.4 sec. 8.2's
      * {@code (STUDYID, USUBJID, RELID)}, SENDIG 3.1.1 sec. 8.2's {@code (STUDYID, RELID)}, SENDIG
-     * 3.0 sec. 8.3's {@code (STUDYID, USUBJID or POOLID, RELID)} (EG-CG-W5R-1), and under
-     * {@link MergeStandard#UNKNOWN} the inference the merge applied, spelled out — the assembler
-     * never sees the data, so it states the rule, not its outcome.
+     * 3.0 sec. 8.3's {@code (STUDYID, RELID)} with two subject rows related only within one
+     * {@code USUBJID} (EG-CG-W5R-1), and under {@link MergeStandard#UNKNOWN} the inference the
+     * merge applied, spelled out — the assembler never sees the data, so it states the rule, not
+     * its outcome.
      *
      * @param aStandard
      *            the run's merge standard
@@ -1407,7 +1408,7 @@ public final class ReportAssembler
         {
         case SDTM -> "STUDYID, USUBJID, RELID";
         case SEND -> "STUDYID, RELID";
-        case SEND_3_0 -> "STUDYID, USUBJID or POOLID, RELID";
+        case SEND_3_0 -> "STUDYID, RELID; subject rows relate within one USUBJID";
         case UNKNOWN -> "inferred from the data: STUDYID, RELID when RELREC carries POOLID,"
                 + " else STUDYID, USUBJID, RELID";
         };

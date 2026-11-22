@@ -80,7 +80,10 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     /** The v2-only section key; absent from a v1 document. */
     static final String FINDINGS = "Findings";
 
-    /** The v2 discriminator key; its values are {@code "2.0"}, {@code "2.1"} and {@code "2.2"}. */
+    /**
+     * The v2 discriminator key; its values are {@code "2.0"}, {@code "2.1"}, {@code "2.2"} and
+     * {@code "2.3"}.
+     */
     static final String REPORT_VERSION = "Report_Version";
 
     private static final String REPORT_VERSION_2 = "2.0";
@@ -99,6 +102,18 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
      * {@code "2.2"}.
      */
     private static final String REPORT_VERSION_2_2 = "2.2";
+
+    /**
+     * The {@link #REPORT_VERSION} of a document some finding of which carries a merge read under
+     * SENDIG 3.0 ({@code standard} {@code SEND_3_0}, EG-CG-W5R-1, RV-RELREC MED-2, the FMV-R11 /
+     * FP-D8 shape): a released reader of {@code "2.2"} or older refuses the enum value, so only a
+     * document that holds one says {@code "2.3"} — and that reader then refuses it by its version,
+     * cleanly. It may carry every 2.2 field.
+     */
+    private static final String REPORT_VERSION_2_3 = "2.3";
+
+    /** The merge {@code standard} value only a {@code "2.3"} document may carry. */
+    private static final String SEND_3_0_STANDARD = "SEND_3_0";
 
     /**
      * The fields only a function partner's merge part carries — what makes a document {@code "2.2"}
@@ -257,12 +272,14 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     /**
      * Projects these sections into the <b>v2</b> combined-finding export document: the flat
      * {@code Issue_Details} is replaced by the combined {@code Findings} array and a
-     * {@code Report_Version} discriminator leads the document — {@code "2.2"} when a finding's
-     * merge carries a function partner's part ({@code PLAN-feature-finding-merge-function-partners}
-     * FP-D8), {@code "2.1"} when a finding carries the merge it was evaluated on, else
-     * {@code "2.0"} ({@code PLAN-feature-finding-merge-view} FMV-R11: a report without a merge
-     * finding stays readable by every released reader, one without a function part by every reader
-     * of 2.1). The shared metadata sections come from the same assembly as v1.
+     * {@code Report_Version} discriminator leads the document — {@code "2.3"} when a finding's
+     * merge was read under SENDIG 3.0 ({@code standard} {@code SEND_3_0}), {@code "2.2"} when a
+     * finding's merge carries a function partner's part
+     * ({@code PLAN-feature-finding-merge-function-partners} FP-D8), {@code "2.1"} when a finding
+     * carries the merge it was evaluated on, else {@code "2.0"}
+     * ({@code PLAN-feature-finding-merge-view} FMV-R11: a report without a merge finding stays
+     * readable by every released reader, one without a function part by every reader of 2.1). The
+     * shared metadata sections come from the same assembly as v1.
      *
      * <p>
      * ⚠ {@code Conformance_Details} is the <b>one</b> section that is not byte-identical to v1: it
@@ -284,8 +301,9 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     {
         Map<String, Object> root = new LinkedHashMap<>();
         List<Map<String, Object>> findings = combinedFindings();
-        root.put(REPORT_VERSION, carriesFunctionParts(findings) ? REPORT_VERSION_2_2
-                : carriesMergeFields(findings) ? REPORT_VERSION_2_1 : REPORT_VERSION_2);
+        root.put(REPORT_VERSION, carriesSend30Merge(findings) ? REPORT_VERSION_2_3
+                : carriesFunctionParts(findings) ? REPORT_VERSION_2_2
+                        : carriesMergeFields(findings) ? REPORT_VERSION_2_1 : REPORT_VERSION_2);
         root.put(CONFORMANCE_DETAILS, conformanceDetails());
         root.put(DATASET_DETAILS, datasetDetails());
         root.put(ISSUE_SUMMARY, issueSummary());
@@ -354,6 +372,25 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
                         }
                     }
                 }
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * Whether a finding's merge was read under SENDIG 3.0 — its {@code standard} is
+     * {@code SEND_3_0} (EG-CG-W5R-1, RV-RELREC MED-2) — read off the document, so a recovered
+     * document answers as the fresh one did.
+     */
+    private static boolean carriesSend30Merge(List<Map<String, Object>> findings)
+    {
+        for (Map<String, Object> finding : findings)
+        {
+            if (finding.get(ReportAssembler.FIELD_MERGE) instanceof Map<?, ?> merge
+                    && SEND_3_0_STANDARD.equals(String.valueOf(merge.get("standard"))))
+            {
+                return true;
             }
         }
         return false;
