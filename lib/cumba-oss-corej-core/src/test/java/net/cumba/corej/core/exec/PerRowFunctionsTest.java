@@ -2,6 +2,7 @@ package net.cumba.corej.core.exec;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -281,6 +282,165 @@ class PerRowFunctionsTest
         UnusableProviderAnswerException optOut = assertThrows(UnusableProviderAnswerException.class,
                 () -> ReferencedDomainClass.evaluate(runWithLibrary(classifiable, degraded),
                         List.of(column(classifiable, "RDOMAIN"))));
+        assertTrue(optOut.getMessage().contains("could not be consulted"), optOut.getMessage());
+    }
+
+
+    /**
+     * {@code PLAN-engine-gap-ap-referenced-domain-class} APC-T1 (APC-D2 / D2b / D2c / D3 / D7, on
+     * an SDTMIG 3.3 Library): an Associated Persons domain code (four characters, {@code AP} + the
+     * base, SDTMIG-AP 1.0 6:12-13) the Library does not classify answers its base domain's class
+     * when that base is a general observation class domain, Demographics or Comments (6:17-18); the
+     * code's own class first ({@code APDM} never asks {@code DM}), single level, one question per
+     * distinct code; a base of any other class ({@code APTA}), an unclassifiable base
+     * ({@code APXX}) and a code that is no AP-- code ({@code APMH1}, {@code APX}) keep {@code ""}.
+     */
+    @Test
+    void referencedDomainClassAnswersAnAssociatedPersonsCodeByItsBaseDomain()
+    {
+        IDataTable supp = RealTables.of("SUPPAE").str("RDOMAIN", "APMH", "APFA", "APXX", "APDM",
+                "AE", "APMH1", "APX", "APTA", "APCO", "APMH", null).build();
+        Library library = new Library(Map.of("MH", "Events", "FA", "Findings About", "AE", "Events",
+                "APDM", "Special-Purpose", "DM", "Special-Purpose", "TA", "Trial Design", "CO",
+                "Special-Purpose"));
+        library.version = "3-3";
+        Vector classes = ReferencedDomainClass.evaluate(runWithLibrary(supp, library),
+                List.of(column(supp, "RDOMAIN")));
+        assertAll(() -> assertEquals("EVENTS", text(classes, 0), "APMH: the class of MH"),
+                () -> assertEquals("FINDINGS ABOUT", text(classes, 1), "APFA: the class of FA"),
+                () -> assertEquals("", text(classes, 2), "APXX: an unclassifiable base, no guess"),
+                () -> assertEquals("SPECIAL-PURPOSE", text(classes, 3), "APDM: its own class"),
+                () -> assertEquals("EVENTS", text(classes, 4)),
+                () -> assertEquals("", text(classes, 5), "APMH1 is no four-character AP-- code"),
+                () -> assertEquals("", text(classes, 6), "APX is no four-character AP-- code"),
+                () -> assertEquals("", text(classes, 7),
+                        "APTA: a Trial Design base is no AP domain's parallel"),
+                () -> assertEquals("SPECIAL-PURPOSE", text(classes, 8), "APCO: the class of CO"),
+                () -> assertEquals("EVENTS", text(classes, 9), "the second APMH, from the memo"),
+                () -> assertEquals(MissingValue.MIS, classes.value(10).missing(),
+                        "a missing cell is handed through, never a class"),
+                () -> assertEquals(
+                        List.of("APMH", "MH", "APFA", "FA", "APXX", "XX", "APDM", "AE", "APMH1",
+                                "APX", "APTA", "TA", "APCO", "CO"),
+                        library.asked,
+                        "own class first, the base once per distinct AP-- code, single level"));
+        // A provider answering a blank class (not null) for the code itself inherits too
+        IDataTable blank = RealTables.of("SUPPAE").str("RDOMAIN", "APMH").build();
+        Library blankOwn = new Library(Map.of("APMH", "", "MH", "Events"));
+        blankOwn.version = "3-3";
+        assertEquals("EVENTS",
+                text(ReferencedDomainClass.evaluate(runWithLibrary(blank, blankOwn),
+                        List.of(column(blank, "RDOMAIN"))), 0),
+                "a blank own class reads as unclassified");
+    }
+
+
+    /**
+     * APC-T1, out of reach (APC-D4): on an SDTMIG 3.1.3 and a SENDIG 3.1 Library the arm is off —
+     * the code's own class only, the base never asked; and the gate's table.
+     */
+    @Test
+    void referencedDomainClassLeavesAnAssociatedPersonsCodeOutsideSdtmig32AndLater()
+    {
+        IDataTable supp = RealTables.of("SUPPAE").str("RDOMAIN", "APMH", "APLB").build();
+        for (String[] standard : List.of(new String[]
+        {
+                "sdtmig", "3-1-3"
+        }, new String[]
+        {
+                "sendig", "3-1"
+        }))
+        {
+            Library library = new Library(Map.of("MH", "Events", "LB", "Findings"));
+            library.standard = standard[0];
+            library.version = standard[1];
+            Vector classes = ReferencedDomainClass.evaluate(runWithLibrary(supp, library),
+                    List.of(column(supp, "RDOMAIN")));
+            String run = standard[0] + " " + standard[1];
+            assertAll(() -> assertEquals("", text(classes, 0), run),
+                    () -> assertEquals("", text(classes, 1), run),
+                    () -> assertEquals(List.of("APMH", "APLB"), library.asked,
+                            run + ": the base is never asked"));
+        }
+        assertAll(
+                () -> assertFalse(
+                        ReferencedDomainClass.associatedPersonsInReach("sdtmig", "3-1-2")),
+                () -> assertFalse(
+                        ReferencedDomainClass.associatedPersonsInReach("sdtmig", "3-1-3")),
+                () -> assertFalse(ReferencedDomainClass.associatedPersonsInReach("SDTMIG", "3.1.3"),
+                        "a Define-XML's spelling"),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", "3-2")),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", "3-3")),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", "3-4")),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("SDTM-IG", "3.2"),
+                        "a Define-XML 2.0 spelling"),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", "4-0")),
+                () -> assertFalse(ReferencedDomainClass.associatedPersonsInReach("sendig", "3-1")),
+                () -> assertFalse(
+                        ReferencedDomainClass.associatedPersonsInReach("sendig-dart", "1-1")),
+                () -> assertFalse(ReferencedDomainClass.associatedPersonsInReach("tig", "1-0/send"),
+                        "a TIG SEND leg"),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("tig", "1-0/sdtm"),
+                        "a TIG SDTM leg names no SDTMIG version: unknown"),
+                () -> assertFalse(ReferencedDomainClass.associatedPersonsInReach("adamig", "1-3")),
+                () -> assertFalse(ReferencedDomainClass.associatedPersonsInReach("cdashig", "2-3")),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach(null, null)),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach(" ", "3-3")),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", null)),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", "x")),
+                () -> assertTrue(ReferencedDomainClass.associatedPersonsInReach("sdtmig", "3")));
+        assertAll(() -> assertEquals("MH", ReferencedDomainClass.associatedPersonsBase("APMH")),
+                () -> assertEquals("lb", ReferencedDomainClass.associatedPersonsBase("aplb")),
+                () -> assertNull(ReferencedDomainClass.associatedPersonsBase("APMH1")),
+                () -> assertNull(ReferencedDomainClass.associatedPersonsBase("APX")),
+                () -> assertNull(ReferencedDomainClass.associatedPersonsBase("AP")),
+                () -> assertNull(ReferencedDomainClass.associatedPersonsBase("MHAP")));
+    }
+
+
+    /**
+     * APC-T2 (APC-D6): Fix #369 condition 3 counts an inherited class — a degraded Library whose
+     * Define classifies {@code MH} but not {@code APMH} answers {@code EVENTS} for {@code APMH}
+     * (its standard unknown: the arm is on, APC-D4) instead of refusing; a code whose base the
+     * Define does not classify is still refused, and the opt-out still refuses first.
+     */
+    @Test
+    void referencedDomainClassUnderTheDefineFallbackCountsAnInheritedClass()
+    {
+        IMetadataLibrary classed = net.cumba.datatable.testkit.TestMetadataFixtures.lib("study")
+                .meta(IMetadataLibrary.META_KEY_DEFINE_VERSION, "2.1.0")
+                .table(net.cumba.datatable.testkit.TestMetadataFixtures.table("MH")
+                        .className("Events")
+                        .column(net.cumba.datatable.testkit.TestMetadataFixtures
+                                .column("STUDYID", 0, DataValueType.STRING).build())
+                        .build())
+                .build();
+        MetadataProvider degraded = MetadataLibraryProvider.degraded(classed,
+                new IOException("HTTP 401"));
+        IDataTable inherited = RealTables.of("SQAPMH").str("RDOMAIN", "APMH", "APMH").build();
+        IDataTable unclassifiable = RealTables.of("SQAPXX").str("RDOMAIN", "APXX").build();
+        String property = LibraryAnswerability.DEGRADED_DEFINE_FALLBACK_PROPERTY;
+        try
+        {
+            System.setProperty(property, "true");
+            Vector classes = ReferencedDomainClass.evaluate(runWithLibrary(inherited, degraded),
+                    List.of(column(inherited, "RDOMAIN")));
+            assertAll(() -> assertEquals("EVENTS", text(classes, 0)),
+                    () -> assertEquals("EVENTS", text(classes, 1)));
+            UnusableProviderAnswerException nothing = assertThrows(
+                    UnusableProviderAnswerException.class,
+                    () -> ReferencedDomainClass.evaluate(runWithLibrary(unclassifiable, degraded),
+                            List.of(column(unclassifiable, "RDOMAIN"))));
+            assertTrue(nothing.getMessage().contains("could not classify any referenced domain"),
+                    nothing.getMessage());
+        }
+        finally
+        {
+            System.clearProperty(property);
+        }
+        UnusableProviderAnswerException optOut = assertThrows(UnusableProviderAnswerException.class,
+                () -> ReferencedDomainClass.evaluate(runWithLibrary(inherited, degraded),
+                        List.of(column(inherited, "RDOMAIN"))));
         assertTrue(optOut.getMessage().contains("could not be consulted"), optOut.getMessage());
     }
 
@@ -671,6 +831,10 @@ class PerRowFunctionsTest
 
         private boolean unavailable;
 
+        private String standard = "sdtmig";
+
+        private @Nullable String version;
+
         Library(Map<String, String> aClasses)
         {
             classes = aClasses;
@@ -758,7 +922,14 @@ class PerRowFunctionsTest
         @Override
         public String getStandard()
         {
-            return "sdtmig";
+            return standard;
+        }
+
+
+        @Override
+        public @Nullable String getVersion()
+        {
+            return version;
         }
 
     }

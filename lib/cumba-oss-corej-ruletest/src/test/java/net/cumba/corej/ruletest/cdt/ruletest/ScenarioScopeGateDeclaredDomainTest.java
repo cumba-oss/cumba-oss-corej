@@ -105,6 +105,52 @@ class ScenarioScopeGateDeclaredDomainTest
     }
 
 
+    /**
+     * SRI-T5's class case (RV-P64T2b MED-2): the class the gate judges is placed on the declared
+     * resolver too — the sidecar's {@code Domain="FA"} makes the {@code DOMAIN}-less {@code FACE} a
+     * FINDINGS ABOUT dataset (the built-in map's FA row), as {@code DatasetRuleResolver} places the
+     * study's member, so a rule excluding that class skips it. On the scenario's own resolver the
+     * ladder reads the name {@code FACE}, which no tier places (the member carries no
+     * {@code FA}-prefixed column for the sniffer), and an undetermined class is admitted by a
+     * {@code Classes.Exclude} rule (and by a non-ADaM {@code Include}, which is why P0 SRI-M5 found
+     * no red on an Include case). Red under planted control (e):
+     * {@code datasetClass(…, aScenario.resolver())} — the rule runs on the declared member.
+     */
+    @Test
+    void theClassAxisPlacesADeclaredMemberUnderItsDeclaredDomainsClass(@TempDir Path aDir)
+        throws IOException
+    {
+        Files.writeString(aDir.resolve("define.xml"), define("FACE", "FA"), StandardCharsets.UTF_8);
+        String bare = """
+                dataset FACE label="Findings About - CE"
+                col STUDYID type=Char
+                col USUBJID type=Char
+                ---
+                S1 | S1-01
+                ---
+                """;
+        Rule excluding = rule("{\"Classes\":{\"Exclude\":[\"FINDINGS ABOUT\"]}}");
+        ScenarioRunResult declared = run(aDir, excluding,
+                "#test COREJ-XX0066 expect=skipped domain=FACE\n#define-xml define.xml\n", bare);
+        assertEquals(Outcome.PASS, declared.outcome(), declared.code() + " " + declared.detail());
+        assertTrue(!declared.scopeGate().inScope(), String.valueOf(declared.scopeGate()));
+        assertTrue(String.valueOf(declared.scopeGate().mismatch()).contains("FINDINGS ABOUT"),
+                String.valueOf(declared.scopeGate()));
+        // control: without the declaration nothing places FACE; the undetermined class runs
+        ScenarioRunResult undeclared = run(aDir, excluding,
+                "#test COREJ-XX0066 expect=violation domain=FACE\n#expectViolationCount 1\n", bare);
+        assertEquals(Outcome.PASS, undeclared.outcome(),
+                undeclared.code() + " " + undeclared.detail());
+        // pinned: the declared member is in scope of a rule including its class
+        ScenarioRunResult included = run(aDir,
+                rule("{\"Classes\":{\"Include\":[\"FINDINGS ABOUT\"]}}"),
+                "#test COREJ-XX0066 expect=violation domain=FACE\n#expectViolationCount 1\n"
+                        + "#define-xml define.xml\n",
+                bare);
+        assertEquals(Outcome.PASS, included.outcome(), included.code() + " " + included.detail());
+    }
+
+
     @Test
     void withoutTheSidecarTheMemberStaysOutOfScope(@TempDir Path aDir) throws IOException
     {
