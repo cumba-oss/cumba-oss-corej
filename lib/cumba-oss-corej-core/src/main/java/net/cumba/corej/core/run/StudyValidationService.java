@@ -2625,8 +2625,55 @@ public final class StudyValidationService
             throw new StudyValidationException("The rule-id map of the selected rule packages"
                     + " cannot be used: " + e.getMessage(), e);
         }
-        return new LoadedRules(OneRulePerId.collapse(all), idMap, selection.rulesDir(),
-                selection.manifest());
+        List<Rule> rules = OneRulePerId.collapse(all);
+        attachFormerScopes(rules, idMap);
+        return new LoadedRules(rules, idMap, selection.rulesDir(), selection.manifest());
+    }
+
+
+    /**
+     * Gives every loaded rule the ids the map merged into it, each with the removed rule's own
+     * {@code Scope} ({@code Rule.getFormerScopes()}, P51 B2): the dataset resolver decides them per
+     * dataset and the report names the datasets per former. An id the run loaded is never a former
+     * (B1 decision D2: the map is for ids that are gone).
+     */
+    static void attachFormerScopes(List<Rule> aRules, net.cumba.corej.core.RuleIdMap aMap)
+    {
+        if (aMap.isEmpty())
+        {
+            return;
+        }
+        Set<String> loaded = new java.util.HashSet<>();
+        for (Rule r : aRules)
+        {
+            loaded.add(r.effectiveId());
+        }
+        for (Rule r : aRules)
+        {
+            String id = r.effectiveId();
+            if (id == null)
+            {
+                continue;
+            }
+            List<net.cumba.corej.core.model.FormerScope> formers = new ArrayList<>();
+            for (String former : aMap.formersOf(id))
+            {
+                net.cumba.corej.core.model.RuleIdMapRow row = aMap.rowOf(former);
+                if (row == null || row.getScope() == null || loaded.contains(former))
+                {
+                    continue;
+                }
+                Rule scopeOnly = new Rule();
+                scopeOnly.setScope(row.getScope());
+                formers.add(new net.cumba.corej.core.model.FormerScope(former,
+                        java.util.Objects.requireNonNullElse(row.getMapClass(), "UNION"),
+                        scopeOnly));
+            }
+            if (!formers.isEmpty())
+            {
+                r.setFormerScopes(formers);
+            }
+        }
     }
 
 

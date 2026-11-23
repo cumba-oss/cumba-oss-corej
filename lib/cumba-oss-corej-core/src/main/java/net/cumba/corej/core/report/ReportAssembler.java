@@ -1012,6 +1012,12 @@ public final class ReportAssembler
 
         /** The subset of {@link #executed} its findings cap cut, sorted. */
         final TreeSet<String> capped = new TreeSet<>();
+
+        /**
+         * Per id merged into the rule, the data sets its own {@code Scope} covered, sorted (P51
+         * B2).
+         */
+        final Map<String, TreeSet<String>> formers = new LinkedHashMap<>();
     }
 
     /**
@@ -1028,6 +1034,14 @@ public final class ReportAssembler
         Map<String, RecheckFacts> out = new LinkedHashMap<>();
         for (DatasetExecutionSummary s : summaries)
         {
+            for (Map.Entry<String, List<String>> c : s.formerCoverage().entrySet())
+            {
+                RecheckFacts f = out.computeIfAbsent(c.getKey(), _ -> new RecheckFacts());
+                for (String former : c.getValue())
+                {
+                    f.formers.computeIfAbsent(former, _ -> new TreeSet<>()).add(s.domain());
+                }
+            }
             for (DatasetExecutionSummary.RuleExecution e : s.ruleExecutions())
             {
                 if (e.coreId() == null || !STATUS_EXECUTED.equals(e.status()))
@@ -1345,6 +1359,22 @@ public final class ReportAssembler
         {
             m.put(ReportSections.RULES_EXECUTED_DATASETS, List.copyOf(recheck.executed));
             m.put(ReportSections.RULES_CAPPED_DATASETS, List.copyOf(recheck.capped));
+            // P51 B2: the ids merged into this rule and the data sets each one's own Scope
+            // covered. ⛔ v2-only like the counts; absent on a rule nothing was merged into
+            if (rule != null && !rule.getFormerScopes().isEmpty())
+            {
+                List<Map<String, Object>> formers = new ArrayList<>();
+                for (net.cumba.corej.core.model.FormerScope f : rule.getFormerScopes())
+                {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id", f.id());
+                    row.put("class", f.mapClass());
+                    TreeSet<String> covered = recheck.formers.get(f.id());
+                    row.put("datasets", covered == null ? List.of() : List.copyOf(covered));
+                    formers.add(row);
+                }
+                m.put(ReportSections.RULES_FORMER_RULE_IDS, formers);
+            }
         }
         return m;
     }

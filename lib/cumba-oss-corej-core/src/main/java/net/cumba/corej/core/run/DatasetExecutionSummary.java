@@ -1,6 +1,7 @@
 package net.cumba.corej.core.run;
 
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,16 +29,50 @@ import org.jspecify.annotations.Nullable;
  *            per-rule outcome of every rule run against this domain (EXECUTED / SKIPPED / ERROR),
  *            including the expansion variable for generated rules and the reason a rule was not
  *            executed — surfaced for the per-run "rules by dataset" view
+ * @param formerCoverage
+ *            per rule id, the ids the run's rule-id map merged into the rule whose own
+ *            {@code Scope} admitted this dataset ({@code PLAN-bugfix-corej-rule-per-domain-copies}
+ *            B2: the report's {@code former_rule_ids} datasets); empty without a map
  */
 public record DatasetExecutionSummary(String domain, @Nullable String fileName, int rulesExecuted,
         int rulesTotal, int findings, long runtimeMillis, List<RuleError> errors,
-        List<RuleExecution> ruleExecutions)
+        List<RuleExecution> ruleExecutions, Map<String, List<String>> formerCoverage)
 {
 
     public DatasetExecutionSummary
     {
         errors = errors == null ? List.of() : List.copyOf(errors);
         ruleExecutions = ruleExecutions == null ? List.of() : List.copyOf(ruleExecutions);
+        formerCoverage = formerCoverage == null ? Map.of() : Map.copyOf(formerCoverage);
+    }
+
+
+    /**
+     * A summary without former coverage (a run without a rule-id map).
+     *
+     * @param domain
+     *            the dataset / domain name
+     * @param fileName
+     *            the source file name, when known
+     * @param rulesExecuted
+     *            number of rules that ran for this domain
+     * @param rulesTotal
+     *            total rules selected for the run
+     * @param findings
+     *            number of findings attributed to this domain
+     * @param runtimeMillis
+     *            this dataset's wall-clock validation time in milliseconds
+     * @param errors
+     *            errors encountered for this domain
+     * @param ruleExecutions
+     *            per-rule outcome of every rule run against this domain
+     */
+    public DatasetExecutionSummary(String domain, @Nullable String fileName, int rulesExecuted,
+            int rulesTotal, int findings, long runtimeMillis, List<RuleError> errors,
+            List<RuleExecution> ruleExecutions)
+    {
+        this(domain, fileName, rulesExecuted, rulesTotal, findings, runtimeMillis, errors,
+                ruleExecutions, Map.of());
     }
 
     /**

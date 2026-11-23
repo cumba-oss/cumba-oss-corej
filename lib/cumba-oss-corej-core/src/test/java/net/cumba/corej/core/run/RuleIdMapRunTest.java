@@ -438,6 +438,106 @@ class RuleIdMapRunTest
     }
 
     // ------------------------------------------------------------------
+    // B2: the report names the datasets each merged id covered (former_rule_ids)
+    // ------------------------------------------------------------------
+
+    private static final String ALIGNED = "COREJ-X-0005";
+
+    private static final String REST = "COREJ-X-0006";
+
+    @SuppressWarnings("unchecked")
+    private static @Nullable List<Map<String, Object>> formerRuleIds(StudyValidationResult aResult,
+            String aId)
+    {
+        Map<String, Object> row = aResult.rulesReport().stream()
+                .filter(r -> aId.equals(r.get("core_id"))).findFirst().orElseThrow();
+        return (List<Map<String, Object>>) row.get("former_rule_ids");
+    }
+
+
+    private static Map<String, Object> former(String aId, String aClass, String... aDatasets)
+    {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", aId);
+        m.put("class", aClass);
+        m.put("datasets", List.of(aDatasets));
+        return m;
+    }
+
+
+    @Test
+    void theReportNamesTheDatasetsEachMergedIdsOwnScopeCovered() throws IOException
+    {
+        // the survivor runs on BW and CL; 0002 covered CL, 0005 covered BW only (another map
+        // class), so a rating under 0002 follows its finding on CL and on nothing else
+        String map = MAP_ROW + ",\n"
+                + """
+                        "%s": {"survivor": "%s", "class": "ALIGN", "scope": {"Domains": {"Include": ["BW"]}}}"""
+                        .formatted(ALIGNED, SURVIVOR);
+        Path rules = corpus(map, map, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+
+            assertEquals(List.of(former(MERGED, "UNION", "CL"), former(ALIGNED, "ALIGN", "BW")),
+                    formerRuleIds(result, SURVIVOR));
+            assertEquals(null, formerRuleIds(result, DM_RULE),
+                    "a rule nothing was merged into carries no key: its row is unchanged");
+        }
+    }
+
+
+    @Test
+    void anOverlapSetsNamedAndRestFormersBothNameTheOverlap() throws IOException
+    {
+        // an overlap set: the general member (REST, its own Scope: every domain) and a per-domain
+        // member (CL) both covered CL; the REST one covered BW too
+        String map = MAP_ROW + ",\n"
+                + """
+                        "%s": {"survivor": "%s", "class": "UNION", "scope": {"Domains": {"Include": ["ALL"]}}}"""
+                        .formatted(REST, SURVIVOR);
+        Path rules = corpus(map, map, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+
+            assertEquals(List.of(former(MERGED, "UNION", "CL"), former(REST, "UNION", "BW", "CL")),
+                    formerRuleIds(result, SURVIVOR));
+        }
+    }
+
+
+    @Test
+    void aFormerWhoseScopeCoversNoDatasetOfTheRunIsListedWithNone() throws IOException
+    {
+        String map = """
+                "%s": {"survivor": "%s", "class": "GENERALISED", "scope": {"Domains": {"Include": ["EG"]}}}"""
+                .formatted(MERGED, SURVIVOR);
+        Path rules = corpus(map, map, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+
+            assertEquals(List.of(former(MERGED, "GENERALISED")), formerRuleIds(result, SURVIVOR));
+        }
+    }
+
+
+    @Test
+    void theV1ExportStripsFormerRuleIds() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, MAP_ROW, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+
+            assertTrue(formerRuleIds(result, SURVIVOR) != null, "present in v2");
+            String v1 = String.valueOf(result.sections().toExportDocument());
+            assertTrue(!v1.contains("former_rule_ids"), "v1 is frozen: " + v1);
+        }
+    }
+
+    // ------------------------------------------------------------------
     // The study
     // ------------------------------------------------------------------
 
