@@ -751,16 +751,23 @@ public final class ScenarioRunner
         // on the resolver the run reads - the Define's declared domains included (EB2, one
         // wiring, as LibraryValidator.buildResolver) - so a DOMAIN-less FACE its sidecar declares
         // FA is scoped FA, exactly as DatasetRuleResolver scopes it
+        // PLAN-bugfix-define-declared-domain-reads (P70, DDR-D8): every scenario table whose
+        // one-argument domain read differs from this two-argument one is read through a view that
+        // declares the Define's domain (production's DomainAliases slot), so the evaluated rule's
+        // library and model reads answer what the scope answers; the parsed scenario is never
+        // mutated, and the run gets the very view object the resolver resolves for the primary
+        DeclaredViews views = declaredViews(aScenario, define.provider());
+        OverlayDataTable primary = views.viewOf(aScenario, aPrimary);
         DatasetResolver.WithInventory resolver = DatasetResolver.WithInventory
-                .withDeclaredDomains(aScenario.resolver(), define.provider());
+                .withDeclaredDomains(views.resolver(), define.provider());
         // Inline provider for normal scenarios; a real CDISC-Library provider for #library-ref
         // scenarios (aborts when no Library is configured).
         LibraryResolution libraryResolution = resolveLibrary(aScenario, aEnvironment.store(),
                 aEnvironment.companions());
         String scopeMismatch = ScenarioScopeGate
                 .describeScopeMismatch(
-                        aRule, aScenario.getUseCase(), aPrimary, ScenarioDeclaredScopeProvider
-                                .datasetClass(aPrimary, libraryResolution.provider(), resolver),
+                        aRule, aScenario.getUseCase(), primary, ScenarioDeclaredScopeProvider
+                                .datasetClass(primary, libraryResolution.provider(), resolver),
                         resolver);
         if (scopeMismatch != null)
         {
@@ -793,7 +800,7 @@ public final class ScenarioRunner
         String scenarioMismatch;
         try
         {
-            scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, aPrimary, library,
+            scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, primary, library,
                     resolver);
         }
         catch (ScenarioScopeGate.UndeclarableScenarioException e)
@@ -829,7 +836,7 @@ public final class ScenarioRunner
         ScenarioDeclaredScopeProvider.Slots slots;
         try
         {
-            slots = ScenarioDeclaredScopeProvider.install(aPrimary, library, defineProvider,
+            slots = ScenarioDeclaredScopeProvider.install(primary, library, defineProvider,
                     aScenario.getSource(), ScenarioScopeGate.readsDeclaredAdamTier(aRule));
         }
         catch (ScenarioDeclaredScopeProvider.MissingCarrierException e)
@@ -861,10 +868,10 @@ public final class ScenarioRunner
         // dataset's CDISC domain code exactly as the product computes it (LibraryValidator's
         // cdiscDomainOf on the declared resolver), never the file name - on a split QSCG with
         // DOMAIN = QS, --SEQ is QSSEQ (SDTMIG Splitting Domains rule 2)
-        EvalOutcome outcome = evaluate(aRule, aPrimary, resolver,
-                engineDomainOf(aPrimary, resolver), library, defineProvider, dictionaries, vlm,
-                aScenario.getRunLevel(), Set.copyOf(aScenario.getReportedAbsent()), aObserver,
-                results, collectedDates(aScenario));
+        EvalOutcome outcome = evaluate(aRule, primary, resolver, engineDomainOf(primary, resolver),
+                library, defineProvider, dictionaries, vlm, aScenario.getRunLevel(),
+                Set.copyOf(aScenario.getReportedAbsent()), aObserver, results,
+                collectedDates(aScenario));
         return new ScenarioEvaluation(ScopeGate.IN, outcome, results, null);
     }
 
@@ -1006,7 +1013,102 @@ public final class ScenarioRunner
             }
             define = axis.provider();
         }
-        return DatasetResolver.WithInventory.withDeclaredDomains(aScenario.resolver(), define);
+        // P70 (DDR-D8): over the declared views, as evaluate reads them
+        return DatasetResolver.WithInventory
+                .withDeclaredDomains(declaredViews(aScenario, define).resolver(), define);
+    }
+
+    /**
+     * {@code PLAN-bugfix-define-declared-domain-reads} (P70, DDR-D8): a scenario's tables as one
+     * evaluation reads them — each parsed table, or, where its one-argument domain read
+     * ({@code CdiscDomainResolver.cdiscDomainOf(table)}) differs from the two-argument read over
+     * the scenario's Define ({@code cdiscDomainOf(table, resolver)}: a member without a usable
+     * {@code DOMAIN} cell that the Define declares), a view over it declaring the Define's domain
+     * ({@code CdiscDomainResolver.DECLARED_DOMAIN_KEY}) — the slot the study run sets in
+     * {@code StudyValidationService.DomainAliases}. The parsed tables are never mutated (the rule
+     * editor and the replays reuse them); without a Define the parsed tables are returned as they
+     * are.
+     *
+     * @param tables
+     *            the tables, in the scenario's order, parsed or viewed
+     * @param resolver
+     *            the scenario's resolver over them
+     * @param define
+     *            the Define provider the views declare from, or {@code null}
+     */
+    record DeclaredViews(List<OverlayDataTable> tables, DatasetResolver.WithInventory resolver,
+            @Nullable MetadataProvider define)
+    {
+
+        /**
+         * The table the run evaluates for {@code aPrimary}: the very object {@link #resolver}
+         * resolves when {@code aPrimary} is one of the scenario's parsed tables (core compares the
+         * evaluated table by identity), else {@code aPrimary}'s own view.
+         *
+         * @param aScenario
+         *            the scenario these views were built from
+         * @param aPrimary
+         *            the primary handed in
+         * @return the primary as the run reads it
+         */
+        OverlayDataTable viewOf(RuleTestScenario aScenario, OverlayDataTable aPrimary)
+        {
+            List<OverlayDataTable> parsed = aScenario.getDatasets();
+            for (int i = 0; i < parsed.size(); i++)
+            {
+                if (parsed.get(i) == aPrimary)
+                {
+                    return tables.get(i);
+                }
+            }
+            return define == null ? aPrimary
+                    : declaredView(aPrimary,
+                            DatasetResolver.WithInventory.withDeclaredDomains(resolver, define));
+        }
+    }
+
+    /**
+     * {@link DeclaredViews} of {@code aScenario} under {@code aDefine}.
+     *
+     * @param aScenario
+     *            the scenario
+     * @param aDefine
+     *            its Define provider (the sidecar's or the inline double), or {@code null}
+     * @return the views
+     */
+    static DeclaredViews declaredViews(RuleTestScenario aScenario,
+            @Nullable MetadataProvider aDefine)
+    {
+        if (aDefine == null)
+        {
+            return new DeclaredViews(aScenario.getDatasets(), aScenario.resolver(), null);
+        }
+        DatasetResolver.WithInventory declaring = DatasetResolver.WithInventory
+                .withDeclaredDomains(aScenario.resolver(), aDefine);
+        List<OverlayDataTable> tables = new ArrayList<>();
+        for (OverlayDataTable t : aScenario.getDatasets())
+        {
+            tables.add(declaredView(t, declaring));
+        }
+        return new DeclaredViews(List.copyOf(tables), ScenarioResolver.of(tables), aDefine);
+    }
+
+
+    /** {@code aTable}, or its view declaring the two-argument domain where the reads differ. */
+    private static OverlayDataTable declaredView(OverlayDataTable aTable,
+            DatasetResolver.WithInventory aDeclaring)
+    {
+        String placed = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(aTable,
+                aDeclaring);
+        if (placed.isBlank() || placed.equalsIgnoreCase(
+                net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(aTable)))
+        {
+            return aTable;
+        }
+        OverlayDataTable view = new OverlayDataTable(aTable);
+        view.setTableMetaData(net.cumba.corej.core.metadata.CdiscDomainResolver.DECLARED_DOMAIN_KEY,
+                placed.strip().toUpperCase(Locale.ROOT));
+        return view;
     }
 
 

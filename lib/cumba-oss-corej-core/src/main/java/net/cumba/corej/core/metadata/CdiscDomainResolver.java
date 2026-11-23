@@ -56,11 +56,15 @@ public final class CdiscDomainResolver
      * {@code PLAN-corej-engine-cdash-metadata} P5 (E-7, CE-Q3 (a), CE-D14 (ii)): the key of the
      * table-level custom metadata entry ({@code DataTableMeta#getMetaData(String)}) that carries a
      * data set's <b>declared</b> CDISC domain — a declaration source of the same kind as the
-     * Define-XML's, set once by the run that loads the data set (the run's dataset → domain alias
-     * map, {@code StudyValidationParams#datasetDomainAliases}; {@link DeclaredDomainTable}). The
-     * data set carries its own identity, so every domain reader sees it without a resolver, a
-     * static or a thread-local. Precedence: the row-0 {@code DOMAIN} cell, then the Define's
-     * declaration, then this, then the name.
+     * Define-XML's, set once by the run that loads the data set ({@link DeclaredDomainTable}): the
+     * run's alias (the dataset → domain alias map,
+     * {@code StudyValidationParams#datasetDomainAliases}), or the Define-XML's declaration of a
+     * member without a {@code DOMAIN} cell ({@code PLAN-bugfix-define-declared-domain-reads}, P70:
+     * set where it differs from the alias or the name, so the one-argument
+     * {@link #cdiscDomainOf(IDataTable)} answers what the two-argument read over the run's Define
+     * answers). The data set carries its own identity, so every domain reader sees it without a
+     * resolver, a static or a thread-local. Precedence: the row-0 {@code DOMAIN} cell, then the
+     * Define's declaration, then the alias, then the name.
      */
     public static final String DECLARED_DOMAIN_KEY = "corej.declaredDomain";
 
@@ -110,8 +114,9 @@ public final class CdiscDomainResolver
      * ({@code DomainOfHead#namedByTheModel}: {@code SUPP…}, {@code SQ…}, RELREC, RELSUB, RELSPEC,
      * RELREF, POOLDEF, APRELSUB — no {@code DOMAIN} variable at any SDTM version, so the cell is an
      * extra variable; {@code PLAN-engine-gap-model-column-order-supp-relrec} MCO-D3).</li>
-     * <li>The data set's own declared domain ({@link #declaredDomainOf}: the run's dataset → domain
-     * alias, P5 / E-7).</li>
+     * <li>The data set's own declared domain ({@link #declaredDomainOf}: the run's alias, or the
+     * Define-XML's declaration of a member without a {@code DOMAIN} cell, which the run sets in the
+     * same slot — P5 / E-7, P70).</li>
      * <li>{@link SplitDatasets#unsplitName(String)} of the member name — handles digit- and SUPP/AP
      * letter-suffix splits.</li>
      * <li>Raw member name as a final fallback.</li>

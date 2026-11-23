@@ -394,6 +394,15 @@ public final class StudyValidationService
                             datatableDefine)
                     : datatableDefine;
         }
+        // PLAN-bugfix-define-declared-domain-reads (P70, DDR-D4): the Define reaches the loaders
+        // here, once, before anything loads a data set (phase B's Trial Summary read and the
+        // declared-scenario check are the first loads); a member without a DOMAIN cell then
+        // carries the Define's domain to every domain read, the one-argument ones included
+        aliases.bindDefine(defineProvider);
+        // DDR-D15 (RV-P70 LOW-1): an external reference the Define's declaration of a primary
+        // member shadows is dropped, as loadReferenceLibrary drops one an alias shadows
+        dropReferencesShadowedByDefine(externalReferences,
+                definedPrimaryDomains(defineProvider, datasets, loaded.references()));
         // Per-record value-level metadata resolver (Value Check against Define XML VLM). Built from
         // the same parsed model as defineProvider; null when no Define-XML (or no ValueListDef) is
         // present, so VLM rules SKIP via the DEFINE provider gate exactly like defineProvider.
@@ -1032,7 +1041,8 @@ public final class StudyValidationService
      * URI; no standard filter is applied. Every member of the library becomes a lazily-loaded
      * reference dataset on the validator. Domain names already present in the target library or in
      * the in-library reference set are skipped (logged at INFO) — targets must take precedence over
-     * external references.
+     * external references. A domain the run's Define-XML declares for a primary member is known
+     * only after the Define is parsed; {@link #dropReferencesShadowedByDefine} applies it then.
      */
     private static List<ReferenceDataset> loadReferenceLibrary(IDataTableManager manager,
             String refPath, List<DatasetEntry> targetDatasets, LoadedLibrary inLibraryRefs,
@@ -1092,6 +1102,84 @@ public final class StudyValidationService
                     name);
         }
         return out;
+    }
+
+
+    /**
+     * {@code PLAN-bugfix-define-declared-domain-reads} DDR-D15 (RV-P70 LOW-1): the domains the
+     * run's Define-XML declares for the primary members — the targets and the in-library
+     * references, keyed by member name as {@link DomainAliases#aliasedDomain} keys an alias — upper
+     * case. A supplemental or relationship data set declares none (its Define {@code Domain} is the
+     * parent's, MCO-D3). Like the alias, the declaration is taken without loading the member, so a
+     * row-0 {@code DOMAIN} cell that overrides it is not seen here.
+     *
+     * @param aDefine
+     *            the run's Define-XML provider, or {@code null}
+     * @param aTargets
+     *            the run's targets
+     * @param aInLibrary
+     *            the in-library references
+     * @return the declared domains, empty without a Define
+     */
+    private static Set<String> definedPrimaryDomains(@Nullable MetadataProvider aDefine,
+            List<DatasetEntry> aTargets, List<ReferenceDataset> aInLibrary)
+    {
+        if (aDefine == null)
+        {
+            return Set.of();
+        }
+        List<String> members = new ArrayList<>();
+        aTargets.forEach(d -> members.add(d.domain()));
+        aInLibrary.forEach(r -> members.add(r.domain()));
+        Set<String> declared = new LinkedHashSet<>();
+        for (String member : members)
+        {
+            String key = stripExtUpper(member);
+            if (net.cumba.datatable.study.DomainOfHead.namedByTheModel(key))
+            {
+                continue;
+            }
+            String domain = aDefine.getDeclaredDatasetDomain(key);
+            if (domain != null && !domain.isBlank())
+            {
+                declared.add(domain.strip().toUpperCase(Locale.ROOT));
+            }
+        }
+        return declared;
+    }
+
+
+    /**
+     * DDR-D15: removes from {@code aExternal} every reference whose name is one of
+     * {@code aDeclared} — a reference {@code AE} beside a primary {@code AE_EXPORT} the Define
+     * declares {@code AE} would join its family and shadow it in a cross-dataset read of
+     * {@code AE}, exactly the case {@link #loadReferenceLibrary} skips for an alias. Logged as that
+     * skip is.
+     *
+     * @param aExternal
+     *            the external references, edited in place
+     * @param aDeclared
+     *            the Define-declared domains of the primary members, upper case
+     */
+    private static void dropReferencesShadowedByDefine(List<ReferenceDataset> aExternal,
+            Set<String> aDeclared)
+    {
+        if (aDeclared.isEmpty())
+        {
+            return;
+        }
+        aExternal.removeIf(ref ->
+        {
+            if (!aDeclared.contains(ref.domain().toUpperCase(Locale.ROOT)))
+            {
+                return false;
+            }
+            LOGGER.log(System.Logger.Level.INFO,
+                    "  [reference-data] skipped {0} — domain already loaded from primary library"
+                            + " (declared by the Define-XML)",
+                    ref.domain());
+            return true;
+        });
     }
 
 
@@ -3675,10 +3763,32 @@ public final class StudyValidationService
      * dataset filter matches members ({@link #stripExtUpper}). A member it names loads as a
      * {@link DeclaredDomainTable}, so the data set carries its declared domain to every domain
      * reader; an alias naming no member is a warning, as an unmatched {@code --dataset} is.
-     * Confined to one run's loading (single-threaded); the suppliers it hands out only read.
+     *
+     * <p>
+     * {@code PLAN-bugfix-define-declared-domain-reads} (P70, DDR-D2–D7): the same slot carries the
+     * run's Define-XML declaration of a member without a usable {@code DOMAIN} cell. The Define is
+     * parsed after the suppliers are built, so it is bound late ({@link #bindDefine}, once, right
+     * after the parse); a loaded table then declares the Define's domain exactly where the two
+     * domain reads differ ({@link #declaredByDefine}), so every one-argument read
+     * ({@code CdiscDomainResolver.cdiscDomainOf(table)}) answers what the run places it under. A
+     * supplier invoked before the binding throws — a loud tripwire, never a silently undeclared
+     * table.
+     * </p>
+     *
+     * Confined to one run's loading (single-threaded); the suppliers it hands out only read. The
+     * binding happens before the validator is built, so before any rule thread loads a table; the
+     * two fields are volatile all the same.
      */
     static final class DomainAliases
     {
+
+        /**
+         * DDR-D4: the run's Define-XML provider, once bound; {@code null} when the run has none.
+         */
+        private volatile @Nullable MetadataProvider define;
+
+        /** DDR-D4: whether {@link #bindDefine} has run. */
+        private volatile boolean bound;
 
         private final Map<String, String> byMember = new LinkedHashMap<>();
 
@@ -3729,8 +3839,60 @@ public final class StudyValidationService
 
 
         /**
+         * DDR-D4: binds the run's Define-XML provider — once, after the parse and before any
+         * supplier this instance handed out is invoked.
+         *
+         * @param aDefine
+         *            the run's Define-XML provider, or {@code null} when the run has none
+         * @throws IllegalStateException
+         *             when called a second time
+         */
+        void bindDefine(@Nullable MetadataProvider aDefine)
+        {
+            if (bound)
+            {
+                throw new IllegalStateException("the run's Define-XML is bound once");
+            }
+            define = aDefine;
+            bound = true;
+        }
+
+
+        /**
+         * DDR-D2: {@code aTable}, or — where the two domain reads differ, that is, when the Define
+         * declares the domain of a member without a usable {@code DOMAIN} cell (and the member is
+         * not a supplemental / relationship / Model-named data set) and that domain is not already
+         * the member's alias or name — the table declaring the Define's domain
+         * ({@link DeclaredDomainTable#declare}, which re-declares an aliased table from its base
+         * and keeps a declared scenario). Every other table is returned as is, the same object.
+         *
+         * @param aTable
+         *            the loaded table
+         * @param aDefine
+         *            the run's Define-XML provider, or {@code null}
+         * @return {@code aTable}, or the declaring table
+         */
+        static IDataTable declaredByDefine(IDataTable aTable, @Nullable MetadataProvider aDefine)
+        {
+            if (aDefine == null)
+            {
+                return aTable;
+            }
+            String placed = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(aTable,
+                    DatasetResolver.WithInventory.withDeclaredDomains(NO_INVENTORY, aDefine));
+            if (placed.isBlank() || placed.equalsIgnoreCase(
+                    net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(aTable)))
+            {
+                return aTable;
+            }
+            return DeclaredDomainTable.declare(aTable, placed);
+        }
+
+
+        /**
          * {@code aLoad} as it loads member {@code aMember}: unchanged when no alias names it, else
-         * the loaded table declaring the alias's domain.
+         * the loaded table declaring the alias's domain; then, once the Define is bound, the
+         * Define's domain where it differs ({@link #declaredByDefine}).
          */
         Supplier<IDataTable> declaring(@Nullable String aMember, Supplier<IDataTable> aLoad)
         {
@@ -3750,6 +3912,21 @@ public final class StudyValidationService
 
         private Supplier<IDataTable> declaringDomain(@Nullable String aMember,
                 Supplier<IDataTable> aLoad)
+        {
+            Supplier<IDataTable> aliased = aliasing(aMember, aLoad);
+            return () ->
+            {
+                if (!bound)
+                {
+                    throw new IllegalStateException("data set " + aMember
+                            + " was loaded before the run's Define-XML was bound");
+                }
+                return declaredByDefine(aliased.get(), define);
+            };
+        }
+
+
+        private Supplier<IDataTable> aliasing(@Nullable String aMember, Supplier<IDataTable> aLoad)
         {
             String key = stripExtUpper(aMember == null ? "" : aMember);
             String domain = byMember.get(key);
@@ -3889,11 +4066,11 @@ public final class StudyValidationService
     }
 
     /**
-     * P68 (DSD-D1, RV-P68T2a LOW-1): the inventory {@link #checkDeclaredScenarios} wraps with the
-     * run's Define — empty. {@code CdiscDomainResolver.cdiscDomainOf(table, resolver)} reads a
-     * resolver only through {@code declaredDomainOf}, which the wrapper answers from the Define
-     * alone; nothing reads {@code resolve} or {@code availableDatasets} here, so the inventory
-     * lists no data set.
+     * P68 (DSD-D1, RV-P68T2a LOW-1): the inventory {@link #checkDeclaredScenarios} and
+     * {@link DomainAliases#declaredByDefine} (P70) wrap with the run's Define — empty.
+     * {@code CdiscDomainResolver.cdiscDomainOf(table, resolver)} reads a resolver only through
+     * {@code declaredDomainOf}, which the wrapper answers from the Define alone; nothing reads
+     * {@code resolve} or {@code availableDatasets} here, so the inventory lists no data set.
      */
     private static final DatasetResolver.WithInventory NO_INVENTORY = new DatasetResolver.WithInventory()
     {

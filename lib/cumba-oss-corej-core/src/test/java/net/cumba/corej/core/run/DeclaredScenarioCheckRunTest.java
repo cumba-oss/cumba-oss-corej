@@ -317,9 +317,11 @@ class DeclaredScenarioCheckRunTest
     // places the member under — the Define-declared one for a member without a DOMAIN value
     // ------------------------------------------------------------------
 
-    // The DEMOG cases observe the placement through the scenario-scoped probe (placedInThree): the
-    // column-order probe's get_column_order_from_library reads the member's own domain, not the
-    // Define-declared one, so it cannot see a DEMOG placed under DM.
+    // The DEMOG cases observe the placement through the scenario-scoped probe (placedInThree);
+    // since
+    // P70 (PLAN-bugfix-define-declared-domain-reads) the column-order probe reads the
+    // Define-declared
+    // domain too (DDR-T1, DDR-T5 below).
 
 
     /** The data set {@code DEMOG}, file {@code demog.csv}, no {@code DOMAIN} column. */
@@ -413,6 +415,56 @@ class DeclaredScenarioCheckRunTest
     {
         assertTrue(placedInThree(run(demog(), Map.of("DEMOG", "DM:" + THREE), define("DEMOG", "DM"),
                 Map.of("DEMOG", "LB"))));
+    }
+
+    // ------------------------------------------------------------------
+    // P70 (PLAN-bugfix-define-declared-domain-reads): the library reads of a member without a
+    // DOMAIN value read the Define-declared domain, as the run's scope and placement do
+    // ------------------------------------------------------------------
+
+
+    /**
+     * DDR-T1: {@code get_column_order_from_library()} on {@code DEMOG} the Define declares
+     * {@code DM} reads DM's fields — the inferred single-field scenario undeclared (BRTHDD absent:
+     * one violation), the declared three-field scenario declared (none). Red before P70: SKIPPED,
+     * "CDASHIG 2-3 defines no domain DEMOG".
+     */
+    @Test
+    void theLibraryReadsOfADefineDeclaredMemberReadItsDefineDomain() throws IOException
+    {
+        Path define = define("DEMOG", "DM");
+        assertEquals(1, probeViolations(run(demog(), Map.of(), define, Map.of())),
+                "undeclared: inference places DEMOG in DM's single-field scenario");
+        assertEquals(0,
+                probeViolations(run(demog(), Map.of("DEMOG", "DM:" + THREE), define, Map.of())),
+                "declared: DM's three-field scenario");
+    }
+
+
+    /**
+     * DDR-T5: the Define's domain wins over the alias in the library reads too, and the declared
+     * scenario survives the re-declaration. Red before P70: the read took the alias {@code LB},
+     * which this CDASHIG does not define (SKIPPED).
+     */
+    @Test
+    void theLibraryReadsTakeTheDefineOverTheAlias() throws IOException
+    {
+        Path define = define("DEMOG", "DM");
+        assertEquals(1, probeViolations(run(demog(), Map.of(), define, Map.of("DEMOG", "LB"))));
+        assertEquals(0, probeViolations(
+                run(demog(), Map.of("DEMOG", "DM:" + THREE), define, Map.of("DEMOG", "LB"))));
+    }
+
+
+    /** DDR-T4 control: without a Define the library read of {@code DEMOG} still SKIPs. */
+    @Test
+    void withoutADefineTheLibraryReadOfDemogSkips() throws IOException
+    {
+        List<DatasetExecutionSummary.RuleExecution> runs = run(demog(), Map.of(), null, Map.of())
+                .executionSummaries().stream().flatMap(s -> s.ruleExecutions().stream())
+                .filter(e -> "P-DM-ORDER".equals(e.coreId())).toList();
+        assertEquals(1, runs.size(), runs::toString);
+        assertEquals("SKIPPED", runs.get(0).status(), () -> runs.get(0).toString());
     }
 
 }
