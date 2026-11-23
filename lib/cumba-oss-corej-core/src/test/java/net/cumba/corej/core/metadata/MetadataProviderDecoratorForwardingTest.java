@@ -172,6 +172,9 @@ class MetadataProviderDecoratorForwardingTest
                 p.getModelQualifierName("Dose"));
         assertEquals(codetableAnswer("FB"), p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
+        // PLAN-feature-store-iso3166-countries ISO-D7: the reference lists are the fallback's
+        assertEquals(net.cumba.corej.core.exec.ReferenceTermsAnswer.served(List.of("FB", "LIST")),
+                p.getReferenceTerms("LIST"));
     }
 
 
@@ -232,6 +235,8 @@ class MetadataProviderDecoratorForwardingTest
                 p.getCodetableTerms("ONCOLOGY", "RS", List.of("RSCAT", "RSTESTCD"),
                         net.cumba.cdisc.metadata.store.CodetableRole.UNIT),
                 "a Define-XML carries no codetables");
+        assertEquals(net.cumba.corej.core.exec.ReferenceTermsAnswer.NO_STORE,
+                p.getReferenceTerms("ISO3166-1-ALPHA3"), "nor reference lists");
         assertEquals(Map.of(), p.getCodelistCodeMap("AE", "AESEV"));
         assertEquals(Optional.empty(), p.getCodelist("C66769"));
         assertEquals(Optional.empty(), p.isCodelistExtensible("C66769"));
@@ -324,6 +329,8 @@ class MetadataProviderDecoratorForwardingTest
                 p.getModelQualifierName("Dose"));
         assertEquals(codetableAnswer("BASE"), p.getCodetableTerms("ONCOLOGY", "RS",
                 List.of("RSCAT", "RSTESTCD"), net.cumba.cdisc.metadata.store.CodetableRole.UNIT));
+        assertEquals(net.cumba.corej.core.exec.ReferenceTermsAnswer.served(List.of("BASE", "LIST")),
+                p.getReferenceTerms("LIST"), "ISO-D7: the reference lists are the base's");
         assertEquals("BASE:define-version", p.getDefineVersion());
         assertEquals("BASE:bound-define-version", p.getBoundDefineVersion(),
                 "PLAN-engine-gap-define-version-accessor: the bound define's version, the base's");
@@ -478,6 +485,13 @@ class MetadataProviderDecoratorForwardingTest
         {
             return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(Map.of(
                     List.of(tag, aCodetable, aDomain, aRole.name()), List.copyOf(aKeyVariables)));
+        }
+
+
+        @Override
+        public net.cumba.corej.core.exec.ReferenceTermsAnswer getReferenceTerms(String aList)
+        {
+            return net.cumba.corej.core.exec.ReferenceTermsAnswer.served(List.of(tag, aList));
         }
 
 

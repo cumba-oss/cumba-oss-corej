@@ -12967,6 +12967,10 @@ public final class ExprCompiler
                     Map.entry("max_value_length",
                             map1(net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNIT_PARAMETER,
                                     net.cumba.corej.core.expr.eval.spi.BuiltinFunctions.UNITS)),
+                    // PLAN-feature-store-iso3166-countries ISO-D7: the reference list named
+                    Map.entry(net.cumba.corej.core.exec.LibraryLists.REFERENCE_TERMS,
+                            map1(net.cumba.corej.core.exec.LibraryLists.LIST_PARAMETER,
+                                    net.cumba.corej.core.exec.LibraryLists.REFERENCE_LISTS)),
                     Map.entry(net.cumba.corej.core.exec.LibraryLists.CODELIST_TERMS,
                             map2(net.cumba.corej.core.exec.LibraryLists.LEVEL_PARAMETER,
                                     net.cumba.corej.core.exec.LibraryLists.LEVELS,

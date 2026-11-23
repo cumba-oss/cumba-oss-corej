@@ -899,6 +899,13 @@ public final class ScenarioDeclaredScopeProvider implements MetadataProvider
 
 
     @Override
+    public net.cumba.corej.core.exec.ReferenceTermsAnswer getReferenceTerms(String aList)
+    {
+        return base.getReferenceTerms(aList);
+    }
+
+
+    @Override
     public Map<String, String> getCodelistCodeMap(String aDomain, String aVariable)
     {
         return base.getCodelistCodeMap(aDomain, aVariable);

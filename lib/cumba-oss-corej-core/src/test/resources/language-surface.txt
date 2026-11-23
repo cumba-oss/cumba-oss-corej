@@ -126,6 +126,7 @@ put(x:unknown, format:string) kind=value elementwise
 putn(x:unknown, format:string) kind=value elementwise
 read_value(name:unknown, domain:dataset-reference, filter:unknown?, mode:string, group:list<column-reference>?, keep_missings:boolean?) kind=value
 record_count(domain:dataset-reference?, filter:unknown?, group:list<column-reference>?, keep_missings:boolean?, regex:regex?) kind=value
+reference_terms(list:string) kind=value aggregate provider=library
 referenced_dataset_variables(name:column-reference, qualifiers:boolean?) kind=value
 referenced_domain_class(name:column-reference) kind=value provider=library
 referenced_key_is_unique(dataset:unknown@name, key_variable:unknown, keys:list<column-reference>?, keep_missings:boolean?) kind=value
@@ -435,6 +436,7 @@ pk_unit_terms.normalization: literal {dose,none,weight}
 present_on_multiple_rows_within.keep_missings: literal boolean plan-build
 read_value.keep_missings: literal boolean plan-build
 record_count.keep_missings: literal boolean plan-build
+reference_terms.list: literal {ISO3166-1-ALPHA3}
 referenced_key_is_unique.keep_missings: literal boolean plan-build
 referenced_library_variables.core: literal-list {Exp,HR,O,Perm,R/C,Req}
 row_max.name_pattern: literal

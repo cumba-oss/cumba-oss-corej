@@ -85,8 +85,8 @@ class ListFunctionsTest
                 LibraryLists.STANDARD_DOMAINS, LibraryLists.GET_DATASET_FILTERED_VARIABLES,
                 LibraryLists.NATURAL_KEY_VARIABLES, LibraryLists.GET_MODEL_FILTERED_VARIABLES,
                 LibraryLists.VALID_CODELIST_DATES, LibraryLists.CODELIST_TERMS,
-                LibraryLists.CT_CLASS_TERMS, ParentModelColumnOrder.NAME, CdashModelReads.ROOTS,
-                CdashModelReads.TIMING_FIELDS))
+                LibraryLists.CT_CLASS_TERMS, LibraryLists.REFERENCE_TERMS,
+                ParentModelColumnOrder.NAME, CdashModelReads.ROOTS, CdashModelReads.TIMING_FIELDS))
         {
             assertEquals(ProviderNeed.LIBRARY, descriptor(name).provider(), name);
         }
@@ -106,8 +106,9 @@ class ListFunctionsTest
         // +1 ct_class_terms (PLAN-ct-class-exemption-data-rules CC1); +2 the CDASH Model reads
         // (PLAN-corej-engine-pack-l-gaps G-513); +1 pk_unit_terms (U4); +1
         // collected_date_convention (P10b); +1 define_no_data_dataset_names
-        // (PLAN-engine-gap-define-has-no-data row 6b)
-        assertEquals(29, ListFunctionSupport.FUNCTION_NAMES.size());
+        // (PLAN-engine-gap-define-has-no-data row 6b); +1 reference_terms
+        // (PLAN-feature-store-iso3166-countries ISO-D7)
+        assertEquals(30, ListFunctionSupport.FUNCTION_NAMES.size());
     }
 
     // ============================================================ the LIBRARY walks
@@ -710,6 +711,10 @@ class ListFunctionsTest
             assertUnusable(ParentModelColumnOrder.NAME, ProviderNeed.Kind.LIBRARY,
                     () -> ParentModelColumnOrder.evaluate(run(dm, lib),
                             List.of(ConstVector.of("DM"))));
+            // PLAN-feature-store-iso3166-countries ISO-T9
+            assertUnusable(LibraryLists.REFERENCE_TERMS, ProviderNeed.Kind.LIBRARY,
+                    () -> LibraryLists.referenceTerms(run(dm, lib),
+                            List.of(ConstVector.of("ISO3166-1-ALPHA3"))));
         }
         assertEquals(0, degraded.asked, "a degraded Library that cannot answer is never asked");
     }

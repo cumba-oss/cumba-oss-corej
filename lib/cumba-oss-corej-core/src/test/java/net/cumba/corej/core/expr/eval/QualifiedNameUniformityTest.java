@@ -354,6 +354,7 @@ class QualifiedNameUniformityTest
             record_count | group | N | V:record_count(group=[@G])
             record_count | keep_missings | - | static boolean
             record_count | regex | - | static regex
+            reference_terms | list | - | static string (a closed vocabulary, PLAN-feature-store-iso3166-countries ISO-D7)
             referenced_dataset_variables | name | N | V:referenced_dataset_variables(@R)
             referenced_dataset_variables | qualifiers | - | static boolean literal, read once per call (runbook W1b VA, V3)
             referenced_domain_class | name | N | X:provider — operandPlan channel; needs a LIBRARY fixture ; C4:V:referenced_domain_class(@S)
@@ -898,7 +899,7 @@ class QualifiedNameUniformityTest
     {
         // +1 descriptor / +2 parameters / +1 accessor since PLAN-library-template-label-resolution
         // (matches_label_template(label, template) and label_template(…, "LIBRARY")).
-        assertEquals(179, FunctionRegistry.all().size(),
+        assertEquals(180, FunctionRegistry.all().size(),
                 "registered descriptors (165 + any / all / none / joined, PLAN-cg0218; + 2"
                         + " column-status predicates, PLAN-present-empty-column-fold; + the nullary"
                         + " get_permitted_column_order, PLAN-permitted-addition-position; + union,"
@@ -921,8 +922,9 @@ class QualifiedNameUniformityTest
                         + " + define_variable_term_code, PLAN-corej-engine-pack-l-gaps EG-FSC-03;"
                         + " + pk_normalization / pk_unit_terms, U4; + collected_date_convention,"
                         + " P10b; + define_no_data_dataset_names, PLAN-engine-gap-define-has-no-data;"
-                        + " + define_version, PLAN-engine-gap-define-version-accessor)");
-        assertEquals(324,
+                        + " + define_version, PLAN-engine-gap-define-version-accessor;"
+                        + " + reference_terms, PLAN-feature-store-iso3166-countries)");
+        assertEquals(325,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -960,7 +962,8 @@ class QualifiedNameUniformityTest
                         + " referenced_library_variables, class of cdash_model_roots,"
                         + " PLAN-corej-engine-pack-l-gaps G-517 / EG-FSC-02 / G-513; + name of"
                         + " define_variable_term_code, EG-FSC-03; + code of pk_normalization and"
-                        + " normalization of pk_unit_terms, U4)");
+                        + " normalization of pk_unit_terms, U4; + list of reference_terms,"
+                        + " PLAN-feature-store-iso3166-countries)");
         assertEquals(39, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
@@ -1072,7 +1075,8 @@ class QualifiedNameUniformityTest
         // +2 for ds_is_nonstandard's name and level (PLAN-corej-engine-pack-l-gaps EG-FSC-01).
         // +1 for the nullary define_no_data_dataset_names (PLAN-engine-gap-define-has-no-data).
         // +1 for the nullary define_version (PLAN-engine-gap-define-version-accessor).
-        assertEquals(193, rows.stream().filter(r -> !r.name()).count(),
+        // +1 for reference_terms' list (PLAN-feature-store-iso3166-countries).
+        assertEquals(194, rows.stream().filter(r -> !r.name()).count(),
                 "non-name rows (153 + the ~ literal, W1b SX; + 8, W1b RO; + 1, W1b VA;"
                         + " + 2 put / putn format, PLAN-feature-engine-language EL3;"
                         + " + 1 var_vlm_origin_types_unexplained level, EL6-VLM;"
@@ -1093,7 +1097,8 @@ class QualifiedNameUniformityTest
                         + " PLAN-corej-engine-pack-l-gaps; + 2 ds_is_nonstandard name / level,"
                         + " EG-FSC-01; + pk_unit_terms' normalization, U4;"
                         + " + collected_date_convention's part, P10b;"
-                        + " + the nullary define_no_data_dataset_names and define_version)");
+                        + " + the nullary define_no_data_dataset_names and define_version;"
+                        + " + reference_terms' list, PLAN-feature-store-iso3166-countries)");
     }
 
     // ------------------------------------------------------------------

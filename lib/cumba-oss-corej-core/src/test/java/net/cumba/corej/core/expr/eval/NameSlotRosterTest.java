@@ -243,6 +243,8 @@ class NameSlotRosterTest
         // G-350: every parameter is static (codetable= / role= closed vocabularies, key= a column
         // name read by the strict reader), so the auto-built call cannot find an evaluating one
         BASE.put("codetable_terms", "codetable_terms(\"DD\", X)");
+        // PLAN-feature-store-iso3166-countries ISO-D7: list= is a closed vocabulary, the one slot
+        BASE.put("reference_terms", "reference_terms(\"ISO3166-1-ALPHA3\")");
         BASE.put("has_multiple_values_for", "has_multiple_values_for(X, Y)");
         BASE.put("has_next_corresponding_record",
                 "has_next_corresponding_record(X, Y, within=USUBJID, by=AESEQ)");
@@ -1293,6 +1295,13 @@ class NameSlotRosterTest
                 net.cumba.cdisc.metadata.store.CodetableRole aRole)
         {
             return new net.cumba.corej.core.exec.CodetableAnswer.Pairings(Map.of());
+        }
+
+
+        @Override
+        public net.cumba.corej.core.exec.ReferenceTermsAnswer getReferenceTerms(String aList)
+        {
+            return net.cumba.corej.core.exec.ReferenceTermsAnswer.served(List.of(NEUTRAL));
         }
 
 

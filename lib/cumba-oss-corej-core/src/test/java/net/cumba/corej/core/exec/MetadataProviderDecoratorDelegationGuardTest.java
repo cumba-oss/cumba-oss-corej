@@ -433,6 +433,13 @@ class MetadataProviderDecoratorDelegationGuardTest
                     "(?<![\\w.])(?:[\\w.]+\\.)?CodetableAnswer\\s+%s\\s*\\(\\s*String\\s+(\\w+)"
                             + "\\s*,\\s*String\\s+(\\w+)\\s*,\\s*List<String>\\s+(\\w+)\\s*,"
                             + "\\s*(?:[\\w.]+\\.)?CodetableRole\\s+(\\w+)\\s*\\)"),
+            // PLAN-feature-store-iso3166-countries ISO-D7: the reference-list answer. The default
+            // is NO_STORE (a SKIP), so an inheriting decorator would SKIP every reference_terms
+            // rule
+            // its base could answer.
+            capability("getReferenceTerms(String)",
+                    "(?<![\\w.])(?:[\\w.]+\\.)?ReferenceTermsAnswer\\s+%s\\s*\\(\\s*String\\s+(\\w+)"
+                            + "\\s*\\)"),
             // PLAN-bugfix-engine-define DX (BD5 (a)): the 13 Library-flavoured accessors the
             // ledger below carried as NOT_YET_ENFORCED until 2026-10-16. Each default answers a
             // constant "unknown" (null / empty), so a decorator inheriting one speaks for a
@@ -506,7 +513,7 @@ class MetadataProviderDecoratorDelegationGuardTest
      * and carry different values on purpose. Never copy one across.
      * </p>
      */
-    private static final int MIN_CAPABILITIES = 45;
+    private static final int MIN_CAPABILITIES = 46;
 
     /** Floor on the interface's own default count, so a truncated parse cannot pass. */
     private static final int MIN_INTERFACE_DEFAULTS = 33;

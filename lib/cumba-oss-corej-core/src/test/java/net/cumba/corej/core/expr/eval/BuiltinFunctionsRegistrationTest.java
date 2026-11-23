@@ -56,7 +56,7 @@ class BuiltinFunctionsRegistrationTest
             // retired GET_CODELIST_ATTRIBUTES operation
             "get_codelist_attributes/3/VALUE", "has_alpha/1/BOOLEAN", "has_digit/1/BOOLEAN",
             // wave 4 (PLAN-list-functions): the 21 dataset-level list functions
-            "codelist_terms/2-3/VALUE",
+            "codelist_terms/2-3/VALUE", "reference_terms/1/VALUE",
             // PLAN-corej-engine-pack-l-gaps G-513: the CDASH Model reads
             "cdash_model_roots/1/VALUE", "cdash_model_timing_fields/0/VALUE",
             // PLAN-ct-class-exemption-data-rules CC1: the class-exemption lookup

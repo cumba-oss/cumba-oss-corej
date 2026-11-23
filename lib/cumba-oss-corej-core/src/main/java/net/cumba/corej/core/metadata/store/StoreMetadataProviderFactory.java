@@ -252,7 +252,8 @@ public final class StoreMetadataProviderFactory
                                     bound.publishedCtPackages());
                     // G-350: the edition in force follows the CT precedence head (ENG-Q4 (a))
                     return MetadataLibraryProvider.overStore(library, view)
-                            .withCodetables(codetables(), head(bound.ctPackages()));
+                            .withCodetables(codetables(), head(bound.ctPackages()))
+                            .withReferenceLists(store.referenceLists());
                 });
     }
 
@@ -294,7 +295,8 @@ public final class StoreMetadataProviderFactory
                     // G-513 (EP-D1): the CDASH Model the IG's modelHref names
                     return MetadataLibraryProvider.overStore(library, view)
                             .withCodetables(codetables(), head(bound.sdtmCtPackages()))
-                            .withCdashModel(cdashModelOf(view.cdashProduct()));
+                            .withCdashModel(cdashModelOf(view.cdashProduct()))
+                            .withReferenceLists(store.referenceLists());
                 });
     }
 
@@ -398,7 +400,8 @@ public final class StoreMetadataProviderFactory
                                     bound.sdtmCtPackages(), bound.publishedCtPackages());
                     // G-350: codetables pair SDTM CT codelists — the SDTM fallback root's head
                     return MetadataLibraryProvider.overStore(library, view)
-                            .withCodetables(codetables(), head(bound.sdtmCtPackages()));
+                            .withCodetables(codetables(), head(bound.sdtmCtPackages()))
+                            .withReferenceLists(store.referenceLists());
                 });
     }
 }

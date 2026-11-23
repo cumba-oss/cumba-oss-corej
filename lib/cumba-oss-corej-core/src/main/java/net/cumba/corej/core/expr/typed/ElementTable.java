@@ -134,6 +134,7 @@ public final class ElementTable
             Map.entry("valid_codelist_dates", new ListOf(Primitive.STRING)),
             Map.entry("codelist_terms", new ListOf(Primitive.STRING)),
             Map.entry("ct_class_terms", new ListOf(Primitive.STRING)),
+            Map.entry("reference_terms", new ListOf(Primitive.STRING)),
             // PLAN-corej-engine-pack-l-gaps G-513: the CDASH Model reads (dataset-level lists)
             Map.entry("cdash_model_roots", new ListOf(Primitive.STRING)),
             Map.entry("cdash_model_timing_fields", new ListOf(Primitive.STRING)),
