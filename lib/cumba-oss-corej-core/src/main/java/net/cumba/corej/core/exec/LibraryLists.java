@@ -92,6 +92,23 @@ public final class LibraryLists
      */
     public static final String CT_CLASS_TERMS = "ct_class_terms";
 
+    /**
+     * {@code reference_terms(list=)} — the codes of a reference list our metadata store ships
+     * ({@code PLAN-feature-store-iso3166-countries} ISO-D7, exception E17): today
+     * {@code ISO3166-1-ALPHA3}. Not CDISC CT: no bound-CT selection, one shipped edition (ISO-D9).
+     */
+    public static final String REFERENCE_TERMS = "reference_terms";
+
+    /** The {@code list} parameter of {@link #REFERENCE_TERMS}. */
+    public static final String LIST_PARAMETER = "list";
+
+    /**
+     * The closed {@code list} vocabulary of {@link #REFERENCE_TERMS}, held to a literal: the lists
+     * the store's reference-lists part serves ({@code StoredReferenceLists.KNOWN_GRAMMARS}).
+     */
+    public static final Set<String> REFERENCE_LISTS = Set
+            .copyOf(net.cumba.cdisc.metadata.store.StoredReferenceLists.KNOWN_GRAMMARS.keySet());
+
     /** The {@code key_name} parameter of the two filtered walks. */
     public static final String KEY_NAME_PARAMETER = "key_name";
 
@@ -1091,6 +1108,47 @@ public final class LibraryLists
             return Set.of();
         }
         return STANDARD_TO_PACKAGE_TYPES.getOrDefault(std.toLowerCase(Locale.ROOT), Set.of());
+    }
+
+
+    /**
+     * {@code reference_terms(list=)} ({@code PLAN-feature-store-iso3166-countries} ISO-D7 /
+     * ISO-D8): the codes of the named reference list, broadcast — the store's shipped ISO 3166-1
+     * alpha-3 code elements for {@code ISO3166-1-ALPHA3}. Exact submission values, one shipped
+     * edition (ISO-D9 / ISO-D10). Nothing served — the store holds no such list (re-seed), a newer
+     * build wrote the part (upgrade), no store at all — SKIPs with the provider's reason, never a
+     * pass and never a finding per row.
+     *
+     * @param run
+     *            the evaluation run
+     * @param args
+     *            the bound arguments: the {@code list} literal
+     * @return the codes, broadcast
+     */
+    public static Vector referenceTerms(EvalRun run, List<Vector> args)
+    {
+        MetadataProvider provider = ListFunctionSupport.library(run, REFERENCE_TERMS);
+        // the texts reader, not the null-answering single-string reader (its roster may only
+        // fall, UntypedProjectionConsumerCensusTest): list= is one literal of a closed vocabulary
+        List<String> named = ListFunctionSupport.staticStrings(args.get(0), run.rowCount());
+        if (named.size() != 1)
+        {
+            // unreachable from a loaded rule (list= is a required literal of a closed vocabulary)
+            throw ListFunctionSupport.unusable(REFERENCE_TERMS, ProviderNeed.Kind.LIBRARY,
+                    "no reference list named");
+        }
+        String list = named.get(0);
+        ReferenceTermsAnswer answer = provider.getReferenceTerms(list);
+        if (!answer.isServed())
+        {
+            // ISO-D8: never a pass, never a finding per row - the SKIP names what to do
+            LOGGER.log(System.Logger.Level.INFO,
+                    "[{0}] {1} served nothing for {2} — rule will be skipped: {3}",
+                    ListFunctionSupport.ruleId(run), REFERENCE_TERMS, list, answer.reason());
+            throw ListFunctionSupport.unusable(REFERENCE_TERMS, ProviderNeed.Kind.LIBRARY,
+                    answer.reason());
+        }
+        return ListFunctionSupport.broadcast(REFERENCE_TERMS, answer.codes());
     }
 
 

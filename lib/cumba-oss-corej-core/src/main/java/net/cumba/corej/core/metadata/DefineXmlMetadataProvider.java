@@ -556,6 +556,18 @@ public final class DefineXmlMetadataProvider implements MetadataProvider, Librar
     }
 
 
+    /**
+     * Forwards to the Library fallback; without one no reference list can be served
+     * (PLAN-feature-store-iso3166-countries ISO-D7): a Define-XML carries none.
+     */
+    @Override
+    public net.cumba.corej.core.exec.ReferenceTermsAnswer getReferenceTerms(String aList)
+    {
+        return fallback != null ? fallback.getReferenceTerms(aList)
+                : net.cumba.corej.core.exec.ReferenceTermsAnswer.NO_STORE;
+    }
+
+
     @Override
     public Map<String, String> getDatasetMetadata(String domain)
     {

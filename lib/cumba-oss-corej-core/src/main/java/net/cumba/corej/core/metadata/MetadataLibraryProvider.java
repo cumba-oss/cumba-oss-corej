@@ -190,6 +190,13 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     private final net.cumba.corej.core.exec.CdashModel cdashModel;
 
     /**
+     * The store's reference lists ({@link #withReferenceLists},
+     * PLAN-feature-store-iso3166-countries ISO-D7), or {@code null} when this provider is not built
+     * over a metadata store.
+     */
+    private final net.cumba.cdisc.metadata.store.@Nullable StoredReferenceLists referenceLists;
+
+    /**
      * Memoised {@link LibraryTemplates.Candidates} per {@code structures|subclasses} token set —
      * derived data only, so the instance stays effectively immutable and safe for concurrent use.
      */
@@ -380,7 +387,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     {
         this(aLibrary, aStandardName, aStandardVersion, aLibraryFailed, aView, aTier1Source,
                 aCodetables, aHeadCtPackageId, aUnavailableCause,
-                net.cumba.corej.core.exec.CdashModel.NONE);
+                net.cumba.corej.core.exec.CdashModel.NONE, null);
     }
 
 
@@ -389,9 +396,11 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             @Nullable StoreStandardsView aView, Source aTier1Source,
             net.cumba.cdisc.metadata.store.@Nullable StoredCodetables aCodetables,
             @Nullable String aHeadCtPackageId, @Nullable String aUnavailableCause,
-            net.cumba.corej.core.exec.CdashModel aCdashModel)
+            net.cumba.corej.core.exec.CdashModel aCdashModel,
+            net.cumba.cdisc.metadata.store.@Nullable StoredReferenceLists aReferenceLists)
     {
         cdashModel = Objects.requireNonNull(aCdashModel, "cdashModel");
+        referenceLists = aReferenceLists;
         codetables = aCodetables;
         headCtPackageId = aHeadCtPackageId;
         library = Objects.requireNonNull(aLibrary, "library");
@@ -425,7 +434,8 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             @Nullable String aHeadCtPackageId)
     {
         return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
-                view, tier1Source, aCodetables, aHeadCtPackageId, unavailableCause, cdashModel);
+                view, tier1Source, aCodetables, aHeadCtPackageId, unavailableCause, cdashModel,
+                referenceLists);
     }
 
 
@@ -442,7 +452,54 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     public MetadataLibraryProvider withCdashModel(net.cumba.corej.core.exec.CdashModel aCdashModel)
     {
         return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
-                view, tier1Source, codetables, headCtPackageId, unavailableCause, aCdashModel);
+                view, tier1Source, codetables, headCtPackageId, unavailableCause, aCdashModel,
+                referenceLists);
+    }
+
+
+    /**
+     * This provider with the store's reference lists bound (PLAN-feature-store-iso3166-countries
+     * ISO-D7): {@code StoreMetadataProviderFactory} passes {@code store.referenceLists()} at every
+     * site that binds the codetables. Every other answer is this provider's.
+     *
+     * @param aReferenceLists
+     *            the store's reference lists (possibly not seeded, or a newer build's part)
+     * @return a provider that also answers {@link #getReferenceTerms}
+     */
+    public MetadataLibraryProvider withReferenceLists(
+            net.cumba.cdisc.metadata.store.StoredReferenceLists aReferenceLists)
+    {
+        return new MetadataLibraryProvider(library, standardName, standardVersion, libraryFailed,
+                view, tier1Source, codetables, headCtPackageId, unavailableCause, cdashModel,
+                Objects.requireNonNull(aReferenceLists, "referenceLists"));
+    }
+
+
+    /**
+     * ISO-D7 / ISO-D8: the codes of a list the bound store ships, or the reason none can be served
+     * — the store holds no list of that id (re-seed), or a newer build wrote the part (upgrade). A
+     * provider not built over a store ({@link #withReferenceLists} never called) serves none.
+     */
+    @Override
+    public net.cumba.corej.core.exec.ReferenceTermsAnswer getReferenceTerms(String aList)
+    {
+        net.cumba.cdisc.metadata.store.StoredReferenceLists lists = referenceLists;
+        if (lists == null)
+        {
+            return net.cumba.corej.core.exec.ReferenceTermsAnswer.NO_STORE;
+        }
+        if (lists.state() == net.cumba.cdisc.metadata.store.ReferenceListState.FROM_NEWER_READER)
+        {
+            return net.cumba.corej.core.exec.ReferenceTermsAnswer.unservable(
+                    "the metadata store's reference lists were written by a newer build (revision "
+                            + lists.revision() + "): upgrade this tool");
+        }
+        List<String> codes = lists.codes(aList);
+        return codes.isEmpty()
+                ? net.cumba.corej.core.exec.ReferenceTermsAnswer
+                        .unservable("the metadata store holds no reference list " + aList
+                                + "; re-seed the metadata store with this build")
+                : net.cumba.corej.core.exec.ReferenceTermsAnswer.served(codes);
     }
 
 

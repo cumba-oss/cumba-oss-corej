@@ -2144,6 +2144,11 @@ public final class BuiltinFunctions implements FunctionProvider
                         opt(net.cumba.corej.core.exec.LibraryLists.RETURNTYPE_PARAMETER,
                                 Primitive.STRING)),
                 net.cumba.corej.core.exec.LibraryLists::codelistTerms, library);
+        // PLAN-feature-store-iso3166-countries ISO-D7: the list= literal of a closed vocabulary
+        // (ExprCompiler.STATIC_STRING_VOCABULARIES)
+        listFn(fns, net.cumba.corej.core.exec.LibraryLists.REFERENCE_TERMS,
+                List.of(p(net.cumba.corej.core.exec.LibraryLists.LIST_PARAMETER, Primitive.STRING)),
+                net.cumba.corej.core.exec.LibraryLists::referenceTerms, library);
         // PLAN-ct-class-exemption-data-rules CC1: both parameters required, each a closed
         // vocabulary held to a literal (ExprCompiler.STATIC_STRING_VOCABULARIES).
         // PLAN-corej-engine-sdtm-increment-gaps G-351 (ENG-D11): the optional instrument= is the

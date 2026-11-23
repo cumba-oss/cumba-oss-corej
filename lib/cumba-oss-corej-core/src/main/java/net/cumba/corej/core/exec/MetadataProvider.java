@@ -903,6 +903,29 @@ public interface MetadataProvider
 
 
     /**
+     * The codes of one reference list the metadata store ships
+     * ({@code PLAN-feature-store-iso3166-countries} ISO-D7; backs {@code reference_terms(list=)}):
+     * today {@code ISO3166-1-ALPHA3}, the ISO 3166-1 alpha-3 code elements (E17). Not CDISC CT and
+     * not version-selected (ISO-D9): one shipped edition.
+     *
+     * <p>
+     * Never {@code null}: the codes, or the reason none can be served (the store holds no list of
+     * that id — re-seed; a newer build wrote the part — upgrade; ISO-D8). The default is
+     * {@link ReferenceTermsAnswer#NO_STORE}. ⚠ A decorator must forward it (the delegation guards
+     * list it).
+     * </p>
+     *
+     * @param aList
+     *            the list id, a member of {@code LibraryLists.REFERENCE_LISTS}
+     * @return the answer, never {@code null}
+     */
+    default ReferenceTermsAnswer getReferenceTerms(String aList)
+    {
+        return ReferenceTermsAnswer.NO_STORE;
+    }
+
+
+    /**
      * Returns variable metadata (type, role, label, etc.) for a specific variable in a domain.
      *
      * @param domain

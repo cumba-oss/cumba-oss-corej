@@ -1585,10 +1585,12 @@ public final class RuleRunner
                     + " for this run, and " + unusable.function()
                     + " may not be answered from a non-library source";
         }
-        // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed
+        // G-350 (ENG-D23): a codetable SKIP names its arm's reason — what to re-seed; so does a
+        // reference-list SKIP (PLAN-feature-store-iso3166-countries ISO-D8: re-seed / upgrade)
         return CodetableTerms.NAME.equals(unusable.function())
-                ? "Rule skipped — " + unusable.getMessage()
-                : "Rule skipped — library returned no data for " + unusable.function();
+                || LibraryLists.REFERENCE_TERMS.equals(unusable.function())
+                        ? "Rule skipped — " + unusable.getMessage()
+                        : "Rule skipped — library returned no data for " + unusable.function();
     }
 
 

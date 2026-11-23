@@ -393,6 +393,14 @@ public final class CompanionDomainsProvider implements MetadataProvider, Library
     }
 
 
+    /** Forwards to the base (PLAN-feature-store-iso3166-countries ISO-D7). */
+    @Override
+    public net.cumba.corej.core.exec.ReferenceTermsAnswer getReferenceTerms(String aList)
+    {
+        return base.getReferenceTerms(aList);
+    }
+
+
     @Override
     public Map<String, String> getVariableMetadata(String domain, String variable)
     {
