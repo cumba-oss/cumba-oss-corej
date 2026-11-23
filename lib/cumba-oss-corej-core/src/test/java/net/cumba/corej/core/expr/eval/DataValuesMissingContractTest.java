@@ -71,6 +71,41 @@ class DataValuesMissingContractTest
     }
 
 
+    /**
+     * (a'') The member wrapper of a missing ({@link Primitives.MissingMember}, the {@code distinct}
+     * / {@code tuple} component) is refused at the same five entry points and from an untyped
+     * producer (RV-P61T2a NIT-1): it prints as the notation, so boxed as a payload it would be the
+     * present text {@code ".A"} — the defect this plan closed.
+     */
+    @Test
+    void everyEntryPointRefusesAMissingMemberPayload()
+    {
+        for (MissingValue m : MissingValue.values())
+        {
+            Primitives.MissingMember mm = new Primitives.MissingMember(m);
+            List<Supplier<Object>> entries = List.of(() -> DataValues.of(mm),
+                    () -> TypedValue.resolved(DataValueType.STRING, mm),
+                    () -> TypedValue.resolved(DataValueType.DOUBLE, mm), () -> ConstVector.of(mm),
+                    () -> ConstVector.of(mm, () -> "a producer"));
+            for (Supplier<Object> entry : entries)
+            {
+                IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                        entry::get, m::name);
+                assertTrue(e.getMessage().contains("DataValues.missing"), e::getMessage);
+                assertTrue(e.getMessage().contains(m.name()), e::getMessage);
+            }
+        }
+        ComputedVector v = new ComputedVector(2, DataValueType.STRING,
+                row -> row == 0 ? "x" : new Primitives.MissingMember(MissingValue.MIS_B));
+        assertEquals("x", v.value(0).present());
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> v.value(1));
+        assertTrue(e.getMessage().contains(DataValuesMissingContractTest.class.getName()),
+                e::getMessage);
+        assertTrue(e.getMessage().contains("MIS_B"), e::getMessage);
+        assertTrue(e.getMessage().contains("DataValues.missing"), e::getMessage);
+    }
+
+
     /** (b) {@code DataValues.missing(m)} is the missing cell of identity {@code m}. */
     @Test
     void theMissingFactoryIsAMissingCellOfItsIdentity()

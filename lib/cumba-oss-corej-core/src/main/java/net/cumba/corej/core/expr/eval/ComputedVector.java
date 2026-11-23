@@ -981,6 +981,15 @@ public final class ComputedVector implements Vector
                     + declaredType + ") — a missing value is a cell (DataValues.missing(m), or the"
                     + " input's own cell to keep its identity), never a present payload (NF §1)");
         }
+        if (value instanceof Primitives.MissingMember mm)
+        {
+            // RV-P61T2a NIT-1: the member wrapper of a missing, refused as the bare MissingValue
+            throw new IllegalStateException("the computed value producer " + producerName(aProducer)
+                    + " answered the missing member " + mm.marker().name() + " at row " + row
+                    + " (declared " + declaredType + ") — a missing value is a cell"
+                    + " (DataValues.missing(m), or the input's own cell to keep its identity),"
+                    + " never a present payload (NF §1)");
+        }
         return value;
     }
 

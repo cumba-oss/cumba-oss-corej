@@ -162,8 +162,8 @@ public final class TypedValue
      *            {@link MissingValue}
      * @return the carrier
      * @throws IllegalArgumentException
-     *             for a {@code null}, a cell or a {@code MissingValue} payload — an engine defect,
-     *             never a data condition
+     *             for a {@code null}, a cell, a {@code MissingValue} or a {@code MissingMember}
+     *             payload — an engine defect, never a data condition
      */
     public static TypedValue resolved(DataValueType declaredType, Object payload)
     {
@@ -178,7 +178,9 @@ public final class TypedValue
      * a cell), never an {@link IDataValue} (a cell would be boxed as a present value), never a
      * {@link MissingValue} (it would be a present carrier, or a {@code DataValues.of} wrapper that
      * answers {@code isMissingOrInvalid()} false over a missing value — {@code
-     * PLAN-bugfix-datavalues-missing-contract} DM-D1).
+     * PLAN-bugfix-datavalues-missing-contract} DM-D1), nor its member wrapper
+     * {@link Primitives.MissingMember} (it prints as the notation, so it would be the present text
+     * {@code ".A"}).
      *
      * @param payload
      *            the payload
@@ -206,6 +208,15 @@ public final class TypedValue
             throw new IllegalArgumentException(where + " was handed the missing value " + m.name()
                     + " — a missing value is a cell (DataValues.missing(m), or the input's own"
                     + " cell to keep its identity), never a present payload (NF §1)");
+        }
+        if (payload instanceof Primitives.MissingMember mm)
+        {
+            // RV-P61T2a NIT-1: the member wrapper of a missing (distinct / tuple components)
+            // prints as the notation - boxed as a payload it would be the present STRING ".A"
+            throw new IllegalArgumentException(where + " was handed the missing member "
+                    + mm.marker().name() + " — a missing value is a cell (DataValues.missing(m),"
+                    + " or the input's own cell to keep its identity), never a present payload"
+                    + " (NF §1)");
         }
         return payload;
     }

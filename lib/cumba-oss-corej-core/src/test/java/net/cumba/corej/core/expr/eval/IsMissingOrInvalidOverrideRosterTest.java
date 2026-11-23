@@ -31,16 +31,18 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>
  * The scan covers {@code src/main/java} of every module of the engine repo (the twin's
- * {@code cumba-oss-corej-*} names normalised); a declaration is {@code public boolean
- * isMissingOrInvalid()} on a code line. ⛔ Blind spot: an implementation outside the engine repo
- * (the datatable's value classes have their own roster, {@code IDataValueMissingContractTest}).
+ * {@code cumba-oss-corej-*} names normalised); a declaration is {@code boolean
+ * isMissingOrInvalid()} on a code line, whatever its modifiers ({@code public}, {@code final},
+ * {@code synchronized}, an interface {@code default} — RV-P61T2b LOW-2). ⛔ Blind spot: an
+ * implementation outside the engine repo (the datatable's value classes have their own roster,
+ * {@code IDataValueMissingContractTest}).
  * </p>
  */
 class IsMissingOrInvalidOverrideRosterTest
 {
 
     private static final Pattern DECLARATION = Pattern
-            .compile("\\bpublic\\s+boolean\\s+isMissingOrInvalid\\s*\\(\\s*\\)");
+            .compile("\\bboolean\\s+isMissingOrInvalid\\s*\\(\\s*\\)");
 
     /** module-relative path → declarations, each kept for the reason named. */
     private static final Map<String, Integer> EXPECTED = Map.of(
@@ -66,7 +68,10 @@ class IsMissingOrInvalidOverrideRosterTest
     }
 
 
-    /** Sensitivity arm: a planted override in a scratch tree is found, a call is not. */
+    /**
+     * Sensitivity arm: a planted override in a scratch tree is found in each modifier form
+     * ({@code public}, {@code public final}, an interface {@code default}), a call is not.
+     */
     @Test
     void theScanSeesAPlantedOverride(@TempDir Path aLib) throws IOException
     {
@@ -78,8 +83,18 @@ class IsMissingOrInvalidOverrideRosterTest
                         "    }", "    // public boolean isMissingOrInvalid() in a comment",
                         "    boolean asks(Cell c)", "    {",
                         "        return c.isMissingOrInvalid();", "    }", "}"));
+        Files.writeString(src.resolve("FinalCell.java"),
+                String.join("\n", "package p;", "class FinalCell {", "    @Override",
+                        "    public final boolean isMissingOrInvalid()", "    {",
+                        "        return false;", "    }", "}"));
+        Files.writeString(src.resolve("Cells.java"),
+                String.join("\n", "package p;", "interface Cells {", "    @Override",
+                        "    default boolean isMissingOrInvalid()", "    {",
+                        "        return false;", "    }", "}"));
         Scan scan = declarations(aLib);
-        assertEquals(Map.of("cumba-corej-x/src/main/java/p/Cell.java", 1), scan.found());
+        assertEquals(Map.of("cumba-corej-x/src/main/java/p/Cell.java", 1,
+                "cumba-corej-x/src/main/java/p/FinalCell.java", 1,
+                "cumba-corej-x/src/main/java/p/Cells.java", 1), scan.found());
         assertEquals(1, scan.modules());
     }
 
