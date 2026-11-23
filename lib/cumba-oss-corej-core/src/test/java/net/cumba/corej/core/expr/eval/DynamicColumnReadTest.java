@@ -119,7 +119,7 @@ class DynamicColumnReadTest
         IDataValue dashed = (IDataValue) resolver.resolve(ConstVector.of("--SEQ").value(0), 0);
         assertEquals("", dashed.getValueAsString(),
                 "a DATA-derived -- name names no column: the absent default, no assertion");
-        IDataValue missing = DataValues.of(MissingValue.MIS_A);
+        IDataValue missing = DataValues.missing(MissingValue.MIS_A);
         List<?> cells = (List<?>) resolver
                 .resolve(ConstVector.of(List.of(missing, "USUBJID")).value(0), 0);
         assertSame(missing, cells.get(0), "Q4: a missing name stays in the list as that missing");

@@ -54,8 +54,9 @@ public record ConstVector(DataValueType declaredType, TypedValue typed,
      * cached {@link TypedValue} never rescan it.
      * </p>
      * <p>
-     * ⭐ <b>NF §1: the value is never {@code null}, never a cell</b>
-     * ({@code PLAN-feature-null-free-value-channel-target} E2, NV5) — NullAway rejects a nullable
+     * ⭐ <b>NF §1: the value is never {@code null}, never a cell, never a {@code MissingValue}</b>
+     * ({@code PLAN-feature-null-free-value-channel-target} E2, NV5;
+     * {@code PLAN-bugfix-datavalues-missing-contract} DM-D1) — NullAway rejects a nullable
      * argument, {@link TypedValue#resolved(DataValueType, Object)} refuses one at run time. A
      * missing broadcast is {@link #computedMissing()} (a computed non-result) or {@link #ofCell} (a
      * cell's own identity, a column's answer).

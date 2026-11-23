@@ -123,6 +123,10 @@ class VectorLayerTest
         assertThrows(IllegalArgumentException.class, () -> DataValues.of(null));
         assertThrows(IllegalArgumentException.class,
                 () -> DataValues.of(net.cumba.corej.core.exec.ScalarSemantics.computedMissing()));
+        // nor a MissingValue: its cell is DataValues.missing
+        // (PLAN-bugfix-datavalues-missing-contract)
+        assertThrows(IllegalArgumentException.class,
+                () -> DataValues.of(net.cumba.datatable.values.MissingValue.MIS_A));
 
         IDataValue num = DataValues.of(3.5);
         assertEquals(3.5, num.getValueAsDouble());

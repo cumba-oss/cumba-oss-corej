@@ -266,11 +266,11 @@ class CaseFoldTest
                 .contains(TypedValue.resolved(net.cumba.datatable.values.DataValueType.LONG, 7L)));
         assertTrue(source
                 .contains(TypedValue.typedCell(net.cumba.datatable.values.DataValueType.STRING,
-                        DataValues.of(MissingValue.MIS_A))),
+                        DataValues.missing(MissingValue.MIS_A))),
                 ".A is a member");
         assertFalse(source
                 .contains(TypedValue.typedCell(net.cumba.datatable.values.DataValueType.STRING,
-                        DataValues.of(MissingValue.MIS_B))),
+                        DataValues.missing(MissingValue.MIS_B))),
                 ".B is not");
         assertFalse(
                 source.contains(

@@ -225,7 +225,7 @@ class PrimitivesSurvivorPinsTest
     @Test
     void aMissingDurationTakesTheMissingOrder()
     {
-        IDataValue missing = DataValues.of(MissingValue.MIS);
+        IDataValue missing = DataValues.missing(MissingValue.MIS);
         assertEquals(bits(0), Primitives.durationComparison(rows(missing, missing),
                 rows(missing, "P1D"), 2, 0, true, false, false, false));
         assertEquals(bits(1), Primitives.durationComparison(rows(missing, missing),

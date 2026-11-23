@@ -106,7 +106,8 @@ class ContainsAnyTest
                 "the missing element is skipped, the present one still answers");
         assertEquals(new BitSet(), containsAny(x, List.of(MissingValue.MIS), 3),
                 "a missing element is not its display text \".\" (D34 #5-2)");
-        assertEquals(new BitSet(), containsAny(x, List.of(DataValues.of(MissingValue.MIS_A)), 3),
+        assertEquals(new BitSet(),
+                containsAny(x, List.of(DataValues.missing(MissingValue.MIS_A)), 3),
                 "a missing cell element never matches either");
     }
 
@@ -145,7 +146,7 @@ class ContainsAnyTest
         {
         case 0 -> List.of("ACHE");
         case 1 -> List.of("NAUSEA");
-        case 2 -> DataValues.of(MissingValue.MIS);
+        case 2 -> DataValues.missing(MissingValue.MIS);
         default -> List.of("X", "HEAD");
         });
         assertEquals(bits(0, 3), Primitives.containsAny(x, perRow, 4));

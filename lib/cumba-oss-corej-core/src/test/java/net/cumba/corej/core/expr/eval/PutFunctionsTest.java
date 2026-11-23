@@ -86,7 +86,7 @@ class PutFunctionsTest
                 "a missing value keeps its own identity (a null DOUBLE cell is MIS)");
         Vector special = TextFunctions.put(1,
                 new ComputedVector(1, net.cumba.datatable.values.DataValueType.STRING,
-                        _ -> DataValues.of(MissingValue.MIS_A)),
+                        _ -> DataValues.missing(MissingValue.MIS_A)),
                 ConstVector.of("%d"));
         assertSame(MissingValue.MIS_A,
                 TypedValue.missingIdentityOf(

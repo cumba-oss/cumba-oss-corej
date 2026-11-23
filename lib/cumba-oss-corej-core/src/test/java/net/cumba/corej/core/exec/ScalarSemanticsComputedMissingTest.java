@@ -1005,7 +1005,11 @@ class ScalarSemanticsComputedMissingTest
     // STRING default), as the merged view answers an absent partner column; a gated (present)
     // column is never read by the census and throws naming it. Never null, never a default of its
     // own.
-    private static final int EXPECTED_VALUE_PRODUCERS = 50;
+    // 50 -> 51 (PLAN-bugfix-datavalues-missing-contract P1, DM-D1): DataValues.missing (+1) — READ:
+    // the missing cell of a non-null MissingValue identity (a DataValueMissing; missing(MIS)
+    // equals computedMissing()), the spelling DataValues.of now refuses; never null, never a
+    // default of its own (DataValuesMissingContractTest).
+    private static final int EXPECTED_VALUE_PRODUCERS = 51;
 
     private static Method declared(Class<?> owner, String name)
     {

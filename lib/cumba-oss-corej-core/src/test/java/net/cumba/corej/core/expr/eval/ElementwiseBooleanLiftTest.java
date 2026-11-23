@@ -60,8 +60,8 @@ class ElementwiseBooleanLiftTest
             aReads.incrementAndGet();
             return row == 1 ? "x" : "2020-01-0" + (row + 1);
         });
-        ListVector in = new ListVector(3,
-                List.of(a, rows("2020-02-02", "2020-02-30", DataValues.of(MissingValue.MIS_A))));
+        ListVector in = new ListVector(3, List.of(a,
+                rows("2020-02-02", "2020-02-30", DataValues.missing(MissingValue.MIS_A))));
 
         BoolListVector out = assertInstanceOf(BoolListVector.class, apply(IS_VALID_DATE, 3, in));
 
@@ -112,7 +112,8 @@ class ElementwiseBooleanLiftTest
         // row 0: a list [valid, bad]; row 1: a scalar valid date; row 2: a missing; row 3: an
         // empty list; row 4: a list of two valid dates
         ComputedVector x = rows(List.of("2020-01-01", "bad"), "2020-01-02",
-                DataValues.of(MissingValue.MIS), List.of(), List.of("2020-01-03", "2020-01-04"));
+                DataValues.missing(MissingValue.MIS), List.of(),
+                List.of("2020-01-03", "2020-01-04"));
         BoolListVector out = assertInstanceOf(BoolListVector.class, apply(counting, 5, x));
         assertEquals(1, calls.get(), "one kernel call over the flattened range");
         assertEquals(bits(0, 1, 4), out.reduce(Quantifier.ANY));

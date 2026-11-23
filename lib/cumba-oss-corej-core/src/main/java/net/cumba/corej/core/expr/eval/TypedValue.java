@@ -147,17 +147,23 @@ public final class TypedValue
      * payload to {@link MissingValue#MIS}, which is what let a {@code null} pass for a value. ⚠ A
      * cell is no payload either: handed in here it would be boxed as a PRESENT value
      * ({@link #present()} answers its {@code toString()}), turning a missing into a present text —
-     * so an {@link IDataValue} payload is refused too (pre-go review H2).
+     * so an {@link IDataValue} payload is refused too (pre-go review H2). ⚠ And a
+     * {@link MissingValue} is no payload: it would be a PRESENT carrier ({@link #missing()}
+     * {@code null}) over a missing value — the cell of a missing value is
+     * {@code DataValues.missing(m)}, or the input's own cell ({@code
+     * PLAN-bugfix-datavalues-missing-contract} DM-D1).
      * </p>
      *
      * @param declaredType
      *            the statically-declared type
      * @param payload
      *            the resolved payload — a {@link String}, {@link Number}, {@link Boolean} or a
-     *            list; never {@code null}, never an {@link IDataValue}
+     *            list; never {@code null}, never an {@link IDataValue}, never a
+     *            {@link MissingValue}
      * @return the carrier
      * @throws IllegalArgumentException
-     *             for a {@code null} or a cell payload — an engine defect, never a data condition
+     *             for a {@code null}, a cell or a {@code MissingValue} payload — an engine defect,
+     *             never a data condition
      */
     public static TypedValue resolved(DataValueType declaredType, Object payload)
     {
@@ -169,7 +175,10 @@ public final class TypedValue
     /**
      * The payload contract of {@link #resolved(DataValueType, Object)}, {@code ConstVector.of} and
      * {@code DataValues.of} (NF §1, NV5): a present value — never {@code null} (a missing value is
-     * a cell), never an {@link IDataValue} (a cell would be boxed as a present value).
+     * a cell), never an {@link IDataValue} (a cell would be boxed as a present value), never a
+     * {@link MissingValue} (it would be a present carrier, or a {@code DataValues.of} wrapper that
+     * answers {@code isMissingOrInvalid()} false over a missing value — {@code
+     * PLAN-bugfix-datavalues-missing-contract} DM-D1).
      *
      * @param payload
      *            the payload
@@ -191,6 +200,12 @@ public final class TypedValue
                     where + " was handed a cell (" + payload.getClass().getSimpleName()
                             + ") — a cell is carried as a cell (TypedValue.typedCell /"
                             + " ConstVector.ofCell), never boxed as a present payload");
+        }
+        if (payload instanceof MissingValue m)
+        {
+            throw new IllegalArgumentException(where + " was handed the missing value " + m.name()
+                    + " — a missing value is a cell (DataValues.missing(m), or the input's own"
+                    + " cell to keep its identity), never a present payload (NF §1)");
         }
         return payload;
     }

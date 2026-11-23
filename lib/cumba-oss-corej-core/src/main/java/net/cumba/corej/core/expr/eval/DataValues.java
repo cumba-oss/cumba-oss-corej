@@ -1,7 +1,9 @@
 package net.cumba.corej.core.expr.eval;
 
+import net.cumba.datatable.values.DataValueMissing;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
+import net.cumba.datatable.values.MissingValue;
 import net.cumba.datatable.values.NumberText;
 import org.jspecify.annotations.Nullable;
 
@@ -134,6 +136,24 @@ public final class DataValues
     }
 
     /**
+     * The cell of the missing value {@code identity} — a {@link DataValueMissing}: type
+     * {@link DataValueType#MISSING}, {@code isMissingOrInvalid()} {@code true}, its notation as its
+     * text, {@code TypedValue.missingIdentityOf} {@code identity}; {@code missing(MIS)} equals
+     * {@code ScalarSemantics.computedMissing()}. ⭐ The one spelling of a missing value as a cell
+     * ({@code PLAN-bugfix-datavalues-missing-contract} DM-D1 / DM-D2): {@link #of} refuses a
+     * {@code MissingValue}, whose wrapper used to answer "not missing" over it.
+     *
+     * @param identity
+     *            the missing value, never {@code null}
+     * @return the cell
+     */
+    public static IDataValue missing(MissingValue identity)
+    {
+        return new DataValueMissing(identity);
+    }
+
+
+    /**
      * Wraps a <b>present</b> {@code value} as an {@link IDataValue} — its text is
      * {@code toString()}, its type DOUBLE for a {@link Number}, else STRING.
      *
@@ -142,7 +162,11 @@ public final class DataValues
      * missing value is a cell already ({@code ScalarSemantics.computedMissing()}, or the input's
      * own cell), so the old {@code null ⇒ missing} arms are gone — and never a cell, which this
      * wrapper would box as a present text. Both refused at run time; NullAway rejects a nullable
-     * argument at compile time.
+     * argument at compile time. ⚠ Nor a {@link MissingValue} ({@code
+     * PLAN-bugfix-datavalues-missing-contract} DM-D1): its wrapper answered
+     * {@code isMissingOrInvalid()} {@code false} over a missing value, so a reader that asks the
+     * cell took it for its notation text ({@code ".A"}); refused at run time — the cell of a
+     * missing value is {@link #missing}.
      * </p>
      *
      * @param value
@@ -162,6 +186,8 @@ public final class DataValues
             }
 
 
+            // false by construction: requirePayload admits no MissingValue, so this wrapper
+            // keeps IDataValue's obligation (IsMissingOrInvalidOverrideRosterTest)
             @Override
             public boolean isMissingOrInvalid()
             {

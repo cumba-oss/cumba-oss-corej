@@ -187,7 +187,15 @@ class NullFreeChannelBoundaryTest
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> TypedValue.resolved(DataValueType.STRING, null)),
                 () -> assertThrows(IllegalArgumentException.class, () -> ConstVector.of(null)),
-                () -> assertThrows(IllegalArgumentException.class, () -> DataValues.of(null)));
+                () -> assertThrows(IllegalArgumentException.class, () -> DataValues.of(null)),
+                // nor a MissingValue (PLAN-bugfix-datavalues-missing-contract DM-D1): it would be a
+                // present carrier; its cell is DataValues.missing
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> TypedValue.resolved(DataValueType.STRING, MissingValue.MIS_A)),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ConstVector.of(MissingValue.MIS_A)),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DataValues.of(MissingValue.MIS_A)));
         // ofCell carries the cell's own identity — .A stays .A (D85c)
         ConstVector a = ConstVector.ofCell(DataValueType.DOUBLE,
                 new net.cumba.datatable.values.DataValueMissing(MissingValue.MIS_A));

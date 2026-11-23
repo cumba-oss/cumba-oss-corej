@@ -2882,7 +2882,9 @@ public final class ExprCompiler
      * are a list literal's (folded once), a value's — a call or {@code ~} through its value plan, a
      * {@code $} through its compiled binding or its resolved value — folded with the {@code toSet}
      * contract per row ({@link #temporalBoundMembership}'s). A row whose probe is not a list is one
-     * element wide; a missing element is a member of nothing.
+     * element wide; a missing element is a missing by its identity — a member of a set holding the
+     * same missing (TN-R1b, D34 #5-2), of nothing else ({@code
+     * PLAN-bugfix-datavalues-missing-contract} DM-D4).
      */
     private static ExprProgram.BoolPlan temporalListMembership(ValuePlan nameP, Expr right,
             boolean literal, boolean negate, boolean time)
@@ -2999,9 +3001,9 @@ public final class ExprCompiler
     /**
      * Per row: whether ANY element of the probe passes {@code member} (D81d's any-of), negated for
      * {@code not in} — a row holding a list reads each element through the element adapter
-     * ({@link ElementwiseLift#element}, a missing element with its identity), any other row is the
-     * one value it holds. An empty list has no member, so {@code not in} fires on it, as
-     * {@link Primitives#listMembership} answers.
+     * ({@link ElementwiseLift#element}, a missing element as its missing cell, identity kept), any
+     * other row is the one value it holds. An empty list has no member, so {@code not in} fires on
+     * it, as {@link Primitives#listMembership} answers.
      */
     private static BitSet anyElementMembership(Vector probes, int rowCount, boolean negate,
             RowElementTest member)

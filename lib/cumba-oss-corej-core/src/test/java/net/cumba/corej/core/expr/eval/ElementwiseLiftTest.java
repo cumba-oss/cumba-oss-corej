@@ -77,7 +77,7 @@ class ElementwiseLiftTest
             return row == 0 ? "a1" : "a2";
         });
         ListVector in = new ListVector(2,
-                List.of(a, rows("b1", DataValues.of(MissingValue.MIS_A))));
+                List.of(a, rows("b1", DataValues.missing(MissingValue.MIS_A))));
 
         ListVector out = assertInstanceOf(ListVector.class, apply(UPPER, 2, in));
 
@@ -217,7 +217,7 @@ class ElementwiseLiftTest
             kernelCalls.incrementAndGet();
             return ElementwiseLift.kernelOf(UPPER).apply(run, args);
         });
-        Vector in = rows(List.of("yes", "n"), "scalar", DataValues.of(MissingValue.MIS_A),
+        Vector in = rows(List.of("yes", "n"), "scalar", DataValues.missing(MissingValue.MIS_A),
                 List.of("q", MissingValue.MIS), List.of());
 
         Vector out = apply(counting, 5, in);
@@ -284,7 +284,7 @@ class ElementwiseLiftTest
             kernelCalls.incrementAndGet();
             return ElementwiseLift.kernelOf(UPPER).apply(run, args);
         });
-        Vector out = apply(counting, 3, rows("a", DataValues.of(MissingValue.MIS), "c"));
+        Vector out = apply(counting, 3, rows("a", DataValues.missing(MissingValue.MIS), "c"));
         assertEquals(1, kernelCalls.get());
         assertEquals("A", out.value(0).present());
         assertSame(MissingValue.MIS, out.value(1).missing());

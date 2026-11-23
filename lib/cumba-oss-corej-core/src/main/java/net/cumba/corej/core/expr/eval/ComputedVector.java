@@ -971,6 +971,16 @@ public final class ComputedVector implements Vector
                     + ") — a value channel never carries null (NF §1): a producer hands back a"
                     + " value, a cell or ScalarSemantics.computedMissing()");
         }
+        if (value instanceof net.cumba.datatable.values.MissingValue m)
+        {
+            // PLAN-bugfix-datavalues-missing-contract DM-D1 / RV-P61 LOW-1: a bare MissingValue
+            // would become a present carrier (TypedValue.resolved refuses it) - named here, at the
+            // producer, rather than at resolved
+            throw new IllegalStateException("the computed value producer " + producerName(aProducer)
+                    + " answered the missing value " + m.name() + " at row " + row + " (declared "
+                    + declaredType + ") — a missing value is a cell (DataValues.missing(m), or the"
+                    + " input's own cell to keep its identity), never a present payload (NF §1)");
+        }
         return value;
     }
 

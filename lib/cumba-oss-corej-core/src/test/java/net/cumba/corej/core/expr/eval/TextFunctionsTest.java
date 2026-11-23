@@ -182,8 +182,8 @@ class TextFunctionsTest
     @Test
     void aMissingArgumentIsTheRowsAnswerAndTwoDistinctMissingsAreMis()
     {
-        IDataValue a = DataValues.of(MissingValue.MIS_A);
-        IDataValue b = DataValues.of(MissingValue.MIS_B);
+        IDataValue a = DataValues.missing(MissingValue.MIS_A);
+        IDataValue b = DataValues.missing(MissingValue.MIS_B);
         Vector out = TextFunctions.printf(3, ConstVector.of("%s-%s"),
                 List.of(cells(a, a, "x"), cells(a, b, "y")));
         assertSame(MissingValue.MIS_A, missingOf(out, 0), "one identity, twice: that identity");
@@ -220,8 +220,9 @@ class TextFunctionsTest
     @Test
     void lpadKeepsAMissingTextAndAnswersAnUnusableWidthWithTheComputedMissing()
     {
-        Vector out = TextFunctions.lpad(3, cells(DataValues.of(MissingValue.MIS_A), "ab", "ab"),
-                cells(5L, -1L, 5L), null);
+        Vector out = TextFunctions.lpad(3,
+                cells(DataValues.missing(MissingValue.MIS_A), "ab", "ab"), cells(5L, -1L, 5L),
+                null);
         assertSame(MissingValue.MIS_A, missingOf(out, 0), "the text's own missing");
         assertSame(MissingValue.MIS, missingOf(out, 1), "a negative width");
         assertEquals("   ab", out.asString(2));
@@ -259,9 +260,9 @@ class TextFunctionsTest
     @Test
     void lpadTakesTheWidthBoundsInclusivelyAndAMissingWidthIsMissing()
     {
-        Vector out = TextFunctions.lpad(4, cells("ab", "ab", "ab", "ab"),
-                cells(0L, (long) TextFunctions.MAX_WIDTH, TextFunctions.MAX_WIDTH + 1L,
-                        DataValues.of(MissingValue.MIS_A)),
+        Vector out = TextFunctions.lpad(
+                4, cells("ab", "ab", "ab", "ab"), cells(0L, (long) TextFunctions.MAX_WIDTH,
+                        TextFunctions.MAX_WIDTH + 1L, DataValues.missing(MissingValue.MIS_A)),
                 null);
         assertEquals("ab", out.asString(0));
         assertEquals(TextFunctions.MAX_WIDTH, out.asString(1).length());
@@ -280,7 +281,7 @@ class TextFunctionsTest
     void aPerRowFillOfOtherThanOneCharacterIsTheComputedMissing()
     {
         Vector out = TextFunctions.lpad(4, cells("ab", "ab", "ab", "ab"), ConstVector.of(4L),
-                cells("xy", "", "0", DataValues.of(MissingValue.MIS_A)));
+                cells("xy", "", "0", DataValues.missing(MissingValue.MIS_A)));
         assertSame(MissingValue.MIS, missingOf(out, 0), "two characters");
         assertSame(MissingValue.MIS, missingOf(out, 1), "no character");
         assertEquals("00ab", out.asString(2));
@@ -364,8 +365,8 @@ class TextFunctionsTest
     @Test
     void textRefusesAMissingCarrierCellSourcedOrNot()
     {
-        assertThrows(IllegalStateException.class, () -> TextFunctions.text(
-                TypedValue.typedCell(DataValueType.STRING, DataValues.of(MissingValue.MIS_A))));
+        assertThrows(IllegalStateException.class, () -> TextFunctions.text(TypedValue
+                .typedCell(DataValueType.STRING, DataValues.missing(MissingValue.MIS_A))));
         assertThrows(IllegalStateException.class,
                 () -> TextFunctions.text(TypedValue.typedCell(DataValueType.MISSING,
                         net.cumba.corej.core.exec.ScalarSemantics.computedMissing())));

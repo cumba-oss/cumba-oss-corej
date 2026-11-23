@@ -529,7 +529,11 @@ final class ElementwiseLift
 
     /**
      * The element adapter: a list element as the {@link TypedValue} the kernel reads (the lift —
-     * through {@link #liftedElement} — the list-probe membership and {@code contains_any}).
+     * through {@link #liftedElement} — the list-probe membership and {@code contains_any}). A
+     * missing element (a {@code MissingValue}, a {@code MissingMember}) is its missing cell
+     * ({@link DataValues#missing}, type {@code MISSING}) — the carrier and the cell agree on it, so
+     * a reader that asks the cell ({@code ScalarSemantics.isMissing}) sees a missing, not its
+     * notation text ({@code PLAN-bugfix-datavalues-missing-contract} DM-D4).
      */
     static TypedValue element(Object item, DataValueType declaredType)
     {
@@ -540,7 +544,7 @@ final class ElementwiseLift
         MissingValue missing = Primitives.MemberSet.missingIdentityOfMember(item);
         if (missing != null)
         {
-            return TypedValue.typedCell(declaredType, DataValues.of(missing));
+            return TypedValue.typedCell(declaredType, DataValues.missing(missing));
         }
         if (item instanceof Primitives.NumberMember number)
         {

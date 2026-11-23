@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class BuiltinFunctionsMissingAnswerTest
 {
 
-    private static final IDataValue MIS_A = DataValues.of(MissingValue.MIS_A);
+    private static final IDataValue MIS_A = DataValues.missing(MissingValue.MIS_A);
 
     private static Vector cells(Object... values)
     {
