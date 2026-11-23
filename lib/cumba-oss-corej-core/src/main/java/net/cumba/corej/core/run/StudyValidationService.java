@@ -3831,7 +3831,7 @@ public final class StudyValidationService
             return;
         }
         DatasetResolver declaredDomains = DatasetResolver.WithInventory
-                .withDeclaredDomains(placedInventory(aPlaced), aDefine);
+                .withDeclaredDomains(NO_INVENTORY, aDefine);
         net.cumba.corej.core.exec.CdashScenarioRoster roster = aProvider.cdashScenarioRoster();
         // keyed as DomainAliases keys them (extension stripped, upper case)
         Map<String, StudyValidationParams.DeclaredScenario> byStem = new LinkedHashMap<>();
@@ -3874,41 +3874,29 @@ public final class StudyValidationService
         }
     }
 
-
     /**
-     * P68 (DSD-D1): the placed data sets as an inventory, keyed upper case, first wins — as
-     * {@code LibraryValidator.buildResolver} keys its targets and references. The domain read of
-     * {@link #checkDeclaredScenarios} consults only the Define arm the wrapper adds
-     * ({@code declaredDomainOf}); the inventory is keyed alike so that a reader which consults it
-     * answers as the validator's resolver does.
+     * P68 (DSD-D1, RV-P68T2a LOW-1): the inventory {@link #checkDeclaredScenarios} wraps with the
+     * run's Define — empty. {@code CdiscDomainResolver.cdiscDomainOf(table, resolver)} reads a
+     * resolver only through {@code declaredDomainOf}, which the wrapper answers from the Define
+     * alone; nothing reads {@code resolve} or {@code availableDatasets} here, so the inventory
+     * lists no data set.
      */
-    private static DatasetResolver.WithInventory placedInventory(List<ReferenceDataset> aPlaced)
+    private static final DatasetResolver.WithInventory NO_INVENTORY = new DatasetResolver.WithInventory()
     {
-        Map<String, Supplier<IDataTable>> byName = new LinkedHashMap<>();
-        for (ReferenceDataset d : aPlaced)
+
+        @Override
+        public @Nullable IDataTable resolve(String aName)
         {
-            byName.putIfAbsent(d.domain().toUpperCase(Locale.ROOT), d.supplier());
+            return null;
         }
-        Map<String, Supplier<IDataTable>> lookup = java.util.Collections.unmodifiableMap(byName);
-        return new DatasetResolver.WithInventory()
+
+
+        @Override
+        public Set<String> availableDatasets()
         {
-
-            @Override
-            public @Nullable IDataTable resolve(String aName)
-            {
-                Supplier<IDataTable> s = aName != null ? lookup.get(aName.toUpperCase(Locale.ROOT))
-                        : null;
-                return s != null ? s.get() : null;
-            }
-
-
-            @Override
-            public Set<String> availableDatasets()
-            {
-                return lookup.keySet();
-            }
-        };
-    }
+            return Set.of();
+        }
+    };
 
     /**
      * Result of {@link StudyValidationService#loadDatasets} — split into targets and references.
