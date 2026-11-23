@@ -224,22 +224,35 @@ public final class TypedValue
      * missing), the disposition {@code GroupKeyPolicy} rules for the keying path.
      * </p>
      *
+     * <p>
+     * ⭐ <b>Asks the cell first</b> ({@code PLAN-bugfix-datavalues-missing-contract} B4, DM-D6): a
+     * cell that answers {@code isMissingOrInvalid()} {@code false} is present, and its value is
+     * never read — {@code getValue()} boxes a present double ({@code Double}) or long
+     * ({@code Long}) cell's value, on the engine's hottest typed paths. Exact by
+     * {@code IDataValue.isMissingOrInvalid()}'s obligation (a value whose {@code getValue()} is a
+     * {@code MissingValue} answers {@code true}), which every implementation the engine reads keeps
+     * ({@code IsMissingOrInvalidOverrideRosterTest}, the datatable's
+     * {@code IDataValueMissingContractTest}); {@code MissingIdentityDifferentialTest} proves the
+     * answer equal to the old value-first order for every encoding.
+     * </p>
+     *
      * @param cell
      *            the cell to decode
      * @return the missing identity, or {@code null} when the cell holds a value
      */
     public static @Nullable MissingValue missingIdentityOf(IDataValue cell)
     {
+        if (!cell.isMissingOrInvalid())
+        {
+            // a present cell: no getValue(), no box (B4)
+            return null;
+        }
         if (cell.getValue() instanceof MissingValue m)
         {
             return m;
         }
-        if (cell.isMissingOrInvalid())
-        {
-            double d = cell.getValueAsDouble();
-            return Double.isNaN(d) ? MissingValue.forNaN(d) : MissingValue.MIS;
-        }
-        return null;
+        double d = cell.getValueAsDouble();
+        return Double.isNaN(d) ? MissingValue.forNaN(d) : MissingValue.MIS;
     }
 
 

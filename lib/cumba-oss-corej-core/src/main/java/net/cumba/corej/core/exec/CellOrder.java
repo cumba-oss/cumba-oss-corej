@@ -112,7 +112,8 @@ public final class CellOrder
         {
             return new Primitives.MissingMember(missing);
         }
-        // TypedValue.missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49)
+        // TypedValue.missingIdentityOf answers every isMissingOrInvalid() cell (CJ-2 C49), and
+        // reads no value of a present one (PLAN-bugfix-datavalues-missing-contract B4)
         net.cumba.datatable.values.DataValueType type = cell.getType();
         if (type == net.cumba.datatable.values.DataValueType.LONG
                 || type == net.cumba.datatable.values.DataValueType.DOUBLE)

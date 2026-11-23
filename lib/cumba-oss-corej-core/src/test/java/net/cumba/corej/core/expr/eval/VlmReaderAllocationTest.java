@@ -76,13 +76,15 @@ import org.junit.jupiter.api.io.TempDir;
  * ({@code getValue}, {@code getDataValue}, {@code isMissingOrInvalid}, {@code getValueAsString}).
  * The reader that read the cell again in {@code text} allocated a second data value per check,
  * beyond that bound. {@code TypedValue.missingIdentityOf} is not in the bound (review RV-T2c
- * LOW-1): it reads {@code getValue()} first, which boxes a double cell's value, so the reader asks
- * it only for a cell that {@code isMissingOrInvalid()}; a reader that asks it of a present cell
- * allocates that box per check, beyond the bound. This arm runs in a probe JVM of its own <b>in the
- * interpreter</b> ({@code -Xint}, fewer rows): the interpreter allocates exactly what the code
- * says, so the calibration's read and the reader's are the same bytes whatever the compiler would
- * eliminate in one loop and not the other. Planted control: {@code text} reading the table afresh
- * on every call reds it.
+ * LOW-1): it reads no value of a present cell ({@code PLAN-bugfix-datavalues-missing-contract} B4 —
+ * it asks {@code isMissingOrInvalid()} first; it used to read {@code getValue()} first, which boxed
+ * a double cell's value, and the reader then guarded the call), so the reader asks it of every cell
+ * and a present one allocates nothing there; a reader that boxed the value per check would allocate
+ * beyond the bound. This arm runs in a probe JVM of its own <b>in the interpreter</b>
+ * ({@code -Xint}, fewer rows): the interpreter allocates exactly what the code says, so the
+ * calibration's read and the reader's are the same bytes whatever the compiler would eliminate in
+ * one loop and not the other. Planted control: {@code text} reading the table afresh on every call
+ * reds it.
  * </p>
  */
 class VlmReaderAllocationTest
