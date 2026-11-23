@@ -211,7 +211,7 @@ public final class Sequence
                             () -> datasetLevel(ctx, spec, keys));
             return (Vector) java.util.Objects.requireNonNull(memo, "the memo never stores null");
         }
-        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, foreign);
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, spec.dataset());
         String groupMemoKey = GroupedAggregate.memoKey(spec.canonical(), spec.members(), names);
         Object memo = ctx.getAggregateMemo().computeIfAbsent(
                 DatasetExpressionCache.keyOf(primary, memoKey(groupMemoKey, keys),
@@ -296,7 +296,7 @@ public final class Sequence
         {
             return null;
         }
-        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, spec.dataset());
         IDataTable table = names.isEmpty() ? null
                 : keyedTable(ctx, spec, GroupedAggregate.targetNames(spec.target(), names));
         return table == null ? null

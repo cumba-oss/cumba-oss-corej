@@ -252,8 +252,7 @@ public final class RecordCount
     private static Vector evaluate(Spec spec, EvalRun run)
     {
         EvaluationContext ctx = run.ctx();
-        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx,
-                spec.dataset() != null);
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, spec.dataset());
         // D-W6-8: a spliced call keys its memo on the expanded names too — the derived contexts of
         // one execution share the memo, and their variables maps may resolve the $-list
         // differently.
@@ -283,7 +282,7 @@ public final class RecordCount
         {
             return null;
         }
-        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, spec.dataset());
         IDataTable table = names.isEmpty() ? null : keyedTable(ctx, spec, names);
         return table == null ? null
                 : new GroupedAggregate.KeyInputs(NAME, table, names,

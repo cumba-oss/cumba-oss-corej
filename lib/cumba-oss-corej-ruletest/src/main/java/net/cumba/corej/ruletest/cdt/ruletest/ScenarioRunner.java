@@ -814,11 +814,60 @@ public final class ScenarioRunner
         // of a zero-row / DOMAIN-less member exactly as the production resolver does
         // (LibraryValidator.buildResolver) — one wiring, DatasetResolver.WithInventory
         resolver = DatasetResolver.WithInventory.withDeclaredDomains(resolver, defineProvider);
-        EvalOutcome outcome = evaluate(aRule, aPrimary, resolver, aScenario.getDomain(), library,
-                defineProvider, dictionaries, vlm, aScenario.getRunLevel(),
-                Set.copyOf(aScenario.getReportedAbsent()), aObserver, results,
-                collectedDates(aScenario));
+        // PLAN-engine-gap-split-domain-family-seq SDF-D1 (FW-P1-1): the engine is handed the
+        // dataset's CDISC domain code exactly as the product computes it (LibraryValidator's
+        // cdiscDomainOf on the declared resolver), never the file name - on a split QSCG with
+        // DOMAIN = QS, --SEQ is QSSEQ (SDTMIG Splitting Domains rule 2)
+        EvalOutcome outcome = evaluate(aRule, aPrimary, resolver,
+                engineDomainOf(aPrimary, resolver), library, defineProvider, dictionaries, vlm,
+                aScenario.getRunLevel(), Set.copyOf(aScenario.getReportedAbsent()), aObserver,
+                results, collectedDates(aScenario));
         return new ScenarioEvaluation(ScopeGate.IN, outcome, results, null);
+    }
+
+
+    /**
+     * The domain code the engine is handed for {@code aPrimary}: the product's exact call
+     * ({@code LibraryValidator.validateDataset}: {@code CdiscDomainResolver.cdiscDomainOf(table,
+     * resolver)}, the row-0 {@code DOMAIN} cell, else the Define's or the data set's declaration,
+     * else the unsplit name) on the scenario's resolver after
+     * {@link DatasetResolver.WithInventory#withDeclaredDomains} - so a split member ({@code QSCG}
+     * with {@code DOMAIN = QS}) resolves {@code --SEQ} to {@code QSSEQ} as a study run does, not to
+     * {@code QSCGSEQ} by its file name ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D1,
+     * FW-P1-1; SDTMIG <i>Splitting Domains</i> rule 2: <i>"All variables that require a domain
+     * prefix ... must use the value of DOMAIN as the prefix value"</i>). Report-side text keeps
+     * {@code RuleTestScenario.getDomain()}, the file's name.
+     *
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aResolver
+     *            the scenario's resolver, with the Define's declared domains when it has one
+     * @return the CDISC domain code, never {@code null}
+     */
+    public static String engineDomainOf(OverlayDataTable aPrimary,
+            DatasetResolver.WithInventory aResolver)
+    {
+        return net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(aPrimary, aResolver);
+    }
+
+
+    /**
+     * {@link #engineDomainOf(OverlayDataTable, DatasetResolver.WithInventory)} for a parsed
+     * scenario outside a run (the location back-fill, the corpus-side replays): its primary on its
+     * resolver with its inline {@code #define}'s declared domains. A {@code #define-xml} sidecar is
+     * not read here (it needs the scenario's file and sidecar tree; the run's own path reads it). A
+     * scenario without a primary keeps its file name.
+     *
+     * @param aScenario
+     *            the parsed scenario
+     * @return the CDISC domain code the engine is handed for its primary
+     */
+    public static String engineDomainOf(RuleTestScenario aScenario)
+    {
+        OverlayDataTable primary = aScenario.primaryTable();
+        return primary == null ? aScenario.getDomain()
+                : engineDomainOf(primary, DatasetResolver.WithInventory
+                        .withDeclaredDomains(aScenario.resolver(), aScenario.getDefine()));
     }
 
 
@@ -1251,7 +1300,9 @@ public final class ScenarioRunner
      * @param aResolver
      *            the scenario's dataset resolver
      * @param aDomain
-     *            the scenario's domain
+     *            the dataset's CDISC domain code as the product computes it
+     *            ({@link #engineDomainOf}, LibraryValidator), not the file name: the {@code --}
+     *            prefix and the wildcard expansion read it
      * @param aLibrary
      *            the library provider, or {@code null}
      * @param aDefine
@@ -1297,7 +1348,9 @@ public final class ScenarioRunner
      * @param aResolver
      *            the scenario's dataset resolver
      * @param aDomain
-     *            the scenario's domain
+     *            the dataset's CDISC domain code as the product computes it
+     *            ({@link #engineDomainOf}, LibraryValidator), not the file name: the {@code --}
+     *            prefix and the wildcard expansion read it
      * @param aLibrary
      *            the library provider, or {@code null}
      * @param aDefine

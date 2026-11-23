@@ -142,6 +142,12 @@ class ScenarioDeclaredScopeProviderTest
             // default NOT_SERVED, so a decorator that inherits the default is seen
             return net.cumba.corej.core.exec.DefineStandardReference.NON_STANDARD;
         }
+        if (type == net.cumba.corej.core.exec.ReferenceTermsAnswer.class)
+        {
+            // PLAN-feature-store-iso3166-countries P2: a served answer of its own, never the
+            // interface default NO_STORE, so a decorator that inherits the default is seen
+            return net.cumba.corej.core.exec.ReferenceTermsAnswer.served(List.of(tag));
+        }
         throw new AssertionError("no answer for return type " + type + " of " + aMethod);
     }
 

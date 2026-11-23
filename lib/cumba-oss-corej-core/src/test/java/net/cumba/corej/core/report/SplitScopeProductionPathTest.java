@@ -372,4 +372,43 @@ class SplitScopeProductionPathTest
                 "the matcher must have been given the MEMBER name; reason was: " + reason + "\n"
                         + WHY);
     }
+
+    // -----------------------------------------------------------------------
+    // PLAN-engine-gap-split-domain-family-seq SDF-T2 (FW-P1-1): the product's --SEQ on a split
+    // -----------------------------------------------------------------------
+
+
+    /**
+     * {@code SDF-T2}: the product path resolves {@code --SEQ} on a split member by its
+     * {@code DOMAIN} cell — {@code QSCG} with {@code DOMAIN = QS} reads {@code QSSEQ} (SDTMIG
+     * <i>Splitting Domains</i> rule 2) and reports the within-file duplicate twice. The
+     * {@code .cdt} harness's {@code ScenarioRunnerSplitDomainTest} pins the same answer for the
+     * same data; this is the product side the harness now matches (green before the harness fix
+     * too).
+     */
+    @Test
+    void theProductResolvesDashDashSeqOnASplitMemberByItsDomainCell() throws java.io.IOException
+    {
+        Rule rule = net.cumba.corej.core.RulePackageLoader.loadFromString("""
+                {"rules":{"COREJ-XX0057":{"Core":{"Id":"COREJ-XX0057","Status":"Published",
+                "Version":"1"},"Executability":"Fully Executable",
+                "Scope":{"Domains":{"Exclude":["TS"]}},
+                "Requirements":{"Variables":{"All":["USUBJID","--SEQ"]}},
+                "Check":{"expression":"not empty(USUBJID) and not is_unique_set([USUBJID, --SEQ])"},
+                "Outcome":{"Message":"--SEQ is not unique within USUBJID"}}}}
+                """).getRules().get("COREJ-XX0057");
+        assertNotNull(rule);
+        IDataTable qscg = MockTable.of().name("QSCG").col("STUDYID", "S1", "S1")
+                .col("DOMAIN", "QS", "QS").col("USUBJID", "S1-01", "S1-01").col("QSSEQ", "1", "1")
+                .col("QSTESTCD", "Q1", "Q2").build();
+        assertEquals("QS", CdiscDomainResolver.cdiscDomainOf(qscg, null));
+        LibraryValidator validator = LibraryValidator.builder().provider(provider())
+                .rules(List.of(rule)).targetDataset("QSCG", "qscg.xpt", qscg).build();
+        validator.validate();
+        List<DatasetExecutionSummary> summaries = validator.getExecutionSummaries();
+        assertEquals(1, summaries.size());
+        DatasetExecutionSummary.RuleExecution rx = summaries.get(0).ruleExecutions().get(0);
+        assertEquals("EXECUTED", rx.status(), String.valueOf(rx.notExecutedReason()));
+        assertEquals(2, rx.violations(), "both QSSEQ 1 rows of QSCG");
+    }
 }

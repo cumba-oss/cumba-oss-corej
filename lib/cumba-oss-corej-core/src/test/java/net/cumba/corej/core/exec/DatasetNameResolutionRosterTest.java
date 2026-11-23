@@ -41,7 +41,7 @@ class DatasetNameResolutionRosterTest
      * fully-qualified {@code net.cumba.corej.core.exec.SplitDomainResolution} wraps there).
      */
     private static final Pattern CALL = Pattern.compile(
-            "\\b(?:(SplitDomainResolution|DatasetIdentity|CheckConditionTransformer)\\s*\\.\\s*(resolve|resolveTableOrThrow|resolveTableOrNull|isPresentAsDomain|byName|membersOf|suppFamilyMembers|suppMergeSources|isSuppFamilyName|resolveWildcard|resolveDatasetWildcard|resolveDatasetHalf|resolveTextWildcard)|(\\w+|getDatasetResolver\\(\\))\\s*\\.\\s*(resolve))\\(");
+            "\\b(?:(SplitDomainResolution|DatasetIdentity|CheckConditionTransformer)\\s*\\.\\s*(resolve|resolveTableOrThrow|resolveOwnFamilyOrThrow|resolveTableOrNull|isPresentAsDomain|byName|membersOf|suppFamilyMembers|suppMergeSources|isSuppFamilyName|resolveWildcard|resolveDatasetWildcard|resolveDatasetHalf|resolveTextWildcard)|(\\w+|getDatasetResolver\\(\\))\\s*\\.\\s*(resolve))\\(");
 
     /**
      * A receiver counts as a dataset resolver when the file declares it with that type — a
@@ -82,6 +82,11 @@ class DatasetNameResolutionRosterTest
                     "C18 var_exists(\"F.QNAM=Q\")"),
             Map.entry("exec/ReadValue#evaluate:SplitDomainResolution.resolveTableOrThrow",
                     "C18 read_value(domain=)"),
+            Map.entry("exec/ReadValue#evaluate:SplitDomainResolution.resolveOwnFamilyOrThrow",
+                    "C18 read_value(domain=\"--\"), the evaluated dataset's own family (SDF-D5)"),
+            Map.entry(
+                    "exec/GroupedAggregate#resolveTarget:SplitDomainResolution.resolveOwnFamilyOrThrow",
+                    "C18 the grouped readers' domain=\"--\", the own family (SDF-D5)"),
             Map.entry(
                     "exec/GroupedAggregate#resolveTarget:SplitDomainResolution.resolveTableOrThrow",
                     "C18 record_count / distinct (domain=)"),

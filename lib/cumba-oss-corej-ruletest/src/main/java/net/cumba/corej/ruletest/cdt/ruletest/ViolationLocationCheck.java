@@ -839,6 +839,12 @@ public final class ViolationLocationCheck
      * &mdash; the third pin that cannot be recovered from the table, and the third that the
      * back-fill would otherwise erase in silence.
      * </p>
+     * <p>
+     * {@code aDomain} is the engine's domain code ({@link ScenarioRunner#engineDomainOf}, the
+     * product's {@code cdiscDomainOf}), not the file name: the {@code --SEQ} pin names
+     * {@code aDomain + "SEQ"}, the column the run reads ({@code QSSEQ} on a split {@code QSCG},
+     * {@code PLAN-engine-gap-split-domain-family-seq} SDF-D1).
+     * </p>
      */
     public static Expectations toExpectations(List<Violation> aObserved, long aTotalCount,
             boolean aTruncated, boolean aValueBased, String aDomain)

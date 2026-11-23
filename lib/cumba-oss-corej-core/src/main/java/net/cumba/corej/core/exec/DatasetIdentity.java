@@ -120,8 +120,11 @@ public final class DatasetIdentity
      * {@code SUPPLB} (every SUPP of the LB family), on {@code AE} ⇒ {@code SUPPAE}, on {@code APMH}
      * ⇒ {@code SQAPMH} — never {@code SUPPLBCH} (the table name, which {@link #resolveWildcard}
      * substitutes) and never {@code SUPPAPMH} (a name the IG does not use). A SUPP / SQAP primary
-     * keeps Fix #33 untouched ({@link #resolveWildcard}: the parent prefix), and every other
-     * {@code --} shape resolves as before.
+     * keeps Fix #33 untouched ({@link #resolveWildcard}: the parent prefix). A <b>bare</b>
+     * {@code --} names the primary's own domain ({@code PLAN-engine-gap-split-domain-family-seq}
+     * SDF-D7): its domain code ({@code LB} on {@code LBCH}), on a SUPP / SQ primary its family key
+     * ({@link #suppFamilyKey}) — a one-argument read, so a {@code DOMAIN}-less member the Define
+     * declares resolves by its name here. Every other {@code --} shape resolves as before.
      *
      * <p>
      * Serves the six run-time sites that used to call {@link #resolveWildcard} directly: a
@@ -147,6 +150,22 @@ public final class DatasetIdentity
             return name;
         }
         String upper = name.toUpperCase(Locale.ROOT);
+        String tableNameOfPrimary = primary.getMetaData().getName();
+        if (WILDCARD.equals(name))
+        {
+            // PLAN-engine-gap-split-domain-family-seq SDF-D7: a bare `--` names the evaluated
+            // dataset's own domain - its domain code, or a SUPP / SQ primary's family key. ⚑ The
+            // one-argument read (no resolver here): a DOMAIN-less member the Define declares
+            // resolves by its name on this path; the grouped readers' domain="--" never reaches it
+            // (SplitDomainResolution.resolveOwnFamily, the two-argument key)
+            if (tableNameOfPrimary != null && isSuppOrSqName(tableNameOfPrimary))
+            {
+                String key = suppFamilyKey(primary);
+                return key != null ? key : resolveWildcard(name, primary);
+            }
+            String code = domainPrefix(primary);
+            return code.isEmpty() ? resolveWildcard(name, primary) : code;
+        }
         if (!upper.equals(SUPP_WILDCARD) && !upper.equals(SQAP_WILDCARD))
         {
             return resolveWildcard(name, primary);
@@ -476,6 +495,34 @@ public final class DatasetIdentity
             }
         }
         return name;
+    }
+
+
+    /**
+     * ⭐ <b>The scope base</b> of a dataset — the one value {@code Scope.Domains} matches against
+     * ({@code DatasetRuleResolver}) and {@code ds_domain()} answers ({@code ExprCompiler}), so the
+     * two agree by construction ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D15, RV-P57
+     * MED-5): {@link #unsplitNameFromData}, replaced by the two-argument
+     * {@code CdiscDomainResolver.cdiscDomainOf(table, resolver)} only where that differs from the
+     * one-argument read — i.e. where the run's declaration decided (a {@code DOMAIN}-less
+     * {@code LBCH} the Define declares {@code LB}; EB2 / review RB2 L4). Not {@code cdiscDomainOf}
+     * wholesale: it differs for a Model-named or SUPP data set, where {@link #unsplitNameFromData}
+     * keeps {@code SUPP} + {@code RDOMAIN}.
+     *
+     * @param table
+     *            the dataset
+     * @param resolver
+     *            the run's resolver (its Define's declared domains), or {@code null}
+     * @return the scope base, never {@code null}
+     */
+    public static String scopeBase(IDataTable table, @Nullable DatasetResolver resolver)
+    {
+        String base = unsplitNameFromData(table);
+        String declared = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table,
+                resolver);
+        return declared.equals(
+                net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table, null)) ? base
+                        : declared;
     }
 
 

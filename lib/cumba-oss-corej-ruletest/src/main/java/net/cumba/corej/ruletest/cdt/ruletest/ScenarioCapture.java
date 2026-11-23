@@ -324,8 +324,11 @@ public final class ScenarioCapture
                         : net.cumba.datatable.merge.MergeStandard.UNKNOWN);
         // ... and the dataset class the factory hands in (datasetClass, EG-CG-W5S-1), so a
         // ds_class("DATA") read answers here as it will there
-        RuleExecutionResult res = RuleRunner.execute(aRule, aPrimary, resolver, aDomain, aLibrary,
-                joinCache, null, Integer.MAX_VALUE, null, null, null,
+        // SDF-D1 (FW-P1-1): the engine's domain code, as the factory's ScenarioRunner computes it
+        // (the product's cdiscDomainOf), so a --SEQ location pin names the column the run reads
+        String engineDomain = ScenarioRunner.engineDomainOf(aPrimary, resolver);
+        RuleExecutionResult res = RuleRunner.execute(aRule, aPrimary, resolver, engineDomain,
+                aLibrary, joinCache, null, Integer.MAX_VALUE, null, null, null,
                 net.cumba.corej.core.exec.DefinePresence.ABSENT, Set.of(), Set.of(),
                 EngineLimits.DEFAULT_SEVERITY_THRESHOLD, null,
                 net.cumba.corej.core.expr.eval.CollectedDateTokens.DEFAULT,
@@ -335,7 +338,7 @@ public final class ScenarioCapture
                 || aRule.getEvaluationDomain().rowCursor();
         List<Violation> v = res.getViolations() != null ? res.getViolations() : List.of();
         ViolationLocationCheck.Expectations e = ViolationLocationCheck.toExpectations(v,
-                res.getViolationCount(), res.isTruncated(), valueBased, aDomain);
+                res.getViolationCount(), res.isTruncated(), valueBased, engineDomain);
         return e.count() != null && e.count() > 0 ? e : null;
     }
 

@@ -84,8 +84,9 @@ public final class ScenarioLocationBackfill
             System.out.println("backfill SKIP (zero fires but expect=violation): " + aFile);
             return;
         }
+        // SDF-D1: the engine's domain code, so a split QSCG is pinned QSSEQ=, the column it carries
         Expectations e = ViolationLocationCheck.toExpectations(aObserved, aCount, aTruncated,
-                aValueBased, aScenario.getDomain());
+                aValueBased, ScenarioRunner.engineDomainOf(aScenario));
         List<String> directiveLines = renderDirectives(aScenario, e);
         if (Boolean.getBoolean(DRY_RUN))
         {

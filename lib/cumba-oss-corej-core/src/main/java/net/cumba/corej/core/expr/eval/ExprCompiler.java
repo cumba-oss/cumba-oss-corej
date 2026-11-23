@@ -10980,10 +10980,15 @@ public final class ExprCompiler
             case DS_LABEL -> table.getMetaData().getLabel();
             case DS_CLASS -> ctx.getClassName();
             // ⚠ The one member of this family that is NOT a plain getter: a domain is not a field
-            // on DataTableMeta, it is derived from the data. unsplitNameFromData is the SAME leg
-            // Scope.Domains matches against, so `dataset_domain == "X"` and
-            // `Scope.Domains.Include: [X]` agree by construction.
-            case DS_DOMAIN -> DatasetIdentity.unsplitNameFromData(table);
+            // on DataTableMeta, it is derived from the data. For the evaluated dataset it is
+            // DatasetIdentity.scopeBase, the ONE value Scope.Domains matches against (the Define's
+            // declaration of a DOMAIN-less member included), so `dataset_domain == "X"` and
+            // `Scope.Domains.Include: [X]` agree by construction
+            // (PLAN-engine-gap-split-domain-family-seq SDF-D15); the named form
+            // ds_domain("X") keeps the data-driven read of X.
+            case DS_DOMAIN -> name == null
+                    ? DatasetIdentity.scopeBase(table, ctx.getDatasetResolver())
+                    : DatasetIdentity.unsplitNameFromData(table);
             default -> null;
             };
         }

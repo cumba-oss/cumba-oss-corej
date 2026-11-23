@@ -332,11 +332,12 @@ public final class RuleSpecialiser
      * them — the member is that name written in the list, so {@code $k: "--TESTCD"} answers as
      * {@code [USUBJID, --TESTCD]} does (G1) and is specialised at its place in the list. Only the
      * splice SITE changes: the binding keeps its literal, so {@code AETERM == $k} and an
-     * {@code Output_Variables} entry read {@code "--TESTCD"} verbatim (S3). Never under
+     * {@code Output_Variables} entry read {@code "--TESTCD"} verbatim (S3). Never under a literal
      * {@code domain=}: there a spliced {@code --} name must keep meeting {@code GroupSplice}'s
-     * refusal (it would resolve against the evaluated dataset, not the domain). A binding of a
-     * binding ({@code $j: $k}) is not written there and stays a run-time splice — a {@code --}
-     * reaching it is the loud D77b error.
+     * refusal (it would resolve against the evaluated dataset, not the domain); under
+     * {@code domain="--"}, the evaluated dataset's own family, it inlines as without one (SDF-D8).
+     * A binding of a binding ({@code $j: $k}) is not written there and stays a run-time splice — a
+     * {@code --} reaching it is the loud D77b error.
      */
     private static net.cumba.corej.core.expr.ast.Expr inlineSplicedNames(
             net.cumba.corej.core.expr.ast.Expr e,
@@ -346,8 +347,12 @@ public final class RuleSpecialiser
         {
         case net.cumba.corej.core.expr.ast.Expr.Call c ->
         {
-            List<net.cumba.corej.core.expr.ast.Expr> lists = c.kwargs().containsKey(
-                    GroupedAggregate.DOMAIN_PARAMETER) ? List.of() : GroupSplice.spliceLists(c);
+            // SDF-D8: under domain="--" (the evaluated family, which shares the prefix) a written
+            // `--` name inlines as it does without domain=
+            List<net.cumba.corej.core.expr.ast.Expr> lists = c.kwargs()
+                    .containsKey(GroupedAggregate.DOMAIN_PARAMETER)
+                    && !net.cumba.corej.core.expr.eval.NameListBinding.isOwnFamily(c) ? List.of()
+                            : GroupSplice.spliceLists(c);
             boolean changed = false;
             List<net.cumba.corej.core.expr.ast.Expr> args = new ArrayList<>();
             for (net.cumba.corej.core.expr.ast.Expr a : c.args())

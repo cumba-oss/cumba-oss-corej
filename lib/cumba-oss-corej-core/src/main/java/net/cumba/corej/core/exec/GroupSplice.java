@@ -750,6 +750,37 @@ public final class GroupSplice
     public static List<String> splice(String fn, String where, List<Member> members,
             EvaluationContext ctx, boolean foreign, @Nullable String qualifiedAdvice)
     {
+        return splice(fn, where, members, ctx, foreign, false, qualifiedAdvice);
+    }
+
+
+    /**
+     * {@link #splice(String, String, List, EvaluationContext, boolean, String)} for a call whose
+     * {@code domain=} may be {@code "--"}, the evaluated dataset's own family
+     * ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D8): there a spliced bare {@code --}
+     * name is admitted (every member shares the evaluated dataset's prefix, SDTMIG <i>Splitting
+     * Domains</i> rule 2); a spliced qualified {@code D.--X} stays refused.
+     *
+     * @param fn
+     *            the function name, for the message
+     * @param where
+     *            the slot, for the message
+     * @param members
+     *            the members as authored
+     * @param ctx
+     *            the evaluation context
+     * @param foreign
+     *            whether the call names {@code domain=}
+     * @param ownFamily
+     *            whether that {@code domain=} is {@code "--"}
+     * @param qualifiedAdvice
+     *            as for the six-argument form
+     * @return the spliced names
+     */
+    public static List<String> splice(String fn, String where, List<Member> members,
+            EvaluationContext ctx, boolean foreign, boolean ownFamily,
+            @Nullable String qualifiedAdvice)
+    {
         List<String> out = new ArrayList<>(members.size());
         for (Member member : members)
         {
@@ -758,16 +789,17 @@ public final class GroupSplice
             case Name name -> out.add(name.name());
             case Sided sided -> out.add(sided.encoded());
             case Bound bound -> spliceValue(fn, where, bound.printed(),
-                    ctx.resolveVariable(bound.ref()), ctx, foreign, qualifiedAdvice, out);
+                    ctx.resolveVariable(bound.ref()), ctx, foreign, ownFamily, qualifiedAdvice,
+                    out);
             case Computed computed -> spliceValue(fn, where, computed.printed(),
-                    evaluate(computed, ctx), ctx, foreign, qualifiedAdvice, out);
+                    evaluate(computed, ctx), ctx, foreign, ownFamily, qualifiedAdvice, out);
             // a dataset-level value member splices as the $ / computed member it wraps (UC1);
             // a row-cursor one is read by valueVector before the splice — here its vector is
             // the refusal spliceValue files, never a silent first-value read
             case Value value -> spliceValue(fn, where, value.printed(),
                     value.expr() instanceof Expr.Ref ref ? ctx.resolveVariable(ref.name())
                             : datasetLevelValue(value.expr(), ctx),
-                    ctx, foreign, qualifiedAdvice, out);
+                    ctx, foreign, ownFamily, qualifiedAdvice, out);
             }
         }
         return out;
@@ -824,8 +856,8 @@ public final class GroupSplice
 
 
     private static void spliceValue(String fn, String where, String member, @Nullable Object value,
-            EvaluationContext ctx, boolean foreign, @Nullable String qualifiedAdvice,
-            List<String> out)
+            EvaluationContext ctx, boolean foreign, boolean ownFamily,
+            @Nullable String qualifiedAdvice, List<String> out)
     {
         switch (value)
         {
@@ -833,12 +865,12 @@ public final class GroupSplice
         {
             for (Object item : ListValueGuard.elements(items))
             {
-                out.add(splicedName(fn, where, member, item.toString(), ctx, foreign,
+                out.add(splicedName(fn, where, member, item.toString(), ctx, foreign, ownFamily,
                         qualifiedAdvice));
             }
         }
-        case String name -> out
-                .add(splicedName(fn, where, member, name, ctx, foreign, qualifiedAdvice));
+        case String name -> out.add(
+                splicedName(fn, where, member, name, ctx, foreign, ownFamily, qualifiedAdvice));
         case null, default -> throw new GroupSpliceException("[" + ctx.getRuleId() + "] " + fn
                 + ": the " + where + " " + member + " must hold a list of column names, but "
                 + (value == null ? "it resolves to nothing"
@@ -850,7 +882,8 @@ public final class GroupSplice
 
 
     private static String splicedName(String fn, String where, String member, String name,
-            EvaluationContext ctx, boolean foreign, @Nullable String qualifiedAdvice)
+            EvaluationContext ctx, boolean foreign, boolean ownFamily,
+            @Nullable String qualifiedAdvice)
     {
         String qualifier = MatchDataset.qualifierOf(name);
         if (foreign && qualifier != null && name.substring(qualifier.length() + 1).startsWith("--"))
@@ -866,7 +899,9 @@ public final class GroupSplice
                     "[" + ctx.getRuleId() + "] " + fn + ": the " + where + " " + member
                             + " splices the qualified name " + name + " — " + qualifiedAdvice);
         }
-        if (foreign && name.startsWith("--") && name.indexOf('.') < 0)
+        // SDF-D8: under domain="--" (the evaluated dataset's own family) a bare `--` name is the
+        // family's column - every member shares the prefix (SDTMIG Splitting Domains rule 2)
+        if (foreign && !ownFamily && name.startsWith("--") && name.indexOf('.') < 0)
         {
             throw new GroupSpliceException("[" + ctx.getRuleId() + "] " + fn + ": the " + where
                     + " " + member + " splices " + name

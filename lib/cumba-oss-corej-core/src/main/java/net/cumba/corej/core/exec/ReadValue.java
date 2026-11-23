@@ -183,8 +183,13 @@ public final class ReadValue
             // F-W8-2: a `--` in the domain= literal resolves as every other dataset-name position
             // does (GroupedAggregate.datasetName -> DatasetIdentity.resolveDatasetWildcard:
             // SUPP-- is the supplemental family of the domain code; Fix #33 on a SUPP primary).
-            IDataTable table = SplitDomainResolution.resolveTableOrThrow(ctx.getDatasetResolver(),
-                    GroupedAggregate.datasetName(dataset, ctx), ctx.getRuleId());
+            // SDF-D5 (PLAN-engine-gap-split-domain-family-seq): domain="--" reads the evaluated
+            // dataset's own domain family
+            IDataTable table = GroupedAggregate.isOwnFamily(dataset)
+                    ? SplitDomainResolution.resolveOwnFamilyOrThrow(ctx.getDatasetResolver(),
+                            ctx.getTable(), ctx.getRuleId())
+                    : SplitDomainResolution.resolveTableOrThrow(ctx.getDatasetResolver(),
+                            GroupedAggregate.datasetName(dataset, ctx), ctx.getRuleId());
             if (table == null)
             {
                 // A1: the absent column's use-derived default, decided by the call site.
@@ -476,6 +481,10 @@ public final class ReadValue
         return switch (arg)
         {
         case Expr.Ref ref when ref.kind() == OperandKind.COLUMN -> ref.name();
+        // SDF-D8 (PLAN-engine-gap-split-domain-family-seq): under domain="--" the evaluated
+        // dataset's own family shares its prefix (SDTMIG Splitting Domains rule 2): admitted
+        case Expr.Ref ref when ref.kind() == OperandKind.WILDCARD_COLUMN
+                && GroupedAggregate.isOwnFamily(dataset) -> ref.name();
         case Expr.Ref ref when ref
                 .kind() == OperandKind.WILDCARD_COLUMN -> throw new ExpressionException(
                         NAME + " does not resolve `--` (" + ref.name()

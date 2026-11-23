@@ -308,8 +308,7 @@ public final class Distinct
         }
         // W1a BS2b: a spliced group= resolves its names on this context and keys the memo on them
         // (D-W6-8), as record_count does.
-        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx,
-                spec.dataset() != null);
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, spec.dataset());
         String memoKey = GroupedAggregate.memoKey(spec.canonical(), spec.members(), names);
         Object memo = ctx.getAggregateMemo().computeIfAbsent(
                 DatasetExpressionCache.keyOf(primary, memoKey, ctx.getDomainPrefix()),
@@ -560,7 +559,7 @@ public final class Distinct
         {
             return null;
         }
-        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, true);
+        List<String> names = GroupedAggregate.groupNames(NAME, spec.members(), ctx, spec.dataset());
         IDataTable table = names.isEmpty() ? null : keyedTable(ctx, spec, names);
         return table == null ? null
                 : new GroupedAggregate.KeyInputs(NAME, table, names,

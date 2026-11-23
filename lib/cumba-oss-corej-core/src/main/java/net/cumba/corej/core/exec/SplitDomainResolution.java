@@ -38,6 +38,11 @@ import org.jspecify.annotations.Nullable;
  * (D9). ⚠ The family arm runs <b>before</b> the exact lookup, because an exactly-named
  * {@code SUPPAE} shipped beside {@code SUPPAE1} is one member among several, not the whole family
  * (PG-L12).</li>
+ * <li>the <b>evaluated dataset's own family</b> — the {@code domain="--"} of a grouped reader
+ * ({@link #resolveOwnFamily}, {@code PLAN-engine-gap-split-domain-family-seq} SDF-D5): every member
+ * whose CDISC domain equals the evaluated dataset's, <em>the exactly named one included</em>
+ * ({@code LB} beside {@code LBCH}), or a SUPP / SQ primary's supplemental family; no length bound
+ * (one walk per evaluated family and run), so an {@code AP--} family unions too.</li>
  * </ul>
  *
  * Single-member results are the member itself (so an unsplit-but-oddly-named file, e.g.
@@ -153,6 +158,19 @@ public final class SplitDomainResolution
      */
     private static final Map<DatasetResolver, ConcurrentHashMap<String, FamilyWalk>> FAMILY_MEMBERS = Collections
             .synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * Per-resolver memo of {@link #resolveOwnFamily}
+     * ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D5): keyed {@code dom:<code>} for a
+     * domain family and {@code supp:<key>} for a supplemental one (two key functions, two
+     * namespaces — RV-P57 LOW-8), valued by the family's resolution, so a class-wide
+     * {@code domain="--"} reader walks the inventory once per evaluated family and run.
+     */
+    private static final Map<DatasetResolver, ConcurrentHashMap<String, DomainResolution>> OWN_FAMILY = Collections
+            .synchronizedMap(new WeakHashMap<>());
+
+    /** The {@code domain=} literal that names the evaluated dataset's own family (SDF-D4). */
+    static final String OWN_FAMILY_LITERAL = "--";
 
     /**
      * One family walk: the members that loaded, sorted, and — when a plausible member (an entry
@@ -328,6 +346,127 @@ public final class SplitDomainResolution
             @Nullable String name, @Nullable String ruleId)
     {
         return switch (resolve(resolver, name, ruleId))
+        {
+        case DomainResolution.Table t -> t.table();
+        case DomainResolution.Absent _ -> null;
+        case DomainResolution.Invalid inv -> throw new InvalidJoinedDomainException(inv.domain(),
+                inv.message());
+        };
+    }
+
+
+    /**
+     * ⭐ The evaluated dataset's own family — what a grouped reader's {@code domain="--"} reads
+     * ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D4 / D5; SDTMIG <i>Splitting Domains</i>
+     * rule 3: <i>"--SEQ must be unique within USUBJID for all records across all the split
+     * datasets"</i>).
+     *
+     * <ul>
+     * <li><b>A SUPP / SQ primary</b> with a family key ({@link DatasetIdentity#suppFamilyKey}:
+     * {@code SUPP} / {@code SQ} + its row-0 {@code RDOMAIN}) and the family arm on: its
+     * supplemental family ({@link #suppFamilyMembers}' walk).</li>
+     * <li><b>Any other primary</b>: every inventory member whose two-argument
+     * {@code CdiscDomainResolver.cdiscDomainOf(member, inventory)} equals the primary's own — the
+     * walk's key and the product's {@code --} prefix ({@code LibraryValidator}), never the
+     * one-argument read, so a {@code DOMAIN}-less {@code LBCH} the Define declares {@code LB} finds
+     * {@code LB}'s family (RV-P57 MED-2) — <b>the exactly named member included</b> ({@code LB}
+     * beside {@code LBCH}: SDTMIG rule 6 lets the domain name itself be a member's name; unlike the
+     * literal two-character arm of {@link #resolve}, which stays exact-first, SDF-D6).</li>
+     * </ul>
+     *
+     * One member ⇒ itself; several ⇒ their union; a union that fails (a type clash) ⇒
+     * {@link DomainResolution.Invalid} (split-union ruling 1); a walk that does not contain the
+     * evaluated dataset (by its name, ignoring case — the inventory's names are unique) ⇒
+     * {@code Invalid}: never a family without the primary. Without an inventory the primary alone.
+     * Memoised per (resolver, {@code dom:} / {@code supp:} key) — no length bound is needed, the
+     * request is bounded by construction (one walk per evaluated family per run).
+     *
+     * @param resolver
+     *            the run's dataset resolver
+     * @param primary
+     *            the evaluated dataset
+     * @param ruleId
+     *            CORE id for the log prefix; {@code null} renders as {@code [?]}
+     * @return never {@code null}
+     */
+    static DomainResolution resolveOwnFamily(DatasetResolver resolver, IDataTable primary,
+            @Nullable String ruleId)
+    {
+        if (!(resolver instanceof DatasetResolver.WithInventory inv))
+        {
+            return new DomainResolution.Table(primary);
+        }
+        String supp = familyArmed() ? DatasetIdentity.suppFamilyKey(primary) : null;
+        String code = supp != null ? supp
+                : net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(primary, inv)
+                        .toUpperCase(Locale.ROOT);
+        String key = (supp != null ? "supp:" : "dom:") + code;
+        String primaryName = upperNameOf(primary);
+        DomainResolution family = OWN_FAMILY.computeIfAbsent(inv, _ -> new ConcurrentHashMap<>())
+                .computeIfAbsent(key, _ -> ownFamilyOf(inv, supp, code, ruleId));
+        if (family instanceof DomainResolution.Invalid)
+        {
+            return family;
+        }
+        List<IDataTable> members = supp != null ? familyWalk(inv, supp, ruleId).members()
+                : membersOf(inv, code, ruleId);
+        for (IDataTable member : members)
+        {
+            if (member == primary
+                    || (!primaryName.isEmpty() && primaryName.equals(upperNameOf(member))))
+            {
+                return family;
+            }
+        }
+        String message = "'--' on "
+                + (primaryName.isEmpty() ? "the evaluated dataset" : primaryName)
+                + " resolves to the "
+                + (supp != null ? "split supplemental family " : "split domain ") + code
+                + ", a family that does not contain it" + INVALID_TAIL;
+        LOGGER.log(Level.WARNING, "[{0}] {1}", ruleIdOr(ruleId), message);
+        return new DomainResolution.Invalid(code, message);
+    }
+
+
+    /** The unmemoised family of {@link #resolveOwnFamily}: the members, unioned or Invalid. */
+    private static DomainResolution ownFamilyOf(DatasetResolver.WithInventory inv,
+            @Nullable String supp, String code, @Nullable String ruleId)
+    {
+        if (supp != null)
+        {
+            FamilyWalk walk = familyWalk(inv, supp, ruleId);
+            if (walk.unloadable() != null)
+            {
+                String message = "'--' resolves to a split supplemental family whose "
+                        + walk.unloadable() + INVALID_TAIL;
+                LOGGER.log(Level.WARNING, "[{0}] {1}", ruleIdOr(ruleId), message);
+                return new DomainResolution.Invalid(supp, message);
+            }
+            return unionOrInvalid(walk.members(), supp, "split supplemental family", ruleId);
+        }
+        return unionOrInvalid(membersOf(inv, code, ruleId), code, "split domain", ruleId);
+    }
+
+
+    /**
+     * {@link #resolveOwnFamily} as a table, throwing for {@link DomainResolution.Invalid} exactly
+     * as {@link #resolveTableOrThrow} does (the reader's ERROR); an absent family (no member
+     * loaded, which the containment test already makes Invalid) answers {@code null}.
+     *
+     * @param resolver
+     *            the run's dataset resolver
+     * @param primary
+     *            the evaluated dataset
+     * @param ruleId
+     *            CORE id for the log prefix
+     * @return the family's table
+     * @throws InvalidJoinedDomainException
+     *             for a family that cannot be joined or does not contain the evaluated dataset
+     */
+    public static @Nullable IDataTable resolveOwnFamilyOrThrow(DatasetResolver resolver,
+            IDataTable primary, @Nullable String ruleId)
+    {
+        return switch (resolveOwnFamily(resolver, primary, ruleId))
         {
         case DomainResolution.Table t -> t.table();
         case DomainResolution.Absent _ -> null;

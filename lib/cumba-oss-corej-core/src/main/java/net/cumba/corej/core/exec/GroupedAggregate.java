@@ -465,7 +465,8 @@ public final class GroupedAggregate
 
     /**
      * The target: a bare column of the target table, a {@code --}-prefix column (primary only — the
-     * prefix resolves against the primary's domain), or any VALUE expression over the target
+     * prefix resolves against the primary's domain — or under {@code domain="--"}, the primary's
+     * own family, whose members share the prefix: SDF-D8), or any VALUE expression over the target
      * table's own columns. A quoted name is a string, never a column (R1); a {@code $} reference
      * names a dataset-level binding of the rule, pre-resolved as inside {@code filter=} (W1b DT — a
      * per-row one is refused at load); a dotted one is a merged column of the one evaluation table
@@ -530,11 +531,14 @@ public final class GroupedAggregate
             case WILDCARD_COLUMN ->
             {
                 // A `--` domain prefix resolves against the PRIMARY's domain (the per-dataset
-                // specialisation, D77), so under domain= it would name the wrong dataset's
-                // column: refused, as read_value refuses it. Any other wildcard (an ADaM
-                // template such as AyIND, expanded per rule by WildcardExpander before the
-                // expansion is compiled) is accepted as the name it will become.
-                if (foreign && isDomainPrefixWildcard(ref.name()))
+                // specialisation, D77), so under a literal domain= it would name the wrong
+                // dataset's column: refused, as read_value refuses it. Under domain="--" (the
+                // evaluated dataset's own family, PLAN-engine-gap-split-domain-family-seq SDF-D8)
+                // the primary's prefix IS every member's (SDTMIG Splitting Domains rule 2):
+                // admitted. Any other wildcard (an ADaM template such as AyIND, expanded per rule
+                // by WildcardExpander before the expansion is compiled) is accepted as the name
+                // it will become.
+                if (foreign && !isOwnFamily(dataset) && isDomainPrefixWildcard(ref.name()))
                 {
                     throw new ExpressionException(fn + " does not resolve `--` (" + ref.name()
                             + ") under domain=: name the column of the dataset explicitly");
@@ -819,15 +823,15 @@ public final class GroupedAggregate
      *            the members as authored
      * @param ctx
      *            the evaluation context
-     * @param foreign
-     *            whether the call names {@code domain=} — a spliced {@code --} name would then
-     *            resolve against the evaluated dataset's prefix and be looked up in the OTHER
-     *            table, silently partitioning nothing (combined review of runbook W2–W8, W5/W6 L6),
-     *            so it ERRORs the rule as the reader refuses an authored one at load. A spliced
-     *            qualified member splices through like an authored one (REG-Q4: no policy gate is
-     *            left to judge it — D-SRC's kind / join-type refusal is withdrawn for group members
-     *            and D-REGEX aligned) and keys the record side through the one evaluation table,
-     *            under {@code domain=} or not (W3c).
+     * @param dataset
+     *            the call's {@code domain=} literal, or {@code null}: a literal {@code domain=} — a
+     *            spliced {@code --} name would then resolve against the evaluated dataset's prefix
+     *            and be looked up in the OTHER table, silently partitioning nothing (combined
+     *            review of runbook W2–W8, W5/W6 L6), so it ERRORs the rule as the reader refuses an
+     *            authored one at load. A spliced qualified member splices through like an authored
+     *            one (REG-Q4: no policy gate is left to judge it — D-SRC's kind / join-type refusal
+     *            is withdrawn for group members and D-REGEX aligned) and keys the record side
+     *            through the one evaluation table, under {@code domain=} or not (W3c).
      * @return the spliced names
      * @throws GroupSplice.GroupSpliceException
      *             for a member that does not hold a list of names, splices a {@code --} name under
@@ -835,9 +839,11 @@ public final class GroupedAggregate
      *             on {@code RuleRunner}'s sentinel channel
      */
     static List<String> spliceGroup(String fn, List<GroupSplice.Member> members,
-            EvaluationContext ctx, boolean foreign)
+            EvaluationContext ctx, @Nullable String dataset)
     {
-        return GroupSplice.splice(fn, "group= member", members, ctx, foreign, null);
+        // SDF-D8: under domain="--" a spliced bare `--` name is the evaluated family's column
+        return GroupSplice.splice(fn, "group= member", members, ctx, dataset != null,
+                isOwnFamily(dataset), null);
     }
 
 
@@ -851,14 +857,14 @@ public final class GroupedAggregate
      *            the members as authored
      * @param ctx
      *            the evaluation context
-     * @param foreign
-     *            whether the call names {@code domain=}
+     * @param dataset
+     *            the call's {@code domain=} literal, or {@code null} without one
      * @return the group column names, prefixes resolved
      */
     static List<String> groupNames(String fn, List<GroupSplice.Member> members,
-            EvaluationContext ctx, boolean foreign)
+            EvaluationContext ctx, @Nullable String dataset)
     {
-        return resolvePrefixes(GroupSplice.splices(members) ? spliceGroup(fn, members, ctx, foreign)
+        return resolvePrefixes(GroupSplice.splices(members) ? spliceGroup(fn, members, ctx, dataset)
                 : GroupSplice.names(members), ctx);
     }
 
@@ -1709,7 +1715,7 @@ public final class GroupedAggregate
             Expr.@Nullable Call site)
     {
         EvaluationContext ctx = run.ctx();
-        List<String> groupNames = groupNames(fn, members, ctx, dataset != null);
+        List<String> groupNames = groupNames(fn, members, ctx, dataset);
         String memoKey = memoKey(canonical, members, groupNames);
         return broadcast(run, memoKey, () -> groupTarget(ctx, fn, target, dataset, filter,
                 groupNames, memoKey, policy, aggregator, rowAggregator, noGroup), noGroup, site);
@@ -1953,7 +1959,7 @@ public final class GroupedAggregate
         {
             return null;
         }
-        List<String> names = groupNames(fn, members, ctx, true);
+        List<String> names = groupNames(fn, members, ctx, dataset);
         IDataTable table = names.isEmpty() ? null : keyedTable(ctx, target, dataset, names);
         return table == null ? null
                 : new KeyInputs(fn, table, names, memoKey(canonical, members, names));
@@ -2007,9 +2013,33 @@ public final class GroupedAggregate
      */
     static @Nullable IDataTable resolveTarget(EvaluationContext ctx, @Nullable String dataset)
     {
-        return dataset == null ? ctx.getTable()
+        if (dataset == null)
+        {
+            return ctx.getTable();
+        }
+        // SDF-D4 / D5: domain="--" is the evaluated dataset's own domain family (the exactly
+        // named member included), never a name looked up
+        return isOwnFamily(dataset)
+                ? SplitDomainResolution.resolveOwnFamilyOrThrow(ctx.getDatasetResolver(),
+                        ctx.getTable(), ctx.getRuleId())
                 : SplitDomainResolution.resolveTableOrThrow(ctx.getDatasetResolver(),
                         datasetName(dataset, ctx), ctx.getRuleId());
+    }
+
+
+    /**
+     * Whether a {@code domain=} literal names the evaluated dataset's own family — exactly
+     * {@code "--"} ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D4): the one spelling under
+     * which {@code --} columns are admitted (SDF-D8). {@code domain="LB"} with {@code --SEQ} stays
+     * refused: a literal names a dataset the load-time reader cannot know to be the primary's own.
+     *
+     * @param dataset
+     *            the authored {@code domain=} literal, or {@code null}
+     * @return {@code true} for {@code "--"}
+     */
+    public static boolean isOwnFamily(@Nullable String dataset)
+    {
+        return SplitDomainResolution.OWN_FAMILY_LITERAL.equals(dataset);
     }
 
 

@@ -382,7 +382,7 @@ public final class DateOrderViolations
             Supplier<@Nullable Vector> keys, @Nullable Supplier<BitSet> filter)
     {
         String date = GroupedAggregate.resolvePrefix(spec.date(), ctx);
-        List<String> group = GroupedAggregate.groupNames(NAME, spec.members(), ctx, false);
+        List<String> group = GroupedAggregate.groupNames(NAME, spec.members(), ctx, null);
         List<String> keyNames = GroupedAggregate.resolvePrefixes(spec.keyColumns(), ctx);
         List<String> read = new ArrayList<>(group.size() + keyNames.size() + 1);
         read.addAll(group);

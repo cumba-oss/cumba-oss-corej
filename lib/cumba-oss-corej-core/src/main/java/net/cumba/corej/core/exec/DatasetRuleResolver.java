@@ -216,18 +216,15 @@ public class DatasetRuleResolver
         // heuristic misses. Passed into ScopeMatcher.describeDomainMismatch below as the BASE,
         // against the MEMBER name — see the D125 note in describeScopeSkip for why that pairing is
         // load-bearing and what it cost while the member name never reached the matcher.
-        String scopeUnsplitName = DatasetIdentity.unsplitNameFromData(table);
         // EB2 / review RB2 L4: a member that names no domain itself (no or a blank DOMAIN
         // column) is scoped under the domain the run's Define declares for it — the declaration
         // the validator's domain read and the presence readers (ds_exists, joins) already take,
-        // so presence and execution scope agree. Taken only where the declaration decided.
+        // so presence and execution scope agree. Taken only where the declaration decided. One
+        // definition, DatasetIdentity.scopeBase, which ds_domain() answers too
+        // (PLAN-engine-gap-split-domain-family-seq SDF-D15).
+        String scopeUnsplitName = DatasetIdentity.scopeBase(table, datasetResolver);
         String declaredBase = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table,
                 datasetResolver);
-        if (!declaredBase.equals(
-                net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table, null)))
-        {
-            scopeUnsplitName = declaredBase;
-        }
 
         // Fix #117/#118/#119: per-dataset ADaM data-structure + subclass determination for the
         // Scope.Data_Structures / Scope.Subclasses gates. Computed once per dataset; the

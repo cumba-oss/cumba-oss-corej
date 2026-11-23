@@ -254,6 +254,24 @@ public final class NameListBinding
 
 
     /**
+     * Whether {@code call}'s {@code domain=} is the literal {@code "--"} — the evaluated dataset's
+     * own family ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D4), under which a bare
+     * {@code --} name is admitted.
+     *
+     * @param call
+     *            the call
+     * @return {@code true} for {@code domain="--"}
+     */
+    public static boolean isOwnFamily(Expr.Call call)
+    {
+        return call.kwargs().get(
+                net.cumba.corej.core.exec.GroupedAggregate.DOMAIN_PARAMETER) instanceof Expr.Lit lit
+                && lit.kind() == Expr.LitKind.STRING && net.cumba.corej.core.exec.GroupedAggregate
+                        .isOwnFamily(String.valueOf(lit.value()));
+    }
+
+
+    /**
      * Whether {@code binding} is spliced into {@code call}'s {@code by=} sort keys, bare or inside
      * a descriptor.
      */
@@ -308,9 +326,12 @@ public final class NameListBinding
             return null;
         }
         boolean sortKey = splicedAsSortKey(call, binding);
+        // SDF-D8 (PLAN-engine-gap-split-domain-family-seq): under domain="--" a bare `--` member is
+        // the evaluated family's column, admitted; a qualified D.--X stays refused below
+        boolean ownFamily = isOwnFamily(call);
         for (String name : names(lit))
         {
-            if (name.startsWith("--") && name.indexOf('.') < 0)
+            if (!ownFamily && name.startsWith("--") && name.indexOf('.') < 0)
             {
                 return (where == null ? "" : where + ": ") + call.name()
                         + " does not resolve `--` (" + name + ", spliced from " + binding

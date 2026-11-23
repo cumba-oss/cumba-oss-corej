@@ -48,6 +48,11 @@ import org.jspecify.annotations.Nullable;
  * resolves it per iterated dataset at run time.</li>
  * <li><b>{@code name_pattern=}</b> (D92b) — a string-literal variable-set selector matched by
  * regex, never a wildcard.</li>
+ * <li><b>A bare {@code "--"} at a {@code DATASET_REFERENCE} slot</b> — the {@code domain=} of the
+ * grouped readers ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D7): it names the evaluated
+ * dataset's own domain family and is resolved at run time
+ * ({@code SplitDomainResolution.resolveOwnFamily}); every other value of that slot is specialised
+ * as before.</li>
  * <li><b>Every STRING literal that is not at a name slot</b>
  * ({@code PLAN-string-literal-prefix-rewrite} S3) — a comparison operand, a data argument, a
  * {@code regex=} value, a {@code keys=} member, the member of a data LIST. A STRING literal is
@@ -219,6 +224,44 @@ public final class ExprPrefixResolver
         }
 
 
+        /**
+         * {@code PLAN-engine-gap-split-domain-family-seq} SDF-D7 (RV-P57 MED-1): a STRING exactly
+         * {@code "--"} at a {@code DATASET_REFERENCE} slot — the {@code domain=} of the seven
+         * grouped readers — names the evaluated dataset's own domain family, resolved at run time
+         * ({@code SplitDomainResolution.resolveOwnFamily}); it stays verbatim. A value check, not a
+         * {@link #keepsTemplate} arm: the slot stays a marked, specialised name slot for every
+         * other value ({@code domain="SUPP--"} is rewritten as before), so
+         * {@code NameSlotRosterTest}'s invariant holds. A {@code --} at a plain STRING name slot
+         * ({@code cross_dataset_variable_metadata(domain=)}) stays the variable prefix.
+         */
+        private static boolean isOwnFamilyLiteral(@Nullable Parameter slot, Expr arg)
+        {
+            return slot != null && slot
+                    .type() == net.cumba.corej.core.expr.typed.ExprType.Primitive.DATASET_REFERENCE
+                    && arg instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING
+                    && GroupedAggregate.isOwnFamily(String.valueOf(lit.value()));
+        }
+
+
+        /** The descriptor's parameter named {@code name}, or {@code null}. */
+        private static @Nullable Parameter parameterNamed(@Nullable FunctionDescriptor descriptor,
+                String name)
+        {
+            if (descriptor == null)
+            {
+                return null;
+            }
+            for (Parameter p : descriptor.parameters())
+            {
+                if (p.name().equals(name))
+                {
+                    return p;
+                }
+            }
+            return null;
+        }
+
+
         private Expr resolveCall(Expr.Call c)
         {
             FunctionDescriptor descriptor = FunctionRegistry.descriptor(c.name());
@@ -232,7 +275,8 @@ public final class ExprPrefixResolver
                 // exactly like name_pattern= (D92b); its template, glob and literal entries ARE
                 // specialised (D93c) — find_vars' entry is a name slot.
                 Expr resolved = keepsTemplate(c.name(), bound == null ? null : bound.name())
-                        || (i == 0 && isFindVarsRegex(c, arg)) ? arg
+                        || (i == 0 && isFindVarsRegex(c, arg)) || isOwnFamilyLiteral(bound, arg)
+                                ? arg
                                 : resolveOperand(arg, slots.isNameSlot(c, i));
                 if (args == null && resolved != arg)
                 {
@@ -247,8 +291,10 @@ public final class ExprPrefixResolver
             for (Map.Entry<String, Expr> kw : c.kwargs().entrySet())
             {
                 Expr value = kw.getValue();
-                Expr resolved = keepsTemplate(c.name(), kw.getKey()) ? value
-                        : resolveOperand(value, slots.isNameSlot(c, kw.getKey()));
+                Expr resolved = keepsTemplate(c.name(), kw.getKey())
+                        || isOwnFamilyLiteral(parameterNamed(descriptor, kw.getKey()), value)
+                                ? value
+                                : resolveOperand(value, slots.isNameSlot(c, kw.getKey()));
                 if (kwargs == null && resolved != value)
                 {
                     kwargs = new LinkedHashMap<>();
