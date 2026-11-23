@@ -201,8 +201,7 @@ public final class Sequence
     {
         EvaluationContext ctx = run.ctx();
         IDataTable primary = ctx.getTable();
-        boolean foreign = spec.dataset() != null;
-        List<SortKeys.ResolvedKey> keys = resolvedKeys(spec, ctx, foreign);
+        List<SortKeys.ResolvedKey> keys = resolvedKeys(spec, ctx);
         if (spec.members().isEmpty())
         {
             Object memo = ctx.getAggregateMemo()
@@ -247,10 +246,10 @@ public final class Sequence
     }
 
 
-    private static List<SortKeys.ResolvedKey> resolvedKeys(Spec spec, EvaluationContext ctx,
-            boolean foreign)
+    private static List<SortKeys.ResolvedKey> resolvedKeys(Spec spec, EvaluationContext ctx)
     {
-        List<SortKeys.ResolvedKey> resolved = SortKeys.resolve(NAME, spec.keys(), ctx, foreign);
+        List<SortKeys.ResolvedKey> resolved = SortKeys.resolve(NAME, spec.keys(), ctx,
+                spec.dataset());
         List<SortKeys.ResolvedKey> out = new ArrayList<>(resolved.size());
         for (SortKeys.ResolvedKey key : resolved)
         {

@@ -537,7 +537,11 @@ public final class ReadValue
      * Right-side columns only (spec §3.3, Q4): a reference outside {@code D} is a load error; a
      * {@code D.X} names {@code D}'s own {@code X} (W3c) and is read bare. A {@code $}-binding of
      * the rule is admitted (W1a BS3, C16) — one dataset-level value handed in pre-resolved
-     * ({@code GroupedAggregate.broadcastBindings}); its level is {@code ListOperandLevel}'s.
+     * ({@code GroupedAggregate.broadcastBindings}); its level is {@code ListOperandLevel}'s. Under
+     * {@code domain="--"} a {@code --} column is the evaluated dataset's own, as in the target and
+     * in {@code group=} ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D8, RV-P57T2 MED-1:
+     * resolved exactly as without {@code domain=}, as the other grouped readers' {@code filter=}
+     * does through {@code GroupedAggregate.columnName}).
      */
     private static void checkFilterRefs(Expr e, String dataset)
     {
@@ -545,6 +549,9 @@ public final class ReadValue
         {
         case Expr.Ref ref when ref.kind() == OperandKind.DOTTED_REF -> GroupedAggregate
                 .columnName(NAME, "filter", ref, dataset);
+        case Expr.Ref ref when ref.kind() == OperandKind.WILDCARD_COLUMN
+                && GroupedAggregate.isOwnFamily(dataset) -> GroupedAggregate.columnName(NAME,
+                        "filter", ref, dataset);
         case Expr.Ref ref ->
         {
             if (ref.kind() != OperandKind.COLUMN && ref.kind() != OperandKind.OPERATION_REF)

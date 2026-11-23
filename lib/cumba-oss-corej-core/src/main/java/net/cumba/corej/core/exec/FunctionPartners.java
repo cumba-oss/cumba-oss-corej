@@ -4,12 +4,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Supplier;
 import net.cumba.corej.core.expr.ExpressionException;
 import net.cumba.corej.core.expr.ast.Expr;
+import net.cumba.corej.core.metadata.CdiscDomainResolver;
 import net.cumba.corej.core.model.CompiledBinding;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.datatable.IDataTable;
@@ -496,8 +498,14 @@ public final class FunctionPartners
             }
             String target = site.target() == null ? null
                     : GroupedAggregate.resolvePrefix(site.target(), ctx);
-            reached.compareAndSet(at, null, new Reached(grouped,
-                    GroupedAggregate.datasetName(site.dataset(), ctx), keys, target));
+            // RV-P57T2 LOW-2: domain="--" reads the family keyed on the TWO-argument domain
+            // code (SDF-D5), so its part is named by that code, never the one-argument
+            // datasetName answer (a DOMAIN-less LBCH the Define declares LB is LB's member)
+            String dataset = GroupedAggregate.isOwnFamily(site.dataset())
+                    ? CdiscDomainResolver.cdiscDomainOf(ctx.getTable(), ctx.getDatasetResolver())
+                            .toUpperCase(Locale.ROOT)
+                    : GroupedAggregate.datasetName(site.dataset(), ctx);
+            reached.compareAndSet(at, null, new Reached(grouped, dataset, keys, target));
         }
 
 

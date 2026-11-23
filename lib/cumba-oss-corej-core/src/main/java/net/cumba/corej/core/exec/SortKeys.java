@@ -721,6 +721,36 @@ public final class SortKeys
     public static List<ResolvedKey> resolve(String fn, List<Key> keys, EvaluationContext ctx,
             boolean foreign)
     {
+        return resolve(fn, keys, ctx, foreign, false);
+    }
+
+
+    /**
+     * {@link #resolve(String, List, EvaluationContext, boolean)} for a call that names its
+     * {@code domain=} literal: a foreign call unless it is {@code "--"}, the evaluated dataset's
+     * own family, where a spliced bare {@code --} key is admitted as in {@code group=}
+     * ({@code PLAN-engine-gap-split-domain-family-seq} SDF-D8, RV-P57T2 LOW-1).
+     *
+     * @param fn
+     *            the function, for the messages
+     * @param keys
+     *            the keys as authored
+     * @param ctx
+     *            the evaluation context
+     * @param dataset
+     *            the call's {@code domain=} literal, {@code null} without one
+     * @return the resolved keys
+     */
+    public static List<ResolvedKey> resolve(String fn, List<Key> keys, EvaluationContext ctx,
+            @Nullable String dataset)
+    {
+        return resolve(fn, keys, ctx, dataset != null, GroupedAggregate.isOwnFamily(dataset));
+    }
+
+
+    private static List<ResolvedKey> resolve(String fn, List<Key> keys, EvaluationContext ctx,
+            boolean foreign, boolean ownFamily)
+    {
         List<ResolvedKey> out = new ArrayList<>(keys.size());
         for (Key key : keys)
         {
@@ -730,7 +760,7 @@ public final class SortKeys
                 continue;
             }
             for (String column : GroupSplice.splice(fn, PARAMETER + "= sort key",
-                    List.of(key.member()), ctx, foreign,
+                    List.of(key.member()), ctx, foreign, ownFamily,
                     "a sort key is a column of the ordered table, written bare"))
             {
                 out.add(new ResolvedKey(column, key.descending(), key.nulls(), key.numeric()));

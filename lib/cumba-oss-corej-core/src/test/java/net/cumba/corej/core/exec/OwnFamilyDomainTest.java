@@ -250,7 +250,11 @@ class OwnFamilyDomainTest
         // the keyless member first: its dom: walk (by cdiscDomainOf) must not answer the supp:
         // family read after it (one key namespace would hand SUPPAE1 the dom: memo)
         IDataTable domArm = family(inv, keyless);
-        assertTrue(rows(domArm) >= 1, "the keyless member's own family contains it");
+        // RV-P57T2 LOW-4: the exact count. dom:SUPPAE walks the members whose cdiscDomainOf is
+        // SUPPAE - no DOMAIN cell, so the name rule (SUPPAE1 / SUPPAE2 / SUPPAE3 -> SUPPAE): all
+        // three, 1 + 2 + 1 rows. supp:SUPPAE keys by RDOMAIN: SUPPAE1 + SUPPAE2 only, 3 rows. One
+        // shared namespace would hand the second read the first one's 4.
+        assertEquals(4, rows(domArm), "dom:SUPPAE: SUPPAE1 + SUPPAE2 + SUPPAE3 by their names");
         assertEquals(3, rows(family(inv, suppae1)), "SUPPAE1 + SUPPAE2 by RDOMAIN");
     }
 
@@ -333,6 +337,126 @@ class OwnFamilyDomainTest
         assertNull(readValue.getLoadError(), readValue.getLoadError());
         // a dataset-level Check reports once; it fires only if the value came from LBHE
         assertEquals(1, run(readValue, lbch, inv).getViolations().size(), "read from LBHE");
+    }
+
+
+    /** LBCH (CHEMISTRY) + LBHE (HEMATOLOGY), one subject, both DOMAIN = LB. */
+    private static IDataTable[] categorised()
+    {
+        IDataTable lbch = RealTableFixture.of("LBCH").str("DOMAIN", "LB", "LB")
+                .str("USUBJID", "S1", "S1").lng("LBSEQ", 1L, 2L).str("LBTESTCD", "ALT", "AST")
+                .str("LBCAT", "CHEMISTRY", "CHEMISTRY").build();
+        IDataTable lbhe = RealTableFixture.of("LBHE").str("DOMAIN", "LB").str("USUBJID", "S1")
+                .lng("LBSEQ", 3L).str("LBTESTCD", "HGB").str("LBCAT", "HEMATOLOGY").build();
+        return new IDataTable[]
+        {
+                lbch, lbhe
+        };
+    }
+
+
+    @Test
+    void aDashDashFilterUnderTheOwnFamilyIsAdmittedByEveryReader()
+    {
+        // RV-P57T2 MED-1: filter= resolves -- as the target and group= do under domain="--"
+        // (SDF-D8 "exactly as without domain="). read_value refused it at load (red first);
+        // record_count admitted it already (GroupedAggregate.columnName), now pinned.
+        IDataTable[] t = categorised();
+        Inventory inv = new Inventory(t);
+        Rule readValue = rule(
+                binding("$r",
+                        "read_value(--TESTCD, domain=" + Q + "--" + Q + ", filter=(--CAT == " + Q
+                                + "HEMATOLOGY" + Q + "), mode=" + Q + "FIRST" + Q + ")"),
+                "$r == " + Q + "HGB" + Q);
+        assertNull(readValue.getLoadError(), readValue.getLoadError());
+        RuleExecutionResult onLbch = run(readValue, t[0], inv);
+        assertEquals(RuleExecutionStatus.EXECUTED, onLbch.getStatus(), onLbch.getStatusMessage());
+        assertEquals(1, onLbch.getViolations().size(), "LBCH reads LBHE's HGB through the family");
+        Rule count = rule(
+                binding("$n", "record_count(domain=" + Q + "--" + Q
+                        + ", group=[USUBJID], filter=(--CAT == " + Q + "HEMATOLOGY" + Q + "))"),
+                "$n == 1");
+        assertNull(count.getLoadError(), count.getLoadError());
+        RuleExecutionResult counted = run(count, t[0], inv);
+        assertEquals(RuleExecutionStatus.EXECUTED, counted.getStatus(), counted.getStatusMessage());
+        assertEquals(2, counted.getViolations().size(),
+                "both LBCH rows: S1 has one HEMATOLOGY row");
+        // a literal domain keeps the refusal in filter= for both readers (controls)
+        for (String expr : List.of(
+                "read_value(--TESTCD, domain=" + Q + "LB" + Q + ", filter=(--CAT == " + Q + "X" + Q
+                        + "), mode=" + Q + "FIRST" + Q + ")",
+                "read_value(LBTESTCD, domain=" + Q + "LB" + Q + ", filter=(--CAT == " + Q + "X" + Q
+                        + "), mode=" + Q + "FIRST" + Q + ")",
+                "record_count(domain=" + Q + "LB" + Q + ", group=[USUBJID], filter=(--CAT == " + Q
+                        + "X" + Q + "))"))
+        {
+            assertNotNull(rule(binding("$v", expr), "$v == 1").getLoadError(),
+                    "expected a load error for " + expr);
+        }
+    }
+
+
+    @Test
+    void aSplicedSortKeyUnderTheOwnFamilyIsAdmittedAsInGroup()
+    {
+        // RV-P57T2 LOW-1: sequence's by= run-time splice passes the own-family flag as group=
+        // does (red first: GroupSplice.splicedName refused --DTC "under domain=", the rule
+        // ERRORed). The key is a run-time value (a cell, as SequenceQualifiedSpliceTest), so no
+        // load-time reader or the specialiser sees a written --DTC.
+        IDataTable lbch = RealTableFixture.of("LBCH").str("DOMAIN", "LB", "LB")
+                .str("USUBJID", "S1", "S1").lng("LBSEQ", 1L, 2L)
+                .str("LBDTC", "2020-01-01", "2020-01-03").str("KEYNAME", "--DTC", "--DTC").build();
+        IDataTable lbhe = RealTableFixture.of("LBHE").str("DOMAIN", "LB").str("USUBJID", "S1")
+                .lng("LBSEQ", 3L).str("LBDTC", "2020-01-02").str("KEYNAME", "--DTC").build();
+        Inventory inv = new Inventory(lbch, lbhe);
+        // by LBDTC across the family the sequence is 1, 3, 2: not increasing on every S1 row
+        Rule premise = rule(binding("$x", "1"), "not is_increasing(sequence(--SEQ, domain=" + Q
+                + "--" + Q + ", group=[USUBJID], by=[--DTC]))");
+        assertNull(premise.getLoadError(), premise.getLoadError());
+        RuleExecutionResult byWritten = run(premise, lbch, inv);
+        assertEquals(RuleExecutionStatus.EXECUTED, byWritten.getStatus(),
+                byWritten.getStatusMessage());
+        assertEquals(2, byWritten.getViolations().size(), "premise: the written by=[--DTC]");
+        Rule spliced = rule(binding("$k", "distinct(KEYNAME)"),
+                "not is_increasing(sequence(--SEQ, domain=" + Q + "--" + Q
+                        + ", group=[USUBJID], by=$k))");
+        assertNull(spliced.getLoadError(), spliced.getLoadError());
+        RuleExecutionResult bySplice = run(spliced, lbch, inv);
+        assertEquals(RuleExecutionStatus.EXECUTED, bySplice.getStatus(),
+                bySplice.getStatusMessage());
+        assertEquals(2, bySplice.getViolations().size(), "by=$k sorts as by=[--DTC]");
+        // the group= splice of the same value was admitted already (spliceGroup): the control
+        Rule group = rule(binding("$k", "distinct(KEYNAME)"),
+                "record_count(domain=" + Q + "--" + Q + ", group=[USUBJID, $k]) == 1");
+        assertNull(group.getLoadError(), group.getLoadError());
+        RuleExecutionResult grouped = run(group, lbch, inv);
+        assertEquals(RuleExecutionStatus.EXECUTED, grouped.getStatus(), grouped.getStatusMessage());
+        assertEquals(2, grouped.getViolations().size(), "each LBDTC is one record of the family");
+    }
+
+
+    @Test
+    void aFunctionPartOfTheOwnFamilyIsLabelledWithTheFamilysDomainCode()
+    {
+        // RV-P57T2 LOW-2: a DOMAIN-less LBCH the Define declares LB, beside LBHE. The family is
+        // keyed on the two-argument cdiscDomainOf (LB); the merge part named it by the
+        // one-argument code (LBCH, the name rule) while its source was the union LB.
+        IDataTable lbch = RealTableFixture.of("LBCH").str("USUBJID", "S1", "S1")
+                .lng("LBSEQ", 1L, 2L).build();
+        IDataTable lbhe = lb("LBHE", "LB", "S1", 2L);
+        Inventory inv = new Inventory(lbch, lbhe).declare("LBCH", "LB");
+        RuleExecutionResult r = RuleRunnerCalls.execute(seqAcrossSplit(), lbch, inv,
+                net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(lbch, inv));
+        assertEquals(RuleExecutionStatus.EXECUTED, r.getStatus(), r.getStatusMessage());
+        assertEquals(1, r.getViolations().size(), "LBCH row 2 shares LBSEQ 2 with LBHE");
+        net.cumba.datatable.report.FindingMerge merge = Objects.requireNonNull(r.getMerge(),
+                "a keyed record_count is a function part");
+        net.cumba.datatable.report.FindingMergePart part = merge.getParts().stream()
+                .filter(p -> p.getQualifier().startsWith("record_count:")).findFirst()
+                .orElseThrow();
+        assertEquals("record_count:LB", part.getQualifier());
+        assertEquals("LB", part.getDataset());
+        assertEquals(List.of("LBCH", "LBHE"), part.getMembers(), "the union's members");
     }
 
 
