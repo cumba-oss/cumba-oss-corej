@@ -63,6 +63,20 @@ import org.jspecify.annotations.Nullable;
  * installed engine can differ from one regenerated against the current one — see
  * {@link AuthoringProvenance}.
  * </p>
+ *
+ * <h2>One id, one {@code Scope} per package (the leg {@code Scope})</h2>
+ *
+ * <p>
+ * A {@code Standards[].Standards[]} entry may carry its own {@code Scope}; it <b>replaces</b> the
+ * rule's {@code Scope} in the package of that entry's {@code (Name, Version)} — the packaged rule
+ * format and the engine's loader are unchanged, since a package already holds one variant per id
+ * ({@code PLAN-bugfix-corej-rule-per-domain-copies} section 3.11). The package view is
+ * {@link #rebuildRule(JsonNode, JsonNode, String, String)} /
+ * {@link #assemble(String, String, List, StandardVersion)}; {@link #scopeOf} answers it. ⛔ The leg
+ * {@code Scope} never reaches {@code Authorities}. ⚠ The package-blind
+ * {@link #rebuildRule(JsonNode, JsonNode)} refuses a rule carrying a leg {@code Scope}: a caller
+ * that reads only the default would ship the default scope to every package, silently.
+ * </p>
  */
 public final class AuthoredRuleAssembler
 {
@@ -109,6 +123,13 @@ public final class AuthoredRuleAssembler
     private static final String SUBSTANDARD = "Substandard";
 
     private static final String REFERENCES = "References";
+
+    /**
+     * The rule's dataset scope — and, inside one {@code Standards} entry, that leg's <b>own</b>
+     * scope, which replaces the rule's for the leg's package ({@code
+     * PLAN-bugfix-corej-rule-per-domain-copies} section 3.11: one id, a {@code Scope} per version).
+     */
+    private static final String SCOPE = "Scope";
 
     private static final String CITATIONS = "Citations";
 
@@ -167,6 +188,32 @@ public final class AuthoredRuleAssembler
     public static AssembledRule assemble(String aCheckYaml, @Nullable String aDocYaml,
             List<StandardRef> aPackageStandards)
     {
+        return assemble(aCheckYaml, aDocYaml, aPackageStandards, null);
+    }
+
+
+    /**
+     * {@link #assemble(String, String, List)} as one package sees the rule: when {@code aPackage}
+     * names a package the check belongs to ({@link #belongs}), the canonical node, the packaged
+     * node and the loaded rule carry that package's {@code Scope} ({@link #scopeOf}: the leg's own,
+     * else the rule's). For {@code null}, or a package the rule is no member of (a scenario may
+     * declare one), it is the rule's own view — and then every leg {@code Scope} is loaded too, so
+     * a leg {@code Scope} the loader refuses is a diagnostic at its own path, as the corpus gate
+     * would refuse that leg's package.
+     *
+     * @param aCheckYaml
+     *            the check file's text
+     * @param aDocYaml
+     *            the docs sidecar's text, or {@code null}
+     * @param aPackageStandards
+     *            the {@code standards} declaration of the package the rule is loaded in
+     * @param aPackage
+     *            the package whose view to assemble, or {@code null} for the rule's own view
+     * @return the assembled rule
+     */
+    public static AssembledRule assemble(String aCheckYaml, @Nullable String aDocYaml,
+            List<StandardRef> aPackageStandards, @Nullable StandardVersion aPackage)
+    {
         Objects.requireNonNull(aCheckYaml, "check YAML");
         Objects.requireNonNull(aPackageStandards, "package standards");
         List<RuleDiagnostic> diagnostics = new ArrayList<>();
@@ -198,6 +245,13 @@ public final class AuthoredRuleAssembler
         JsonNode doc = readDoc(aDocYaml, coreId, diagnostics);
 
         boolean parked = isParked(check);
+        // the package view, decided before anything is derived: a leg Scope is the rule's Scope
+        // there (the shape is checked first — a malformed Standards block has no package view)
+        boolean shaped = standardsShapeProblem(check) == null;
+        StandardVersion view = shaped && aPackage != null
+                && belongs(check, aPackage.name(), aPackage.version()) ? aPackage : null;
+        boolean packageView = view != null;
+        JsonNode source = view != null ? packageView(check, view.name(), view.version()) : check;
         if (parked)
         {
             YamlPath path = YamlPath.of("Executability");
@@ -214,7 +268,7 @@ public final class AuthoredRuleAssembler
         {
             try
             {
-                requireDerivableSensitivity(check);
+                requireDerivableSensitivity(source);
             }
             catch (IllegalStateException e)
             {
@@ -237,7 +291,7 @@ public final class AuthoredRuleAssembler
                     shape.path(), locations.rangeOf(shape.path())));
             return new AssembledRule(coreId, null, null, null, diagnostics, parked);
         }
-        ObjectNode canonical = assembleNode(check, doc);
+        ObjectNode canonical = assembleNode(source, doc);
         JsonNode packaged = packagedRuleNode(canonical, coreId);
 
         Rule rule = null;
@@ -264,8 +318,82 @@ public final class AuthoredRuleAssembler
             {
                 diagnostics.add(loadFailure(e, coreId, locations));
             }
+            if (!packageView)
+            {
+                diagnostics.addAll(legScopeDiagnostics(check, doc, coreId, aPackageStandards,
+                        locations, diagnostics));
+            }
         }
         return new AssembledRule(coreId, rule, canonical, packaged, diagnostics, parked);
+    }
+
+
+    /**
+     * The diagnostics only a leg {@code Scope} raises: each distinct leg {@code Scope} is assembled
+     * and loaded as its package view, and what that load reports about {@code Scope} is reported at
+     * the leg's {@code Scope} path ({@code /Standards/0/Standards/1/Scope/…}). A diagnostic the
+     * rule's own view already raised (same code, same message) is not repeated.
+     */
+    private static List<RuleDiagnostic> legScopeDiagnostics(JsonNode aCheck,
+            @Nullable JsonNode aDoc, String aCoreId, List<StandardRef> aPackageStandards,
+            YamlLocations aLocations, List<RuleDiagnostic> aOwn)
+    {
+        List<RuleDiagnostic> out = new ArrayList<>();
+        List<JsonNode> seen = new ArrayList<>();
+        for (Leg leg : legsOf(aCheck))
+        {
+            JsonNode legScope = leg.node().get(SCOPE);
+            if (legScope == null || seen.contains(legScope))
+            {
+                continue;
+            }
+            seen.add(legScope);
+            ObjectNode view = aCheck.deepCopy();
+            view.set(SCOPE, legScope.deepCopy());
+            YamlPath legPath = YamlPath.of(STANDARDS + "/" + leg.authority() + "/" + STANDARDS + "/"
+                    + leg.entry() + "/" + SCOPE);
+            List<RuleDiagnostic> found = new ArrayList<>();
+            try
+            {
+                JsonNode packaged = packagedRuleNode(assembleNode(view, aDoc), aCoreId);
+                RulePackage pkg = RulePackageLoader.loadFromString(
+                        packageJson(packaged, aCoreId, aPackageStandards),
+                        System.Logger.Level.DEBUG);
+                Rule rule = pkg.getRules() == null ? null : pkg.getRules().get(aCoreId);
+                if (rule != null)
+                {
+                    found.addAll(LoadErrorDiagnostics.of(rule, null));
+                }
+            }
+            catch (IOException | RuntimeException e)
+            {
+                found.add(loadFailure(e, aCoreId, YamlLocations.index("")));
+            }
+            for (RuleDiagnostic d : found)
+            {
+                if (aOwn.stream().anyMatch(
+                        o -> o.code().equals(d.code()) && o.message().equals(d.message())))
+                {
+                    continue;
+                }
+                List<String> segments = d.path() == null ? List.of() : d.path().segments();
+                YamlPath path = !segments.isEmpty() && SCOPE.equals(segments.getFirst())
+                        ? new YamlPath(
+                                concat(legPath.segments(), segments.subList(1, segments.size())))
+                        : legPath;
+                out.add(new RuleDiagnostic(d.code(), d.severity(), d.message(), path,
+                        aLocations.rangeOf(path)));
+            }
+        }
+        return out;
+    }
+
+
+    private static List<String> concat(List<String> aHead, List<String> aTail)
+    {
+        List<String> out = new ArrayList<>(aHead);
+        out.addAll(aTail);
+        return out;
     }
 
 
@@ -474,7 +602,158 @@ public final class AuthoredRuleAssembler
                 }
             }
         }
+        return legScopeConflict(aCheck);
+    }
+
+
+    /**
+     * The second of two {@code Standards} entries that name one package with different effective
+     * scopes (each its leg {@code Scope}, else the rule's), or {@code null}: a package holds one
+     * variant per id, so it can carry only one {@code Scope}.
+     */
+    private static @Nullable ShapeProblem legScopeConflict(JsonNode aCheck)
+    {
+        Map<StandardVersion, Leg> first = new HashMap<>();
+        for (Leg leg : legsOf(aCheck))
+        {
+            if (leg.pkg() == null)
+            {
+                continue;
+            }
+            Leg earlier = first.putIfAbsent(leg.pkg(), leg);
+            if (earlier != null && !Objects.equals(effectiveScope(aCheck, earlier),
+                    effectiveScope(aCheck, leg)))
+            {
+                YamlPath at = YamlPath.of(
+                        STANDARDS + "/" + leg.authority() + "/" + STANDARDS + "/" + leg.entry());
+                return new ShapeProblem(leg.node().has(SCOPE) ? at.child(SCOPE) : at,
+                        "Standards[" + leg.authority() + "].Standards[" + leg.entry()
+                                + "] names the package (" + leg.pkg().name() + ", "
+                                + leg.pkg().version() + ") with another Scope than Standards["
+                                + earlier.authority() + "].Standards[" + earlier.entry()
+                                + "] — one package carries one Scope");
+            }
+        }
         return null;
+    }
+
+
+    /** A leg's effective scope: its own {@code Scope}, else the rule's (null when neither). */
+    private static @Nullable JsonNode effectiveScope(JsonNode aCheck, Leg aLeg)
+    {
+        JsonNode own = aLeg.node().get(SCOPE);
+        return own != null ? own : aCheck.get(SCOPE);
+    }
+
+    /**
+     * One {@code Standards[authority].Standards[entry]} mapping, with the package it names
+     * ({@code null} for a half-specified entry, as {@link #standardsOf} drops it).
+     */
+    private record Leg(int authority, int entry, JsonNode node, @Nullable StandardVersion pkg)
+    {
+    }
+
+    /** Every mapping entry of the check's {@code Standards} block, in authored order. */
+    private static List<Leg> legsOf(JsonNode aCheck)
+    {
+        List<Leg> out = new ArrayList<>();
+        JsonNode standards = aCheck.get(STANDARDS);
+        if (standards == null || !standards.isArray())
+        {
+            return out;
+        }
+        for (int a = 0; a < standards.size(); a++)
+        {
+            JsonNode stds = standards.get(a).get(STANDARDS);
+            if (stds == null || !stds.isArray())
+            {
+                continue;
+            }
+            for (int e = 0; e < stds.size(); e++)
+            {
+                JsonNode std = stds.get(e);
+                if (!std.isObject())
+                {
+                    continue;
+                }
+                String name = textOrNull(std.get("Name"));
+                String version = textOrNull(std.get("Version"));
+                String standard = name == null ? null
+                        : TigLegPackages.packageStandard(name, textOrNull(std.get(SUBSTANDARD)));
+                out.add(new Leg(a, e, std, standard == null || version == null ? null
+                        : new StandardVersion(standard, version)));
+            }
+        }
+        return out;
+    }
+
+
+    /**
+     * True when at least one {@code Standards} entry carries its own {@code Scope} — the rule then
+     * has one node per package ({@link #rebuildRule(JsonNode, JsonNode, String, String)}).
+     *
+     * @param aCheck
+     *            the check node
+     * @return whether a leg {@code Scope} is authored
+     */
+    public static boolean hasLegScope(JsonNode aCheck)
+    {
+        for (Leg leg : legsOf(aCheck))
+        {
+            if (leg.node().has(SCOPE))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * The {@code Scope} the rule carries in the package {@code (aName, aVersion)}: the own
+     * {@code Scope} of the {@code Standards} entry naming that package (a TIG binding names its
+     * leg's {@code TIG-<LEG>}, as {@link #standardsOf}), else the rule's {@code Scope}.
+     *
+     * @param aCheck
+     *            the check node, of a valid shape ({@link #standardsShapeProblem} is {@code null})
+     * @param aName
+     *            the package's standard name
+     * @param aVersion
+     *            the package's version
+     * @return the scope node, or {@code null} when the rule carries none
+     * @throws IllegalArgumentException
+     *             when the rule is no member of that package
+     */
+    public static @Nullable JsonNode scopeOf(JsonNode aCheck, String aName, String aVersion)
+    {
+        StandardVersion pkg = new StandardVersion(aName, aVersion);
+        for (Leg leg : legsOf(aCheck))
+        {
+            if (pkg.equals(leg.pkg()))
+            {
+                return effectiveScope(aCheck, leg);
+            }
+        }
+        throw new IllegalArgumentException(
+                "Rule " + aCheck.path("Core").path("Id").asText(UNKNOWN_ID)
+                        + " is no member of the package (" + aName + ", " + aVersion + ")");
+    }
+
+
+    /** The check as the package {@code (aName, aVersion)} carries it: its {@link #scopeOf}. */
+    private static ObjectNode packageView(JsonNode aCheck, String aName, String aVersion)
+    {
+        JsonNode scope = scopeOf(aCheck, aName, aVersion);
+        ObjectNode view = aCheck.deepCopy();
+        if (scope == null)
+        {
+            view.remove(SCOPE);
+        }
+        else
+        {
+            view.set(SCOPE, scope.deepCopy());
+        }
+        return view;
     }
 
 
@@ -485,6 +764,12 @@ public final class AuthoredRuleAssembler
         if (!aStd.isObject())
         {
             return new ShapeProblem(at, aLabel + " must be a mapping");
+        }
+        JsonNode legScope = aStd.get(SCOPE);
+        if (legScope != null && !legScope.isObject())
+        {
+            return new ShapeProblem(at.child(SCOPE), aLabel + "." + SCOPE
+                    + " must be a mapping — the leg's own Scope; omit it to use the rule's");
         }
         JsonNode refs = aStd.get(REFERENCES);
         if (refs == null || refs.isNull())
@@ -581,8 +866,47 @@ public final class AuthoredRuleAssembler
     public static ObjectNode rebuildRule(JsonNode aCheck, @Nullable JsonNode aDoc)
     {
         requireStandardsShape(aCheck);
+        if (hasLegScope(aCheck))
+        {
+            throw new IllegalStateException("Rule "
+                    + aCheck.path("Core").path("Id").asText(UNKNOWN_ID)
+                    + ": a Standards entry carries its own Scope, so the rule"
+                    + " has one node per package — assemble it with rebuildRule(check, doc, name,"
+                    + " version); this package-blind form would ship the rule's Scope everywhere");
+        }
         requireDerivableSensitivity(aCheck);
         return assembleNode(aCheck, aDoc);
+    }
+
+
+    /**
+     * {@link #rebuildRule(JsonNode, JsonNode)} as the package {@code (aName, aVersion)} carries the
+     * rule: its {@code Scope} is {@link #scopeOf} that package — a leg's own {@code Scope} where
+     * the entry naming the package carries one. The corpus assembly calls this once per package.
+     *
+     * @param aCheck
+     *            the check node
+     * @param aDoc
+     *            the docs sidecar node, or {@code null}
+     * @param aName
+     *            the package's standard name (a TIG leg's {@code TIG-<LEG>})
+     * @param aVersion
+     *            the package's version
+     * @return the canonical rule node of that package
+     * @throws IllegalStateException
+     *             as {@link #rebuildRule(JsonNode, JsonNode)}: an unjoinable {@code Standards}
+     *             shape (two entries naming one package with different scopes included), or an
+     *             underivable {@code Sensitivity}
+     * @throws IllegalArgumentException
+     *             when the rule is no member of the package
+     */
+    public static ObjectNode rebuildRule(JsonNode aCheck, @Nullable JsonNode aDoc, String aName,
+            String aVersion)
+    {
+        requireStandardsShape(aCheck);
+        ObjectNode view = packageView(aCheck, aName, aVersion);
+        requireDerivableSensitivity(view);
+        return assembleNode(view, aDoc);
     }
 
 
@@ -710,7 +1034,8 @@ public final class AuthoredRuleAssembler
                 ObjectNode s = JSON.createObjectNode();
                 for (Map.Entry<String, JsonNode> f : ((ObjectNode) std).properties())
                 {
-                    if (!REFERENCES.equals(f.getKey()))
+                    // a leg's own Scope is the package's rule Scope, never an Authorities field
+                    if (!REFERENCES.equals(f.getKey()) && !SCOPE.equals(f.getKey()))
                     {
                         s.set(f.getKey(), f.getValue().deepCopy());
                     }
