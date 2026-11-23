@@ -37,7 +37,8 @@ import org.jspecify.annotations.Nullable;
  * standing — the id runs once, its scope the union of the variants: the first package's rule
  * carries the others ({@code Rule.getScopeVariants()}) and a dataset its own scope does not admit
  * runs the first variant whose scope does ({@code DatasetRuleResolver});</li>
- * <li><b>different otherwise</b> (a sponsor file re-defining a corpus id) — every variant runs, as
+ * <li><b>different otherwise</b> (a sponsor file re-defining a corpus id), or <b>loaded
+ * differently</b> (one variant carries a load error the other does not) — every variant runs, as
  * before, and a WARNING names the id: one id with two Checks cannot be one rule.</li>
  * </ul>
  */
@@ -162,8 +163,16 @@ final class OneRulePerId
     {
         JsonNode first = rawRule(aGroup.getFirst(), aTrees);
         boolean scopeDiffers = false;
+        String firstError = aGroup.getFirst().rule().getLoadError();
         for (Loaded other : aGroup.subList(1, aGroup.size()))
         {
+            // RV-P51T2a LOW-3: raw-identical variants can load differently by package (the
+            // loader judges library reads against the package's PRIMARY standard); collapsed, a
+            // first variant carrying the error would pass it through and the clean one never run
+            if (!Objects.equals(firstError, other.rule().getLoadError()))
+            {
+                return Kind.DIFFERENT;
+            }
             JsonNode raw = rawRule(other, aTrees);
             if (Objects.equals(first, raw))
             {
@@ -184,12 +193,18 @@ final class OneRulePerId
      * Whether two variants are treated alike by the readers of a rule's scope that see the rule
      * ONCE per run, not per dataset: the use-case filter and the study-anchor classification. A
      * union of scopes cannot be carried by one rule where these differ.
+     *
+     * <p>
+     * The anchor classification ({@code StudyRuleClassifier.isAnchorEligible}) is decided by the
+     * unrestricted-scope term: its other inputs, {@code Sensitivity} and the Check, are outside
+     * {@code Scope} and so equal here, and a {@code Study} variant whose scope is restricted is a
+     * load error, which {@link #kindOf} already treats as different (RV-P51T2a LOW-1: the separate
+     * anchor term could never decide; memory <i>unreachable mutants — dead → delete</i>).
+     * </p>
      */
     private static boolean sameStanding(Rule aOne, Rule aOther)
     {
         return Objects.equals(useCaseOf(aOne), useCaseOf(aOther))
-                && StudyRuleClassifier.isAnchorEligible(aOne) == StudyRuleClassifier
-                        .isAnchorEligible(aOther)
                 && StudyRuleClassifier.hasUnrestrictedScope(aOne) == StudyRuleClassifier
                         .hasUnrestrictedScope(aOther)
                 && ScopeMatcher.hasScenarioScope(aOne) == ScopeMatcher.hasScenarioScope(aOther);

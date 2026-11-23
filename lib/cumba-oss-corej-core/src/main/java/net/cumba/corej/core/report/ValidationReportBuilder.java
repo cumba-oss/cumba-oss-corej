@@ -689,10 +689,10 @@ public final class ValidationReportBuilder
     private static @Nullable String messageOf(Rule aRule, @Nullable Severity aLevel,
             RuleExecutionResult aResult, List<Violation> aGroup)
     {
-        // PLAN-bugfix-corej-rule-per-domain-copies MD-12: the message names what the specialised
-        // Check read on this dataset (MessageTokens), whichever declaration it comes from
-        return MessageTokens.resolve(declaredMessageOf(aRule, aLevel, aResult, aGroup),
-                aRule.getNameSlotReads());
+        // PLAN-bugfix-corej-rule-per-domain-copies MD-12: the message of a COREJ rule names what
+        // the specialised Check read on this dataset (MessageTokens), whichever declaration it
+        // comes from; a publisher rule's message stays its sheet row's (MD-1, RV-P51T2a MED-1)
+        return MessageTokens.resolve(aRule, declaredMessageOf(aRule, aLevel, aResult, aGroup));
     }
 
 

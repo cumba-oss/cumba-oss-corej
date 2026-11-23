@@ -257,6 +257,39 @@ class CdashScenarioScopeTest
         assertNull(verdict(cdash, pkg.getRules().get("P"), table("LB", Map.of(), "STUDYID"), "LB"));
     }
 
+
+    /**
+     * RV-P51T2b L6: a survivor without {@code Scope.Scenarios} that absorbed a former whose own
+     * scope carries them — the former's coverage is decided on the scenario axis too, so
+     * {@code former_rule_ids} names a VS dataset only where it is placed in the scenario.
+     */
+    @Test
+    void aFormersScenarioScopeIsDecidedWithThePlacement() throws IOException
+    {
+        RulePackage pkg = RulePackageLoader.loadFromString("""
+                {"rules":{"S":{"Core":{"Id":"T-S"},"Sensitivity":"Record",
+                  "Scope":{"Domains":{"Include":["VS"]}},"Outcome":{"Message":"m"},
+                  "Check":{"expression":"not empty(STUDYID)"}}}}""");
+        Rule survivor = pkg.getRules().get("S");
+        survivor.setFormerScopes(List.of(new net.cumba.corej.core.model.FormerScope("T-HG",
+                "GENERALISED", load("HG", "\"VS\"", "VS", HG))));
+        IDataTable placed = table("VS", Map.of(), "STUDYID", "VSGRPID", "SYSBP_VSORRES",
+                "DIABP_VSORRES", "SYSBP_VSDAT", "SYSBP_VSPOS");
+        IDataTable sparse = table("VS", Map.of(), "STUDYID", "SYSBP_VSORRES", "DIABP_VSORRES");
+        assertEquals(Map.of("T-S", List.of("T-HG")), formerCoverage(survivor, placed));
+        assertEquals(Map.of(), formerCoverage(survivor, sparse),
+                "not placed in the former's scenario: the former covered nothing here");
+    }
+
+
+    private Map<String, List<String>> formerCoverage(Rule aRule, IDataTable aTable)
+    {
+        DatasetRuleResolver gen = new DatasetRuleResolver(cdash);
+        gen.setStaticRules(List.of(aRule));
+        gen.setDomainName("VS");
+        return gen.generate(aTable).getFormerCoverage();
+    }
+
     // ------------------------------------------------------------------ classifier (DS-D10)
 
 

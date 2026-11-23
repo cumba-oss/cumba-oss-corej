@@ -487,7 +487,12 @@ public final class ReportAssembler
                 String originalCoreId = finding.getRuleId();
                 boolean bundleAcrossDatasets = originalCoreId != null
                         && bundledCoreIds.contains(originalCoreId);
-                String message = finding.getMessage();
+                // RV-P51T2a MED-2: a bundled expansion groups under the message its rule DECLARES
+                // — MD-12 resolves a COREJ rule's tokens per dataset, which would split the one
+                // row per (core_id, message) into a row per dataset
+                String message = bundleAcrossDatasets && originalCoreId != null
+                        ? declaredMessageOf(originalCoreId, finding.getMessage())
+                        : finding.getMessage();
                 // SDTM `--` expansions (Python parity): bundle by (core_id, message) across
                 // datasets. Every other id (ordinary CORE/CDISC-AD rules, synthetic GEN-*, wildcard
                 // expansions) includes the dataset in the key so its per-dataset rows survive.
@@ -516,6 +521,60 @@ public final class ReportAssembler
         out.sort(Comparator.<Map<String, Object>, String> comparing(r -> nullSafe(r, "dataset"))
                 .thenComparing(r -> nullSafe(r, FIELD_CORE_ID)));
         return out;
+    }
+
+
+    /**
+     * The declared message a bundled finding's reported message comes from
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} MD-12, RV-P51T2a MED-2): for a rule whose
+     * message tokens resolve ({@link MessageTokens#resolvesTokens}), the first of its declared
+     * messages — {@code Outcome.Message}, {@code Outcome.Message_Folded}, each level's
+     * {@code Message} — that is the reported text or resolves to it
+     * ({@link MessageTokens#resolvesTo}); otherwise, and for a text no declaration explains, the
+     * reported message itself.
+     */
+    private @Nullable String declaredMessageOf(String aCoreId, @Nullable String aMessage)
+    {
+        if (aMessage == null || !MessageTokens.resolvesTokens(aCoreId))
+        {
+            return aMessage;
+        }
+        Rule rule = ruleByCoreId().get(aCoreId);
+        if (rule == null)
+        {
+            return aMessage;
+        }
+        List<String> declared = new ArrayList<>(3);
+        if (rule.getOutcome() != null)
+        {
+            addIfPresent(declared, rule.getOutcome().getMessage());
+            addIfPresent(declared, rule.getOutcome().getMessageFolded());
+        }
+        if (rule.getCheckLevels() != null)
+        {
+            rule.getCheckLevels().values().forEach(l -> addIfPresent(declared, l.message()));
+        }
+        if (declared.contains(aMessage))
+        {
+            return aMessage;
+        }
+        for (String template : declared)
+        {
+            if (MessageTokens.resolvesTo(template, aMessage))
+            {
+                return template;
+            }
+        }
+        return aMessage;
+    }
+
+
+    private static void addIfPresent(List<String> aTo, @Nullable String aMessage)
+    {
+        if (aMessage != null)
+        {
+            aTo.add(aMessage);
+        }
     }
 
     /** Mutable accumulator for one bundled {@code Issue_Summary} row. */

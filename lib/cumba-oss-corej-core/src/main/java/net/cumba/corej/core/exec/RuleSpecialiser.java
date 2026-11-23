@@ -289,7 +289,16 @@ public final class RuleSpecialiser
 
         // ---- copy-on-write: full shallow copy, then overwrite the resolved fields ----
         Rule copy = shallowCopy(rule, Rule::new);
-        copy.setNameSlotReads(readsFor(variablePrefix, datasetPrefix, table, reads));
+        // RV-P51T2a NIT: a second specialisation of a copy MERGES its reads into the first's (its
+        // `--` names are resolved already, so it reads none of them again)
+        Map<String, String> newReads = readsFor(variablePrefix, datasetPrefix, table, reads);
+        if (!rule.getNameSlotReads().isEmpty() && !newReads.isEmpty())
+        {
+            Map<String, String> merged = new LinkedHashMap<>(rule.getNameSlotReads());
+            merged.putAll(newReads);
+            newReads = merged;
+        }
+        copy.setNameSlotReads(newReads.isEmpty() ? rule.getNameSlotReads() : newReads);
         if (levels != null)
         {
             // setCheckLevels re-derives `check` from the strictest entry, so the two cannot

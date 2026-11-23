@@ -363,10 +363,13 @@ public class DatasetRuleResolver
         // placement (declared, else inferred from its columns against the run's roster) — once per
         // dataset, from immutable sets, and only when a considered rule carries Scope.Scenarios.
         // Placed under the same declared domain the scope's split base above takes.
+        // RV-P51T2b L6: a merged id's own Scope (B2) and a scope variant (MD-22) are considered
+        // rules too — a former with Scenarios under a survivor without them is decided on the
+        // scenario axis like any rule carrying it
         CdashPlacement scenarioPlacement = null;
         for (Rule r : allStaticRules)
         {
-            if (r != null && ScopeMatcher.hasScenarioScope(r))
+            if (r != null && carriesScenarioScope(r))
             {
                 scenarioPlacement = CdashPlacement.of(table, declaredBase,
                         provider.cdashScenarioRoster());
@@ -772,6 +775,35 @@ public class DatasetRuleResolver
     }
 
     // ---- Helpers ----
+
+
+    /**
+     * Whether the rule, one of its scope variants ({@code Rule.getScopeVariants()}) or one of the
+     * removed ids merged into it ({@code Rule.getFormerScopes()}) carries {@code Scope.Scenarios} —
+     * whether the dataset's scenario placement is needed to decide it.
+     */
+    private static boolean carriesScenarioScope(Rule aRule)
+    {
+        if (ScopeMatcher.hasScenarioScope(aRule))
+        {
+            return true;
+        }
+        for (Rule variant : aRule.getScopeVariants())
+        {
+            if (ScopeMatcher.hasScenarioScope(variant))
+            {
+                return true;
+            }
+        }
+        for (net.cumba.corej.core.model.FormerScope former : aRule.getFormerScopes())
+        {
+            if (ScopeMatcher.hasScenarioScope(former.scopeRule()))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
 
     /**

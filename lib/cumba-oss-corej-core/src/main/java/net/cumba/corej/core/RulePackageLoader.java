@@ -58,6 +58,9 @@ public final class RulePackageLoader
 
     private static final System.Logger LOGGER = System.getLogger(RulePackageLoader.class.getName());
 
+    /** The package key of the rule-id map ({@link BoundRuleKeys#RULE_PACKAGE}). */
+    private static final String RULE_ID_MAP_KEY = "ruleIdMap";
+
     // ⚠ STRICT_DUPLICATE_DETECTION is load-bearing for the §3.3 level-map grammar: a duplicate
     // key ({"Check": {"ERROR": …, "ERROR": …}}) is collapsed last-wins by the tree parser BEFORE
     // RuleCheckDeserializer can see it, so a declared level would be dropped silently. Rejecting
@@ -440,6 +443,58 @@ public final class RulePackageLoader
                         "rule package declares a malformed ruleIdMap row: " + problem);
             }
         }
+    }
+
+
+    /**
+     * The {@code ruleIdMap} rows of one package file, read without loading the package
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} 3.9; RV-P51T2b M1): a streaming pass over
+     * the top-level keys that skips {@code rules} and {@code standards} unread and binds only the
+     * map, each row checked as {@link #load(Path)} checks it ({@link RuleIdMap#rowProblem}). A
+     * consumer that needs only the map — the managers' {@code getRuleIdMap}, a review session's
+     * pack resolver — reads it so, never by a second full load of every selected package. Nothing
+     * else of the package is judged here: a package the run would refuse for another reason is
+     * refused by the run.
+     *
+     * @param path
+     *            the JSON package file
+     * @return the rows, removed id → row, in file order; empty when the package carries no map
+     * @throws IOException
+     *             when the file cannot be read or parsed, or a row is malformed
+     */
+    public static Map<String, net.cumba.corej.core.model.RuleIdMapRow> loadRuleIdMap(Path path)
+        throws IOException
+    {
+        try (com.fasterxml.jackson.core.JsonParser p = MAPPER.getFactory()
+                .createParser(path.toFile()))
+        {
+            if (p.nextToken() != com.fasterxml.jackson.core.JsonToken.START_OBJECT)
+            {
+                throw new IOException(path + " is no rule package: it is not a JSON object");
+            }
+            while (p.nextToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME)
+            {
+                String field = p.currentName();
+                com.fasterxml.jackson.core.JsonToken value = p.nextToken();
+                if (RULE_ID_MAP_KEY.equals(field))
+                {
+                    if (value == com.fasterxml.jackson.core.JsonToken.VALUE_NULL)
+                    {
+                        return Map.of();
+                    }
+                    RulePackage onlyTheMap = new RulePackage();
+                    onlyTheMap.setRuleIdMap(MAPPER.readValue(p,
+                            new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, net.cumba.corej.core.model.RuleIdMapRow>>()
+                            {
+                            }));
+                    validateRuleIdMap(onlyTheMap);
+                    return java.util.Collections.unmodifiableMap(
+                            java.util.Objects.requireNonNull(onlyTheMap.getRuleIdMap()));
+                }
+                p.skipChildren();
+            }
+        }
+        return Map.of();
     }
 
     // ---------------------------------------------------------------------

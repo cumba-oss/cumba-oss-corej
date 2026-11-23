@@ -42,6 +42,9 @@ public final class RuleIdMap
     public static final Set<String> MAP_CLASSES = Set.of("UNION", "GENERALISED", "ALIGN", "REWRITE",
             "VERSION-WIDENED");
 
+    /** The map class of a merge that keeps the check as it was ({@link #chainClassOf}). */
+    public static final String UNION = "UNION";
+
     /** The map of a run that loads no map row. */
     public static final RuleIdMap EMPTY = new RuleIdMap(Map.of());
 
@@ -254,6 +257,36 @@ public final class RuleIdMap
     public List<String> formersOf(String aSurvivor)
     {
         return formers.getOrDefault(aSurvivor, List.of());
+    }
+
+
+    /**
+     * The map class of a removed id's whole chain to its terminal survivor (RV-P51T2b L3): a chain
+     * is {@code UNION} only when every hop is, else the class of its first hop that is not — from
+     * the removed id towards the survivor. A rating made under {@code A} for {@code A → B} (UNION)
+     * then {@code B → C} (GENERALISED) is judged against the check {@code C} now runs, which is not
+     * the check {@code A} ran (MD-10).
+     *
+     * @param aId
+     *            a removed id
+     * @return the chain's class, or {@code null} when the map does not map the id
+     */
+    public @Nullable String chainClassOf(String aId)
+    {
+        RuleIdMapRow row = rows.get(aId);
+        if (row == null)
+        {
+            return null;
+        }
+        while (row != null)
+        {
+            if (!UNION.equals(row.getMapClass()))
+            {
+                return row.getMapClass();
+            }
+            row = rows.get(row.getSurvivor());
+        }
+        return UNION;
     }
 
 

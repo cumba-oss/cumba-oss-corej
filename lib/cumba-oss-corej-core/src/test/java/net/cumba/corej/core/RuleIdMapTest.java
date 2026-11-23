@@ -78,6 +78,27 @@ class RuleIdMapTest
     }
 
 
+    private static RuleIdMapRow to(String aSurvivor, String aClass) throws IOException
+    {
+        return row("{\"survivor\": \"" + aSurvivor + "\", \"class\": \"" + aClass + "\","
+                + " \"scope\": {\"Domains\": {\"Include\": [\"CL\"]}}}");
+    }
+
+
+    @Test
+    void aChainIsUnionOnlyWhenEveryHopIs() throws IOException
+    {
+        // RV-P51T2b L3: A -> B (UNION) then B -> C (GENERALISED): C now runs a check A never ran
+        RuleIdMap map = RuleIdMap.of(rows("A", to("B", "UNION"), "B", to("C", "GENERALISED"), "D",
+                to("C", "UNION"), "E", to("F", "ALIGN"), "F", to("C", "GENERALISED")));
+        assertEquals("GENERALISED", map.chainClassOf("A"), "a non-UNION later hop decides");
+        assertEquals("GENERALISED", map.chainClassOf("B"));
+        assertEquals("UNION", map.chainClassOf("D"), "every hop UNION");
+        assertEquals("ALIGN", map.chainClassOf("E"), "the first non-UNION hop from the former");
+        assertNull(map.chainClassOf("C"), "the survivor is no removed id");
+    }
+
+
     @Test
     void aCycleFails() throws IOException
     {
@@ -176,6 +197,44 @@ class RuleIdMapTest
                                 + " \"UNION\", \"scope\": {}}}}"));
         assertEquals("rule package declares a malformed ruleIdMap row: 'A' maps to itself",
                 e.getMessage());
+    }
+
+
+    @Test
+    void thePackageMapIsReadWithoutLoadingThePackage() throws IOException
+    {
+        // RV-P51T2b M1: the map of a package is read without loading the package — the same rows
+        // and the same row check as a full load, the rules never bound. A package whose rules part
+        // a full load refuses (an unknown key, a rule body that is no object) still yields its map
+        String map = "\"ruleIdMap\": {\"A\": {\"survivor\": \"B\", \"class\": \"UNION\","
+                + " \"scope\": {\"Domains\": {\"Include\": [\"CL\"]}}}}";
+        Path whole = Files.writeString(tempDir.resolve("rules-a.json"),
+                "{\"standards\": [], \"rules\": {\"x\": {\"Core\": {\"Id\": \"B\"}}}, " + map
+                        + "}");
+        assertEquals(RulePackageLoader.load(whole).getRuleIdMap(),
+                RulePackageLoader.loadRuleIdMap(whole), "the rows a full load binds");
+
+        Path refused = Files.writeString(tempDir.resolve("rules-b.json"),
+                "{\"rules\": {\"x\": 7}, \"bogus\": {\"y\": [1]}, " + map + "}");
+        assertThrows(IOException.class, () -> RulePackageLoader.load(refused));
+        assertEquals("B", Objects.requireNonNull(RulePackageLoader.loadRuleIdMap(refused).get("A"))
+                .getSurvivor(), "the rules part is skipped unread");
+
+        Path none = Files.writeString(tempDir.resolve("rules-c.json"), "{\"rules\": {}}");
+        assertEquals(Map.of(), RulePackageLoader.loadRuleIdMap(none));
+        Path nullMap = Files.writeString(tempDir.resolve("rules-d.json"),
+                "{\"rules\": {}, \"ruleIdMap\": null}");
+        assertEquals(Map.of(), RulePackageLoader.loadRuleIdMap(nullMap));
+
+        Path malformed = Files.writeString(tempDir.resolve("rules-e.json"),
+                "{\"ruleIdMap\": {\"A\": {\"survivor\": \"A\", \"class\": \"UNION\","
+                        + " \"scope\": {}}}, \"rules\": {}}");
+        IOException e = assertThrows(IOException.class,
+                () -> RulePackageLoader.loadRuleIdMap(malformed));
+        assertEquals("rule package declares a malformed ruleIdMap row: 'A' maps to itself",
+                e.getMessage());
+        Path notAnObject = Files.writeString(tempDir.resolve("rules-f.json"), "[]");
+        assertThrows(IOException.class, () -> RulePackageLoader.loadRuleIdMap(notAnObject));
     }
 
 

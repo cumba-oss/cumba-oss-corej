@@ -291,6 +291,28 @@ class RuleIdMapRunTest
 
 
     @Test
+    void anIdMergedIntoARuleTheRunDoesNotLoadIsQuiet() throws IOException
+    {
+        // RV-P51T2a NIT: a remembered SEND id on an SDTM run — its survivor is in no selected
+        // package, so it selects nothing here: no "merged into … selecting" line, no reach line
+        String map = """
+                "%s": {"survivor": "COREJ-Z-0001", "class": "UNION", "scope": {"Domains": {"Include": ["CL"]}}}"""
+                .formatted(MERGED);
+        Path rules = corpus(map, map, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules).excludeRules(List.of(MERGED)).build());
+
+            assertEquals(List.of(), messages(log, Level.INFO, "was merged into"));
+            assertEquals(List.of(), messages(log, Level.INFO, "also covers"));
+            assertEquals(List.of(), messages(log, Level.WARNING, MERGED));
+            assertEquals(1, findings(result, SURVIVOR, "BW"), "nothing excluded");
+        }
+    }
+
+
+    @Test
     void anIdTheRunLoadedIsNeverMappedOrWarned() throws IOException
     {
         // no map at all: the pre-merge behaviour, untouched
@@ -437,6 +459,54 @@ class RuleIdMapRunTest
         }
     }
 
+
+    @Test
+    void aPublisherRulesMessageStaysItsSheetRowsText() throws IOException
+    {
+        // RV-P51T2a MED-1: MD-12 is the COREJ families' (MD-1); a CDISC / FDA / PMDA rule with
+        // the same Check reports its declared message on every dataset
+        String publisher = "FDA-X-0001";
+        Path rules = corpusOf(Map.of(MAIN, pkg(null, reasndRule(SURVIVOR, "\"BW\", \"CL\""),
+                reasndRule(publisher, "\"BW\", \"CL\""))), null, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+            List<Object> published = result.sections().issueDetails().stream()
+                    .filter(row -> publisher.equals(row.get("core_id")))
+                    .map(row -> row.get("message")).toList();
+            assertEquals(List.of("--REASND is populated; --STAT must be NOT DONE",
+                    "--REASND is populated; --STAT must be NOT DONE"), published);
+            assertEquals(1,
+                    result.sections().issueDetails().stream()
+                            .filter(row -> SURVIVOR.equals(row.get("core_id"))
+                                    && "CLREASND is populated; --STAT must be NOT DONE"
+                                            .equals(row.get("message")))
+                            .count(),
+                    "the COREJ rule beside it resolves");
+        }
+    }
+
+
+    @Test
+    void aBundledExpansionIsOneSummaryRowUnderItsDeclaredMessage() throws IOException
+    {
+        // RV-P51T2a MED-2: the Issue_Summary bundles a `--` expansion across datasets by
+        // (core_id, message); the message is the DECLARED one, so the resolved per-dataset
+        // texts (BWREASND / CLREASND) do not split the row
+        Path rules = corpus(null, null, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+            List<Map<String, Object>> rows = result.sections().issueSummary().stream()
+                    .filter(row -> SURVIVOR.equals(row.get("core_id"))).toList();
+            assertEquals(1, rows.size(), rows::toString);
+            assertEquals("--REASND is populated; --STAT must be NOT DONE",
+                    rows.getFirst().get("message"));
+            assertEquals("BW, CL", rows.getFirst().get("domain"));
+            assertEquals(2, rows.getFirst().get("issues"));
+        }
+    }
+
     // ------------------------------------------------------------------
     // B2: the report names the datasets each merged id covered (former_rule_ids)
     // ------------------------------------------------------------------
@@ -483,6 +553,27 @@ class RuleIdMapRunTest
                     formerRuleIds(result, SURVIVOR));
             assertEquals(null, formerRuleIds(result, DM_RULE),
                     "a rule nothing was merged into carries no key: its row is unchanged");
+        }
+    }
+
+
+    @Test
+    void aChainedMergeReportsTheClassOfTheWholeChain() throws IOException
+    {
+        // RV-P51T2b L3: 0002 -> 0007 (UNION), then 0007 -> the survivor (GENERALISED): the check
+        // the survivor runs is not the one 0002 ran, so 0002's identity carries GENERALISED
+        String middle = "COREJ-X-0007";
+        String map = """
+                "%s": {"survivor": "%s", "class": "UNION", "scope": {"Domains": {"Include": ["CL"]}}},
+                "%s": {"survivor": "%s", "class": "GENERALISED", "scope": {"Domains": {"Include": ["BW"]}}}"""
+                .formatted(MERGED, middle, middle, SURVIVOR);
+        Path rules = corpus(map, map, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+
+            assertEquals(List.of(former(MERGED, "GENERALISED", "CL"),
+                    former(middle, "GENERALISED", "BW")), formerRuleIds(result, SURVIVOR));
         }
     }
 

@@ -2612,7 +2612,9 @@ public final class StudyValidationService
             pkgRules.forEach((key, rule) -> all.add(new OneRulePerId.Loaded(pack, key, rule)));
             if (pkg.getRuleIdMap() != null && !pkg.getRuleIdMap().isEmpty())
             {
-                packageRows.put(String.valueOf(pack.getFileName()), pkg.getRuleIdMap());
+                // keyed by the path: two selected files of one name are two packages (RV-P51T2a
+                // NIT)
+                packageRows.put(String.valueOf(pack), pkg.getRuleIdMap());
             }
             LOGGER.log(System.Logger.Level.INFO, "Loaded {0} rule(s) from {1}", pkgRules.size(),
                     pack);
@@ -2668,8 +2670,10 @@ public final class StudyValidationService
                 }
                 Rule scopeOnly = new Rule();
                 scopeOnly.setScope(row.getScope());
+                // RV-P51T2b L3: the class of the whole chain, not of the direct row
                 formers.add(new net.cumba.corej.core.model.FormerScope(former,
-                        java.util.Objects.requireNonNullElse(row.getMapClass(), "UNION"),
+                        java.util.Objects.requireNonNullElse(aMap.chainClassOf(former),
+                                net.cumba.corej.core.RuleIdMap.UNION),
                         scopeOnly));
             }
             if (!formers.isEmpty())
@@ -3259,6 +3263,16 @@ public final class StudyValidationService
                     continue;
                 }
                 String survivor = map.survivorOf(id);
+                if (survivor != null && !loadedIds.contains(survivor))
+                {
+                    // RV-P51T2a NIT: a survivor this run does not load (a remembered SEND id on an
+                    // SDTM run) selects nothing here — quiet, as an id of another package is
+                    LOGGER.log(System.Logger.Level.DEBUG,
+                            "Rule {0} was merged into {1}, which this run does not load", id,
+                            survivor);
+                    out.add(survivor);
+                    continue;
+                }
                 if (survivor != null)
                 {
                     LOGGER.log(System.Logger.Level.INFO,

@@ -1,6 +1,7 @@
 package net.cumba.corej.core.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,14 +25,21 @@ import org.junit.jupiter.api.Test;
  * dataset-name {@code SUPP--} (DSNAME), a SUPP dataset's empty prefix, a RELREC {@code --SEQ}, an
  * AP dataset's suffix, the ADaM {@code key_variable="--SEQ"} of another dataset, and an
  * unspecialised (null prefix) rule. Each resolution goes through the real {@link RuleSpecialiser} —
- * the map the report reads is the one the specialiser recorded.
+ * the map the report reads is the one the specialiser recorded. Only a COREJ family's message
+ * resolves (MD-1; RV-P51T2a MED-1): a publisher rule keeps its sheet row's text.
  */
 class MessageTokensTest
 {
 
     private static Rule rule(String aCheck) throws IOException
     {
-        String json = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"TEST-MD12\"},"
+        return rule("COREJ-TEST-MD12", aCheck);
+    }
+
+
+    private static Rule rule(String aId, String aCheck) throws IOException
+    {
+        String json = "{\"rules\":{\"x\":{\"Core\":{\"Id\":\"" + aId + "\"},"
                 + "\"Check\":{\"expression\":\"" + aCheck.replace("\"", "\\\"") + "\"},"
                 + "\"Outcome\":{\"Message\":\"m\"}}}}";
         Rule rule = Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules())
@@ -47,7 +55,7 @@ class MessageTokensTest
     {
         Rule specialised = Objects
                 .requireNonNull(RuleSpecialiser.specialise(aRule, aTable, aDomain));
-        return MessageTokens.resolve(aMessage, specialised.getNameSlotReads());
+        return MessageTokens.resolve(specialised, aMessage);
     }
 
 
@@ -163,5 +171,72 @@ class MessageTokensTest
         assertNull(MessageTokens.resolve(null, reads));
         String untouched = "no token here";
         assertSame(untouched, MessageTokens.resolve(untouched, reads));
+    }
+
+
+    @Test
+    void aPublisherRulesMessageKeepsItsSheetRowsTextOnEveryDataset() throws IOException
+    {
+        // RV-P51T2a MED-1: FDA-SD0002-A reads --OBJ on FA; its sheet row says '--OBJ is not
+        // populated.' and the report says exactly that — only the COREJ families resolve
+        IDataTable fa = MockTable.of().name("FA").col("DOMAIN", "FA").col("FAOBJ", "").build();
+        String written = "--OBJ is not populated.";
+        for (String publisher : new String[]
+        {
+                "FDA-SD0002-A", "CDISC-CG0088", "PMDA-SD0002-A"
+        })
+        {
+            assertSame(written, message(rule(publisher, "empty(--OBJ)"), fa, "FA", written),
+                    publisher);
+        }
+        assertEquals("FAOBJ is not populated.",
+                message(rule("COREJ-SDTM-0001", "empty(--OBJ)"), fa, "FA", written),
+                "a COREJ rule with the same Check names what it read");
+        assertTrue(MessageTokens.resolvesTokens("COREJ-SEND-0908"));
+        assertFalse(MessageTokens.resolvesTokens("CDISC-COREJ-1"));
+        assertFalse(MessageTokens.resolvesTokens(null));
+    }
+
+
+    @Test
+    void aTripleHyphenIsNoToken()
+    {
+        // RV-P51T2a NIT: the P0-B classifier excludes a '-' before the token; so does the resolver
+        assertEquals("a ---STAT rule and LBSTAT",
+                MessageTokens.resolve("a ---STAT rule and --STAT", Map.of("--STAT", "LBSTAT")));
+    }
+
+
+    @Test
+    void aReportedMessageIsMatchedToTheTemplateItResolvedFrom()
+    {
+        // RV-P51T2a MED-2: the Issue_Summary groups a bundled expansion under its declared text
+        String template = "--PRESP is not present when --OCCUR is, see \"--X\"";
+        assertTrue(MessageTokens.resolvesTo(template, template), "unresolved");
+        assertTrue(MessageTokens.resolvesTo(template,
+                "CMPRESP is not present when CMOCCUR is, see \"--X\""));
+        assertTrue(
+                MessageTokens.resolvesTo(template,
+                        "MHPRESP is not present when --OCCUR is, see \"--X\""),
+                "one token resolved");
+        assertFalse(
+                MessageTokens.resolvesTo(template,
+                        "CMPRESP is not present when CMOCCUR is, see \"CMX\""),
+                "a quoted span is kept");
+        assertFalse(
+                MessageTokens.resolvesTo(template,
+                        "CMPRESX is not present when CMOCCUR is, see \"--X\""),
+                "the tail must match");
+        assertFalse(
+                MessageTokens.resolvesTo(template,
+                        "PRESP is not present when CMOCCUR is, see \"--X\""),
+                "a name longer than the tail");
+        assertFalse(
+                MessageTokens.resolvesTo(template,
+                        "CMPRESP is not present when CMOCCUR is, see \"--X\" too"),
+                "nothing after");
+        assertFalse(MessageTokens.resolvesTo("--STAT is set", "LBSTATX is set"),
+                "the name stands alone");
+        assertFalse(MessageTokens.resolvesTo("a --STAT", "b LBSTAT"));
     }
 }
