@@ -2,6 +2,7 @@ package net.cumba.corej.core.run;
 
 import static net.cumba.corej.core.run.ProxyFakes.fake;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +29,7 @@ import net.cumba.datatable.manager.ILibraryMemberRef;
 import net.cumba.datatable.testkit.LoggerCapture;
 import net.cumba.datatable.testkit.MockTable;
 import net.cumba.datatable.testkit.TestMetadataFixtures;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +42,13 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code demog} names no member — the loader's warning, neither applied nor checked. A valid
  * declaration is applied (it decides the data set's field reads where inference would pick another
  * scenario); an invalid one aborts with the IG's scenarios named.
+ *
+ * <p>
+ * {@code PLAN-bugfix-declared-scenarios-define-domain} (P68): the check judges the domain the run
+ * validates the data set under — {@code cdiscDomainOf(table, resolver)} over the run's Define-XML,
+ * as the validator places it — so a member without a {@code DOMAIN} value takes the Define's
+ * {@code ItemGroupDef/@Domain} over its alias and its name, and its {@code DOMAIN} cell over both.
+ * </p>
  */
 class DeclaredScenarioCheckRunTest
 {
@@ -90,11 +99,24 @@ class DeclaredScenarioCheckRunTest
     /** One member, {@code DM}, read from the file {@code aFile} (by default {@code demog.csv}). */
     private static IDataTableManager manager(String aFile)
     {
-        IDataTable dm = MockTable.of().name("DM").col("STUDYID", "S1", "S1")
-                .col("SUBJID", "001", "002").col("BRTHDAT", "01-JAN-1970", "02-FEB-1980").build();
+        return manager("DM", aFile, dm("DM"));
+    }
+
+
+    /** The member {@code aName} (no {@code DOMAIN} column) with the fixture's DM rows. */
+    private static IDataTable dm(String aName)
+    {
+        return MockTable.of().name(aName).col("STUDYID", "S1", "S1").col("SUBJID", "001", "002")
+                .col("BRTHDAT", "01-JAN-1970", "02-FEB-1980").build();
+    }
+
+
+    /** One member {@code aMember}, the table {@code aTable}, read from the file {@code aFile}. */
+    private static IDataTableManager manager(String aMember, String aFile, IDataTable aTable)
+    {
         ILibraryMemberRef member = fake(ILibraryMemberRef.class, (m, a) -> switch (m.getName())
         {
-        case "getName" -> "DM";
+        case "getName" -> aMember;
         case "getUri" -> "file:///study/" + aFile;
         default -> ProxyFakes.emptyAnswer(m.getReturnType());
         });
@@ -108,7 +130,7 @@ class DeclaredScenarioCheckRunTest
         case "getLibraryRef" -> lib;
         case "getLibraryMembers" -> Stream.of(member);
         case "getDataTableRef" -> ref;
-        case "getDataTable" -> dm;
+        case "getDataTable" -> aTable;
         case "getMetadataLibrary" -> TestMetadataFixtures.lib("study").build();
         default -> ProxyFakes.emptyAnswer(m.getReturnType());
         });
@@ -124,6 +146,14 @@ class DeclaredScenarioCheckRunTest
     private StudyValidationResult run(String aFile, Map<String, String> aScenarios)
         throws IOException
     {
+        return run(manager(aFile), aScenarios, null, Map.of());
+    }
+
+
+    private StudyValidationResult run(IDataTableManager aManager, Map<String, String> aScenarios,
+            @Nullable Path aDefine, Map<String, String> aAliases)
+        throws IOException
+    {
         Path dir = Files.createDirectory(tempDir.resolve("rules-" + System.nanoTime()));
         String fileName = "rules-corej-cdashig-2-3.json";
         Files.writeString(dir.resolve(fileName), """
@@ -133,15 +163,50 @@ class DeclaredScenarioCheckRunTest
                   "Bindings": [{"name": "$list", "expression": "get_column_order_from_library()"}],
                   "Check": {"expression": "not (\\"BRTHDD\\" in $list)"},
                   "Outcome": {"Message": "P-DM-ORDER fired"}
-                } } }""");
+                }, "P-DM-THREE": {
+                  "Core": {"Id": "P-DM-THREE"},
+                  "Scope": {"Domains": {"Include": ["DM"]},
+                            "Scenarios": [{"Domain": "DM", "Scenario": "%s"}]},
+                  "Check": {"expression": "empty(STUDYID)"},
+                  "Outcome": {"Message": "P-DM-THREE fired"}
+                } } }""".formatted(THREE));
         new RulePackageManifest("test",
                 List.of(new RulePackageManifest.Entry(fileName, "COREJ", "CDASHIG", "2.3", 1,
                         List.of(new StandardRef("cdashig/2-3", StandardRef.Role.PRIMARY)))))
                                 .writeTo(dir);
         return new StudyValidationService("0.0.0-test").validate(StudyValidationParams.builder()
-                .manager(manager(aFile)).dataLibrary(tempDir.toString()).rulesDir(dir.toString())
+                .manager(aManager).dataLibrary(tempDir.toString()).rulesDir(dir.toString())
                 .rulesPackages(List.of("corej-cdashig-2-3")).metadataStore(store().toString())
-                .datasetCdashScenarios(aScenarios).build());
+                .defineXmlPath(aDefine != null ? aDefine.toString() : null)
+                .datasetDomainAliases(aAliases).datasetCdashScenarios(aScenarios).build());
+    }
+
+
+    /**
+     * A Define-XML 2.1 declaring the one data set {@code aName} with {@code Domain="aDomain"}. It
+     * declares no CT package ({@code def:Standards} absent): the test store publishes none, and a
+     * declared package the store lacks would abort the run before the scenario check (D3).
+     */
+    private Path define(String aName, String aDomain) throws IOException
+    {
+        return Files.writeString(tempDir.resolve("define-" + System.nanoTime() + ".xml"),
+                """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" xmlns:def="http://www.cdisc.org/ns/def/v2.1"
+                             ODMVersion="1.3.2" FileType="Snapshot" FileOID="DEF.P68"
+                             CreationDateTime="2026-01-01T00:00:00">
+                          <Study OID="S1">
+                            <MetaDataVersion OID="MDV.1" Name="P68" def:DefineVersion="2.1.0">
+                              <ItemGroupDef OID="IG.%1$s" Name="%1$s" Domain="%2$s" Repeating="No"
+                                            Purpose="Tabulation" SASDatasetName="%1$s">
+                                <ItemRef ItemOID="IT.%1$s.STUDYID" OrderNumber="1" Mandatory="Yes"/>
+                              </ItemGroupDef>
+                              <ItemDef OID="IT.%1$s.STUDYID" Name="STUDYID" DataType="text" Length="20"/>
+                            </MetaDataVersion>
+                          </Study>
+                        </ODM>
+                        """
+                        .formatted(aName, aDomain));
     }
 
 
@@ -169,6 +234,26 @@ class DeclaredScenarioCheckRunTest
         assertEquals(1, runs.size(), runs::toString);
         assertEquals("EXECUTED", runs.get(0).status(), () -> runs.get(0).toString());
         return runs.get(0).violations();
+    }
+
+
+    /**
+     * Whether the scenario probe rule ({@code Scope.Scenarios} = DM's three-field scenario) ran:
+     * the product's placement put the data set in that scenario under {@code DM}
+     * ({@code DatasetRuleResolver}'s {@code declaredBase}, the Define-declared domain).
+     */
+    private static boolean placedInThree(StudyValidationResult aResult)
+    {
+        List<DatasetExecutionSummary.RuleExecution> runs = aResult.executionSummaries().stream()
+                .flatMap(s -> s.ruleExecutions().stream())
+                .filter(e -> "P-DM-THREE".equals(e.coreId())).toList();
+        assertTrue(runs.size() <= 1, runs::toString);
+        boolean executed = !runs.isEmpty() && "EXECUTED".equals(runs.get(0).status());
+        if (executed)
+        {
+            assertEquals(0, runs.get(0).violations(), () -> runs.get(0).toString());
+        }
+        return executed;
     }
 
 
@@ -215,11 +300,119 @@ class DeclaredScenarioCheckRunTest
     @Test
     void aValidDeclarationIsApplied() throws IOException
     {
-        assertEquals(1, probeViolations(run(Map.of())),
+        StudyValidationResult undeclared = run(Map.of());
+        assertEquals(1, probeViolations(undeclared),
                 "premise: undeclared, inference places DM in the single-field scenario");
+        assertFalse(placedInThree(undeclared), "the scenario probe agrees");
         for (String key : List.of("DM", "dm.csv"))
         {
-            assertEquals(0, probeViolations(run(Map.of(key, "DM:" + THREE))), key);
+            StudyValidationResult declared = run(Map.of(key, "DM:" + THREE));
+            assertEquals(0, probeViolations(declared), key);
+            assertTrue(placedInThree(declared), key);
         }
     }
+
+    // ------------------------------------------------------------------
+    // P68 (PLAN-bugfix-declared-scenarios-define-domain): the check reads the domain the run
+    // places the member under — the Define-declared one for a member without a DOMAIN value
+    // ------------------------------------------------------------------
+
+    // The DEMOG cases observe the placement through the scenario-scoped probe (placedInThree): the
+    // column-order probe's get_column_order_from_library reads the member's own domain, not the
+    // Define-declared one, so it cannot see a DEMOG placed under DM.
+
+
+    /** The data set {@code DEMOG}, file {@code demog.csv}, no {@code DOMAIN} column. */
+    private static IDataTableManager demog()
+    {
+        return manager("DEMOG", "demog.csv", dm("DEMOG"));
+    }
+
+
+    private void assertAbortsWith(IDataTableManager aManager, Map<String, String> aScenarios,
+            @Nullable Path aDefine, Map<String, String> aAliases, String aExpected)
+    {
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> run(aManager, aScenarios, aDefine, aAliases));
+        assertTrue(e.getMessage().contains(aExpected), e.getMessage());
+    }
+
+
+    /**
+     * DSD-T1: a {@code DOMAIN}-less member the Define declares {@code DM} carries a declaration for
+     * {@code DM} — the domain the run validates it under — and the declared scenario is applied
+     * there (red before P68: "the data set's domain is DEMOG, not DM").
+     */
+    @Test
+    void aDefineDeclaredDomainCarriesTheDeclaredScenario() throws IOException
+    {
+        Path define = define("DEMOG", "DM");
+        assertFalse(placedInThree(run(demog(), Map.of(), define, Map.of())),
+                "premise: undeclared, inference places DEMOG in the single-field scenario");
+        assertTrue(placedInThree(run(demog(), Map.of("DEMOG", "DM:" + THREE), define, Map.of())),
+                "the declaration is applied under the Define's DM");
+    }
+
+
+    /**
+     * DSD-T2: a declaration naming the member's own name while the Define declares another domain
+     * aborts with the Define's domain (red before P68: the roster's "has no DEMOG scenario").
+     */
+    @Test
+    void aDeclarationNamingTheMemberNotItsDefineDomainAborts() throws IOException
+    {
+        assertAbortsWith(demog(), Map.of("DEMOG", "DEMOG:" + THREE), define("DEMOG", "DM"),
+                Map.of(), "--cdash-scenario DEMOG=DEMOG:" + THREE
+                        + ": the data set's domain is DM, not DEMOG.");
+    }
+
+
+    /** DSD-T3 control: without a Define the member is what its name says — today's abort. */
+    @Test
+    void withoutADefineTheMemberNameIsTheDomain()
+    {
+        assertAbortsWith(demog(), Map.of("DEMOG", "DM:" + THREE), null, Map.of(),
+                "--cdash-scenario DEMOG=DM:" + THREE + ": the data set's domain is DEMOG, not DM.");
+    }
+
+
+    /** DSD-T3 control (DSD-D3): the row-0 {@code DOMAIN} cell wins over the Define. */
+    @Test
+    void theDomainCellWinsOverTheDefine() throws IOException
+    {
+        IDataTable demogDm = MockTable.of().name("DEMOG").col("STUDYID", "S1", "S1")
+                .col("DOMAIN", "DM", "DM").col("SUBJID", "001", "002")
+                .col("BRTHDAT", "01-JAN-1970", "02-FEB-1980").build();
+        StudyValidationResult result = run(manager("DEMOG", "demog.csv", demogDm),
+                Map.of("DEMOG", "DM:" + THREE), define("DEMOG", "VS"), Map.of());
+        assertEquals(0, probeViolations(result));
+        assertTrue(placedInThree(result));
+    }
+
+
+    /**
+     * DSD-T3, the reverse direction (RV-P6768 LOW-2): a member {@code DM} without a {@code DOMAIN}
+     * column that the Define declares {@code DS} is validated under {@code DS}, so a declaration
+     * for {@code DM} would place nothing — it aborts up front (red before P68: the run proceeded).
+     */
+    @Test
+    void aDeclarationContradictingTheDefineAborts() throws IOException
+    {
+        assertAbortsWith(manager("DM", "dm.csv", dm("DM")), Map.of("DM", "DM:" + THREE),
+                define("DM", "DS"), Map.of(),
+                "--cdash-scenario DM=DM:" + THREE + ": the data set's domain is DS, not DM.");
+    }
+
+
+    /**
+     * DSD-T4: the Define's domain wins over the run's alias, as the validator reads it (red before
+     * P68: "the data set's domain is LB, not DM").
+     */
+    @Test
+    void theDefineWinsOverTheAlias() throws IOException
+    {
+        assertTrue(placedInThree(run(demog(), Map.of("DEMOG", "DM:" + THREE), define("DEMOG", "DM"),
+                Map.of("DEMOG", "LB"))));
+    }
+
 }

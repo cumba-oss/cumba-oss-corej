@@ -28,6 +28,7 @@ import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.VersionInfo;
+import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.ScopeMatcher;
 import net.cumba.corej.core.exec.TigLegs;
@@ -456,12 +457,14 @@ public final class StudyValidationService
         MetadataProvider provider = buildProvider(manager, metadataLibrary, params, kind,
                 effectiveProducts, runStandard, tigLeg, ctSelection);
         // DS-D5: a declared scenario the bound CDASHIG lacks, or declared for another domain than
-        // the data set's, aborts the run here — before any rule runs (the D3 / CT precedent)
+        // the data set's, aborts the run here — before any rule runs (the D3 / CT precedent). P68
+        // (DSD-D1): "the data set's domain" is the one the validator places it under, so the check
+        // reads the run's Define through the same defineProvider the validator is built with
         List<ReferenceDataset> placed = new ArrayList<>();
         datasets.forEach(d -> placed.add(new ReferenceDataset(d.domain(), d.tableSupplier())));
         placed.addAll(loaded.references());
         placed.addAll(externalReferences);
-        checkDeclaredScenarios(params.datasetCdashScenarios(), placed, provider);
+        checkDeclaredScenarios(params.datasetCdashScenarios(), placed, provider, defineProvider);
         // §4.2 — a divergence between what the define declares and what the run used is a
         // run-level note (a property of the RUN, never a finding on the data). Reported on every
         // divergent run, whichever way the precedence went.
@@ -3747,6 +3750,17 @@ public final class StudyValidationService
      * {@code dm.xlsx=DM:…} — and it never judged a reference). A declaration naming no member is
      * the loader's warning ({@link DomainAliases#warnUnmatched}), never an abort.
      *
+     * <p>
+     * {@code PLAN-bugfix-declared-scenarios-define-domain} (P68, DSD-D1–D5): the data set's domain
+     * is the one the run validates it under, {@code CdiscDomainResolver.cdiscDomainOf(table,
+     * resolver)} over {@code WithInventory.withDeclaredDomains(…, aDefine)} — the read of
+     * {@code LibraryValidator.buildResolver}, whose resolver wraps the same Define provider and
+     * answers a member's declared domain from the Define alone. So the row-0 {@code DOMAIN} cell
+     * comes first, then, for a member without one, the Define's {@code ItemGroupDef/@Domain}, then
+     * the run's alias, then the name; a supplemental / relationship data set never reads a
+     * declaration. Without a Define the read is the alias, else the name, as before.
+     * </p>
+     *
      * @param aDeclared
      *            the run's declarations, by the key as written
      * @param aPlaced
@@ -3754,17 +3768,23 @@ public final class StudyValidationService
      *            references, each by its member name
      * @param aProvider
      *            the run's provider, whose roster binds the version
+     * @param aDefine
+     *            the run's Define-XML provider (the one the validator is built with), or
+     *            {@code null} when the run has none
      * @throws StudyValidationException
      *             when a declaration does not hold
      */
     private static void checkDeclaredScenarios(
             Map<String, StudyValidationParams.DeclaredScenario> aDeclared,
-            List<ReferenceDataset> aPlaced, MetadataProvider aProvider)
+            List<ReferenceDataset> aPlaced, MetadataProvider aProvider,
+            @Nullable MetadataProvider aDefine)
     {
         if (aDeclared.isEmpty())
         {
             return;
         }
+        DatasetResolver declaredDomains = DatasetResolver.WithInventory
+                .withDeclaredDomains(placedInventory(aPlaced), aDefine);
         net.cumba.corej.core.exec.CdashScenarioRoster roster = aProvider.cdashScenarioRoster();
         // keyed as DomainAliases keys them (extension stripped, upper case)
         Map<String, StudyValidationParams.DeclaredScenario> byStem = new LinkedHashMap<>();
@@ -3786,7 +3806,7 @@ public final class StudyValidationService
                         + " in (select a CDASHIG rule package).");
             }
             String resolved = net.cumba.corej.core.metadata.CdiscDomainResolver
-                    .cdiscDomainOf(d.supplier().get());
+                    .cdiscDomainOf(d.supplier().get(), declaredDomains);
             if (!declared.domain().equals(resolved))
             {
                 throw new StudyValidationException(at + ": the data set's domain is " + resolved
@@ -3805,6 +3825,42 @@ public final class StudyValidationService
                         + "; names are exact and case-sensitive).");
             }
         }
+    }
+
+
+    /**
+     * P68 (DSD-D1): the placed data sets as an inventory, keyed upper case, first wins — as
+     * {@code LibraryValidator.buildResolver} keys its targets and references. The domain read of
+     * {@link #checkDeclaredScenarios} consults only the Define arm the wrapper adds
+     * ({@code declaredDomainOf}); the inventory is keyed alike so that a reader which consults it
+     * answers as the validator's resolver does.
+     */
+    private static DatasetResolver.WithInventory placedInventory(List<ReferenceDataset> aPlaced)
+    {
+        Map<String, Supplier<IDataTable>> byName = new LinkedHashMap<>();
+        for (ReferenceDataset d : aPlaced)
+        {
+            byName.putIfAbsent(d.domain().toUpperCase(Locale.ROOT), d.supplier());
+        }
+        Map<String, Supplier<IDataTable>> lookup = java.util.Collections.unmodifiableMap(byName);
+        return new DatasetResolver.WithInventory()
+        {
+
+            @Override
+            public @Nullable IDataTable resolve(String aName)
+            {
+                Supplier<IDataTable> s = aName != null ? lookup.get(aName.toUpperCase(Locale.ROOT))
+                        : null;
+                return s != null ? s.get() : null;
+            }
+
+
+            @Override
+            public Set<String> availableDatasets()
+            {
+                return lookup.keySet();
+            }
+        };
     }
 
     /**
