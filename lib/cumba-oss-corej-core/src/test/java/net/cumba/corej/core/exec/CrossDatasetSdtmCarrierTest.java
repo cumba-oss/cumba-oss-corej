@@ -121,6 +121,41 @@ class CrossDatasetSdtmCarrierTest
     }
 
 
+    /**
+     * RV-P52T2 MED-1: a blank carrier value (a loaded label is right-trimmed, so a blank one
+     * arrives as {@code ""}) is no value of the list keys, as the single key's {@code ""} was empty
+     * (D50) — a blank SDTM label stays silent instead of becoming the one-element list
+     * {@code [""]}, which {@code not empty} would count.
+     */
+    @Test
+    void aBlankCarrierValueIsNoListValue() throws Exception
+    {
+        IDataTable ae = labelled("AE", "AESEQ", "");
+        IDataTable adae = labelled("ADAE", "AESEQ", "Sequence Number");
+        assertNull(Objects.requireNonNull(star(adae, "label_values", adae, ae))
+                .getForVariable("AESEQ"), "the only carrier is blank: no value");
+        IDataTable ie = labelled("IE", "IETESTCD", "");
+        IDataTable ti = labelled("TI", "IETESTCD", "TI label");
+        IDataTable adsl = labelled("ADSL", "IETESTCD", "Other");
+        assertEquals(List.of("TI label"),
+                Objects.requireNonNull(star(adsl, "label_values", adsl, ie, ti)).getForVariable(
+                        "IETESTCD"),
+                "a blank carrier is skipped, the other one kept");
+        assertNull(
+                VariableMetadataResult
+                        .build(RealTables.inventoryOf(adae, ae), "AE", "label_values", "ADAE")
+                        .getForVariable("AESEQ"),
+                "a concrete dataset's blank answers no list either");
+        Rule rule = rule("not empty($sdtm_labels) and var_label() not in $sdtm_labels",
+                List.of("variable_name", "$sdtm_labels"), "$sdtm_labels",
+                "cross_dataset_variable_metadata(\"label_values\", domain=\"*\")");
+        assertEquals(0,
+                RuleRunnerCalls.execute(rule, adae, RealTables.inventoryOf(adae, ae))
+                        .getViolations().size(),
+                "a blank SDTM label is silent, as before the list form");
+    }
+
+
     @Test
     void aPrimaryThatIsNoAnalysisDatasetHasNoOriginal()
     {

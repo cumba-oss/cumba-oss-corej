@@ -33,9 +33,10 @@ public final class VariableMetadataResult
 
     /**
      * {@code PLAN-engine-gap-adam-products-codelists-domain-wildcard} EGA-D3: the list-valued
-     * fields — per variable, the distinct {@code label} / {@code data_type} over <b>every</b>
-     * carrying dataset, in visiting order (the {@code _values} convention of
-     * {@code library_variable_label_values}). A concrete dataset answers a one-element list.
+     * fields — per variable, the distinct non-blank {@code label} / {@code data_type} over
+     * <b>every</b> carrying dataset, in visiting order (the {@code _values} convention of
+     * {@code library_variable_label_values}); a variable with no such value has no entry. A
+     * concrete dataset answers a one-element list.
      */
     public static final Set<String> LIST_FIELDS = Set.of("label_values", "data_type_values");
 
@@ -249,7 +250,7 @@ public final class VariableMetadataResult
                 if (list)
                 {
                     String value = extractMetadataField(colMeta, singleField(metadataField));
-                    if (value != null)
+                    if (isListValue(value))
                     {
                         all.computeIfAbsent(varName, _ -> new LinkedHashSet<>()).add(value);
                     }
@@ -273,6 +274,18 @@ public final class VariableMetadataResult
             return new VariableMetadataResult(lists, metadataField);
         }
         return new VariableMetadataResult(result, metadataField);
+    }
+
+
+    /**
+     * Whether a carrier's value joins a {@link #LIST_FIELDS} list (RV-P52T2 MED-1): a blank one
+     * does not — a loaded string is right-trimmed, so a blank label arrives as {@code ""}, which
+     * the single key answered as empty (D50); in the list it would make {@code [""]}, a non-empty
+     * list, and a blank SDTM label would start to fire.
+     */
+    private static boolean isListValue(@Nullable String aValue)
+    {
+        return aValue != null && !aValue.isEmpty();
     }
 
 
@@ -342,7 +355,7 @@ public final class VariableMetadataResult
             String varName = colMeta.getName();
             String value = extractMetadataField(colMeta,
                     list ? singleField(metadataField) : metadataField);
-            if (value != null)
+            if (list ? isListValue(value) : value != null)
             {
                 // EGA-D3: a concrete dataset answers a list field as a one-element list
                 result.put(varName, list ? List.of(value) : value);
