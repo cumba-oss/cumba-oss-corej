@@ -7,13 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.cumba.cdisc.define.DefineXmlParser;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.DatasetIdentity;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.metadata.CdiscDomainResolver;
+import net.cumba.corej.core.metadata.DefineXmlMetadataProvider;
+import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.ruletest.cdt.ruletest.RunEnvironment.StoreAvailability;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.Outcome;
@@ -175,6 +179,19 @@ class ScenarioDefineDeclaredDomainTest
                 CdiscDomainResolver.cdiscDomainOf(view, declared));
         assertEquals(DatasetIdentity.scopeBase(raw, declared),
                 DatasetIdentity.scopeBase(view, declared));
+
+        // DDR-D8 identity (RV-P70T2a LOW-1): the run evaluates the very object the views' resolver
+        // resolves for the primary (core compares the evaluated table by ==), not a fresh view
+        DefineXmlMetadataProvider provider;
+        try (InputStream in = Files.newInputStream(aDir.resolve("define.xml")))
+        {
+            provider = new DefineXmlMetadataProvider(
+                    new OdmDefineXMLProvider(new DefineXmlParser().parse(in)), null);
+        }
+        ScenarioRunner.DeclaredViews views = ScenarioRunner.declaredViews(s, provider);
+        IDataTable resolved = views.resolver().resolve("FACE");
+        assertNotSame(raw, resolved, "premise: the primary is a mover");
+        assertSame(resolved, views.viewOf(s, raw));
     }
 
 

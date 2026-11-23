@@ -83,6 +83,17 @@ class DefineDeclaredDomainRunTest
                 .col("USUBJID", "S1-001").col("AETERM", "COUGH").build();
     }
 
+
+    /**
+     * A split member with its own {@code DOMAIN} cell (the S-SPLIT shape, {@code LBCH} with
+     * {@code DOMAIN=LB}, on AE so the fixture's store and probes apply).
+     */
+    private static IDataTable aeSplitSayingAe()
+    {
+        return MockTable.of().name("AECH").col("STUDYID", "S1", "S1").col("DOMAIN", "AE", "AE")
+                .col("USUBJID", "S1-001", "S1-002").col("AETERM", "HEADACHE", "NAUSEA").build();
+    }
+
     private record Member(String name, IDataTable table)
     {
     }
@@ -257,10 +268,19 @@ class DefineDeclaredDomainRunTest
             @Nullable Path aDefine)
         throws IOException
     {
+        return run(aPrimary, aReference, aDefine, Map.of());
+    }
+
+
+    private StudyValidationResult run(Member aPrimary, @Nullable Member aReference,
+            @Nullable Path aDefine, Map<String, String> aAliases)
+        throws IOException
+    {
         IDataTableManager manager = manager(aPrimary, aReference);
         return new StudyValidationService("0.0.0-test").validate(StudyValidationParams.builder()
                 .manager(manager).dataLibrary(tempDir.toString()).rulesDir(rulesDir().toString())
-                .rulesPackages(List.of("p70-define")).metadataStore(store().toString())
+                .datasetDomainAliases(aAliases).rulesPackages(List.of("p70-define"))
+                .metadataStore(store().toString())
                 .defineXmlPath(aDefine != null ? aDefine.toString() : null)
                 .referenceData(
                         aReference != null ? List.of(tempDir.resolve("ref").toString()) : List.of())
@@ -354,8 +374,7 @@ class DefineDeclaredDomainRunTest
 
     /**
      * DDR-T3: a split {@code FACE} with rows and a blank {@code DOMAIN} the Define declares
-     * {@code FA} is FA: not a custom domain, FA's Req list. Red before P70: custom on every row,
-     * and the sniffed list lacks {@code FATESTCD}.
+     * {@code FA} is FA: not a custom domain. Red before P70: custom.
      */
     @Test
     void aBlankDomainSplitTheDefineDeclaresIsItsDomain() throws IOException
@@ -363,6 +382,19 @@ class DefineDeclaredDomainRunTest
         StudyValidationResult result = run(faceBlank(), define("FACE", "FA"));
 
         assertExecutes(result, "FACE", CUSTOM, 0);
+    }
+
+
+    /**
+     * DDR-T3, its own test (RV-P70T2b LOW-1: behind the CUSTOM assertion it was never evaluated
+     * red): the same {@code FACE} reads FA's Req list ({@code required_variables()}, the
+     * FDA/PMDA-SD0002 case). Red before P70: the sniffed list lacks {@code FATESTCD} on every row.
+     */
+    @Test
+    void aBlankDomainSplitTheDefineDeclaresReadsItsDomainsReqList() throws IOException
+    {
+        StudyValidationResult result = run(faceBlank(), define("FACE", "FA"));
+
         assertExecutes(result, "FACE", REQ, 0);
     }
 
@@ -396,6 +428,50 @@ class DefineDeclaredDomainRunTest
                             && r.getMessage().contains("declared by the Define-XML"))
                     .forEach(r -> skipped.add(String.valueOf(r.getParameters()[0])));
             assertEquals(List.of("AE"), skipped, () -> String.valueOf(log.messages()));
+        }
+    }
+
+
+    /**
+     * DDR-T9 (RV-P70T2a LOW-2): a split primary with its own {@code DOMAIN} cell ({@code AECH},
+     * {@code DOMAIN=AE}, the S-SPLIT shape) the Define declares {@code AE} also drops a reference
+     * {@code AE} — DDR-D15 reads the Define, not the cell, as the alias path reads the alias, and
+     * the class's contract is that targets take precedence. Without a Define the reference stays
+     * (the alias path's scope). Red before P70: the reference {@code AE} was registered.
+     */
+    @Test
+    void aReferenceASplitPrimaryWithItsOwnDomainCellShadowsIsSkipped() throws IOException
+    {
+        StudyValidationResult declared = run(new Member("AECH", aeSplitSayingAe()),
+                new Member("AE", aeReference()), define("AECH", "AE"));
+        assertEquals(0, findings(declared, REF), "the run lists no data set AE");
+
+        StudyValidationResult noDefine = run(new Member("AECH", aeSplitSayingAe()),
+                new Member("AE", aeReference()), null);
+        assertTrue(findings(noDefine, REF) > 0,
+                "premise: without a Define the reference AE is listed");
+    }
+
+
+    /**
+     * DDR-D15 (RV-P70T2a NIT-2): a dropped reference that an alias names — the reference loader
+     * applied and counted the alias before the Define was parsed — is warned about, so the
+     * declaration is never dropped silently. Red before P70: the reference was not dropped.
+     */
+    @Test
+    void aDroppedReferenceAnAliasNamesIsWarnedAbout() throws IOException
+    {
+        try (LoggerCapture log = LoggerCapture.attach(StudyValidationService.class.getName()))
+        {
+            StudyValidationResult result = run(new Member("AE_EXPORT", aeExport()),
+                    new Member("AE", aeReference()), define("AE_EXPORT", "AE"), Map.of("AE", "AE"));
+            assertEquals(0, findings(result, REF), "the run lists no data set AE");
+            List<String> warned = new ArrayList<>();
+            log.records().stream()
+                    .filter(r -> r.getLevel() == Level.WARNING && r.getMessage() != null
+                            && r.getMessage().contains("is not applied"))
+                    .forEach(r -> warned.add(String.valueOf(r.getParameters()[0])));
+            assertEquals(List.of("AE"), warned, () -> String.valueOf(log.messages()));
         }
     }
 

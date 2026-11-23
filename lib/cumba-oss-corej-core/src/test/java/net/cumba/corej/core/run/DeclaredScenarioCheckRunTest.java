@@ -318,10 +318,8 @@ class DeclaredScenarioCheckRunTest
     // ------------------------------------------------------------------
 
     // The DEMOG cases observe the placement through the scenario-scoped probe (placedInThree);
-    // since
-    // P70 (PLAN-bugfix-define-declared-domain-reads) the column-order probe reads the
-    // Define-declared
-    // domain too (DDR-T1, DDR-T5 below).
+    // since P70 (PLAN-bugfix-define-declared-domain-reads) the column-order probe reads the
+    // Define-declared domain too (DDR-T1, DDR-T5 below).
 
 
     /** The data set {@code DEMOG}, file {@code demog.csv}, no {@code DOMAIN} column. */

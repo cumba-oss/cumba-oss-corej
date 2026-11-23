@@ -260,8 +260,9 @@ public final class DatasetIdentity
 
     /**
      * Returns the dataset's CDISC domain code (the row-0 {@code DOMAIN} value, else the domain the
-     * data set declares for itself — the run's dataset → domain alias, P5 / E-7 — else the unsplit
-     * table name;
+     * data set declares for itself — the run's dataset → domain alias, P5 / E-7, or the run's
+     * Define-XML declaration of a member without a usable {@code DOMAIN} cell, P70 — else the
+     * unsplit table name;
      * {@link net.cumba.corej.core.metadata.CdiscDomainResolver#cdiscDomainOf(IDataTable)}, which
      * this forwards to). This is the dataset's <em>identity</em>, used for {@code --} in an
      * Operation's {@code domain:} and for the injected {@code DOMAIN} value — <b>not</b> the
@@ -439,7 +440,8 @@ public final class DatasetIdentity
      * reader's predicate);</li>
      * <li>the domain the data set declares for itself
      * ({@link net.cumba.corej.core.metadata.CdiscDomainResolver#declaredDomainOf}: the run's
-     * dataset → domain alias, P5 / E-7; never for a supplemental or relationship data set);</li>
+     * dataset → domain alias, P5 / E-7, or the run's Define-XML declaration of a member without a
+     * usable {@code DOMAIN} cell, P70; never for a supplemental or relationship data set);</li>
      * <li>for SUPP/SQ datasets with no {@code DOMAIN} value, the base is reconstructed as
      * {@code SUPP}/{@code SQ} + the row-0 {@code RDOMAIN} value; when {@code RDOMAIN} is absent the
      * raw name is returned (treated as not-split — this guards against Python's literal

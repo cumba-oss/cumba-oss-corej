@@ -402,7 +402,7 @@ public final class StudyValidationService
         // DDR-D15 (RV-P70 LOW-1): an external reference the Define's declaration of a primary
         // member shadows is dropped, as loadReferenceLibrary drops one an alias shadows
         dropReferencesShadowedByDefine(externalReferences,
-                definedPrimaryDomains(defineProvider, datasets, loaded.references()));
+                definedPrimaryDomains(defineProvider, datasets, loaded.references()), aliases);
         // Per-record value-level metadata resolver (Value Check against Define XML VLM). Built from
         // the same parsed model as defineProvider; null when no Define-XML (or no ValueListDef) is
         // present, so VLM rules SKIP via the DEFINE provider gate exactly like defineProvider.
@@ -1154,15 +1154,21 @@ public final class StudyValidationService
      * {@code aDeclared} — a reference {@code AE} beside a primary {@code AE_EXPORT} the Define
      * declares {@code AE} would join its family and shadow it in a cross-dataset read of
      * {@code AE}, exactly the case {@link #loadReferenceLibrary} skips for an alias. Logged as that
-     * skip is.
+     * skip is. A dropped reference that a {@code --dataset-domain} alias or a
+     * {@code --cdash-scenario} declaration names was already counted as matched (the reference
+     * loader applied it before the Define was parsed), so that declaration is now never applied and
+     * never judged: a WARNING says so (RV-P70T2a NIT-2), where the alias path's earlier skip leaves
+     * it unmatched and {@link DomainAliases#warnUnmatched} warns.
      *
      * @param aExternal
      *            the external references, edited in place
      * @param aDeclared
      *            the Define-declared domains of the primary members, upper case
+     * @param aAliases
+     *            the run's aliases and declared scenarios
      */
     private static void dropReferencesShadowedByDefine(List<ReferenceDataset> aExternal,
-            Set<String> aDeclared)
+            Set<String> aDeclared, DomainAliases aAliases)
     {
         if (aDeclared.isEmpty())
         {
@@ -1178,6 +1184,14 @@ public final class StudyValidationService
                     "  [reference-data] skipped {0} — domain already loaded from primary library"
                             + " (declared by the Define-XML)",
                     ref.domain());
+            if (aAliases.declares(ref.domain()))
+            {
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "the dataset domain alias or declared CDASH scenario for {0} is not applied:"
+                                + " the reference data set {0} is skipped, its domain is declared"
+                                + " by the Define-XML for a primary data set",
+                        ref.domain());
+            }
             return true;
         });
     }
@@ -3835,6 +3849,17 @@ public final class StudyValidationService
                 return Optional.empty();
             }
             return Optional.of(domain.toUpperCase(Locale.ROOT));
+        }
+
+
+        /**
+         * Whether an alias or a declared CDASH scenario names member {@code aMember} (keyed as the
+         * loaders key it), RV-P70T2a NIT-2.
+         */
+        boolean declares(@Nullable String aMember)
+        {
+            String key = stripExtUpper(aMember == null ? "" : aMember);
+            return byMember.containsKey(key) || scenarioByMember.containsKey(key);
         }
 
 

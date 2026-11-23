@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * {@link CdiscDomainResolver#DECLARED_DOMAIN_KEY}. The run sets it once, when it loads a data set
  * its dataset → domain alias map names ({@code StudyValidationParams#datasetDomainAliases}, the
  * CLI's {@code --dataset-domain NAME=DOMAIN}), or the Define-XML's declaration of a member without
- * a {@code DOMAIN} cell where it differs from the alias or the name
+ * a usable {@code DOMAIN} cell where it differs from the alias or the name
  * ({@code PLAN-bugfix-define-declared-domain-reads}, P70); every domain reader then reads it
  * through {@link CdiscDomainResolver#declaredDomainOf} below the row-0 {@code DOMAIN} cell and the
  * Define's declaration — the data set carries its own identity, so no reader needs the run's
