@@ -27,8 +27,9 @@ import net.cumba.datatable.values.IDataValue;
  *
  * <ul>
  * <li>The provider is asked <b>once</b> per (rule, dataset)
- * ({@link MetadataProvider#getCodetableTerms}); each row looks its tuple up in the immutable
- * answer.</li>
+ * ({@link MetadataProvider#getCodetableTerms}), for the sheet of the run's domain code (a split
+ * {@code TUAB} with {@code DOMAIN = TU} reads the TU sheet; the dataset's name only when the
+ * context carries no code); each row looks its tuple up in the immutable answer.</li>
  * <li>A row with a missing key value answers the empty list; a key column absent from the dataset
  * is a constant MissingValue (never-null doctrine), so every row answers empty.</li>
  * <li>{@link CodetableAnswer.Unservable} — and no provider at all (arm 0) — SKIPs the rule with the
@@ -107,7 +108,13 @@ public final class CodetableTerms
             CodetableRole aRole)
     {
         MetadataProvider provider = ListFunctionSupport.library(run, NAME);
-        String domain = Objects.requireNonNullElse(run.ctx().getDomainName(), "")
+        // PLAN-bugfix-split-member-row-identity T2: the sheet is keyed by the run's domain code
+        // (a split TUAB is TU, SDTMIG 3.4 §4.1.7), the dataset's name only when a synthetic
+        // context names no code
+        String code = run.ctx().getDomainPrefix();
+        String domain = Objects
+                .requireNonNullElse(
+                        code != null && !code.isEmpty() ? code : run.ctx().getDomainName(), "")
                 .toUpperCase(Locale.ROOT);
         if (domain.isEmpty())
         {

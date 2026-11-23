@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Resolves a dataset's <em>record key</em> — the ordered set of columns that identify which row a
- * finding sits on, beyond the {@code USUBJID} / {@code <DOMAIN>SEQ} pair the engine always carries
- * (EC-40).
+ * finding sits on, beyond the {@code USUBJID} / {@code --SEQ} ({@link #sequenceColumn}) pair the
+ * engine always carries (EC-40).
  *
  * <h2>Why not the {@code Identifier} role</h2>
  *
@@ -166,7 +166,7 @@ public final class RecordKeyResolver
          * alignment built on this as a hint, not a match.
          */
         SPONSOR_ID,
-        /** No key beyond the unconditional {@code USUBJID} / {@code <DOMAIN>SEQ}. */
+        /** No key beyond the unconditional {@code USUBJID} / {@code --SEQ}. */
         NONE
     }
 
@@ -475,9 +475,9 @@ public final class RecordKeyResolver
      * Presence is decided by {@link DataTableMeta#getColumnIndex(String)} rather than by a name-set
      * lookup, because that method honours the table's {@code columnNameCaseSensitive} setting
      * (false by default). Using a case-sensitive set here would disagree with
-     * {@code RuleRunner.readRowIdentity}, which resolves {@code USUBJID} / {@code <DOMAIN>SEQ} the
-     * same way — and a disagreement means the always-subtract misses, so the sequence value would
-     * be emitted twice (once as {@code SEQ}, once inside the key).
+     * {@code RuleRunner.readRowIdentity}, which resolves {@code USUBJID} / {@code --SEQ} the same
+     * way — and a disagreement means the always-subtract misses, so the sequence value would be
+     * emitted twice (once as {@code SEQ}, once inside the key).
      * </p>
      */
     private static List<String> present(DataTableMeta aMeta, List<String> aCandidates)

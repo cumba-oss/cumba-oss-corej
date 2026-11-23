@@ -290,6 +290,54 @@ class CodetableTermsTest
     }
 
 
+    /**
+     * {@code PLAN-bugfix-split-member-row-identity} T2 (RV-P64T2a LOW-1): the codetable sheet is
+     * keyed by the run's domain code, not the dataset's name. A split member ({@code RSAB},
+     * {@code DOMAIN = RS}, SDTMIG 3.4 §4.1.7) under the ONCOLOGY rule COREJ-SDTM-2524's shape reads
+     * the RS sheet as the unsplit {@code RS} does; keyed by {@code RSAB} the provider answers "no
+     * sheet keying domain RSAB" and the rule is SKIPPED (INPUT_UNRESOLVED), a silent false
+     * negative.
+     */
+    @Test
+    void aSplitMemberReadsTheSheetOfItsDomainCode() throws Exception
+    {
+        Rule rule = load("codetable_terms(codetable=\"ONCOLOGY\", key=[RSCAT, RSTESTCD])",
+                "count($t) > 0 and not empty(RSORRES) and RSORRES not in $t");
+        StoredCtPackage judged = new StoredCtPackage("sdtmct-2026-09-26",
+                List.of(codelist("ONCRSR", "C96785", false, term("CR", "C4870"))));
+        // control: the unsplit RS fires its CRIT 1.0 / XX record
+        IDataTable rs = RealTables.of("RS").str("DOMAIN", "RS", "RS", "RS")
+                .str("RSCAT", "CRIT 1.0", "CRIT 1.0", "OTHER")
+                .str("RSTESTCD", "XXTEST4", "XXTEST4", "XXTEST4").str("RSORRES", "CR", "XX", "XX")
+                .build();
+        RuleExecutionResult unsplit = RuleRunnerCalls.execute(rule, rs, _ -> null, "RS",
+                provider(judged));
+        assertFalse(unsplit.isSkipped(), unsplit.getStatusMessage());
+        assertEquals(List.of(2L), rowsOf(unsplit));
+        // red first: the split member was SKIPPED, "no sheet keying domain RSAB"
+        IDataTable rsab = RealTables.of("RSAB").str("DOMAIN", "RS", "RS", "RS")
+                .str("RSCAT", "CRIT 1.0", "CRIT 1.0", "OTHER")
+                .str("RSTESTCD", "XXTEST4", "XXTEST4", "XXTEST4").str("RSORRES", "CR", "XX", "XX")
+                .build();
+        RuleExecutionResult split = RuleRunnerCalls.execute(rule, rsab, _ -> null, "RS",
+                provider(judged));
+        assertFalse(split.isSkipped(), split.getStatusMessage());
+        assertEquals(List.of(2L), rowsOf(split));
+        // a context with no domain code (synthetic) keys by the name, as before
+        Vector byName = CodetableTerms.evaluate(run(rs, provider(judged)), "ONCOLOGY",
+                List.of("RSCAT", "RSTESTCD"), CodetableRole.RESULT);
+        assertEquals(List.of(List.of("CR"), List.of("CR"), List.of()), values(byName, 3));
+    }
+
+
+    private static List<Long> rowsOf(RuleExecutionResult aResult)
+    {
+        List<Long> rows = new ArrayList<>();
+        aResult.getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        return rows;
+    }
+
+
     @Test
     void theParametersAreHeldAtLoad() throws Exception
     {

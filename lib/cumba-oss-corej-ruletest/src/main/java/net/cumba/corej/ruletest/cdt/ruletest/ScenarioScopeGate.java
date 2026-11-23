@@ -37,6 +37,18 @@ import org.jspecify.annotations.Nullable;
  * </p>
  *
  * <p>
+ * Every axis judges the primary on the <b>resolver the run reads</b> when the caller hands one in —
+ * {@code ScenarioRunner.evaluate} passes the scenario's resolver with its Define's declared
+ * domains, the {@code #define-xml} sidecar included ({@code PLAN-bugfix-split-member-row-identity}
+ * SRI-D5): the Domains axis on {@code DatasetIdentity.scopeBase(table, resolver)}, the class from
+ * the ladder over that resolver ({@link ScenarioDeclaredScopeProvider#datasetClass}), and
+ * {@code Scope.Scenarios} on {@code CdiscDomainResolver.cdiscDomainOf(table, resolver)} — so a
+ * {@code DOMAIN}-less {@code FACE} its sidecar declares {@code FA} is scoped, classed and placed as
+ * {@code DatasetRuleResolver} places the study's member. The resolver-less overloads judge the
+ * dataset alone, as before ({@code scopeBase(t, null)} is {@code unsplitNameFromData(t)}).
+ * </p>
+ *
+ * <p>
  * The two axes differ in how an undeclared value is treated, deliberately:
  * </p>
  * <ul>
