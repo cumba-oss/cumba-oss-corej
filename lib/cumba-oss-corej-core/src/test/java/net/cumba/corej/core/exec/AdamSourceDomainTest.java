@@ -3,10 +3,13 @@ package net.cumba.corej.core.exec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
+import net.cumba.cdisc.metadata.store.standards.LibraryTemplates.DomainClass;
 import net.cumba.corej.core.exec.AdamSourceDomain.SourceDomains;
 import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.testkit.MockTable;
@@ -203,6 +206,30 @@ class AdamSourceDomainTest
         assertNull(AdamSourceDomain.observationClassOf(both, "XX"),
                 "both topic variables: no class (theoretical, kept out of both arms)");
         assertNull(AdamSourceDomain.observationClassOf(ae, "CM"), "a domain not in the set");
+    }
+
+
+    /**
+     * RV-P59T2a LOW-2 — the structure-keyed read's (domain, class) pairs are sorted once per
+     * dataset, not once per read: an unmodifiable list in the pairs' natural order (the store's
+     * list form takes it as it is), the same instance for the dataset in hand, the next dataset's
+     * own answer after it.
+     */
+    @Test
+    void theDomainClassesAreSortedOncePerDataset()
+    {
+        IDataTable multi = table("ADAE", "MHSEQ", "MHTERM", "AESEQ", "AETERM");
+        List<DomainClass> first = AdamSourceDomain.domainClassesOf(multi);
+        assertEquals(List.of(new DomainClass("AE", AdamSourceDomain.EVENTS),
+                new DomainClass("MH", AdamSourceDomain.EVENTS)), first, "sorted by domain");
+        assertSame(first, AdamSourceDomain.domainClassesOf(multi), "memoised for the dataset");
+        assertThrows(UnsupportedOperationException.class,
+                () -> first.add(new DomainClass("CM", null)), "a memo key nobody can change");
+        assertEquals(List.of(new DomainClass("CM", AdamSourceDomain.INTERVENTIONS)),
+                AdamSourceDomain.domainClassesOf(table("ADCM", "CMSEQ", "CMTRT")));
+        assertEquals(List.of(), AdamSourceDomain.domainClassesOf(table("ADAE", "AEDECOD")),
+                "no evidence, no pair (OT-D5)");
+        assertEquals(List.of(), AdamSourceDomain.domainClassesOf(null));
     }
 
 

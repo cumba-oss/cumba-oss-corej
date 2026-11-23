@@ -378,15 +378,22 @@ public final class AdamSourceDomain
      * ({@link DataTableMeta} is immutable), held by {@link WeakReference} and compared by identity.
      * </p>
      *
+     * <p>
+     * The answer is the unmodifiable list, in {@link LibraryTemplates.DomainClass}'s natural order
+     * and without duplicates, that {@code LibraryTemplates.resolve}'s list form takes as it is: the
+     * pairs are sorted once per dataset here, not once per read (RV-P59T2a LOW-2).
+     * </p>
+     *
      * @param aTable
      *            the dataset, or {@code null} (no dataset in hand: no domain)
-     * @return the (domain, class) pairs; empty when the dataset carries no occurrence variable
+     * @return the (domain, class) pairs, sorted; empty when the dataset carries no occurrence
+     *         variable
      */
-    public static Set<LibraryTemplates.DomainClass> domainClassesOf(@Nullable IDataTable aTable)
+    public static List<LibraryTemplates.DomainClass> domainClassesOf(@Nullable IDataTable aTable)
     {
         if (aTable == null)
         {
-            return Set.of();
+            return List.of();
         }
         DataTableMeta meta = aTable.getMetaData();
         DomainMemo memo = LAST_DOMAINS.get();
@@ -401,7 +408,7 @@ public final class AdamSourceDomain
             out.add(new LibraryTemplates.DomainClass(domain,
                     observationClassOf(sources, domain)));
         }
-        Set<LibraryTemplates.DomainClass> domains = Collections.unmodifiableSet(out);
+        List<LibraryTemplates.DomainClass> domains = List.copyOf(out);
         LAST_DOMAINS.set(new DomainMemo(new WeakReference<>(meta), domains));
         return domains;
     }
@@ -410,7 +417,7 @@ public final class AdamSourceDomain
 
     /** The one-entry memo of {@link #domainClassesOf}. */
     private record DomainMemo(WeakReference<DataTableMeta> meta,
-            Set<LibraryTemplates.DomainClass> domains)
+            List<LibraryTemplates.DomainClass> domains)
     {
     }
 
