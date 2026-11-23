@@ -689,6 +689,17 @@ public final class ValidationReportBuilder
     private static @Nullable String messageOf(Rule aRule, @Nullable Severity aLevel,
             RuleExecutionResult aResult, List<Violation> aGroup)
     {
+        // PLAN-bugfix-corej-rule-per-domain-copies MD-12: the message names what the specialised
+        // Check read on this dataset (MessageTokens), whichever declaration it comes from
+        return MessageTokens.resolve(declaredMessageOf(aRule, aLevel, aResult, aGroup),
+                aRule.getNameSlotReads());
+    }
+
+
+    /** The message as the rule declares it for this finding — {@link #messageOf}'s source. */
+    private static @Nullable String declaredMessageOf(Rule aRule, @Nullable Severity aLevel,
+            RuleExecutionResult aResult, List<Violation> aGroup)
+    {
         // PLAN-present-empty-column-fold D7, narrowed by PLAN-message-folded-corpus-alignment Q6 /
         // P4: a rule declaring Outcome.Message_Folded reports a FOLDED finding under it — the
         // absent-column fold's or the collapse's dataset unit (Violation.Unit.DATASET_FOLDED). A

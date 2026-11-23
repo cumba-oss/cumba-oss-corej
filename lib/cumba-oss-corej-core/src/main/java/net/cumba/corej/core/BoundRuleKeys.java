@@ -19,6 +19,7 @@ import net.cumba.corej.core.model.Reference;
 import net.cumba.corej.core.model.Requirements;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.RuleCore;
+import net.cumba.corej.core.model.RuleIdMapRow;
 import net.cumba.corej.core.model.RuleIdentifier;
 import net.cumba.corej.core.model.RulePackage;
 import net.cumba.corej.core.model.ScenarioScope;
@@ -60,7 +61,13 @@ public final class BoundRuleKeys
             "Supp_Keys");
 
     /** A package — {@link RulePackage}. */
-    public static final Set<String> RULE_PACKAGE = Set.of("rules", "standards");
+    public static final Set<String> RULE_PACKAGE = Set.of("rules", "standards", "ruleIdMap");
+
+    /**
+     * A {@code ruleIdMap} row — {@link RuleIdMapRow}
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} 3.9).
+     */
+    public static final Set<String> RULE_ID_MAP_ROW = Set.of("survivor", "class", "scope");
 
     /** A {@code standards[]} entry — {@link StandardRef}, collected by {@link RulePackage}. */
     public static final Set<String> STANDARD_REF = RulePackage.STANDARD_REF_KEYS;
@@ -134,8 +141,8 @@ public final class BoundRuleKeys
      */
     public static final Map<Class<?>, Set<String>> BY_CLASS = Map.ofEntries(
             Map.entry(RulePackage.class, RULE_PACKAGE), Map.entry(StandardRef.class, STANDARD_REF),
-            Map.entry(Rule.class, RULE), Map.entry(RuleCore.class, CORE),
-            Map.entry(Outcome.class, OUTCOME),
+            Map.entry(RuleIdMapRow.class, RULE_ID_MAP_ROW), Map.entry(Rule.class, RULE),
+            Map.entry(RuleCore.class, CORE), Map.entry(Outcome.class, OUTCOME),
             Map.entry(ExecutabilityHint.class, EXECUTABILITY_HINT),
             Map.entry(Authority.class, AUTHORITY),
             Map.entry(AuthorityStandard.class, AUTHORITY_STANDARD),

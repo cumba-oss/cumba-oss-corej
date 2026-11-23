@@ -762,7 +762,9 @@ class UnknownKeysGateTest
      * {@link #everyRosterClassIsWalkedByTheGate} plants into.
      */
     private static final String FULL_PACKAGE = "{\"standards\":[{\"id\":\"sdtmig/3-4\","
-            + "\"role\":\"primary\"}],\"rules\":{"
+            + "\"role\":\"primary\"}],\"ruleIdMap\":{\"T-OLD\":{\"survivor\":\"T-FULL\","
+            + "\"class\":\"UNION\",\"scope\":{\"Domains\":{\"Include\":[\"AE\"]}}}},"
+            + "\"rules\":{"
             + """
 
                     "full":{"Core":{"Id":"T-FULL","Status":"Published","Version":"1"},
@@ -817,6 +819,7 @@ class UnknownKeysGateTest
     private static final Map<Class<?>, String> PLANT_AT = Map.ofEntries(
             Map.entry(RulePackage.class, ""),
             Map.entry(net.cumba.corej.core.model.StandardRef.class, "/standards/0"),
+            Map.entry(net.cumba.corej.core.model.RuleIdMapRow.class, "/ruleIdMap/T-OLD"),
             Map.entry(Rule.class, "/rules/full"),
             Map.entry(net.cumba.corej.core.model.RuleCore.class, "/rules/full/Core"),
             Map.entry(net.cumba.corej.core.model.Outcome.class, "/rules/full/Outcome"),
@@ -852,9 +855,10 @@ class UnknownKeysGateTest
                     "/rules/expansion/Expansion/1"),
             Map.entry(net.cumba.corej.core.model.WildcardFilter.class, "/rules/wild/wildcards/xx"));
 
-    /** The three classes whose plant fails the whole package rather than one rule. */
+    /** The four classes whose plant fails the whole package rather than one rule. */
     private static final Set<Class<?>> WHOLE_PACKAGE = Set.of(RulePackage.class,
-            net.cumba.corej.core.model.StandardRef.class, net.cumba.corej.core.model.Binding.class);
+            net.cumba.corej.core.model.StandardRef.class, net.cumba.corej.core.model.Binding.class,
+            net.cumba.corej.core.model.RuleIdMapRow.class);
 
     /**
      * ⭐ Review E1 — "always" holds for a class added later: one generic plant per roster class, at
@@ -928,6 +932,9 @@ class UnknownKeysGateTest
         RulePackage pkg = RulePackageLoader
                 .loadFromString(KeyedJoinFixtures.declared(FULL_PACKAGE));
         assertEquals(3, pkg.getRules().size());
+        assertEquals("T-FULL",
+                java.util.Objects.requireNonNull(pkg.getRuleIdMap()).get("T-OLD").getSurvivor(),
+                "the map row bound");
         for (Map.Entry<String, Rule> e : pkg.getRules().entrySet())
         {
             assertNull(e.getValue().getLoadError(),

@@ -9,8 +9,9 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A rule package document: its rules by key and the CDISC Library standards it declares. Package
- * keys other than {@code rules} and {@code standards} are collected and fail the load in
+ * A rule package document: its rules by key, the CDISC Library standards it declares and the
+ * rule-id map of the ids merged into its rules. Package keys other than {@code rules},
+ * {@code standards} and {@code ruleIdMap} are collected and fail the load in
  * {@code RulePackageLoader}.
  */
 @Data
@@ -38,6 +39,23 @@ public class RulePackage
      */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private @Nullable List<StandardRef> standards;
+
+    /**
+     * The rule ids merged into this package's rules, removed id → its row
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} 3.9, owner ruling R4), or {@code null} when
+     * nothing was merged into them.
+     *
+     * <p>
+     * ⛔ <b>Carried inside the package on purpose:</b> an engine that predates the map
+     * ({@code PLAN-rule-unknown-keys-gate} T1-6 onwards) refuses a package that carries this key
+     * ({@code "rule package declares unknown key 'ruleIdMap'"}), so a merged corpus can never run
+     * on an engine that would leave every removed id a silent no-op. The run reads the map through
+     * {@code net.cumba.corej.core.RuleIdMap}; the {@code packages.json} copy is the corpus-wide
+     * whole, and a package row that disagrees with it fails the run.
+     * </p>
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+    private @Nullable Map<String, RuleIdMapRow> ruleIdMap;
 
     /** The keys a {@code standards[]} entry binds — the {@link StandardRef} record's components. */
     public static final java.util.Set<String> STANDARD_REF_KEYS = java.util.Set.of("id", "role");
@@ -154,7 +172,7 @@ public class RulePackage
      * rejects is {@code RulePackageLoader.validateNoPackageSeverityThreshold}, which fails the
      * package load on a package-level <b>run severity threshold</b> (named) and, since
      * {@code PLAN-rule-unknown-keys-gate} (T1-6), on <b>any</b> other key — a package carries only
-     * {@code rules} and {@code standards}.
+     * {@code rules}, {@code standards} and {@code ruleIdMap}.
      * </p>
      *
      * <p>

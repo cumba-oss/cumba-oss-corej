@@ -1227,6 +1227,61 @@ public class Rule
     private @Nullable String loadKey;
 
     /**
+     * The other variants of this rule a run loaded from further packages, when they differ from
+     * this one in {@code Scope} only ({@code PLAN-bugfix-corej-rule-per-domain-copies} MD-22: one
+     * rule per {@code Core.Id} per run). A run that selects two packages carrying one id — a
+     * combined SENDIG 3.1.1 + DART run, whose two packages may give a merged rule a different
+     * {@code Scope} per version — runs the id ONCE, its scope the union of the variants: a dataset
+     * no variant's scope admits is skipped under this rule's reason, a dataset another variant
+     * admits runs that variant ({@code DatasetRuleResolver}). Each variant is a fully loaded rule
+     * (its derived fields are its own). Set by the run's rule loading only; empty for every rule of
+     * a single package. Never authored, never serialised, never part of identity.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    private List<Rule> scopeVariants = List.of();
+
+    /**
+     * The {@code --} names the specialisation of this rule resolved at a NAME slot of its Check
+     * (the Check, its level map, its Precondition and its bindings), as {@code --STAT} →
+     * {@code LBSTAT}: exactly the names the specialised Check reads on the dataset in hand
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} MD-12). Read by the report's message token
+     * resolver, which substitutes a message's {@code --X} token only when this map holds it. Empty
+     * for an unspecialised rule, for a SUPP / SQ dataset (empty variable prefix) and for a
+     * relationship dataset the SDTM Model names (RELREC and its kin: their {@code --SEQ} names
+     * another dataset's variable). Set by {@code RuleSpecialiser} only; never serialised, never
+     * part of identity.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    private Map<String, String> nameSlotReads = Map.of();
+
+    /**
+     * Sets {@code getScopeVariants()}, as an unmodifiable copy.
+     *
+     * @param aVariants
+     *            the other variants, never this rule itself
+     */
+    public void setScopeVariants(List<Rule> aVariants)
+    {
+        scopeVariants = List.copyOf(aVariants);
+    }
+
+
+    /**
+     * Sets {@code getNameSlotReads()}, as an unmodifiable copy.
+     *
+     * @param aReads
+     *            the resolved name-slot names, template → concrete
+     */
+    public void setNameSlotReads(Map<String, String> aReads)
+    {
+        nameSlotReads = Map.copyOf(aReads);
+    }
+
+    /**
      * Fix #37: transient flag set by {@link net.cumba.corej.core.RulePackageLoader} when the rule's
      * Check tree contains malformed operand-substitution syntax (Fix #37 {@code ${VAR[:fmt]}} /
      * {@code ${*}}) or an off-diagonal operator combination.

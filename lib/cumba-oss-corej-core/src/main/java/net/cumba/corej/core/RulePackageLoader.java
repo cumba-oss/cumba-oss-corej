@@ -251,6 +251,9 @@ public final class RulePackageLoader
         // loadErrors; and it must fail rather than be dropped, or an author would believe a
         // threshold was in force when it was not.
         validateNoPackageSeverityThreshold(pkg);
+        // PLAN-bugfix-corej-rule-per-domain-copies 3.9: a malformed id-map row belongs to no rule
+        // either — it fails the package load like the unknown keys above.
+        validateRuleIdMap(pkg);
         // Review E5 (PLAN-rule-unknown-keys-gate): every rule knows the key it was loaded under,
         // so a load error can name it even when Core.Id itself is the misspelt key.
         if (pkg.getRules() != null)
@@ -393,7 +396,7 @@ public final class RulePackageLoader
             // package-level key has no rule to attach a loadError to, so — like the threshold
             // arm beside it — it fails the package load.
             throw new IOException("rule package declares unknown key '" + key
-                    + "' — a package carries only 'rules' and 'standards'"
+                    + "' — a package carries only 'rules', 'standards' and 'ruleIdMap'"
                     + net.cumba.corej.core.model.KeyHint.clause(key, BoundRuleKeys.RULE_PACKAGE,
                             presentKeys(pkg), java.util.Set.of())
                     + "; check the spelling");
@@ -406,6 +409,36 @@ public final class RulePackageLoader
                             + net.cumba.corej.core.model.KeyHint.clause(extra.key(),
                                     BoundRuleKeys.STANDARD_REF, extra.present(), java.util.Set.of())
                             + "; check the spelling");
+        }
+    }
+
+
+    /**
+     * {@code PLAN-bugfix-corej-rule-per-domain-copies} 3.9 — every {@code ruleIdMap} row of a
+     * package is well formed ({@link RuleIdMap#rowProblem}: a survivor that is another id, a known
+     * map class, the removed rule's {@code Scope}, no unbound key at any level). A malformed row
+     * has no rule to attach a load error to, so it fails the package load.
+     *
+     * @param pkg
+     *            the freshly-bound package
+     * @throws IOException
+     *             naming the first malformed row
+     */
+    static void validateRuleIdMap(RulePackage pkg) throws IOException
+    {
+        Map<String, net.cumba.corej.core.model.RuleIdMapRow> map = pkg.getRuleIdMap();
+        if (map == null)
+        {
+            return;
+        }
+        for (Map.Entry<String, net.cumba.corej.core.model.RuleIdMapRow> e : map.entrySet())
+        {
+            String problem = RuleIdMap.rowProblem(e.getKey(), e.getValue());
+            if (problem != null)
+            {
+                throw new IOException(
+                        "rule package declares a malformed ruleIdMap row: " + problem);
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Typed view over a rules directory's {@code packages.json} — the authoritative index that maps
@@ -28,7 +29,9 @@ import java.util.Locale;
  * </p>
  */
 public record RulePackageManifest(@JsonProperty("generatedFrom") String generatedFrom,
-        @JsonProperty("packages") List<Entry> packages)
+        @JsonProperty("packages") List<Entry> packages,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIdMap") Map<String, net.cumba.corej.core.model.RuleIdMapRow> ruleIdMap,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIndex") Map<String, List<String>> ruleIndex)
 {
 
     /** The manifest file name, resolved inside a rules directory. */
@@ -41,11 +44,41 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
             .enable(SerializationFeature.INDENT_OUTPUT)
             .setDefaultPrettyPrinter(LfJson.prettyPrinter());
 
-    /** Null-safe canonicalisation of the components. */
+    /**
+     * Null-safe canonicalisation of the components.
+     *
+     * <p>
+     * {@code ruleIdMap} and {@code ruleIndex} ({@code PLAN-bugfix-corej-rule-per-domain-copies}
+     * 3.9) are the corpus-wide rule-id map — every removed id → its row, the whole of what the
+     * packages carry in part — and the id universe, every rule id → the package files carrying it.
+     * An engine that predates them ignores both (this reader runs with
+     * {@code FAIL_ON_UNKNOWN_PROPERTIES} off); what refuses a merged corpus on such an engine is
+     * the package key ({@code RulePackage#getRuleIdMap}). Both are empty for a manifest written
+     * before them.
+     * </p>
+     */
     public RulePackageManifest
     {
         generatedFrom = generatedFrom == null ? "" : generatedFrom;
         packages = packages == null ? List.of() : List.copyOf(packages);
+        // ⚑ Map.copyOf: immutable, refuses a null row (a JSON null fails the load here, as an
+        // unparseable manifest does), and iterates in no fixed order — RuleIdMap orders by id
+        ruleIdMap = ruleIdMap == null ? Map.of() : Map.copyOf(ruleIdMap);
+        ruleIndex = ruleIndex == null ? Map.of() : Map.copyOf(ruleIndex);
+    }
+
+
+    /**
+     * A manifest without a rule-id map or a rule index — every manifest written before them.
+     *
+     * @param generatedFrom
+     *            the provenance string
+     * @param packages
+     *            the package entries
+     */
+    public RulePackageManifest(String generatedFrom, List<Entry> packages)
+    {
+        this(generatedFrom, packages, Map.of(), Map.of());
     }
 
 
