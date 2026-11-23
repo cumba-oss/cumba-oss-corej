@@ -60,11 +60,12 @@ import org.junit.jupiter.api.Test;
  * pre-built cells of every value class; typed lookups over a real merged view (unmatched rows
  * answer the type default) and over pre-built cells; a memoised typed vector; untyped computed
  * vectors of {@code String}, {@code Long}, {@code Double}, {@code Boolean}, list and cell payloads
- * (the computed missing, a missing input's own cell) and of a raw {@code MissingValue} payload (a
- * resolved carrier whose derived cell decodes an identity its carrier does not report); remapped,
- * carried and stored frozen forms; constants; the list kinds. Seeded, {@value #ROWS} rows per
- * operand. Every comparison collects its disagreements and asserts the list empty; the population
- * is floored, not trusted.
+ * (the computed missing, a missing input's own cell, the {@link DataValues#missing} cell);
+ * remapped, carried and stored frozen forms; constants; the list kinds. A bare {@code MissingValue}
+ * payload is no operand: the producer refuses it ({@code PLAN-bugfix-datavalues-missing-contract}
+ * DM-D1, {@code DataValuesMissingContractTest}). Seeded, {@value #ROWS} rows per operand. Every
+ * comparison collects its disagreements and asserts the list empty; the population is floored, not
+ * trusted.
  * </p>
  */
 class OperandCellChannelDifferentialTest
@@ -299,8 +300,9 @@ class OperandCellChannelDifferentialTest
             case 2 -> rnd.nextBoolean();
             case 3 -> new DataValueMissing(MISSINGS[rnd.nextInt(MISSINGS.length)]);
             case 4 -> ScalarSemantics.computedMissing();
-            // a raw MissingValue payload: a PRESENT carrier whose derived cell decodes an identity
-            case 5 -> MISSINGS[rnd.nextInt(MISSINGS.length)];
+            // the missing cell's one spelling (DM-D1: a bare MissingValue payload is refused at
+            // the producer); the same draw as before, so every other row is unchanged
+            case 5 -> DataValues.missing(MISSINGS[rnd.nextInt(MISSINGS.length)]);
             case 12 -> List.of("a", TEXTS[rnd.nextInt(TEXTS.length)]);
             default -> TEXTS[rnd.nextInt(TEXTS.length)];
             };
