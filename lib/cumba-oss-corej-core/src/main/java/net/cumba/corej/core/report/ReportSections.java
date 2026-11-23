@@ -237,6 +237,24 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     static final String RULES_CAPPED_DATASETS = "capped_datasets";
 
     /**
+     * ⭐ <b>v2-only</b> {@code Rules_Report} row key
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} B2, owner ruling R4): the ids the run's
+     * rule-id map merged into this rule, in id order, each an object {@code {"id", "class",
+     * "datasets"}} — the removed id, its map class ({@code UNION}, {@code GENERALISED}, …) and the
+     * sorted names of this run's data sets the removed rule's own {@code Scope} covered (the
+     * {@link #RULES_EXECUTED_DATASETS} name form, decided by the same scope matcher as the rule's
+     * own scope). A review rating written under a removed id follows its finding to this rule on
+     * exactly those data sets. <b>Omitted</b> on a rule nothing was merged into, on an orphan row,
+     * and — like the re-check facts — without execution summaries.
+     *
+     * <p>
+     * ⛔ v2-only for the same reason as {@link #RULES_EXECUTED_COUNT}: {@link #toExportDocument}
+     * strips it with the counts.
+     * </p>
+     */
+    static final String RULES_FORMER_RULE_IDS = "former_rule_ids";
+
+    /**
      * Projects these sections into the <b>v1</b> export document: the nested {@link LinkedHashMap}
      * whose key order <em>is</em> the published v1 schema
      * ({@code Conformance_Details, Dataset_Details, Issue_Summary, Issue_Details, Rules_Report,
@@ -416,7 +434,7 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
      */
     private static final List<String> V2_ONLY_RULE_KEYS = List.of(RULES_EXECUTED_COUNT,
             RULES_SKIPPED_COUNT, RULES_ERRORED_COUNT, RELREC_KEY, PMDA_RULE_ID, RULE_SEVERITY,
-            RULES_EXECUTED_DATASETS, RULES_CAPPED_DATASETS);
+            RULES_EXECUTED_DATASETS, RULES_CAPPED_DATASETS, RULES_FORMER_RULE_IDS);
 
     /**
      * {@code rows} without the v2-only keys — the D65 execution counts, the RELREC key

@@ -1101,7 +1101,7 @@ public final class LibraryValidator
             }
             out.add(new DatasetExecutionSummary(r.domain, r.fileName, executed, total,
                     findingsCountFor(report, r.domain, r.fileName), r.runtimeMillis, errors,
-                    ruleExecutions));
+                    ruleExecutions, r.formerCoverage));
         }
         appendStudySummary(out, studyResults, total, report);
         return List.copyOf(out);
@@ -1576,6 +1576,7 @@ public final class LibraryValidator
         // Record source rules that did not match this dataset's scope (domain / class / variables)
         // so they appear as SKIPPED outcomes for the dataset rather than vanishing.
         dsResult.skippedSourceRules.addAll(pkg.getSkippedSourceRules());
+        dsResult.formerCoverage.putAll(pkg.getFormerCoverage());
 
         // Track the bare CORE ids of SDTM `--`-prefix expansions so the report writer can bundle
         // their per-domain rows back into one Issue_Summary row (the marker used to be the
@@ -2392,6 +2393,9 @@ public final class LibraryValidator
         final List<RuleResultEntry> ruleResults = new ArrayList<>();
 
         final List<SkippedSourceRule> skippedSourceRules = new ArrayList<>();
+
+        /** P51 B2: per rule id, the merged-away ids whose own Scope admitted this dataset. */
+        final Map<String, List<String>> formerCoverage = new LinkedHashMap<>();
 
         /** Wall-clock validation time for this dataset in ms; {@code -1} until set. */
         long runtimeMillis = -1;

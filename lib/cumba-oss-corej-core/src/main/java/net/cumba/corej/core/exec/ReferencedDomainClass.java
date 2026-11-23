@@ -56,8 +56,8 @@ import org.jspecify.annotations.Nullable;
  * it under); the base is asked once, single level; any other base class, a base the Library cannot
  * classify, and any code that is no four-character AP-- code keep {@code ""}. The arm is off on
  * SDTMIG 3.1.x, SEND and every other known family ({@link #associatedPersonsInReach}), and on for a
- * standard or version the provider does not name (a degraded Define-XML fallback); an inherited
- * class counts for Fix #369's condition 3.
+ * standard or version the provider does not name (a Define-XML that names no standard); an
+ * inherited class counts for Fix #369's condition 3.
  * </p>
  */
 public final class ReferencedDomainClass

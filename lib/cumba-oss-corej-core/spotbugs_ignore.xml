@@ -162,6 +162,16 @@
         <Bug pattern="EI_EXPOSE_REP" />
     </Match>
     <Match>
+        <!-- P51 B2: a former id's scope-only rule, built by the run's rule loading and read by
+             the dataset resolver's scope matcher only; shared by reference like SkippedSourceRule -->
+        <Class name="net.cumba.corej.core.model.FormerScope" />
+        <Field name="scopeRule" />
+        <Or>
+            <Bug pattern="EI_EXPOSE_REP" />
+            <Bug pattern="EI_EXPOSE_REP2" />
+        </Or>
+    </Match>
+    <Match>
         <Class name="net.cumba.corej.core.gen.WildcardExpander$ExpansionResult$Expanded" />
         <Field name="rules" />
         <Bug pattern="EI_EXPOSE_REP" />

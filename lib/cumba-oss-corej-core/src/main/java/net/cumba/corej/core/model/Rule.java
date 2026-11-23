@@ -1259,6 +1259,32 @@ public class Rule
     private Map<String, String> nameSlotReads = Map.of();
 
     /**
+     * The ids the run's rule-id map merged into this rule, each with the removed rule's own
+     * {@code Scope} ({@code PLAN-bugfix-corej-rule-per-domain-copies} B2, decision D1 of B1: the
+     * map row's {@code scope}). The dataset resolver decides each former's scope on every dataset
+     * this rule runs on, with the same matcher as the rule's own, and the report names the datasets
+     * per former ({@code Rules_Report former_rule_ids}), so a review rating written under a removed
+     * id follows its finding to this rule on exactly those datasets. Set by the run's rule loading
+     * only; empty without a map. Never authored, never serialised, never part of identity.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    private List<FormerScope> formerScopes = List.of();
+
+    /**
+     * Sets {@code getFormerScopes()}, as an unmodifiable copy.
+     *
+     * @param aFormers
+     *            the merged ids with their scopes, in id order
+     */
+    public void setFormerScopes(List<FormerScope> aFormers)
+    {
+        formerScopes = List.copyOf(aFormers);
+    }
+
+
+    /**
      * Sets {@code getScopeVariants()}, as an unmodifiable copy.
      *
      * @param aVariants

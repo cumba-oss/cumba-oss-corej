@@ -1,6 +1,7 @@
 package net.cumba.corej.core.exec;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -297,6 +298,8 @@ public class DatasetRuleResolver
         // all since the rule packages became Core.Id-keyed, so keying on the raw `id` left the set
         // empty and the whole audit silently inert.
         List<SkippedSourceRule> skippedSourceRules = new ArrayList<>();
+        // P51 B2: per rule id, the merged-away ids whose own Scope admits this dataset
+        Map<String, List<String>> formerCoverage = new LinkedHashMap<>();
         Set<String> staticRuleSourceIds = java.util.HashSet
                 .newHashSet(staticRulesForExpansion.size());
         for (Rule r : staticRulesForExpansion)
@@ -432,6 +435,28 @@ public class DatasetRuleResolver
                     skippedSourceRules.add(new SkippedSourceRule(r, scopeReason));
                 }
                 continue;
+            }
+            // PLAN-bugfix-corej-rule-per-domain-copies B2: which ids merged into this rule covered
+            // this dataset under their own Scope — the same matcher on the same dataset facts, so
+            // FormerRuleId.datasets names exactly the datasets the removed rule would have run on
+            // (domains, classes, ADaM structures alike; the review store resolves nothing itself)
+            String loadedId = loadedRule.effectiveId();
+            if (loadedId != null && !loadedRule.getFormerScopes().isEmpty())
+            {
+                List<String> covered = new ArrayList<>();
+                for (net.cumba.corej.core.model.FormerScope former : loadedRule.getFormerScopes())
+                {
+                    if (describeScopeSkip(former.scopeRule(), domName, table, scopeDomainPrefix,
+                            scopeUnsplitName, detectedStructures, detectedSubclasses,
+                            scenarioPlacement, scopeForeign) == null)
+                    {
+                        covered.add(former.id());
+                    }
+                }
+                if (!covered.isEmpty())
+                {
+                    formerCoverage.put(loadedId, List.copyOf(covered));
+                }
             }
             WildcardExpander.ExpansionResult expansion = WildcardExpander.tryExpand(r, meta,
                     expansionContext);
@@ -573,7 +598,7 @@ public class DatasetRuleResolver
             RulePackageLoader.deriveOutputVariables(rule);
         }
 
-        return new GeneratedRulePackage(rules, skippedSourceRules, report);
+        return new GeneratedRulePackage(rules, skippedSourceRules, report, formerCoverage);
     }
 
     // ---- Category 1-3: label, type, required ----
