@@ -489,8 +489,8 @@ public final class StudyValidationService
         }
 
         // Phase C: load rule packages (selection already resolved in Phase B for R7).
-        List<Rule> rules = loadRules(selection);
-        rules = filterRules(rules, params);
+        LoadedRules loadedRules = loadRules(selection);
+        List<Rule> rules = filterRules(loadedRules, params);
         LOGGER.log(System.Logger.Level.INFO, "Selected {0} rule(s) for validation", rules.size());
         if (rules.isEmpty())
         {
@@ -2482,7 +2482,27 @@ public final class StudyValidationService
      *            every standard those packages declare, in package order
      */
     record RuleSelection(SequencedSet<Path> files,
-            List<net.cumba.corej.core.model.StandardRef> declared)
+            List<net.cumba.corej.core.model.StandardRef> declared, Path rulesDir,
+            net.cumba.corej.core.RulePackageManifest manifest)
+    {
+    }
+
+
+    /**
+     * The run's loaded rules — one per {@code Core.Id} ({@link OneRulePerId}) — and its rule-id map
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} 5.5).
+     *
+     * @param rules
+     *            the loaded rules, in load order
+     * @param idMap
+     *            the run's rule-id map
+     * @param rulesDir
+     *            the rules directory the run resolves packages in
+     * @param manifest
+     *            its manifest (empty when absent)
+     */
+    record LoadedRules(List<Rule> rules, net.cumba.corej.core.RuleIdMap idMap, Path rulesDir,
+            net.cumba.corej.core.RulePackageManifest manifest)
     {
     }
 
@@ -2563,22 +2583,50 @@ public final class StudyValidationService
         {
             declared.addAll(declaredStandards(pack, RulePackageLoader.load(pack), manifest));
         }
-        return new RuleSelection(selected, List.copyOf(declared));
+        return new RuleSelection(selected, List.copyOf(declared), rulesDir, manifest);
     }
 
 
-    private static List<Rule> loadRules(RuleSelection selection) throws IOException
+    /**
+     * Loads the selected packages: their rules, one per {@code Core.Id} ({@link OneRulePerId},
+     * MD-22), and the run's rule-id map ({@link net.cumba.corej.core.RuleIdMap#forRun}: the
+     * manifest's whole map, every package row checked against it).
+     *
+     * @param selection
+     *            the selected packages
+     * @return the rules and the map
+     * @throws IOException
+     *             if a package cannot be read, or the map is malformed, cyclic or inconsistent
+     */
+    static LoadedRules loadRules(RuleSelection selection) throws IOException
     {
-        List<Rule> all = new ArrayList<>();
+        List<OneRulePerId.Loaded> all = new ArrayList<>();
+        Map<String, Map<String, net.cumba.corej.core.model.RuleIdMapRow>> packageRows = new LinkedHashMap<>();
         for (Path pack : selection.files())
         {
             RulePackage pkg = RulePackageLoader.load(pack);
             Map<String, Rule> pkgRules = rulesOf(pkg);
-            all.addAll(pkgRules.values());
+            pkgRules.forEach((key, rule) -> all.add(new OneRulePerId.Loaded(pack, key, rule)));
+            if (pkg.getRuleIdMap() != null && !pkg.getRuleIdMap().isEmpty())
+            {
+                packageRows.put(String.valueOf(pack.getFileName()), pkg.getRuleIdMap());
+            }
             LOGGER.log(System.Logger.Level.INFO, "Loaded {0} rule(s) from {1}", pkgRules.size(),
                     pack);
         }
-        return all;
+        net.cumba.corej.core.RuleIdMap idMap;
+        try
+        {
+            idMap = net.cumba.corej.core.RuleIdMap.forRun(selection.manifest().ruleIdMap(),
+                    packageRows);
+        }
+        catch (IOException e)
+        {
+            throw new StudyValidationException("The rule-id map of the selected rule packages"
+                    + " cannot be used: " + e.getMessage(), e);
+        }
+        return new LoadedRules(OneRulePerId.collapse(all), idMap, selection.rulesDir(),
+                selection.manifest());
     }
 
 
@@ -3059,8 +3107,26 @@ public final class StudyValidationService
     }
 
 
-    private static List<Rule> filterRules(List<Rule> rules, StudyValidationParams params)
+    /**
+     * Applies the run's {@code includeRules} / {@code excludeRules} by {@code Core.Id}, every named
+     * id going through the run's rule-id map first
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} 5.5; one place for the CLI, REST, the data
+     * browser and the remote backend):
+     * <ul>
+     * <li>an id the run loaded is taken as named;</li>
+     * <li>an id the map maps (a rule merged into another, R4) stands for its survivor — in EVERY
+     * dataset the survivor covers (MD-7) — announced at INFO, never failed (MD-6);</li>
+     * <li>a survivor the selection reaches, named or mapped, has its widened reach announced at
+     * INFO: the ids merged into it and what each covered (MD-19);</li>
+     * <li>an id that is none of these and no rule of the corpus either ({@code packages.json}'s
+     * {@code ruleIndex}, else the ids of its packages) is WARNED, naming it — it selects nothing
+     * (MD-8); an id of another package of the corpus stays quiet, as it always did.</li>
+     * </ul>
+     */
+    static List<Rule> filterRules(LoadedRules loaded, StudyValidationParams params)
+        throws IOException
     {
+        List<Rule> rules = loaded.rules();
         boolean filtered = switch (params.ruleSelectionMode())
         {
         case ALL -> false;
@@ -3074,13 +3140,24 @@ public final class StudyValidationService
         {
             return rules;
         }
-        Set<String> include = new LinkedHashSet<>(params.includeRules());
-        Set<String> exclude = new LinkedHashSet<>(params.excludeRules());
+        Set<String> loadedIds = new java.util.HashSet<>();
+        for (Rule r : rules)
+        {
+            String id = coreIdOf(r);
+            if (id != null)
+            {
+                loadedIds.add(id);
+            }
+        }
+        RuleIdSelection selection = new RuleIdSelection(loaded, loadedIds);
+        Set<String> include = selection.resolve(params.includeRules(), "selecting");
+        Set<String> exclude = selection.resolve(params.excludeRules(), "excluding");
+        selection.announceSurvivors();
         List<Rule> out = new ArrayList<>(rules.size());
         for (Rule r : rules)
         {
             String coreId = coreIdOf(r);
-            if (!include.isEmpty() && !include.contains(coreId))
+            if (!params.includeRules().isEmpty() && !include.contains(coreId))
             {
                 continue;
             }
@@ -3091,6 +3168,158 @@ public final class StudyValidationService
             out.add(r);
         }
         return out;
+    }
+
+    /**
+     * The id resolution of one run's selection lists ({@link #filterRules}).
+     */
+    private static final class RuleIdSelection
+    {
+
+        private final LoadedRules loaded;
+
+        private final Set<String> loadedIds;
+
+        /** The survivors the selection reached, in encounter order. */
+        private final SequencedSet<String> survivors = new LinkedHashSet<>();
+
+        /** The corpus id universe, read on the first id that needs it. */
+        private @Nullable Set<String> corpusIds;
+
+        RuleIdSelection(LoadedRules aLoaded, Set<String> aLoadedIds)
+        {
+            loaded = aLoaded;
+            loadedIds = aLoadedIds;
+        }
+
+
+        Set<String> resolve(List<String> aNamed, String aVerb) throws IOException
+        {
+            Set<String> out = new LinkedHashSet<>();
+            net.cumba.corej.core.RuleIdMap map = loaded.idMap();
+            for (String id : aNamed)
+            {
+                if (loadedIds.contains(id))
+                {
+                    out.add(id);
+                    if (!map.formersOf(id).isEmpty())
+                    {
+                        survivors.add(id);
+                    }
+                    continue;
+                }
+                String survivor = map.survivorOf(id);
+                if (survivor != null)
+                {
+                    LOGGER.log(System.Logger.Level.INFO,
+                            "Rule {0} was merged into {1}; {2} {1}, in every dataset it covers", id,
+                            survivor, aVerb);
+                    out.add(survivor);
+                    survivors.add(survivor);
+                    continue;
+                }
+                out.add(id);
+                if (!corpusIds().contains(id))
+                {
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "Rule {0} named in the run''s rule {1} list is no rule of this corpus"
+                                    + " or run; it selects nothing",
+                            id, "selecting".equals(aVerb) ? "include" : "exclude");
+                }
+            }
+            return out;
+        }
+
+
+        void announceSurvivors()
+        {
+            net.cumba.corej.core.RuleIdMap map = loaded.idMap();
+            for (String survivor : survivors)
+            {
+                List<String> formers = map.formersOf(survivor);
+                List<String> parts = new ArrayList<>(formers.size());
+                for (String former : formers)
+                {
+                    net.cumba.corej.core.model.RuleIdMapRow row = map.rowOf(former);
+                    parts.add(former + " ("
+                            + (row == null ? "?" : net.cumba.corej.core.RuleIdMap.scopeText(row))
+                            + ")");
+                }
+                LOGGER.log(System.Logger.Level.INFO,
+                        "Rule {0} also covers what the rule(s) merged into it covered: {1}",
+                        survivor, String.join(", ", parts));
+            }
+        }
+
+
+        /**
+         * Every rule id of the corpus: the manifest's {@code ruleIndex}, else the ids of every
+         * package the manifest lists, plus the ids the run loaded (a sponsor file, a directory
+         * without a manifest) — MD-8's universe.
+         */
+        private Set<String> corpusIds() throws IOException
+        {
+            if (corpusIds != null)
+            {
+                return corpusIds;
+            }
+            Set<String> ids = new java.util.HashSet<>(loadedIds);
+            net.cumba.corej.core.RulePackageManifest manifest = loaded.manifest();
+            if (!manifest.ruleIndex().isEmpty())
+            {
+                ids.addAll(manifest.ruleIndex().keySet());
+            }
+            else
+            {
+                for (net.cumba.corej.core.RulePackageManifest.Entry e : manifest.packages())
+                {
+                    if (e.file() != null)
+                    {
+                        ids.addAll(packageRuleIds(loaded.rulesDir().resolve(e.file())));
+                    }
+                }
+            }
+            corpusIds = ids;
+            return ids;
+        }
+    }
+
+    /**
+     * The rule keys of one package file — its {@code Core.Id}s: a generated package's {@code rules}
+     * object is keyed by {@code Core.Id} — read by a streaming pass that binds no rule and skips
+     * every rule body.
+     */
+    private static Set<String> packageRuleIds(Path aPackage) throws IOException
+    {
+        Set<String> ids = new LinkedHashSet<>();
+        try (com.fasterxml.jackson.core.JsonParser p = new com.fasterxml.jackson.core.JsonFactory()
+                .createParser(aPackage.toFile()))
+        {
+            if (p.nextToken() != com.fasterxml.jackson.core.JsonToken.START_OBJECT)
+            {
+                return ids;
+            }
+            while (p.nextToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME)
+            {
+                String field = p.currentName();
+                com.fasterxml.jackson.core.JsonToken value = p.nextToken();
+                if ("rules".equals(field)
+                        && value == com.fasterxml.jackson.core.JsonToken.START_OBJECT)
+                {
+                    while (p.nextToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME)
+                    {
+                        ids.add(p.currentName());
+                        p.nextToken();
+                        p.skipChildren();
+                    }
+                }
+                else
+                {
+                    p.skipChildren();
+                }
+            }
+        }
+        return ids;
     }
 
 

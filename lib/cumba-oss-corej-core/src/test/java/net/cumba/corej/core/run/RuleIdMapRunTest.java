@@ -1,0 +1,530 @@
+package net.cumba.corej.core.run;
+
+import static net.cumba.corej.core.run.ProxyFakes.fake;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.stream.Stream;
+import net.cumba.corej.core.RulePackageManifest;
+import net.cumba.corej.core.metadata.MetadataKeys;
+import net.cumba.datatable.IDataTable;
+import net.cumba.datatable.manager.IDataTableLibraryRef;
+import net.cumba.datatable.manager.IDataTableManager;
+import net.cumba.datatable.manager.IDataTableRef;
+import net.cumba.datatable.manager.ILibraryMemberRef;
+import net.cumba.datatable.metadata.IMetadataLibrary;
+import net.cumba.datatable.testkit.LoggerCapture;
+import net.cumba.datatable.testkit.MockTable;
+import net.cumba.datatable.testkit.TestMetadataFixtures;
+import net.cumba.datatable.values.DataValueType;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * {@code PLAN-bugfix-corej-rule-per-domain-copies} Part B, phase B1, end to end through
+ * {@link StudyValidationService#validate} — the one entry the CLI, REST, the data browser and the
+ * remote backend share — on a synthetic corpus: a survivor {@code COREJ-X-0001} ({@code --REASND}
+ * populated, BW and CL), the id {@code COREJ-X-0002} merged into it (formerly CL), and an unrelated
+ * DM rule. The study: BW and CL with one populated {@code --REASND} each, a two-subject DM.
+ * <ul>
+ * <li>selection through the map (R4, MD-6 / MD-7 / MD-19): {@code -er <old>} excludes the survivor
+ * in EVERY dataset, {@code -r <old>} runs it everywhere, a named survivor announces its widened
+ * reach;</li>
+ * <li>MD-8: an id that is no rule of the corpus or run warns; an id of another package of the
+ * corpus does not — with and without the manifest's {@code ruleIndex};</li>
+ * <li>the load: a malformed, cyclic or disagreeing map fails the run;</li>
+ * <li>MD-22: a run selecting two packages that carry one id reports it once;</li>
+ * <li>MD-12 wiring: the finding's message names what the specialised Check read.</li>
+ * </ul>
+ */
+class RuleIdMapRunTest
+{
+
+    private static final List<String> CUSTOM_PRODUCT = List.of("standards/custom/1-0");
+
+    private static final String LOGGER_NAME = StudyValidationService.class.getName();
+
+    private static final String SURVIVOR = "COREJ-X-0001";
+
+    private static final String MERGED = "COREJ-X-0002";
+
+    private static final String DM_RULE = "COREJ-X-0003";
+
+    private static final String OTHER_PACKAGE_ID = "COREJ-Y-0009";
+
+    private static final String MAIN = "rules-corej-custom-1-0.json";
+
+    private static final String OTHER = "rules-corej-other-1-0.json";
+
+    private static final String MAP_ROW = """
+            "%s": {"survivor": "%s", "class": "UNION", "scope": {"Domains": {"Include": ["CL"]}}}"""
+            .formatted(MERGED, SURVIVOR);
+
+    @TempDir
+    Path tempDir;
+
+    // ------------------------------------------------------------------
+    // Fixture
+    // ------------------------------------------------------------------
+
+    private static String reasndRule(String aId, String aDomains)
+    {
+        return """
+                "%s": {"Core": {"Id": "%s"}, "Scope": {"Domains": {"Include": [%s]}},
+                  "Check": {"expression": "not empty(--REASND)"},
+                  "Outcome": {"Message": "--REASND is populated; --STAT must be NOT DONE"}}"""
+                .formatted(aId, aId, aDomains);
+    }
+
+
+    private static String dmRule(String aId, String aCheck)
+    {
+        return """
+                "%s": {"Core": {"Id": "%s"}, "Scope": {"Domains": {"Include": ["DM"]}},
+                  "Check": {"expression": "%s"}, "Outcome": {"Message": "%s fired"}}"""
+                .formatted(aId, aId, aCheck, aId);
+    }
+
+
+    private static String pkg(@Nullable String aMap, String... aRules)
+    {
+        return "{\"rules\": {" + String.join(",\n", aRules) + "}"
+                + (aMap == null ? "" : ", \"ruleIdMap\": {" + aMap + "}") + "}";
+    }
+
+
+    /** The standard corpus: the main package (survivor + DM rule + the map) and another package. */
+    private Path corpus(@Nullable String aPackageMap, @Nullable String aManifestMap,
+            boolean aRuleIndex)
+        throws IOException
+    {
+        return corpusOf(
+                Map.of(MAIN,
+                        pkg(aPackageMap, reasndRule(SURVIVOR, "\"BW\", \"CL\""),
+                                dmRule(DM_RULE, "not empty(USUBJID)")),
+                        OTHER, pkg(null, dmRule(OTHER_PACKAGE_ID, "not empty(USUBJID)"))),
+                aManifestMap, aRuleIndex);
+    }
+
+
+    private Path corpusOf(Map<String, String> aPackages, @Nullable String aManifestMap,
+            boolean aRuleIndex)
+        throws IOException
+    {
+        Path dir = Files.createDirectory(tempDir.resolve("rules-" + System.nanoTime()));
+        List<RulePackageManifest.Entry> entries = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> p : new java.util.TreeMap<>(aPackages).entrySet())
+        {
+            Files.writeString(dir.resolve(p.getKey()), p.getValue());
+            String standard = p.getKey().substring("rules-corej-".length(),
+                    p.getKey().length() - "-1-0.json".length());
+            entries.add(new RulePackageManifest.Entry(p.getKey(), "COREJ", standard, "1-0", 1,
+                    List.of()));
+        }
+        new RulePackageManifest("test", entries).writeTo(dir);
+        if (aManifestMap != null || aRuleIndex)
+        {
+            // the generated keys, written as the corpus would: beside the entries
+            String manifest = Files.readString(dir.resolve(RulePackageManifest.FILE_NAME)).trim();
+            StringBuilder extra = new StringBuilder();
+            if (aManifestMap != null)
+            {
+                extra.append(", \"ruleIdMap\": {").append(aManifestMap).append('}');
+            }
+            if (aRuleIndex)
+            {
+                extra.append(", \"ruleIndex\": {\"").append(SURVIVOR).append("\": [\"").append(MAIN)
+                        .append("\"], \"").append(DM_RULE).append("\": [\"").append(MAIN)
+                        .append("\"], \"").append(OTHER_PACKAGE_ID).append("\": [\"").append(OTHER)
+                        .append("\"]}");
+            }
+            Files.writeString(dir.resolve(RulePackageManifest.FILE_NAME),
+                    manifest.substring(0, manifest.length() - 1) + extra + "}\n");
+        }
+        return dir;
+    }
+
+
+    private StudyValidationParams.Builder params(Path aRules, String... aPackages)
+    {
+        return StudyValidationParams.builder().manager(Study.manager())
+                .dataLibrary(tempDir.toString()).rulesDir(aRules.toString())
+                .rulesPackages(List.of(aPackages.length == 0 ? new String[]
+                {
+                        "corej-custom-1-0"
+                } : aPackages)).metadataProducts(CUSTOM_PRODUCT);
+    }
+
+
+    private static StudyValidationResult run(LoggerCapture aLog, StudyValidationParams aParams)
+        throws IOException
+    {
+        aLog.clear();
+        return new StudyValidationService("0.0.0-test").validate(aParams);
+    }
+
+
+    private static long findings(StudyValidationResult aResult, String aId, String aDataset)
+    {
+        return aResult.sections().issueDetails().stream()
+                .filter(row -> aId.equals(row.get("core_id")) && String.valueOf(row.get("dataset"))
+                        .toUpperCase(java.util.Locale.ROOT).startsWith(aDataset))
+                .count();
+    }
+
+
+    private static long rulesReportRows(StudyValidationResult aResult, String aId)
+    {
+        return aResult.rulesReport().stream().filter(row -> aId.equals(row.get("core_id"))).count();
+    }
+
+
+    private static List<String> messages(LoggerCapture aLog, Level aLevel, String aFragment)
+    {
+        return aLog.records().stream()
+                .filter(r -> r.getLevel().equals(aLevel) && r.getMessage() != null)
+                .map(r -> java.text.MessageFormat.format(r.getMessage(), r.getParameters()))
+                .filter(m -> m.contains(aFragment)).toList();
+    }
+
+    // ------------------------------------------------------------------
+    // Selection through the map
+    // ------------------------------------------------------------------
+
+
+    @Test
+    void excludingAMergedIdExcludesTheSurvivorInEveryDataset() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, MAP_ROW, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules).excludeRules(List.of(MERGED)).build());
+
+            assertEquals(0, findings(result, SURVIVOR, "BW"), "excluded on BW, which " + MERGED
+                    + " never covered (MD-7: disabled by id for ALL domains)");
+            assertEquals(0, findings(result, SURVIVOR, "CL"));
+            assertEquals(0, rulesReportRows(result, SURVIVOR), "the survivor did not run at all");
+            assertEquals(2, findings(result, DM_RULE, "DM"), "the other rule still runs");
+            assertEquals(1,
+                    messages(log, Level.INFO, "Rule " + MERGED + " was merged into " + SURVIVOR
+                            + "; excluding " + SURVIVOR).size(),
+                    () -> String.valueOf(log.messages()));
+            assertEquals(1, messages(log, Level.INFO,
+                    "Rule " + SURVIVOR + " also covers what the rule(s) merged into it covered: "
+                            + MERGED + " (Domains CL)").size(),
+                    () -> String.valueOf(log.messages()));
+            assertTrue(messages(log, Level.WARNING, MERGED).isEmpty(), "a mapped id never warns");
+        }
+    }
+
+
+    @Test
+    void includingAMergedIdRunsTheSurvivorInEveryDataset() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, MAP_ROW, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules).includeRules(List.of(MERGED)).build());
+
+            assertEquals(1, findings(result, SURVIVOR, "BW"));
+            assertEquals(1, findings(result, SURVIVOR, "CL"));
+            assertEquals(0, findings(result, DM_RULE, "DM"), "only the selection runs");
+            assertEquals(1, messages(log, Level.INFO,
+                    "Rule " + MERGED + " was merged into " + SURVIVOR + "; selecting " + SURVIVOR)
+                            .size());
+        }
+    }
+
+
+    @Test
+    void namingTheSurvivorAnnouncesItsWidenedReach() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, MAP_ROW, true);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            run(log, params(rules).excludeRules(List.of(SURVIVOR)).build());
+
+            assertEquals(List.of(
+                    "Rule " + SURVIVOR + " also covers what the rule(s) merged into it covered: "
+                            + MERGED + " (Domains CL)"),
+                    messages(log, Level.INFO, "also covers"));
+            assertTrue(messages(log, Level.INFO, "was merged into").isEmpty(),
+                    "the survivor is named, nothing is mapped");
+        }
+    }
+
+
+    @Test
+    void anIdOfNoRuleWarnsAndAnIdOfAnotherPackageDoesNot() throws IOException
+    {
+        for (boolean ruleIndex : new boolean[]
+        {
+                true, false
+        })
+        {
+            Path rules = corpus(MAP_ROW, MAP_ROW, ruleIndex);
+            try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+            {
+                run(log, params(rules).excludeRules(List.of("COREJ-NOPE", OTHER_PACKAGE_ID))
+                        .build());
+
+                assertEquals(
+                        List.of("Rule COREJ-NOPE named in the run's rule exclude list is no"
+                                + " rule of this corpus or run; it selects nothing"),
+                        messages(log, Level.WARNING, "named in the run"), "ruleIndex " + ruleIndex);
+            }
+        }
+    }
+
+
+    @Test
+    void anIdTheRunLoadedIsNeverMappedOrWarned() throws IOException
+    {
+        // no map at all: the pre-merge behaviour, untouched
+        Path rules = corpus(null, null, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules).excludeRules(List.of(DM_RULE)).build());
+
+            assertEquals(0, findings(result, DM_RULE, "DM"));
+            assertEquals(1, findings(result, SURVIVOR, "BW"));
+            assertTrue(messages(log, Level.WARNING, "named in the run").isEmpty());
+            assertTrue(messages(log, Level.INFO, "also covers").isEmpty());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // The load
+    // ------------------------------------------------------------------
+
+
+    @Test
+    void aMalformedRowFailsTheLoad() throws IOException
+    {
+        String noSurvivor = "\"" + MERGED + "\": {\"class\": \"UNION\","
+                + " \"scope\": {\"Domains\": {\"Include\": [\"CL\"]}}}";
+        IOException e = assertThrows(IOException.class, () -> new StudyValidationService("t")
+                .validate(params(corpus(noSurvivor, null, false)).build()));
+        assertTrue(
+                e.getMessage()
+                        .contains("malformed ruleIdMap row: '" + MERGED + "' names no survivor"),
+                e.getMessage());
+    }
+
+
+    @Test
+    void aCyclicMapFailsTheRun() throws IOException
+    {
+        String cycle = """
+                "COREJ-X-0007": {"survivor": "COREJ-X-0008", "class": "UNION",
+                  "scope": {"Domains": {"Include": ["AE"]}}},
+                "COREJ-X-0008": {"survivor": "COREJ-X-0007", "class": "UNION",
+                  "scope": {"Domains": {"Include": ["CM"]}}}""";
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> new StudyValidationService("t")
+                        .validate(params(corpus(cycle, cycle, false)).build()));
+        assertTrue(e.getMessage().contains("a cycle"), e.getMessage());
+    }
+
+
+    @Test
+    void aPackageMapThatDisagreesWithTheManifestFailsTheRun() throws IOException
+    {
+        String otherSurvivor = MAP_ROW.replace("\"survivor\": \"" + SURVIVOR + "\"",
+                "\"survivor\": \"" + DM_RULE + "\"");
+        StudyValidationException differs = assertThrows(StudyValidationException.class,
+                () -> new StudyValidationService("t")
+                        .validate(params(corpus(otherSurvivor, MAP_ROW, false)).build()));
+        assertTrue(differs.getMessage().contains("maps " + MERGED + " otherwise than"),
+                differs.getMessage());
+
+        String extra = MAP_ROW + ", " + MAP_ROW.replace(MERGED, "COREJ-X-0005");
+        StudyValidationException absent = assertThrows(StudyValidationException.class,
+                () -> new StudyValidationService("t")
+                        .validate(params(corpus(extra, MAP_ROW, false)).build()));
+        assertTrue(
+                absent.getMessage().contains(
+                        "maps COREJ-X-0005, which the ruleIdMap of" + " packages.json does not"),
+                absent.getMessage());
+    }
+
+
+    @Test
+    void withoutAManifestMapThePackagesUnionIsTheMap() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, null, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules).excludeRules(List.of(MERGED)).build());
+            assertEquals(0, findings(result, SURVIVOR, "CL"));
+            assertEquals(0, findings(result, SURVIVOR, "BW"));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // MD-22: one rule per Core.Id per run
+    // ------------------------------------------------------------------
+
+
+    @Test
+    void anIdTwoSelectedPackagesCarryIsReportedOnce() throws IOException
+    {
+        // one package per "version": the survivor with a Scope per package, the DM rule identical
+        // in both, and an id whose two variants differ in their Check
+        Path rules = corpusOf(Map.of(MAIN,
+                pkg(null, reasndRule(SURVIVOR, "\"BW\""), dmRule(DM_RULE, "not empty(USUBJID)"),
+                        dmRule("COREJ-X-0004", "not empty(USUBJID)")),
+                "rules-corej-dart-1-0.json",
+                pkg(null, reasndRule(SURVIVOR, "\"CL\""), dmRule(DM_RULE, "not empty(USUBJID)"),
+                        dmRule("COREJ-X-0004", "USUBJID != \\\"\\\""))),
+                null, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME);
+                LoggerCapture once = LoggerCapture.attach(OneRulePerId.class.getName()))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules, "corej-custom-1-0", "corej-dart-1-0").build());
+
+            assertEquals(1, findings(result, SURVIVOR, "BW"), "BW from the first package's scope");
+            assertEquals(1, findings(result, SURVIVOR, "CL"),
+                    "CL from the second package's scope: the union, each dataset once");
+            assertEquals(1, rulesReportRows(result, SURVIVOR));
+            assertEquals(2, findings(result, DM_RULE, "DM"), "two subjects, each reported once");
+            assertEquals(1, rulesReportRows(result, DM_RULE));
+            assertEquals(4, findings(result, "COREJ-X-0004", "DM"),
+                    "two Checks under one id cannot be one rule: both run, as before");
+            assertEquals(1, messages(once, Level.INFO,
+                    "2 rule id(s) are carried by more than one selected package; each runs once"
+                            + " (1 identical, 1 with a scope per package").size(),
+                    () -> String.valueOf(once.messages()));
+            assertEquals(1, messages(once, Level.WARNING, "COREJ-X-0004").size());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // MD-12 wiring
+    // ------------------------------------------------------------------
+
+
+    @Test
+    void aFindingsMessageNamesWhatTheSpecialisedCheckRead() throws IOException
+    {
+        Path rules = corpus(null, null, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules).build());
+            List<Object> bw = result.sections().issueDetails().stream()
+                    .filter(row -> SURVIVOR.equals(row.get("core_id"))
+                            && String.valueOf(row.get("dataset")).toUpperCase(java.util.Locale.ROOT)
+                                    .startsWith("BW"))
+                    .map(row -> row.get("message")).toList();
+            assertEquals(List.of("BWREASND is populated; --STAT must be NOT DONE"), bw,
+                    "--REASND is read by the Check, --STAT is not");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // The study
+    // ------------------------------------------------------------------
+
+    /** A manager serving BW, CL (one populated --REASND each) and a two-subject DM. */
+    private static final class Study
+    {
+
+        private final Map<Object, String> tableOfRef = new LinkedHashMap<>();
+
+        static IDataTableManager manager()
+        {
+            Study s = new Study();
+            return fake(IDataTableManager.class, s::answer);
+        }
+
+
+        private @Nullable Object answer(Method aMethod, Object[] aArgs)
+        {
+            return switch (aMethod.getName())
+            {
+            case "getLibraryRef" -> aArgs[0] instanceof URI uri ? library(uri) : null;
+            case "getLibraryMembers" -> Stream.of("BW", "CL", "DM").map(Study::member);
+            case "getDataTableRef" -> tableRef((ILibraryMemberRef) aArgs[0]);
+            case "getDataTable" -> table(tableOfRef.get(aArgs[0]));
+            case "getMetadataLibrary" -> meta();
+            default -> null;
+            };
+        }
+
+
+        private static IDataTableLibraryRef library(URI aUri)
+        {
+            return fake(IDataTableLibraryRef.class, (m, a) -> switch (m.getName())
+            {
+            case "getUri" -> aUri.toString();
+            default -> null;
+            });
+        }
+
+
+        private static ILibraryMemberRef member(String aName)
+        {
+            String uri = "file:///study/" + aName.toLowerCase(java.util.Locale.ROOT) + ".csv";
+            return fake(ILibraryMemberRef.class, (m, a) -> switch (m.getName())
+            {
+            case "getName" -> aName;
+            case "getUri" -> uri;
+            default -> null;
+            });
+        }
+
+
+        private IDataTableRef tableRef(ILibraryMemberRef aMember)
+        {
+            IDataTableRef ref = fake(IDataTableRef.class, (m, a) -> null);
+            tableOfRef.put(ref, aMember.getName());
+            return ref;
+        }
+
+
+        private static IDataTable table(@Nullable String aName)
+        {
+            return switch (String.valueOf(aName))
+            {
+            case "BW" -> MockTable.of().name("BW").col("DOMAIN", "BW", "BW")
+                    .col("USUBJID", "S1", "S2").col("BWSTAT", "NOT DONE", "")
+                    .col("BWREASND", "SICK", "").build();
+            case "CL" -> MockTable.of().name("CL").col("DOMAIN", "CL", "CL")
+                    .col("USUBJID", "S1", "S2").col("CLSTAT", "", "NOT DONE")
+                    .col("CLREASND", "", "LOST").build();
+            default -> MockTable.of().name("DM").col("DOMAIN", "DM", "DM")
+                    .col("USUBJID", "S1", "S2").build();
+            };
+        }
+
+
+        private static IMetadataLibrary meta()
+        {
+            return TestMetadataFixtures.lib("study").meta(MetadataKeys.STANDARD_NAME, "custom")
+                    .meta(MetadataKeys.STANDARD_VERSION, "1-0")
+                    .table(TestMetadataFixtures.table("DM").label("Demographics")
+                            .className("Special-Purpose").structure("One record per subject")
+                            .column(TestMetadataFixtures.column("USUBJID", 0, DataValueType.STRING)
+                                    .label("Unique Subject Identifier").core("Req")
+                                    .role("Identifier").build())
+                            .build())
+                    .build();
+        }
+    }
+}

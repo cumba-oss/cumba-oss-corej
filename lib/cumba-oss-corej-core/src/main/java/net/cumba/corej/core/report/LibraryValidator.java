@@ -624,9 +624,18 @@ public final class LibraryValidator
         // live inside ScopeAbsence.of, the one function the scenario harness's #absent reads too.
         for (Rule rule : rules)
         {
-            for (ScopeAbsence.Entry e : ScopeAbsence.of(rule, resolver, useCase))
+            // MD-22: a rule loaded with a Scope per package names the union of its variants'
+            // datasets — each absent one once, under the first variant naming it
+            Set<String> named = new java.util.HashSet<>();
+            for (Rule variant : withScopeVariants(rule))
             {
-                reportBuilder.absentScopedDataset(e.dataset(), rule, e.reason());
+                for (ScopeAbsence.Entry e : ScopeAbsence.of(variant, resolver, useCase))
+                {
+                    if (named.add(e.dataset()))
+                    {
+                        reportBuilder.absentScopedDataset(e.dataset(), rule, e.reason());
+                    }
+                }
             }
         }
         // Runbook W2 DP1b (PLAN-engine-gap-define-presence Q2): a supplied Define-XML that could
@@ -1302,6 +1311,42 @@ public final class LibraryValidator
     {
     }
 
+    /** The rule and its scope variants ({@code Rule.getScopeVariants()}), in load order. */
+    private static List<Rule> withScopeVariants(Rule aRule)
+    {
+        if (aRule.getScopeVariants().isEmpty())
+        {
+            return List.of(aRule);
+        }
+        List<Rule> all = new ArrayList<>(1 + aRule.getScopeVariants().size());
+        all.add(aRule);
+        all.addAll(aRule.getScopeVariants());
+        return all;
+    }
+
+
+    /**
+     * Whether the rule's domain scope admits the member name, or — for a rule the run loaded with a
+     * {@code Scope} per package ({@code Rule.getScopeVariants()}, MD-22) — any variant's does: the
+     * generator runs the variant whose scope admits the dataset, so the coverage must try it too.
+     */
+    private static boolean domainAdmitsAnyVariant(Rule aRule, String aMember)
+    {
+        if (ScopeMatcher.describeDomainMismatch(aRule, aMember, null) == null)
+        {
+            return true;
+        }
+        for (Rule variant : aRule.getScopeVariants())
+        {
+            if (ScopeMatcher.describeDomainMismatch(variant, aMember, null) == null)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
     /**
      * Where the run's OWN passes execute a conditional presence rule, or {@code null} when they do
      * not execute it at all (engine-language terminal review A MED-2): the coverage decision must
@@ -1334,7 +1379,7 @@ public final class LibraryValidator
         }
         for (Dataset target : targetDatasets)
         {
-            if (ScopeMatcher.describeDomainMismatch(rule, target.domain(), null) != null)
+            if (!domainAdmitsAnyVariant(rule, target.domain()))
             {
                 continue;
             }

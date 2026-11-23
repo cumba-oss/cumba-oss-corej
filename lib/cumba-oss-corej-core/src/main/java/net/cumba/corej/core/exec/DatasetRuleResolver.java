@@ -376,8 +376,9 @@ public class DatasetRuleResolver
         TokenExpander.Context expansionContext = new TokenExpander.Context(scopeForeign,
                 this.provider, domName);
         int ignoredQualifiedScopeCount = 0;
-        for (Rule r : allStaticRules)
+        for (Rule loadedRule : allStaticRules)
         {
+            Rule r = loadedRule;
             // Review F4: a load-error-tagged rule (invalid enum value, malformed operand
             // template, invalid scope pattern, …) must surface as an ERROR execution — never
             // silently expand. WildcardExpander.tryExpand builds FRESH Rule objects that would
@@ -393,6 +394,24 @@ public class DatasetRuleResolver
             String scopeReason = describeScopeSkip(r, domName, table, scopeDomainPrefix,
                     scopeUnsplitName, detectedStructures, detectedSubclasses, scenarioPlacement,
                     scopeForeign);
+            // PLAN-bugfix-corej-rule-per-domain-copies MD-22: one rule per Core.Id per run. A rule
+            // the run loaded from several packages with a Scope per package runs ONCE, over the
+            // union of the variants' scopes: a dataset its own scope does not admit runs the first
+            // variant whose scope does; one no variant admits is skipped under the first reason.
+            if (scopeReason != null)
+            {
+                for (Rule variant : r.getScopeVariants())
+                {
+                    if (variant.getLoadError() == null && describeScopeSkip(variant, domName, table,
+                            scopeDomainPrefix, scopeUnsplitName, detectedStructures,
+                            detectedSubclasses, scenarioPlacement, scopeForeign) == null)
+                    {
+                        r = variant;
+                        scopeReason = null;
+                        break;
+                    }
+                }
+            }
             // Review L6: count only rules that actually go on to RUN with their cross-dataset
             // gate ignored. Counting before the scope check inflated the figure with rules that
             // were skipped for an unrelated reason (domain / class / structure) and so never ran

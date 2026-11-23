@@ -89,7 +89,12 @@ class BoundKeysRosterTest
     private static final Map<Class<?>, Map<String, String>> READERS = Map.ofEntries(
             Map.entry(net.cumba.corej.core.model.RulePackage.class,
                     Map.of("rules", r(P + "run.StudyValidationService", "getRules"), "standards",
-                            r(P + "run.StudyValidationService", "getStandards"))),
+                            r(P + "run.StudyValidationService", "getStandards"), "ruleIdMap",
+                            r(P + "run.StudyValidationService", "getRuleIdMap"))),
+            Map.entry(net.cumba.corej.core.model.RuleIdMapRow.class,
+                    Map.of("survivor", r(P + "RuleIdMap", "getSurvivor"), "class",
+                            r(P + "RuleIdMap", "getMapClass"), "scope",
+                            r(P + "RuleIdMap", "getScope"))),
             Map.entry(StandardRef.class,
                     Map.of("id", r(P + "run.RunStandard", "id"), "role",
                             r(P + "run.RunStandard", "role"))),

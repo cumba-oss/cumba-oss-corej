@@ -130,12 +130,51 @@ public final class ExprPrefixResolver
      */
     static Expr resolve(Expr e, String variablePrefix, String datasetPrefix, NameSlots.Lookup slots)
     {
-        return new Pass(variablePrefix, datasetPrefix, slots).resolve(e);
+        return new Pass(variablePrefix, datasetPrefix, slots, null).resolve(e);
     }
 
-    /** One resolution pass: the two prefixes and the name-slot lookup it consults. */
-    private record Pass(String variablePrefix, String datasetPrefix, NameSlots.Lookup slots)
+
+    /**
+     * {@link #resolve(Expr, String, String)}, recording into {@code aReads} every name it resolves
+     * at a name slot — a column reference or a STRING literal at a marked slot — as template →
+     * concrete ({@code --STAT} → {@code LBSTAT}): what the specialised expression reads
+     * ({@code PLAN-bugfix-corej-rule-per-domain-copies} MD-12). A string at a non-name slot, a
+     * template-keeping slot ({@link #keepsTemplate}) and the own-family {@code domain="--"} are not
+     * resolved and so not recorded.
+     *
+     * @param e
+     *            the expression
+     * @param variablePrefix
+     *            the variable-wildcard prefix
+     * @param datasetPrefix
+     *            the dataset-name prefix
+     * @param aReads
+     *            the map the resolved names are put into
+     * @return the resolved expression, as {@link #resolve(Expr, String, String)} returns it
+     */
+    public static Expr resolve(Expr e, String variablePrefix, String datasetPrefix,
+            Map<String, String> aReads)
     {
+        return new Pass(variablePrefix, datasetPrefix, NameSlots.REGISTRY, aReads).resolve(e);
+    }
+
+    /**
+     * One resolution pass: the two prefixes, the name-slot lookup it consults, and where the names
+     * it resolves are recorded ({@code null}: nowhere).
+     */
+    private record Pass(String variablePrefix, String datasetPrefix, NameSlots.Lookup slots,
+            @Nullable Map<String, String> reads)
+    {
+
+        /** Records one resolved name-slot name when the pass records. */
+        private void remember(String aTemplate, @Nullable String aResolved)
+        {
+            if (reads != null && aResolved != null)
+            {
+                reads.putIfAbsent(aTemplate, aResolved);
+            }
+        }
+
 
         Expr resolve(Expr e)
         {
@@ -143,7 +182,15 @@ public final class ExprPrefixResolver
             {
             // S3: a STRING literal on its own is a value; a LIST's references still resolve (S5)
             case Expr.Lit lit -> resolveLit(lit, false);
-            case Expr.Ref ref -> resolveRef(ref, variablePrefix, datasetPrefix);
+            case Expr.Ref ref ->
+            {
+                Expr resolved = resolveRef(ref, variablePrefix, datasetPrefix);
+                if (resolved instanceof Expr.Ref r && resolved != ref)
+                {
+                    remember(ref.name(), r.name());
+                }
+                yield resolved;
+            }
             case Expr.Call c -> resolveCall(c);
             case Expr.Binary b ->
             {
@@ -191,6 +238,7 @@ public final class ExprPrefixResolver
                     return lit;
                 }
                 String resolved = resolveName(s, variablePrefix, datasetPrefix);
+                remember(s, resolved);
                 return resolved == null ? lit : new Expr.Lit(Expr.LitKind.STRING, resolved);
             }
             if (lit.kind() == Expr.LitKind.LIST && lit.value() instanceof List<?> members)

@@ -158,9 +158,13 @@ public final class RuleSpecialiser
         CheckCondition newPrecondition = precondition == null ? null
                 : resolveTree(precondition, bound, variablePrefix, datasetPrefix);
 
+        // MD-12 (PLAN-bugfix-corej-rule-per-domain-copies): the names the Check resolves at a
+        // name slot — its expression, level expressions, Precondition and bindings — are what the
+        // report's message tokens may name; see readsFor for the datasets that record none
+        Map<String, String> reads = new LinkedHashMap<>();
         net.cumba.corej.core.expr.ast.Expr checkExpr = rule.getCheckExpr();
         net.cumba.corej.core.expr.ast.Expr newCheckExpr = checkExpr == null ? null
-                : specialiseExpr(checkExpr, bound, variablePrefix, datasetPrefix);
+                : specialiseExpr(checkExpr, bound, variablePrefix, datasetPrefix, reads);
 
         Map<Severity, net.cumba.corej.core.expr.ast.Expr> levelExprs = rule.getCheckLevelExprs();
         Map<Severity, net.cumba.corej.core.expr.ast.Expr> newLevelExprs = levelExprs;
@@ -171,7 +175,7 @@ public final class RuleSpecialiser
             for (Map.Entry<Severity, net.cumba.corej.core.expr.ast.Expr> e : levelExprs.entrySet())
             {
                 net.cumba.corej.core.expr.ast.Expr r = specialiseExpr(e.getValue(), bound,
-                        variablePrefix, datasetPrefix);
+                        variablePrefix, datasetPrefix, reads);
                 changed |= r != e.getValue();
                 resolved.put(e.getKey(), r);
             }
@@ -183,7 +187,7 @@ public final class RuleSpecialiser
 
         net.cumba.corej.core.expr.ast.Expr preExpr = rule.getPreconditionExpr();
         net.cumba.corej.core.expr.ast.Expr newPreExpr = preExpr == null ? null
-                : specialiseExpr(preExpr, bound, variablePrefix, datasetPrefix);
+                : specialiseExpr(preExpr, bound, variablePrefix, datasetPrefix, reads);
 
         // PLAN-binding-expressions R11: a compiled binding's expression is resolved exactly as the
         // Check's is — through ExprPrefixResolver — and SET on the copy below: shallowCopy copies
@@ -199,7 +203,7 @@ public final class RuleSpecialiser
             for (net.cumba.corej.core.model.CompiledBinding binding : compiledBindings)
             {
                 net.cumba.corej.core.expr.ast.Expr r = specialiseExpr(binding.expression(), bound,
-                        variablePrefix, datasetPrefix);
+                        variablePrefix, datasetPrefix, reads);
                 changed |= r != binding.expression();
                 resolved.add(r == binding.expression() ? binding : binding.withExpression(r));
             }
@@ -285,6 +289,7 @@ public final class RuleSpecialiser
 
         // ---- copy-on-write: full shallow copy, then overwrite the resolved fields ----
         Rule copy = shallowCopy(rule, Rule::new);
+        copy.setNameSlotReads(readsFor(variablePrefix, datasetPrefix, table, reads));
         if (levels != null)
         {
             // setCheckLevels re-derives `check` from the strictest entry, so the two cannot
@@ -321,6 +326,39 @@ public final class RuleSpecialiser
         net.cumba.corej.core.expr.ast.Expr inlined = bound.isEmpty() ? e
                 : inlineSplicedNames(e, bound);
         return ExprPrefixResolver.resolve(inlined, variablePrefix, datasetPrefix);
+    }
+
+
+    /** {@code specialiseExpr} without a record, recording the name-slot reads. */
+    private static net.cumba.corej.core.expr.ast.Expr specialiseExpr(
+            net.cumba.corej.core.expr.ast.Expr e,
+            Map<String, net.cumba.corej.core.expr.ast.Expr> bound, String variablePrefix,
+            String datasetPrefix, Map<String, String> aReads)
+    {
+        net.cumba.corej.core.expr.ast.Expr inlined = bound.isEmpty() ? e
+                : inlineSplicedNames(e, bound);
+        return ExprPrefixResolver.resolve(inlined, variablePrefix, datasetPrefix, aReads);
+    }
+
+
+    /**
+     * The name-slot reads a specialised copy carries for the report's message tokens
+     * ({@code Rule.getNameSlotReads()}, MD-12): none on a SUPP / SQ dataset — the empty variable
+     * prefix leaves a message literal — and none on a relationship dataset the SDTM Model names
+     * (RELREC, RELSUB, RELSPEC, RELREF, POOLDEF, APRELSUB): its domain code is never substituted, a
+     * {@code --SEQ} there names another dataset's variable.
+     */
+    private static Map<String, String> readsFor(String aVariablePrefix, String aDatasetPrefix,
+            @Nullable IDataTable aTable, Map<String, String> aReads)
+    {
+        if (aReads.isEmpty() || aVariablePrefix.isEmpty()
+                || net.cumba.datatable.study.DomainOfHead.namedByTheModel(aDatasetPrefix)
+                || (aTable != null && net.cumba.datatable.study.DomainOfHead
+                        .namedByTheModel(aTable.getMetaData().getName())))
+        {
+            return Map.of();
+        }
+        return aReads;
     }
 
 
