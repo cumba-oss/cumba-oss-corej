@@ -3794,15 +3794,15 @@ public final class RuleRunner
 
     /**
      * <b>R11 / Plan 2 Phase 6</b> — publishes the carry-over candidates for {@code variableName}
-     * into {@code target} <em>only when the run's own library has no definition for it</em>. That
-     * gate is the "carried over" discriminator: a variable the ADaM standard itself defines is not
-     * a carry-over, and its own definition governs.
+     * into {@code target} <em>only when the run's own library does not govern its label</em>
+     * ({@link #carryOverApplies}). That gate is the "carried over" discriminator: a variable the
+     * ADaM standard itself defines is not a carry-over, and its own definition governs.
      *
      * <p>
-     * ⚠ This mirrors the {@code else} arm of {@link #buildVariableMetadata}, which publishes the
-     * same operands onto the FINDING so {@code Output_Variables} can report them. The two must stay
-     * in step: the evaluation copy decides the verdict, the finding copy decides what the report
-     * shows.
+     * ⚠ This mirrors {@link #buildVariableMetadata}, which publishes the same operands onto the
+     * FINDING so {@code Output_Variables} can report them. The two must stay in step — they share
+     * {@link #carryOverApplies}: the evaluation copy decides the verdict, the finding copy decides
+     * what the report shows.
      * </p>
      */
     static void putCarryOverIfUndefined(Map<String, Object> target, MetadataProvider libProvider,
@@ -3825,10 +3825,39 @@ public final class RuleRunner
     {
         Map<String, String> libMeta = ExprCompiler.libraryVariableMetadata(libProvider,
                 defineProvider, libraryTable, libraryResolver, domainName, variableName);
-        if (libMeta == null || libMeta.isEmpty())
+        if (carryOverApplies(libMeta))
         {
             putCarryOverCandidates(target, libProvider, variableName);
         }
+    }
+
+
+    /**
+     * {@code PLAN-engine-gap-occds-domain-templates} OT-D14 — the one predicate of BOTH carry-over
+     * gates (the verdict's {@link #putCarryOverIfUndefined}, the finding copy's
+     * {@link #buildVariableMetadata}): the SDTM carry-over lane runs when the run's own library
+     * read is empty — the variable is carried over — <b>or</b> answered only by a {@code --}
+     * template ({@code name} starts with {@link LibraryTemplates#DOMAIN_TEMPLATE_PREFIX}). Such a
+     * hit (the store's domain-template tier, ADaMIG-OCCDS 1.0 / 1.1 and the TIG's OCCDS leg) serves
+     * no label: the IG's {@code --} labels are generic, and the IG says to replace them "with the
+     * actual 2-letter domain code and label from the SDTM" (ADaMIG-OCCDS 1.1 §3) — so the label is
+     * judged against the SDTM, as for a carried-over variable. No other tier answers a {@code --}
+     * name (the store keeps {@code --} entries out of its literal and index-template tiers), so a
+     * literal or index-template hit keeps both gates shut: its own definition governs. Keeping the
+     * gate on "empty" alone would let the richer read disarm {@code COREJ-ADAM-0071}.
+     *
+     * @param aLibraryRead
+     *            the library read of the variable, or {@code null}
+     * @return whether the carry-over candidates are published
+     */
+    static boolean carryOverApplies(@Nullable Map<String, String> aLibraryRead)
+    {
+        if (aLibraryRead == null || aLibraryRead.isEmpty())
+        {
+            return true;
+        }
+        String name = aLibraryRead.get("name");
+        return name != null && name.startsWith(LibraryTemplates.DOMAIN_TEMPLATE_PREFIX);
     }
 
 
@@ -3894,7 +3923,7 @@ public final class RuleRunner
     /**
      * Builds the per-variable metadata map for variable-level partial evaluation.
      */
-    private static Map<String, Object> buildVariableMetadata(DataTableColumnMeta colMeta,
+    static Map<String, Object> buildVariableMetadata(DataTableColumnMeta colMeta,
             boolean isMetadataCheck, @Nullable MetadataProvider libProvider,
             @Nullable MetadataProvider defProvider, @Nullable String domainName,
             @Nullable IDataTable libraryTable, DatasetResolver libraryResolver)
@@ -3941,11 +3970,13 @@ public final class RuleRunner
                     varMeta.put("library_variable_data_type", simpleDatatype);
                 }
             }
-            else
+            if (carryOverApplies(libMeta))
             {
-                // ⭐ R11 — the SDTM carry-over lane. Reached ONLY when the run's own library has no
-                // definition for this variable, which is exactly the carried-over case: an ADaM
-                // dataset holding a variable ADaM itself does not define. The companion product is
+                // ⭐ R11 — the SDTM carry-over lane, behind the SAME predicate as the verdict's
+                // putCarryOverIfUndefined (carryOverApplies): the run's own library has no
+                // definition for this variable — the carried-over case, an ADaM dataset holding a
+                // variable ADaM itself does not define — or only a "--" template, whose generic
+                // label the IG says to replace with the SDTM's (OT-D14). The companion product is
                 // then asked by NAME rather than by domain (an ADaM dataset's domain is ADAE/ADSL,
                 // never an SDTM domain, so a domain-keyed lookup would find nothing).
                 putCarryOverCandidates(varMeta, libProvider, colMeta.getName());

@@ -38,6 +38,7 @@ import net.cumba.cdisc.metadata.store.standards.StandardVariable;
 import net.cumba.cdisc.metadata.store.standards.StandardsView;
 import net.cumba.cdisc.metadata.store.standards.StoreStandardsView;
 import net.cumba.cdisc.metadata.store.standards.UsageRestrictions;
+import net.cumba.corej.core.exec.AdamSourceDomain;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.LibraryRead;
@@ -1702,15 +1703,32 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * chain and its provenance log are computed once per (structures, subclasses), not once per
      * read.
      * </p>
+     *
+     * <p>
+     * {@code PLAN-engine-gap-occds-domain-templates} (EG-CG-AR8-4): the dataset's source domains
+     * ({@link AdamSourceDomain#domainClassesOf} — the prefixes of its {@code <DD>SEQ} /
+     * {@code <DD>TERM} / {@code <DD>TRT} columns with every ruled precedence, each with the
+     * observation class its evidence names) are passed to the store, whose domain-template tier
+     * spells a published {@code --<rest>} name out to {@code <DD><rest>}: ADaMIG-OCCDS 1.1 at
+     * ADaMIG 1.2 / 1.3, ADaMIG-OCCDS 1.0 at 1.1 and the TIG's OCCDS leg publish the occurrence
+     * qualifiers that way. Such a hit carries the template's name, type, core and codelist family,
+     * never its generic label (OT-D13). No dataset in hand ({@code aTable} {@code null}) passes no
+     * domain.
+     * </p>
      */
     @Override
-    public Map<String, String> getVariableMetadata(IDataTable aTable, List<String> aStructures,
+    public Map<String, String> getVariableMetadata(@Nullable IDataTable aTable, List<String> aStructures,
             List<String> aSubclasses, String aDomain, String aVariable)
     {
         if (hasAdamProduct() && aVariable != null)
         {
+            // PLAN-engine-gap-occds-domain-templates OT-D1 / OT-D6: the dataset's source domains
+            // (its occurrence columns, never its name) open the store's domain-template tier, so
+            // OCCDS's --SEV reads AESEV of a dataset whose AETERM / AESEQ name AE
             Map<String, String> resolved = LibraryTemplates.resolve(aVariable,
-                    adamCandidates(aStructures, aSubclasses));
+                    adamCandidates(aStructures, aSubclasses),
+                    AdamSourceDomain.domainClassesOf(aTable),
+                    AdamSourceDomain.TOPIC_TEMPLATE_APPLIES);
             if (!resolved.isEmpty())
             {
                 return resolved;

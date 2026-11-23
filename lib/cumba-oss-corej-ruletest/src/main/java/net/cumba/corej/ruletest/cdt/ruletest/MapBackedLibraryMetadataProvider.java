@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
+import net.cumba.corej.core.exec.AdamSourceDomain;
 import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.LibraryLists;
 import net.cumba.corej.core.exec.MetadataProvider;
@@ -380,6 +381,49 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
     }
 
 
+    /**
+     * {@code PLAN-engine-gap-occds-domain-templates} OT-D9 — the structure-keyed read the engine's
+     * tier 0 asks with the dataset in hand: the same template leg as
+     * {@link #getVariableMetadata(String, String)}, with the dataset's source domains
+     * ({@link AdamSourceDomain#domainClassesOf}, the product's own derivation) opening the store's
+     * domain-template tier, so a scenario's {@code #library} row {@code --SEV} resolves an
+     * {@code AESEV} exactly as the product's store row does. A non-ADaM scenario reads its rows
+     * verbatim, as the two-argument form does (T2 review L3).
+     */
+    @Override
+    public Map<String, String> getVariableMetadata(@Nullable IDataTable aTable,
+            List<String> aStructures, List<String> aSubclasses, String aDomain, String aVariable)
+    {
+        if (!isAdamStandard())
+        {
+            return getVariableMetadata(aDomain, aVariable);
+        }
+        return LibraryTemplates.resolve(aVariable, candidatesFor(aDomain),
+                AdamSourceDomain.domainClassesOf(aTable), AdamSourceDomain.TOPIC_TEMPLATE_APPLIES);
+    }
+
+
+    /**
+     * The template leg's candidates of a scenario's rows for one domain: its own rows, the ADSL
+     * rows (D9) and the stems of every row.
+     */
+    private LibraryTemplates.Candidates candidatesFor(String aDomain)
+    {
+        Map<String, Map<String, String>> own = variableMetadata.get(up(aDomain));
+        Map<String, Map<String, String>> adsl = ADSL.equals(up(aDomain)) ? null
+                : variableMetadata.get(ADSL);
+        List<LibraryTemplates.Entry> every = new ArrayList<>();
+        for (Map<String, Map<String, String>> rows : variableMetadata.values())
+        {
+            every.addAll(LibraryTemplates.entriesOf(rows));
+        }
+        return new LibraryTemplates.Candidates(
+                own == null ? List.of() : LibraryTemplates.entriesOf(own),
+                adsl == null ? List.of() : LibraryTemplates.entriesOf(adsl),
+                LibraryTemplates.stemsOf(every));
+    }
+
+
     @Override
     public Map<String, String> getVariableMetadata(String aDomain, String aVariable)
     {
@@ -399,19 +443,7 @@ public final class MapBackedLibraryMetadataProvider implements MetadataProvider
             Map<String, Map<String, String>> rows = variableMetadata.get(up(aDomain));
             return rows == null ? Map.of() : rows.getOrDefault(up(aVariable), Map.of());
         }
-        Map<String, Map<String, String>> own = variableMetadata.get(up(aDomain));
-        Map<String, Map<String, String>> adsl = ADSL.equals(up(aDomain)) ? null
-                : variableMetadata.get(ADSL);
-        List<LibraryTemplates.Entry> every = new ArrayList<>();
-        for (Map<String, Map<String, String>> rows : variableMetadata.values())
-        {
-            every.addAll(LibraryTemplates.entriesOf(rows));
-        }
-        return LibraryTemplates.resolve(aVariable,
-                new LibraryTemplates.Candidates(
-                        own == null ? List.of() : LibraryTemplates.entriesOf(own),
-                        adsl == null ? List.of() : LibraryTemplates.entriesOf(adsl),
-                        LibraryTemplates.stemsOf(every)));
+        return LibraryTemplates.resolve(aVariable, candidatesFor(aDomain));
     }
 
 

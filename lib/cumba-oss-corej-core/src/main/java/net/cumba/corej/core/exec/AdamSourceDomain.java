@@ -1,5 +1,6 @@
 package net.cumba.corej.core.exec;
 
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -8,8 +9,11 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.cumba.cdisc.metadata.store.standards.LibraryTemplates;
+import net.cumba.datatable.DataTableMeta;
 import net.cumba.datatable.IDataTable;
 import org.jspecify.annotations.Nullable;
 
@@ -188,6 +192,13 @@ public final class AdamSourceDomain
     public static final String INTERVENTIONS = "INTERVENTIONS";
 
     /**
+     * {@link #topicTemplateApplies} as the class predicate the structure-keyed LIBRARY read hands
+     * the store's domain-template tier — one instance, so the store's memo key (which holds the
+     * predicate) is stable across reads.
+     */
+    public static final BiPredicate<String, @Nullable String> TOPIC_TEMPLATE_APPLIES = AdamSourceDomain::topicTemplateApplies;
+
+    /**
      * The dataset's source domains ({@link #domainsOf}): the domain codes, whether the dataset is
      * multi-domain (D3 — not a set size: {@code AESEQ} + {@code SRCDOM} has one prefix and is
      * multi-domain all the same, confirmation look MED-1), and the evidence suffixes each domain
@@ -346,6 +357,61 @@ public final class AdamSourceDomain
     {
         return !aDomains.multi() && aDomains.domains().size() == 1 ? aDomains.domains().first()
                 : null;
+    }
+
+
+    /**
+     * {@code PLAN-engine-gap-occds-domain-templates} OT-D1 / OT-D6 / OT-D8 — the dataset's source
+     * domains as the structure-keyed LIBRARY read's domain-template tier takes them: each domain of
+     * {@link #domainsOf} with the observation class its evidence names ({@link #observationClassOf}),
+     * so {@code LibraryTemplates.resolve} spells a published {@code --SEV} out to {@code AESEV} only
+     * for a dataset whose occurrence columns name {@code AE} (ADaMIG-OCCDS 1.1 §3: the 2-letter
+     * prefix "is the SDTM domain name"), and {@code --TERM} / {@code --TRT} only for the class whose
+     * topic it is. Every evidence prefix counts, a multi-domain dataset's too (OT-D4: the read
+     * resolves a concrete column, which names its own domain by its prefix); no evidence, no
+     * domain (OT-D5).
+     *
+     * <p>
+     * Memoised for the LAST dataset asked about on this thread, as
+     * {@link AdamStructureContext#detectMemoised} is: the read runs once per (rule, column), always
+     * for the dataset in hand, and the derivation is a pure function of the metadata instance
+     * ({@link DataTableMeta} is immutable), held by {@link WeakReference} and compared by identity.
+     * </p>
+     *
+     * @param aTable
+     *            the dataset, or {@code null} (no dataset in hand: no domain)
+     * @return the (domain, class) pairs; empty when the dataset carries no occurrence variable
+     */
+    public static Set<LibraryTemplates.DomainClass> domainClassesOf(@Nullable IDataTable aTable)
+    {
+        if (aTable == null)
+        {
+            return Set.of();
+        }
+        DataTableMeta meta = aTable.getMetaData();
+        DomainMemo memo = LAST_DOMAINS.get();
+        if (memo != null && memo.meta.refersTo(meta))
+        {
+            return memo.domains;
+        }
+        SourceDomains sources = domainsOf(aTable);
+        Set<LibraryTemplates.DomainClass> out = new TreeSet<>();
+        for (String domain : sources.domains())
+        {
+            out.add(new LibraryTemplates.DomainClass(domain,
+                    observationClassOf(sources, domain)));
+        }
+        Set<LibraryTemplates.DomainClass> domains = Collections.unmodifiableSet(out);
+        LAST_DOMAINS.set(new DomainMemo(new WeakReference<>(meta), domains));
+        return domains;
+    }
+
+    private static final ThreadLocal<@Nullable DomainMemo> LAST_DOMAINS = new ThreadLocal<>();
+
+    /** The one-entry memo of {@link #domainClassesOf}. */
+    private record DomainMemo(WeakReference<DataTableMeta> meta,
+            Set<LibraryTemplates.DomainClass> domains)
+    {
     }
 
 
