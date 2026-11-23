@@ -337,8 +337,11 @@ public final class ScenarioCapture
         boolean valueBased = aRule.getEvaluationDomain() == null
                 || aRule.getEvaluationDomain().rowCursor();
         List<Violation> v = res.getViolations() != null ? res.getViolations() : List.of();
+        // SRI-D12: the column this execute read the sequence from (the engine's definition under
+        // the engine's domain code), never <code>SEQ - APMH pins MHSEQ=, ADAE pins ASEQ=
         ViolationLocationCheck.Expectations e = ViolationLocationCheck.toExpectations(v,
-                res.getViolationCount(), res.isTruncated(), valueBased, engineDomain);
+                res.getViolationCount(), res.isTruncated(), valueBased,
+                ScenarioRunner.sequenceColumnOf(aPrimary, engineDomain));
         return e.count() != null && e.count() > 0 ? e : null;
     }
 

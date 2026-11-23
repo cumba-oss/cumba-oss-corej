@@ -7,6 +7,7 @@ import net.cumba.cdisc.metadata.store.standards.AdamSubclassDetector;
 import net.cumba.corej.core.exec.CdashPlacement;
 import net.cumba.corej.core.exec.CdashScenarioRoster;
 import net.cumba.corej.core.exec.DatasetIdentity;
+import net.cumba.corej.core.exec.DatasetResolver;
 import net.cumba.corej.core.exec.DefineFirstPreference;
 import net.cumba.corej.core.exec.MetadataProvider;
 import net.cumba.corej.core.exec.ScopeMatcher;
@@ -120,9 +121,38 @@ public final class ScenarioScopeGate
     public static @Nullable String describeScopeMismatch(Rule aRule, @Nullable String aUseCase,
             OverlayDataTable aPrimary, @Nullable String aDatasetClass)
     {
+        return describeScopeMismatch(aRule, aUseCase, aPrimary, aDatasetClass, null);
+    }
+
+
+    /**
+     * The production scope verdict for the scenario's primary dataset, judged on the resolver the
+     * run reads ({@code PLAN-bugfix-split-member-row-identity} SRI-D5): the Domains axis takes
+     * production's base, {@link DatasetIdentity#scopeBase} on that resolver
+     * ({@code DatasetRuleResolver}), so a {@code DOMAIN}-less member the scenario's Define declares
+     * is scoped under its declared domain.
+     *
+     * @param aRule
+     *            the rule
+     * @param aUseCase
+     *            the scenario's {@code #use-case}, or {@code null} (every rule applies)
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aDatasetClass
+     *            the dataset's class, or {@code null} when nothing places it
+     * @param aResolver
+     *            the scenario's resolver with its Define's declared domains, or {@code null} (the
+     *            member's own data alone: {@code scopeBase(t, null)} is
+     *            {@code unsplitNameFromData(t)})
+     * @return {@code null} when in scope, else the first failing axis's description
+     */
+    public static @Nullable String describeScopeMismatch(Rule aRule, @Nullable String aUseCase,
+            OverlayDataTable aPrimary, @Nullable String aDatasetClass,
+            @Nullable DatasetResolver aResolver)
+    {
         String useCaseReason = ScopeMatcher.describeUseCaseMismatch(aRule, aUseCase);
         return useCaseReason != null ? useCaseReason
-                : describeScopeMismatch(aRule, aPrimary, aDatasetClass);
+                : describeScopeMismatch(aRule, aPrimary, aDatasetClass, aResolver);
     }
 
 
@@ -168,13 +198,21 @@ public final class ScenarioScopeGate
     public static @Nullable String describeScopeMismatch(Rule aRule, OverlayDataTable aPrimary,
             @Nullable String aDatasetClass)
     {
+        return describeScopeMismatch(aRule, aPrimary, aDatasetClass, null);
+    }
+
+
+    private static @Nullable String describeScopeMismatch(Rule aRule, OverlayDataTable aPrimary,
+            @Nullable String aDatasetClass, @Nullable DatasetResolver aResolver)
+    {
         // Same inputs as production (DatasetRuleResolver.describeScopeSkip): the dataset name plus
         // the DOMAIN/RDOMAIN-derived unsplit name, so split datasets (LBHEMAT with DOMAIN=LB) match
         // their parent domain's scope.
         String datasetName = java.util.Objects.requireNonNullElse(aPrimary.getMetaData().getName(),
                 "");
+        // SRI-D5: production's exact base (DatasetRuleResolver: scopeBase on the run's resolver)
         String mismatch = ScopeMatcher.describeDomainMismatch(aRule, datasetName,
-                DatasetIdentity.unsplitNameFromData(aPrimary));
+                DatasetIdentity.scopeBase(aPrimary, aResolver));
         if (mismatch != null)
         {
             return mismatch;
@@ -264,11 +302,37 @@ public final class ScenarioScopeGate
     public static @Nullable String describeScenarioMismatch(Rule aRule, OverlayDataTable aPrimary,
             @Nullable MetadataProvider aLibrary)
     {
+        return describeScenarioMismatch(aRule, aPrimary, aLibrary, null);
+    }
+
+
+    /**
+     * {@link #describeScenarioMismatch(Rule, OverlayDataTable, MetadataProvider)} on the resolver
+     * the run reads ({@code PLAN-bugfix-split-member-row-identity} SRI-D5, RV-P64 M2): the roster
+     * lookup and the placement take the member's domain as production's {@code declaredBase}
+     * ({@code CdiscDomainResolver.cdiscDomainOf(table, resolver)}, {@code DatasetRuleResolver}), so
+     * a {@code DOMAIN}-less CDASH member its Define declares is placed under the declared domain.
+     *
+     * @param aRule
+     *            the rule
+     * @param aPrimary
+     *            the scenario's primary dataset
+     * @param aLibrary
+     *            the scenario's library provider, or {@code null} when it has none (no roster)
+     * @param aResolver
+     *            the scenario's resolver with its Define's declared domains, or {@code null}
+     * @return {@code null} when in scope (or the rule carries no scenario list), else the reason
+     * @throws UndeclarableScenarioException
+     *             when the primary declares a scenario the bound roster lacks
+     */
+    public static @Nullable String describeScenarioMismatch(Rule aRule, OverlayDataTable aPrimary,
+            @Nullable MetadataProvider aLibrary, @Nullable DatasetResolver aResolver)
+    {
         CdashScenarioRoster roster = aLibrary == null ? CdashScenarioRoster.NONE
                 : java.util.Objects.requireNonNullElse(aLibrary.cdashScenarioRoster(),
                         CdashScenarioRoster.NONE);
         String declared = CdashPlacement.declaredScenarioOf(aPrimary);
-        String domain = CdiscDomainResolver.cdiscDomainOf(aPrimary);
+        String domain = CdiscDomainResolver.cdiscDomainOf(aPrimary, aResolver);
         if (declared != null && roster.isBound()
                 && roster.domain(domain).flatMap(d -> d.scenario(declared)).isEmpty())
         {

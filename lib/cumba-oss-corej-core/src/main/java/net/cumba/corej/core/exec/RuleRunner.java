@@ -2717,7 +2717,8 @@ public final class RuleRunner
                 }
                 Map<String, String> values = extractOutputValues(ctx.getTable(), ctx, outputVars,
                         r);
-                RowIdentity ri = readRowIdentity(ctx.getTable(), ctx.getDomainName(), r);
+                RowIdentity ri = readRowIdentity(ctx.getTable(), ctx.getVariableWildcardPrefix(),
+                        ctx.getDomainName(), r);
                 // P-5 (MED-1): the cross-level unit carries the identity's merged cells, never r
                 List<Object> merged = key == null ? null : key.cells();
                 // A RECORD-level site (Unit.Row): the raw columns' cells are the finding's values
@@ -5052,7 +5053,8 @@ public final class RuleRunner
         {
             Map<String, String> values = extractGroupOutputValues(table, ctx, outputVars, row,
                     flagged, nonConstant);
-            RowIdentity ri = readRowIdentity(table, ctx.getDomainName(), row);
+            RowIdentity ri = readRowIdentity(table, ctx.getVariableWildcardPrefix(),
+                    ctx.getDomainName(), row);
             // Q-A (owner 2026-10-05): a Group finding keeps D94c's distinct sets as its values and
             // lists nothing by name; the anchor row's identity (usubjid / seq / keys) rides along
             // for v1 and is what a group-keyed surface drops (Violation.isGroupFinding).
@@ -6251,7 +6253,7 @@ public final class RuleRunner
 
 
     /**
-     * Reads the row's {@code USUBJID} and {@code <DOMAIN>SEQ} so callers can attach them as the
+     * Reads the row's {@code USUBJID} and sequence so callers can attach them as the
      * {@link Violation#getUsubjid()} / {@link Violation#getSeq()} identity fields, mirroring
      * Python's {@code ValidationErrorEntity.USUBJID}/{@code SEQ} top-level fields (Python
      * {@code actions.py:283-302}).
@@ -6265,8 +6267,29 @@ public final class RuleRunner
      * column is present on the dataset. A present column's value is rendered through
      * {@link #reportedValue}, so a missing identity cell prints its marker.
      * </p>
+     *
+     * <p>
+     * The sequence column is {@link RecordKeyResolver#sequenceColumn}'s, the one definition the
+     * EC-40 key's subtract reads too: the run's {@code --SEQ} first ({@code QSSEQ} on a split
+     * {@code QSCG}, {@code MHSEQ} on {@code APMH} — never {@code <table name>SEQ}, which those data
+     * sets do not carry; {@code PLAN-bugfix-split-member-row-identity} SRI-D1), then
+     * {@code <table name>SEQ}, then the EC-37 D5b ADaM {@code ASEQ} (a Java-only divergence from
+     * Python, whose {@code _sequence_exists} only knows {@code <domain>SEQ}).
+     * </p>
+     *
+     * @param table
+     *            the evaluated table
+     * @param aVariablePrefix
+     *            the run's variable prefix ({@code EvaluationContext.getVariableWildcardPrefix()}),
+     *            or {@code null}
+     * @param aDatasetName
+     *            the table's name ({@code EvaluationContext.getDomainName()}), or {@code null}
+     * @param row
+     *            the row
+     * @return the row's identity
      */
-    static RowIdentity readRowIdentity(IDataTable table, @Nullable String domainName, long row)
+    static RowIdentity readRowIdentity(IDataTable table, @Nullable String aVariablePrefix,
+            @Nullable String aDatasetName, long row)
     {
         if (table == null || row < 0)
         {
@@ -6274,18 +6297,8 @@ public final class RuleRunner
         }
         DataTableMeta meta = table.getMetaData();
         int usubjidCol = meta.getColumnIndex("USUBJID");
-        String seqColName = (domainName != null && !domainName.isEmpty()
-                ? domainName.toUpperCase(java.util.Locale.ROOT)
-                : "") + "SEQ";
-        int seqCol = !seqColName.equals("SEQ") ? meta.getColumnIndex(seqColName) : -1;
-        if (seqCol < 0)
-        {
-            // EC-37 D5b — ADaM fallback: the analysis-dataset sequence variable is ASEQ, not
-            // <DOMAIN>SEQ. Without this the D5 location-variable exclusion would silently drop
-            // the ADaM sequence from findings. Java-only divergence from Python
-            // (actions.py _sequence_exists only knows <domain>SEQ), filed under EC-37.
-            seqCol = meta.getColumnIndex("ASEQ");
-        }
+        String seqName = RecordKeyResolver.sequenceColumn(meta, aVariablePrefix, aDatasetName);
+        int seqCol = seqName != null ? meta.getColumnIndex(seqName) : -1;
         if (usubjidCol < 0 && seqCol < 0)
         {
             return RowIdentity.NONE; // neither identity column present
@@ -6323,15 +6336,16 @@ public final class RuleRunner
      * </p>
      *
      * @param aCtx
-     *            the evaluation context, supplying the table, domain name and providers.
+     *            the evaluation context, supplying the table, the run's variable prefix, the
+     *            table's name and the providers.
      * @return the resolved spec; {@link RecordKeyResolver.RowKeySpec#NONE} under the default
      *         {@code corej.findingKeys=off} or when nothing resolves.
      */
     static RecordKeyResolver.RowKeySpec keySpecFor(EvaluationContext aCtx)
     {
-        return RecordKeyResolver.resolve(aCtx.getTable(), aCtx.getDomainName(),
-                aCtx.effectiveFindingKeyMode(), aCtx.getDefineProvider(), aCtx.getLibraryProvider(),
-                aCtx.getDatasetResolver(), aCtx.getRuleId());
+        return RecordKeyResolver.resolve(aCtx.getTable(), aCtx.getVariableWildcardPrefix(),
+                aCtx.getDomainName(), aCtx.effectiveFindingKeyMode(), aCtx.getDefineProvider(),
+                aCtx.getLibraryProvider(), aCtx.getDatasetResolver(), aCtx.getRuleId());
     }
 
 

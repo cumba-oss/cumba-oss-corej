@@ -93,7 +93,11 @@ public final class OutputVariableDeriver
     /**
      * D5 — identity columns the engine attaches to every record-level finding out-of-band (R-9.6b,
      * {@code RuleRunner#readRowIdentity}). An explicit set, never a regex — SRCSEQ, IDVARVAL and
-     * other {@code …SEQ}-suffixed non-identity variables must not match.
+     * other {@code …SEQ}-suffixed non-identity variables must not match. The out-of-band
+     * {@code --SEQ} is the run's {@code --SEQ} ({@code RecordKeyResolver.sequenceColumn}:
+     * {@code QSSEQ} on a split {@code QSCG}, {@code MHSEQ} on {@code APMH}), so removing it here
+     * never drops the sequence from both channels ({@code PLAN-bugfix-split-member-row-identity}
+     * SRI-D1).
      */
     private static final Set<String> LOCATION_VARIABLES = Set.of("USUBJID", "ASEQ", "--SEQ");
 

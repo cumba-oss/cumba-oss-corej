@@ -70,9 +70,15 @@ public final class ScenarioLocationBackfill
      * @param aValueBased
      *            whether the rule's evaluation domain carries the ROW cursor — record-level rules
      *            are pinned by {@code row=}, per-domain rules by their projected output variables.
+     * @param aSequenceColumn
+     *            the column the run read the sequence from — the evaluation's
+     *            {@link ScenarioRunner.EvalOutcome#sequenceColumn()}, read on the declared resolver
+     *            ({@code #define-xml} included), so a sidecar-declared {@code LBCH} pins
+     *            {@code LBSEQ=} ({@code PLAN-bugfix-split-member-row-identity} SRI-D12, RV-P64 M3)
      */
     public static void run(Path aFile, RuleTestScenario aScenario, List<Violation> aObserved,
-            long aCount, boolean aTruncated, boolean aValueBased)
+            long aCount, boolean aTruncated, boolean aValueBased,
+            ViolationLocationCheck.SequenceColumn aSequenceColumn)
         throws IOException
     {
         if (aScenario.getExpect() != Verdict.VIOLATION || aScenario.getLibraryRef() != null)
@@ -84,9 +90,9 @@ public final class ScenarioLocationBackfill
             System.out.println("backfill SKIP (zero fires but expect=violation): " + aFile);
             return;
         }
-        // SDF-D1: the engine's domain code, so a split QSCG is pinned QSSEQ=, the column it carries
+        // SRI-D12: the column the run read, so a split QSCG is pinned QSSEQ=, APMH MHSEQ=
         Expectations e = ViolationLocationCheck.toExpectations(aObserved, aCount, aTruncated,
-                aValueBased, ScenarioRunner.engineDomainOf(aScenario));
+                aValueBased, aSequenceColumn);
         List<String> directiveLines = renderDirectives(aScenario, e);
         if (Boolean.getBoolean(DRY_RUN))
         {

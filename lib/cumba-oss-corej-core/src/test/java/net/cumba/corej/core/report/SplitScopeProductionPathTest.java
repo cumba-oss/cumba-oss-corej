@@ -411,4 +411,162 @@ class SplitScopeProductionPathTest
         assertEquals("EXECUTED", rx.status(), String.valueOf(rx.notExecutedReason()));
         assertEquals(2, rx.violations(), "both QSSEQ 1 rows of QSCG");
     }
+
+
+    /** The SDF-T2 rule: a within-subject {@code --SEQ} duplicate, requiring {@code --SEQ}. */
+    private static Rule dashDashSeqRule() throws java.io.IOException
+    {
+        Rule rule = net.cumba.corej.core.RulePackageLoader.loadFromString("""
+                {"rules":{"COREJ-XX0057":{"Core":{"Id":"COREJ-XX0057","Status":"Published",
+                "Version":"1"},"Executability":"Fully Executable",
+                "Scope":{"Domains":{"Exclude":["TS"]}},
+                "Requirements":{"Variables":{"All":["USUBJID","--SEQ"]}},
+                "Check":{"expression":"not empty(USUBJID) and not is_unique_set([USUBJID, --SEQ])"},
+                "Outcome":{"Message":"--SEQ is not unique within USUBJID"}}}}
+                """).getRules().get("COREJ-XX0057");
+        assertNotNull(rule);
+        return rule;
+    }
+
+
+    /** Every finding row's {@code SEQ} in the report, in report order. */
+    private static List<String> reportedSeqs(net.cumba.datatable.report.ValidationReport aReport)
+    {
+        List<String> out = new java.util.ArrayList<>();
+        for (net.cumba.datatable.report.ValidationReportMember m : aReport.getMembers())
+        {
+            for (net.cumba.datatable.report.ValidationFinding f : m.getFindings())
+            {
+                for (int i = 0; i < f.getRowCount(); i++)
+                {
+                    out.add(String.valueOf(f.getRowValues(i).get("SEQ")));
+                }
+            }
+        }
+        return out;
+    }
+
+
+    /**
+     * {@code PLAN-bugfix-split-member-row-identity} SRI-T3: the report's {@code SEQ} of a finding
+     * on a split member is the row's {@code --SEQ} ({@code QSSEQ}) — what the v1 / v2 JSON and the
+     * XLSX serialise. Red before the fix: empty, the engine looked the sequence up as
+     * {@code QSCGSEQ}.
+     */
+    @Test
+    void aFindingOnASplitMemberReportsItsDashDashSeq() throws java.io.IOException
+    {
+        IDataTable qscg = MockTable.of().name("QSCG").col("STUDYID", "S1", "S1")
+                .col("DOMAIN", "QS", "QS").col("USUBJID", "S1-01", "S1-01").col("QSSEQ", "1", "1")
+                .col("QSTESTCD", "Q1", "Q2").build();
+        net.cumba.datatable.report.ValidationReport report = LibraryValidator.builder()
+                .provider(provider()).rules(List.of(dashDashSeqRule()))
+                .targetDataset("QSCG", "qscg.xpt", qscg).build().validate();
+        assertEquals(List.of("1", "1"), reportedSeqs(report));
+    }
+
+
+    /**
+     * A Define stub declaring {@code aMember}'s domain {@code aDomain}
+     * ({@code ItemGroupDef/@Domain} of a member that names no domain itself).
+     */
+    private static net.cumba.corej.core.gen.DefineXMLProvider declaring(String aMember,
+            String aDomain)
+    {
+        return new net.cumba.corej.core.gen.DefineXMLProvider()
+        {
+
+            @Override
+            public Map<String, String> getDatasetMetadata(String datasetName)
+            {
+                return Map.of();
+            }
+
+
+            @Override
+            public List<Map<String, String>> getVariables(String datasetName)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public List<Map<String, String>> getCodelistTerms(String codelistOID)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public List<String> getDatasetNames()
+            {
+                return List.of(aMember);
+            }
+
+
+            @Override
+            public List<String> getKeyVariables(String datasetName)
+            {
+                return List.of();
+            }
+
+
+            @Override
+            public @org.jspecify.annotations.Nullable String getDeclaredDomain(String datasetName)
+            {
+                return aMember.equals(datasetName) ? aDomain : null;
+            }
+        };
+    }
+
+
+    private static IDataTable domainlessLbch()
+    {
+        return MockTable.of().name("LBCH").col("STUDYID", "S1", "S1")
+                .col("USUBJID", "S1-01", "S1-01").col("LBSEQ", "1", "1")
+                .col("LBTESTCD", "GLUC", "ALB").build();
+    }
+
+
+    /**
+     * SRI-T7 (SRI-D11, RV-P64 LOW-2) and SRI-T3's {@code DOMAIN}-less leg: a {@code DOMAIN}-less
+     * {@code LBCH} the run's Define declares {@code LB} runs a rule requiring {@code --SEQ} — the
+     * scope-time requirement reads {@code LBSEQ}, as the rule's Check does — and reports its
+     * {@code SEQ}. Red before the fix: SKIPPED at scope time ({@code LBCHSEQ} missing).
+     */
+    @Test
+    void aDomainlessMemberTheDefineDeclaresRunsItsDashDashSeqRuleAndReportsItsSeq()
+        throws java.io.IOException
+    {
+        LibraryValidator validator = LibraryValidator.builder().provider(provider())
+                .defineProvider(new net.cumba.corej.core.metadata.DefineXmlMetadataProvider(
+                        declaring("LBCH", "LB"), provider()))
+                .rules(List.of(dashDashSeqRule()))
+                .targetDataset("LBCH", "lbch.xpt", domainlessLbch()).build();
+        net.cumba.datatable.report.ValidationReport report = validator.validate();
+        DatasetExecutionSummary.RuleExecution rx = validator.getExecutionSummaries().get(0)
+                .ruleExecutions().get(0);
+        assertEquals("EXECUTED", rx.status(), String.valueOf(rx.notExecutedReason()));
+        assertEquals(2, rx.violations(), "both LBSEQ 1 rows of LBCH");
+        assertEquals(List.of("1", "1"), reportedSeqs(report));
+    }
+
+
+    /**
+     * SRI-T7's control: the same table without the Define's declaration keeps today's answer — the
+     * member is named by its file, so {@code --SEQ} is {@code LBCHSEQ}, absent, and the rule is not
+     * run.
+     */
+    @Test
+    void withoutTheDeclarationTheDomainlessMemberKeepsTodaysAnswer() throws java.io.IOException
+    {
+        LibraryValidator validator = LibraryValidator.builder().provider(provider())
+                .rules(List.of(dashDashSeqRule()))
+                .targetDataset("LBCH", "lbch.xpt", domainlessLbch()).build();
+        validator.validate();
+        DatasetExecutionSummary.RuleExecution rx = validator.getExecutionSummaries().get(0)
+                .ruleExecutions().get(0);
+        assertNotEquals("EXECUTED", rx.status(), "no declaration: " + rx);
+        assertEquals(0, rx.violations());
+    }
 }

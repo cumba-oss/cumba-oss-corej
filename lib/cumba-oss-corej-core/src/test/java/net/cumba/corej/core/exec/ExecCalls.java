@@ -239,4 +239,22 @@ public final class ExecCalls
     {
         return new Violation(row, values, usubjid, seq, keys, level, null, null);
     }
+
+
+    /**
+     * The variable prefix {@code RecordKeyResolver.resolve} derived for itself before
+     * {@code PLAN-bugfix-split-member-row-identity} SRI-D3 handed it the run's — the one-argument
+     * {@code variableWildcardPrefix(table, domainPrefix(table))} — so a pre-existing key test keeps
+     * the prefix it was written against.
+     *
+     * @param aTable
+     *            the table, or {@code null}
+     * @return the one-argument variable prefix, or {@code null}
+     */
+    public static @Nullable String oneArgumentPrefix(@Nullable IDataTable aTable)
+    {
+        return aTable == null ? null
+                : DatasetIdentity.variableWildcardPrefix(aTable,
+                        DatasetIdentity.domainPrefix(aTable));
+    }
 }

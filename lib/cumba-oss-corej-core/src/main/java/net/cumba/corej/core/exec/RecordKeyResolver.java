@@ -60,8 +60,8 @@ import org.jspecify.annotations.Nullable;
  * the {@link #ALWAYS_APPEND} sponsor identifiers.</li>
  * <li>{@link KeySource#SPONSOR_ID} — no tier fired, but the always-append sponsor identifiers did.
  * The weakest key.</li>
- * <li>{@link KeySource#NONE} — nothing beyond the unconditional {@code USUBJID} /
- * {@code <DOMAIN>SEQ}.</li>
+ * <li>{@link KeySource#NONE} — nothing beyond the unconditional {@code USUBJID} / sequence column
+ * ({@link #sequenceColumn}).</li>
  * </ol>
  *
  * <p>
@@ -227,9 +227,16 @@ public final class RecordKeyResolver
      *
      * @param aTable
      *            the dataset being validated.
-     * @param aDomainName
-     *            the dataset's domain name, as {@code EvaluationContext.getDomainName()} reports it
-     *            — used to derive the {@code <DOMAIN>SEQ} column that gets subtracted.
+     * @param aVariablePrefix
+     *            the run's variable prefix, as
+     *            {@code EvaluationContext.getVariableWildcardPrefix()} reports it (the prefix the
+     *            rule's {@code --} resolves to: {@code QS} on a split {@code QSCG}, {@code MH} on
+     *            {@code APMH}, the Define-declared domain of a {@code DOMAIN}-less member) — the
+     *            {@code --SPID} / {@code --REFID} always-append and the subtracted sequence column
+     *            read it ({@code PLAN-bugfix-split-member-row-identity} SRI-D3), or {@code null}
+     * @param aDatasetName
+     *            the dataset's name, as {@code EvaluationContext.getDomainName()} reports it — the
+     *            sequence column's second step ({@link #sequenceColumn}), or {@code null}
      * @param aMode
      *            the configured enrichment mode; {@link FindingKeyMode#OFF} short-circuits.
      * @param aDefineProvider
@@ -244,10 +251,10 @@ public final class RecordKeyResolver
      *            the rule id, for logging only.
      * @return the resolved spec; {@link RowKeySpec#NONE} when nothing resolved.
      */
-    public static RowKeySpec resolve(@Nullable IDataTable aTable, @Nullable String aDomainName,
-            FindingKeyMode aMode, @Nullable MetadataProvider aDefineProvider,
-            @Nullable MetadataProvider aLibraryProvider, @Nullable DatasetResolver aResolver,
-            @Nullable String aRuleId)
+    public static RowKeySpec resolve(@Nullable IDataTable aTable, @Nullable String aVariablePrefix,
+            @Nullable String aDatasetName, FindingKeyMode aMode,
+            @Nullable MetadataProvider aDefineProvider, @Nullable MetadataProvider aLibraryProvider,
+            @Nullable DatasetResolver aResolver, @Nullable String aRuleId)
     {
         if (aTable == null || !aMode.isEnabled())
         {
@@ -295,8 +302,9 @@ public final class RecordKeyResolver
 
         // Always-append, then always-subtract. Order-preserving and de-duplicated.
         Set<String> ordered = new LinkedHashSet<>(names);
-        String prefix = Objects.requireNonNullElse(DatasetIdentity.variableWildcardPrefix(aTable,
-                DatasetIdentity.domainPrefix(aTable)), "");
+        // SRI-D3: the run's prefix, never a one-argument re-derivation — on a DOMAIN-less member
+        // the Define declares, only the run's prefix names its --SPID
+        String prefix = Objects.requireNonNullElse(aVariablePrefix, "");
         List<String> appended = new ArrayList<>(ALWAYS_APPEND.size());
         for (String candidate : ALWAYS_APPEND)
         {
@@ -315,7 +323,7 @@ public final class RecordKeyResolver
         {
             ordered.remove(resolveColumn(meta, constant));
         }
-        ordered.remove(sequenceColumn(meta, aDomainName));
+        ordered.remove(sequenceColumn(meta, aVariablePrefix, aDatasetName));
 
         if (ordered.isEmpty())
         {
@@ -410,27 +418,52 @@ public final class RecordKeyResolver
 
 
     /**
-     * The dataset's sequence column, resolved exactly as {@code RuleRunner.readRowIdentity} does
-     * ({@code <DOMAIN>SEQ}, else the EC-37 D5b {@code ASEQ} fallback), so the column the engine
-     * already carries is never duplicated into the key.
+     * The dataset's sequence column — the one definition {@code RuleRunner.readRowIdentity} (the
+     * finding's {@code SEQ}), this resolver's always-subtract (so the column the engine already
+     * carries is never duplicated into the key) and the scenario harness's location pins read
+     * ({@code PLAN-bugfix-split-member-row-identity} SRI-D1 / SRI-D2), in this order:
+     * <ol>
+     * <li>{@code <aVariablePrefix>SEQ} — the run's {@code --SEQ}: {@code QSSEQ} on a split
+     * {@code QSCG} ({@code DOMAIN = QS}; SDTMIG <i>Splitting Domains</i> rule 2), {@code MHSEQ} on
+     * {@code APMH} (SDTMIG-AP), {@code LBSEQ} on a {@code DOMAIN}-less {@code LBCH} the Define
+     * declares {@code LB}. Skipped when the table carries {@code ASEQ}: an ADaM record's own
+     * sequence is {@code ASEQ}, its {@code --SEQ} columns are SDTM traceability copies (RV-P64 M1).
+     * An empty prefix (SUPP / SQ) is skipped;</li>
+     * <li>{@code <aDatasetName>SEQ} — the data set's name, kept so a finding never loses the
+     * identity it carried before (an {@code LB} whose {@code DOMAIN} cell says {@code VS} still
+     * reports {@code LBSEQ});</li>
+     * <li>{@code ASEQ} — the EC-37 D5b ADaM fallback.</li>
+     * </ol>
      *
-     * @return the sequence column name, or {@code null} when the dataset has none.
+     * @param aMeta
+     *            the dataset's metadata
+     * @param aVariablePrefix
+     *            the run's variable prefix ({@code EvaluationContext.getVariableWildcardPrefix()}),
+     *            or {@code null}
+     * @param aDatasetName
+     *            the dataset's name, or {@code null}
+     * @return the sequence column in the data set's own spelling, or {@code null} when it has none
      */
-    private static @Nullable String sequenceColumn(DataTableMeta aMeta,
-            @Nullable String aDomainName)
+    public static @Nullable String sequenceColumn(DataTableMeta aMeta,
+            @Nullable String aVariablePrefix, @Nullable String aDatasetName)
     {
-        String seqName = (aDomainName != null && !aDomainName.isEmpty()
-                ? aDomainName.toUpperCase(Locale.ROOT)
-                : "") + "SEQ";
-        if (!"SEQ".equals(seqName))
+        String aseq = resolveColumn(aMeta, ASEQ);
+        String[] stems =
         {
-            String resolved = resolveColumn(aMeta, seqName);
-            if (resolved != null)
+                aseq != null ? null : aVariablePrefix, aDatasetName
+        };
+        for (String stem : stems)
+        {
+            if (stem != null && !stem.isEmpty())
             {
-                return resolved;
+                String resolved = resolveColumn(aMeta, stem.toUpperCase(Locale.ROOT) + "SEQ");
+                if (resolved != null)
+                {
+                    return resolved;
+                }
             }
         }
-        return resolveColumn(aMeta, ASEQ);
+        return aseq;
     }
 
 

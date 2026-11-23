@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.cumba.cdisc.define.DefineXmlParser;
 import net.cumba.corej.core.RulePackageLoader;
 import net.cumba.corej.core.exec.DatasetResolver;
@@ -23,6 +24,7 @@ import net.cumba.corej.core.metadata.OdmDefineXMLProvider;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.ruletest.cdt.ruletest.RunEnvironment.StoreAvailability;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.Outcome;
+import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.ScenarioEvaluation;
 import net.cumba.corej.ruletest.cdt.ruletest.ScenarioRunner.ScenarioRunResult;
 import net.cumba.datatable.view.OverlayDataTable;
 import org.junit.jupiter.api.Test;
@@ -39,6 +41,17 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ScenarioRunnerSplitDomainTest
 {
+
+    /**
+     * The column the run on {@code aScenario}'s primary reads the sequence from — what the factory
+     * hands the back-fill from {@code EvalOutcome.sequenceColumn()} (SRI-D12).
+     */
+    private static ViolationLocationCheck.SequenceColumn sequenceColumn(RuleTestScenario aScenario)
+    {
+        return aScenario.primaryTable() == null ? ViolationLocationCheck.SequenceColumn.NONE
+                : ScenarioRunner.sequenceColumnOf(aScenario.primaryTable(),
+                        ScenarioRunner.engineDomainOf(aScenario));
+    }
 
     private static final String PACKAGE = """
             {"rules":{"COREJ-XX0001":{"Core":{"Id":"COREJ-XX0001","Status":"Published",
@@ -211,6 +224,9 @@ class ScenarioRunnerSplitDomainTest
         {
             assertEquals("S1-01", at.getConstraints().get("USUBJID"));
             assertFalse(at.getConstraints().containsKey("QSCGSEQ"), at.getConstraints().toString());
+            // PLAN-bugfix-split-member-row-identity SRI-T4: the finding carries its QSSEQ now,
+            // so the pin is there; red before: absent (the engine read QSCGSEQ, seq null)
+            assertEquals("1", at.getConstraints().get("QSSEQ"), at.getConstraints().toString());
         }
     }
 
@@ -224,11 +240,186 @@ class ScenarioRunnerSplitDomainTest
         RuleTestScenario s = RuleTestCdt.parse(text, f.toString(), null);
         Violation v = new Violation(0, Map.of(), "S1-01", "1", Map.of(), null, null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true, sequenceColumn(s));
 
         String out = Files.readString(f, StandardCharsets.UTF_8);
         // red before the fix: QSCGSEQ=1, a column the fixture does not carry
         assertTrue(out.contains("QSSEQ=1"), out);
         assertFalse(out.contains("QSCGSEQ"), out);
+    }
+
+
+    /** Fires on every row, unscoped, so a capture on any primary reproduces. */
+    private static Rule everyRow() throws IOException
+    {
+        Rule rule = RulePackageLoader.loadFromString("""
+                {"rules":{"COREJ-XX0064":{"Core":{"Id":"COREJ-XX0064","Status":"Published",
+                "Version":"1"},"Executability":"Fully Executable",
+                "Check":{"expression":"not empty(USUBJID)"},
+                "Outcome":{"Message":"probe"}}}}
+                """).getRules().get("COREJ-XX0064");
+        assertNotNull(rule);
+        return rule;
+    }
+
+    private static final String APMH = """
+            dataset APMH label="Associated Persons Medical History"
+            col STUDYID type=Char
+            col DOMAIN type=Char
+            col APID type=Char
+            col RSUBJID type=Char
+            col USUBJID type=Char
+            col MHSEQ type=Num
+            col MHTERM type=Char
+            ---
+            S1 | APMH | AP-1 | S1-01 | S1-01 | 3 | ASTHMA
+            ---
+            """;
+
+    /**
+     * SRI-T4: an Associated Persons capture pins {@code MHSEQ=} (SDTMIG-AP 1.0: {@code APMH}
+     * carries {@code MHSEQ}), never {@code APMHSEQ=}, and the pin verifies on the same fixture. Red
+     * before the fix: no {@code SEQ} pin (the engine read {@code APMHSEQ}, seq null).
+     */
+    @Test
+    void anAssociatedPersonsCapturePinsItsParentSequence() throws IOException
+    {
+        RuleTestScenario s = scenario("#test COREJ-XX0064 expect=violation domain=APMH\n", APMH);
+        OverlayDataTable primary = s.primaryTable();
+        assertNotNull(primary);
+        ViolationLocationCheck.Expectations e = ScenarioCapture.locationExpectations(everyRow(),
+                RuleTestScenario.Verdict.VIOLATION, primary, "APMH", s.getDatasets(), null);
+        assertNotNull(e);
+        assertEquals(1, e.ats().size());
+        Map<String, String> pins = e.ats().get(0).getConstraints();
+        assertEquals("3", pins.get("MHSEQ"), pins.toString());
+        assertFalse(pins.keySet().stream().anyMatch(k -> k.startsWith("APMH")), pins.toString());
+        RuleTestScenario pinned = s.toBuilder().expectViolationCount(e.count())
+                .clearExpectedViolations().expectedViolations(e.ats()).build();
+        ScenarioEvaluation ev = ScenarioRunner.evaluate(everyRow(), pinned, primary, null,
+                new RunEnvironment(NO_STORE, null, null), null);
+        assertNotNull(ev.outcome());
+        assertEquals("MHSEQ", ev.outcome().sequenceColumn().name());
+        assertTrue(
+                ViolationLocationCheck.verify(pinned, ev.outcome().violations(),
+                        ev.outcome().totalCount(), false, primary).pass(),
+                "the MHSEQ pin verifies");
+    }
+
+
+    /**
+     * SRI-T4 (RV-P64 LOW-1): an ADaM capture pins {@code ASEQ=}, the column the run read — red
+     * before the fix: {@code ADAESEQ=}, a column the fixture does not carry.
+     */
+    @Test
+    void anAdamCapturePinsAseq() throws IOException
+    {
+        RuleTestScenario s = scenario("#test COREJ-XX0064 expect=violation domain=ADAE\n", """
+                dataset ADAE label="Adverse Events Analysis"
+                col STUDYID type=Char
+                col USUBJID type=Char
+                col AESEQ type=Num
+                col ASEQ type=Num
+                ---
+                S1 | S1-01 | 11 | 1
+                ---
+                """);
+        OverlayDataTable primary = s.primaryTable();
+        assertNotNull(primary);
+        ViolationLocationCheck.Expectations e = ScenarioCapture.locationExpectations(everyRow(),
+                RuleTestScenario.Verdict.VIOLATION, primary, "ADAE", s.getDatasets(), null);
+        assertNotNull(e);
+        Map<String, String> pins = e.ats().get(0).getConstraints();
+        assertEquals("1", pins.get("ASEQ"), pins.toString());
+        assertFalse(pins.containsKey("ADAESEQ"), pins.toString());
+        assertFalse(pins.containsKey("AESEQ"), "the SDTM traceability copy is no pin: " + pins);
+    }
+
+    private static final String DOMAINLESS_LBCH = """
+            dataset LBCH label="Laboratory Test Results - Chemistry"
+            col STUDYID type=Char
+            col USUBJID type=Char
+            col LBSEQ type=Num
+            col LBTESTCD type=Char
+            ---
+            S1 | S1-01 | 4 | GLUC
+            ---
+            """;
+
+    private static final String LBCH_DEFINE = DEFINE.replace("IG.FACE", "IG.LBCH")
+            .replace("Name=\"FACE\" Domain=\"FA\"", "Name=\"LBCH\" Domain=\"LB\"")
+            .replace("SASDatasetName=\"FACE\"", "SASDatasetName=\"LBCH\"");
+
+    /**
+     * SRI-T4 (RV-P64 M3): a back-fill on a {@code DOMAIN}-less {@code LBCH} that only its
+     * {@code #define-xml} sidecar declares {@code LB} pins {@code LBSEQ=} — driven through
+     * {@link ScenarioRunner#evaluate} to the outcome's sequence column, as the factory hands it.
+     * Red before the fix: no {@code SEQ} pin (seq null; and a column derived without the sidecar
+     * would be {@code LBCHSEQ}, absent).
+     */
+    @Test
+    void aSidecarDeclaredMemberIsBackfilledWithItsDeclaredSequence(@TempDir Path aDir)
+        throws IOException
+    {
+        assertTrue(LBCH_DEFINE.contains("Name=\"LBCH\" Domain=\"LB\""), LBCH_DEFINE);
+        Files.writeString(aDir.resolve("define.xml"), LBCH_DEFINE, StandardCharsets.UTF_8);
+        RunEnvironment env = new RunEnvironment(NO_STORE, null, SidecarResolver.rootedAt(aDir));
+        String text = "#!RuleTest\n#test COREJ-XX0064 expect=violation domain=LBCH\n"
+                + "#define-xml define.xml\n" + DOMAINLESS_LBCH;
+        Path f = aDir.resolve("s.cdt");
+        Files.writeString(f, text, StandardCharsets.UTF_8);
+        RuleTestScenario s = RuleTestCdt.parse(text, f.toString(), null);
+        OverlayDataTable primary = s.primaryTable();
+        assertNotNull(primary);
+        ScenarioEvaluation ev = ScenarioRunner.evaluate(everyRow(), s, primary, f, env, null);
+        assertNotNull(ev.outcome(), String.valueOf(ev.stop()));
+        assertEquals("LBSEQ", ev.outcome().sequenceColumn().name());
+        ScenarioLocationBackfill.run(f, s, ev.outcome().violations(), ev.outcome().totalCount(),
+                ev.outcome().truncated(), true, ev.outcome().sequenceColumn());
+        String out = Files.readString(f, StandardCharsets.UTF_8);
+        assertTrue(out.contains("LBSEQ=4"), out);
+        assertFalse(out.contains("LBCHSEQ"), out);
+    }
+
+
+    /**
+     * SRI-T4 (CL-P64 LOW-1): an {@code Expansion} / wildcard rule takes the expanded yield; its
+     * outcome still carries the run's sequence column, so its pins keep {@code AESEQ=}. Red under
+     * planted control (h) (the expanded yield on the {@code NONE} overload): no pin.
+     */
+    @Test
+    void anExpandedRuleKeepsItsSequencePin() throws IOException
+    {
+        Rule rule = RulePackageLoader.loadFromString("""
+                {"rules":{"COREJ-XX0065":{"Core":{"Id":"COREJ-XX0065","Status":"Published",
+                "Version":"1"},"Executability":"Fully Executable","Sensitivity":"Record",
+                "wildcards":{"xx":{"min":1,"max":9}},
+                "Check":{"expression":"AEFLxx == \\"Y\\""},
+                "Outcome":{"Message":"m"}}}}
+                """).getRules().get("COREJ-XX0065");
+        assertNotNull(rule);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        RuleTestScenario s = scenario("#test COREJ-XX0065 expect=violation domain=AE\n", """
+                dataset AE
+                col STUDYID type=Char
+                col DOMAIN type=Char
+                col USUBJID type=Char
+                col AESEQ type=Num
+                col AEFL01 type=Char
+                col AEFL02 type=Char
+                ---
+                S1 | AE | S1-01 | 5 | Y | N
+                ---
+                """);
+        OverlayDataTable primary = s.primaryTable();
+        assertNotNull(primary);
+        List<net.cumba.corej.core.exec.RuleExecutionResult> results = new java.util.ArrayList<>();
+        ScenarioRunner.EvalOutcome o = ScenarioRunner.evaluate(rule, primary, s.resolver(), "AE",
+                null, null, null, null, null, Set.of(), null, results);
+        assertEquals(2, results.size(), "one engine run per expansion: the expanded yield");
+        assertEquals("AESEQ", o.sequenceColumn().name());
+        ViolationLocationCheck.Expectations e = ViolationLocationCheck.toExpectations(
+                o.violations(), o.totalCount(), o.truncated(), true, o.sequenceColumn());
+        assertEquals("5", e.ats().get(0).getConstraints().get("AESEQ"));
     }
 }

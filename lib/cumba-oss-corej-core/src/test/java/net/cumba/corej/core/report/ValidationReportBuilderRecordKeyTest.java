@@ -1,5 +1,6 @@
 package net.cumba.corej.core.report;
 
+import static net.cumba.corej.core.exec.ExecCalls.oneArgumentPrefix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -291,8 +292,9 @@ class ValidationReportBuilderRecordKeyTest
                 .col("RDOMAIN", "AE", "AE").col("USUBJID", "S1", "S2")
                 .colSasMissing("IDVAR", null, null).colSasMissing("IDVARVAL", null, "4")
                 .col("QNAM", "Q1", "Q2").name("SUPPAE").build();
-        RecordKeyResolver.RowKeySpec spec = RecordKeyResolver.resolve(supp, "SUPPAE",
-                net.cumba.corej.core.exec.FindingKeyMode.DEFINE, null, null, _ -> null, "R1");
+        RecordKeyResolver.RowKeySpec spec = RecordKeyResolver.resolve(supp, oneArgumentPrefix(supp),
+                "SUPPAE", net.cumba.corej.core.exec.FindingKeyMode.DEFINE, null, null, _ -> null,
+                "R1");
         Map<String, String> k0 = RecordKeyResolver.readRowKeys(supp, spec, 0);
         Map<String, String> k1 = RecordKeyResolver.readRowKeys(supp, spec, 1);
         assertEquals(".", k0.get("IDVAR"), "fixture control: a missing key renders its marker");
@@ -320,8 +322,9 @@ class ValidationReportBuilderRecordKeyTest
         net.cumba.datatable.IDataTable supp = net.cumba.datatable.testkit.MockTable.of()
                 .col("RDOMAIN", "AE").col("USUBJID", "S1").colSasMissing("IDVAR", (String) null)
                 .col("IDVARVAL", "").col("QNAM", ".").name("SUPPAE").build();
-        RecordKeyResolver.RowKeySpec spec = RecordKeyResolver.resolve(supp, "SUPPAE",
-                net.cumba.corej.core.exec.FindingKeyMode.DEFINE, null, null, _ -> null, "R1");
+        RecordKeyResolver.RowKeySpec spec = RecordKeyResolver.resolve(supp, oneArgumentPrefix(supp),
+                "SUPPAE", net.cumba.corej.core.exec.FindingKeyMode.DEFINE, null, null, _ -> null,
+                "R1");
         Map<String, String> k = RecordKeyResolver.readRowKeys(supp, spec, 0);
         assertTrue(RecordKeyResolver.isUnpopulated(k, "IDVAR"), "a missing cell is unpopulated");
         assertTrue(RecordKeyResolver.isUnpopulated(k, "IDVARVAL"), "an empty cell is unpopulated");

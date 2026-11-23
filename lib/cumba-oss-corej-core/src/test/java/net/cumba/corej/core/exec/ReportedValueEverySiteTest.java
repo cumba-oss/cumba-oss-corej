@@ -49,10 +49,10 @@ class ReportedValueEverySiteTest
     {
         IDataTable table = MockTable.of().colSasMissing("USUBJID", "S1", null, "")
                 .colSasMissing("AESEQ", "1", null, "2").build();
-        RuleRunner.RowIdentity missing = RuleRunner.readRowIdentity(table, "AE", 1);
+        RuleRunner.RowIdentity missing = RuleRunner.readRowIdentity(table, "AE", "AE", 1);
         assertEquals(".", missing.usubjid(), "a missing USUBJID printed \"\" until 2026-09-26");
         assertEquals(".", missing.seq(), "a missing AESEQ printed \"\" until 2026-09-26");
-        RuleRunner.RowIdentity blank = RuleRunner.readRowIdentity(table, "AE", 2);
+        RuleRunner.RowIdentity blank = RuleRunner.readRowIdentity(table, "AE", "AE", 2);
         assertEquals("", blank.usubjid(), "control: a present blank USUBJID stays \"\"");
     }
 

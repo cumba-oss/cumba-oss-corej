@@ -22,6 +22,17 @@ import org.junit.jupiter.api.io.TempDir;
 class ScenarioLocationBackfillTest
 {
 
+    /**
+     * The column the run on {@code aScenario}'s primary reads the sequence from — what the factory
+     * hands the back-fill from {@code EvalOutcome.sequenceColumn()} (SRI-D12).
+     */
+    private static ViolationLocationCheck.SequenceColumn sequenceColumn(RuleTestScenario aScenario)
+    {
+        return aScenario.primaryTable() == null ? ViolationLocationCheck.SequenceColumn.NONE
+                : ScenarioRunner.sequenceColumnOf(aScenario.primaryTable(),
+                        ScenarioRunner.engineDomainOf(aScenario));
+    }
+
     private static final String VIOLATION = """
             #!RuleTest
             #test CORE-1 expect=violation domain=AE
@@ -52,7 +63,7 @@ class ScenarioLocationBackfillTest
         RuleTestScenario s = RuleTestCdt.parse(VIOLATION, f.toString(), null);
         Violation v = new Violation(0, Map.of(), "001", "1", Map.of(), null, null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertTrue(out.contains("#expectViolationCount 1"), out);
@@ -109,7 +120,7 @@ class ScenarioLocationBackfillTest
         List<Violation> observed = List.of(
                 new Violation(0, Map.of(), "001", "1", Map.of(), Severity.ERROR, null),
                 new Violation(1, Map.of(), "002", "2", Map.of(), Severity.INFO, null));
-        ScenarioLocationBackfill.run(f, s, observed, 2, false, true);
+        ScenarioLocationBackfill.run(f, s, observed, 2, false, true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertEquals(2, out.split("severity=", -1).length - 1,
@@ -145,7 +156,7 @@ class ScenarioLocationBackfillTest
 
         ScenarioLocationBackfill.run(f, s,
                 List.of(new Violation(0, Map.of(), "001", "1", Map.of(), null, null)), 1, false,
-                true);
+                true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertFalse(out.contains("severity="),
@@ -160,11 +171,11 @@ class ScenarioLocationBackfillTest
         RuleTestScenario s = RuleTestCdt.parse(VIOLATION, f.toString(), null);
         Violation v = new Violation(0, Map.of(), "001", "1", Map.of(), null, null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true, sequenceColumn(s));
         String first = Files.readString(f);
         // Re-parse and re-run: a second pass must replace, not append.
         RuleTestScenario s2 = RuleTestCdt.parse(first, f.toString(), null);
-        ScenarioLocationBackfill.run(f, s2, List.of(v), 1, false, true);
+        ScenarioLocationBackfill.run(f, s2, List.of(v), 1, false, true, sequenceColumn(s2));
         String second = Files.readString(f);
 
         assertEquals(first, second);
@@ -179,7 +190,7 @@ class ScenarioLocationBackfillTest
         Path f = write(dir, content);
         RuleTestScenario s = RuleTestCdt.parse(content, f.toString(), null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true, sequenceColumn(s));
 
         assertEquals(content, Files.readString(f));
     }
@@ -193,7 +204,7 @@ class ScenarioLocationBackfillTest
         RuleTestScenario s = RuleTestCdt.parse(crlf, f.toString(), null);
         Violation v = new Violation(0, Map.of(), "001", "1", Map.of(), null, null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertTrue(out.contains("#expectViolationCount 1"), out);
@@ -209,7 +220,7 @@ class ScenarioLocationBackfillTest
         RuleTestScenario s = RuleTestCdt.parse(VIOLATION, f.toString(), null);
 
         // expect=violation but the rule fired nothing — writing count 0 would be invalid, so skip.
-        ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertEquals(VIOLATION, out);
@@ -249,7 +260,7 @@ class ScenarioLocationBackfillTest
                 "fixture must carry the $ pin before the run");
 
         Violation v = new Violation(0, Map.of("$dataset_size", "6000000000"));
-        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertEquals(1, count(out, "$dataset_size"),
@@ -299,7 +310,7 @@ class ScenarioLocationBackfillTest
 
         Violation v = new Violation(0, Map.of("variable_name", "USUBJID"), null, null, Map.of(),
                 null, null, null, List.of("AESEQ"));
-        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, false);
+        ScenarioLocationBackfill.run(f, s, List.of(v), 1, false, false, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertEquals(1, count(out, "nameOnly=AESEQ"),
@@ -394,14 +405,16 @@ class ScenarioLocationBackfillTest
         String nl = System.lineSeparator();
 
         assertEquals("backfill SKIP (zero fires but expect=violation): " + f + nl,
-                stdout(() -> ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true)));
+                stdout(() -> ScenarioLocationBackfill.run(f, s, List.of(), 0, false, true,
+                        sequenceColumn(s))));
 
         String oldDry = System.getProperty(ScenarioLocationBackfill.DRY_RUN);
         try
         {
             System.setProperty(ScenarioLocationBackfill.DRY_RUN, "true");
-            assertEquals("backfill DRY " + f + " -> count=1 ats=1" + nl, stdout(
-                    () -> ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true)));
+            assertEquals("backfill DRY " + f + " -> count=1 ats=1" + nl,
+                    stdout(() -> ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false,
+                            true, sequenceColumn(s))));
             assertEquals(VIOLATION, Files.readString(f), "a dry run writes nothing");
         }
         finally
@@ -416,8 +429,9 @@ class ScenarioLocationBackfillTest
             }
         }
 
-        assertEquals("backfill WROTE " + f + " -> count=1 ats=1" + nl, stdout(
-                () -> ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true)));
+        assertEquals("backfill WROTE " + f + " -> count=1 ats=1" + nl,
+                stdout(() -> ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true,
+                        sequenceColumn(s))));
         assertTrue(Files.readString(f).contains("#expectViolationCount 1"));
     }
 
@@ -430,7 +444,7 @@ class ScenarioLocationBackfillTest
         Path f = write(dir, withLibrary);
         RuleTestScenario s = RuleTestCdt.parse(withLibrary, f.toString(), null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true, sequenceColumn(s));
 
         assertEquals(
                 withLibrary.replace("#library",
@@ -449,7 +463,7 @@ class ScenarioLocationBackfillTest
         Path f = write(dir, prelude);
         RuleTestScenario s = RuleTestCdt.parse(VIOLATION, f.toString(), null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true, sequenceColumn(s));
 
         assertEquals(prelude + "\n#expectViolationCount 1\n#expectViolationAt row=1 AESEQ=1"
                 + " USUBJID=001", Files.readString(f));
@@ -463,7 +477,7 @@ class ScenarioLocationBackfillTest
         Path f = write(dir, crlf);
         RuleTestScenario s = RuleTestCdt.parse(crlf, f.toString(), null);
 
-        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true);
+        ScenarioLocationBackfill.run(f, s, List.of(FIRST_ROW), 1, false, true, sequenceColumn(s));
 
         String out = Files.readString(f);
         assertTrue(out.contains("#expectViolationCount 1\r\n"), out);

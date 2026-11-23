@@ -769,6 +769,20 @@ public final class ViolationLocationCheck
 
     // ---- Emission (capture / back-fill) --------------------------------------------
 
+    /**
+     * The column a run read its findings' sequence from — the {@code SEQ} location pin's key
+     * ({@code PLAN-bugfix-split-member-row-identity} SRI-D12).
+     *
+     * @param name
+     *            the column in the data set's own spelling, or {@code null} when the data set has
+     *            no sequence column (no {@code SEQ} pin is emitted)
+     */
+    public record SequenceColumn(@Nullable String name)
+    {
+
+        /** No sequence column: no {@code SEQ} pin. */
+        public static final SequenceColumn NONE = new SequenceColumn(null);
+    }
 
     /**
      * Derive the location directives for a set of observed violations.
@@ -840,14 +854,19 @@ public final class ViolationLocationCheck
      * back-fill would otherwise erase in silence.
      * </p>
      * <p>
-     * {@code aDomain} is the engine's domain code ({@link ScenarioRunner#engineDomainOf}, the
-     * product's {@code cdiscDomainOf}), not the file name: the {@code --SEQ} pin names
-     * {@code aDomain + "SEQ"}, the column the run reads ({@code QSSEQ} on a split {@code QSCG},
-     * {@code PLAN-engine-gap-split-domain-family-seq} SDF-D1).
+     * {@code aSequenceColumn} is the column the run read the finding's sequence from
+     * ({@link ScenarioRunner.EvalOutcome#sequenceColumn()},
+     * {@code RecordKeyResolver.sequenceColumn} on the declared resolver): the {@code SEQ} pin names
+     * it — {@code QSSEQ} on a split {@code QSCG}, {@code MHSEQ} on {@code APMH}, {@code ASEQ} on
+     * {@code ADAE}, {@code LBSEQ} on a {@code DOMAIN}-less {@code LBCH} its {@code #define-xml}
+     * declares {@code LB} ({@code PLAN-bugfix-split-member-row-identity} SRI-D12). ⚠ It replaced a
+     * {@code String} domain code, deliberately as a different type: a caller still handing a code
+     * fails to compile rather than silently pinning {@code <code>SEQ}, a column an AP or ADaM data
+     * set lacks.
      * </p>
      */
     public static Expectations toExpectations(List<Violation> aObserved, long aTotalCount,
-            boolean aTruncated, boolean aValueBased, String aDomain)
+            boolean aTruncated, boolean aValueBased, SequenceColumn aSequenceColumn)
     {
         int count = aTotalCount >= 0 ? (int) Math.min(aTotalCount, Integer.MAX_VALUE)
                 : aObserved.size();
@@ -867,9 +886,9 @@ public final class ViolationLocationCheck
                 {
                     pins.put("USUBJID", v.getUsubjid());
                 }
-                if (notBlank(v.getSeq()))
+                if (notBlank(v.getSeq()) && aSequenceColumn.name() != null)
                 {
-                    pins.put(aDomain + "SEQ", v.getSeq());
+                    pins.put(aSequenceColumn.name(), v.getSeq());
                 }
                 // ⛔ Only a $ key, and on this branch too: row= / USUBJID / SEQ are all
                 // table-derived, so an operation result is the one pin that cannot be recovered

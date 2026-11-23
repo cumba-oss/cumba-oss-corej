@@ -1,5 +1,6 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.exec.ExecCalls.oneArgumentPrefix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -83,8 +84,8 @@ class RecordKeyResolverTest
         {
             try (LoggerCapture log = LoggerCapture.attach(RecordKeyResolver.class.getName()))
             {
-                RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, define, null,
-                        NO_RESOLVER, ruleId);
+                RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                        FindingKeyMode.DEFINE, define, null, NO_RESOLVER, ruleId);
                 List<LogRecord> records = log.records();
                 assertEquals(1, records.size(), () -> String.valueOf(log.messages()));
                 assertEquals(Level.INFO, records.get(0).getLevel());
@@ -104,8 +105,8 @@ class RecordKeyResolverTest
                 .name("AE").build();
         MetadataProvider define = defineWithKeys("AE", List.of("USUBJID", "AESEQ", "AESPID"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.OFF, define, null,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.OFF, define, null, NO_RESOLVER, "R1");
 
         assertSame(RowKeySpec.NONE, spec);
         assertTrue(spec.isEmpty());
@@ -122,8 +123,8 @@ class RecordKeyResolverTest
         MetadataProvider define = defineWithKeys("LB",
                 List.of("USUBJID", "LBTESTCD", "VISITNUM", "LBCAT"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.DEFINE_KEY, spec.source());
         // KeySequence order preserved; USUBJID subtracted (carried on its own field); LBCAT
@@ -140,8 +141,8 @@ class RecordKeyResolverTest
                 .col("LBTESTCD", "GLUC").col("LBSEQ", "1").name("LBHE").build();
         MetadataProvider define = defineWithKeys("LB", List.of("USUBJID", "LBTESTCD"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LBHE", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LBHE",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.DEFINE_KEY, spec.source());
         assertEquals(List.of("LBTESTCD"), names(spec));
@@ -157,8 +158,8 @@ class RecordKeyResolverTest
                 .col("USUBJID", "S1").col("IDVAR", "AESEQ").col("IDVARVAL", "3")
                 .col("QNAM", "AESOSP").col("QVAL", "Y").name("SUPPAE").build();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "SUPPAE", FindingKeyMode.DEFINE, null,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "SUPPAE",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.STRUCTURAL, spec.source());
         assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL", "QNAM"), names(spec));
@@ -172,8 +173,8 @@ class RecordKeyResolverTest
                 .col("IDVAR", "AESEQ").col("IDVARVAL", "3").col("RELID", "R01").name("RELREC")
                 .build();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "RELREC", FindingKeyMode.DEFINE, null,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "RELREC",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.STRUCTURAL, spec.source());
         assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL", "RELID"), names(spec));
@@ -187,8 +188,8 @@ class RecordKeyResolverTest
                 .col("USUBJID", "S1").col("IDVAR", "AESEQ").col("IDVARVAL", "3").col("COSEQ", "1")
                 .name("CO").build();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "CO", FindingKeyMode.DEFINE, null, null,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "CO",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.STRUCTURAL, spec.source());
         // COSEQ is the dataset's own sequence variable and is carried on the Violation's seq
@@ -211,8 +212,8 @@ class RecordKeyResolverTest
                         Map.of("name", "LBMETHOD", "role", "Record Qualifier"),
                         Map.of("name", "--SCAT", "role", "Variable Qualifier")));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.FULL, null, library,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.FULL, null, library, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.NATURAL, spec.source());
         // Topic is included (unlike natural_key_variables, whose consuming rule adds --TESTCD
@@ -233,8 +234,8 @@ class RecordKeyResolverTest
                 .col("XXORRES", "1").col("VISITNUM", "1").col("XXDTC", "2020").build();
         MetadataProvider library = CustomDomainWalkFixture.igViewProvider();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(xx, "XX", FindingKeyMode.FULL, null, library,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(xx, oneArgumentPrefix(xx), "XX",
+                FindingKeyMode.FULL, null, library, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.NATURAL, spec.source());
         assertEquals(List.of("XXTESTCD", "XXCAT", "XXORRES", "VISITNUM", "XXDTC"), names(spec));
@@ -259,8 +260,8 @@ class RecordKeyResolverTest
                 List.of(Map.of("name", "LBTESTCD", "role", "Topic"),
                         Map.of("name", "VISITNUM", "role", "Timing")));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, null,
-                library, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.DEFINE, null, library, NO_RESOLVER, "R1");
 
         assertSame(RowKeySpec.NONE, spec);
     }
@@ -272,8 +273,8 @@ class RecordKeyResolverTest
         IDataTable table = MockTable.of().col("USUBJID", "S1").col("LBTESTCD", "GLUC")
                 .col("LBSEQ", "1").name("LB").build();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.FULL, null, null,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.FULL, null, null, NO_RESOLVER, "R1");
 
         assertSame(RowKeySpec.NONE, spec);
     }
@@ -295,8 +296,8 @@ class RecordKeyResolverTest
                 List.of(Map.of("name", "AETERM", "role", "Topic"), Map.of("name", "AESTDTC"),
                         Map.of("name", "AEDECOD", "role", " ")));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.FULL, null, library,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.FULL, null, library, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.NATURAL, spec.source());
         assertEquals(List.of("AETERM"), names(spec));
@@ -356,8 +357,9 @@ class RecordKeyResolverTest
         System.clearProperty(FALLBACK_PROPERTY);
         try
         {
-            RowKeySpec spec = RecordKeyResolver.resolve(lbTable(), "LB", FindingKeyMode.FULL, null,
-                    degradedOver(studyWithRoles(true)), NO_RESOLVER, "R1");
+            RowKeySpec spec = RecordKeyResolver.resolve(lbTable(), oneArgumentPrefix(lbTable()),
+                    "LB", FindingKeyMode.FULL, null, degradedOver(studyWithRoles(true)),
+                    NO_RESOLVER, "R1");
 
             assertNotEquals(KeySource.NATURAL, spec.source());
             assertSame(RowKeySpec.NONE, spec);
@@ -382,15 +384,17 @@ class RecordKeyResolverTest
         System.setProperty(FALLBACK_PROPERTY, "true");
         try
         {
-            RowKeySpec spec = RecordKeyResolver.resolve(lbTable(), "LB", FindingKeyMode.FULL, null,
-                    degradedOver(studyWithRoles(true)), NO_RESOLVER, "R1");
+            RowKeySpec spec = RecordKeyResolver.resolve(lbTable(), oneArgumentPrefix(lbTable()),
+                    "LB", FindingKeyMode.FULL, null, degradedOver(studyWithRoles(true)),
+                    NO_RESOLVER, "R1");
 
             assertEquals(KeySource.NATURAL, spec.source());
             assertEquals(List.of("LBTESTCD", "VISITNUM"), names(spec));
 
             assertSame(RowKeySpec.NONE,
-                    RecordKeyResolver.resolve(lbTable(), "LB", FindingKeyMode.FULL, null,
-                            degradedOver(studyWithRoles(false)), NO_RESOLVER, "R1"));
+                    RecordKeyResolver.resolve(lbTable(), oneArgumentPrefix(lbTable()), "LB",
+                            FindingKeyMode.FULL, null, degradedOver(studyWithRoles(false)),
+                            NO_RESOLVER, "R1"));
         }
         finally
         {
@@ -423,8 +427,8 @@ class RecordKeyResolverTest
                 .col("LBSPID", "SP1").col("LBREFID", "RF1").col("LBSEQ", "1").name("LB").build();
         MetadataProvider define = defineWithKeys("LB", List.of("USUBJID", "LBTESTCD"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.DEFINE_KEY, spec.source());
         // The `--`-prefixed sponsor identifiers resolve against the LB prefix and land after the
@@ -442,8 +446,8 @@ class RecordKeyResolverTest
                 .col("LBTESTCD", "GLUC").col("LBSEQ", "1").name("LB").build();
         MetadataProvider define = defineWithKeys("LB", List.of("LBTESTCD"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         assertEquals(List.of("LBTESTCD", "POOLID"), names(spec));
     }
@@ -457,8 +461,8 @@ class RecordKeyResolverTest
         // A sponsor key consisting only of the two columns the engine already carries.
         MetadataProvider define = defineWithKeys("AE", List.of("USUBJID", "AESEQ"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         // Everything subtracted => nothing left to add beyond USUBJID/SEQ.
         assertSame(RowKeySpec.NONE, spec);
@@ -474,8 +478,8 @@ class RecordKeyResolverTest
         MetadataProvider define = defineWithKeys("ADLB",
                 List.of("USUBJID", "PARAMCD", "AVISITN", "ASEQ"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "ADLB", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "ADLB",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         assertEquals(List.of("PARAMCD", "AVISITN"), names(spec));
         assertFalse(names(spec).contains("ASEQ"));
@@ -488,8 +492,8 @@ class RecordKeyResolverTest
         IDataTable table = MockTable.of().col("USUBJID", "S1").col("AESEQ", "1").col("AETERM", "X")
                 .name("AE").build();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.FULL, null, null,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.FULL, null, null, NO_RESOLVER, "R1");
 
         assertSame(RowKeySpec.NONE, spec);
     }
@@ -498,8 +502,8 @@ class RecordKeyResolverTest
     @Test
     void nullTable_resolvesNone()
     {
-        assertSame(RowKeySpec.NONE, RecordKeyResolver.resolve(null, "AE", FindingKeyMode.FULL, null,
-                null, NO_RESOLVER, "R1"));
+        assertSame(RowKeySpec.NONE, RecordKeyResolver.resolve(null, oneArgumentPrefix(null), "AE",
+                FindingKeyMode.FULL, null, null, NO_RESOLVER, "R1"));
     }
 
 
@@ -509,8 +513,8 @@ class RecordKeyResolverTest
         IDataTable table = MockTable.of().col("RDOMAIN", "AE", "AE").col("USUBJID", "S1", "S2")
                 .col("IDVAR", "AESEQ", null).col("IDVARVAL", "3", "4").col("QNAM", "Q1", "Q2")
                 .name("SUPPAE").build();
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "SUPPAE", FindingKeyMode.DEFINE, null,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "SUPPAE",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
 
         assertEquals(Map.of("RDOMAIN", "AE", "IDVAR", "AESEQ", "IDVARVAL", "3", "QNAM", "Q1"),
                 RecordKeyResolver.readRowKeys(table, spec, 0));
@@ -530,8 +534,8 @@ class RecordKeyResolverTest
         assertTrue(RecordKeyResolver.readRowKeys(table, RowKeySpec.NONE, 0).isEmpty());
 
         MetadataProvider define = defineWithKeys("AE", List.of("USUBJID"));
-        RowKeySpec none = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec none = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
         assertTrue(RecordKeyResolver.readRowKeys(table, none, -1).isEmpty());
     }
 
@@ -544,8 +548,8 @@ class RecordKeyResolverTest
         IDataTable table = MockTable.of().col("USUBJID", "S1").col("AESEQ", "1")
                 .col("AESPID", "SP1").col("AETERM", "X").name("AE").build();
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.DEFINE, null, null,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
 
         assertEquals(List.of("AESPID"), names(spec));
         assertEquals(KeySource.SPONSOR_ID, spec.source());
@@ -562,8 +566,8 @@ class RecordKeyResolverTest
                 .col("USUBJID", "S1").col("AESEQ", "1").col("AETERM", "X").name("AE").build();
         MetadataProvider define = defineWithKeys("AE", List.of("STUDYID", "USUBJID", "AESEQ"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         // Everything in the declared key is either constant or already carried => no key at all.
         assertSame(RowKeySpec.NONE, spec);
@@ -582,8 +586,8 @@ class RecordKeyResolverTest
                 .build();
         MetadataProvider define = defineWithKeys("AE", List.of("USUBJID", "AESEQ", "AETERM"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "AE", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "AE",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         // USUBJID and AESEQ subtracted despite the case difference; names come back in the data
         // set's own spelling so the per-row read resolves.
@@ -603,8 +607,8 @@ class RecordKeyResolverTest
         // A sponsor key that repeats a column and already contains the always-append LBSPID.
         when(define.getKeyVariables("LB")).thenReturn(List.of("LBTESTCD", "LBSPID", "LBTESTCD"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.DEFINE, define,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.DEFINE, define, null, NO_RESOLVER, "R1");
 
         assertEquals(List.of("LBTESTCD", "LBSPID"), names(spec));
     }
@@ -626,8 +630,8 @@ class RecordKeyResolverTest
                 .variable("LB", Map.of("name", "LBTESTCD", "role", "Topic"))
                 .variable("LB", Map.of("name", "VISITNUM", "role", "Timing"));
 
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", FindingKeyMode.FULL, null, library,
-                NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "LB",
+                FindingKeyMode.FULL, null, library, NO_RESOLVER, "R1");
 
         assertEquals(KeySource.NATURAL, spec.source());
         assertEquals(List.of("LBTESTCD", "VISITNUM"), names(spec));
@@ -639,8 +643,10 @@ class RecordKeyResolverTest
     void aTableWithoutColumns_resolvesNone()
     {
         IDataTable empty = RealTables.of("AE").build();
-        assertSame(RowKeySpec.NONE, RecordKeyResolver.resolve(empty, "AE", FindingKeyMode.FULL,
-                defineWithKeys("AE", List.of("USUBJID")), null, NO_RESOLVER, "R1"));
+        assertSame(RowKeySpec.NONE,
+                RecordKeyResolver.resolve(empty, oneArgumentPrefix(empty), "AE",
+                        FindingKeyMode.FULL, defineWithKeys("AE", List.of("USUBJID")), null,
+                        NO_RESOLVER, "R1"));
     }
 
 
@@ -655,8 +661,8 @@ class RecordKeyResolverTest
         IDataTable table = RealTables.of("SUPPAE").str("RDOMAIN", "AE", "AE", "AE")
                 .str("IDVAR", "AESEQ", "AESEQ", "AESEQ").str("IDVARVAL", "3", "4", "3")
                 .str("QNAM", "Q1", "Q1", "Q1").build();
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "SUPPAE", FindingKeyMode.DEFINE, null,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "SUPPAE",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
         Map<String, String> row0 = RecordKeyResolver.readRowKeys(table, spec, 0);
         Map<String, String> row1 = RecordKeyResolver.readRowKeys(table, spec, 1);
         Map<String, String> row2 = RecordKeyResolver.readRowKeys(table, spec, 2);
@@ -688,14 +694,14 @@ class RecordKeyResolverTest
     {
         IDataTable sponsor = MockTable.of().col("DOMAIN", "XR").col("RDOMAIN", "AE")
                 .col("IDVAR", "AESEQ").col("IDVARVAL", "3").name("XR").build();
-        RowKeySpec none = RecordKeyResolver.resolve(sponsor, "XR", FindingKeyMode.DEFINE, null,
-                null, NO_RESOLVER, "R1");
+        RowKeySpec none = RecordKeyResolver.resolve(sponsor, oneArgumentPrefix(sponsor), "XR",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
         assertEquals(KeySource.NONE, none.source());
         assertEquals(List.of(), names(none));
         IDataTable renamed = MockTable.of().col("DOMAIN", "CO").col("RDOMAIN", "AE")
                 .col("IDVAR", "AESEQ").col("IDVARVAL", "3").name("COX").build();
-        RowKeySpec co = RecordKeyResolver.resolve(renamed, "CO", FindingKeyMode.DEFINE, null, null,
-                NO_RESOLVER, "R1");
+        RowKeySpec co = RecordKeyResolver.resolve(renamed, oneArgumentPrefix(renamed), "CO",
+                FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
         assertEquals(KeySource.STRUCTURAL, co.source());
         assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL"), names(co));
     }
@@ -716,8 +722,8 @@ class RecordKeyResolverTest
             MockTable t = MockTable.of().col("DOMAIN", "CO").col("RDOMAIN", "AE")
                     .col("IDVAR", "AESEQ").col("IDVARVAL", "3");
             IDataTable table = (name == null ? t : t.name(name)).build();
-            RowKeySpec spec = RecordKeyResolver.resolve(table, "CO", FindingKeyMode.DEFINE, null,
-                    null, NO_RESOLVER, "R1");
+            RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "CO",
+                    FindingKeyMode.DEFINE, null, null, NO_RESOLVER, "R1");
             assertEquals(KeySource.STRUCTURAL, spec.source(), String.valueOf(name));
             assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL"), names(spec));
         }
@@ -735,12 +741,13 @@ class RecordKeyResolverTest
         IDataTable xx = MockTable.of().col("XXTESTCD", "T1").col("XXSEQ", "1").name("XX").build();
         IDataTable parent = MockTable.of().col("USUBJID", "S1").name("DM").build();
         MetadataProvider library = new ResolverReadingLibrary();
-        RowKeySpec spec = RecordKeyResolver.resolve(xx, "XX", FindingKeyMode.FULL, null, library,
-                name -> "DM".equals(name) ? parent : null, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(xx, oneArgumentPrefix(xx), "XX",
+                FindingKeyMode.FULL, null, library, name -> "DM".equals(name) ? parent : null,
+                "R1");
         assertEquals(KeySource.NATURAL, spec.source());
         assertEquals(List.of("XXTESTCD"), names(spec));
-        RowKeySpec without = RecordKeyResolver.resolve(xx, "XX", FindingKeyMode.FULL, null, library,
-                null, "R1");
+        RowKeySpec without = RecordKeyResolver.resolve(xx, oneArgumentPrefix(xx), "XX",
+                FindingKeyMode.FULL, null, library, null, "R1");
         assertEquals(List.of(), names(without), "no resolver: the walk sees no DM");
     }
 
@@ -829,5 +836,81 @@ class RecordKeyResolverTest
         {
             return null;
         }
+    }
+
+    /**
+     * {@code PLAN-bugfix-split-member-row-identity} SRI-T2: on a split {@code QSCG} the subtracted
+     * sequence column is the run's {@code --SEQ} ({@code QSSEQ}), the column the finding carries as
+     * {@code SEQ} — so it is never also a key column. Before the fix the key looked for
+     * {@code QSCGSEQ} and kept {@code QSSEQ}.
+     */
+    @Test
+    void aSplitMembersDashDashSeqIsSubtractedFromItsKey()
+    {
+        IDataTable table = MockTable.of().col("DOMAIN", "QS").col("USUBJID", "S1")
+                .col("QSTESTCD", "Q1").col("QSSEQ", "1").name("QSCG").build();
+        MetadataProvider define = defineWithKeys("QSCG", List.of("USUBJID", "QSTESTCD", "QSSEQ"));
+
+        RowKeySpec spec = RecordKeyResolver.resolve(table, "QS", "QSCG", FindingKeyMode.DEFINE,
+                define, null, NO_RESOLVER, "R1");
+
+        assertEquals(List.of("QSTESTCD"), names(spec));
+    }
+
+
+    /**
+     * SRI-T2 (SRI-D3): the {@code --SPID} always-append reads the run's prefix, so a
+     * {@code DOMAIN}-less {@code LBCH} the Define declares {@code LB} appends {@code LBSPID}; the
+     * one-argument re-derivation named it by its file and appended nothing.
+     */
+    @Test
+    void theAlwaysAppendReadsTheRunsPrefix()
+    {
+        IDataTable table = MockTable.of().col("USUBJID", "S1").col("LBSPID", "X-1")
+                .col("LBSEQ", "1").name("LBCH").build();
+
+        RowKeySpec spec = RecordKeyResolver.resolve(table, "LB", "LBCH", FindingKeyMode.DEFINE,
+                null, null, NO_RESOLVER, "R1");
+
+        assertEquals(List.of("LBSPID"), names(spec));
+    }
+
+
+    /**
+     * SRI-D2: one definition — {@link RecordKeyResolver#sequenceColumn} is the column
+     * {@code RuleRunner.readRowIdentity} reads, on every SRI-T1 shape.
+     */
+    @Test
+    void theSequenceColumnIsTheOneTheRowIdentityReads()
+    {
+        record Shape(IDataTable table, String prefix, String name, String column, String value)
+        {
+        }
+        List<Shape> shapes = List.of(
+                new Shape(MockTable.of().name("QSCG").col("DOMAIN", "QS").col("QSSEQ", "7").build(),
+                        "QS", "QSCG", "QSSEQ", "7"),
+                new Shape(MockTable.of().name("APMH").col("APID", "A").col("MHSEQ", "3").build(),
+                        "MH", "APMH", "MHSEQ", "3"),
+                new Shape(
+                        MockTable.of().name("QSCG").col("QSCGSEQ", "99").col("QSSEQ", "5").build(),
+                        "QS", "QSCG", "QSSEQ", "5"),
+                new Shape(MockTable.of().name("LB").col("DOMAIN", "VS").col("LBSEQ", "4").build(),
+                        "VS", "LB", "LBSEQ", "4"),
+                new Shape(MockTable.of().name("ADAE").col("DOMAIN", "AE").col("AESEQ", "11")
+                        .col("ASEQ", "1").build(), "AE", "ADAE", "ASEQ", "1"),
+                new Shape(MockTable.of().name("SUPPAE").col("QNAM", "X").build(), "", "SUPPAE",
+                        null, null),
+                new Shape(MockTable.of().name("DM").col("AGE", "1").build(), "DM", "DM", null,
+                        null));
+        for (Shape sh : shapes)
+        {
+            assertEquals(sh.column(), RecordKeyResolver.sequenceColumn(sh.table().getMetaData(),
+                    sh.prefix(), sh.name()), sh.name());
+            assertEquals(sh.value(),
+                    RuleRunner.readRowIdentity(sh.table(), sh.prefix(), sh.name(), 0).seq(),
+                    "readRowIdentity reads sequenceColumn's column on " + sh.name());
+        }
+        assertEquals("ASEQ", RecordKeyResolver
+                .sequenceColumn(MockTable.of().col("ASEQ", "1").build().getMetaData(), null, null));
     }
 }

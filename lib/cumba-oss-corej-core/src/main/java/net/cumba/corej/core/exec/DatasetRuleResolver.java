@@ -206,9 +206,14 @@ public class DatasetRuleResolver
         // in Scope.Variables entries (first-row DOMAIN value, falling back to the unsplit table
         // name) — derived once per dataset, mirroring execution-time resolution.
         // EC-36: Scope.Variables entries are variable names -> variable prefix.
+        // SRI-D11 (PLAN-bugfix-split-member-row-identity): the prefix of the domain code the run
+        // hands RuleRunner (LibraryValidator's two-argument cdiscDomainOf on this resolver), so a
+        // DOMAIN-less member the Define declares reads --SEQ as LBSEQ here exactly as its checks
+        // do — never the one-argument domainPrefix, which names it by its file (LBCHSEQ).
+        String declaredBase = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table,
+                datasetResolver);
         String scopeDomainPrefix = Objects.requireNonNullElse(
-                DatasetIdentity.variableWildcardPrefix(table, DatasetIdentity.domainPrefix(table)),
-                "");
+                DatasetIdentity.variableWildcardPrefix(table, declaredBase), "");
 
         // Data-driven canonical base name for split detection in domain scope matching (mirrors
         // Python SDTMDatasetMetadata.unsplit_name): reads the DOMAIN/RDOMAIN columns so a dataset
@@ -223,8 +228,6 @@ public class DatasetRuleResolver
         // definition, DatasetIdentity.scopeBase, which ds_domain() answers too
         // (PLAN-engine-gap-split-domain-family-seq SDF-D15).
         String scopeUnsplitName = DatasetIdentity.scopeBase(table, datasetResolver);
-        String declaredBase = net.cumba.corej.core.metadata.CdiscDomainResolver.cdiscDomainOf(table,
-                datasetResolver);
 
         // Fix #117/#118/#119: per-dataset ADaM data-structure + subclass determination for the
         // Scope.Data_Structures / Scope.Subclasses gates. Computed once per dataset; the

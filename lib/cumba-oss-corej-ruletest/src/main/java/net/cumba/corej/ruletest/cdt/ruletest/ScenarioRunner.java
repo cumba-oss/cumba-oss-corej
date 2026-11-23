@@ -256,16 +256,57 @@ public final class ScenarioRunner
      * @param notExecutedReason
      *            {@code status + ": " + statusMessage} when the rule did not execute, else
      *            {@code null}
+     * @param providerSkipCause
+     *            the provider skip cause when the rule did not execute, else {@code null}
+     * @param sequenceColumn
+     *            the column the run read its findings' sequence from ({@link #sequenceColumnOf}, on
+     *            the declared resolver, {@code #define-xml} included) — the key every {@code SEQ}
+     *            location pin names ({@code PLAN-bugfix-split-member-row-identity} SRI-D12);
+     *            {@link ViolationLocationCheck.SequenceColumn#NONE} for an outcome built from raw
+     *            results
      */
     public record EvalOutcome(boolean violated, boolean executed, boolean errored,
             List<Violation> violations, long totalCount, boolean truncated,
             @Nullable String notExecutedReason,
-            net.cumba.corej.core.exec.@Nullable ProviderSkipCause providerSkipCause)
+            net.cumba.corej.core.exec.@Nullable ProviderSkipCause providerSkipCause,
+            ViolationLocationCheck.SequenceColumn sequenceColumn)
     {
 
         public EvalOutcome
         {
             violations = List.copyOf(violations);
+            java.util.Objects.requireNonNull(sequenceColumn, "sequenceColumn");
+        }
+
+
+        /**
+         * An outcome without a known sequence column (built from raw results; it pins no
+         * {@code SEQ}).
+         *
+         * @param violated
+         *            whether the rule fired
+         * @param executed
+         *            whether it ran
+         * @param errored
+         *            whether it errored
+         * @param violations
+         *            its violations
+         * @param totalCount
+         *            the violation count
+         * @param truncated
+         *            whether the violations were capped
+         * @param notExecutedReason
+         *            why it did not run, or {@code null}
+         * @param providerSkipCause
+         *            the provider skip cause, or {@code null}
+         */
+        public EvalOutcome(boolean violated, boolean executed, boolean errored,
+                List<Violation> violations, long totalCount, boolean truncated,
+                @Nullable String notExecutedReason,
+                net.cumba.corej.core.exec.@Nullable ProviderSkipCause providerSkipCause)
+        {
+            this(violated, executed, errored, violations, totalCount, truncated, notExecutedReason,
+                    providerSkipCause, ViolationLocationCheck.SequenceColumn.NONE);
         }
 
 
@@ -292,7 +333,7 @@ public final class ScenarioRunner
                 @Nullable String notExecutedReason)
         {
             this(violated, executed, errored, violations, totalCount, truncated, notExecutedReason,
-                    null);
+                    null, ViolationLocationCheck.SequenceColumn.NONE);
         }
     }
 
@@ -696,14 +737,31 @@ public final class ScenarioRunner
         // the library slot), so the library is resolved FIRST; its stop is honoured only for an
         // in-scope primary, below, exactly where it was before.
         // TX-D9 / X-43: the scenario's #use-case is judged first, as production judges it
-        DatasetResolver.WithInventory resolver = aScenario.resolver();
+        // PLAN-bugfix-split-member-row-identity SRI-D6: the define axis comes FIRST — one parse
+        // (a #define-xml sidecar: the production wiring, define provider + VLM resolver from the
+        // same parsed model; else the synthetic map-backed #define double) feeds the scope gate,
+        // the out-of-scope absence record and the run. A sidecar that cannot be read is a SIDECAR
+        // stop before any scope verdict, as production cannot proceed on an unreadable Define.
+        DefineAxis define = defineAxis(aScenario, aScenarioFile, aEnvironment);
+        if (define.stop() != null)
+        {
+            return new ScenarioEvaluation(ScopeGate.IN, null, List.of(), define.stop());
+        }
+        // SRI-D5: the scope gate, the class ladder and the Scope.Scenarios axis judge the member
+        // on the resolver the run reads - the Define's declared domains included (EB2, one
+        // wiring, as LibraryValidator.buildResolver) - so a DOMAIN-less FACE its sidecar declares
+        // FA is scoped FA, exactly as DatasetRuleResolver scopes it
+        DatasetResolver.WithInventory resolver = DatasetResolver.WithInventory
+                .withDeclaredDomains(aScenario.resolver(), define.provider());
         // Inline provider for normal scenarios; a real CDISC-Library provider for #library-ref
         // scenarios (aborts when no Library is configured).
         LibraryResolution libraryResolution = resolveLibrary(aScenario, aEnvironment.store(),
                 aEnvironment.companions());
-        String scopeMismatch = ScenarioScopeGate.describeScopeMismatch(aRule,
-                aScenario.getUseCase(), aPrimary, ScenarioDeclaredScopeProvider
-                        .datasetClass(aPrimary, libraryResolution.provider(), resolver));
+        String scopeMismatch = ScenarioScopeGate
+                .describeScopeMismatch(
+                        aRule, aScenario.getUseCase(), aPrimary, ScenarioDeclaredScopeProvider
+                                .datasetClass(aPrimary, libraryResolution.provider(), resolver),
+                        resolver);
         if (scopeMismatch != null)
         {
             // Review F2: an out-of-scope primary is a NON-EXECUTION, exactly like a
@@ -721,7 +779,7 @@ public final class ScenarioRunner
                 return new ScenarioEvaluation(gate, null, List.of(),
                         new Stop(Outcome.FAIL, "SCOPE", scopeFailure(aScenario, scopeMismatch)));
             }
-            return outOfScope(aRule, aScenario, gate, aScenarioFile, aEnvironment);
+            return outOfScope(aRule, aScenario, gate, resolver);
         }
 
         if (libraryResolution.stop() != null)
@@ -735,7 +793,8 @@ public final class ScenarioRunner
         String scenarioMismatch;
         try
         {
-            scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, aPrimary, library);
+            scenarioMismatch = ScenarioScopeGate.describeScenarioMismatch(aRule, aPrimary, library,
+                    resolver);
         }
         catch (ScenarioScopeGate.UndeclarableScenarioException e)
         {
@@ -752,29 +811,12 @@ public final class ScenarioRunner
                 return new ScenarioEvaluation(gate, null, List.of(),
                         new Stop(Outcome.FAIL, "SCOPE", scopeFailure(aScenario, scenarioMismatch)));
             }
-            return outOfScope(aRule, aScenario, gate, aScenarioFile, aEnvironment);
+            return outOfScope(aRule, aScenario, gate, resolver);
         }
 
-        // Define axis: a #define-xml sidecar yields the production wiring (define provider + VLM
-        // resolver from the same parsed model); else the synthetic map-backed #define double.
-        MetadataProvider defineProvider = aScenario.getDefine();
-        VlmResolver vlm = null;
-        if (aScenario.getDefineXml() != null)
-        {
-            OdmDefineXMLProvider parsed;
-            try
-            {
-                parsed = parseDefineXml(aScenarioFile, aScenario.getDefineXml(),
-                        aEnvironment.sidecars());
-            }
-            catch (IOException | UncheckedIOException e)
-            {
-                return new ScenarioEvaluation(ScopeGate.IN, null, List.of(), new Stop(Outcome.FAIL,
-                        "SIDECAR", e.getMessage() == null ? e.toString() : e.getMessage()));
-            }
-            defineProvider = new DefineXmlMetadataProvider(parsed, null);
-            vlm = VlmResolver.from(parsed.metaDataVersion());
-        }
+        // the define axis, parsed once above (SRI-D6)
+        MetadataProvider defineProvider = define.provider();
+        VlmResolver vlm = define.vlm();
 
         // Declared ADaM scope axis (structure= / subclass=). RuleRunner re-applies the
         // Data_Structures / Subclasses gates at execution time and reads the DECLARED tier from
@@ -812,8 +854,9 @@ public final class ScenarioRunner
         List<RuleExecutionResult> results = new ArrayList<>();
         // PLAN-bugfix-engine-leftovers EB2 (EB-Q2 (c)): the scenario's Define declares the domain
         // of a zero-row / DOMAIN-less member exactly as the production resolver does
-        // (LibraryValidator.buildResolver) — one wiring, DatasetResolver.WithInventory
-        resolver = DatasetResolver.WithInventory.withDeclaredDomains(resolver, defineProvider);
+        // (LibraryValidator.buildResolver) — one wiring, DatasetResolver.WithInventory: the
+        // resolver built ahead of the scope gate (SRI-D5); the declared-scope slots installed
+        // since delegate getDeclaredDatasetDomain, so the declaration read is the same
         // PLAN-engine-gap-split-domain-family-seq SDF-D1 (FW-P1-1): the engine is handed the
         // dataset's CDISC domain code exactly as the product computes it (LibraryValidator's
         // cdiscDomainOf on the declared resolver), never the file name - on a split QSCG with
@@ -883,30 +926,112 @@ public final class ScenarioRunner
      * the same {@code SIDECAR} stop.
      */
     private static ScenarioEvaluation outOfScope(Rule aRule, RuleTestScenario aScenario,
-            ScopeGate aGate, @Nullable Path aScenarioFile, RunEnvironment aEnvironment)
+            ScopeGate aGate, DatasetResolver.WithInventory aDeclaredResolver)
     {
         if (aScenario.getAbsentDatasets().isEmpty())
         {
             return new ScenarioEvaluation(aGate, null, List.of(), null);
         }
-        MetadataProvider define = aScenario.getDefine();
-        if (aScenario.getDefineXml() != null)
-        {
-            try
-            {
-                define = new DefineXmlMetadataProvider(parseDefineXml(aScenarioFile,
-                        aScenario.getDefineXml(), aEnvironment.sidecars()), null);
-            }
-            catch (IOException | UncheckedIOException e)
-            {
-                return new ScenarioEvaluation(aGate, null, List.of(), new Stop(Outcome.FAIL,
-                        "SIDECAR", e.getMessage() == null ? e.toString() : e.getMessage()));
-            }
-        }
-        DatasetResolver.WithInventory resolver = DatasetResolver.WithInventory
-                .withDeclaredDomains(aScenario.resolver(), define);
         return new ScenarioEvaluation(aGate, null, List.of(), null,
-                ScopeAbsence.of(aRule, resolver, aScenario.getUseCase()));
+                ScopeAbsence.of(aRule, aDeclaredResolver, aScenario.getUseCase()));
+    }
+
+    /**
+     * The scenario's define axis: the parsed {@code #define-xml} sidecar (define provider + VLM
+     * resolver from one parsed model), else the inline {@code #define} double, else none — or the
+     * {@code SIDECAR} stop when the sidecar cannot be read.
+     *
+     * @param provider
+     *            the define provider, or {@code null}
+     * @param vlm
+     *            the VLM resolver of a parsed sidecar, or {@code null}
+     * @param stop
+     *            the {@code SIDECAR} stop, or {@code null}
+     */
+    private record DefineAxis(@Nullable MetadataProvider provider, @Nullable VlmResolver vlm,
+            @Nullable Stop stop)
+    {
+    }
+
+    private static DefineAxis defineAxis(RuleTestScenario aScenario, @Nullable Path aScenarioFile,
+            RunEnvironment aEnvironment)
+    {
+        if (aScenario.getDefineXml() == null)
+        {
+            return new DefineAxis(aScenario.getDefine(), null, null);
+        }
+        try
+        {
+            OdmDefineXMLProvider parsed = parseDefineXml(aScenarioFile, aScenario.getDefineXml(),
+                    aEnvironment.sidecars());
+            return new DefineAxis(new DefineXmlMetadataProvider(parsed, null),
+                    VlmResolver.from(parsed.metaDataVersion()), null);
+        }
+        catch (IOException | UncheckedIOException e)
+        {
+            return new DefineAxis(null, null, new Stop(Outcome.FAIL, "SIDECAR",
+                    e.getMessage() == null ? e.toString() : e.getMessage()));
+        }
+    }
+
+
+    /**
+     * The resolver {@link #evaluate} judges and runs a scenario on: its own resolver with the
+     * domains its Define declares — the parsed {@code #define-xml} sidecar when
+     * {@code aScenarioFile} is given, else the inline {@code #define} (as
+     * {@link #engineDomainOf(RuleTestScenario)} documents it) —
+     * {@code PLAN-bugfix-split-member-row-identity} SRI-D7, so a corpus-side reader of the scope
+     * gate judges exactly what the runner judges.
+     *
+     * @param aScenario
+     *            the scenario
+     * @param aScenarioFile
+     *            its file, or {@code null} (no sidecar is read)
+     * @param aEnvironment
+     *            the run environment (its sidecar tree)
+     * @return the declared resolver
+     * @throws UncheckedIOException
+     *             when the scenario's {@code #define-xml} sidecar cannot be read
+     */
+    public static DatasetResolver.WithInventory declaredResolver(RuleTestScenario aScenario,
+            @Nullable Path aScenarioFile, RunEnvironment aEnvironment)
+    {
+        MetadataProvider define = aScenario.getDefine();
+        if (aScenarioFile != null && aScenario.getDefineXml() != null)
+        {
+            DefineAxis axis = defineAxis(aScenario, aScenarioFile, aEnvironment);
+            if (axis.stop() != null)
+            {
+                throw new UncheckedIOException(new IOException(axis.stop().detail()));
+            }
+            define = axis.provider();
+        }
+        return DatasetResolver.WithInventory.withDeclaredDomains(aScenario.resolver(), define);
+    }
+
+
+    /**
+     * The column a run on {@code aPrimary} reads its findings' sequence from — the engine's own
+     * definition ({@code RecordKeyResolver.sequenceColumn}) under the variable prefix the engine
+     * derives from {@code aEngineDomain} — so a {@code SEQ} location pin names the column the
+     * finding's {@code SEQ} came from ({@code PLAN-bugfix-split-member-row-identity} SRI-D12).
+     *
+     * @param aPrimary
+     *            the primary dataset
+     * @param aEngineDomain
+     *            the domain code the engine is handed ({@link #engineDomainOf})
+     * @return the sequence column, {@link ViolationLocationCheck.SequenceColumn#NONE} when it has
+     *         none
+     */
+    public static ViolationLocationCheck.SequenceColumn sequenceColumnOf(OverlayDataTable aPrimary,
+            @Nullable String aEngineDomain)
+    {
+        String column = net.cumba.corej.core.exec.RecordKeyResolver.sequenceColumn(
+                aPrimary.getMetaData(), net.cumba.corej.core.exec.DatasetIdentity
+                        .variableWildcardPrefix(aPrimary, aEngineDomain),
+                aPrimary.getMetaData().getName());
+        return column == null ? ViolationLocationCheck.SequenceColumn.NONE
+                : new ViolationLocationCheck.SequenceColumn(column);
     }
 
 
@@ -1389,6 +1514,9 @@ public final class ScenarioRunner
         // the TEMPLATE — testing a column literally named '&VAR&', which no fixture can have.
         TokenExpander.Context expansionContext = new TokenExpander.Context(
                 ScopeVariableSource.of(aResolver, aPrimary), aLibrary, aDomain);
+        // SRI-D12 (CL-P64 LOW-1): computed once, for both executing yields, so neither can drop
+        // the column the run read
+        ViolationLocationCheck.SequenceColumn sequenceColumn = sequenceColumnOf(aPrimary, aDomain);
         return switch (WildcardExpander.tryExpand(aRule, aPrimary.getMetaData(), expansionContext))
         {
         case WildcardExpander.ExpansionResult.NotApplicable _ ->
@@ -1404,7 +1532,7 @@ public final class ScenarioRunner
             yield new EvalOutcome(!r.isError() && r.hasViolations(), ran, r.isError(), v,
                     r.isError() ? 0 : r.getViolationCount(), !r.isError() && r.isTruncated(),
                     ran ? null : r.getStatus() + ": " + r.getStatusMessage(),
-                    ran ? null : r.getProviderSkipCause());
+                    ran ? null : r.getProviderSkipCause(), sequenceColumn);
         }
         // No matching column: the rule does not apply to this fixture, so nothing was exercised.
         // Reported as not-executed so an expect=noViolation scenario cannot pass vacuously when
@@ -1468,7 +1596,8 @@ public final class ScenarioRunner
                 truncated |= res.isTruncated();
             }
             yield new EvalOutcome(violated, executed, errored, all, total, truncated,
-                    executed ? null : notExecuted, executed ? null : notExecutedCause);
+                    executed ? null : notExecuted, executed ? null : notExecutedCause,
+                    sequenceColumn);
         }
         };
     }

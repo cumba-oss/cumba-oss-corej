@@ -26,6 +26,10 @@ import org.junit.jupiter.api.Test;
 class ViolationLocationCheckTest
 {
 
+    /** The sequence column of the {@code AE} fixtures (SRI-D12: the pin key is the column). */
+    private static final ViolationLocationCheck.SequenceColumn AESEQ = new ViolationLocationCheck.SequenceColumn(
+            "AESEQ");
+
     // AE: row 1 = (001,1,Y), row 2 = (001,2,N), row 3 = (002,1,Maybe). AESEQ is Num.
     private static final String DATASET = """
             dataset AE
@@ -260,7 +264,7 @@ class ViolationLocationCheckTest
     void toExpectations_valueBased_emitsRowAndIdentityPins()
     {
         Violation v = new Violation(2, Map.of(), "002", "1", Map.of(), null, null);
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, AESEQ);
         assertEquals(1, e.count());
         assertEquals(1, e.ats().size());
         ExpectedViolation ev = e.ats().get(0);
@@ -279,7 +283,7 @@ class ViolationLocationCheckTest
     void toExpectations_nonValueBased_carriesDollarPins()
     {
         Violation v = new Violation(0, Map.of("variable_name", "AEFOO", "$allowed", "[A, B]"));
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, false, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, false, AESEQ);
         assertEquals(1, e.ats().size());
         ExpectedViolation ev = e.ats().get(0);
         assertNull(ev.getRow());
@@ -299,7 +303,7 @@ class ViolationLocationCheckTest
     {
         Violation v = new Violation(2, Map.of("$dataset_size", "6000000000"), "002", "1", Map.of(),
                 null, null);
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, AESEQ);
         assertEquals(1, e.ats().size());
         ExpectedViolation ev = e.ats().get(0);
         assertEquals(3, ev.getRow());
@@ -320,7 +324,7 @@ class ViolationLocationCheckTest
         RuleTestScenario base = scn("#note plain");
         Violation v = new Violation(2, Map.of("$dataset_size", "6000000000"), "002", "1", Map.of(),
                 null, null);
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, AESEQ);
         RuleTestScenario withExp = base.toBuilder().expectViolationCount(e.count())
                 .clearExpectedViolations().expectedViolations(e.ats()).build();
         assertTrue(
@@ -339,7 +343,7 @@ class ViolationLocationCheckTest
     void toExpectations_truncated_countOnly()
     {
         Expectations e = ViolationLocationCheck.toExpectations(List.of(row(2)), 99, true, true,
-                "AE");
+                AESEQ);
         assertEquals(99, e.count());
         assertTrue(e.ats().isEmpty());
     }
@@ -353,7 +357,7 @@ class ViolationLocationCheckTest
         Violation noPin = new Violation(0, Map.of());
         Violation pinned = new Violation(1, Map.of("variable_name", "X"));
         Expectations e = ViolationLocationCheck.toExpectations(List.of(noPin, pinned), 2, false,
-                false, "AE");
+                false, AESEQ);
         assertEquals(2, e.count());
         assertTrue(e.ats().isEmpty());
     }
@@ -365,7 +369,7 @@ class ViolationLocationCheckTest
         // Emitter output, fed back as a scenario's expectations, verifies as a pass.
         RuleTestScenario base = scn("#note plain");
         Violation v = new Violation(2, Map.of(), "002", "1", Map.of(), null, null);
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, AESEQ);
         RuleTestScenario withExp = base.toBuilder().expectViolationCount(e.count())
                 .clearExpectedViolations().expectedViolations(e.ats()).build();
         assertTrue(
@@ -616,7 +620,7 @@ class ViolationLocationCheckTest
     {
         Violation v = new Violation(0, Map.of("variable_name", "AEFOO"), null, null, Map.of(), null,
                 null, null, List.of("AESER", "USUBJID"));
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, false, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, false, AESEQ);
 
         assertEquals(1, e.ats().size());
         ExpectedViolation at = e.ats().get(0);
@@ -640,7 +644,7 @@ class ViolationLocationCheckTest
         // A presence-class dataset verdict projects nothing but names: before V8 (b) such a
         // violation had no pin at all and the emitter fell back to count-only.
         Violation v = nameOnly("AESER");
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, false, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, false, AESEQ);
         assertEquals(1, e.ats().size(), e.toString());
         assertEquals(List.of("AESER"), e.ats().get(0).getNameOnly());
     }
@@ -651,7 +655,7 @@ class ViolationLocationCheckTest
     {
         Violation v = new Violation(2, Map.of(), "002", "1", Map.of(), null, null, null,
                 List.of("AESER"));
-        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, "AE");
+        Expectations e = ViolationLocationCheck.toExpectations(List.of(v), 1, false, true, AESEQ);
         ExpectedViolation at = e.ats().get(0);
         assertEquals(3, at.getRow());
         assertEquals(List.of("AESER"), at.getNameOnly());
@@ -939,10 +943,10 @@ class ViolationLocationCheckTest
     @Test
     void toExpectations_countIsTheTotalWhenKnownElseTheListSize()
     {
-        assertEquals(0, ViolationLocationCheck.toExpectations(List.of(row(2)), 0, true, true, "AE")
+        assertEquals(0, ViolationLocationCheck.toExpectations(List.of(row(2)), 0, true, true, AESEQ)
                 .count());
-        assertEquals(1, ViolationLocationCheck.toExpectations(List.of(row(2)), -1, true, true, "AE")
-                .count());
+        assertEquals(1, ViolationLocationCheck
+                .toExpectations(List.of(row(2)), -1, true, true, AESEQ).count());
     }
 
 
@@ -952,19 +956,19 @@ class ViolationLocationCheckTest
         Violation third = new Violation(2, Map.of(), "001", "1", Map.of(), null, null);
         Violation first = new Violation(0, Map.of(), "002", "1", Map.of(), null, null);
         Expectations byRow = ViolationLocationCheck.toExpectations(List.of(third, first), 2, false,
-                true, "AE");
+                true, AESEQ);
         assertEquals(List.of(1, 3), byRow.ats().stream().map(ExpectedViolation::getRow).toList());
 
         Expectations byPins = ViolationLocationCheck
                 .toExpectations(
                         List.of(new Violation(0, Map.of("variable_name", "B")),
                                 new Violation(0, Map.of("variable_name", "A"))),
-                        2, false, false, "AE");
+                        2, false, false, AESEQ);
         assertEquals(List.of(Map.of("variable_name", "A"), Map.of("variable_name", "B")),
                 byPins.ats().stream().map(ExpectedViolation::getConstraints).toList());
 
         Expectations byNames = ViolationLocationCheck.toExpectations(
-                List.of(nameOnly("AESER"), nameOnly("AEDECOD")), 2, false, false, "AE");
+                List.of(nameOnly("AESER"), nameOnly("AEDECOD")), 2, false, false, AESEQ);
         assertEquals(List.of(List.of("AEDECOD"), List.of("AESER")),
                 byNames.ats().stream().map(ExpectedViolation::getNameOnly).toList());
     }

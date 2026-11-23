@@ -32,7 +32,7 @@ class RuleRunnerProjectionCompletenessTest
         IDataTable table = MockTable.of().col("USUBJID", "S1-001").col("ASEQ", "7")
                 .col("AVAL", "1.0").build();
 
-        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(table, "ADAE", 0);
+        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(table, "ADAE", "ADAE", 0);
 
         assertEquals("S1-001", ri.usubjid());
         assertEquals("7", ri.seq());
@@ -45,7 +45,7 @@ class RuleRunnerProjectionCompletenessTest
         IDataTable table = MockTable.of().col("USUBJID", "S1-001").col("AESEQ", "3")
                 .col("ASEQ", "9").build();
 
-        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(table, "AE", 0);
+        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(table, "AE", "AE", 0);
 
         assertEquals("3", ri.seq());
     }
@@ -57,7 +57,7 @@ class RuleRunnerProjectionCompletenessTest
         // Domain-less call: the literal "SEQ" name is skipped, then ASEQ resolves.
         IDataTable table = MockTable.of().col("USUBJID", "S1-001").col("ASEQ", "2").build();
 
-        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(table, null, 0);
+        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(table, null, null, 0);
 
         assertEquals("2", ri.seq());
     }

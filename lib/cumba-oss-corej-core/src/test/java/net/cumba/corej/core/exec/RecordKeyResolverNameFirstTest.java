@@ -1,5 +1,6 @@
 package net.cumba.corej.core.exec;
 
+import static net.cumba.corej.core.exec.ExecCalls.oneArgumentPrefix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
@@ -23,8 +24,8 @@ class RecordKeyResolverNameFirstTest
         IDataTable table = MockTable.of().col("STUDYID", "S").col("DOMAIN", "AE")
                 .col("RDOMAIN", "AE").col("USUBJID", "S1").col("IDVAR", "AESEQ")
                 .col("IDVARVAL", "3").col("QNAM", "AESOSP").col("QVAL", "Y").name("SUPPAE").build();
-        RowKeySpec spec = RecordKeyResolver.resolve(table, "SUPPAE", FindingKeyMode.DEFINE, null,
-                null, _ -> null, "R1");
+        RowKeySpec spec = RecordKeyResolver.resolve(table, oneArgumentPrefix(table), "SUPPAE",
+                FindingKeyMode.DEFINE, null, null, _ -> null, "R1");
         assertEquals(KeySource.STRUCTURAL, spec.source());
         assertEquals(List.of("RDOMAIN", "IDVAR", "IDVARVAL", "QNAM"),
                 spec.columns().stream().map(RecordKeyResolver.KeyColumn::name).toList());

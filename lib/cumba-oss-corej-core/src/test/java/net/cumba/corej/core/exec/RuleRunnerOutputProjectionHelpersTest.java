@@ -537,13 +537,13 @@ class RuleRunnerOutputProjectionHelpersTest
     {
         IDataTable seqFirst = MockTable.of().name("AE").col("AESEQ", "7").col("USUBJID", "S1")
                 .build();
-        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(seqFirst, "AE", 0);
+        RuleRunner.RowIdentity ri = RuleRunner.readRowIdentity(seqFirst, "AE", "AE", 0);
         assertEquals("S1", ri.usubjid());
         assertEquals("7", ri.seq(), "AESEQ at column 0 must be read, not re-probed as ASEQ");
 
         IDataTable seqOnlyFirst = MockTable.of().name("TS").col("TSSEQ", "3").col("TSPARMCD", "X")
                 .build();
-        RuleRunner.RowIdentity seqOnly = RuleRunner.readRowIdentity(seqOnlyFirst, "TS", 0);
+        RuleRunner.RowIdentity seqOnly = RuleRunner.readRowIdentity(seqOnlyFirst, "TS", "TS", 0);
         assertNull(seqOnly.usubjid());
         assertEquals("3", seqOnly.seq(), "a seq column at index 0 alone is still an identity");
     }
