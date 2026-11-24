@@ -41,8 +41,10 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>selection through the map (R4, MD-6 / MD-7 / MD-19): {@code -er <old>} excludes the survivor
  * in EVERY dataset, {@code -r <old>} runs it everywhere, a named survivor announces its widened
  * reach;</li>
- * <li>MD-8: an id that is no rule of the corpus or run warns; an id of another package of the
- * corpus does not — with and without the manifest's {@code ruleIndex};</li>
+ * <li>MD-8 (owner 2026-11-24): every id the run did not load and the map does not take to a loaded
+ * survivor — unknown, of another package of the corpus, merged into a rule of another package —
+ * selects nothing and is named in ONE WARNING per list; a stale manifest {@code ruleIndex} key
+ * changes nothing;</li>
  * <li>the load: a malformed, cyclic or disagreeing map fails the run;</li>
  * <li>MD-22: a run selecting two packages that carry one id reports it once;</li>
  * <li>MD-12 wiring: the finding's message names what the specialised Check read.</li>
@@ -267,9 +269,22 @@ class RuleIdMapRunTest
     }
 
 
-    @Test
-    void anIdOfNoRuleWarnsAndAnIdOfAnotherPackageDoesNot() throws IOException
+    /** MD-8's one WARNING for a list: {@code n} ids, sorted, the verb agreeing with {@code n}. */
+    private static String notSelected(String aList, String... aIds)
     {
+        return aIds.length + (aIds.length == 1 ? " rule id" : " rule ids") + " in the run's rule "
+                + aList + " list " + (aIds.length == 1 ? "is" : "are")
+                + " not in the selected packages and " + (aIds.length == 1 ? "selects" : "select")
+                + " nothing: " + String.join(", ", aIds);
+    }
+
+
+    @Test
+    void anIdOfAnotherPackageOfTheCorpusWarns() throws IOException
+    {
+        // owner 2026-11-24 (MD-8): an id given but in none of the selected packages ALWAYS warns —
+        // an id of another package of the corpus included; a stale manifest `ruleIndex` key (a
+        // package built before the key was dropped) changes nothing
         for (boolean ruleIndex : new boolean[]
         {
                 true, false
@@ -278,23 +293,88 @@ class RuleIdMapRunTest
             Path rules = corpus(MAP_ROW, MAP_ROW, ruleIndex);
             try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
             {
-                run(log, params(rules).excludeRules(List.of("COREJ-NOPE", OTHER_PACKAGE_ID))
-                        .build());
+                StudyValidationResult result = run(log,
+                        params(rules).excludeRules(List.of(OTHER_PACKAGE_ID)).build());
 
-                assertEquals(
-                        List.of("Rule COREJ-NOPE named in the run's rule exclude list is no"
-                                + " rule of this corpus or run; it selects nothing"),
-                        messages(log, Level.WARNING, "named in the run"), "ruleIndex " + ruleIndex);
+                assertEquals(List.of(notSelected("exclude", OTHER_PACKAGE_ID)),
+                        messages(log, Level.WARNING, "selected packages"),
+                        "ruleIndex " + ruleIndex);
+                assertEquals(2, findings(result, DM_RULE, "DM"), "nothing of the run excluded");
             }
         }
     }
 
 
     @Test
-    void anIdMergedIntoARuleTheRunDoesNotLoadIsQuiet() throws IOException
+    void theIdsNotInTheSelectedPackagesAreOneWarningPerListNamingAll() throws IOException
     {
-        // RV-P51T2a NIT: a remembered SEND id on an SDTM run — its survivor is in no selected
-        // package, so it selects nothing here: no "merged into … selecting" line, no reach line
+        Path rules = corpus(MAP_ROW, MAP_ROW, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log, params(rules)
+                    .includeRules(List.of("COREJ-NOPE-B", DM_RULE, "COREJ-NOPE-A", "COREJ-NOPE-B"))
+                    .excludeRules(List.of(OTHER_PACKAGE_ID, "COREJ-NOPE-C")).build());
+
+            assertEquals(
+                    List.of(notSelected("include", "COREJ-NOPE-A", "COREJ-NOPE-B"),
+                            notSelected("exclude", "COREJ-NOPE-C", OTHER_PACKAGE_ID)),
+                    messages(log, Level.WARNING, "selected packages"),
+                    () -> String.valueOf(log.messages()));
+            assertEquals(2, messages(log, Level.WARNING, "COREJ-NOPE").size(),
+                    "no id is warned on its own");
+            assertEquals(2, findings(result, DM_RULE, "DM"), "the loaded id is selected as named");
+        }
+    }
+
+
+    @Test
+    void aMappedIdInformsAndOnlyTheUnknownIdWarns() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, MAP_ROW, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            run(log, params(rules).excludeRules(List.of(MERGED, "COREJ-NOPE")).build());
+
+            assertEquals(1,
+                    messages(log, Level.INFO, "Rule " + MERGED + " was merged into " + SURVIVOR
+                            + "; excluding " + SURVIVOR).size(),
+                    () -> String.valueOf(log.messages()));
+            assertEquals(List.of(notSelected("exclude", "COREJ-NOPE")),
+                    messages(log, Level.WARNING, "selected packages"));
+            assertEquals(List.of(), messages(log, Level.WARNING, MERGED),
+                    "a mapped id never warns");
+        }
+    }
+
+
+    @Test
+    void anIdOfTheRunsOwnRulesFileDoesNotWarn() throws IOException
+    {
+        // the universe is what the run loaded: a sponsor --rules-file beside the packages
+        Path rules = corpus(null, null, false);
+        Path sponsor = Files.writeString(tempDir.resolve("sponsor-rules.json"),
+                pkg(null, dmRule("SPONSOR-0001", "not empty(USUBJID)")));
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult result = run(log,
+                    params(rules).rulesFiles(List.of(sponsor.toString()))
+                            .excludeRules(List.of("SPONSOR-0001", "COREJ-NOPE")).build());
+
+            assertEquals(List.of(notSelected("exclude", "COREJ-NOPE")),
+                    messages(log, Level.WARNING, "selected packages"),
+                    () -> String.valueOf(log.messages()));
+            assertEquals(0, findings(result, "SPONSOR-0001", "DM"), "the sponsor rule excluded");
+            assertEquals(2, findings(result, DM_RULE, "DM"));
+        }
+    }
+
+
+    @Test
+    void anIdMergedIntoARuleTheRunDoesNotLoadWarns() throws IOException
+    {
+        // a remembered SEND id on an SDTM run: neither it nor its survivor is in the selected
+        // packages, so it selects nothing — and, like every such id, warns (owner 2026-11-24,
+        // MD-8 "always"; it was quiet at DEBUG while an id of another package was quiet)
         String map = """
                 "%s": {"survivor": "COREJ-Z-0001", "class": "UNION", "scope": {"Domains": {"Include": ["CL"]}}}"""
                 .formatted(MERGED);
@@ -306,7 +386,8 @@ class RuleIdMapRunTest
 
             assertEquals(List.of(), messages(log, Level.INFO, "was merged into"));
             assertEquals(List.of(), messages(log, Level.INFO, "also covers"));
-            assertEquals(List.of(), messages(log, Level.WARNING, MERGED));
+            assertEquals(List.of(notSelected("exclude", MERGED)),
+                    messages(log, Level.WARNING, "selected packages"));
             assertEquals(1, findings(result, SURVIVOR, "BW"), "nothing excluded");
         }
     }
@@ -324,7 +405,7 @@ class RuleIdMapRunTest
 
             assertEquals(0, findings(result, DM_RULE, "DM"));
             assertEquals(1, findings(result, SURVIVOR, "BW"));
-            assertTrue(messages(log, Level.WARNING, "named in the run").isEmpty());
+            assertTrue(messages(log, Level.WARNING, "selected packages").isEmpty());
             assertTrue(messages(log, Level.INFO, "also covers").isEmpty());
         }
     }

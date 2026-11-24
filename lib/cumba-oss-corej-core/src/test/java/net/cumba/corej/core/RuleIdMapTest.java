@@ -280,19 +280,23 @@ class RuleIdMapTest
 
 
     @Test
-    void theManifestCarriesTheMapAndTheIndexAndAnOldManifestReadsEmpty() throws IOException
+    void theManifestCarriesTheMapAStaleIndexIsIgnoredAndAnOldManifestReadsEmpty() throws IOException
     {
+        // owner 2026-11-24: the manifest's `ruleIndex` is dropped; a manifest written before
+        // (the A2 corpus branch before its fold) still loads, the key read past and never written
         Files.writeString(tempDir.resolve("packages.json"), "{\"generatedFrom\": \"t\","
                 + " \"packages\": [], \"ruleIdMap\": {\"A\": {\"survivor\": \"B\", \"class\":"
                 + " \"UNION\", \"scope\": {}}}, \"ruleIndex\": {\"B\": [\"rules-x.json\"]}}");
         RulePackageManifest manifest = RulePackageManifest.load(tempDir);
         assertEquals("B", manifest.ruleIdMap().get("A").getSurvivor());
-        assertEquals(List.of("rules-x.json"), manifest.ruleIndex().get("B"));
+        manifest.writeTo(tempDir);
+        String rewritten = Files.readString(tempDir.resolve("packages.json"));
+        assertTrue(rewritten.contains("ruleIdMap"), rewritten);
+        assertTrue(!rewritten.contains("ruleIndex"), "the index is no part of the manifest");
 
         new RulePackageManifest("t", List.of()).writeTo(tempDir);
         RulePackageManifest old = RulePackageManifest.load(tempDir);
         assertTrue(old.ruleIdMap().isEmpty());
-        assertTrue(old.ruleIndex().isEmpty());
         assertTrue(!Files.readString(tempDir.resolve("packages.json")).contains("ruleIdMap"),
                 "an empty map is not written: the generated manifests stay byte-identical");
     }

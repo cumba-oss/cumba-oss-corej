@@ -30,8 +30,7 @@ import java.util.Map;
  */
 public record RulePackageManifest(@JsonProperty("generatedFrom") String generatedFrom,
         @JsonProperty("packages") List<Entry> packages,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIdMap") Map<String, net.cumba.corej.core.model.RuleIdMapRow> ruleIdMap,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIndex") Map<String, List<String>> ruleIndex)
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIdMap") Map<String, net.cumba.corej.core.model.RuleIdMapRow> ruleIdMap)
 {
 
     /** The manifest file name, resolved inside a rules directory. */
@@ -48,13 +47,17 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
      * Null-safe canonicalisation of the components.
      *
      * <p>
-     * {@code ruleIdMap} and {@code ruleIndex} ({@code PLAN-bugfix-corej-rule-per-domain-copies}
-     * 3.9) are the corpus-wide rule-id map — every removed id → its row, the whole of what the
-     * packages carry in part — and the id universe, every rule id → the package files carrying it.
-     * An engine that predates them ignores both (this reader runs with
-     * {@code FAIL_ON_UNKNOWN_PROPERTIES} off); what refuses a merged corpus on such an engine is
-     * the package key ({@code RulePackage#getRuleIdMap}). Both are empty for a manifest written
-     * before them.
+     * {@code ruleIdMap} ({@code PLAN-bugfix-corej-rule-per-domain-copies} 3.9) is the corpus-wide
+     * rule-id map — every removed id → its row, the whole of what the packages carry in part. An
+     * engine that predates it ignores it (this reader runs with {@code FAIL_ON_UNKNOWN_PROPERTIES}
+     * off); what refuses a merged corpus on such an engine is the package key
+     * ({@code RulePackage#getRuleIdMap}). It is empty for a manifest written before it.
+     * </p>
+     * <p>
+     * ⚑ There is no {@code ruleIndex} (owner 2026-11-24: dropped): a run warns about a selected id
+     * by what it loaded, never by the rest of the corpus (MD-8). A manifest that still carries the
+     * key — one generated before the drop — loads: the reader reads past every key it does not
+     * know, and a re-written manifest no longer carries it.
      * </p>
      */
     public RulePackageManifest
@@ -64,12 +67,11 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
         // ⚑ Map.copyOf: immutable, refuses a null row (a JSON null fails the load here, as an
         // unparseable manifest does), and iterates in no fixed order — RuleIdMap orders by id
         ruleIdMap = ruleIdMap == null ? Map.of() : Map.copyOf(ruleIdMap);
-        ruleIndex = ruleIndex == null ? Map.of() : Map.copyOf(ruleIndex);
     }
 
 
     /**
-     * A manifest without a rule-id map or a rule index — every manifest written before them.
+     * A manifest without a rule-id map — every manifest written before it.
      *
      * @param generatedFrom
      *            the provenance string
@@ -78,7 +80,7 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
      */
     public RulePackageManifest(String generatedFrom, List<Entry> packages)
     {
-        this(generatedFrom, packages, Map.of(), Map.of());
+        this(generatedFrom, packages, Map.of());
     }
 
 

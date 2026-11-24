@@ -2601,13 +2601,8 @@ public final class StudyValidationService
      *            the loaded rules, in load order
      * @param idMap
      *            the run's rule-id map
-     * @param rulesDir
-     *            the rules directory the run resolves packages in
-     * @param manifest
-     *            its manifest (empty when absent)
      */
-    record LoadedRules(List<Rule> rules, net.cumba.corej.core.RuleIdMap idMap, Path rulesDir,
-            net.cumba.corej.core.RulePackageManifest manifest)
+    record LoadedRules(List<Rule> rules, net.cumba.corej.core.RuleIdMap idMap)
     {
     }
 
@@ -2734,7 +2729,7 @@ public final class StudyValidationService
         }
         List<Rule> rules = OneRulePerId.collapse(all);
         attachFormerScopes(rules, idMap);
-        return new LoadedRules(rules, idMap, selection.rulesDir(), selection.manifest());
+        return new LoadedRules(rules, idMap);
     }
 
 
@@ -3270,17 +3265,20 @@ public final class StudyValidationService
      * browser and the remote backend):
      * <ul>
      * <li>an id the run loaded is taken as named;</li>
-     * <li>an id the map maps (a rule merged into another, R4) stands for its survivor — in EVERY
-     * dataset the survivor covers (MD-7) — announced at INFO, never failed (MD-6);</li>
+     * <li>an id the map takes to a survivor the run loaded (a rule merged into another, R4) stands
+     * for that survivor — in EVERY dataset the survivor covers (MD-7) — announced at INFO, never
+     * failed (MD-6);</li>
      * <li>a survivor the selection reaches, named or mapped, has its widened reach announced at
      * INFO: the ids merged into it and what each covered (MD-19);</li>
-     * <li>an id that is none of these and no rule of the corpus either ({@code packages.json}'s
-     * {@code ruleIndex}, else the ids of its packages) is WARNED, naming it — it selects nothing
-     * (MD-8); an id of another package of the corpus stays quiet, as it always did.</li>
+     * <li>every other id — one the run did not load and the map does not take to a rule the run
+     * loaded: unknown, of another package of the corpus, merged into a rule of another package —
+     * selects nothing and is WARNED: ONE warning per list, naming all such ids in sorted order
+     * (MD-8, owner 2026-11-24: <i>"an id that is given but not in any of the selected packages,
+     * always raises a warning"</i>). What the run loaded is its selected packages plus its own rule
+     * files; the rest of the corpus is never read for it.</li>
      * </ul>
      */
     static List<Rule> filterRules(LoadedRules loaded, StudyValidationParams params)
-        throws IOException
     {
         List<Rule> rules = loaded.rules();
         boolean filtered = switch (params.ruleSelectionMode())
@@ -3306,8 +3304,8 @@ public final class StudyValidationService
             }
         }
         RuleIdSelection selection = new RuleIdSelection(loaded, loadedIds);
-        Set<String> include = selection.resolve(params.includeRules(), "selecting");
-        Set<String> exclude = selection.resolve(params.excludeRules(), "excluding");
+        Set<String> include = selection.resolve(params.includeRules(), "selecting", "include");
+        Set<String> exclude = selection.resolve(params.excludeRules(), "excluding", "exclude");
         selection.announceSurvivors();
         List<Rule> out = new ArrayList<>(rules.size());
         for (Rule r : rules)
@@ -3339,9 +3337,6 @@ public final class StudyValidationService
         /** The survivors the selection reached, in encounter order. */
         private final SequencedSet<String> survivors = new LinkedHashSet<>();
 
-        /** The corpus id universe, read on the first id that needs it. */
-        private @Nullable Set<String> corpusIds;
-
         RuleIdSelection(LoadedRules aLoaded, Set<String> aLoadedIds)
         {
             loaded = aLoaded;
@@ -3349,9 +3344,10 @@ public final class StudyValidationService
         }
 
 
-        Set<String> resolve(List<String> aNamed, String aVerb) throws IOException
+        Set<String> resolve(List<String> aNamed, String aVerb, String aList)
         {
             Set<String> out = new LinkedHashSet<>();
+            Set<String> notSelected = new java.util.TreeSet<>();
             net.cumba.corej.core.RuleIdMap map = loaded.idMap();
             for (String id : aNamed)
             {
@@ -3365,17 +3361,7 @@ public final class StudyValidationService
                     continue;
                 }
                 String survivor = map.survivorOf(id);
-                if (survivor != null && !loadedIds.contains(survivor))
-                {
-                    // RV-P51T2a NIT: a survivor this run does not load (a remembered SEND id on an
-                    // SDTM run) selects nothing here — quiet, as an id of another package is
-                    LOGGER.log(System.Logger.Level.DEBUG,
-                            "Rule {0} was merged into {1}, which this run does not load", id,
-                            survivor);
-                    out.add(survivor);
-                    continue;
-                }
-                if (survivor != null)
+                if (survivor != null && loadedIds.contains(survivor))
                 {
                     LOGGER.log(System.Logger.Level.INFO,
                             "Rule {0} was merged into {1}; {2} {1}, in every dataset it covers", id,
@@ -3384,14 +3370,19 @@ public final class StudyValidationService
                     survivors.add(survivor);
                     continue;
                 }
-                out.add(id);
-                if (!corpusIds().contains(id))
-                {
-                    LOGGER.log(System.Logger.Level.WARNING,
-                            "Rule {0} named in the run''s rule {1} list is no rule of this corpus"
-                                    + " or run; it selects nothing",
-                            id, "selecting".equals(aVerb) ? "include" : "exclude");
-                }
+                // MD-8: in none of the selected packages (nor merged into a rule of them) — a
+                // merged id whose survivor this run does not load included
+                notSelected.add(id);
+            }
+            if (!notSelected.isEmpty())
+            {
+                boolean one = notSelected.size() == 1;
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "{0} in the run''s rule {1} list {2} not in the selected packages and {3}"
+                                + " nothing: {4}",
+                        notSelected.size() + (one ? " rule id" : " rule ids"), aList,
+                        one ? "is" : "are", one ? "selects" : "select",
+                        String.join(", ", notSelected));
             }
             return out;
         }
@@ -3416,78 +3407,7 @@ public final class StudyValidationService
                         survivor, String.join(", ", parts));
             }
         }
-
-
-        /**
-         * Every rule id of the corpus: the manifest's {@code ruleIndex}, else the ids of every
-         * package the manifest lists, plus the ids the run loaded (a sponsor file, a directory
-         * without a manifest) — MD-8's universe.
-         */
-        private Set<String> corpusIds() throws IOException
-        {
-            if (corpusIds != null)
-            {
-                return corpusIds;
-            }
-            Set<String> ids = new java.util.HashSet<>(loadedIds);
-            net.cumba.corej.core.RulePackageManifest manifest = loaded.manifest();
-            if (!manifest.ruleIndex().isEmpty())
-            {
-                ids.addAll(manifest.ruleIndex().keySet());
-            }
-            else
-            {
-                for (net.cumba.corej.core.RulePackageManifest.Entry e : manifest.packages())
-                {
-                    if (e.file() != null)
-                    {
-                        ids.addAll(packageRuleIds(loaded.rulesDir().resolve(e.file())));
-                    }
-                }
-            }
-            corpusIds = ids;
-            return ids;
-        }
     }
-
-    /**
-     * The rule keys of one package file — its {@code Core.Id}s: a generated package's {@code rules}
-     * object is keyed by {@code Core.Id} — read by a streaming pass that binds no rule and skips
-     * every rule body.
-     */
-    private static Set<String> packageRuleIds(Path aPackage) throws IOException
-    {
-        Set<String> ids = new LinkedHashSet<>();
-        try (com.fasterxml.jackson.core.JsonParser p = new com.fasterxml.jackson.core.JsonFactory()
-                .createParser(aPackage.toFile()))
-        {
-            if (p.nextToken() != com.fasterxml.jackson.core.JsonToken.START_OBJECT)
-            {
-                return ids;
-            }
-            while (p.nextToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME)
-            {
-                String field = p.currentName();
-                com.fasterxml.jackson.core.JsonToken value = p.nextToken();
-                if ("rules".equals(field)
-                        && value == com.fasterxml.jackson.core.JsonToken.START_OBJECT)
-                {
-                    while (p.nextToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME)
-                    {
-                        ids.add(p.currentName());
-                        p.nextToken();
-                        p.skipChildren();
-                    }
-                }
-                else
-                {
-                    p.skipChildren();
-                }
-            }
-        }
-        return ids;
-    }
-
 
     private static @Nullable String coreIdOf(Rule rule)
     {
