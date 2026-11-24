@@ -502,7 +502,9 @@ public final class StudyValidationService
 
         // Phase C: load rule packages (selection already resolved in Phase B for R7).
         LoadedRules loadedRules = loadRules(selection);
-        List<Rule> rules = filterRules(loadedRules, params);
+        // MD8-UI: the selection's MD-8 warnings travel in the result too, for the run's notes
+        List<String> selectionWarnings = new ArrayList<>(2);
+        List<Rule> rules = filterRules(loadedRules, params, selectionWarnings);
         LOGGER.log(System.Logger.Level.INFO, "Selected {0} rule(s) for validation", rules.size());
         if (rules.isEmpty())
         {
@@ -678,7 +680,8 @@ public final class StudyValidationService
 
         return new StudyValidationResult(report, conformance, buildDatasetInfos(datasets), rules,
                 findingCount, elapsedSeconds, validator.getExecutionSummaries(),
-                validator.getGeneratedRules(), validator.getSdtmPrefixExpandedIds());
+                validator.getGeneratedRules(), validator.getSdtmPrefixExpandedIds(),
+                selectionWarnings);
     }
 
     // ------------------------------------------------------------------
@@ -3279,8 +3282,22 @@ public final class StudyValidationService
      * always raises a warning"</i>). What the run loaded is its selected packages plus its own rule
      * files; the rest of the corpus is never read for it.</li>
      * </ul>
+     * <p>
+     * Each such warning is also added to {@code aWarnings}, text for text, so the run's result
+     * carries it ({@link StudyValidationResult#selectionWarnings()}; owner 2026-11-24 MD8-UI: the
+     * data browser shows it in the run's notes).
+     * </p>
+     *
+     * @param loaded
+     *            the run's loaded rules and rule-id map.
+     * @param params
+     *            the run's parameters.
+     * @param aWarnings
+     *            receives the MD-8 warning lines, include list first.
+     * @return the selected rules.
      */
-    static List<Rule> filterRules(LoadedRules loaded, StudyValidationParams params)
+    static List<Rule> filterRules(LoadedRules loaded, StudyValidationParams params,
+            List<String> aWarnings)
     {
         List<Rule> rules = loaded.rules();
         boolean filtered = switch (params.ruleSelectionMode())
@@ -3305,7 +3322,7 @@ public final class StudyValidationService
                 loadedIds.add(id);
             }
         }
-        RuleIdSelection selection = new RuleIdSelection(loaded, loadedIds);
+        RuleIdSelection selection = new RuleIdSelection(loaded, loadedIds, aWarnings);
         Set<String> include = selection.resolve(params.includeRules(), "selecting", "include");
         Set<String> exclude = selection.resolve(params.excludeRules(), "excluding", "exclude");
         selection.announceSurvivors();
@@ -3332,6 +3349,13 @@ public final class StudyValidationService
     private static final class RuleIdSelection
     {
 
+        /**
+         * MD-8's warning, a {@link java.text.MessageFormat} pattern over five texts: the count with
+         * its noun, the list, the two verbs agreeing with the count, the ids.
+         */
+        private static final String NOT_SELECTED_WARNING = "{0} in the run''s rule {1} list {2}"
+                + " not in the selected packages and {3} nothing: {4}";
+
         private final LoadedRules loaded;
 
         private final Set<String> loadedIds;
@@ -3339,10 +3363,14 @@ public final class StudyValidationService
         /** The survivors the selection reached, in encounter order. */
         private final SequencedSet<String> survivors = new LinkedHashSet<>();
 
-        RuleIdSelection(LoadedRules aLoaded, Set<String> aLoadedIds)
+        /** Receives each MD-8 warning, as logged. */
+        private final List<String> warnings;
+
+        RuleIdSelection(LoadedRules aLoaded, Set<String> aLoadedIds, List<String> aWarnings)
         {
             loaded = aLoaded;
             loadedIds = aLoadedIds;
+            warnings = aWarnings;
         }
 
 
@@ -3379,12 +3407,14 @@ public final class StudyValidationService
             if (!notSelected.isEmpty())
             {
                 boolean one = notSelected.size() == 1;
-                LOGGER.log(System.Logger.Level.WARNING,
-                        "{0} in the run''s rule {1} list {2} not in the selected packages and {3}"
-                                + " nothing: {4}",
+                Object[] args =
+                {
                         notSelected.size() + (one ? " rule id" : " rule ids"), aList,
                         one ? "is" : "are", one ? "selects" : "select",
-                        String.join(", ", notSelected));
+                        String.join(", ", notSelected)
+                };
+                LOGGER.log(System.Logger.Level.WARNING, NOT_SELECTED_WARNING, args);
+                warnings.add(java.text.MessageFormat.format(NOT_SELECTED_WARNING, args));
             }
             return out;
         }

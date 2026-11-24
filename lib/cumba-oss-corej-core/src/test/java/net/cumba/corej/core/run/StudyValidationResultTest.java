@@ -41,6 +41,24 @@ class StudyValidationResultTest
 
 
     @Test
+    void theSelectionWarningsAreACopy_emptyWhenNoneOrNull()
+    {
+        ValidationReport r = new net.cumba.corej.core.report.ValidationReportBuilder().build();
+        ReportAssembler.Conformance c = ReportAssembler.Conformance.builder().build();
+        java.util.ArrayList<String> lines = new java.util.ArrayList<>(List.of("w1", "w2"));
+        StudyValidationResult given = new StudyValidationResult(r, c, List.of(), List.of(), 0, 0.0,
+                List.of(), Map.of(), Set.of(), lines);
+        lines.add("w3");
+        assertEquals(List.of("w1", "w2"), given.selectionWarnings(), "copied at construction");
+        List<String> carried = given.selectionWarnings();
+        assertThrows(UnsupportedOperationException.class, () -> carried.add("w4"));
+        assertEquals(List.of(), new StudyValidationResult(r, c, List.of(), List.of(), 0, 0.0,
+                List.of(), Map.of(), Set.of(), null).selectionWarnings());
+        assertEquals(List.of(), sample().selectionWarnings(), "the result without warnings");
+    }
+
+
+    @Test
     void sectionsAreAssembled()
     {
         ReportSections s = sample().sections();

@@ -63,12 +63,19 @@ import net.cumba.datatable.report.ValidationReport;
  *            CORE ids of SDTM {@code --}-prefix expansions; the report writer rolls their
  *            per-domain rows up into a single {@code Issue_Summary} row (Python parity). Empty when
  *            no such expansion ran
+ * @param selectionWarnings
+ *            the run's rule selection warnings, each exactly as logged: at most one line per
+ *            include / exclude list, naming the ids that are not in the selected packages and
+ *            select nothing ({@code PLAN-bugfix-corej-rule-per-domain-copies} MD-8). A caller that
+ *            shows a run's notes beside its report shows these (the data browser's run notes, owner
+ *            2026-11-24 MD8-UI); not written to the JSON validation report. Empty when every named
+ *            id selected something
  */
 public record StudyValidationResult(ValidationReport report,
         ReportAssembler.Conformance conformance, List<ReportAssembler.DatasetInfo> datasets,
         List<Rule> rules, int findingCount, double totalRuntimeSeconds,
         List<DatasetExecutionSummary> executionSummaries, Map<String, Rule> generatedRules,
-        Set<String> bundledCoreIds)
+        Set<String> bundledCoreIds, List<String> selectionWarnings)
 {
 
     public StudyValidationResult
@@ -81,6 +88,40 @@ public record StudyValidationResult(ValidationReport report,
                 : List.copyOf(executionSummaries);
         generatedRules = generatedRules == null ? Map.of() : Map.copyOf(generatedRules);
         bundledCoreIds = bundledCoreIds == null ? Set.of() : Set.copyOf(bundledCoreIds);
+        selectionWarnings = selectionWarnings == null ? List.of() : List.copyOf(selectionWarnings);
+    }
+
+
+    /**
+     * A result without selection warnings: a run whose named rule ids all selected something, or a
+     * result built outside a run.
+     *
+     * @param report
+     *            see the record
+     * @param conformance
+     *            see the record
+     * @param datasets
+     *            see the record
+     * @param rules
+     *            see the record
+     * @param findingCount
+     *            see the record
+     * @param totalRuntimeSeconds
+     *            see the record
+     * @param executionSummaries
+     *            see the record
+     * @param generatedRules
+     *            see the record
+     * @param bundledCoreIds
+     *            see the record
+     */
+    public StudyValidationResult(ValidationReport report, ReportAssembler.Conformance conformance,
+            List<ReportAssembler.DatasetInfo> datasets, List<Rule> rules, int findingCount,
+            double totalRuntimeSeconds, List<DatasetExecutionSummary> executionSummaries,
+            Map<String, Rule> generatedRules, Set<String> bundledCoreIds)
+    {
+        this(report, conformance, datasets, rules, findingCount, totalRuntimeSeconds,
+                executionSummaries, generatedRules, bundledCoreIds, List.of());
     }
 
 

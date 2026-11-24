@@ -328,6 +328,50 @@ class RuleIdMapRunTest
 
 
     @Test
+    void theResultCarriesEachListsWarningAsLogged() throws IOException
+    {
+        // owner 2026-11-24 MD8-UI (b): the warning reaches the run's notes in the data browser,
+        // which reads it from the result - the same lines, once per list, include first
+        Path rules = corpus(MAP_ROW, MAP_ROW, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationResult both = run(log, params(rules)
+                    .includeRules(List.of("COREJ-NOPE-B", DM_RULE, "COREJ-NOPE-A", "COREJ-NOPE-B"))
+                    .excludeRules(List.of(OTHER_PACKAGE_ID, "COREJ-NOPE-C")).build());
+            assertEquals(
+                    List.of(notSelected("include", "COREJ-NOPE-A", "COREJ-NOPE-B"),
+                            notSelected("exclude", "COREJ-NOPE-C", OTHER_PACKAGE_ID)),
+                    both.selectionWarnings());
+            assertEquals(messages(log, Level.WARNING, "selected packages"),
+                    both.selectionWarnings(), "the result's lines are the logged lines");
+
+            StudyValidationResult one = run(log,
+                    params(rules).excludeRules(List.of(MERGED, "COREJ-NOPE")).build());
+            assertEquals(List.of(notSelected("exclude", "COREJ-NOPE")), one.selectionWarnings(),
+                    "a mapped id is no warning; one list, one line");
+        }
+    }
+
+
+    @Test
+    void aSelectionWithoutAnUnknownIdCarriesNoWarning() throws IOException
+    {
+        Path rules = corpus(MAP_ROW, MAP_ROW, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            assertEquals(List.of(), run(log, params(rules).excludeRules(List.of(MERGED)).build())
+                    .selectionWarnings(), "a mapped id");
+            assertEquals(List.of(),
+                    run(log, params(rules).includeRules(List.of(DM_RULE, MERGED)).build())
+                            .selectionWarnings(),
+                    "a loaded id and a mapped id");
+            assertEquals(List.of(), run(log, params(rules).build()).selectionWarnings(),
+                    "no selection list");
+        }
+    }
+
+
+    @Test
     void aMappedIdInformsAndOnlyTheUnknownIdWarns() throws IOException
     {
         Path rules = corpus(MAP_ROW, MAP_ROW, false);
