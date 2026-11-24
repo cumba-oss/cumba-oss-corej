@@ -33,18 +33,18 @@ class RuleTemplatesTest
             "PMDA-AD0001", "DRAFT-000001");
 
     /**
-     * The diagnostics an unfilled template raises, as {@code code @ path}, sorted (measured at P0,
-     * 2026-11-20): the Check names both a condition and the levels, the one-element lists hold
-     * empty entries (a binding without an expression and a Scenarios entry without a Domain, both
-     * without a path; Expansion; the Keys of Match_Datasets and Supp_Keys), and Sensitivity has no
-     * Check to be derived from — so nothing loads.
+     * The diagnostics an unfilled template raises, as {@code code @ path}, sorted (measured
+     * 2026-11-24, FX-SYNC3): the leg's empty per-version {@code Scope} is no mapping, a shape
+     * problem that stops the assembly before the per-field load errors (P0, 2026-11-20, measured
+     * six {@code LOAD_ERROR}s behind it), and Sensitivity has no Check to be derived from — so
+     * nothing loads. {@link RuleTemplates#strip} removes the empty leaves before use.
      */
-    static final List<String> UNFILLED_DIAGNOSTICS = List.of("LOAD_ERROR @ -", "LOAD_ERROR @ -",
-            "LOAD_ERROR @ /Check", "LOAD_ERROR @ /Expansion", "LOAD_ERROR @ /Match_Datasets",
-            "LOAD_ERROR @ /Supp_Keys", "SENSITIVITY_UNDERIVABLE @ /Sensitivity");
+    static final List<String> UNFILLED_DIAGNOSTICS = List.of(
+            "SENSITIVITY_UNDERIVABLE @ /Sensitivity",
+            "STANDARDS_SHAPE @ /Standards/0/Standards/0/Scope");
 
-    /** The leaves of the check template under rule R. */
-    static final int LEAVES = 91;
+    /** The leaves of the check template under rule R (92 since the per-version leg Scope). */
+    static final int LEAVES = 92;
 
     @Test
     void theTemplateParsesAndOnlyTheIdAndTheOrganizationAreFilled() throws Exception
@@ -68,6 +68,9 @@ class RuleTemplatesTest
             assertTrue(empty.contains("Check.expression") && empty.contains("Check.ERROR.Message")
                     && empty.contains("Standards[].Standards[].References[].Rule_Identifier.Id")
                     && empty.contains("Supp_Keys[].left") && empty.contains("Source_Proposed"), id);
+            // the per-version leg Scope the check schema declares (P51 A1.1), a leaf: its content
+            // is the rule Scope's, written only where a version's reach differs
+            assertTrue(empty.contains("Standards[].Standards[].Scope"), id + ": " + empty);
 
             String docs = RuleTemplates.generalDocs(id);
             JsonNode doc = AuthoredRuleAssembler.readYamlTree(docs);
@@ -89,7 +92,7 @@ class RuleTemplatesTest
                 body);
         // sequences at their key's column, as the corpus writes them
         assertTrue(body.contains("Standards:\n- Organization: \"COREJ\"\n  Standards:\n"
-                + "  - Name:\n    Version:\n    Substandard:\n    References:\n"
+                + "  - Name:\n    Version:\n    Scope:\n    Substandard:\n    References:\n"
                 + "    - Origin:\n      Version:\n      Rule_Identifier:\n        Id:\n"
                 + "        Version:\n      Citations:\n"), body);
         assertTrue(body.endsWith("      Citations:\n"), body);

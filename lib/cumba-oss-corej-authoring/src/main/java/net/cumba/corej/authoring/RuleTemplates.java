@@ -138,7 +138,8 @@ public final class RuleTemplates
             leaf("skipIfLibraryDefined"), leaf("Source_Proposed"), leaf("Supp_Merge"),
             list("Supp_Keys", leaf("left"), leaf("right")), leaf("Source"),
             list("Standards", leaf("Organization"),
-                    list("Standards", leaf("Name"), leaf("Version"), leaf("Substandard"),
+                    list("Standards", leaf("Name"), leaf("Version"), leaf("Scope"),
+                            leaf("Substandard"),
                             list("References", leaf("Origin"), leaf("Version"),
                                     group("Rule_Identifier", leaf("Id"), leaf("Version")),
                                     leaf("Citations")))));
