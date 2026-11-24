@@ -75,7 +75,9 @@ import org.jspecify.annotations.Nullable;
  * {@link #assemble(String, String, List, StandardVersion)}; {@link #scopeOf} answers it. ⛔ The leg
  * {@code Scope} never reaches {@code Authorities}. ⚠ The package-blind
  * {@link #rebuildRule(JsonNode, JsonNode)} refuses a rule carrying a leg {@code Scope}: a caller
- * that reads only the default would ship the default scope to every package, silently.
+ * that reads only the default would ship the default scope to every package, silently. An empty leg
+ * {@code Scope} ({@code Scope:} with no value) is no leg {@code Scope}: it is absent, as any empty
+ * template field.
  * </p>
  */
 public final class AuthoredRuleAssembler
@@ -342,7 +344,7 @@ public final class AuthoredRuleAssembler
         List<JsonNode> seen = new ArrayList<>();
         for (Leg leg : legsOf(aCheck))
         {
-            JsonNode legScope = leg.node().get(SCOPE);
+            JsonNode legScope = legScopeOf(leg.node());
             if (legScope == null || seen.contains(legScope))
             {
                 continue;
@@ -626,7 +628,7 @@ public final class AuthoredRuleAssembler
             {
                 YamlPath at = YamlPath.of(
                         STANDARDS + "/" + leg.authority() + "/" + STANDARDS + "/" + leg.entry());
-                return new ShapeProblem(leg.node().has(SCOPE) ? at.child(SCOPE) : at,
+                return new ShapeProblem(legScopeOf(leg.node()) != null ? at.child(SCOPE) : at,
                         "Standards[" + leg.authority() + "].Standards[" + leg.entry()
                                 + "] names the package (" + leg.pkg().name() + ", "
                                 + leg.pkg().version() + ") with another Scope than Standards["
@@ -641,8 +643,24 @@ public final class AuthoredRuleAssembler
     /** A leg's effective scope: its own {@code Scope}, else the rule's (null when neither). */
     private static @Nullable JsonNode effectiveScope(JsonNode aCheck, Leg aLeg)
     {
-        JsonNode own = aLeg.node().get(SCOPE);
+        JsonNode own = legScopeOf(aLeg.node());
         return own != null ? own : aCheck.get(SCOPE);
+    }
+
+
+    /**
+     * A {@code Standards} entry's own {@code Scope}, or {@code null} when it carries none. A key
+     * written without a value ({@code Scope:} or {@code Scope: ~}, the empty leaf a template-born
+     * rule keeps until it is filled or stripped) is <b>absent</b>, as every other empty template
+     * field is: it replaces nothing and blocks nothing (RV-SYNC3 item 5, FX-TPL — an empty leg
+     * {@code Scope} raised {@link #STANDARDS_SHAPE}, which stopped the editor's analysis before
+     * every per-field load error, a broken {@code Check} included). Any other non-mapping value is
+     * still a shape error ({@link #standardShapeProblem}).
+     */
+    private static @Nullable JsonNode legScopeOf(JsonNode aStd)
+    {
+        JsonNode own = aStd.get(SCOPE);
+        return own == null || own.isNull() ? null : own;
     }
 
     /**
@@ -689,8 +707,9 @@ public final class AuthoredRuleAssembler
 
 
     /**
-     * True when at least one {@code Standards} entry carries its own {@code Scope} — the rule then
-     * has one node per package ({@link #rebuildRule(JsonNode, JsonNode, String, String)}).
+     * True when at least one {@code Standards} entry carries its own {@code Scope} (an empty one is
+     * none, {@link #legScopeOf}) — the rule then has one node per package
+     * ({@link #rebuildRule(JsonNode, JsonNode, String, String)}).
      *
      * @param aCheck
      *            the check node
@@ -700,7 +719,7 @@ public final class AuthoredRuleAssembler
     {
         for (Leg leg : legsOf(aCheck))
         {
-            if (leg.node().has(SCOPE))
+            if (legScopeOf(leg.node()) != null)
             {
                 return true;
             }
@@ -765,7 +784,7 @@ public final class AuthoredRuleAssembler
         {
             return new ShapeProblem(at, aLabel + " must be a mapping");
         }
-        JsonNode legScope = aStd.get(SCOPE);
+        JsonNode legScope = legScopeOf(aStd);
         if (legScope != null && !legScope.isObject())
         {
             return new ShapeProblem(at.child(SCOPE), aLabel + "." + SCOPE

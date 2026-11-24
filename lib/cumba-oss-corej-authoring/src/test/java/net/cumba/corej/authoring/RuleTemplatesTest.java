@@ -34,14 +34,15 @@ class RuleTemplatesTest
 
     /**
      * The diagnostics an unfilled template raises, as {@code code @ path}, sorted (measured
-     * 2026-11-24, FX-SYNC3): the leg's empty per-version {@code Scope} is no mapping, a shape
-     * problem that stops the assembly before the per-field load errors (P0, 2026-11-20, measured
-     * six {@code LOAD_ERROR}s behind it), and Sensitivity has no Check to be derived from — so
-     * nothing loads. {@link RuleTemplates#strip} removes the empty leaves before use.
+     * 2026-11-24, FX-TPL): the per-field load errors of the empty fields, and Sensitivity has no
+     * Check to be derived from. The leg's empty per-version {@code Scope} is absent, as every empty
+     * template field, so it raises nothing and hides nothing (RV-SYNC3 item 5: before, its shape
+     * problem stopped the assembly in front of these six {@code LOAD_ERROR}s).
+     * {@link RuleTemplates#strip} removes the empty leaves before use.
      */
-    static final List<String> UNFILLED_DIAGNOSTICS = List.of(
-            "SENSITIVITY_UNDERIVABLE @ /Sensitivity",
-            "STANDARDS_SHAPE @ /Standards/0/Standards/0/Scope");
+    static final List<String> UNFILLED_DIAGNOSTICS = List.of("LOAD_ERROR @ -", "LOAD_ERROR @ -",
+            "LOAD_ERROR @ /Check", "LOAD_ERROR @ /Expansion", "LOAD_ERROR @ /Match_Datasets",
+            "LOAD_ERROR @ /Supp_Keys", "SENSITIVITY_UNDERIVABLE @ /Sensitivity");
 
     /** The leaves of the check template under rule R (92 since the per-version leg Scope). */
     static final int LEAVES = 92;
@@ -208,6 +209,46 @@ class RuleTemplatesTest
                 List.of(new StandardRef("sdtmig-3-4", StandardRef.Role.PRIMARY)));
         assertEquals(List.of(), r.diagnostics());
         assertNotNull(r.rule());
+    }
+
+
+    /**
+     * The editor's live analysis of a template-born rule mid-edit (RV-SYNC3 item 5, FX-TPL): the
+     * leg's per-version {@code Scope} is still the empty leaf and the {@code Check} is broken. The
+     * empty leg {@code Scope} is absent, so it blocks nothing: the Check's load error is reported
+     * at the Check. (Before, a shape error on the empty leg Scope stopped the assembly and was the
+     * only error the author saw.)
+     */
+    @Test
+    void anEmptyLegScopeHidesNoLoadErrorOfTheCheck()
+    {
+        // the stripped fill of test 1 with the leg's Scope leaf left in, and a broken Check
+        String clean = RuleTemplates.strip(filled()).text();
+        String broken = clean
+                .replace("    Version: \"3.4\"\n", "    Version: \"3.4\"\n    Scope:\n")
+                .replace("    not ds_exists(\"DM\")\n", "    not ds_exists(\"DM\"\n");
+        assertTrue(
+                broken.contains("    Version: \"3.4\"\n    Scope:\n    References:\n")
+                        && broken.contains("    not ds_exists(\"DM\"\n"),
+                "both mutations must land");
+        AssembledRule r = AuthoredRuleAssembler.assemble(broken, FILLED_DOCS,
+                List.of(new StandardRef("sdtmig-3-4", StandardRef.Role.PRIMARY)));
+        List<String> seen = new ArrayList<>();
+        for (RuleDiagnostic d : r.diagnostics())
+        {
+            seen.add(d.code() + " @ " + (d.path() == null ? "-" : d.path().toString()));
+        }
+        // measured 2026-11-24 (FX-TPL); before, the only diagnostic was the leg Scope's
+        // "STANDARDS_SHAPE @ /Standards/0/Standards/0/Scope"
+        assertEquals(List.of(AuthoredRuleAssembler.EXPRESSION_SYNTAX + " @ /Check"), seen);
+        assertTrue(r.errors().getFirst().message().contains("Expected ')'"),
+                r.diagnostics().toString());
+        // the same rule without the broken Check is clean: the empty leg Scope raises nothing
+        AssembledRule fixed = AuthoredRuleAssembler.assemble(
+                broken.replace("    not ds_exists(\"DM\"\n", "    not ds_exists(\"DM\")\n"),
+                FILLED_DOCS, List.of(new StandardRef("sdtmig-3-4", StandardRef.Role.PRIMARY)));
+        assertEquals(List.of(), fixed.diagnostics());
+        assertNotNull(fixed.rule());
     }
 
 

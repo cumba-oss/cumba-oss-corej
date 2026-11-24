@@ -8,12 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.List;
 import net.cumba.corej.authoring.AuthoredRuleAssembler.StandardVersion;
 import net.cumba.corej.core.model.Rule;
 import net.cumba.corej.core.model.StandardRef;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The leg {@code Scope}: one rule id, a {@code Scope} per package ({@code
@@ -202,16 +205,31 @@ class AuthoredRuleAssemblerLegScopeTest
     }
 
 
-    @Test
-    void aLegScopeThatIsNoMappingIsAShapeError() throws Exception
+    /**
+     * {@link #CHECK} with the SDTMIG 3.2 leg's {@code Scope} replaced by {@code aValue} (the text
+     * after {@code Scope:}). The leg's Scope sits four columns in (explicit strings: a text block's
+     * indentation is relative and the formatter re-indents it).
+     */
+    private static String legScope(String aValue)
     {
-        // the leg's Scope sits four columns in (explicit strings: a text block's indentation is
-        // relative and the formatter re-indents it)
-        String bad = CHECK.replace(
+        String out = CHECK.replace(
                 "    Scope:\n      Domains:\n        Include:\n        - \"AE\"\n"
                         + "        - \"CM\"\n    References:",
-                "    Scope: \"AE\"\n    References:");
-        assertFalse(bad.equals(CHECK), "the mutation must land");
+                "    Scope:" + aValue + "\n    References:");
+        assertFalse(out.equals(CHECK), "the mutation must land");
+        return out;
+    }
+
+
+    /** A scalar, a sequence, a number: any value but a mapping or nothing is a shape error. */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            " \"AE\"", " []", " 0"
+    })
+    void aLegScopeThatIsNoMappingIsAShapeError(String aValue) throws Exception
+    {
+        String bad = legScope(aValue);
         AssembledRule r = AuthoredRuleAssembler.assemble(bad, null, STANDARDS);
         assertNull(r.canonicalNode());
         RuleDiagnostic d = r.errors().getFirst();
@@ -222,6 +240,57 @@ class AuthoredRuleAssemblerLegScopeTest
         JsonNode node = check(bad);
         assertThrows(IllegalStateException.class,
                 () -> AuthoredRuleAssembler.rebuildRule(node, null, "SDTMIG", "3.3"));
+    }
+
+
+    /**
+     * A leg {@code Scope} written without a value — the empty leaf a template-born rule keeps until
+     * it is filled or stripped — is absent, as every other empty template field (RV-SYNC3 item 5,
+     * FX-TPL): no shape error, no leg Scope, every package carries the rule's {@code Scope}.
+     */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "", " ~", " null"
+    })
+    void anEmptyLegScopeIsAbsent(String aValue) throws Exception
+    {
+        String empty = legScope(aValue);
+        JsonNode check = check(empty);
+        assertTrue(check.at("/Standards/0/Standards/0").has("Scope"), "the key is written");
+        assertFalse(AuthoredRuleAssembler.hasLegScope(check));
+        AssembledRule own = AuthoredRuleAssembler.assemble(empty, null, STANDARDS);
+        assertEquals(List.of(), own.diagnostics());
+        assertNotNull(own.rule());
+        AssembledRule v32 = AuthoredRuleAssembler.assemble(empty, null, STANDARDS, V32);
+        assertEquals(List.of(), v32.diagnostics());
+        Rule r32 = v32.rule();
+        assertNotNull(r32);
+        assertEquals(List.of("AE", "CM", "MH"), r32.getScope().getDomains().getInclude());
+        assertEquals(check.get("Scope"), AuthoredRuleAssembler.scopeOf(check, "SDTMIG", "3.2"));
+        // the package-blind form accepts it (there is no leg Scope), and every package's node is it
+        ObjectNode blind = AuthoredRuleAssembler.rebuildRule(check, null);
+        assertEquals(blind, AuthoredRuleAssembler.rebuildRule(check, null, "SDTMIG", "3.2"));
+        assertEquals(blind, AuthoredRuleAssembler.rebuildRule(check, null, "SDTMIG", "3.3"));
+        assertFalse(blind.at("/Authorities/0/Standards/0").has("Scope"),
+                "never an Authorities field");
+    }
+
+
+    @Test
+    void anEmptyLegScopeAgreesWithAnEntryWithoutOne()
+    {
+        // both entries name SDTMIG 3.3 and both carry the rule's Scope: the empty one replaces
+        // nothing
+        String twice = CHECK + """
+                - Organization: "FDA"
+                  Standards:
+                  - Name: "SDTMIG"
+                    Version: "3.3"
+                    Scope:
+                """;
+        AssembledRule r = AuthoredRuleAssembler.assemble(twice, null, STANDARDS);
+        assertEquals(List.of(), r.diagnostics());
     }
 
 
