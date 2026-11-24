@@ -372,6 +372,64 @@ class RuleIdMapRunTest
 
 
     @Test
+    void anIncludeListOfOnlyIdsTheRunDoesNotLoadAbortsNamingThem() throws IOException
+    {
+        // CL-MD8UI M1 (owner 2026-11-24 MD8-UI: "always raises a warning"): the include list
+        // resolves to nothing, the run aborts and has no result to carry the MD-8 line - the
+        // abort's
+        // message carries it, as logged, so the data browser's error names the ids
+        Path rules = corpus(MAP_ROW, MAP_ROW, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationException unknown = assertThrows(StudyValidationException.class,
+                    () -> run(log, params(rules)
+                            .includeRules(List.of("COREJ-NOPE-B", "COREJ-NOPE-A")).build()));
+            assertEquals(
+                    "no rules selected for validation. "
+                            + notSelected("include", "COREJ-NOPE-A", "COREJ-NOPE-B"),
+                    unknown.getMessage());
+            assertEquals(List.of(notSelected("include", "COREJ-NOPE-A", "COREJ-NOPE-B")),
+                    messages(log, Level.WARNING, "selected packages"),
+                    "the message's line is logged");
+
+            StudyValidationException bothLists = assertThrows(StudyValidationException.class,
+                    () -> run(log, params(rules).includeRules(List.of(OTHER_PACKAGE_ID))
+                            .excludeRules(List.of("COREJ-NOPE-C")).build()));
+            assertEquals(
+                    "no rules selected for validation. " + notSelected("include", OTHER_PACKAGE_ID)
+                            + "; " + notSelected("exclude", "COREJ-NOPE-C"),
+                    bothLists.getMessage(),
+                    "another package's id; each list's line, include first");
+
+            StudyValidationException noUnknownId = assertThrows(StudyValidationException.class,
+                    () -> run(log, params(rules).includeRules(List.of(DM_RULE))
+                            .excludeRules(List.of(DM_RULE)).build()));
+            assertEquals("no rules selected for validation.", noUnknownId.getMessage(),
+                    "every named id loaded: the bare sentence");
+        }
+    }
+
+
+    @Test
+    void anIncludedIdMergedIntoARuleTheRunDoesNotLoadAbortsNamingIt() throws IOException
+    {
+        // the plan's 10.3 example: a remembered removed id whose survivor this run does not load
+        // (COREJ-SEND-0938 on an SDTM run) is the whole include list
+        String map = """
+                "%s": {"survivor": "COREJ-Z-0001", "class": "UNION", "scope": {"Domains": {"Include": ["CL"]}}}"""
+                .formatted(MERGED);
+        Path rules = corpus(map, map, false);
+        try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
+        {
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> run(log, params(rules).includeRules(List.of(MERGED)).build()));
+            assertEquals("no rules selected for validation. " + notSelected("include", MERGED),
+                    e.getMessage());
+        }
+    }
+
+
+    @Test
     void aMappedIdInformsAndOnlyTheUnknownIdWarns() throws IOException
     {
         Path rules = corpus(MAP_ROW, MAP_ROW, false);

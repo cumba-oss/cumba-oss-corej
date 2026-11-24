@@ -80,7 +80,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>
  * Failures: unresolvable paths / unreadable files surface as {@link IOException}; "no datasets" and
- * "no rules selected" surface as {@link StudyValidationException}; cancellation surfaces as
+ * "no rules selected" surface as {@link StudyValidationException} (the latter naming the MD-8
+ * selection warnings, {@code noRulesSelectedMessage}); cancellation surfaces as
  * {@link CancelledException}.
  * </p>
  *
@@ -508,7 +509,9 @@ public final class StudyValidationService
         LOGGER.log(System.Logger.Level.INFO, "Selected {0} rule(s) for validation", rules.size());
         if (rules.isEmpty())
         {
-            throw new StudyValidationException("no rules selected for validation.");
+            // CL-MD8UI M1: a run that selects nothing has no result to carry the MD-8 lines, so
+            // the abort itself names them - the data browser shows this message, not the log
+            throw new StudyValidationException(noRulesSelectedMessage(selectionWarnings));
         }
         // Owner ruling X1 (PLAN-use-case-scope-filter): the rules the run's use case can reach.
         // ⚠ The FULL selection still goes to the validator and into the result — the validator is
@@ -3264,6 +3267,25 @@ public final class StudyValidationService
 
 
     /**
+     * The abort of a run whose rule selection is empty:
+     * {@code "no rules selected for validation."}, followed by the run's MD-8 selection warnings
+     * exactly as logged, separated by {@code "; "} (CL-MD8UI M1, owner 2026-11-24 MD8-UI: an
+     * include list naming only ids the run does not load aborts here, and the user who reads this
+     * message reads why).
+     *
+     * @param aSelectionWarnings
+     *            the MD-8 lines {@link #filterRules} collected, include list first; empty for none.
+     * @return the message.
+     */
+    static String noRulesSelectedMessage(List<String> aSelectionWarnings)
+    {
+        String lead = "no rules selected for validation.";
+        return aSelectionWarnings.isEmpty() ? lead
+                : lead + " " + String.join("; ", aSelectionWarnings);
+    }
+
+
+    /**
      * Applies the run's {@code includeRules} / {@code excludeRules} by {@code Core.Id}, every named
      * id going through the run's rule-id map first
      * ({@code PLAN-bugfix-corej-rule-per-domain-copies} 5.5; one place for the CLI, REST, the data
@@ -3285,7 +3307,8 @@ public final class StudyValidationService
      * <p>
      * Each such warning is also added to {@code aWarnings}, text for text, so the run's result
      * carries it ({@link StudyValidationResult#selectionWarnings()}; owner 2026-11-24 MD8-UI: the
-     * data browser shows it in the run's notes).
+     * data browser shows it in the run's notes) - or, when nothing is selected, the run's abort
+     * ({@link #noRulesSelectedMessage}).
      * </p>
      *
      * @param loaded
