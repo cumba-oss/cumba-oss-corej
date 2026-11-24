@@ -2585,9 +2585,11 @@ public final class StudyValidationService
      *            the selected package files, in load order
      * @param declared
      *            every standard those packages declare, in package order
+     * @param manifest
+     *            the rules directory's {@code packages.json}, whose rule-id map the run applies
      */
     record RuleSelection(SequencedSet<Path> files,
-            List<net.cumba.corej.core.model.StandardRef> declared, Path rulesDir,
+            List<net.cumba.corej.core.model.StandardRef> declared,
             net.cumba.corej.core.RulePackageManifest manifest)
     {
     }
@@ -2683,7 +2685,7 @@ public final class StudyValidationService
         {
             declared.addAll(declaredStandards(pack, RulePackageLoader.load(pack), manifest));
         }
-        return new RuleSelection(selected, List.copyOf(declared), rulesDir, manifest);
+        return new RuleSelection(selected, List.copyOf(declared), manifest);
     }
 
 
