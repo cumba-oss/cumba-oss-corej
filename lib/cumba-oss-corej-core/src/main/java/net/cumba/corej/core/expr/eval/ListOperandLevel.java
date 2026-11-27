@@ -29,14 +29,16 @@ import org.jspecify.annotations.Nullable;
  * predicates {@link #BROADCAST_SET_FUNCTIONS}, W1b SH; and since
  * {@code PLAN-set-operator-computed-operand} the four whole-column set operators' fixed slots
  * {@link #SET_OPERATOR_LEVEL_SLOTS}, judged by the ROW cursor alone — a per-variable operand is
- * theirs to read per variable), the registry parameters read <b>once per call</b>
- * ({@link #PER_CALL_PARAMETERS}, W1a BS1 — C9–C11 of {@code PLAN-binding-substitutability}, ruled
- * Q4: the open-vocabulary strings, the dictionary functions' {@code case_sensitive} and the static
- * lists, which the compiler held to a literal until BS1 because a per-row value there would have
- * been read at row 0), and the {@code $} references inside a {@code filter=(…)}
- * ({@link #FILTER_FUNCTIONS}, W1a BS3 — C16, ruled Q6: a filter runs over the TARGET table's rows,
- * so a binding read inside it is handed in as one pre-resolved dataset-level constant —
- * {@code GroupedAggregate.broadcastBindings} — and a per-row one has no value to hand).
+ * theirs to read per variable, and the contains family reads a value-level codelist accessor
+ * written in place as its source per record, {@code PLAN-engine-gap-per-record-list-membership}),
+ * the registry parameters read <b>once per call</b> ({@link #PER_CALL_PARAMETERS}, W1a BS1 — C9–C11
+ * of {@code PLAN-binding-substitutability}, ruled Q4: the open-vocabulary strings, the dictionary
+ * functions' {@code case_sensitive} and the static lists, which the compiler held to a literal
+ * until BS1 because a per-row value there would have been read at row 0), and the {@code $}
+ * references inside a {@code filter=(…)} ({@link #FILTER_FUNCTIONS}, W1a BS3 — C16, ruled Q6: a
+ * filter runs over the TARGET table's rows, so a binding read inside it is handed in as one
+ * pre-resolved dataset-level constant — {@code GroupedAggregate.broadcastBindings} — and a per-row
+ * one has no value to hand).
  * </p>
  *
  * <p>
@@ -84,9 +86,15 @@ public final class ListOperandLevel
      * and {@code split_by(X, ";")} written in place are the same {@link #setOperatorRefusal}. A
      * <b>per-variable</b> operand is admitted ({@code upper(var_codelist_coded_values("LIBRARY"))},
      * SEND-9449): the operators read it once per variable under iteration, as the bare accessor
-     * source does. ⚠ The contains family's {@code required} slot is deliberately NOT here: a
-     * per-row required operand ({@code split_by(--SPEC, "/")}, SEND-0056) is the per-row-tokens
-     * branch, a shipped shape, chosen by level at run ({@code ExprCompiler.compileNotContainsAll}).
+     * source does. ⭐ One per-row operand is admitted by name
+     * ({@code PLAN-engine-gap-per-record-list-membership} PRL-Q2 (a), G-630): a value-level
+     * codelist accessor written in place ({@code vlm_codelist_coded_values} /
+     * {@code vlm_codelist_coded_codes}, {@code ExprCompiler.isVlmListAccessor}) as the contains
+     * family's {@code source}, which {@code ExprCompiler} reads per record; wrapped, bound to a
+     * {@code $} or at an ordered-subset slot it stays the refusal (a named gap). ⚠ The contains
+     * family's {@code required} slot is deliberately NOT here: a per-row required operand
+     * ({@code split_by(--SPEC, "/")}, SEND-0056) is the per-row-tokens branch, a shipped shape,
+     * chosen by level at run ({@code ExprCompiler.compileNotContainsAll}).
      */
     public static final Map<String, Set<String>> SET_OPERATOR_LEVEL_SLOTS = Map.of("contains_all",
             Set.of("source"), "is_ordered_subset_of", Set.of("name", "value"));
@@ -261,9 +269,25 @@ public final class ListOperandLevel
     {
         return function + "(…) in " + where + " cannot read the per-row " + slot + " operand `"
                 + ExpressionPrinter.print(operand) + "` — a set operator reads its " + slot
-                + " once per run (a dataset-level or per-variable list), bound or inline; a"
-                + " per-row list is judged per record only as the required operand of"
+                + " once per run (a dataset-level or per-variable list), bound or inline"
+                + (isPerRecordSourceSlot(function, slot)
+                        ? ", except a value-level codelist accessor written in place"
+                                + " (vlm_codelist_coded_values / vlm_codelist_coded_codes), read"
+                                + " per record"
+                        : "")
+                + "; a per-row list is judged per record only as the required operand of"
                 + " contains_all" + BareWordAdvice.listAdvice(operand, false);
+    }
+
+
+    /**
+     * Whether {@code slot} of {@code function} is the one set-operator slot that admits a
+     * per-record source: the contains family's {@code source}
+     * ({@code PLAN-engine-gap-per-record-list-membership} PRL-Q2 (a), G-630).
+     */
+    private static boolean isPerRecordSourceSlot(String function, String slot)
+    {
+        return "contains_all".equals(function) && "source".equals(slot);
     }
 
 
@@ -677,7 +701,10 @@ public final class ListOperandLevel
             String function, Rule rule, String where, List<String> out)
     {
         if (slots.contains(parameter) && !NameSlots.isColumnShapedRef(operand)
-                && !ExprCompiler.isListAccessor(operand) && readsRowCursor(operand, rule))
+                && !ExprCompiler.isListAccessor(operand)
+                && !(isPerRecordSourceSlot(function, parameter)
+                        && ExprCompiler.isVlmListAccessor(operand))
+                && readsRowCursor(operand, rule))
         {
             out.add(setOperatorRefusal(function, parameter, where, operand));
         }
