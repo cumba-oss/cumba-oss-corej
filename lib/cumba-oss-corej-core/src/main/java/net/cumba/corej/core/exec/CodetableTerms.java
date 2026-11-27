@@ -16,6 +16,7 @@ import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@code codetable_terms(codetable=<id>, key=<col> | [<col>, …], role="result" | "unit")} — per
@@ -88,6 +89,85 @@ public final class CodetableTerms
     public static CodetableRole roleOf(String aSpelling)
     {
         return ROLE_UNIT.equals(aSpelling) ? CodetableRole.UNIT : CodetableRole.RESULT;
+    }
+
+
+    /**
+     * {@code PLAN-feature-corej-own-domain-in-cross-dataset-filters} OD-Q3 (a): the codetable id
+     * {@code codetable=ds_domain()} names — the evaluated dataset's domain as {@code ds_domain()}
+     * answers it ({@link DatasetIdentity#scopeBase}: a split {@code SCAB} with {@code DOMAIN = SC}
+     * is {@code SC}), upper-cased as the scope matches it.
+     *
+     * <p>
+     * The loader admits the spelling only under a finite {@code Scope.Domains.Include} of
+     * {@code CodetableIds.KNOWN} ids, but that does not make every id the run reads one of them
+     * (review RV-OD1 L1): the scope admits a dataset by its MEMBER NAME, or a split by its base,
+     * while the id is the domain the dataset declares — an {@code SC}-named dataset whose
+     * {@code DOMAIN} says {@code AE} names no codetable, one whose {@code DOMAIN} says {@code RP}
+     * would read the RP codetable under an {@code [SC]} scope. So the id must be in the rule's
+     * Include ({@code EvaluationContext.scopeDomainsInclude}, set by the runner) as well as in the
+     * closed list; otherwise the rule SKIPs with the reason
+     * ({@link ProviderSkipCause#INPUT_UNRESOLVED}), never a provider call for a codetable the scope
+     * did not name. A context without the Include (an embedder's, no rule) is held to the closed
+     * list only.
+     * </p>
+     *
+     * @param run
+     *            the evaluation run
+     * @return the codetable id, a member of {@code CodetableIds.KNOWN} and of the rule's Include
+     */
+    public static String ownDomainId(EvalRun run)
+    {
+        String domain = DatasetIdentity
+                .scopeBase(run.ctx().getTable(), run.ctx().getDatasetResolver())
+                .toUpperCase(Locale.ROOT);
+        if (!net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN.contains(domain))
+        {
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "codetable=ds_domain(): the evaluated dataset's domain \"" + domain
+                            + "\" names no codetable",
+                    ProviderSkipCause.INPUT_UNRESOLVED);
+        }
+        Set<String> include = run.ctx().getScopeDomainsInclude();
+        if (include != null && !include.contains(domain))
+        {
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "codetable=ds_domain(): the dataset "
+                            + run.ctx().getTable().getMetaData().getName()
+                            + " declares the domain \"" + domain
+                            + "\", which the rule's Scope.Domains.Include "
+                            + new java.util.TreeSet<>(include)
+                            + " does not name - the scope admitted the dataset by its name",
+                    ProviderSkipCause.INPUT_UNRESOLVED);
+        }
+        return domain;
+    }
+
+
+    /**
+     * The rule's {@code Scope.Domains.Include}, upper-cased, for {@link #ownDomainId}; {@code null}
+     * when the rule names none.
+     *
+     * @param aRule
+     *            the rule
+     * @return the set, or {@code null}
+     */
+    public static @Nullable Set<String> scopeDomainsInclude(net.cumba.corej.core.model.Rule aRule)
+    {
+        net.cumba.corej.core.model.Scope scope = aRule.getScope();
+        if (scope == null || scope.getDomains() == null || scope.getDomains().getInclude() == null)
+        {
+            return null;
+        }
+        Set<String> out = new java.util.HashSet<>();
+        for (String entry : scope.getDomains().getInclude())
+        {
+            if (entry != null)
+            {
+                out.add(entry.toUpperCase(Locale.ROOT));
+            }
+        }
+        return Set.copyOf(out);
     }
 
 

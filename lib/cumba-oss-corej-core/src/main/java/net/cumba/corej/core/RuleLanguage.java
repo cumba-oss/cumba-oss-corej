@@ -358,8 +358,13 @@ public final class RuleLanguage
             for (Map.Entry<String, Set<String>> p : e.getValue().entrySet())
             {
                 Set<String> vocabulary = p.getValue();
-                out.add(e.getKey() + "." + p.getKey() + ": literal" + (vocabulary == null ? ""
-                        : " {" + String.join(",", sorted(vocabulary)) + "}"));
+                // OD-Q3 (a): a non-literal alternative the parameter admits beside its literals
+                String alternative = ExprCompiler.staticVocabularyAlternatives()
+                        .getOrDefault(e.getKey(), Map.of()).get(p.getKey());
+                out.add(e.getKey() + "." + p.getKey() + ": literal"
+                        + (vocabulary == null ? ""
+                                : " {" + String.join(",", sorted(vocabulary)) + "}")
+                        + (alternative == null ? "" : " | " + alternative));
             }
         }
         // PLAN-corej-engine-cdash-metadata CE-Q1: the list parameters held to a list literal of a

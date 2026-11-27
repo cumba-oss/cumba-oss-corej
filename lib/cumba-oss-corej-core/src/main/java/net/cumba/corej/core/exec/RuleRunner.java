@@ -1142,6 +1142,9 @@ public final class RuleRunner
                     // EG-CG-W5S-1: the class Scope.Classes was matched against, read by
                     // ds_class("DATA"); every derived context (toBuilder) keeps it
                     .className(datasetClass).evaluationDomain(rule.getEvaluationDomain())
+                    // OD-Q3 (a), RV-OD1 L1: codetable=ds_domain() reads only an id the Include
+                    // names
+                    .scopeDomainsInclude(CodetableTerms.scopeDomainsInclude(rule))
                     .maxErrorsPerRule(maxErrorsPerRule)
                     // RD-27: the run's record-key mode; null follows FindingKeyMode.configured()
                     .findingKeyMode(findingKeyMode).exprCache(exprCache)

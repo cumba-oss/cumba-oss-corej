@@ -5145,9 +5145,16 @@ public final class ExprCompiler
     private static ValuePlan compileCodetableTerms(Expr.Call c)
     {
         List<@Nullable Expr> bound = bindStrict(c);
-        String codetable = staticVocabularyWord(c.name(),
-                net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER, bound.get(0),
-                Set.copyOf(net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN), null);
+        // OD-Q3 (a): codetable=ds_domain() names the evaluated dataset's own codetable, read per
+        // run (CodetableTerms.ownDomainId); the loader holds the rule's scope to the closed list
+        // (RulePackageLoader.codetableOwnDomainRefusal), so ENG-D19's load-time closure stands
+        @Nullable
+        String codetable = isOwnDomainCodetableId(bound.get(0)) ? null
+                : staticVocabularyWord(c.name(),
+                        net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER, bound.get(0),
+                        Set.copyOf(
+                                net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN),
+                        null);
         Expr keyArg = Objects.requireNonNull(bound.get(1), "key= is required");
         List<net.cumba.corej.core.exec.GroupSplice.Member> keys = strictColumnMembers(keyArg,
                 c.name(), net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER);
@@ -5165,8 +5172,55 @@ public final class ExprCompiler
             List<String> names = resolveDomainPrefixes(spliceMembers(c.name(),
                     net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER, keys, run.ctx()),
                     run.ctx());
-            return net.cumba.corej.core.exec.CodetableTerms.evaluate(run, codetable, names, role);
+            return net.cumba.corej.core.exec.CodetableTerms.evaluate(run,
+                    codetable != null ? codetable
+                            : net.cumba.corej.core.exec.CodetableTerms.ownDomainId(run),
+                    names, role);
         };
+    }
+
+
+    /**
+     * {@code PLAN-feature-corej-own-domain-in-cross-dataset-filters} OD-Q3 (a): whether
+     * {@code aArg} is the one non-literal spelling {@code codetable_terms}' {@code codetable=}
+     * admits — {@code ds_domain()}, the evaluated dataset's domain as {@code Scope.Domains}
+     * resolves it, nothing computed beyond it. The canonical tree carries the call with its default
+     * level ({@code ds_domain("DATA")}, {@code MetadataOperandMapping.fillAccessorDefaults}), which
+     * is the same read; a named read ({@code ds_domain("SC", "DATA")}), another accessor or any
+     * computation stays a load error ("takes a static string literal").
+     *
+     * @param aArg
+     *            the bound {@code codetable=} argument, or {@code null}
+     * @return whether it reads the evaluated dataset's domain
+     */
+    public static boolean isOwnDomainCodetableId(@Nullable Expr aArg)
+    {
+        if (!(aArg instanceof Expr.Call call)
+                || !MetadataAttribute.DS_DOMAIN.functionName().equals(call.name())
+                || !call.kwargs().isEmpty())
+        {
+            return false;
+        }
+        return call.args().isEmpty()
+                || (call.args().size() == 1 && call.args().get(0) instanceof Expr.Lit level
+                        && level.kind() == Expr.LitKind.STRING
+                        && MetadataLevel.DATA.name().equals(level.value()));
+    }
+
+
+    /**
+     * The non-literal alternatives a closed-vocabulary parameter admits beside its literals, keyed
+     * <b>(function, parameter)</b>, as the language surface spells them — today only
+     * {@code codetable_terms.codetable}'s {@code ds_domain()} (OD-Q3 (a),
+     * {@link #isOwnDomainCodetableId}).
+     *
+     * @return the read-only table
+     */
+    public static Map<String, Map<String, String>> staticVocabularyAlternatives()
+    {
+        return Map.of(net.cumba.corej.core.exec.CodetableTerms.NAME,
+                Map.of(net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER,
+                        MetadataAttribute.DS_DOMAIN.functionName() + "()"));
     }
 
 
@@ -13394,7 +13448,11 @@ public final class ExprCompiler
             {
                 continue;
             }
-            if (vocabularies.containsKey(name))
+            if (vocabularies.containsKey(name)
+                    && !(net.cumba.corej.core.exec.CodetableTerms.NAME.equals(descriptor.name())
+                            && net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER
+                                    .equals(name)
+                            && isOwnDomainCodetableId(e)))
             {
                 if (!(e instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING))
                 {
