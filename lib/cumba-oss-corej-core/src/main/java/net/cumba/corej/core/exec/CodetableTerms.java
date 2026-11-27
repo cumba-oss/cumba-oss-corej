@@ -105,8 +105,8 @@ public final class CodetableTerms
      * while the id is the domain the dataset declares — an {@code SC}-named dataset whose
      * {@code DOMAIN} says {@code AE} names no codetable, one whose {@code DOMAIN} says {@code RP}
      * would read the RP codetable under an {@code [SC]} scope. So the id must be in the rule's
-     * Include ({@link EvaluationContext#getScopeDomainsInclude}, set by the runner) as well as in
-     * the closed list; otherwise the rule SKIPs with the reason
+     * Include ({@code EvaluationContext.scopeDomainsInclude}, set by the runner) as well as in the
+     * closed list; otherwise the rule SKIPs with the reason
      * ({@link ProviderSkipCause#INPUT_UNRESOLVED}), never a provider call for a codetable the scope
      * did not name. A context without the Include (an embedder's, no rule) is held to the closed
      * list only.
