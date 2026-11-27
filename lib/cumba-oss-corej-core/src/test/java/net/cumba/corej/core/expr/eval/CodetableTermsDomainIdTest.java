@@ -197,6 +197,35 @@ class CodetableTermsDomainIdTest
 
 
     /**
+     * CL-OD L1: a grouped reader's {@code filter=} (and its computed target) runs in a fresh
+     * context ({@code GroupedAggregate.targetContext} / {@code tableContext}, shared by
+     * {@code distinct}, {@code sequence} and {@code read_value}); the rule's Include must reach it,
+     * or a {@code codetable=ds_domain()} read there escapes the Include check — an SC-named table
+     * whose DOMAIN says RP read the RP codetable under {@code [SC]}. Red before the fresh contexts
+     * copied {@code scopeDomainsInclude}.
+     */
+    @Test
+    void theIncludeReachesAGroupedReadersFilter() throws Exception
+    {
+        Rule rule = load(List.of("SC"),
+                "record_count(filter=(count(codetable_terms(codetable=ds_domain(), key=--TESTCD)) > 0))",
+                "$t > 0");
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        IDataTable rpInSc = RealTables.of("SC").str("DOMAIN", "RP", "RP")
+                .str("RPTESTCD", "XXTEST2", "XXTEST2").str("RPSTRESC", "Y", "U").build();
+        RuleExecutionResult r = RuleRunnerCalls.execute(rule, rpInSc, _ -> null, "SC",
+                provider(seeded()));
+        assertTrue(r.isSkipped(), r.getStatusMessage());
+        assertTrue(String.valueOf(r.getStatusMessage()).contains("\"RP\""), r.getStatusMessage());
+        // control: on a member the Include names, the same shape reads its codetable and fires
+        RuleExecutionResult sc = RuleRunnerCalls.execute(rule, findings("SC", "SC", "Y", "YEARS"),
+                _ -> null, "SC", provider(seeded()));
+        assertFalse(sc.isSkipped(), sc.getStatusMessage());
+        assertTrue(sc.getViolationCount() > 0, "the SC control fires");
+    }
+
+
+    /**
      * RV-OD1 M1: a {@code Match_Datasets} Filter is evaluated over the PARTNER's rows, so
      * {@code codetable=ds_domain()} there would read the partner's domain, outside the scope the
      * load gate holds: refused at load, as a dictionary call in a Filter is. A literal id there is
