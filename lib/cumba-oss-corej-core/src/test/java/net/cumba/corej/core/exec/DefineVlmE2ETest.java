@@ -437,4 +437,43 @@ class DefineVlmE2ETest
                 "only the empty value under a Mandatory=Yes value-level condition fires (r0)");
     }
 
+    // ---- contains_all over the per-record value-level list (G-630) ---------------------------
+
+
+    /**
+     * {@code PLAN-engine-gap-per-record-list-membership} T2 review HIGH-1: with a value-level
+     * codelist accessor as the {@code contains_all} source, the call answers per record whatever
+     * the required operand is — the rule is classified and run per row. Before the fold, a
+     * dataset-level required operand (a list literal) left only the source's VAR cursor in the
+     * call's level, so the rule ran without a per-row context and the bound form handed row 0's
+     * answer to every row. r0 GLUC (a definition without a codelist) and r2 PH+BLOOD (no definition
+     * matched) decide nothing; r1 / r3 PH+URINE read {ACIDIC, NEUTRAL, BASIC}.
+     */
+    @Test
+    void containsAll_perRecordSource_withADatasetLevelRequiredOperand_isJudgedPerRecord()
+        throws IOException
+    {
+        IDataTable lb = MockTable.of().name("LB").col("LBTESTCD", "GLUC", "PH", "PH", "PH")
+                .col("LBSPEC", "", "URINE", "BLOOD", "URINE")
+                .col("LBSTRESC", "5", "ACIDIC", "PURPLE", "BASIC").build();
+        assertEquals(List.of(2L, 4L),
+                firedRows(lb, "contains_all(vlm_codelist_coded_values(varname()), [\"ACIDIC\"])"));
+        assertEquals(List.of(2L, 4L), firedRows(lb,
+                "not contains_all(vlm_codelist_coded_values(varname()), [\"ACIDIC\", \"PURPLE\"])"));
+        assertEquals(List.of(), firedRows(lb,
+                "not contains_all(vlm_codelist_coded_values(varname()), [\"ACIDIC\"])"));
+        // the bound form: the binding holding the whole call is per row too, never row 0's answer
+        String json = "{\"Core\":{\"Id\":\"VL-PRL-B\"},\"Sensitivity\":\"Record\","
+                + "\"Bindings\":[{\"name\":\"$ok\",\"expression\":"
+                + "\"contains_all(vlm_codelist_coded_values(varname()), [\\\"ACIDIC\\\"])\"}],"
+                + "\"Check\":{\"expression\":\"$ok == true\"},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":[\"LBTESTCD\"]}}";
+        Rule bound = RulePackageLoader.loadFromString("{\"rules\":{\"VL-PRL-B\":" + json + "}}")
+                .getRules().get("VL-PRL-B");
+        assertEquals(null, bound.getLoadError(), "the bound form must load");
+        List<Long> rows = new ArrayList<>();
+        run(bound, lb, define, vlm).getViolations().forEach(v -> rows.add(v.getRowNumber()));
+        assertEquals(List.of(2L, 4L), rows.stream().distinct().sorted().toList());
+    }
+
 }

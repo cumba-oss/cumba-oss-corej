@@ -658,12 +658,14 @@ public final class RuleClassifier
         {
         case Expr.Call call ->
         {
-            if (BroadcastFold.perRowRequiredOperand(call,
+            if (BroadcastFold.judgedPerRow(call,
                     net.cumba.corej.core.expr.eval.BindingDomains.NONE))
             {
                 // PLAN-set-operator-computed-operand SO-X1: a contains-family call whose required
                 // operand reads the row (the bindings are inlined by leaves(), so NONE is the
-                // rule's view) is judged per record, never the whole-column fact its name says
+                // rule's view), or whose source is a value-level codelist accessor
+                // (PLAN-engine-gap-per-record-list-membership), is judged per record, never the
+                // whole-column fact its name says
                 usages.add(PER_ROW_TOKENS);
             }
             CallUsage usage = callUsage(call);
@@ -809,10 +811,11 @@ public final class RuleClassifier
     private static final CallUsage PER_ROW_LIST = new CallUsage("per-row list", List.of());
 
     /**
-     * {@code PLAN-set-operator-computed-operand} SO-X1: the usage of a contains-family leaf whose
-     * required operand reads the row ({@link BroadcastFold#perRowRequiredOperand}) — the per-row
-     * tokens branch answers per record, so the leaf is RECORD-scoped and outranks the whole-column
-     * exemption its operator name would give it ({@link #nonDatasetReason}).
+     * {@code PLAN-set-operator-computed-operand} SO-X1: the usage of a contains-family leaf judged
+     * per row ({@link BroadcastFold#judgedPerRow}: a required operand that reads the row, or a
+     * value-level codelist accessor as the source) — the per-row branches answer per record, so the
+     * leaf is RECORD-scoped and outranks the whole-column exemption its operator name would give it
+     * ({@link #nonDatasetReason}).
      */
     private static final CallUsage PER_ROW_TOKENS = new CallUsage("split_by", List.of());
 

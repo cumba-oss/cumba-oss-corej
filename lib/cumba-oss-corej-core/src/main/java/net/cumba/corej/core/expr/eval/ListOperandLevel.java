@@ -275,7 +275,8 @@ public final class ListOperandLevel
                                 + " (vlm_codelist_coded_values / vlm_codelist_coded_codes), read"
                                 + " per record"
                         : "")
-                + "; a per-row list is judged per record only as the required operand of"
+                + (isPerRecordSourceSlot(function, slot) ? "; any other" : "; a")
+                + " per-row list is judged per record only as the required operand of"
                 + " contains_all" + BareWordAdvice.listAdvice(operand, false);
     }
 

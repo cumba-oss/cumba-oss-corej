@@ -93,7 +93,9 @@ class ContainsAllPerRecordSourceTest
     /**
      * SUPPMI define: QVAL carries three value-level definitions — {@code QNAM EQ MIRESMOD} bound to
      * {ENDOMETRIAL (C1), CYSTIC (C2)}, {@code QNAM EQ MIDIST} bound to {FOCAL (C4), DIFFUSE (C3)},
-     * {@code QNAM EQ MIEMPTY} bound to a codelist without items; {@code MIGRADE} meets none.
+     * {@code QNAM EQ MIEMPTY} bound to a codelist without items, {@code QNAM EQ MIUNIT} bound to
+     * {mg/dL (C5)} (a coded value not in upper case, {@link #caseInsensitiveFoldsTheRecordsList});
+     * {@code MIGRADE} meets none.
      */
     private static VlmResolver resolver()
     {
@@ -105,8 +107,10 @@ class ContainsAllPerRecordSourceTest
         CodeList dist = CodeList.builder().oid("CL.DIST")
                 .codeListItems(List.of(item("DIFFUSE", "C3"), item("FOCAL", "C4"))).build();
         CodeList empty = CodeList.builder().oid("CL.EMPTY").codeListItems(List.of()).build();
-        List<String> conditions = List.of("MIRESMOD", "MIDIST", "MIEMPTY");
-        List<String> codelists = List.of("CL.RESMOD", "CL.DIST", "CL.EMPTY");
+        CodeList unit = CodeList.builder().oid("CL.UNIT")
+                .codeListItems(List.of(item("mg/dL", "C5"))).build();
+        List<String> conditions = List.of("MIRESMOD", "MIDIST", "MIEMPTY", "MIUNIT");
+        List<String> codelists = List.of("CL.RESMOD", "CL.DIST", "CL.EMPTY", "CL.UNIT");
         List<ItemDef> itemDefs = new java.util.ArrayList<>(List.of(qnam, qval));
         List<WhereClauseDef> clauses = new java.util.ArrayList<>();
         List<ItemRef> refs = new java.util.ArrayList<>();
@@ -135,7 +139,7 @@ class ContainsAllPerRecordSourceTest
                 .itemDefs(itemDefs)
                 .valueListDefs(
                         List.of(ValueListDef.builder().oid("VL.QVAL").itemRefs(refs).build()))
-                .whereClauseDefs(clauses).codeLists(List.of(resmod, dist, empty)).build();
+                .whereClauseDefs(clauses).codeLists(List.of(resmod, dist, empty, unit)).build();
         return java.util.Objects.requireNonNull(VlmResolver.from(mdv));
     }
 
@@ -149,8 +153,15 @@ class ContainsAllPerRecordSourceTest
     /** The rows {@code check} fires on, QVAL the current variable. */
     private static BitSet fired(String check)
     {
-        EvaluationContext ctx = EvaluationContext.builder().table(table())
-                .datasetResolver(_ -> null).domainName("SUPPMI").vlmResolver(resolver())
+        return fired(check, table());
+    }
+
+
+    /** The rows {@code check} fires on over {@code table}, QVAL the current variable. */
+    private static BitSet fired(String check, IDataTable table)
+    {
+        EvaluationContext ctx = EvaluationContext.builder().table(table).datasetResolver(_ -> null)
+                .domainName("SUPPMI").vlmResolver(resolver())
                 .variables(Map.of("variable_name", "QVAL")).build();
         return NativeExprEvaluator.evaluate(CheckExpressionParser.parse(check), ctx);
     }
@@ -201,6 +212,22 @@ class ContainsAllPerRecordSourceTest
 
 
     @Test
+    @DisplayName("case_sensitive=false folds the record's list itself, not only the parts")
+    void caseInsensitiveFoldsTheRecordsList()
+    {
+        // MIUNIT's list is {mg/dL}: MG/DL is no coded value as written, and is one under the fold
+        // of BOTH sides (the list folded too, not only the part)
+        IDataTable unitRow = MockTable.of().name("SUPPMI").col("QNAM", "MIUNIT")
+                .col("QVAL", "MG/DL").build();
+        assertEquals(rows(0), fired(NOT_EVERY_PART, unitRow));
+        assertEquals(rows(), fired("not contains_all(vlm_codelist_coded_values(varname()),"
+                + " split_by(value(), \";\"), case_sensitive=false)", unitRow));
+        assertEquals(rows(0), fired("contains_all(vlm_codelist_coded_values(varname()),"
+                + " [\"MG/DL\"], case_sensitive=false)", unitRow));
+    }
+
+
+    @Test
     @DisplayName("a dataset-level required operand is tested against each record's list")
     void aDatasetLevelRequiredOperand()
     {
@@ -215,6 +242,11 @@ class ContainsAllPerRecordSourceTest
                 "not contains_all(vlm_codelist_coded_values(varname()), upper([\"cystic\"]))"));
         assertEquals(rows(0, 1, 2, 5, 6, 7),
                 fired("contains_all(vlm_codelist_coded_values(varname()), upper([\"cystic\"]))"));
+        // an empty required list is contained in every record's list: the positive form is true
+        // on every DECIDED row, the negative on none (r3 / r4 still decide nothing)
+        assertEquals(rows(0, 1, 2, 5, 6, 7, 8),
+                fired("contains_all(vlm_codelist_coded_values(varname()), [])"));
+        assertEquals(rows(), fired("not contains_all(vlm_codelist_coded_values(varname()), [])"));
         // case_sensitive=false folds a literal required list too
         assertEquals(rows(8), fired("not contains_all(vlm_codelist_coded_values(varname()),"
                 + " [\"cystic\"], case_sensitive=false)"));
@@ -301,7 +333,7 @@ class ContainsAllPerRecordSourceTest
                 // wrapped: not the accessor written in place (PRL-Q2 (a), a named gap)
                 "not contains_all(upper(vlm_codelist_coded_values(varname())), $y)",
                 // a $-binding holding the accessor (a named gap: bound and inline differ here)
-                "not contains_all($v, $y)"))
+                "not contains_all($v, $y)", "not contains_all(source=$v, required=$y)"))
         {
             String error = loadError(check);
             assertTrue(error.contains("OPERATION_READS_CURSOR_BINDING"), check + ": " + error);

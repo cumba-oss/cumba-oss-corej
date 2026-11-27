@@ -6157,8 +6157,7 @@ public final class ExprCompiler
      */
     private static boolean readsPerRecordSource(Expr.Call call)
     {
-        List<Expr> args = canonicalCall(call).args();
-        return !args.isEmpty() && isVlmListAccessor(args.get(0));
+        return containsShape(canonicalCall(call)).sourceKind() == SourceKind.PER_RECORD_ACCESSOR;
     }
 
 
