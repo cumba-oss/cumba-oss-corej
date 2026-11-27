@@ -261,7 +261,8 @@ public class EvaluationContext
      * context (no own-domain codetable read happens there: a {@code Match_Datasets} Filter refuses
      * it at load) and for an embedder that builds a context without a rule.
      */
-    java.util.@Nullable Set<String> scopeDomainsInclude;
+    @Nullable
+    Set<String> scopeDomainsInclude;
 
     /**
      * {@code Fix #222} (step 3 of {@code plans/done/PLAN-absent-required-dataset-skip.md}) — the
