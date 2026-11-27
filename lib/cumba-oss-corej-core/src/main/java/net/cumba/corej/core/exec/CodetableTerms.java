@@ -16,6 +16,7 @@ import net.cumba.datatable.IDataTable;
 import net.cumba.datatable.IDataTableColumn;
 import net.cumba.datatable.values.DataValueType;
 import net.cumba.datatable.values.IDataValue;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@code codetable_terms(codetable=<id>, key=<col> | [<col>, …], role="result" | "unit")} — per
@@ -101,24 +102,24 @@ public final class CodetableTerms
      * The loader admits the spelling only under a finite {@code Scope.Domains.Include} of
      * {@code CodetableIds.KNOWN} ids, but that does not make every id the run reads one of them
      * (review RV-OD1 L1): the scope admits a dataset by its MEMBER NAME, or a split by its base,
-     * while the id is the domain the dataset declares. So the id is read only where the member's
-     * name carries it — the name itself, or a split member's name starting with it (SDTMIG 3.4
-     * §4.1.7) — which, with the gate, puts it inside the rule's {@code Include} by construction (an
-     * {@code Include} entry is an exact id, matched by the name or by the split's base). A domain
-     * outside the list, or one the name does not carry (an {@code SC}-named dataset whose
-     * {@code DOMAIN} says {@code RP}), SKIPs the rule with the reason
+     * while the id is the domain the dataset declares — an {@code SC}-named dataset whose
+     * {@code DOMAIN} says {@code AE} names no codetable, one whose {@code DOMAIN} says {@code RP}
+     * would read the RP codetable under an {@code [SC]} scope. So the id must be in the rule's
+     * Include ({@link EvaluationContext#getScopeDomainsInclude}, set by the runner) as well as in
+     * the closed list; otherwise the rule SKIPs with the reason
      * ({@link ProviderSkipCause#INPUT_UNRESOLVED}), never a provider call for a codetable the scope
-     * did not name. A dataset without a name (a synthetic context) is judged by its domain alone.
+     * did not name. A context without the Include (an embedder's, no rule) is held to the closed
+     * list only.
      * </p>
      *
      * @param run
      *            the evaluation run
-     * @return the codetable id, a member of {@code CodetableIds.KNOWN}
+     * @return the codetable id, a member of {@code CodetableIds.KNOWN} and of the rule's Include
      */
     public static String ownDomainId(EvalRun run)
     {
-        IDataTable table = run.ctx().getTable();
-        String domain = DatasetIdentity.scopeBase(table, run.ctx().getDatasetResolver())
+        String domain = DatasetIdentity
+                .scopeBase(run.ctx().getTable(), run.ctx().getDatasetResolver())
                 .toUpperCase(Locale.ROOT);
         if (!net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN.contains(domain))
         {
@@ -127,18 +128,46 @@ public final class CodetableTerms
                             + "\" names no codetable",
                     ProviderSkipCause.INPUT_UNRESOLVED);
         }
-        String name = Objects.requireNonNullElse(table.getMetaData().getName(), "")
-                .toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-        if (!name.isEmpty() && !name.startsWith(domain))
+        Set<String> include = run.ctx().getScopeDomainsInclude();
+        if (include != null && !include.contains(domain))
         {
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
-                    "codetable=ds_domain(): the dataset " + name + " declares the domain \""
-                            + domain + "\", which its name does not carry - the scope admitted it"
-                            + " by its name, so the " + domain + " codetable is not this rule's to"
-                            + " read",
+                    "codetable=ds_domain(): the dataset "
+                            + run.ctx().getTable().getMetaData().getName()
+                            + " declares the domain \"" + domain
+                            + "\", which the rule's Scope.Domains.Include "
+                            + new java.util.TreeSet<>(include)
+                            + " does not name - the scope admitted the dataset by its name",
                     ProviderSkipCause.INPUT_UNRESOLVED);
         }
         return domain;
+    }
+
+
+    /**
+     * The rule's {@code Scope.Domains.Include}, upper-cased, for {@link #ownDomainId}; {@code null}
+     * when the rule names none.
+     *
+     * @param aRule
+     *            the rule
+     * @return the set, or {@code null}
+     */
+    public static @Nullable Set<String> scopeDomainsInclude(net.cumba.corej.core.model.Rule aRule)
+    {
+        net.cumba.corej.core.model.Scope scope = aRule.getScope();
+        if (scope == null || scope.getDomains() == null || scope.getDomains().getInclude() == null)
+        {
+            return null;
+        }
+        Set<String> out = new java.util.HashSet<>();
+        for (String entry : scope.getDomains().getInclude())
+        {
+            if (entry != null)
+            {
+                out.add(entry.toUpperCase(Locale.ROOT));
+            }
+        }
+        return Set.copyOf(out);
     }
 
 

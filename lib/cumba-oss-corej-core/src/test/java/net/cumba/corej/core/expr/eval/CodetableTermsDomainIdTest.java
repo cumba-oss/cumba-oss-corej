@@ -164,12 +164,12 @@ class CodetableTermsDomainIdTest
      * name, or a split's base), while the id is the dataset's domain as {@code ds_domain()} reads
      * it ({@code DatasetIdentity.scopeBase}, the DOMAIN cell). An SC-named table whose DOMAIN says
      * AE names no codetable; one whose DOMAIN says RP would read the RP codetable although the
-     * rule's scope ([SC]) never named RP. Both SKIP, naming the domain read — the id is the scope
-     * base, and it is read only when the member's name carries it (the name itself, or a split
-     * member's prefix), so the id is always one the scope admitted.
+     * rule's scope ([SC]) never named RP. Both SKIP, naming the domain read: the id must be in the
+     * rule's Include. The identity read is the scope base, not the name: a member named QZMEMBER
+     * whose DOMAIN says SC (admitted as a split by its base) reads the SC codetable.
      */
     @Test
-    void aMemberWhoseNameDoesNotCarryItsDomainSkips() throws Exception
+    void aDomainOutsideTheRulesIncludeSkips() throws Exception
     {
         Rule rule = load(List.of("SC"), OWN, CHECK);
         assertNull(rule.getLoadError(), rule.getLoadError());
@@ -178,7 +178,7 @@ class CodetableTermsDomainIdTest
         assertTrue(ae.isSkipped(), ae.getStatusMessage());
         assertTrue(String.valueOf(ae.getStatusMessage()).contains("\"AE\""), ae.getStatusMessage());
         // an RP DOMAIN under an SC name: the scope base is RP (the identity ds_domain() reads, not
-        // the name's prefix SC) - and RP is outside the rule's scope, so the run SKIPs, naming both
+        // the name SC) - and RP is outside the rule's Include, so the run SKIPs, naming both
         IDataTable rpInSc = RealTables.of("SC").str("DOMAIN", "RP", "RP")
                 .str("RPTESTCD", "XXTEST2", "XXTEST2").str("RPSTRESC", "Y", "U").build();
         RuleExecutionResult rp = RuleRunnerCalls.execute(rule, rpInSc, _ -> null, "SC",
@@ -186,6 +186,8 @@ class CodetableTermsDomainIdTest
         assertTrue(rp.isSkipped(), rp.getStatusMessage());
         String reason = String.valueOf(rp.getStatusMessage());
         assertTrue(reason.contains("\"RP\"") && reason.contains("SC"), reason);
+        // the identity is the scope base: an arbitrarily named member declaring SC reads SC
+        assertEquals(List.of(1L), firing(rule, findings("QZMEMBER", "SC", "Y", "YEARS"), "SC"));
         // control: the same rows under the RP name read the RP codetable (U allowed, Y fires)
         IDataTable rpTable = RealTables.of("RP").str("DOMAIN", "RP", "RP")
                 .str("RPTESTCD", "XXTEST2", "XXTEST2").str("RPSTRESC", "Y", "U").build();

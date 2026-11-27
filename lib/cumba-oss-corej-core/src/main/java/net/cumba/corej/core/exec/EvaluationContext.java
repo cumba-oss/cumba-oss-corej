@@ -253,6 +253,17 @@ public class EvaluationContext
     net.cumba.corej.core.expr.eval.@Nullable Domain evaluationDomain;
 
     /**
+     * The rule's {@code Scope.Domains.Include}, upper-cased — read by
+     * {@code codetable_terms(codetable=ds_domain())} ({@link CodetableTerms#ownDomainId}, review
+     * RV-OD1 L1): the scope admits a dataset by its member name or a split's base, while the id is
+     * the dataset's declared domain, so the id is read only when the Include names it. Set by the
+     * runner for the rule's own context and kept by every derived one; {@code null} on a fresh
+     * context (no own-domain codetable read happens there: a {@code Match_Datasets} Filter refuses
+     * it at load) and for an embedder that builds a context without a rule.
+     */
+    java.util.@Nullable Set<String> scopeDomainsInclude;
+
+    /**
      * {@code Fix #222} (step 3 of {@code plans/done/PLAN-absent-required-dataset-skip.md}) — the
      * dependency-scoped rewrite of the rule's Check for <em>this</em> (rule, dataset) execution,
      * with every boolean leaf that reads an absent-and-already-reported foreign dataset folded to
