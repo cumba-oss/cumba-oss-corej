@@ -92,6 +92,36 @@ public final class CodetableTerms
 
 
     /**
+     * {@code PLAN-feature-corej-own-domain-in-cross-dataset-filters} OD-Q3 (a): the codetable id
+     * {@code codetable=ds_domain()} names — the evaluated dataset's domain as {@code ds_domain()}
+     * answers it ({@link DatasetIdentity#scopeBase}, the value {@code Scope.Domains} matches: a
+     * split {@code SCAB} with {@code DOMAIN = SC} is {@code SC}), upper-cased as the scope matches
+     * it. The loader admits the spelling only under a {@code Scope.Domains.Include} of
+     * {@code CodetableIds.KNOWN} ids, so a scoped run always answers a known id; a domain outside
+     * the list (an embedder evaluating the call on another dataset) SKIPs the rule with the reason
+     * ({@link ProviderSkipCause#INPUT_UNRESOLVED}), never a provider call with an unknown id.
+     *
+     * @param run
+     *            the evaluation run
+     * @return the codetable id, a member of {@code CodetableIds.KNOWN}
+     */
+    public static String ownDomainId(EvalRun run)
+    {
+        String domain = DatasetIdentity
+                .scopeBase(run.ctx().getTable(), run.ctx().getDatasetResolver())
+                .toUpperCase(Locale.ROOT);
+        if (!net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN.contains(domain))
+        {
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "codetable=ds_domain(): the evaluated dataset's domain \"" + domain
+                            + "\" names no codetable",
+                    ProviderSkipCause.INPUT_UNRESOLVED);
+        }
+        return domain;
+    }
+
+
+    /**
      * Evaluates the call over the run.
      *
      * @param run

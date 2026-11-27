@@ -2964,6 +2964,119 @@ public final class RulePackageLoader
     }
 
 
+    /**
+     * {@code PLAN-feature-corej-own-domain-in-cross-dataset-filters} OD-Q3 (a): the load gate of
+     * {@code codetable_terms(codetable=ds_domain(), …)}. The id is read per run from the evaluated
+     * dataset's domain, so ENG-D19's load-time closure (a typo cannot load) is kept by holding the
+     * rule's {@code Scope.Domains.Include} to a finite list whose every entry is a codetable id of
+     * {@code CodetableIds.KNOWN} — the scope list is exactly the closed set the rule claims. No
+     * {@code Include}, {@code ALL}, or any other entry (a {@code --} wildcard, a regex, a domain
+     * without a codetable) is the rule's load error naming it. Walks the Check levels and the
+     * compiled bindings; a rule without the spelling is untouched.
+     *
+     * @param rule
+     *            the rule under load
+     * @param levels
+     *            its raised, canonicalised level expressions
+     * @return the refusal, or {@code null}
+     */
+    static @Nullable String codetableOwnDomainRefusal(Rule rule,
+            java.util.Collection<net.cumba.corej.core.expr.ast.Expr> levels)
+    {
+        boolean reads = false;
+        for (net.cumba.corej.core.expr.ast.Expr level : levels)
+        {
+            reads = reads || readsOwnDomainCodetable(level);
+        }
+        List<net.cumba.corej.core.model.CompiledBinding> compiled = rule.getCompiledBindings();
+        if (compiled != null)
+        {
+            for (net.cumba.corej.core.model.CompiledBinding binding : compiled)
+            {
+                reads = reads || readsOwnDomainCodetable(binding.expression());
+            }
+        }
+        if (!reads)
+        {
+            return null;
+        }
+        String lead = net.cumba.corej.core.exec.CodetableTerms.NAME + "(codetable=ds_domain())"
+                + " reads the evaluated dataset's own codetable, so Scope.Domains.Include must list"
+                + " only codetable ids of " + new java.util.TreeSet<>(
+                        net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN);
+        Scope scope = rule.getScope();
+        List<String> include = scope == null || scope.getDomains() == null ? null
+                : scope.getDomains().getInclude();
+        if (include == null || include.isEmpty())
+        {
+            return lead + "; the rule names no Scope.Domains.Include (every domain)";
+        }
+        for (String entry : include)
+        {
+            if (entry == null || !net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN
+                    .contains(entry))
+            {
+                return lead + "; \"" + entry + "\" is not one";
+            }
+        }
+        return null;
+    }
+
+
+    /** Whether {@code e} holds a {@code codetable_terms} call whose id is {@code ds_domain()}. */
+    private static boolean readsOwnDomainCodetable(net.cumba.corej.core.expr.ast.@Nullable Expr e)
+    {
+        return switch (e)
+        {
+        case null -> false;
+        case net.cumba.corej.core.expr.ast.Expr.Call c ->
+        {
+            boolean own = false;
+            if (net.cumba.corej.core.exec.CodetableTerms.NAME.equals(c.name()))
+            {
+                net.cumba.corej.core.expr.eval.FunctionDescriptor descriptor = java.util.Objects
+                        .requireNonNull(net.cumba.corej.core.expr.eval.FunctionRegistry
+                                .descriptor(c.name()));
+                try
+                {
+                    List<net.cumba.corej.core.expr.ast.@Nullable Expr> bound = net.cumba.corej.core.expr.eval.ArgumentBinder
+                            .bind(descriptor, c);
+                    own = !bound.isEmpty() && net.cumba.corej.core.expr.eval.ExprCompiler
+                            .isOwnDomainCodetableId(bound.get(0));
+                }
+                catch (net.cumba.corej.core.expr.ExpressionException unbindable)
+                {
+                    // a malformed call is the binder's load error at its own seam
+                    own = false;
+                }
+            }
+            for (net.cumba.corej.core.expr.ast.Expr arg : c.args())
+            {
+                own = own || readsOwnDomainCodetable(arg);
+            }
+            for (net.cumba.corej.core.expr.ast.Expr arg : c.kwargs().values())
+            {
+                own = own || readsOwnDomainCodetable(arg);
+            }
+            yield own;
+        }
+        case net.cumba.corej.core.expr.ast.Expr.Binary b -> readsOwnDomainCodetable(b.left())
+                || readsOwnDomainCodetable(b.right());
+        case net.cumba.corej.core.expr.ast.Expr.And a -> a.parts().stream()
+                .anyMatch(RulePackageLoader::readsOwnDomainCodetable);
+        case net.cumba.corej.core.expr.ast.Expr.Or o -> o.parts().stream()
+                .anyMatch(RulePackageLoader::readsOwnDomainCodetable);
+        case net.cumba.corej.core.expr.ast.Expr.Not n -> readsOwnDomainCodetable(n.inner());
+        case net.cumba.corej.core.expr.ast.Expr.Lit l -> l
+                .kind() == net.cumba.corej.core.expr.ast.Expr.LitKind.LIST
+                && ((List<?>) l.value()).stream()
+                        .anyMatch(m -> m instanceof net.cumba.corej.core.expr.ast.Expr x
+                                && readsOwnDomainCodetable(x));
+        case net.cumba.corej.core.expr.ast.Expr.Ref _ -> false;
+        };
+    }
+
+
     /** {@link #installNativeExpr} for a rule with no load error and no installed expression. */
     private static void installNativeExprChecked(Rule rule)
     {
@@ -3036,6 +3149,13 @@ public final class RulePackageLoader
         installCompiledBindings(rule);
         if (rule.getLoadError() != null)
         {
+            return;
+        }
+        // OD-Q3 (a): codetable=ds_domain() loads only under a finite scope of codetable ids
+        String codetableRefusal = codetableOwnDomainRefusal(rule, levels.values());
+        if (codetableRefusal != null)
+        {
+            rule.setLoadError(codetableRefusal);
             return;
         }
         // Phase 2 of PLAN-typed-expression-engine.md: the stage-A checker (spec §2) runs here —

@@ -394,7 +394,7 @@ static-parameters:
 cdash_model_roots.class: literal {Associated Persons - Identifiers,Events,Findings,Findings About,Identifiers,Interventions,Special-Purpose,Timing}
 codelist_terms.level: literal {codelist,term}
 codelist_terms.returntype: literal {code,extensible,pref_term,synonym,value}
-codetable_terms.codetable: literal {CV,DD,EG,GF,GI,IG,MK,ONCOLOGY,RE,RP,SC,SR,SS,TS,UR,VS}
+codetable_terms.codetable: literal {CV,DD,EG,GF,GI,IG,MK,ONCOLOGY,RE,RP,SC,SR,SS,TS,UR,VS} | ds_domain()
 codetable_terms.role: literal {result,unit}
 collected_date_convention.part: literal {layouts,month_names}
 column_series_metadata.min_length: literal non-negative-integer plan-build
