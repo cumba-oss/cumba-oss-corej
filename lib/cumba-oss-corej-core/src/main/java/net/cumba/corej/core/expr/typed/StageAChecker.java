@@ -1551,7 +1551,7 @@ public final class StageAChecker
         if (BroadcastFold.isWholeColumnVerdictCall(c))
         {
             judgeSetOperatorFixedSlots(c, children);
-            if (BroadcastFold.judgedPerRow(c,
+            if (BroadcastFold.perRowRequiredOperand(c,
                     net.cumba.corej.core.expr.eval.BindingDomains.forRule(rule)))
             {
                 // PLAN-set-operator-computed-operand SO-X1: the per-row-tokens branch of the

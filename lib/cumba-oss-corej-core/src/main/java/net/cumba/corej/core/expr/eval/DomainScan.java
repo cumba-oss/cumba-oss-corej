@@ -224,7 +224,7 @@ public final class DomainScan
             // keeps its VAR cursor — the verdict is then one per variable, not one per dataset
             // (review finding 10, 2026-08-22).
             Domain operands = joinAll(c.args(), kinds).join(joinAll(c.kwargs().values(), kinds));
-            if (BroadcastFold.judgedPerRow(c, kinds))
+            if (BroadcastFold.perRowRequiredOperand(c, kinds))
             {
                 // PLAN-set-operator-computed-operand SO-X1: the contains family's per-row-tokens
                 // branch answers per row, so a required operand that reads the row keeps its

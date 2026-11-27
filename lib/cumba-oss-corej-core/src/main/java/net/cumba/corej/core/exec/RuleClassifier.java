@@ -658,7 +658,7 @@ public final class RuleClassifier
         {
         case Expr.Call call ->
         {
-            if (BroadcastFold.judgedPerRow(call,
+            if (BroadcastFold.perRowRequiredOperand(call,
                     net.cumba.corej.core.expr.eval.BindingDomains.NONE))
             {
                 // PLAN-set-operator-computed-operand SO-X1: a contains-family call whose required
@@ -812,10 +812,10 @@ public final class RuleClassifier
 
     /**
      * {@code PLAN-set-operator-computed-operand} SO-X1: the usage of a contains-family leaf judged
-     * per row ({@link BroadcastFold#judgedPerRow}: a required operand that reads the row, or a
-     * value-level codelist accessor as the source) — the per-row branches answer per record, so the
-     * leaf is RECORD-scoped and outranks the whole-column exemption its operator name would give it
-     * ({@link #nonDatasetReason}).
+     * per row ({@link BroadcastFold#perRowRequiredOperand}: a required operand that reads the row,
+     * or a value-level codelist accessor as the source) — the per-row branches answer per record,
+     * so the leaf is RECORD-scoped and outranks the whole-column exemption its operator name would
+     * give it ({@link #nonDatasetReason}).
      */
     private static final CallUsage PER_ROW_TOKENS = new CallUsage("split_by", List.of());
 

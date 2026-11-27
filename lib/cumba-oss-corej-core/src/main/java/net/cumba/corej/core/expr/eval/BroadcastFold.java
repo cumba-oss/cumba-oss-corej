@@ -855,7 +855,9 @@ public final class BroadcastFold
      * form handed row 0's answer to every row.</li>
      * </ul>
      *
-     * Any other source's demand stays absorbed.
+     * Any other source's demand stays absorbed. ⚠ The name predates the second arm and is kept on
+     * purpose: the corpora's {@code MixedGranularityLint} calls it to share this one vocabulary, so
+     * a rename would be a cross-repo API change.
      *
      * @param c
      *            the call
@@ -864,7 +866,7 @@ public final class BroadcastFold
      *            {@link BindingDomains#NONE} once the bindings are inlined)
      * @return {@code true} for a contains-family call judged per row
      */
-    public static boolean judgedPerRow(Expr.Call c, BindingDomains kinds)
+    public static boolean perRowRequiredOperand(Expr.Call c, BindingDomains kinds)
     {
         if (!CONTAINS_FAMILY.contains(c.name()))
         {
