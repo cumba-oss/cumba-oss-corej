@@ -94,12 +94,22 @@ public final class CodetableTerms
     /**
      * {@code PLAN-feature-corej-own-domain-in-cross-dataset-filters} OD-Q3 (a): the codetable id
      * {@code codetable=ds_domain()} names — the evaluated dataset's domain as {@code ds_domain()}
-     * answers it ({@link DatasetIdentity#scopeBase}, the value {@code Scope.Domains} matches: a
-     * split {@code SCAB} with {@code DOMAIN = SC} is {@code SC}), upper-cased as the scope matches
-     * it. The loader admits the spelling only under a {@code Scope.Domains.Include} of
-     * {@code CodetableIds.KNOWN} ids, so a scoped run always answers a known id; a domain outside
-     * the list (an embedder evaluating the call on another dataset) SKIPs the rule with the reason
-     * ({@link ProviderSkipCause#INPUT_UNRESOLVED}), never a provider call with an unknown id.
+     * answers it ({@link DatasetIdentity#scopeBase}: a split {@code SCAB} with {@code DOMAIN = SC}
+     * is {@code SC}), upper-cased as the scope matches it.
+     *
+     * <p>
+     * The loader admits the spelling only under a finite {@code Scope.Domains.Include} of
+     * {@code CodetableIds.KNOWN} ids, but that does not make every id the run reads one of them
+     * (review RV-OD1 L1): the scope admits a dataset by its MEMBER NAME, or a split by its base,
+     * while the id is the domain the dataset declares. So the id is read only where the member's
+     * name carries it — the name itself, or a split member's name starting with it (SDTMIG 3.4
+     * §4.1.7) — which, with the gate, puts it inside the rule's {@code Include} by construction (an
+     * {@code Include} entry is an exact id, matched by the name or by the split's base). A domain
+     * outside the list, or one the name does not carry (an {@code SC}-named dataset whose
+     * {@code DOMAIN} says {@code RP}), SKIPs the rule with the reason
+     * ({@link ProviderSkipCause#INPUT_UNRESOLVED}), never a provider call for a codetable the scope
+     * did not name. A dataset without a name (a synthetic context) is judged by its domain alone.
+     * </p>
      *
      * @param run
      *            the evaluation run
@@ -107,14 +117,25 @@ public final class CodetableTerms
      */
     public static String ownDomainId(EvalRun run)
     {
-        String domain = DatasetIdentity
-                .scopeBase(run.ctx().getTable(), run.ctx().getDatasetResolver())
+        IDataTable table = run.ctx().getTable();
+        String domain = DatasetIdentity.scopeBase(table, run.ctx().getDatasetResolver())
                 .toUpperCase(Locale.ROOT);
         if (!net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN.contains(domain))
         {
             throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
                     "codetable=ds_domain(): the evaluated dataset's domain \"" + domain
                             + "\" names no codetable",
+                    ProviderSkipCause.INPUT_UNRESOLVED);
+        }
+        String name = Objects.requireNonNullElse(table.getMetaData().getName(), "")
+                .toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (!name.isEmpty() && !name.startsWith(domain))
+        {
+            throw new UnusableProviderAnswerException(NAME, ProviderNeed.Kind.LIBRARY,
+                    "codetable=ds_domain(): the dataset " + name + " declares the domain \""
+                            + domain + "\", which its name does not carry - the scope admitted it"
+                            + " by its name, so the " + domain + " codetable is not this rule's to"
+                            + " read",
                     ProviderSkipCause.INPUT_UNRESOLVED);
         }
         return domain;

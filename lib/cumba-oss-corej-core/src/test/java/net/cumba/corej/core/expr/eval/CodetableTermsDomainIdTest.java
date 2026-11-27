@@ -138,10 +138,9 @@ class CodetableTermsDomainIdTest
 
 
     /**
-     * The run-time id outside {@code CodetableIds.KNOWN} — unreachable through the loader (the
-     * scope gate below), reachable by an embedder that evaluates the call on a dataset of another
-     * domain: SKIPPED with the reason, never an empty pass and never a provider call with an
-     * unknown id.
+     * The run-time id outside {@code CodetableIds.KNOWN}: SKIPPED with the reason, never an empty
+     * pass and never a provider call with an unknown id. Reachable through the loader too (review
+     * RV-OD1 L1): the scope admits a dataset by its member NAME, while the id is its DOMAIN cell.
      */
     @Test
     void aDomainWithoutACodetableSkipsAtRun()
@@ -157,6 +156,62 @@ class CodetableTermsDomainIdTest
         IDataTable rp = findings("rp", "rp", "Y");
         assertEquals("RP", CodetableTerms.ownDomainId(EvalRun.fullRange(EvaluationContext.builder()
                 .table(rp).libraryProvider(provider(seeded())).domainName("rp").build())));
+    }
+
+
+    /**
+     * RV-OD1 L1 / L2 / L3: the scope admits a member by its NAME ({@code ScopeMatcher}: the member
+     * name, or a split's base), while the id is the dataset's domain as {@code ds_domain()} reads
+     * it ({@code DatasetIdentity.scopeBase}, the DOMAIN cell). An SC-named table whose DOMAIN says
+     * AE names no codetable; one whose DOMAIN says RP would read the RP codetable although the
+     * rule's scope ([SC]) never named RP. Both SKIP, naming the domain read — the id is the scope
+     * base, and it is read only when the member's name carries it (the name itself, or a split
+     * member's prefix), so the id is always one the scope admitted.
+     */
+    @Test
+    void aMemberWhoseNameDoesNotCarryItsDomainSkips() throws Exception
+    {
+        Rule rule = load(List.of("SC"), OWN, CHECK);
+        assertNull(rule.getLoadError(), rule.getLoadError());
+        RuleExecutionResult ae = RuleRunnerCalls.execute(rule, findings("SC", "AE", "Y", "YEARS"),
+                _ -> null, "SC", provider(seeded()));
+        assertTrue(ae.isSkipped(), ae.getStatusMessage());
+        assertTrue(String.valueOf(ae.getStatusMessage()).contains("\"AE\""), ae.getStatusMessage());
+        // an RP DOMAIN under an SC name: the scope base is RP (the identity ds_domain() reads, not
+        // the name's prefix SC) - and RP is outside the rule's scope, so the run SKIPs, naming both
+        IDataTable rpInSc = RealTables.of("SC").str("DOMAIN", "RP", "RP")
+                .str("RPTESTCD", "XXTEST2", "XXTEST2").str("RPSTRESC", "Y", "U").build();
+        RuleExecutionResult rp = RuleRunnerCalls.execute(rule, rpInSc, _ -> null, "SC",
+                provider(seeded()));
+        assertTrue(rp.isSkipped(), rp.getStatusMessage());
+        String reason = String.valueOf(rp.getStatusMessage());
+        assertTrue(reason.contains("\"RP\"") && reason.contains("SC"), reason);
+        // control: the same rows under the RP name read the RP codetable (U allowed, Y fires)
+        IDataTable rpTable = RealTables.of("RP").str("DOMAIN", "RP", "RP")
+                .str("RPTESTCD", "XXTEST2", "XXTEST2").str("RPSTRESC", "Y", "U").build();
+        Rule rpRule = load(List.of("RP"), OWN, CHECK);
+        assertEquals(List.of(1L), firing(rpRule, rpTable, "RP"));
+    }
+
+
+    /**
+     * RV-OD1 M1: a {@code Match_Datasets} Filter is evaluated over the PARTNER's rows, so
+     * {@code codetable=ds_domain()} there would read the partner's domain, outside the scope the
+     * load gate holds: refused at load, as a dictionary call in a Filter is. A literal id there is
+     * unchanged.
+     */
+    @Test
+    void theOwnDomainIdInAMatchDatasetsFilterIsALoadError() throws Exception
+    {
+        String error = loadWithFilter(
+                "count(codetable_terms(codetable=ds_domain(), key=SCTESTCD)) > 0").getLoadError();
+        assertNotNull(error, "a Filter reading codetable=ds_domain() must not load");
+        assertTrue(error.contains("codetable=ds_domain()") && error.contains("Filter")
+                && error.contains("'SC'"), error);
+        String literal = String.valueOf(
+                loadWithFilter("count(codetable_terms(codetable=\"SC\", key=SCTESTCD)) > 0")
+                        .getLoadError());
+        assertFalse(literal.contains("codetable=ds_domain()"), literal);
     }
 
     // -----------------------------------------------------------------------
@@ -295,6 +350,27 @@ class CodetableTermsDomainIdTest
         }
         rule.put("Check", Map.of("expression", aCheck));
         rule.put("Outcome", Map.of("Message", "m"));
+        String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
+        return Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules().get("x"));
+    }
+
+
+    /** A DM-scoped rule left-joining SC with the given Filter on the SC entry. */
+    private static Rule loadWithFilter(String aFilter) throws Exception
+    {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("Core", Map.of("Id", "CODETABLE-FILTER"));
+        rule.put("Scope", Map.of("Domains", Map.of("Include", List.of("SC"))));
+        rule.put("Check", Map.of("expression", "not empty(SC.SCSTRESC)"));
+        rule.put("Outcome", Map.of("Message", "m"));
+        rule.put("Requirements", Map.of("Variables", Map.of("All", List.of("USUBJID"),
+                "All_Or_None", List.of(List.of("USUBJID", "SC.USUBJID")))));
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("Name", "SC");
+        entry.put("Keys", List.of("USUBJID"));
+        entry.put("Join_Type", "left");
+        entry.put("Filter", aFilter);
+        rule.put("Match_Datasets", List.of(entry));
         String json = MAPPER.writeValueAsString(Map.of("rules", Map.of("x", rule)));
         return Objects.requireNonNull(RulePackageLoader.loadFromString(json).getRules().get("x"));
     }

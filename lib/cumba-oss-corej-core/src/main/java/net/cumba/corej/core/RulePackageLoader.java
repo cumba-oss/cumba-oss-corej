@@ -1047,6 +1047,18 @@ public final class RulePackageLoader
                     // PLAN-bugfix-engine-define SF, BD6′ (β) (owner 2026-10-16): a dictionary
                     // call in a Filter can never answer at run time, so it is refused here
                     rejectDictionaryCallInFilter(rule, match, filter);
+                    // OD-Q3 (a), review RV-OD1 M1: codetable=ds_domain() in a Filter would read
+                    // the PARTNER's domain, outside the scope the load gate holds
+                    if (readsOwnDomainCodetable(filter))
+                    {
+                        appendLoadError(rule, "[" + ruleId(rule) + "] Match_Datasets '"
+                                + match.getName() + "': the Filter calls "
+                                + net.cumba.corej.core.exec.CodetableTerms.NAME
+                                + "(codetable=ds_domain()) — a Filter runs over the partner's"
+                                + " rows, so the id would be the partner's domain, which the"
+                                + " rule's Scope.Domains.Include does not hold; name the"
+                                + " codetable as a literal there, or read it in the Check");
+                    }
                     // Unit BW (owner 2026-10-21: "A bare word should never be treated as text"):
                     // the Filter is compiled here, at load, as MatchFilter compiles it at run time,
                     // so a definitional refusal of the compiler — a bare word where text is read —
@@ -2972,7 +2984,9 @@ public final class RulePackageLoader
      * {@code CodetableIds.KNOWN} — the scope list is exactly the closed set the rule claims. No
      * {@code Include}, {@code ALL}, or any other entry (a {@code --} wildcard, a regex, a domain
      * without a codetable) is the rule's load error naming it. Walks the Check levels and the
-     * compiled bindings; a rule without the spelling is untouched.
+     * compiled bindings; a rule without the spelling is untouched. A {@code Match_Datasets} Filter
+     * reading it is refused on its own (review RV-OD1 M1, beside
+     * {@code rejectDictionaryCallInFilter}): a Filter runs over the partner's rows.
      *
      * @param rule
      *            the rule under load
