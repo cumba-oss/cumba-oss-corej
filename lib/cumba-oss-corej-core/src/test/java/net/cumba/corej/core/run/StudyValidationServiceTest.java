@@ -2034,25 +2034,84 @@ class StudyValidationServiceTest
 
 
     /**
-     * CL-MD L-2 controls on the run path: a SEND run's two product lines (ruling V3) and an ADaM
-     * run whose Metadata Products name SDTMIG-MD as its SDTM companion are outside the check and
-     * run.
+     * CL-MD L-2 / owner SEND (a) controls on the run path: two packages of ONE SEND line at one
+     * version (a publisher and a COREJ package of SENDIG 3.1.1) still run, and an ADaM run whose
+     * Metadata Products name SDTMIG-MD as its SDTM companion is outside the check and runs.
      */
     @Test
     void aSendRunAndAnAdamRunWithAnSdtmigMdCompanionAreNotRefused(@TempDir Path dir)
         throws IOException
     {
         writePackage(dir, "sendig-3-1-1", "sendig/3-1-1", "SENDIG-PKG-X-001");
-        writePackage(dir, "sendig-dart-1-1", "sendig/dart-1-1", "DART-PKG-X-001");
+        writePackage(dir, "corej-sendig-3-1-1", "sendig/3-1-1", "COREJ-SENDIG-PKG-X-001");
         writePackage(dir, "adamig-1-3", "adam/adamig-1-3", "ADAM-PKG-X-001");
-        assertEquals(2,
-                new StudyValidationService("0.0.0-test")
-                        .validate(runOf(dir, List.of("sendig-3-1-1", "sendig-dart-1-1"), List.of()))
-                        .rules().size(),
-                "two SEND lines stay legal (V3)");
+        assertEquals(2, new StudyValidationService("0.0.0-test")
+                .validate(runOf(dir, List.of("sendig-3-1-1", "corej-sendig-3-1-1"), List.of()))
+                .rules().size(), "two packages of one SEND line at one version stay legal");
         assertEquals("ADAM-PKG-X-001", new StudyValidationService("0.0.0-test")
                 .validate(runOf(dir, List.of("adamig-1-3"), List.of("standards/sdtmig/md-1-1")))
                 .rules().get(0).getCore().getId(), "an ADaM run is outside the check");
+    }
+
+
+    /**
+     * ⛔⛔ <b>Owner ruling SEND (a), 2026-11-28</b> on the run path: a base SENDIG selected beside a
+     * companion guide (SENDIG-AR, SENDIG-DART, SENDIG-GENETOX) is refused in either order, as
+     * packages and as Metadata Products, naming the separate runs; each package alone runs its
+     * rule.
+     */
+    @Test
+    void aBaseSendigBesideACompanionGuideIsRefusedAndEachAloneRuns(@TempDir Path dir)
+        throws IOException
+    {
+        writePackage(dir, "sendig-3-1-1", "sendig/3-1-1", "SENDIG-PKG-X-001");
+        writePackage(dir, "sendig-ar-1-0", "sendig/ar-1-0", "AR-PKG-X-001");
+        writePackage(dir, "sendig-dart-1-1", "sendig/dart-1-1", "DART-PKG-X-001");
+        writePackage(dir, "sendig-genetox-1-0", "sendig/genetox-1-0", "GENETOX-PKG-X-001");
+        for (List<String> order : List.of(List.of("sendig-3-1-1", "sendig-ar-1-0"),
+                List.of("sendig-ar-1-0", "sendig-3-1-1"),
+                List.of("sendig-dart-1-1", "sendig-3-1-1"),
+                List.of("sendig-3-1-1", "sendig-dart-1-1"),
+                List.of("sendig-genetox-1-0", "sendig-3-1-1")))
+        {
+            StudyValidationParams both = runOf(dir, order, List.of());
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(both),
+                    "must be refused: " + order);
+            assertTrue(e.getMessage().contains("two different SEND products")
+                    && e.getMessage().contains("separate runs"), e.getMessage());
+        }
+        for (String mp : List.of("standards/sendig/ar-1-0", "standards/sendig/dart-1-1"))
+        {
+            StudyValidationParams viaMp = runOf(dir, List.of("sendig-3-1-1"), List.of(mp));
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(viaMp),
+                    "-mp " + mp + " beside a SENDIG 3.1.1 package must be refused");
+            assertTrue(e.getMessage().contains("'" + mp + "' comes from Metadata Products / "
+                    + "--metadata-products: remove it there"), e.getMessage());
+        }
+        for (String[] alone : new String[][]
+        {
+                {
+                        "sendig-3-1-1", "SENDIG-PKG-X-001"
+                },
+                {
+                        "sendig-ar-1-0", "AR-PKG-X-001"
+                },
+                {
+                        "sendig-dart-1-1", "DART-PKG-X-001"
+                },
+                {
+                        "sendig-genetox-1-0", "GENETOX-PKG-X-001"
+                }
+        })
+        {
+            assertEquals(alone[1],
+                    new StudyValidationService("0.0.0-test")
+                            .validate(runOf(dir, List.of(alone[0]), List.of())).rules().get(0)
+                            .getCore().getId(),
+                    alone[0] + " alone still runs");
+        }
     }
 
 

@@ -34,6 +34,9 @@ public record RunStandard(String group, String standard, String version)
     /** The library group whose run binds one product for every dataset (G-615). */
     private static final String SDTM_GROUP = "sdtmig";
 
+    /** The SEND library group, whose run binds one product too (owner SEND (a), 2026-11-28). */
+    private static final String SEND_GROUP = "sendig";
+
     /**
      * A trailing version segment: digits, then any number of {@code -digits} groups. Used to split
      * an ADaM product id ({@code adamig-1-3} → {@code adamig} + {@code 1-3}, {@code adam-occds-1-1}
@@ -92,7 +95,55 @@ public record RunStandard(String group, String standard, String version)
         }
         checkOneVersionPerProductLine(primaries);
         checkOneSdtmProductLine(primaries);
+        checkOneSendProductLine(primaries);
         return of(primaries.get(0));
+    }
+
+
+    /**
+     * <b>SEND (a), owner ruling 2026-11-28</b> — refuses a {@code sendig} run whose primaries name
+     * two different product lines: a base SENDIG ({@code sendig/3-1-1}) beside a companion guide
+     * ({@code sendig/ar-1-0}, {@code dart-1-1}, {@code genetox-1-0}), or two companion guides. Two
+     * packages of ONE line at one version (a publisher and a COREJ package of SENDIG 3.1.1) stay
+     * legal; two versions of one line stay refused by {@link #checkOneVersionPerProductLine}
+     * (ruling V3's version arm).
+     *
+     * <p>
+     * ⛔ A SEND run binds ONE library product, the first named. The store composes a companion guide
+     * with its base SENDIG ({@code BaseIgView}) only when the companion is the bound product, so
+     * the order the packages were named decided which half misread: base first, the companion's
+     * rules read nothing on the companion's own datasets (measured, lane MD-W2: with
+     * {@code fda-sendig-3-1-1} first, FDA-SD1300 SKIPPED on AC); companion first, the base's rules
+     * read the companion's base version (SENDIG 3.1 for 3.1.1 rules: FDA-SE0057 fired on seven
+     * domains under DART first). The product line is the version's alphabetic prefix, the same key
+     * as the SDTM check; which guides are companions is the store's knowledge, not a list here.
+     * This supersedes ruling V3's "sendig/3-1-1 + sendig/dart-1-1 is legal".
+     * </p>
+     */
+    private static void checkOneSendProductLine(List<String> primaries)
+    {
+        if (!SEND_GROUP.equals(groupOf(primaries.get(0))))
+        {
+            return;
+        }
+        String firstId = primaries.get(0);
+        String firstLine = alphaPrefix(of(firstId).version());
+        for (String id : primaries)
+        {
+            if (!firstLine.equals(alphaPrefix(of(id).version())))
+            {
+                throw new StudyValidationException("The selected rule packages declare two "
+                        + "different SEND products — '" + firstId + "' and '" + id + "': a base "
+                        + "SENDIG beside a companion guide (such as SENDIG-AR, SENDIG-DART or "
+                        + "SENDIG-GENETOX), or two companion guides. A SEND run binds ONE library "
+                        + "product for every dataset: with the base guide bound, the companion's "
+                        + "rules read no metadata on the companion's own datasets; with the "
+                        + "companion bound, the base guide's rules read the metadata of the "
+                        + "companion's base version instead of their own. Which half misread would "
+                        + "depend on the order the packages were named. Validate them in separate "
+                        + "runs: one run for '" + firstId + "', another for '" + id + "'.");
+            }
+        }
     }
 
 
@@ -113,13 +164,10 @@ public record RunStandard(String group, String standard, String version)
      * </p>
      *
      * <p>
-     * ⚑ Only the {@code sdtmig} group, the scope of G-615. Ruling V3 keeps two SEND product lines
-     * legal ({@code sendig/3-1-1} + {@code sendig/dart-1-1}, pinned in {@code RunStandardTest});
-     * the store composes a SEND sub-IG with its base SENDIG only when the sub-IG is the bound
-     * product, so that combination is order-dependent too (review RV-MD M3) — an owner question,
-     * not refused here. TIG legs share one version. Two versions of ONE line ({@code md-1-0} +
-     * {@code md-1-1}) are already refused by {@link #checkOneVersionPerProductLine}, which runs
-     * first.
+     * ⚑ The {@code sdtmig} group; the {@code sendig} group has its own refusal
+     * ({@link #checkOneSendProductLine}, owner SEND (a)). TIG legs share one version. Two versions
+     * of ONE line ({@code md-1-0} + {@code md-1-1}) are already refused by
+     * {@link #checkOneVersionPerProductLine}, which runs first.
      * </p>
      */
     private static void checkOneSdtmProductLine(List<String> primaries)
@@ -143,7 +191,9 @@ public record RunStandard(String group, String standard, String version)
      * binder's own classifier. Without this {@code -rp corej-sdtmig-md-1-1 -mp sdtmig/3-4} bound
      * SDTMIG 3.4 for the MD rules (probe 4's "SDTMIG first" misread, silently), {@code -mp
      * sendig/3-1-1} bound a SENDIG, and a package declaring no standard took the fallback with no
-     * check at all. Called for an {@code sdtmig} run only: SEND, TIG and CDASH runs are untouched.
+     * check at all. Called for an {@code sdtmig} run (G-615) and a {@code sendig} run (owner SEND
+     * (a): {@code -rp fda-sendig-3-1-1 -mp sendig/ar-1-0} is refused like the two packages); TIG
+     * and CDASH runs are untouched.
      *
      * <p>
      * ⚑ Outside the check: an ADaM run. Its SDTM companion is bound per dataset by
@@ -238,9 +288,10 @@ public record RunStandard(String group, String standard, String version)
         }
         return "The run's metadata products (Metadata Products / --metadata-products, then the "
                 + "selected rule packages' declared standards) name two different SDTM-family "
-                + "products — '" + firstId + "' and '" + id + "': an SDTMIG beside a companion "
-                + "implementation guide (such as SDTMIG-MD), two companion guides, or an SDTMIG "
-                + "beside a SENDIG or a TIG leg. An SDTM run binds ONE library product for every "
+                + "products — '" + firstId + "' and '" + id + "': a base implementation guide "
+                + "beside a companion guide (such as SDTMIG-MD, SENDIG-AR, SENDIG-DART or "
+                + "SENDIG-GENETOX), two companion guides, or two SDTM-family guides (an SDTMIG "
+                + "beside a SENDIG or a TIG leg). An SDTM-family run binds ONE library product for every "
                 + "dataset, so the rules of one would read no metadata on the other's datasets, and "
                 + "which half went blind would depend on the order they were named. " + remedy;
     }

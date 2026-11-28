@@ -116,15 +116,17 @@ class RunStandardTest
 
 
     /**
-     * ⭐ <b>R8, "refined B".</b> Several primaries are fine while they share ONE library group —
-     * this is the case the ruling explicitly allows.
+     * ⭐ <b>R8, "refined B".</b> Several primaries are fine while they share ONE library group and
+     * ONE product line at one version — a publisher and a COREJ package of SENDIG 3.1.1, or of
+     * SENDIG-DART 1.1 (owner SEND (a), 2026-11-28, narrowed V3's two-line case).
      */
     @Test
     void severalPrimariesInOneGroupAreAllowed()
     {
-        RunStandard r = RunStandard
-                .from(List.of(primary("sendig/3-1-1"), primary("sendig/dart-1-1")));
+        RunStandard r = RunStandard.from(List.of(primary("sendig/3-1-1"), primary("sendig/3-1-1")));
         assertEquals("sendig", r.group());
+        assertEquals("dart-1-1", RunStandard
+                .from(List.of(primary("sendig/dart-1-1"), primary("sendig/dart-1-1"))).version());
     }
 
 
@@ -180,20 +182,67 @@ class RunStandardTest
 
 
     /**
-     * ⭐⭐ <b>The case ruling V3 explicitly protects, and the reason the key is the PRODUCT LINE.</b>
-     * {@code RunStandard.of} gives BOTH of these {@code standard = "sendig"}, so a naive
-     * {@code (group, standard)} key would refuse them — the exact combination R8 was refined to
-     * allow. The version's alphabetic prefix ({@code dart} vs {@code ""}) is what separates a named
-     * product line from a bare version.
+     * ⛔⛔ <b>Owner ruling SEND (a), 2026-11-28</b> — supersedes V3's "sendig/3-1-1 + sendig/dart-1-1
+     * is legal". A SEND run binds ONE product, and the store composes a companion guide with its
+     * base only when the companion is bound, so a base SENDIG beside a companion guide (or two
+     * companions) misread one half in either order (lane MD-W2's SEND probe). It is refused in
+     * either order, naming both products and the separate runs. The product line is still the
+     * version's alphabetic prefix ({@code dart} vs {@code ""}).
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "sendig/3-1-1, sendig/ar-1-0", "sendig/ar-1-0, sendig/3-1-1",
+            "sendig/dart-1-1, sendig/3-1-1", "sendig/3-1-1, sendig/dart-1-1",
+            "sendig/genetox-1-0, sendig/3-1-1", "sendig/3-1, sendig/dart-1-2",
+            "sendig/dart-1-1, sendig/genetox-1-0", "standards/SENDIG/3-1-1, sendig/ar-1-0"
+    })
+    void aBaseSendigBesideACompanionGuideIsRefusedNamingTheSeparateRuns(String first, String second)
+    {
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> RunStandard.from(List.of(primary(first), primary(second))));
+        assertTrue(
+                e.getMessage()
+                        .startsWith("The selected rule packages declare two different "
+                                + "SEND products — '" + first + "' and '" + second
+                                + "': a base SENDIG beside a " + "companion guide"),
+                e.getMessage());
+        assertTrue(e.getMessage().endsWith("Validate them in separate runs: one run for '" + first
+                + "', another for '" + second + "'."), e.getMessage());
+    }
+
+
+    /**
+     * Owner SEND (a): the line rule matches the STORE's own knowledge of which guides are
+     * companions ({@code BaseIgView.baseKeyFor}, the map the store composes from) — every SEND
+     * product the store composes with a base is refused beside that base, and every guide the store
+     * composes with nothing is a base line of its own. Nothing here decides "companion" from a list
+     * in the engine.
      */
     @Test
-    void twoDifferentProductLinesInOneGroupStayLegal()
+    void everyGuideTheStoreComposesWithABaseIsRefusedBesideIt()
     {
-        RunStandard rs = RunStandard
-                .from(List.of(primary("sendig/3-1-1"), primary("sendig/dart-1-1")));
-
-        assertNotNull(rs, "sendig/3-1-1 + sendig/dart-1-1 is legal under R8");
-        assertEquals("sendig", rs.group());
+        int companions = 0;
+        for (String v : List.of("3-0", "3-1", "3-1-1", "ar-1-0", "dart-1-1", "dart-1-2",
+                "genetox-1-0"))
+        {
+            String key = "standards/sendig/" + v;
+            String base = net.cumba.cdisc.metadata.store.BaseIgView.baseKeyFor(key);
+            if (base == null)
+            {
+                assertEquals(RunStandard.of(key), RunStandard.from(List.of(primary(key))),
+                        key + " is a base guide and runs alone");
+                continue;
+            }
+            companions++;
+            assertThrows(StudyValidationException.class,
+                    () -> RunStandard.from(List.of(primary(base), primary(key))), key);
+            assertThrows(StudyValidationException.class,
+                    () -> RunStandard.from(List.of(primary(key), primary(base))), key);
+            assertEquals(RunStandard.of(key), RunStandard.from(List.of(primary(key))),
+                    key + " alone still derives its own run standard");
+        }
+        assertEquals(4, companions, "the store composes AR 1.0, DART 1.1 / 1.2, GENETOX 1.0");
     }
 
 
@@ -402,7 +451,8 @@ class RunStandardTest
     /**
      * CJ-2 W2 (SCAN) — {@code alphaPrefix} reads the version's leading letters to its end: an
      * all-letter version ({@code dart}) is the whole product line, so it shares the line of
-     * {@code dart-1-1} (refused, two versions) but not of a bare {@code 3-1-1} (legal).
+     * {@code dart-1-1} (refused, two versions) but not of a bare {@code 3-1-1} (a different line:
+     * refused by the line check since owner SEND (a)).
      */
     @ParameterizedTest
     @CsvSource(
@@ -414,7 +464,19 @@ class RunStandardTest
     void anAllLetterOrEmptyVersionIsItsWholeProductLine(String first, String second, boolean legal)
     {
         List<StandardRef> declared = List.of(primary(first), primary(second));
-        if (legal)
+        if (legal && !RunStandard.of(first).version().equals(RunStandard.of(second).version())
+                && !first.equals(second))
+        {
+            // owner SEND (a): two different lines are refused by the line check, not the version
+            // check — which is the point of this case: the prefix separates the lines
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> RunStandard.from(declared));
+            assertTrue(
+                    e.getMessage().contains(
+                            "two different SEND products — '" + first + "' and '" + second + "'"),
+                    e.getMessage());
+        }
+        else if (legal)
         {
             RunStandard rs = RunStandard.from(declared);
             assertNotNull(rs);

@@ -2866,10 +2866,11 @@ public final class StudyValidationService
         }
         if (derived != null)
         {
-            // G-615 fix shape 2, the metadata-product arm (review RV-MD M2): an SDTM run binds the
-            // FIRST sdtmig product of the effective list, so a companion IG reached through
-            // --metadata-products (or a package declaring nothing) is refused like a package one
-            if ("sdtmig".equals(derived.group()))
+            // G-615 fix shape 2, the metadata-product arm (review RV-MD M2), and owner SEND (a):
+            // an SDTM or SEND run binds the FIRST SDTM-family product of the effective list, so a
+            // companion guide reached through --metadata-products (or a package declaring nothing)
+            // is refused like a package one
+            if ("sdtmig".equals(derived.group()) || "sendig".equals(derived.group()))
             {
                 RunStandard.requireOneSdtmProductLine(effectiveProducts, userProducts);
             }
