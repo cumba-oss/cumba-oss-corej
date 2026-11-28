@@ -257,34 +257,87 @@ class RunStandardTest
     {
         StudyValidationException e = assertThrows(StudyValidationException.class,
                 () -> RunStandard.requireOneSdtmProductLine(
-                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1")));
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1"), List.of()));
         assertTrue(e.getMessage().startsWith("The run's metadata products (Metadata Products / "
                 + "--metadata-products, then the selected rule packages' declared standards) name "
                 + "two different SDTM-family products — 'standards/sdtmig/3-4' and "
                 + "'standards/sdtmig/md-1-1'"), e.getMessage());
-        assertTrue(e.getMessage().endsWith(
-                "one run for 'standards/sdtmig/3-4', another for " + "'standards/sdtmig/md-1-1'."),
+        assertTrue(
+                e.getMessage()
+                        .endsWith(". Validate them in separate runs: one run for "
+                                + "'standards/sdtmig/3-4', another for 'standards/sdtmig/md-1-1'."),
                 e.getMessage());
     }
 
 
     /**
-     * G-615 / RV-MD M2: what the metadata-product arm must NOT touch — one SDTM line (twice), an
-     * ADaM run's SDTM companion beside its ADaM product, other groups, two SEND lines (ruling V3),
-     * and a list with a single SDTM key.
+     * CL-MD L-1: when a clashing key is one the user typed in Metadata Products /
+     * {@code --metadata-products}, the remedy says so and says to remove it — whether it is the
+     * first key or the second (spelling-insensitive).
      */
     @Test
-    void theMetadataProductArmPassesOneSdtmLineAndOtherGroups()
+    void theRemedyNamesTheMetadataProductTheUserTyped()
+    {
+        StudyValidationException first = assertThrows(StudyValidationException.class,
+                () -> RunStandard.requireOneSdtmProductLine(
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1"),
+                        List.of("SDTMIG/3-4")));
+        assertTrue(first.getMessage().endsWith(". 'standards/sdtmig/3-4' comes from Metadata "
+                + "Products / --metadata-products: remove it there, or validate them in separate "
+                + "runs: one run for 'standards/sdtmig/3-4', another for 'standards/sdtmig/md-1-1'."),
+                first.getMessage());
+        StudyValidationException second = assertThrows(StudyValidationException.class,
+                () -> RunStandard.requireOneSdtmProductLine(
+                        List.of("standards/sdtmig/md-1-1", "standards/sdtmig/3-4"),
+                        List.of("standards/sdtmig/3-4")));
+        assertTrue(second.getMessage().endsWith(". 'standards/sdtmig/3-4' comes from Metadata "
+                + "Products / --metadata-products: remove it there, or validate them in separate "
+                + "runs: one run for 'standards/sdtmig/md-1-1', another for 'standards/sdtmig/3-4'."),
+                second.getMessage());
+    }
+
+
+    /**
+     * ⛔ CL-MD L-2: every key the SDTM binder could bind is compared — a SENDIG and the TIG sdtm /
+     * send legs as well as an SDTMIG — by the binder's own classifier
+     * ({@code MetadataProductKeys.sdtmLoaderOf}). (The arm is called for an {@code sdtmig} run
+     * only; a SEND run never reaches it.)
+     */
+    @Test
+    void everyBindableSdtmFamilyKeyIsCompared()
+    {
+        for (List<String> keys : List.of(
+                List.of("standards/sendig/3-1-1", "standards/sdtmig/md-1-1"),
+                List.of("standards/sdtmig/3-4", "standards/sendig/3-1-1"),
+                List.of("standards/tig/1-0/sdtm", "standards/sdtmig/md-1-1"),
+                List.of("standards/sdtmig/3-4", "standards/tig/1-0/send"),
+                List.of("standards/sendig/3-1-1", "standards/sendig/dart-1-1")))
+        {
+            assertThrows(StudyValidationException.class,
+                    () -> RunStandard.requireOneSdtmProductLine(keys, List.of()), keys.toString());
+        }
+    }
+
+
+    /**
+     * G-615 / RV-MD M2 / CL-MD L-3: what the arm must NOT touch — one SDTM line (twice, at two
+     * versions), a key the binder cannot bind (a bare id, an ADaM key, a TIG cdash / adam leg), and
+     * an empty list (which kills the boundary mutant of the emptiness guard).
+     */
+    @Test
+    void theMetadataProductArmPassesOneSdtmLineAndUnbindableKeys()
     {
         assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
-                List.of("standards/sdtmig/3-4", "sdtmig/3-4", "standards/sdtmig/3-3")));
+                List.of("standards/sdtmig/3-4", "sdtmig/md-1-1", "standards/sdtmig/3-3"),
+                List.of()));
         assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
-                List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4")));
+                List.of("standards/adam/adamig-1-3", "standards/sdtmig/md-1-1"), List.of()));
+        assertDoesNotThrow(
+                () -> RunStandard.requireOneSdtmProductLine(List.of("standards/sdtmig/md-1-1",
+                        "standards/tig/1-0/cdash", "standards/tig/1-0/adam"), List.of()));
         assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
-                List.of("standards/sendig/3-1-1", "standards/sendig/dart-1-1")));
-        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
-                List.of("standards/sdtmig/md-1-1", "standards/tig/1-0/sdtm")));
-        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(List.of()));
+                List.of("standards/sdtmig/md-1-1"), List.of("standards/sdtmig/md-1-1")));
+        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(List.of(), List.of()));
     }
 
 

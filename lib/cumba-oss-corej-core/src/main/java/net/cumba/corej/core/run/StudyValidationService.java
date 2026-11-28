@@ -438,7 +438,8 @@ public final class StudyValidationService
         // R5 — the run's standard is DERIVED from the selected packages' declared primaries (or,
         // for a package that declares none, from the first --metadata-products entry). There is no
         // -s/-v to read any more.
-        RunStandard runStandard = runStandardOf(selection.declared(), effectiveProducts);
+        RunStandard runStandard = runStandardOf(selection.declared(), effectiveProducts,
+                params.metadataProducts());
         StandardKind kind = StandardKind.of(runStandard, tigLeg);
         // §4.2 (D1) + CTD-2 (PLAN-ct-packages-default-and-ts-source, owner 2026-10-05) — resolve
         // the run's CT selection: an explicit user selection wins outright (the declaration and
@@ -2839,6 +2840,25 @@ public final class StudyValidationService
     static RunStandard runStandardOf(List<net.cumba.corej.core.model.StandardRef> declared,
             List<String> effectiveProducts)
     {
+        return runStandardOf(declared, effectiveProducts, List.of());
+    }
+
+
+    /**
+     * {@link #runStandardOf(List, List)} with the run's own {@code --metadata-products} / Metadata
+     * Products entries, so a refused clash can say which product the user typed (CL-MD L-1).
+     *
+     * @param declared
+     *            the selected packages' declared standards
+     * @param effectiveProducts
+     *            the effective product list
+     * @param userProducts
+     *            the run's own Metadata Products entries
+     * @return the derived run standard, never null
+     */
+    static RunStandard runStandardOf(List<net.cumba.corej.core.model.StandardRef> declared,
+            List<String> effectiveProducts, List<String> userProducts)
+    {
         RunStandard derived = RunStandard.from(declared);
         if (derived == null && !effectiveProducts.isEmpty())
         {
@@ -2851,7 +2871,7 @@ public final class StudyValidationService
             // --metadata-products (or a package declaring nothing) is refused like a package one
             if ("sdtmig".equals(derived.group()))
             {
-                RunStandard.requireOneSdtmProductLine(effectiveProducts);
+                RunStandard.requireOneSdtmProductLine(effectiveProducts, userProducts);
             }
             return derived;
         }

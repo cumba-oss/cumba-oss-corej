@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.cumba.cdisc.metadata.store.MetadataProductKeys;
 import net.cumba.corej.core.model.StandardRef;
 import org.jspecify.annotations.Nullable;
 
@@ -133,35 +134,115 @@ public record RunStandard(String group, String standard, String version)
 
 
     /**
-     * <b>G-615, fix shape 2, the metadata-product arm</b> (review RV-MD M2): the same refusal over
-     * the run's EFFECTIVE metadata products — the user's {@code --metadata-products} / Metadata
-     * Products entries first, then the selected packages' declared standards (R7) — which is the
-     * list the SDTM provider is bound from. Without it {@code -rp corej-sdtmig-md-1-1 -mp
-     * sdtmig/3-4} bound SDTMIG 3.4 for the MD rules (probe 4's "SDTMIG first" misread, silently),
-     * and a package declaring no standard took the fallback with no check at all. Only the
-     * {@code sdtmig}-group keys are compared: an ADaM run's SDTM companion and every other group
-     * pass untouched.
+     * <b>G-615, fix shape 2, the metadata-product arm</b> (review RV-MD M2, confirmation look CL-MD
+     * L-1 / L-2): the same refusal over the run's EFFECTIVE metadata products — the user's
+     * {@code --metadata-products} / Metadata Products entries first, then the selected packages'
+     * declared standards (R7). The SDTM provider binds the first of them that
+     * {@code MetadataProductKeys.sdtmLoaderOf} accepts — an {@code sdtmig} or {@code sendig} key,
+     * or a TIG {@code sdtm} / {@code send} leg — so exactly those keys are compared, by the
+     * binder's own classifier. Without this {@code -rp corej-sdtmig-md-1-1 -mp sdtmig/3-4} bound
+     * SDTMIG 3.4 for the MD rules (probe 4's "SDTMIG first" misread, silently), {@code -mp
+     * sendig/3-1-1} bound a SENDIG, and a package declaring no standard took the fallback with no
+     * check at all. Called for an {@code sdtmig} run only: SEND, TIG and CDASH runs are untouched.
+     *
+     * <p>
+     * ⚑ Outside the check: an ADaM run. Its SDTM companion is bound per dataset by
+     * {@code CompanionSdtmDefaults}, and an ADaMIG-MD run may legitimately take SDTMIG-MD as its
+     * companion, so {@code -mp sdtmig/md-1-1} beside an ADaMIG package is not refused here (a G-615
+     * residual, CL-MD L-2).
+     * </p>
      *
      * @param productKeys
      *            the run's effective metadata products, in binding order
+     * @param userProducts
+     *            the run's own {@code --metadata-products} / Metadata Products entries, so the
+     *            refusal can say which clashing product the user should remove
      * @throws StudyValidationException
-     *             when two of the {@code sdtmig}-group keys name different product lines
+     *             when two of the bindable SDTM-family keys name different product lines
      */
-    public static void requireOneSdtmProductLine(List<String> productKeys)
+    public static void requireOneSdtmProductLine(List<String> productKeys,
+            List<String> userProducts)
     {
-        List<String> sdtm = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        List<String> lines = new ArrayList<>();
         for (String key : productKeys)
         {
-            if (SDTM_GROUP.equals(groupOf(key)))
+            MetadataProductKeys.SdtmLoader loader = key == null ? null
+                    : MetadataProductKeys.sdtmLoaderOf(key);
+            if (loader != null)
             {
-                sdtm.add(key);
+                ids.add(key);
+                lines.add(lineOf(loader));
             }
         }
-        if (sdtm.size() > 1)
+        if (ids.isEmpty())
         {
-            refuseTwoSdtmLines(sdtm, "The run's metadata products (Metadata Products / "
-                    + "--metadata-products, then the selected rule packages' declared standards) name");
+            return;
         }
+        for (int i = 0; i < ids.size(); i++)
+        {
+            if (!lines.get(0).equals(lines.get(i)))
+            {
+                throw new StudyValidationException(
+                        metadataProductRefusal(ids.get(0), ids.get(i), userProducts));
+            }
+        }
+    }
+
+
+    /**
+     * The product line of a bindable key: family plus the version's alphabetic prefix
+     * ({@code sdtmig/}, {@code sdtmig/md}, {@code sendig/dart}); a TIG leg is its own line
+     * ({@code tig/sdtm}, {@code tig/send}).
+     */
+    private static String lineOf(MetadataProductKeys.SdtmLoader loader)
+    {
+        String version = loader.version();
+        if ("tig".equals(loader.standard()))
+        {
+            return "tig/" + version.substring(version.lastIndexOf('/') + 1);
+        }
+        return loader.standard() + "/" + alphaPrefix(version);
+    }
+
+
+    /** Whether {@code key} is one of the user's own Metadata Products entries (any spelling). */
+    private static boolean isUserProduct(String key, List<String> userProducts)
+    {
+        for (String typed : userProducts)
+        {
+            if (typed != null && canonical(typed).equals(canonical(key)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    private static String metadataProductRefusal(String firstId, String id,
+            List<String> userProducts)
+    {
+        String separate = "separate runs: one run for '" + firstId + "', another for '" + id + "'.";
+        String remedy = "Validate them in " + separate;
+        if (isUserProduct(firstId, userProducts))
+        {
+            remedy = "'" + firstId
+                    + "' comes from Metadata Products / --metadata-products: remove it "
+                    + "there, or validate them in " + separate;
+        }
+        else if (isUserProduct(id, userProducts))
+        {
+            remedy = "'" + id + "' comes from Metadata Products / --metadata-products: remove it "
+                    + "there, or validate them in " + separate;
+        }
+        return "The run's metadata products (Metadata Products / --metadata-products, then the "
+                + "selected rule packages' declared standards) name two different SDTM-family "
+                + "products — '" + firstId + "' and '" + id + "': an SDTMIG beside a companion "
+                + "implementation guide (such as SDTMIG-MD), two companion guides, or an SDTMIG "
+                + "beside a SENDIG or a TIG leg. An SDTM run binds ONE library product for every "
+                + "dataset, so the rules of one would read no metadata on the other's datasets, and "
+                + "which half went blind would depend on the order they were named. " + remedy;
     }
 
 
