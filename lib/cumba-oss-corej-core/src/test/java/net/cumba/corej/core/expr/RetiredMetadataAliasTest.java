@@ -72,9 +72,13 @@ class RetiredMetadataAliasTest
             Map.entry("library_variable_code_pair_matches", "library_variable_code_pair_matches()"),
             Map.entry("define_variable_decode_matches", "define_variable_decode_matches()"));
 
-    /** The three operands of §4.3 that stay legal in expressions. */
+    /**
+     * The operands of §4.3 that stay legal in expressions, and the exact carry-over labels added
+     * beside them (owner ruling 2026-11-28, rule round 2026-11-SA: label comparisons are exact).
+     */
     private static final List<String> KEPT = List.of("dataset_metadata",
-            "library_variable_label_values", "library_variable_data_type_values");
+            "library_variable_label_values", "library_variable_published_label_values",
+            "library_variable_data_type_values");
 
     @Test
     void theRosterIsExactlyTheFortyFourAliasesAndTheLabelTemplate()
@@ -90,7 +94,8 @@ class RetiredMetadataAliasTest
             assertTrue(BuiltinRegistry.isBuiltin(kept), kept);
             assertFalse(MetadataOperandMapping.isRetiredInExpressions(kept), kept);
         }
-        // every registered operand is retired (either roster) or kept: the 65 of V13
+        // every registered operand is retired (either roster) or kept: the 65 of V13, + 1 (the
+        // exact carry-over labels, rule round 2026-11-SA)
         Set<String> all = new TreeSet<>(ROSTER);
         all.addAll(BARE.keySet());
         all.addAll(KEPT);

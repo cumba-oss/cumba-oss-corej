@@ -279,6 +279,7 @@ library_variable_label_values
 library_variable_length
 library_variable_name
 library_variable_ordinal
+library_variable_published_label_values
 library_variable_role
 record_count
 variable_data_type

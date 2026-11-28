@@ -93,9 +93,10 @@ public final class MetadataOperandMapping
      * ({@link BuiltinRegistry}) and stays a legal {@code Output_Variables} report column, which
      * {@link #forwardOperand} keeps resolving. The other operands of {@link BuiltinRegistry} have
      * no accessor spelling at a level; seventeen of them are retired in expressions too, by
-     * {@code PLAN-language-retirements} O1 ({@link #RETIRED_BARE_OPERANDS}); three stay
+     * {@code PLAN-language-retirements} O1 ({@link #RETIRED_BARE_OPERANDS}); four stay
      * ({@code dataset_metadata}, {@code library_variable_label_values},
-     * {@code library_variable_data_type_values}).
+     * {@code library_variable_published_label_values} - the same labels as published, for an exact
+     * comparison, rule round 2026-11-SA - and {@code library_variable_data_type_values}).
      */
     private static final Set<String> RETIRED_OPERANDS = Set.of("dataset_class", "dataset_domain",
             "dataset_label", "dataset_name", "define_dataset_class", "define_dataset_label",
