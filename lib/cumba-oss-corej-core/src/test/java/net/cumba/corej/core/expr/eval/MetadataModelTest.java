@@ -134,7 +134,11 @@ class MetadataModelTest
     @Test
     void rawAndNumericTrim()
     {
-        assertEquals("Subject Age", MetadataAttribute.VAR_LABEL.normalize("  Subject Age  "));
+        // RAW (a token-like attribute) is trimmed at both ends; a label (TEXT) only on the right -
+        // this line pinned the label's two-sided trim, the defect rule round 2026-11-SA (INT-1d)
+        // fixed (owner ruling 2026-11-28: labels compare exactly)
+        assertEquals("AGE", MetadataAttribute.VAR_NAME.normalize("  AGE  "));
+        assertEquals("  Subject Age", MetadataAttribute.VAR_LABEL.normalize("  Subject Age  "));
         assertEquals("8", MetadataAttribute.VAR_LENGTH.normalize(" 8 "));
         assertEquals("2", MetadataAttribute.VAR_ORDINAL.normalize("2"));
     }

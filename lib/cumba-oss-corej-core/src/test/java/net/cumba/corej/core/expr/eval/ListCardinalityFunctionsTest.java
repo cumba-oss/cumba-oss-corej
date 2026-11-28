@@ -118,4 +118,20 @@ class ListCardinalityFunctionsTest
                 callString("normalize_space", "Reported  Name\tof   Drug"));
         assertEquals("", callString("normalize_space", "   "));
     }
+
+
+    /**
+     * Rule round 2026-11-SA (review RV-INT1 F1): {@code rtrim} drops the trailing whitespace only -
+     * the right-trim a loaded XPT string already has - so an exact label comparison treats a
+     * Dataset-JSON label's trailing blank as noise and a leading or inner blank as a difference.
+     */
+    @Test
+    void rtrimDropsTrailingWhitespaceOnly()
+    {
+        assertEquals("Reported Name of Drug, Med, or Therapy",
+                callString("rtrim", "Reported Name of Drug, Med, or Therapy  "));
+        assertEquals(" Leading  Inner", callString("rtrim", " Leading  Inner \t"));
+        assertEquals("", callString("rtrim", "   "));
+        assertEquals("", callString("rtrim", ""));
+    }
 }

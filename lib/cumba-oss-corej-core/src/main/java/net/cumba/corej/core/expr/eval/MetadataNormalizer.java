@@ -23,8 +23,23 @@ public final class MetadataNormalizer
     public enum Normalization
     {
 
-        /** Returned trimmed, otherwise verbatim (labels, codelists, names). */
+        /**
+         * Returned trimmed at both ends, otherwise verbatim: the token-like attributes (names,
+         * codelist and C-codes, classes, structures, origin types, dictionaries), which are matched
+         * against vocabularies and lookups as tokens.
+         */
         RAW,
+        /**
+         * Free text compared exactly (variable and dataset labels): RIGHT-trimmed only, so a
+         * leading blank that reaches the engine stays a difference (rule round 2026-11-SA, lane
+         * INT-1d: the owner's exact-label ruling of 2026-11-28 - before, a label went through
+         * {@link #RAW}'s two-sided trim and a leading-blank label was never a difference). A
+         * leading blank reaches it from sas7bdat, Dataset-JSON, Define-XML and .cdt; the XPT reader
+         * trims labels at both ends on load (cumba-formats VariableXpt140 / DatasetHeaderXpt
+         * trimAndPad), so none comes from XPT. A whitespace-only label is missing, as every empty
+         * metadata value (D4).
+         */
+        TEXT,
         /**
          * Numeric-valued attribute (length, ordinal): trimmed string; the engine compares
          * numerically.
@@ -63,14 +78,14 @@ public final class MetadataNormalizer
         {
             return null;
         }
-        String v = value.trim();
+        String v = mode == Normalization.TEXT ? value.stripTrailing() : value.trim();
         if (v.isEmpty())
         {
             return null;
         }
         return switch (mode)
         {
-        case RAW, NUMERIC -> v;
+        case RAW, TEXT, NUMERIC -> v;
         case TYPE -> normalizeType(v);
         case CORE -> normalizeCore(v);
         case MANDATORY -> normalizeMandatory(v);

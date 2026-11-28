@@ -188,4 +188,53 @@ class CarryOverCandidatesTest
                 wrapped.getPublishedVariablesByName("AETERM"),
                 "the carry-over lookup must come from the companion SDTM product");
     }
+
+
+    /**
+     * Owner ruling 2026-11-28 (rule round 2026-11-SA, catalog {@code LBL-Q2}: label comparisons are
+     * exact): {@code library_variable_published_label_values} serves the published labels as
+     * written — right-trimmed as loaded data is, no case fold, no space normalising — deduplicated
+     * on the exact string. A case-only variant CDISC itself publishes (review finding R-4,
+     * {@code TAETORD}) is two candidates there and one in the folded operand.
+     */
+    @Test
+    void publishedLabelValuesKeepCaseAndInnerSpacing()
+    {
+        Map<String, Object> meta = candidatesFor(
+                new PublishedVariable("Planned Order of Element Within Arm", "Num"),
+                new PublishedVariable("Planned Order of Element within Arm", "Num"),
+                new PublishedVariable("Planned Order of Element Within Arm", "Num"),
+                new PublishedVariable("Planned  Order of Element Within Arm", "Num"));
+
+        assertEquals(List.of("Planned Order of Element Within Arm",
+                "Planned Order of Element within Arm", "Planned  Order of Element Within Arm"),
+                meta.get("library_variable_published_label_values"));
+        assertEquals(List.of("PLANNED ORDER OF ELEMENT WITHIN ARM"),
+                meta.get("library_variable_label_values"), "the folded operand is unchanged");
+    }
+
+
+    /** Trailing blanks are trimmed, as a loaded data string is; leading blanks are kept. */
+    @Test
+    void publishedLabelValuesAreRightTrimmedOnly()
+    {
+        Map<String, Object> meta = candidatesFor(
+                new PublishedVariable("Reported Name of Drug, Med, or Therapy ", "Char"),
+                new PublishedVariable("Reported Name of Drug, Med, or Therapy", "Char"),
+                new PublishedVariable(" Leading Blank", "Char"));
+
+        assertEquals(List.of("Reported Name of Drug, Med, or Therapy", " Leading Blank"),
+                meta.get("library_variable_published_label_values"));
+    }
+
+
+    /** A null or blank label is an absence in the exact operand too. */
+    @Test
+    void publishedLabelValuesAreAbsentWithoutALabel()
+    {
+        Map<String, Object> meta = candidatesFor(new PublishedVariable(null, "Char"),
+                new PublishedVariable("   ", "Char"));
+
+        assertFalse(meta.containsKey("library_variable_published_label_values"));
+    }
 }

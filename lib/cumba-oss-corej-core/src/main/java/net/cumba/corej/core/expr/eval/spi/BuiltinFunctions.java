@@ -270,6 +270,22 @@ public final class BuiltinFunctions implements FunctionProvider
                         : tv.cell().getValueAsString().strip().replaceAll("\\s+", " ");
             });
         });
+        // rtrim(x): x without its TRAILING whitespace, leading and inner whitespace kept (rule
+        // round 2026-11-SA, review RV-INT1 F1): the right-trim every loaded string gets from the
+        // XPT reader, for a value whose reader keeps it (a Dataset-JSON label) - so an exact
+        // comparison treats a trailing blank as noise and a leading blank as a difference, as the
+        // owner's exact-label ruling (2026-11-28) and the loaded-string doctrine require.
+        // rtrim(«missing») is that missing (D36, identity kept); rtrim("") = "" (D34 #1).
+        elementwise(fns, "rtrim", (run, args) ->
+        {
+            Vector x = args.get(0);
+            return new ComputedVector(run.rowCount(), DataValueType.STRING, row ->
+            {
+                TypedValue tv = x.value(row);
+                return tv.missing() != null ? tv.cell()
+                        : tv.cell().getValueAsString().stripTrailing();
+            });
+        });
         // char(x): the Unicode code point of the first character of x, as a LONG. A missing x ⇒
         // that missing (D85c, the input's own cell — char(.A) is .A); a present "" has no first
         // character ⇒ the computed MIS. Either way char(value()) <= 32 (the leading-space test)

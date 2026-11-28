@@ -9819,7 +9819,8 @@ public final class ExprCompiler
      * be decided.
      */
     public static final Set<String> CONTEXT_SUPPLIED_BUILTINS = Set.of("variable_name",
-            "library_variable_label_values", "library_variable_data_type_values");
+            "library_variable_label_values", "library_variable_published_label_values",
+            "library_variable_data_type_values");
 
     /** The {@link #noOperand} reason of a {@code $}-name that is no key of the context. */
     private static final String DOLLAR_NOT_DEFINED = "no binding of the rule defines it in this evaluation";

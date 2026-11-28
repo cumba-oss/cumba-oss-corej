@@ -41,7 +41,7 @@ public enum MetadataAttribute
 
     // -- variable scope --------------------------------------------------------
     VAR_NAME("var_name", Scope.VARIABLE, "name", Normalization.RAW, DATA, DEFINE, LIBRARY),
-    VAR_LABEL("var_label", Scope.VARIABLE, "label", Normalization.RAW, DATA, DEFINE, LIBRARY),
+    VAR_LABEL("var_label", Scope.VARIABLE, "label", Normalization.TEXT, DATA, DEFINE, LIBRARY),
     /**
      * {@code label_template([x,] "LIBRARY")} — {@code PLAN-library-template-label-resolution} D6
      * (b): the variable's resolved library label <b>template</b>, in the grammar of
@@ -316,7 +316,7 @@ public enum MetadataAttribute
 
     // -- dataset scope ---------------------------------------------------------
     DS_NAME("ds_name", Scope.DATASET, "name", Normalization.RAW, DATA, DEFINE, LIBRARY),
-    DS_LABEL("ds_label", Scope.DATASET, "label", Normalization.RAW, DATA, DEFINE, LIBRARY),
+    DS_LABEL("ds_label", Scope.DATASET, "label", Normalization.TEXT, DATA, DEFINE, LIBRARY),
     DS_CLASS("ds_class", Scope.DATASET, "className", Normalization.RAW, DATA, DEFINE, LIBRARY),
     /**
      * The dataset's CDISC domain <em>as {@code Scope.Domains} resolves it</em> — the base leg

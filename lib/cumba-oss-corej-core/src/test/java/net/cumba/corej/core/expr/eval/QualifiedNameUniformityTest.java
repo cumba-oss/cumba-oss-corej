@@ -394,6 +394,7 @@ class QualifiedNameUniformityTest
             time_contains | inner | N | B:time_contains(time(#T), time(@T))
             time_overlaps | a | N | B:time_overlaps(time(@T), time(#T))
             time_overlaps | b | N | B:time_overlaps(time(#T), time(@T))
+            rtrim | x | N | V:rtrim(@S)
             trim | x | N | V:trim(@S)
             tuple | c1 | N | V:tuple(@S, #K)
             tuple | c2 | N | V:tuple(#K, @S)
@@ -899,7 +900,7 @@ class QualifiedNameUniformityTest
     {
         // +1 descriptor / +2 parameters / +1 accessor since PLAN-library-template-label-resolution
         // (matches_label_template(label, template) and label_template(…, "LIBRARY")).
-        assertEquals(180, FunctionRegistry.all().size(),
+        assertEquals(181, FunctionRegistry.all().size(),
                 "registered descriptors (165 + any / all / none / joined, PLAN-cg0218; + 2"
                         + " column-status predicates, PLAN-present-empty-column-fold; + the nullary"
                         + " get_permitted_column_order, PLAN-permitted-addition-position; + union,"
@@ -923,8 +924,9 @@ class QualifiedNameUniformityTest
                         + " + pk_normalization / pk_unit_terms, U4; + collected_date_convention,"
                         + " P10b; + define_no_data_dataset_names, PLAN-engine-gap-define-has-no-data;"
                         + " + define_version, PLAN-engine-gap-define-version-accessor;"
-                        + " + reference_terms, PLAN-feature-store-iso3166-countries)");
-        assertEquals(325,
+                        + " + reference_terms, PLAN-feature-store-iso3166-countries;"
+                        + " + rtrim, rule round 2026-11-SA RV-INT1 F1)");
+        assertEquals(326,
                 FunctionRegistry.all().stream().mapToInt(d -> d.parameters().size()).sum(),
                 "declared parameters (283 + one each for any / all / none / joined + one each"
                         + " for var_is_single_value / var_is_all_missing + three for union + one for"
@@ -963,7 +965,8 @@ class QualifiedNameUniformityTest
                         + " PLAN-corej-engine-pack-l-gaps G-517 / EG-FSC-02 / G-513; + name of"
                         + " define_variable_term_code, EG-FSC-03; + code of pk_normalization and"
                         + " normalization of pk_unit_terms, U4; + list of reference_terms,"
-                        + " PLAN-feature-store-iso3166-countries)");
+                        + " PLAN-feature-store-iso3166-countries; + x of rtrim, rule round"
+                        + " 2026-11-SA)");
         assertEquals(39, MetadataAttribute.values().length,
                 "metadata accessors (28 + the three var_vlm_has_* coverage accessors,"
                         + " PLAN-stopped-rule-engine-fixes SR1; + var_vlm_origin_types,"
@@ -982,7 +985,8 @@ class QualifiedNameUniformityTest
         List<Row> rows = rows();
         long probed = rows.stream().filter(Row::probed).count();
         long nameClass = rows.stream().filter(Row::name).count();
-        assertEquals(270, nameClass,
+        // +1 rtrim's x (rule round 2026-11-SA, RV-INT1 F1).
+        assertEquals(271, nameClass,
                 "name-bearing parameters in the hand table (265 + ~ left, W1b SX; + sequence's"
                         + " name / filter / group / by and the three by=, W1b RO / SK;"
                         + " + the three var_vlm_has_* names, PLAN-stopped-rule-engine-fixes SR1;"
@@ -1009,7 +1013,8 @@ class QualifiedNameUniformityTest
                         + " referenced_library_variables, PLAN-corej-engine-pack-l-gaps EG-FSC-02;"
                         + " + define_variable_term_code's name, EG-FSC-03; + pk_normalization's"
                         + " code, U4)");
-        assertEquals(206, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
+        // +1 rtrim's x (rule round 2026-11-SA, RV-INT1 F1).
+        assertEquals(207, probed, "probed parameters in the hand table (212 + ~ left, W1b SX;"
                 + " + sequence's four and the three by=, W1b RO / SK; + duration and duration_between's two, W1b DO;"
                 + " + is_not_unique_member_set's members / group, W1b SS1; + the seven"
                 + " value-addressed parameters, W1b VA; - the three ordering= rows, W4 OR2;"
@@ -2141,12 +2146,13 @@ class QualifiedNameUniformityTest
             }
         }
         assertEquals(List.of(), invalid);
-        assertEquals(206, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
+        assertEquals(207, probed, "+2 is_not_unique_member_set's members / group (W1b SS1);"
                 + " +7 the value-addressed parameters (W1b VA); -3 ordering= (W4 OR2); -30 the"
                 + " retired names (PLAN-language-retirements); -3 invalid_date / invalid_duration /"
                 + " is_unique_relationship's value (phase 3b); +1 referenced_record_count's filter"
                 + " (G-303); +4 is_increasing_by_date's key / date / group / filter (EL5); +2"
                 + " put / putn's x (PLAN-feature-engine-language EL3); +3 date_from_parts' year /"
-                + " month / day (PLAN-corej-engine-cdash-dates-scenarios P2)");
+                + " month / day (PLAN-corej-engine-cdash-dates-scenarios P2); +1 rtrim's x"
+                + " (rule round 2026-11-SA)");
     }
 }

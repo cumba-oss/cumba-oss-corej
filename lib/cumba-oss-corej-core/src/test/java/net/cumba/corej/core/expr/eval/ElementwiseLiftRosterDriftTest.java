@@ -37,12 +37,13 @@ class ElementwiseLiftRosterDriftTest
      * conversions / formatters registered since {@code PLAN-dynamic-column-functions} (owner Q2:
      * {@code num}, {@code str}, {@code date}, {@code time}, {@code lpad}) — 23 names; and the two
      * one-conversion formatters of {@code PLAN-feature-engine-language} EL3 ({@code put},
-     * {@code putn}, EL3-P2) — 25.
+     * {@code putn}, EL3-P2) — 25; and {@code rtrim} (rule round 2026-11-SA, review RV-INT1 F1: the
+     * right-trim of an exact label comparison) — 26.
      */
     static final Set<String> ROSTER = Set.of("upper", "lower", "abs", "ceil", "floor", "round",
             "char", "day", "month", "year", "earliest_possible", "latest_possible", "len",
             "normalize_space", "trim", "prefix", "suffix", "substring", "num", "str", "date",
-            "time", "lpad", "put", "putn");
+            "time", "lpad", "put", "putn", "rtrim");
 
     /**
      * The value parameter 0 each roster function's purity probe hands its kernel: an ISO date for
