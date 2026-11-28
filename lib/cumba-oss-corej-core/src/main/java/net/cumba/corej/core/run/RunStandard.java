@@ -60,8 +60,9 @@ public record RunStandard(String group, String standard, String version)
      *         then has nothing to route on and must fail or degrade explicitly
      * @throws StudyValidationException
      *             when the declared primaries span more than one library group (R8), name one
-     *             product line at two versions (R-3 / V3), or name two SDTM-family product lines
-     *             (G-615: a full SDTMIG beside a companion IG such as SDTMIG-MD)
+     *             product line at two versions (R-3 / V3), name two SDTM product lines (G-615: a
+     *             full SDTMIG beside a companion IG such as SDTMIG-MD), or name two SEND product
+     *             lines (owner SEND (a): a base SENDIG beside a companion guide such as SENDIG-AR)
      */
     public static @Nullable RunStandard from(List<StandardRef> declared)
     {
@@ -84,10 +85,11 @@ public record RunStandard(String group, String standard, String version)
         }
         if (groups.size() > 1)
         {
-            // ⛔ R8 — "refined B": every primary must share one library group. sendig/3-1-1 +
-            // sendig/dart-1-1 is fine (both `sendig`); adamig-1-3 + sdtmig-3-4 as two primaries is
-            // refused, because routing, hasSdtmProduct() and the companion decorator are all
-            // per-run — a mixed run would answer from the wrong provider on a shared dataset.
+            // ⛔ R8 — "refined B": every primary must share one library group (two SEND guides
+            // share `sendig` and are then held to one product line below); adamig-1-3 + sdtmig-3-4
+            // as two primaries is refused, because routing, hasSdtmProduct() and the companion
+            // decorator are all per-run — a mixed run would answer from the wrong provider on a
+            // shared dataset.
             throw new StudyValidationException("The selected rule packages declare primary "
                     + "standards from more than one CDISC Library group " + groups + " (from "
                     + primaries + "). A run resolves ONE group; select packages that "
@@ -109,15 +111,23 @@ public record RunStandard(String group, String standard, String version)
      * (ruling V3's version arm).
      *
      * <p>
-     * ⛔ A SEND run binds ONE library product, the first named. The store composes a companion guide
-     * with its base SENDIG ({@code BaseIgView}) only when the companion is the bound product, so
-     * the order the packages were named decided which half misread: base first, the companion's
-     * rules read nothing on the companion's own datasets (measured, lane MD-W2: with
-     * {@code fda-sendig-3-1-1} first, FDA-SD1300 SKIPPED on AC); companion first, the base's rules
-     * read the companion's base version (SENDIG 3.1 for 3.1.1 rules: FDA-SE0057 fired on seven
-     * domains under DART first). The product line is the version's alphabetic prefix, the same key
-     * as the SDTM check; which guides are companions is the store's knowledge, not a list here.
-     * This supersedes ruling V3's "sendig/3-1-1 + sendig/dart-1-1 is legal".
+     * ⛔ A SEND run binds ONE library product, the first named, and the store composes a companion
+     * guide with ITS base SENDIG ({@code BaseIgView}) only when the companion is the bound product.
+     * So the rules of the guide that is not bound read another guide's metadata, and the order the
+     * packages were named decided which (measured, lane MD-W2: with {@code fda-sendig-3-1-1} first,
+     * FDA-SD1300 SKIPPED on AC; with {@code fda-sendig-dart-1-1} first, the 3.1.1 rules read DART
+     * 1.1's base SENDIG 3.1 and FDA-SE0057 fired on seven domains).
+     * </p>
+     *
+     * <p>
+     * ⚑ The product line is LEXICAL, the version's leading letters ({@link #alphaPrefix}, the SDTM
+     * check's key): a bare version ({@code 3-1-1}) is a base SENDIG, a lettered one
+     * ({@code ar-1-0}, {@code dart-1-1}, {@code genetox-1-0}) a companion guide. The engine looks
+     * nothing up; the rule agrees with the store's own composition map
+     * ({@code BaseIgView.baseKeyFor}), which the corpus test {@code SendCompanionRefusalStoreTest}
+     * walks over the seeded store's whole SEND catalogue — every companion the store knows must be
+     * refused beside its base. This supersedes only ruling V3's two-line legality ("sendig/3-1-1 +
+     * sendig/dart-1-1 is legal"); V3's version arm stands ({@link #checkOneVersionPerProductLine}).
      * </p>
      */
     private static void checkOneSendProductLine(List<String> primaries)
@@ -136,11 +146,9 @@ public record RunStandard(String group, String standard, String version)
                         + "different SEND products — '" + firstId + "' and '" + id + "': a base "
                         + "SENDIG beside a companion guide (such as SENDIG-AR, SENDIG-DART or "
                         + "SENDIG-GENETOX), or two companion guides. A SEND run binds ONE library "
-                        + "product for every dataset: with the base guide bound, the companion's "
-                        + "rules read no metadata on the companion's own datasets; with the "
-                        + "companion bound, the base guide's rules read the metadata of the "
-                        + "companion's base version instead of their own. Which half misread would "
-                        + "depend on the order the packages were named. Validate them in separate "
+                        + "product for every dataset, so the rules of the guide that is not bound "
+                        + "would read another guide's metadata, and the result would depend on the "
+                        + "order the packages were named. Validate them in separate "
                         + "runs: one run for '" + firstId + "', another for '" + id + "'.");
             }
         }
@@ -196,10 +204,11 @@ public record RunStandard(String group, String standard, String version)
      * and CDASH runs are untouched.
      *
      * <p>
-     * ⚑ Outside the check: an ADaM run. Its SDTM companion is bound per dataset by
-     * {@code CompanionSdtmDefaults}, and an ADaMIG-MD run may legitimately take SDTMIG-MD as its
+     * ⚑ Outside the check: an ADaM run. It binds ONE SDTM companion per run, the first SDTM-family
+     * key of the effective list ({@code CompanionSdtmDefaults} through {@code firstSdtmLoader}) —
+     * the same first-key-wins shape — but an ADaMIG-MD run may legitimately take SDTMIG-MD as that
      * companion, so {@code -mp sdtmig/md-1-1} beside an ADaMIG package is not refused here (a G-615
-     * residual, CL-MD L-2).
+     * residual, CL-MD L-2 / RV-SEND L-3).
      * </p>
      *
      * @param productKeys
@@ -291,9 +300,10 @@ public record RunStandard(String group, String standard, String version)
                 + "products — '" + firstId + "' and '" + id + "': a base implementation guide "
                 + "beside a companion guide (such as SDTMIG-MD, SENDIG-AR, SENDIG-DART or "
                 + "SENDIG-GENETOX), two companion guides, or two SDTM-family guides (an SDTMIG "
-                + "beside a SENDIG or a TIG leg). An SDTM-family run binds ONE library product for every "
-                + "dataset, so the rules of one would read no metadata on the other's datasets, and "
-                + "which half went blind would depend on the order they were named. " + remedy;
+                + "beside a SENDIG or a TIG leg). An SDTM-family run binds ONE library product "
+                + "for every dataset, so the rules of the product that is not bound would read "
+                + "another product's metadata, or none, and the result would depend on the order "
+                + "they were named. " + remedy;
     }
 
 
@@ -334,12 +344,13 @@ public record RunStandard(String group, String standard, String version)
      * </p>
      *
      * <p>
-     * ⚠⚠ <b>The key is the PRODUCT LINE, not {@code (group, standard)}.</b> Ruling V3 keeps
-     * {@code sendig/3-1-1} + {@code sendig/dart-1-1} legal — they are different products — but
-     * {@link #of} gives BOTH of them {@code standard = "sendig"}, so a {@code (group, standard)}
-     * key would refuse exactly the case the ruling protects. The line therefore includes the
-     * version's alphabetic prefix ({@code dart-1-1} ⇒ {@code dart}, {@code 3-1-1} ⇒ {@code ""}),
-     * which separates a named product line from a bare version.
+     * ⚠⚠ <b>The key is the PRODUCT LINE, not {@code (group, standard)}.</b> {@link #of} gives
+     * {@code sendig/3-1-1} and {@code sendig/dart-1-1} BOTH {@code standard = "sendig"}, so a
+     * {@code (group, standard)} key would call them two versions of one standard. They are two
+     * product lines: the line includes the version's alphabetic prefix ({@code dart-1-1} ⇒
+     * {@code dart}, {@code 3-1-1} ⇒ {@code ""}), which separates a named product line from a bare
+     * version. (Ruling V3 kept such a pair legal; since owner SEND (a), 2026-11-28, it is refused
+     * by {@link #checkOneSendProductLine}, with its own reason. This version arm of V3 stands.)
      * </p>
      *
      * <p>

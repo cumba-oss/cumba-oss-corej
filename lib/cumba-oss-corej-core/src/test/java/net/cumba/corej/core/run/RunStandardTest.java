@@ -213,36 +213,47 @@ class RunStandardTest
 
 
     /**
-     * Owner SEND (a): the line rule matches the STORE's own knowledge of which guides are
-     * companions ({@code BaseIgView.baseKeyFor}, the map the store composes from) — every SEND
-     * product the store composes with a base is refused beside that base, and every guide the store
-     * composes with nothing is a base line of its own. Nothing here decides "companion" from a list
-     * in the engine.
+     * RV-SEND L-4: the SEND refusal's whole text — true for a companion beside its own base and for
+     * two companions alike (the guide that is not bound reads another guide's metadata) — with the
+     * remedy naming both products. (Every companion the STORE knows is walked against its base by
+     * the corpus test {@code SendCompanionRefusalStoreTest}, over the seeded store's catalogue; the
+     * engine has no seeded store.)
      */
     @Test
-    void everyGuideTheStoreComposesWithABaseIsRefusedBesideIt()
+    void theSendRefusalTextIsPinned()
     {
-        int companions = 0;
-        for (String v : List.of("3-0", "3-1", "3-1-1", "ar-1-0", "dart-1-1", "dart-1-2",
-                "genetox-1-0"))
-        {
-            String key = "standards/sendig/" + v;
-            String base = net.cumba.cdisc.metadata.store.BaseIgView.baseKeyFor(key);
-            if (base == null)
-            {
-                assertEquals(RunStandard.of(key), RunStandard.from(List.of(primary(key))),
-                        key + " is a base guide and runs alone");
-                continue;
-            }
-            companions++;
-            assertThrows(StudyValidationException.class,
-                    () -> RunStandard.from(List.of(primary(base), primary(key))), key);
-            assertThrows(StudyValidationException.class,
-                    () -> RunStandard.from(List.of(primary(key), primary(base))), key);
-            assertEquals(RunStandard.of(key), RunStandard.from(List.of(primary(key))),
-                    key + " alone still derives its own run standard");
-        }
-        assertEquals(4, companions, "the store composes AR 1.0, DART 1.1 / 1.2, GENETOX 1.0");
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> RunStandard.from(List.of(primary("sendig/3-1-1"), primary("sendig/ar-1-0"))));
+        assertEquals("The selected rule packages declare two different SEND products — "
+                + "'sendig/3-1-1' and 'sendig/ar-1-0': a base SENDIG beside a companion guide (such "
+                + "as SENDIG-AR, SENDIG-DART or SENDIG-GENETOX), or two companion guides. A SEND run "
+                + "binds ONE library product for every dataset, so the rules of the guide that is "
+                + "not bound would read another guide's metadata, and the result would depend on the "
+                + "order the packages were named. Validate them in separate runs: one run for "
+                + "'sendig/3-1-1', another for 'sendig/ar-1-0'.", e.getMessage());
+    }
+
+
+    /** RV-SEND L-4: the metadata-product refusal's whole text, the typed product named. */
+    @Test
+    void theMetadataProductRefusalTextIsPinned()
+    {
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> RunStandard.requireOneSdtmProductLine(
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1"),
+                        List.of("standards/sdtmig/3-4")));
+        assertEquals("The run's metadata products (Metadata Products / --metadata-products, then "
+                + "the selected rule packages' declared standards) name two different SDTM-family "
+                + "products — 'standards/sdtmig/3-4' and 'standards/sdtmig/md-1-1': a base "
+                + "implementation guide beside a companion guide (such as SDTMIG-MD, SENDIG-AR, "
+                + "SENDIG-DART or SENDIG-GENETOX), two companion guides, or two SDTM-family guides "
+                + "(an SDTMIG beside a SENDIG or a TIG leg). An SDTM-family run binds ONE library "
+                + "product for every dataset, so the rules of the product that is not bound would "
+                + "read another product's metadata, or none, and the result would depend on the "
+                + "order they were named. 'standards/sdtmig/3-4' comes from Metadata Products / "
+                + "--metadata-products: remove it there, or validate them in separate runs: one run "
+                + "for 'standards/sdtmig/3-4', another for 'standards/sdtmig/md-1-1'.",
+                e.getMessage());
     }
 
 
@@ -349,8 +360,8 @@ class RunStandardTest
     /**
      * ⛔ CL-MD L-2: every key the SDTM binder could bind is compared — a SENDIG and the TIG sdtm /
      * send legs as well as an SDTMIG — by the binder's own classifier
-     * ({@code MetadataProductKeys.sdtmLoaderOf}). (The arm is called for an {@code sdtmig} run
-     * only; a SEND run never reaches it.)
+     * ({@code MetadataProductKeys.sdtmLoaderOf}). (The arm is called for an {@code sdtmig} and a
+     * {@code sendig} run — owner SEND (a) — never for ADaM, TIG or CDASH.)
      */
     @Test
     void everyBindableSdtmFamilyKeyIsCompared()
@@ -451,24 +462,24 @@ class RunStandardTest
     /**
      * CJ-2 W2 (SCAN) — {@code alphaPrefix} reads the version's leading letters to its end: an
      * all-letter version ({@code dart}) is the whole product line, so it shares the line of
-     * {@code dart-1-1} (refused, two versions) but not of a bare {@code 3-1-1} (a different line:
-     * refused by the line check since owner SEND (a)).
+     * {@code dart-1-1} (refused, two versions) but not of a bare {@code 3-1-1} (a different line,
+     * refused by the line check since owner SEND (a)). The outcome column names which check
+     * refuses.
      */
     @ParameterizedTest
     @CsvSource(
     {
-            "sendig/dart, sendig/3-1-1, true", "sendig/dart, sendig/dart-1-1, false",
-            "sendig/dart, sendig/dart, true", "sendig/dart, sendig/dartx, true",
-            "sendig/x, sendig/x1, false", "sendig/3-1-1, sendig/dart, true"
+            "sendig/dart, sendig/3-1-1, LINE", "sendig/dart, sendig/dart-1-1, VERSION",
+            "sendig/dart, sendig/dart, LEGAL", "sendig/dart, sendig/dartx, LINE",
+            "sendig/x, sendig/x1, VERSION", "sendig/3-1-1, sendig/dart, LINE"
     })
-    void anAllLetterOrEmptyVersionIsItsWholeProductLine(String first, String second, boolean legal)
+    void anAllLetterOrEmptyVersionIsItsWholeProductLine(String first, String second, String outcome)
     {
+        // LINE: two product lines, refused by the line check (owner SEND (a)); VERSION: one line at
+        // two versions, refused by the version check (R-3 / V3); LEGAL: one line at one version
         List<StandardRef> declared = List.of(primary(first), primary(second));
-        if (legal && !RunStandard.of(first).version().equals(RunStandard.of(second).version())
-                && !first.equals(second))
+        if ("LINE".equals(outcome))
         {
-            // owner SEND (a): two different lines are refused by the line check, not the version
-            // check — which is the point of this case: the prefix separates the lines
             StudyValidationException e = assertThrows(StudyValidationException.class,
                     () -> RunStandard.from(declared));
             assertTrue(
@@ -476,7 +487,7 @@ class RunStandardTest
                             "two different SEND products — '" + first + "' and '" + second + "'"),
                     e.getMessage());
         }
-        else if (legal)
+        else if ("LEGAL".equals(outcome))
         {
             RunStandard rs = RunStandard.from(declared);
             assertNotNull(rs);
