@@ -31,9 +31,9 @@ import org.jspecify.annotations.Nullable;
  * and is why this bullet moves rather than the code. ⚠ It used to read <i>"an unpositionable
  * operand overlaps everything"</i>, with the warning that a rule using {@code date_overlaps}
  * positively fires on junk; the opposite warning now applies, and both are answered by guarding
- * with {@code is_complete_date}/{@code is_valid_date}. ⚑ Zero corpus users: no rule in
- * {@code rules-src/checks} spells any of the four predicates (measured 2026-09-17), so this is a
- * contract change with no verdict behind it.</li>
+ * with {@code is_complete_date}/{@code is_valid_date}. ⚑ Corpus users: {@code date_overlaps} is
+ * spelled by COREJ rules in {@code rules-src/checks} (the INT-2 rules among them, 2026-11-28); the
+ * other three predicates have none.</li>
  * <li><b>A missing operand does not overlap</b>: the operator's missing short-circuits answer the
  * {@code !=} with {@code negate = true}, so {@code date_overlaps} answers {@code false} — and the
  * negated form fires, exactly as today's {@code !=} fires on a missing cell (D34's total order
