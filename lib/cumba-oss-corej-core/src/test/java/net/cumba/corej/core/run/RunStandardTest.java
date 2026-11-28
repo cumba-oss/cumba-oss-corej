@@ -1,5 +1,6 @@
 package net.cumba.corej.core.run;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -236,9 +237,54 @@ class RunStandardTest
                         .startsWith("The selected rule packages declare two different "
                                 + "SDTM-family products — '" + first + "' and '" + second + "'"),
                 e.getMessage());
-        assertTrue(e.getMessage().contains("Validate them in separate runs: the companion "
-                + "package (SDTMIG-MD) in a run of its own, the SDTMIG package in another."),
-                "the message must name the separate run: " + e.getMessage());
+        assertTrue(
+                e.getMessage()
+                        .endsWith("Validate them in separate runs: one run for '" + first
+                                + "', another for '" + second + "'."),
+                "the remedy must name the two products actually selected (RV-MD L1): "
+                        + e.getMessage());
+    }
+
+
+    /**
+     * ⛔⛔ <b>G-615 fix shape 2, the metadata-product arm</b> (review RV-MD M2). The SDTM provider
+     * binds the first {@code sdtmig} product of the EFFECTIVE list, which puts the user's
+     * {@code --metadata-products} first, so a companion IG reached through it is refused like a
+     * package one, naming both keys and the separate run.
+     */
+    @Test
+    void aCompanionIgAmongTheEffectiveMetadataProductsIsRefused()
+    {
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> RunStandard.requireOneSdtmProductLine(
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1")));
+        assertTrue(e.getMessage().startsWith("The run's metadata products (Metadata Products / "
+                + "--metadata-products, then the selected rule packages' declared standards) name "
+                + "two different SDTM-family products — 'standards/sdtmig/3-4' and "
+                + "'standards/sdtmig/md-1-1'"), e.getMessage());
+        assertTrue(e.getMessage().endsWith(
+                "one run for 'standards/sdtmig/3-4', another for " + "'standards/sdtmig/md-1-1'."),
+                e.getMessage());
+    }
+
+
+    /**
+     * G-615 / RV-MD M2: what the metadata-product arm must NOT touch — one SDTM line (twice), an
+     * ADaM run's SDTM companion beside its ADaM product, other groups, two SEND lines (ruling V3),
+     * and a list with a single SDTM key.
+     */
+    @Test
+    void theMetadataProductArmPassesOneSdtmLineAndOtherGroups()
+    {
+        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
+                List.of("standards/sdtmig/3-4", "sdtmig/3-4", "standards/sdtmig/3-3")));
+        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
+                List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4")));
+        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
+                List.of("standards/sendig/3-1-1", "standards/sendig/dart-1-1")));
+        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(
+                List.of("standards/sdtmig/md-1-1", "standards/tig/1-0/sdtm")));
+        assertDoesNotThrow(() -> RunStandard.requireOneSdtmProductLine(List.of()));
     }
 
 

@@ -1894,6 +1894,85 @@ class StudyValidationServiceTest
     }
 
 
+    /**
+     * ⛔⛔ <b>G-615 fix shape 2, the metadata-product arm</b> (review RV-MD M2) — both bypasses of
+     * the package-only check are refused: (1) an SDTMIG-MD package with {@code -mp sdtmig/3-4},
+     * which bound SDTMIG 3.4 for the MD rules in silence; (2) a package that declares no standard
+     * with {@code -mp sdtmig/3-4,sdtmig/md-1-1}, the fallback path that had no check at all. The
+     * controls: the MD package alone, an ADaM run with its SDTM companion, one SDTM line twice.
+     */
+    @Test
+    void aCompanionIgReachedThroughMetadataProductsIsRefused()
+    {
+        List<StandardRef> md = List.of(new StandardRef("sdtmig/md-1-1", StandardRef.Role.PRIMARY));
+        StudyValidationException viaMp = assertThrows(StudyValidationException.class,
+                () -> StudyValidationService.runStandardOf(md,
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1")));
+        assertTrue(
+                viaMp.getMessage().contains("'standards/sdtmig/3-4' and 'standards/sdtmig/md-1-1'")
+                        && viaMp.getMessage().contains("separate runs"),
+                viaMp.getMessage());
+
+        StudyValidationException fallback = assertThrows(StudyValidationException.class,
+                () -> StudyValidationService.runStandardOf(List.of(),
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1")));
+        assertTrue(fallback.getMessage().contains("two different SDTM-family products"),
+                fallback.getMessage());
+
+        assertEquals("md-1-1", StudyValidationService
+                .runStandardOf(md, List.of("standards/sdtmig/md-1-1")).version());
+        assertEquals("adamig",
+                StudyValidationService
+                        .runStandardOf(
+                                List.of(new StandardRef("adam/adamig-1-3",
+                                        StandardRef.Role.PRIMARY),
+                                        new StandardRef("sdtmig/3-4", StandardRef.Role.COMPANION)),
+                                List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4"))
+                        .standard());
+        assertEquals("3-4", StudyValidationService
+                .runStandardOf(List.of(), List.of("standards/sdtmig/3-4", "standards/sdtmig/3-4"))
+                .version());
+    }
+
+
+    /**
+     * RV-MD M2 on the run's own path: an SDTMIG-MD package run with {@code -mp sdtmig/3-4} is
+     * refused before any rule runs; the same package without {@code -mp} still runs its rule.
+     */
+    @Test
+    void anSdtmigMdPackageWithAnSdtmigMetadataProductIsRefusedOnTheRunPath(@TempDir Path dir)
+        throws IOException
+    {
+        Files.writeString(dir.resolve("rules-sdtmig-md-1-1.json"), """
+                {
+                  "standards": [ { "id": "sdtmig/md-1-1", "role": "primary" } ],
+                  "rules": {
+                    "u1": {
+                      "id": "u1",
+                      "Core": {"Id": "SDTMIG-MD-PKG-X-001"},
+                      "Check": {"expression": "var_exists(\\"USUBJID\\")"}
+                    }
+                  }
+                }
+                """);
+        StudyValidationParams withMp = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString()).rulesPackages(List.of("sdtmig-md-1-1"))
+                .metadataProducts(List.of("standards/sdtmig/3-4")).build();
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> new StudyValidationService("0.0.0-test").validate(withMp));
+        assertTrue(
+                e.getMessage().contains("metadata products") && e.getMessage().contains("md-1-1"),
+                e.getMessage());
+
+        StudyValidationParams alone = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString()).rulesPackages(List.of("sdtmig-md-1-1")).build();
+        assertEquals("SDTMIG-MD-PKG-X-001", new StudyValidationService("0.0.0-test").validate(alone)
+                .rules().get(0).getCore().getId(), "the package alone still runs");
+    }
+
+
     /** A single declared leg is unambiguous, and a non-TIG declaration is untouched. */
     @Test
     void aSingleLegOrNonTigDeclarationNeedsNoDisambiguation()

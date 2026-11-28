@@ -112,36 +112,77 @@ public record RunStandard(String group, String standard, String version)
      * </p>
      *
      * <p>
-     * ⚑ Only the {@code sdtmig} group, the scope of G-615: ruling V3 keeps two SEND product lines
-     * legal ({@code sendig/3-1-1} + {@code sendig/dart-1-1}, pinned in {@code RunStandardTest}),
-     * and the store serves a SEND sub-IG as a view over its base SENDIG; TIG legs share one
-     * version. Two versions of ONE line ({@code md-1-0} + {@code md-1-1}) are already refused by
-     * {@link #checkOneVersionPerProductLine}, which runs first.
+     * ⚑ Only the {@code sdtmig} group, the scope of G-615. Ruling V3 keeps two SEND product lines
+     * legal ({@code sendig/3-1-1} + {@code sendig/dart-1-1}, pinned in {@code RunStandardTest});
+     * the store composes a SEND sub-IG with its base SENDIG only when the sub-IG is the bound
+     * product, so that combination is order-dependent too (review RV-MD M3) — an owner question,
+     * not refused here. TIG legs share one version. Two versions of ONE line ({@code md-1-0} +
+     * {@code md-1-1}) are already refused by {@link #checkOneVersionPerProductLine}, which runs
+     * first.
      * </p>
      */
     private static void checkOneSdtmProductLine(List<String> primaries)
     {
-        String firstId = primaries.get(0);
-        RunStandard first = of(firstId);
-        if (!SDTM_GROUP.equals(first.group()))
+        if (!SDTM_GROUP.equals(groupOf(primaries.get(0))))
         {
             // one group per run (R8 above): a non-sdtmig run has nothing to check here
             return;
         }
-        String firstLine = alphaPrefix(first.version());
-        for (String id : primaries)
+        refuseTwoSdtmLines(primaries, "The selected rule packages declare");
+    }
+
+
+    /**
+     * <b>G-615, fix shape 2, the metadata-product arm</b> (review RV-MD M2): the same refusal over
+     * the run's EFFECTIVE metadata products — the user's {@code --metadata-products} / Metadata
+     * Products entries first, then the selected packages' declared standards (R7) — which is the
+     * list the SDTM provider is bound from. Without it {@code -rp corej-sdtmig-md-1-1 -mp
+     * sdtmig/3-4} bound SDTMIG 3.4 for the MD rules (probe 4's "SDTMIG first" misread, silently),
+     * and a package declaring no standard took the fallback with no check at all. Only the
+     * {@code sdtmig}-group keys are compared: an ADaM run's SDTM companion and every other group
+     * pass untouched.
+     *
+     * @param productKeys
+     *            the run's effective metadata products, in binding order
+     * @throws StudyValidationException
+     *             when two of the {@code sdtmig}-group keys name different product lines
+     */
+    public static void requireOneSdtmProductLine(List<String> productKeys)
+    {
+        List<String> sdtm = new ArrayList<>();
+        for (String key : productKeys)
+        {
+            if (SDTM_GROUP.equals(groupOf(key)))
+            {
+                sdtm.add(key);
+            }
+        }
+        if (sdtm.size() > 1)
+        {
+            refuseTwoSdtmLines(sdtm, "The run's metadata products (Metadata Products / "
+                    + "--metadata-products, then the selected rule packages' declared standards) name");
+        }
+    }
+
+
+    /** The shared refusal: every id against the first, by product line (the version's prefix). */
+    private static void refuseTwoSdtmLines(List<String> ids, String subject)
+    {
+        String firstId = ids.get(0);
+        String firstLine = alphaPrefix(of(firstId).version());
+        for (String id : ids)
         {
             if (!firstLine.equals(alphaPrefix(of(id).version())))
             {
-                throw new StudyValidationException("The selected rule packages declare two "
-                        + "different SDTM-family products — '" + firstId + "' and '" + id
-                        + "': a full implementation guide beside a companion implementation "
-                        + "guide (such as SDTMIG-MD), or two companion guides. An SDTM run binds "
-                        + "ONE library product for every dataset, so the rules of one package "
-                        + "would read no metadata on the other's datasets, and which half went "
-                        + "blind would depend on the order the packages were named. Validate "
-                        + "them in separate runs: the companion package (SDTMIG-MD) in a run of "
-                        + "its own, the SDTMIG package in another.");
+                throw new StudyValidationException(subject
+                        + " two different SDTM-family products — '" + firstId + "' and '" + id
+                        + "': a full implementation guide beside a "
+                        + "companion implementation guide (such as SDTMIG-MD), or two companion "
+                        + "guides. An SDTM run binds ONE library product for every dataset, so the "
+                        + "rules of one would read no metadata on the other's datasets, and which "
+                        + "half went blind would depend on the order they were named. Validate them "
+                        + "in separate runs: one run for '" + firstId + "', another for '" + id
+                        + "'.");
             }
         }
     }

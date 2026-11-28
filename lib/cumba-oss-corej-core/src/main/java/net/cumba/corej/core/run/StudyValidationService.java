@@ -2824,6 +2824,12 @@ public final class StudyValidationService
      * "a package whose standards cannot be determined requires an explicit {@code -mp}".
      * </p>
      *
+     * <p>
+     * An {@code sdtmig} run's effective products must name ONE SDTM product line
+     * ({@link RunStandard#requireOneSdtmProductLine}, G-615 fix shape 2): the provider binds the
+     * first of them, so a companion IG beside a full SDTMIG is refused on either path.
+     * </p>
+     *
      * @param declared
      *            the selected packages' declared standards
      * @param effectiveProducts
@@ -2833,14 +2839,21 @@ public final class StudyValidationService
     static RunStandard runStandardOf(List<net.cumba.corej.core.model.StandardRef> declared,
             List<String> effectiveProducts)
     {
-        RunStandard fromPackages = RunStandard.from(declared);
-        if (fromPackages != null)
+        RunStandard derived = RunStandard.from(declared);
+        if (derived == null && !effectiveProducts.isEmpty())
         {
-            return fromPackages;
+            derived = RunStandard.of(effectiveProducts.get(0));
         }
-        if (!effectiveProducts.isEmpty())
+        if (derived != null)
         {
-            return RunStandard.of(effectiveProducts.get(0));
+            // G-615 fix shape 2, the metadata-product arm (review RV-MD M2): an SDTM run binds the
+            // FIRST sdtmig product of the effective list, so a companion IG reached through
+            // --metadata-products (or a package declaring nothing) is refused like a package one
+            if ("sdtmig".equals(derived.group()))
+            {
+                RunStandard.requireOneSdtmProductLine(effectiveProducts);
+            }
+            return derived;
         }
         throw new StudyValidationException(
                 "The selected rule package(s) declare no CDISC Library standard, and no "
