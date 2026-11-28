@@ -302,8 +302,11 @@ public final class MetadataExprScan
             // both already deriving Requirements.Library=true from a sibling accessor
             // (`var_codelist_extensible("LIBRARY")`), so this prefix rule changed no rule's
             // routing. Re-measured at runbook W4 (after W3 MA-r2 respelled the bare aliases as
-            // accessor calls): ONE corpus rule still reads a bare `library_*` operand,
+            // accessor calls): ONE corpus rule still read a bare `library_*` operand,
             // DRAFT-900044 (`library_variable_label_values`), and none a bare `define_*` one.
+            // Since rule round 2026-11-SA (lane INT-1c) COREJ-ADAM-0071 and COREJ-ADAM-2057 read
+            // `library_variable_label_values` and `library_variable_published_label_values` too;
+            // the prefix rule routes them to the LIBRARY provider as well.
             // `library_variables` / `library_order` are `$`-refs and
             // `library_variable_code_pair_matches` is a call handled above.
             if (e instanceof Expr.Ref r)

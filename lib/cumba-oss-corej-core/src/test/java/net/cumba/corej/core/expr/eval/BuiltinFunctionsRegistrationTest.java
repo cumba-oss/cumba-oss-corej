@@ -97,8 +97,8 @@ class BuiltinFunctionsRegistrationTest
             // PLAN-corej-engine-pack-l-gaps EG-FSC-02: the Library twin
             "referenced_library_variables/1-2/VALUE", "round/1/VALUE", "row_max/1/VALUE",
             "split_by/2/VALUE", "starts_with/2-3/BOOLEAN", "substring/2-3/VALUE", "suffix/2/VALUE",
-            "time_contains/2/BOOLEAN", "time_overlaps/2/BOOLEAN", "trim/1/VALUE", "tuple/2+/VALUE",
-            "upper/1/VALUE",
+            "time_contains/2/BOOLEAN", "time_overlaps/2/BOOLEAN", "rtrim/1/VALUE", "trim/1/VALUE",
+            "tuple/2+/VALUE", "upper/1/VALUE",
             // PLAN-dynamic-column-functions §2.1/§2.2 (owner Q2, Q10): the four conversions,
             // registered, and the two formatting functions
             "date/1-2/VALUE", "find_vars/1/VALUE", "lpad/2-3/VALUE", "num/1/VALUE",
