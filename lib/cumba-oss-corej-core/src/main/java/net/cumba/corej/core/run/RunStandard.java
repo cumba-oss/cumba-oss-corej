@@ -30,6 +30,9 @@ public record RunStandard(String group, String standard, String version)
 
     private static final String PREFIX = "standards/";
 
+    /** The library group whose run binds one product for every dataset (G-615). */
+    private static final String SDTM_GROUP = "sdtmig";
+
     /**
      * A trailing version segment: digits, then any number of {@code -digits} groups. Used to split
      * an ADaM product id ({@code adamig-1-3} → {@code adamig} + {@code 1-3}, {@code adam-occds-1-1}
@@ -52,7 +55,9 @@ public record RunStandard(String group, String standard, String version)
      * @return the derived run standard, or {@code null} when no primary is declared — the caller
      *         then has nothing to route on and must fail or degrade explicitly
      * @throws StudyValidationException
-     *             when the declared primaries span more than one library group (R8)
+     *             when the declared primaries span more than one library group (R8), name one
+     *             product line at two versions (R-3 / V3), or name two SDTM-family product lines
+     *             (G-615: a full SDTMIG beside a companion IG such as SDTMIG-MD)
      */
     public static @Nullable RunStandard from(List<StandardRef> declared)
     {
@@ -85,7 +90,60 @@ public record RunStandard(String group, String standard, String version)
                     + "share one, or run them separately.");
         }
         checkOneVersionPerProductLine(primaries);
+        checkOneSdtmProductLine(primaries);
         return of(primaries.get(0));
+    }
+
+
+    /**
+     * <b>G-615, fix shape 2</b> (owner ruling MD-Q4 (a), 2026-11-28) — refuses an {@code sdtmig}
+     * run whose primaries name two different product lines: a full SDTMIG ({@code sdtmig/3-4})
+     * beside a companion IG ({@code sdtmig/md-1-1}, SDTMIG-MD), or two companion IGs.
+     *
+     * <p>
+     * ⛔ An SDTM-kind run binds ONE library product for every dataset — the first SDTM product of
+     * the effective list ({@code MetadataProductKeys.firstSdtmLoader}, one {@code forSdtm}
+     * provider; there is no per-dataset companion as ADaM has). A companion IG's product describes
+     * only its own datasets (SDTMIG-MD: DI, DO, DR, DT, DU, DE, DX), so before this check the
+     * selection was accepted and the ORDER the packages were named decided which half of the run
+     * read nothing: SDTMIG first, every MD rule read an empty class and core on DI (and a class
+     * test fired falsely); MD first, every SDTMIG rule read nothing on DM and TS (probe 4, meta
+     * {@code PLAN-corej-sdtm-companion-igs}). The refusal names the separate run.
+     * </p>
+     *
+     * <p>
+     * ⚑ Only the {@code sdtmig} group, the scope of G-615: ruling V3 keeps two SEND product lines
+     * legal ({@code sendig/3-1-1} + {@code sendig/dart-1-1}, pinned in {@code RunStandardTest}),
+     * and the store serves a SEND sub-IG as a view over its base SENDIG; TIG legs share one
+     * version. Two versions of ONE line ({@code md-1-0} + {@code md-1-1}) are already refused by
+     * {@link #checkOneVersionPerProductLine}, which runs first.
+     * </p>
+     */
+    private static void checkOneSdtmProductLine(List<String> primaries)
+    {
+        String firstId = primaries.get(0);
+        RunStandard first = of(firstId);
+        if (!SDTM_GROUP.equals(first.group()))
+        {
+            // one group per run (R8 above): a non-sdtmig run has nothing to check here
+            return;
+        }
+        String firstLine = alphaPrefix(first.version());
+        for (String id : primaries)
+        {
+            if (!firstLine.equals(alphaPrefix(of(id).version())))
+            {
+                throw new StudyValidationException("The selected rule packages declare two "
+                        + "different SDTM-family products — '" + firstId + "' and '" + id
+                        + "': a full implementation guide beside a companion implementation "
+                        + "guide (such as SDTMIG-MD), or two companion guides. An SDTM run binds "
+                        + "ONE library product for every dataset, so the rules of one package "
+                        + "would read no metadata on the other's datasets, and which half went "
+                        + "blind would depend on the order the packages were named. Validate "
+                        + "them in separate runs: the companion package (SDTMIG-MD) in a run of "
+                        + "its own, the SDTMIG package in another.");
+            }
+        }
     }
 
 

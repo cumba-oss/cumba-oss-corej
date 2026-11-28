@@ -1834,6 +1834,66 @@ class StudyValidationServiceTest
     }
 
 
+    /**
+     * ⛔⛔ <b>G-615, fix shape 2</b> (owner ruling MD-Q4 (a), 2026-11-28) on the run's own path: an
+     * SDTMIG package selected beside an SDTMIG-MD package is refused before any rule runs, in
+     * either order — the run binds ONE library product, and the order used to decide silently which
+     * half read nothing (probe 4, meta {@code PLAN-corej-sdtm-companion-igs}). Each package alone
+     * still runs its rule.
+     */
+    @Test
+    void anSdtmigPackageBesideAnSdtmigMdPackageIsRefusedAndEachAloneRuns(@TempDir Path dir)
+        throws IOException
+    {
+        for (String[] pkg : new String[][]
+        {
+                {
+                        "sdtmig-3-4", "sdtmig/3-4", "SDTMIG-PKG-X-001"
+                },
+                {
+                        "sdtmig-md-1-1", "sdtmig/md-1-1", "SDTMIG-MD-PKG-X-001"
+                }
+        })
+        {
+            Files.writeString(dir.resolve("rules-" + pkg[0] + ".json"), """
+                    {
+                      "standards": [ { "id": "%s", "role": "primary" } ],
+                      "rules": {
+                        "u1": {
+                          "id": "u1",
+                          "Core": {"Id": "%s"},
+                          "Check": {"expression": "var_exists(\\"USUBJID\\")"}
+                        }
+                      }
+                    }
+                    """.formatted(pkg[1], pkg[2]));
+        }
+        StudyValidationParams.Builder base = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString());
+        for (List<String> order : List.of(List.of("sdtmig-3-4", "sdtmig-md-1-1"),
+                List.of("sdtmig-md-1-1", "sdtmig-3-4")))
+        {
+            StudyValidationParams both = base.rulesPackages(order).build();
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(both),
+                    "a combined SDTMIG + SDTMIG-MD selection must be refused: " + order);
+            assertTrue(e.getMessage().contains("two different SDTM-family products")
+                    && e.getMessage().contains("separate runs"), e.getMessage());
+        }
+        assertEquals("SDTMIG-PKG-X-001",
+                new StudyValidationService("0.0.0-test")
+                        .validate(base.rulesPackages(List.of("sdtmig-3-4")).build()).rules().get(0)
+                        .getCore().getId(),
+                "the SDTMIG package alone still runs");
+        assertEquals("SDTMIG-MD-PKG-X-001",
+                new StudyValidationService("0.0.0-test")
+                        .validate(base.rulesPackages(List.of("sdtmig-md-1-1")).build()).rules()
+                        .get(0).getCore().getId(),
+                "the SDTMIG-MD package alone still runs");
+    }
+
+
     /** A single declared leg is unambiguous, and a non-TIG declaration is untouched. */
     @Test
     void aSingleLegOrNonTigDeclarationNeedsNoDisambiguation()

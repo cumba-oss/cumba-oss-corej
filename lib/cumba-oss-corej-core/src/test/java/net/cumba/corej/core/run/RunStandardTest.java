@@ -214,6 +214,93 @@ class RunStandardTest
 
 
     /**
+     * ⛔⛔ <b>G-615, fix shape 2</b> (owner ruling MD-Q4 (a), 2026-11-28). An SDTM run binds ONE
+     * library product, so a full SDTMIG beside a companion IG (SDTMIG-MD, SDTMIG-AP) — or two
+     * companions — used to be accepted and the order the packages were named decided which half
+     * read nothing (probe 4, meta {@code PLAN-corej-sdtm-companion-igs}). It is refused in either
+     * order, naming both products and the separate run.
+     */
+    @ParameterizedTest
+    @CsvSource(
+    {
+            "sdtmig/3-4, sdtmig/md-1-1", "sdtmig/md-1-1, sdtmig/3-4", "sdtmig/3-2, sdtmig/md-1-0",
+            "sdtmig/md-1-0, sdtmig/3-3", "sdtmig/3-4, sdtmig/ap-1-0",
+            "sdtmig/md-1-1, sdtmig/ap-1-0", "standards/sdtmig/3-4, standards/sdtmig/md-1-1"
+    })
+    void aFullSdtmigBesideACompanionIgIsRefusedNamingTheSeparateRun(String first, String second)
+    {
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> RunStandard.from(List.of(primary(first), primary(second))));
+        assertTrue(
+                e.getMessage()
+                        .startsWith("The selected rule packages declare two different "
+                                + "SDTM-family products — '" + first + "' and '" + second + "'"),
+                e.getMessage());
+        assertTrue(e.getMessage().contains("Validate them in separate runs: the companion "
+                + "package (SDTMIG-MD) in a run of its own, the SDTMIG package in another."),
+                "the message must name the separate run: " + e.getMessage());
+    }
+
+
+    /**
+     * G-615: the refusal reads EVERY primary, not just the first two — a companion behind two
+     * packages of one SDTMIG version (a COREJ and a regulator package) is still refused, and it is
+     * the first primary and the first odd one out that the message names.
+     */
+    @Test
+    void aCompanionIgBehindTwoPackagesOfOneSdtmigVersionIsRefused()
+    {
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> RunStandard.from(List.of(primary("sdtmig/3-4"), primary("sdtmig/3-4"),
+                        primary("sdtmig/md-1-1"))));
+        assertTrue(e.getMessage().contains("'sdtmig/3-4' and 'sdtmig/md-1-1'"), e.getMessage());
+    }
+
+
+    /**
+     * G-615 / MD-Q4: two versions of the companion IG ({@code md-1-0} + {@code md-1-1}) are one
+     * product line at two versions — refused by the R-3 / V3 check, which names the separate run
+     * too. Pinned here because the owner's ruling names this selection.
+     */
+    @Test
+    void twoVersionsOfTheCompanionIgAreRefusedNamingTheSeparateRun()
+    {
+        for (List<String> pair : List.of(List.of("sdtmig/md-1-0", "sdtmig/md-1-1"),
+                List.of("sdtmig/md-1-1", "sdtmig/md-1-0")))
+        {
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> RunStandard.from(List.of(primary(pair.get(0)), primary(pair.get(1)))));
+            assertTrue(e.getMessage().contains(
+                    "two different versions — '" + pair.get(0) + "' and '" + pair.get(1) + "'"),
+                    e.getMessage());
+            assertTrue(e.getMessage().contains("or run them separately"), e.getMessage());
+        }
+    }
+
+
+    /**
+     * G-615: what the refusal must NOT touch — each SDTM-family package alone, and several packages
+     * of ONE product line at one version (a COREJ and a regulator package of SDTMIG-MD 1.1), still
+     * derive their own run standard.
+     */
+    @Test
+    void eachSdtmFamilyProductLineAloneStillRuns()
+    {
+        assertEquals(new RunStandard("sdtmig", "sdtmig", "3-4"),
+                RunStandard.from(List.of(primary("sdtmig/3-4"))));
+        assertEquals(new RunStandard("sdtmig", "sdtmig", "md-1-1"),
+                RunStandard.from(List.of(primary("sdtmig/md-1-1"))));
+        assertEquals(new RunStandard("sdtmig", "sdtmig", "md-1-0"),
+                RunStandard.from(List.of(primary("sdtmig/md-1-0"))));
+        assertEquals(new RunStandard("sdtmig", "sdtmig", "md-1-1"),
+                RunStandard.from(List.of(primary("sdtmig/md-1-1"), primary("sdtmig/md-1-1"))));
+        assertEquals(new RunStandard("sdtmig", "sdtmig", "3-4"),
+                RunStandard.from(List.of(primary("sdtmig/3-4"), companion("sdtmig/md-1-1"))),
+                "a declared companion is not a primary and is not refused");
+    }
+
+
+    /**
      * CJ-2 W2 (SCAN) — {@code alphaPrefix} reads the version's leading letters to its end: an
      * all-letter version ({@code dart}) is the whole product line, so it shares the line of
      * {@code dart-1-1} (refused, two versions) but not of a bare {@code 3-1-1} (legal).
