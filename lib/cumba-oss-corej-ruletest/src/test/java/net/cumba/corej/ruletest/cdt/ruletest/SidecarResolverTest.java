@@ -376,8 +376,9 @@ class SidecarResolverTest
      * directory the server may not enter) surfaced {@code AccessDeniedException}'s message — the
      * absolute path — in the SIDECAR and PARSE details. A mode-000 file and a mode-000 directory
      * now say {@code cannot read sidecar} with the path relative to the tree, and the include
-     * resolver does not mistake either for "absent". POSIX only; skipped visibly elsewhere, and
-     * where the process can read a mode-000 file anyway (root).
+     * resolver does not mistake either for "absent". POSIX only; skipped visibly on the cause
+     * elsewhere: no POSIX view, the build runs as root (which reads mode 000), or the file system
+     * keeps no mode bits (asked of a probe file, never of the lock).
      */
     @Test
     void anUnreadableSidecarNamesNoAbsolutePath(@TempDir Path aRoot) throws IOException
@@ -386,16 +387,26 @@ class SidecarResolverTest
         assumeTrue(
                 Files.getFileStore(aRoot).supportsFileAttributeView(PosixFileAttributeView.class),
                 "no POSIX permissions on this file system");
+        assumeFalse(runsAsRoot(aRoot),
+                "runs as root, which reads a mode-000 file and folder; CI runs as uid 1000");
         Path locked = scenario.resolveSibling("locked.yaml");
         Files.writeString(locked, "SECRET CONTENT", StandardCharsets.UTF_8);
         Path lockedDir = Files.createDirectories(scenario.resolveSibling("locked-dir"));
         Files.writeString(lockedDir.resolve("lib.yaml"), "x: 1\n", StandardCharsets.UTF_8);
+        assumeModeBitsStored(lockedDir.getParent(), Set.of());
         Set<PosixFilePermission> dirModes = Files.getPosixFilePermissions(lockedDir);
         Files.setPosixFilePermissions(locked, Set.of());
         Files.setPosixFilePermissions(lockedDir, Set.of());
         try
         {
-            assumeFalse(Files.isReadable(locked), "this process reads a mode-000 file (root)");
+            assertTrue(
+                    Files.getPosixFilePermissions(locked).isEmpty()
+                            && Files.getPosixFilePermissions(lockedDir).isEmpty(),
+                    "the lock took effect (its bits read back as set)");
+            assertFalse(Files.isReadable(locked),
+                    "a non-root user must be refused a mode-000 file");
+            assertFalse(Files.isReadable(lockedDir.resolve("lib.yaml")),
+                    "a non-root user must be refused a file in a mode-000 folder");
             SidecarResolver r = SidecarResolver.rootedAt(aRoot.resolve("suites"));
             String[] absolute =
             {
@@ -485,6 +496,51 @@ class SidecarResolverTest
             assertEquals('s', in.read(), "the descriptor is the sidecar's");
         }
         assertEquals(List.of(), descriptorsOn(fds, sidecar), "closed again");
+    }
+
+
+    /**
+     * The build user is root when a file it creates is owned by uid 0 (also under
+     * {@code unshare -r}); a file system without the {@code unix} view has no uid to ask.
+     */
+    private static boolean runsAsRoot(Path aDir) throws IOException
+    {
+        if (!aDir.getFileSystem().supportedFileAttributeViews().contains("unix"))
+        {
+            return false;
+        }
+        Path probe = Files.createTempFile(aDir, "uid", ".probe");
+        try
+        {
+            return ((Number) Files.getAttribute(probe, "unix:uid")).intValue() == 0;
+        }
+        finally
+        {
+            Files.delete(probe);
+        }
+    }
+
+
+    /**
+     * Skips unless the file system stores mode bits: a probe file in {@code aDir}, given
+     * {@code aMode}, reads it back. The skip asks the file system only, never the test's own lock.
+     */
+    private static void assumeModeBitsStored(Path aDir, Set<PosixFilePermission> aMode)
+        throws IOException
+    {
+        Path probe = Files.createTempFile(aDir, "mode", ".probe");
+        try
+        {
+            Files.setPosixFilePermissions(probe, aMode);
+            assumeTrue(aMode.equals(Files.getPosixFilePermissions(probe)),
+                    "the file system keeps no mode bits (a probe file does not read them back)");
+        }
+        finally
+        {
+            Files.setPosixFilePermissions(probe,
+                    Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+            Files.delete(probe);
+        }
     }
 
 

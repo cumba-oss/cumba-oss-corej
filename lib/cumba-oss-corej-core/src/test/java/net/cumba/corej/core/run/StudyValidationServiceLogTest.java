@@ -3,15 +3,19 @@ package net.cumba.corej.core.run;
 import static net.cumba.corej.core.run.ProxyFakes.fake;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -148,6 +152,65 @@ class StudyValidationServiceLogTest
     {
         assertEquals(-1, aLog.indexOfMessageContaining(aFragment),
                 () -> aFragment + " must not be logged: " + aLog.messages());
+    }
+
+
+    /**
+     * The build user is root when a file it creates is owned by uid 0 (also under
+     * {@code unshare -r}); a file system without the {@code unix} view has no uid to ask.
+     */
+    private static boolean runsAsRoot(Path aDir) throws IOException
+    {
+        if (!aDir.getFileSystem().supportedFileAttributeViews().contains("unix"))
+        {
+            return false;
+        }
+        Path probe = Files.createTempFile(aDir, "uid", ".probe");
+        try
+        {
+            return ((Number) Files.getAttribute(probe, "unix:uid")).intValue() == 0;
+        }
+        finally
+        {
+            Files.delete(probe);
+        }
+    }
+
+
+    /**
+     * Skips unless the file system stores the flag: a probe file in {@code aDir}, given the test's
+     * own {@code File} call, reads it back. The skip asks the file system only, never the test's
+     * own lock.
+     */
+    private static void assumeReadLockStored(Path aDir) throws IOException
+    {
+        Path probe = Files.createTempFile(aDir, "mode", ".probe");
+        try
+        {
+            assertTrue(probe.toFile().setReadable(false, false),
+                    "premise: a probe file can be made unreadable");
+            assumeTrue(readBitsCleared(probe),
+                    "the file system keeps no mode bits (a probe file does not read them back)");
+        }
+        finally
+        {
+            assertTrue(probe.toFile().setReadable(true, false));
+            Files.delete(probe);
+        }
+    }
+
+
+    /** The read bits read back as cleared (a file system without POSIX bits keeps none). */
+    private static boolean readBitsCleared(Path aPath) throws IOException
+    {
+        if (!aPath.getFileSystem().supportedFileAttributeViews().contains("posix"))
+        {
+            return false;
+        }
+        Set<PosixFilePermission> modes = Files.getPosixFilePermissions(aPath);
+        return !modes.contains(PosixFilePermission.OWNER_READ)
+                && !modes.contains(PosixFilePermission.GROUP_READ)
+                && !modes.contains(PosixFilePermission.OTHERS_READ);
     }
 
 
@@ -431,13 +494,18 @@ class StudyValidationServiceLogTest
             + " access on Windows, so the IOException branch is unreachable there")
     void anUnloadableDictionaryDirectoryIsWarnedNamingIt() throws IOException
     {
+        assumeFalse(runsAsRoot(tempDir),
+                "runs as root, which reads an unreadable folder; CI runs as uid 1000");
+        assumeReadLockStored(tempDir);
         Path unreadable = Files.createDirectory(tempDir.resolve("unreadable-dictionaries"));
         java.io.File dir = unreadable.toFile();
         assertTrue(dir.setReadable(false, false), "premise: the directory can be made unreadable");
         try (LoggerCapture log = LoggerCapture.attach(LOGGER_NAME))
         {
-            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(unreadable),
-                    "a superuser reads every directory; the IOException branch is unreachable");
+            assertTrue(readBitsCleared(unreadable),
+                    "the lock took effect (its bits read back as set)");
+            assertFalse(Files.isReadable(unreadable),
+                    "a non-root user must be refused an unreadable folder");
             assertEquals(null,
                     StudyValidationService.buildDictionaryProvider(unreadable.toString(), Map.of()),
                     "an unloadable store yields no provider, so every dictionary rule SKIPs");
@@ -595,7 +663,7 @@ class StudyValidationServiceLogTest
         }
         catch (UnsupportedOperationException | IOException ex)
         {
-            org.junit.jupiter.api.Assumptions.assumeTrue(false, "no symbolic links here: " + ex);
+            assumeTrue(false, "no symbolic links here: " + ex);
         }
         IDataTableManager manager = Fake.manager(Map.of(), "DM",
                 "RULES=" + alias.resolve("rules-custom-1-0.json").toUri());
