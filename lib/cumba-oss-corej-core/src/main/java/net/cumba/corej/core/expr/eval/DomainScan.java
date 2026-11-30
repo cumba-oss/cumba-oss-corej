@@ -229,7 +229,8 @@ public final class DomainScan
                 // PLAN-set-operator-computed-operand SO-X1: the contains family's per-row-tokens
                 // branch answers per row, so a required operand that reads the row keeps its
                 // demand (ROW, or CELL for the value() form) — one dataset verdict at row 0 was
-                // the fold's silent defect (review L4)
+                // the fold's silent defect (review L4); so does a per-record source
+                // (PLAN-engine-gap-per-record-list-membership, the value-level codelist accessor)
                 return operands;
             }
             return operands.varCursor() ? Domain.VARIABLE : Domain.DATASET;

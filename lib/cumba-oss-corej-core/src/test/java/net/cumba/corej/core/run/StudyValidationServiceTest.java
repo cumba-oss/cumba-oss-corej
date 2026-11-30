@@ -1834,6 +1834,287 @@ class StudyValidationServiceTest
     }
 
 
+    /**
+     * ⛔⛔ <b>G-615, fix shape 2</b> (owner ruling MD-Q4 (a), 2026-11-28) on the run's own path: an
+     * SDTMIG package selected beside an SDTMIG-MD package is refused before any rule runs, in
+     * either order — the run binds ONE library product, and the order used to decide silently which
+     * half read nothing (probe 4, meta {@code PLAN-corej-sdtm-companion-igs}). Each package alone
+     * still runs its rule.
+     */
+    @Test
+    void anSdtmigPackageBesideAnSdtmigMdPackageIsRefusedAndEachAloneRuns(@TempDir Path dir)
+        throws IOException
+    {
+        for (String[] pkg : new String[][]
+        {
+                {
+                        "sdtmig-3-4", "sdtmig/3-4", "SDTMIG-PKG-X-001"
+                },
+                {
+                        "sdtmig-md-1-1", "sdtmig/md-1-1", "SDTMIG-MD-PKG-X-001"
+                }
+        })
+        {
+            Files.writeString(dir.resolve("rules-" + pkg[0] + ".json"), """
+                    {
+                      "standards": [ { "id": "%s", "role": "primary" } ],
+                      "rules": {
+                        "u1": {
+                          "id": "u1",
+                          "Core": {"Id": "%s"},
+                          "Check": {"expression": "var_exists(\\"USUBJID\\")"}
+                        }
+                      }
+                    }
+                    """.formatted(pkg[1], pkg[2]));
+        }
+        StudyValidationParams.Builder base = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString());
+        for (List<String> order : List.of(List.of("sdtmig-3-4", "sdtmig-md-1-1"),
+                List.of("sdtmig-md-1-1", "sdtmig-3-4")))
+        {
+            StudyValidationParams both = base.rulesPackages(order).build();
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(both),
+                    "a combined SDTMIG + SDTMIG-MD selection must be refused: " + order);
+            assertTrue(e.getMessage().contains("two different SDTM-family products")
+                    && e.getMessage().contains("separate runs"), e.getMessage());
+        }
+        assertEquals("SDTMIG-PKG-X-001",
+                new StudyValidationService("0.0.0-test")
+                        .validate(base.rulesPackages(List.of("sdtmig-3-4")).build()).rules().get(0)
+                        .getCore().getId(),
+                "the SDTMIG package alone still runs");
+        assertEquals("SDTMIG-MD-PKG-X-001",
+                new StudyValidationService("0.0.0-test")
+                        .validate(base.rulesPackages(List.of("sdtmig-md-1-1")).build()).rules()
+                        .get(0).getCore().getId(),
+                "the SDTMIG-MD package alone still runs");
+    }
+
+
+    /**
+     * ⛔⛔ <b>G-615 fix shape 2, the metadata-product arm</b> (review RV-MD M2) — both bypasses of
+     * the package-only check are refused: (1) an SDTMIG-MD package with {@code -mp sdtmig/3-4},
+     * which bound SDTMIG 3.4 for the MD rules in silence; (2) a package that declares no standard
+     * with {@code -mp sdtmig/3-4,sdtmig/md-1-1}, the fallback path that had no check at all. The
+     * controls: the MD package alone, an ADaM run with its SDTM companion, one SDTM line twice.
+     */
+    @Test
+    void aCompanionIgReachedThroughMetadataProductsIsRefused()
+    {
+        List<StandardRef> md = List.of(new StandardRef("sdtmig/md-1-1", StandardRef.Role.PRIMARY));
+        StudyValidationException viaMp = assertThrows(StudyValidationException.class,
+                () -> StudyValidationService.runStandardOf(md,
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1")));
+        assertTrue(
+                viaMp.getMessage().contains("'standards/sdtmig/3-4' and 'standards/sdtmig/md-1-1'")
+                        && viaMp.getMessage().contains("separate runs"),
+                viaMp.getMessage());
+
+        StudyValidationException fallback = assertThrows(StudyValidationException.class,
+                () -> StudyValidationService.runStandardOf(List.of(),
+                        List.of("standards/sdtmig/3-4", "standards/sdtmig/md-1-1")));
+        assertTrue(fallback.getMessage().contains("two different SDTM-family products"),
+                fallback.getMessage());
+
+        assertEquals("md-1-1", StudyValidationService
+                .runStandardOf(md, List.of("standards/sdtmig/md-1-1")).version());
+        assertEquals("adamig",
+                StudyValidationService
+                        .runStandardOf(
+                                List.of(new StandardRef("adam/adamig-1-3",
+                                        StandardRef.Role.PRIMARY),
+                                        new StandardRef("sdtmig/3-4", StandardRef.Role.COMPANION)),
+                                List.of("standards/adam/adamig-1-3", "standards/sdtmig/3-4"))
+                        .standard());
+        assertEquals("3-4", StudyValidationService
+                .runStandardOf(List.of(), List.of("standards/sdtmig/3-4", "standards/sdtmig/3-4"))
+                .version());
+    }
+
+
+    /**
+     * RV-MD M2 on the run's own path: an SDTMIG-MD package run with {@code -mp sdtmig/3-4} is
+     * refused before any rule runs; the same package without {@code -mp} still runs its rule.
+     */
+    @Test
+    void anSdtmigMdPackageWithAnSdtmigMetadataProductIsRefusedOnTheRunPath(@TempDir Path dir)
+        throws IOException
+    {
+        Files.writeString(dir.resolve("rules-sdtmig-md-1-1.json"), """
+                {
+                  "standards": [ { "id": "sdtmig/md-1-1", "role": "primary" } ],
+                  "rules": {
+                    "u1": {
+                      "id": "u1",
+                      "Core": {"Id": "SDTMIG-MD-PKG-X-001"},
+                      "Check": {"expression": "var_exists(\\"USUBJID\\")"}
+                    }
+                  }
+                }
+                """);
+        StudyValidationParams withMp = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString()).rulesPackages(List.of("sdtmig-md-1-1"))
+                .metadataProducts(List.of("standards/sdtmig/3-4")).build();
+        StudyValidationException e = assertThrows(StudyValidationException.class,
+                () -> new StudyValidationService("0.0.0-test").validate(withMp));
+        assertTrue(
+                e.getMessage().contains("metadata products") && e.getMessage().contains("md-1-1"),
+                e.getMessage());
+        // CL-MD L-1: the remedy names the product the user typed and says to remove it there
+        assertTrue(e.getMessage().contains("sdtmig/3-4' comes from Metadata Products / "
+                + "--metadata-products: remove it there, or validate them in separate runs"),
+                e.getMessage());
+
+        StudyValidationParams alone = StudyValidationParams.builder()
+                .manager(managerWith(dmTable())).dataLibrary(tempDir.toString())
+                .rulesDir(dir.toString()).rulesPackages(List.of("sdtmig-md-1-1")).build();
+        assertEquals("SDTMIG-MD-PKG-X-001", new StudyValidationService("0.0.0-test").validate(alone)
+                .rules().get(0).getCore().getId(), "the package alone still runs");
+    }
+
+
+    private Path writePackage(Path dir, String name, String primary, String coreId)
+        throws IOException
+    {
+        Files.writeString(dir.resolve("rules-" + name + ".json"), """
+                {
+                  "standards": [ { "id": "%s", "role": "primary" } ],
+                  "rules": {
+                    "u1": {
+                      "id": "u1",
+                      "Core": {"Id": "%s"},
+                      "Check": {"expression": "var_exists(\\"USUBJID\\")"}
+                    }
+                  }
+                }
+                """.formatted(primary, coreId));
+        return dir;
+    }
+
+
+    private StudyValidationParams runOf(Path rulesDir, List<String> packages, List<String> mp)
+        throws IOException
+    {
+        return StudyValidationParams.builder().manager(managerWith(dmTable()))
+                .dataLibrary(tempDir.toString()).rulesDir(rulesDir.toString())
+                .rulesPackages(packages).metadataProducts(mp).build();
+    }
+
+
+    /**
+     * ⛔⛔ CL-MD L-2 (G-615, MD-Q4 (a): a combined selection is refused loudly). The SDTM binder
+     * takes the first SDTM-FAMILY key of the effective list — a SENDIG or a TIG sdtm / send leg as
+     * well as an SDTMIG — so the review's input {@code -rp corej-sdtmig-md-1-1 -mp
+     * sendig/3-1-1}, which bound SENDIG 3.1.1 for the MD rules in silence, is refused, as is a TIG
+     * SDTM leg; both name the typed product and say to remove it (L-1).
+     */
+    @Test
+    void anSdtmigMdPackageWithASendigOrTigMetadataProductIsRefused(@TempDir Path dir)
+        throws IOException
+    {
+        writePackage(dir, "sdtmig-md-1-1", "sdtmig/md-1-1", "SDTMIG-MD-PKG-X-001");
+        for (String mp : List.of("standards/sendig/3-1-1", "standards/tig/1-0/sdtm"))
+        {
+            StudyValidationParams params = runOf(dir, List.of("sdtmig-md-1-1"), List.of(mp));
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(params),
+                    "-mp " + mp + " beside an SDTMIG-MD package must be refused");
+            assertTrue(
+                    e.getMessage().contains("two different SDTM-family products")
+                            && e.getMessage()
+                                    .contains("'" + mp + "' comes from Metadata Products / "
+                                            + "--metadata-products: remove it there"),
+                    e.getMessage());
+        }
+    }
+
+
+    /**
+     * CL-MD L-2 / owner SEND (a) controls on the run path: two packages of ONE SEND line at one
+     * version (a publisher and a COREJ package of SENDIG 3.1.1) still run, and an ADaM run whose
+     * Metadata Products name SDTMIG-MD as its SDTM companion is outside the check and runs.
+     */
+    @Test
+    void aSendRunAndAnAdamRunWithAnSdtmigMdCompanionAreNotRefused(@TempDir Path dir)
+        throws IOException
+    {
+        writePackage(dir, "sendig-3-1-1", "sendig/3-1-1", "SENDIG-PKG-X-001");
+        writePackage(dir, "corej-sendig-3-1-1", "sendig/3-1-1", "COREJ-SENDIG-PKG-X-001");
+        writePackage(dir, "adamig-1-3", "adam/adamig-1-3", "ADAM-PKG-X-001");
+        assertEquals(2, new StudyValidationService("0.0.0-test")
+                .validate(runOf(dir, List.of("sendig-3-1-1", "corej-sendig-3-1-1"), List.of()))
+                .rules().size(), "two packages of one SEND line at one version stay legal");
+        assertEquals("ADAM-PKG-X-001", new StudyValidationService("0.0.0-test")
+                .validate(runOf(dir, List.of("adamig-1-3"), List.of("standards/sdtmig/md-1-1")))
+                .rules().get(0).getCore().getId(), "an ADaM run is outside the check");
+    }
+
+
+    /**
+     * ⛔⛔ <b>Owner ruling SEND (a), 2026-11-28</b> on the run path: a base SENDIG selected beside a
+     * companion guide (SENDIG-AR, SENDIG-DART, SENDIG-GENETOX) is refused in either order, as
+     * packages and as Metadata Products, naming the separate runs; each package alone runs its
+     * rule.
+     */
+    @Test
+    void aBaseSendigBesideACompanionGuideIsRefusedAndEachAloneRuns(@TempDir Path dir)
+        throws IOException
+    {
+        writePackage(dir, "sendig-3-1-1", "sendig/3-1-1", "SENDIG-PKG-X-001");
+        writePackage(dir, "sendig-ar-1-0", "sendig/ar-1-0", "AR-PKG-X-001");
+        writePackage(dir, "sendig-dart-1-1", "sendig/dart-1-1", "DART-PKG-X-001");
+        writePackage(dir, "sendig-genetox-1-0", "sendig/genetox-1-0", "GENETOX-PKG-X-001");
+        for (List<String> order : List.of(List.of("sendig-3-1-1", "sendig-ar-1-0"),
+                List.of("sendig-ar-1-0", "sendig-3-1-1"),
+                List.of("sendig-dart-1-1", "sendig-3-1-1"),
+                List.of("sendig-3-1-1", "sendig-dart-1-1"),
+                List.of("sendig-genetox-1-0", "sendig-3-1-1")))
+        {
+            StudyValidationParams both = runOf(dir, order, List.of());
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(both),
+                    "must be refused: " + order);
+            assertTrue(e.getMessage().contains("two different SEND products")
+                    && e.getMessage().contains("separate runs"), e.getMessage());
+        }
+        for (String mp : List.of("standards/sendig/ar-1-0", "standards/sendig/dart-1-1"))
+        {
+            StudyValidationParams viaMp = runOf(dir, List.of("sendig-3-1-1"), List.of(mp));
+            StudyValidationException e = assertThrows(StudyValidationException.class,
+                    () -> new StudyValidationService("0.0.0-test").validate(viaMp),
+                    "-mp " + mp + " beside a SENDIG 3.1.1 package must be refused");
+            assertTrue(e.getMessage().contains("'" + mp + "' comes from Metadata Products / "
+                    + "--metadata-products: remove it there"), e.getMessage());
+        }
+        for (String[] alone : new String[][]
+        {
+                {
+                        "sendig-3-1-1", "SENDIG-PKG-X-001"
+                },
+                {
+                        "sendig-ar-1-0", "AR-PKG-X-001"
+                },
+                {
+                        "sendig-dart-1-1", "DART-PKG-X-001"
+                },
+                {
+                        "sendig-genetox-1-0", "GENETOX-PKG-X-001"
+                }
+        })
+        {
+            assertEquals(alone[1],
+                    new StudyValidationService("0.0.0-test")
+                            .validate(runOf(dir, List.of(alone[0]), List.of())).rules().get(0)
+                            .getCore().getId(),
+                    alone[0] + " alone still runs");
+        }
+    }
+
+
     /** A single declared leg is unambiguous, and a non-TIG declaration is untouched. */
     @Test
     void aSingleLegOrNonTigDeclarationNeedsNoDisambiguation()

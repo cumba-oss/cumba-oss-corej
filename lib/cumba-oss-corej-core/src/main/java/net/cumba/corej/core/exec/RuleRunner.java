@@ -1142,6 +1142,9 @@ public final class RuleRunner
                     // EG-CG-W5S-1: the class Scope.Classes was matched against, read by
                     // ds_class("DATA"); every derived context (toBuilder) keeps it
                     .className(datasetClass).evaluationDomain(rule.getEvaluationDomain())
+                    // OD-Q3 (a), RV-OD1 L1: codetable=ds_domain() reads only an id the Include
+                    // names
+                    .scopeDomainsInclude(CodetableTerms.scopeDomainsInclude(rule))
                     .maxErrorsPerRule(maxErrorsPerRule)
                     // RD-27: the run's record-key mode; null follows FindingKeyMode.configured()
                     .findingKeyMode(findingKeyMode).exprCache(exprCache)
@@ -3696,7 +3699,10 @@ public final class RuleRunner
 
     /**
      * <b>R11 / Phase 6</b> — publishes the companion's carry-over candidates for one variable name
-     * as {@code library_variable_label_values} and {@code library_variable_data_type_values}.
+     * as {@code library_variable_label_values} and {@code library_variable_data_type_values}, and
+     * the same labels as published (right-trimmed only, deduplicated on the exact string) as
+     * {@code library_variable_published_label_values} - the operand of an exact label comparison
+     * (owner ruling 2026-11-28: label comparisons are exact).
      *
      * <p>
      * ⛔⛔ <b>A "candidate" is a distinct {@code (label, simpleDatatype)} PAIR, never an
@@ -3753,8 +3759,17 @@ public final class RuleRunner
         java.util.SequencedSet<String> pairs = new LinkedHashSet<>();
         java.util.SequencedSet<String> labels = new LinkedHashSet<>();
         java.util.SequencedSet<String> types = new LinkedHashSet<>();
+        // Owner ruling 2026-11-28 (label comparisons are exact): the published labels as written,
+        // right-trimmed as loaded data is, deduplicated on the exact string - taken before the
+        // folded pair dedup below, which drops a case-only variant
+        java.util.SequencedSet<String> publishedLabels = new LinkedHashSet<>();
         for (MetadataProvider.PublishedVariable pv : published)
         {
+            String exact = pv.label() == null ? "" : pv.label().stripTrailing();
+            if (!exact.isBlank())
+            {
+                publishedLabels.add(exact);
+            }
             String label = normaliseLabel(pv.label());
             // ⚠ The TYPE is NOT case-folded. `Char` / `Num` are canonical CDISC tokens with no
             // case variants in the published data, and folding them to `CHAR` / `NUM` would break
@@ -3778,6 +3793,10 @@ public final class RuleRunner
         {
             varMeta.put("library_variable_label_values", List.copyOf(labels));
         }
+        if (!publishedLabels.isEmpty())
+        {
+            varMeta.put("library_variable_published_label_values", List.copyOf(publishedLabels));
+        }
         if (!types.isEmpty())
         {
             varMeta.put("library_variable_data_type_values", List.copyOf(types));
@@ -3791,7 +3810,7 @@ public final class RuleRunner
      * per-column variable map before the verdict is taken.
      */
     static final Set<String> CARRY_OVER_OPERANDS = Set.of("library_variable_label_values",
-            "library_variable_data_type_values");
+            "library_variable_published_label_values", "library_variable_data_type_values");
 
     /**
      * <b>R11 / Plan 2 Phase 6</b> — publishes the carry-over candidates for {@code variableName}

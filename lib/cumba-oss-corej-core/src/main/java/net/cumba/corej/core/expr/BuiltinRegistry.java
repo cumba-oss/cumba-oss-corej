@@ -87,6 +87,10 @@ public final class BuiltinRegistry
             // the rule's not-applicable row. ⛔ There is deliberately no *_format_values: the
             // CDISC Library publishes no format and no length.
             "library_variable_label_values", "library_variable_data_type_values",
+            // The same labels as published - right-trimmed as loaded data is, no case fold, no
+            // space normalising, deduplicated on the exact string - for an exact label comparison
+            // (owner ruling 2026-11-28, rule round 2026-11-SA: label comparisons are exact).
+            "library_variable_published_label_values",
             // Define-XML metadata (the "define" level) — scalar surface symmetric with library_*.
             // The codelist operands (ccode / codelist_coded_codes) are Tier B (see
             // PLAN-coreJ-codelist-conformance.md): registered but not yet populated.

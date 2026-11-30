@@ -881,6 +881,13 @@ public final class ExprCompiler
         {
             return compileUniqueSet(call, true);
         }
+        // PLAN-engine-gap-per-record-list-membership (PRL-Q3 (a)): over a per-record source the
+        // positive is NOT the complement of the negative — a record without a value-level list
+        // decides neither — so `not contains_all(…)` maps to its own plan, never a flip
+        if ("contains_all".equals(call.name()) && readsPerRecordSource(call))
+        {
+            return compileContainsAllPerRecord(call, true);
+        }
         return null;
     }
 
@@ -2202,8 +2209,10 @@ public final class ExprCompiler
      * The <em>level</em> judgement is {@code ListOperandLevel}'s ({@code SET_OPERATOR_LEVEL_SLOTS}:
      * a per-row source / name / value is {@code OPERATION_READS_CURSOR_BINDING}, bound and inline
      * alike — the contains required operand is deliberately not judged, a per-row one being the
-     * per-row-tokens branch), the <em>type</em> judgement stage A's ({@code PARAMETER_TYPE} for a
-     * scalar-typed operand).
+     * per-row-tokens branch, and a value-level codelist accessor written in place is admitted as
+     * the contains source, read per record: {@link SourceKind#PER_RECORD_ACCESSOR},
+     * {@code PLAN-engine-gap-per-record-list-membership}), the <em>type</em> judgement stage A's
+     * ({@code PARAMETER_TYPE} for a scalar-typed operand).
      * </p>
      *
      * @param c
@@ -2349,6 +2358,12 @@ public final class ExprCompiler
         /** a column ({@link #groupOperandName}): its distinct values */
         COLUMN,
         /**
+         * a value-level codelist accessor written in place ({@link #isVlmListAccessor}): the list
+         * of the value-level definition each record meets, read PER RECORD
+         * ({@code PLAN-engine-gap-per-record-list-membership} PRL-Q1 / PRL-Q2 (a), G-630)
+         */
+        PER_RECORD_ACCESSOR,
+        /**
          * any other dataset-level expression, read once per run as the binding holding it would be
          * ({@code PLAN-set-operator-computed-operand} SO-C1 / SO-C2)
          */
@@ -2398,9 +2413,11 @@ public final class ExprCompiler
      * spelling is retired, {@code PLAN-language-retirements} P1), and {@link #groupOperandName}'s
      * strictness on a column source. Any other operand is admitted: its <em>level</em> is
      * {@code ListOperandLevel}'s judgement (a per-row source is the
-     * {@code OPERATION_READS_CURSOR_BINDING} load error, bound and inline alike — SO-C4), its
-     * <em>type</em> stage A's ({@code PARAMETER_TYPE}: a scalar-typed operand at a fixed slot,
-     * bound and inline alike — SO-C5).
+     * {@code OPERATION_READS_CURSOR_BINDING} load error, bound and inline alike — SO-C4 — but for a
+     * value-level codelist accessor written in place, {@link SourceKind#PER_RECORD_ACCESSOR}, read
+     * per record by {@link #compileContainsAllPerRecord}), its <em>type</em> stage A's
+     * ({@code PARAMETER_TYPE}: a scalar-typed operand at a fixed slot, bound and inline alike —
+     * SO-C5).
      *
      * @throws ExpressionException
      *             the refusal, as {@link #unsupported}
@@ -2420,6 +2437,10 @@ public final class ExprCompiler
         if (isListAccessor(source))
         {
             sourceKind = SourceKind.ACCESSOR;
+        }
+        else if (isVlmListAccessor(source))
+        {
+            sourceKind = SourceKind.PER_RECORD_ACCESSOR;
         }
         else if (source instanceof Expr.Ref ref && ref.name().startsWith("$"))
         {
@@ -2592,7 +2613,7 @@ public final class ExprCompiler
      * / {@code vlm_codelist_coded_codes}) — its cell is a {@code List<String>} that varies per row,
      * so membership must rebuild the set for each row.
      */
-    private static boolean isVlmListAccessor(Expr e)
+    static boolean isVlmListAccessor(Expr e)
     {
         return e instanceof Expr.Call call && ("vlm_codelist_coded_values".equals(call.name())
                 || "vlm_codelist_coded_codes".equals(call.name()));
@@ -4319,7 +4340,8 @@ public final class ExprCompiler
         }
         if ("contains_all".equals(name))
         {
-            return invert(compileNotContainsAll(c));
+            return readsPerRecordSource(c) ? compileContainsAllPerRecord(c, false)
+                    : invert(compileNotContainsAll(c));
         }
         if ("shares_elements_with".equals(name))
         {
@@ -5123,9 +5145,16 @@ public final class ExprCompiler
     private static ValuePlan compileCodetableTerms(Expr.Call c)
     {
         List<@Nullable Expr> bound = bindStrict(c);
-        String codetable = staticVocabularyWord(c.name(),
-                net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER, bound.get(0),
-                Set.copyOf(net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN), null);
+        // OD-Q3 (a): codetable=ds_domain() names the evaluated dataset's own codetable, read per
+        // run (CodetableTerms.ownDomainId); the loader holds the rule's scope to the closed list
+        // (RulePackageLoader.codetableOwnDomainRefusal), so ENG-D19's load-time closure stands
+        @Nullable
+        String codetable = isOwnDomainCodetableId(bound.get(0)) ? null
+                : staticVocabularyWord(c.name(),
+                        net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER, bound.get(0),
+                        Set.copyOf(
+                                net.cumba.cdisc.metadata.store.seed.codetable.CodetableIds.KNOWN),
+                        null);
         Expr keyArg = Objects.requireNonNull(bound.get(1), "key= is required");
         List<net.cumba.corej.core.exec.GroupSplice.Member> keys = strictColumnMembers(keyArg,
                 c.name(), net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER);
@@ -5143,8 +5172,55 @@ public final class ExprCompiler
             List<String> names = resolveDomainPrefixes(spliceMembers(c.name(),
                     net.cumba.corej.core.exec.CodetableTerms.KEY_PARAMETER, keys, run.ctx()),
                     run.ctx());
-            return net.cumba.corej.core.exec.CodetableTerms.evaluate(run, codetable, names, role);
+            return net.cumba.corej.core.exec.CodetableTerms.evaluate(run,
+                    codetable != null ? codetable
+                            : net.cumba.corej.core.exec.CodetableTerms.ownDomainId(run),
+                    names, role);
         };
+    }
+
+
+    /**
+     * {@code PLAN-feature-corej-own-domain-in-cross-dataset-filters} OD-Q3 (a): whether
+     * {@code aArg} is the one non-literal spelling {@code codetable_terms}' {@code codetable=}
+     * admits — {@code ds_domain()}, the evaluated dataset's domain as {@code Scope.Domains}
+     * resolves it, nothing computed beyond it. The canonical tree carries the call with its default
+     * level ({@code ds_domain("DATA")}, {@code MetadataOperandMapping.fillAccessorDefaults}), which
+     * is the same read; a named read ({@code ds_domain("SC", "DATA")}), another accessor or any
+     * computation stays a load error ("takes a static string literal").
+     *
+     * @param aArg
+     *            the bound {@code codetable=} argument, or {@code null}
+     * @return whether it reads the evaluated dataset's domain
+     */
+    public static boolean isOwnDomainCodetableId(@Nullable Expr aArg)
+    {
+        if (!(aArg instanceof Expr.Call call)
+                || !MetadataAttribute.DS_DOMAIN.functionName().equals(call.name())
+                || !call.kwargs().isEmpty())
+        {
+            return false;
+        }
+        return call.args().isEmpty()
+                || (call.args().size() == 1 && call.args().get(0) instanceof Expr.Lit level
+                        && level.kind() == Expr.LitKind.STRING
+                        && MetadataLevel.DATA.name().equals(level.value()));
+    }
+
+
+    /**
+     * The non-literal alternatives a closed-vocabulary parameter admits beside its literals, keyed
+     * <b>(function, parameter)</b>, as the language surface spells them — today only
+     * {@code codetable_terms.codetable}'s {@code ds_domain()} (OD-Q3 (a),
+     * {@link #isOwnDomainCodetableId}).
+     *
+     * @return the read-only table
+     */
+    public static Map<String, Map<String, String>> staticVocabularyAlternatives()
+    {
+        return Map.of(net.cumba.corej.core.exec.CodetableTerms.NAME,
+                Map.of(net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER,
+                        MetadataAttribute.DS_DOMAIN.functionName() + "()"));
     }
 
 
@@ -6006,9 +6082,11 @@ public final class ExprCompiler
      * {@linkplain #containsShape one classification} the stage-A gate runs.
      *
      * <p>
-     * <b>The source</b> is the allowed set, resolved once per run ({@link SourceKind}): a column's
-     * distinct values (absent column ⇒ {@code null}), a {@code $}-operation list (no key of the
-     * context ⇒ the rule's error naming it, NV11; present-but-non-collection ⇒ the EMPTY set, the
+     * <b>The source</b> is the allowed set, resolved once per run ({@link SourceKind}; a
+     * value-level codelist accessor source is read per record instead, by
+     * {@link #compileContainsAllPerRecord}, which the dispatch routes it to): a column's distinct
+     * values (absent column ⇒ {@code null}), a {@code $}-operation list (no key of the context ⇒
+     * the rule's error naming it, NV11; present-but-non-collection ⇒ the EMPTY set, the
      * distinct-source-value contract), a list-valued accessor's member set (CT-004, Fix #329: a
      * null / no-list answer is the empty set, so any required token fires — rules guard with
      * {@code var_codelist_extensible("LIBRARY") == false}), or — since
@@ -6076,18 +6154,8 @@ public final class ExprCompiler
         {
             Expr required = Objects.requireNonNull(shape.required());
             ValuePlan tokensPlan = operandPlan(required, true);
-            java.util.function.Function<EvaluationContext, @Nullable Object> requiredValueOf;
-            if (required instanceof Expr.Ref ref)
-            {
-                String requiredName = ref.name();
-                requiredValueOf = ctx -> definedVariable(ctx, requiredName);
-            }
-            else
-            {
-                BindingProgram requiredProgram = compileBinding(required);
-                requiredValueOf = ctx -> net.cumba.corej.core.exec.GroupSplice
-                        .datasetLevelValue(requiredProgram, ctx);
-            }
+            java.util.function.Function<EvaluationContext, @Nullable Object> requiredValueOf = datasetLevelRequired(
+                    required);
             yield run ->
             {
                 EvaluationContext ctx = run.ctx();
@@ -6113,6 +6181,99 @@ public final class ExprCompiler
                         run.rowCount());
             };
         }
+        };
+    }
+
+
+    /**
+     * The dataset-level reading of a contains-family required operand that is no list literal: a
+     * {@code $}-reference through the context ({@link #definedVariable}, the rule's error when the
+     * context lacks it), any other expression as the binding holding it would be read
+     * ({@code GroupSplice.datasetLevelValue}, compiled eagerly — review L3).
+     */
+    private static java.util.function.Function<EvaluationContext, @Nullable Object> datasetLevelRequired(
+            Expr required)
+    {
+        if (required instanceof Expr.Ref ref)
+        {
+            String requiredName = ref.name();
+            return ctx -> definedVariable(ctx, requiredName);
+        }
+        BindingProgram requiredProgram = compileBinding(required);
+        return ctx -> net.cumba.corej.core.exec.GroupSplice.datasetLevelValue(requiredProgram, ctx);
+    }
+
+
+    /**
+     * Whether a contains-family call reads a value-level codelist accessor written in place as its
+     * source ({@link SourceKind#PER_RECORD_ACCESSOR}) — the call in its bound canonical form, as
+     * {@link #containsShape} reads it.
+     */
+    private static boolean readsPerRecordSource(Expr.Call call)
+    {
+        return containsShape(canonicalCall(call)).sourceKind() == SourceKind.PER_RECORD_ACCESSOR;
+    }
+
+
+    /**
+     * {@code PLAN-engine-gap-per-record-list-membership} (engine gap G-630; PRL-Q1 / PRL-Q2 /
+     * PRL-Q3 (a), owner 2026-11-27): {@code contains_all} ({@code negate == false}) and
+     * {@code not contains_all} ({@code negate == true}) over a value-level codelist accessor
+     * written in place as the source ({@code vlm_codelist_coded_values} /
+     * {@code vlm_codelist_coded_codes}). The source is read <b>per record</b>: each row's allowed
+     * set is the list of the value-level definition that record meets, classified as
+     * {@link #vlmListMembership} classifies it ({@link Primitives.MemberSet}, compared as key
+     * components). The required operand is read as in every other branch, its branch chosen by
+     * LEVEL at run (SO-C3 b): a per-row token list ({@code split_by(value(), ";")}) row by row, a
+     * list literal or any dataset-level list once per run.
+     *
+     * <p>
+     * A record whose list is absent (no definition matched), missing or empty (a definition without
+     * coded values) decides <b>nothing</b> — neither form is true there, the "no codelist
+     * constraint applies" reading {@code in} / {@code not in} give against the same accessor (F7) —
+     * and so does a record whose required token list is missing. That is why the negative is its
+     * own plan ({@link #compileNegativeGroupOperator}), never the flip of the positive. Every
+     * element decided as {@code in} decides it (D81: membership is {@code ==}); under
+     * {@code case_sensitive=false} both sides are folded (CI-Q9 (a)). Every other per-row source
+     * stays {@code ListOperandLevel}'s level refusal (PRL-Q2 (a)).
+     * </p>
+     */
+    private static ExprProgram.BoolPlan compileContainsAllPerRecord(Expr.Call c, boolean negate)
+    {
+        Expr.Call bound = canonicalCall(c);
+        ContainsShape shape = containsShape(bound);
+        ValuePlan flagP = caseSensitiveFlagPlan(bound, 2);
+        ValuePlan sourceP = operandPlan(shape.source(), true);
+        if (shape.requiredKind() == RequiredKind.LIST_LITERAL)
+        {
+            List<Object> members = GroupSemantics.operationStringList(shape.literalMembers());
+            List<Object> foldedMembers = CaseFold.foldComponents(members);
+            return run ->
+            {
+                boolean fold = caseInsensitive(flagP, run);
+                return Primitives.containsAllPerRecord(sourceP.eval(run),
+                        fold ? foldedMembers : members, run.rowCount(), fold, negate);
+            };
+        }
+        Expr required = Objects.requireNonNull(shape.required());
+        ValuePlan tokensPlan = operandPlan(required, true);
+        java.util.function.Function<EvaluationContext, @Nullable Object> requiredValueOf = datasetLevelRequired(
+                required);
+        return run ->
+        {
+            EvaluationContext ctx = run.ctx();
+            boolean fold = caseInsensitive(flagP, run);
+            Vector sources = sourceP.eval(run);
+            if (net.cumba.corej.core.exec.GroupSplice.readsRowCursor(required, ctx))
+            {
+                return Primitives.containsAllPerRecordTokens(sources, tokensPlan.eval(run),
+                        run.rowCount(), fold, negate);
+            }
+            List<Object> requiredMembers = GroupSemantics
+                    .operationStringList(requiredValueOf.apply(ctx));
+            return Primitives.containsAllPerRecord(sources,
+                    fold ? CaseFold.foldComponents(requiredMembers) : requiredMembers,
+                    run.rowCount(), fold, negate);
         };
     }
 
@@ -6172,6 +6333,9 @@ public final class ExprCompiler
             // the same missing token and never by a present "." (D34 #5-2, W38-A1 part 4).
             yield run -> listAccessorSet(sourceP, run).asComponents();
         }
+        // read per record by compileContainsAllPerRecord, never as one allowed set
+        case PER_RECORD_ACCESSOR -> throw new IllegalStateException(
+                "a per-record source has no allowed set read once per run");
         case BINDING -> run -> GroupSemantics
                 .distinctOperationValues(definedVariable(run.ctx(), sourceName));
         case COLUMN -> run -> distinctSourceValues(run.ctx(),
@@ -9655,7 +9819,8 @@ public final class ExprCompiler
      * be decided.
      */
     public static final Set<String> CONTEXT_SUPPLIED_BUILTINS = Set.of("variable_name",
-            "library_variable_label_values", "library_variable_data_type_values");
+            "library_variable_label_values", "library_variable_published_label_values",
+            "library_variable_data_type_values");
 
     /** The {@link #noOperand} reason of a {@code $}-name that is no key of the context. */
     private static final String DOLLAR_NOT_DEFINED = "no binding of the rule defines it in this evaluation";
@@ -13284,7 +13449,11 @@ public final class ExprCompiler
             {
                 continue;
             }
-            if (vocabularies.containsKey(name))
+            if (vocabularies.containsKey(name)
+                    && !(net.cumba.corej.core.exec.CodetableTerms.NAME.equals(descriptor.name())
+                            && net.cumba.corej.core.exec.CodetableTerms.CODETABLE_PARAMETER
+                                    .equals(name)
+                            && isOwnDomainCodetableId(e)))
             {
                 if (!(e instanceof Expr.Lit lit && lit.kind() == Expr.LitKind.STRING))
                 {

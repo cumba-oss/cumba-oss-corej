@@ -75,9 +75,10 @@ public final class ElementTable
             Map.entry("char", Primitive.NUMBER),
             // string results
             Map.entry("upper", Primitive.STRING), Map.entry("lower", Primitive.STRING),
-            Map.entry("trim", Primitive.STRING), Map.entry("normalize_space", Primitive.STRING),
-            Map.entry("concat", Primitive.STRING), Map.entry("substring", Primitive.STRING),
-            Map.entry("prefix", Primitive.STRING), Map.entry("suffix", Primitive.STRING),
+            Map.entry("trim", Primitive.STRING), Map.entry("rtrim", Primitive.STRING),
+            Map.entry("normalize_space", Primitive.STRING), Map.entry("concat", Primitive.STRING),
+            Map.entry("substring", Primitive.STRING), Map.entry("prefix", Primitive.STRING),
+            Map.entry("suffix", Primitive.STRING),
             // PLAN-dynamic-column-functions §2.1/§2.2/§2.3: the registered text conversion and
             // the two formatting functions. ⚠ colref has NO row here — its scalar
             // (column-reference) and list (list<unknown>) results are decided by its argument, in

@@ -2110,6 +2110,8 @@ public final class GroupedAggregate
                 .domainName(primary.getMetaData().getName())
                 // the evaluated dataset itself, so its class reads as in the Check (EG-CG-W5S-1)
                 .className(ctx.getClassName()).datasetResolver(ctx.getDatasetResolver())
+                // CL-OD L1: codetable=ds_domain() in a filter= reads only an id the Include names
+                .scopeDomainsInclude(ctx.getScopeDomainsInclude())
                 .variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();
@@ -2244,6 +2246,8 @@ public final class GroupedAggregate
         // outer one, DS-D14 / pack review L4) — dictionaries, tokens and shared cache
         return RunFacts.from(ctx).table(table).ruleId(ctx.getRuleId()).suppMerge(false)
                 .domainName(table.getMetaData().getName()).datasetResolver(ctx.getDatasetResolver())
+                // CL-OD L1: the rule's Include, so a codetable=ds_domain() read here is held to it
+                .scopeDomainsInclude(ctx.getScopeDomainsInclude())
                 .variables(broadcastBindings(ctx, roots))
                 .numericExpectedColumns(expectations.numericDefaultColumns())
                 .numericExpectedDynamicSites(expectations.numericDynamicSites()).build();

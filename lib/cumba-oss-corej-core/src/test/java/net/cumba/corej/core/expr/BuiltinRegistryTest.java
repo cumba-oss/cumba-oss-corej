@@ -91,8 +91,10 @@ class BuiltinRegistryTest
         // no format and no length, measured across variables_metadata.pkl and
         // standards_details.pkl. + library_variable_label_template
         // (PLAN-library-template-label-resolution D6 (b): the resolved label template a finding
-        // shows as the expected form) = 65.
-        assertEquals(65, BuiltinRegistry.names().size());
+        // shows as the expected form) = 65, + library_variable_published_label_values (the
+        // carry-over labels as published, for an exact comparison; owner ruling 2026-11-28, rule
+        // round 2026-11-SA) = 66.
+        assertEquals(66, BuiltinRegistry.names().size());
     }
 
 }

@@ -63,4 +63,41 @@ class MetadataNormalizerTest
         assertEquals("incompleteDate",
                 MetadataNormalizer.normalize(Normalization.TYPE, "incompleteDate"));
     }
+
+
+    /**
+     * Rule round 2026-11-SA, lane INT-1d (owner ruling 2026-11-28, labels compare exactly; loaded
+     * strings are right-trimmed): a variable or dataset label keeps a LEADING blank - a difference
+     * an exact label rule must see - and loses its trailing blanks, as a loaded string does. A
+     * whitespace-only label is missing, as every empty metadata value is (D4).
+     */
+    @Test
+    void aLabelIsRightTrimmedOnly()
+    {
+        for (MetadataAttribute label : new MetadataAttribute[]
+        {
+                MetadataAttribute.VAR_LABEL, MetadataAttribute.DS_LABEL
+        })
+        {
+            assertEquals(" Reported Term for the Adverse Event",
+                    label.normalize(" Reported Term for the Adverse Event"), label.name());
+            assertEquals("Reported Name of Drug, Med, or Therapy",
+                    label.normalize("Reported Name of Drug, Med, or Therapy  "), label.name());
+            assertEquals(" Inner  Spacing", label.normalize(" Inner  Spacing \t"), label.name());
+            assertNull(label.normalize("   "), label.name());
+            assertNull(label.normalize(""), label.name());
+        }
+    }
+
+
+    /**
+     * The token-like attributes keep the full trim: names, classes and codes are matched as tokens.
+     */
+    @Test
+    void aTokenAttributeIsStillTrimmedAtBothEnds()
+    {
+        assertEquals("AETERM", MetadataAttribute.VAR_NAME.normalize(" AETERM "));
+        assertEquals("EVENTS", MetadataAttribute.DS_CLASS.normalize(" EVENTS "));
+        assertEquals("C66731", MetadataAttribute.VAR_CODELIST.normalize(" C66731"));
+    }
 }

@@ -84,6 +84,11 @@ class RunFactsRosterTest
             Map.entry("aggregateMemo", "per execution, never shared"),
             Map.entry("bindingHoist", "armed per binding loop of the rule's context"),
             Map.entry("evaluationDomain", "the rule's output projection"),
+            Map.entry("scopeDomainsInclude",
+                    "the rule's Scope.Domains.Include, read by codetable=ds_domain(): copied per"
+                            + " site into the grouped readers' filter= / target contexts"
+                            + " (GroupedAggregate.targetContext / tableContext); a Match_Datasets"
+                            + " Filter refuses the spelling at load"),
             Map.entry("checkExprOverride", "the rule's own Check rewrite"),
             Map.entry("severityThreshold", "read by the runner's level loop, not by an expression"),
             Map.entry("levelPlan", "the rung of the rule's own Check"),

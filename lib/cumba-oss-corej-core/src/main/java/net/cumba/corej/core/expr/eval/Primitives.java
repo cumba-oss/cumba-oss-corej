@@ -3920,23 +3920,136 @@ public final class Primitives
         BitSet result = new BitSet(rowCount);
         for (int r = 0; r < rowCount; r++)
         {
-            TypedValue row = tokens.value(r);
-            if (row.missing() != null || !(row.present() instanceof List<?> list))
+            List<?> list = presentList(tokens.value(r));
+            if (list != null && anyTokenOutside(list, allowed, caseInsensitive))
             {
-                continue;
-            }
-            for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(list))
-            {
-                Object component = keyComponent(item);
-                if (!allowed
-                        .contains(caseInsensitive ? CaseFold.foldComponent(component) : component))
-                {
-                    result.set(r);
-                    break;
-                }
+                result.set(r);
             }
         }
         return result;
+    }
+
+
+    /** A present list payload, or {@code null} for a missing or non-list value. */
+    private static @Nullable List<?> presentList(TypedValue value)
+    {
+        return value.missing() == null && value.present() instanceof List<?> list ? list : null;
+    }
+
+
+    /**
+     * Whether a token of {@code list} is not in {@code allowed}, each compared as a
+     * {@linkplain #keyComponent key component}, folded first when {@code caseInsensitive}
+     * ({@code allowed} is then already folded).
+     */
+    private static boolean anyTokenOutside(List<?> list, Set<?> allowed, boolean caseInsensitive)
+    {
+        for (Object item : net.cumba.corej.core.exec.ListValueGuard.elements(list))
+        {
+            Object component = keyComponent(item);
+            if (!allowed.contains(caseInsensitive ? CaseFold.foldComponent(component) : component))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * Per-record {@code contains_all} over a per-row token list
+     * ({@code PLAN-engine-gap-per-record-list-membership}, G-630: {@code contains_all(
+     * vlm_codelist_coded_values(varname()), split_by(value(), ";"))}). Row {@code r} is decided
+     * when its {@code sources} cell is a non-empty list — the list of the value-level definition
+     * the record meets — and its {@code tokens} cell is a list; it is set when every token is a
+     * member of that list ({@code negate == false}) or when one is not ({@code negate == true}). An
+     * undecided row (a missing, non-list or empty source cell: no definition matched, or one
+     * without coded values; a missing or non-list token cell) is set in neither — PRL-Q3 (a), the
+     * "no codelist constraint applies" reading of {@code ExprCompiler.vlmListMembership}. The
+     * members are classified as that branch classifies them ({@link MemberSet}) and compared as key
+     * components; under {@code caseInsensitive} both sides are folded.
+     *
+     * @param sources
+     *            the per-row source lists
+     * @param tokens
+     *            the per-row required token lists
+     * @param rowCount
+     *            the row count
+     * @param caseInsensitive
+     *            {@code case_sensitive=false}
+     * @param negate
+     *            {@code true} for {@code not contains_all}
+     * @return the rows the form is true on
+     */
+    public static BitSet containsAllPerRecordTokens(Vector sources, Vector tokens, int rowCount,
+            boolean caseInsensitive, boolean negate)
+    {
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            List<?> list = presentList(tokens.value(r));
+            if (list == null)
+            {
+                continue;
+            }
+            Set<Object> allowed = perRecordAllowed(sources.value(r), caseInsensitive);
+            if (allowed != null && negate == anyTokenOutside(list, allowed, caseInsensitive))
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+
+    /**
+     * {@link #containsAllPerRecordTokens} with one required list for every row — a list literal or
+     * a dataset-level list, read once per run and already a list of key components (folded when
+     * {@code caseInsensitive}, {@code GroupSemantics.operationStringList}). A row is decided when
+     * its source cell is a non-empty list.
+     *
+     * @param sources
+     *            the per-row source lists
+     * @param required
+     *            the required members, as key components
+     * @param rowCount
+     *            the row count
+     * @param caseInsensitive
+     *            {@code case_sensitive=false}
+     * @param negate
+     *            {@code true} for {@code not contains_all}
+     * @return the rows the form is true on
+     */
+    public static BitSet containsAllPerRecord(Vector sources, List<?> required, int rowCount,
+            boolean caseInsensitive, boolean negate)
+    {
+        BitSet result = new BitSet(rowCount);
+        for (int r = 0; r < rowCount; r++)
+        {
+            Set<Object> allowed = perRecordAllowed(sources.value(r), caseInsensitive);
+            if (allowed != null && negate != allowed.containsAll(required))
+            {
+                result.set(r);
+            }
+        }
+        return result;
+    }
+
+
+    /**
+     * A record's allowed set: its source cell's list as key components ({@link MemberSet}, folded
+     * when {@code caseInsensitive}), or {@code null} when the cell is missing, not a list or an
+     * empty list — the record decides nothing.
+     */
+    private static @Nullable Set<Object> perRecordAllowed(TypedValue cell, boolean caseInsensitive)
+    {
+        List<?> list = presentList(cell);
+        if (list == null || list.isEmpty())
+        {
+            return null;
+        }
+        Set<Object> components = MemberSet.of(list).asComponents();
+        return caseInsensitive ? CaseFold.foldComponents(components) : components;
     }
 
 
