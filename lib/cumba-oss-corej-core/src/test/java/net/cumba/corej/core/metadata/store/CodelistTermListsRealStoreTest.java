@@ -289,9 +289,12 @@ class CodelistTermListsRealStoreTest
         }
     }
 
-    /** The codelist family {@code columnToMap} puts, beside {@code codelist} (CS-D7). */
+    /**
+     * The codelist family {@code columnToMap} puts, beside {@code codelist} (CS-D7), with the
+     * multi-codelist members' references (PLAN-bugfix-ct-finding-multi-codelist-names).
+     */
     private static final List<String> FAMILY = List.of("codelist", "ccode", "codelist_coded_values",
-            "codelist_coded_codes", "codelist_extensible", SYN, PT);
+            "codelist_coded_codes", "codelist_extensible", SYN, PT, "codelist_members");
 
     @Test
     void row19_theRosterListsTheWholeFamily()

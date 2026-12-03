@@ -78,7 +78,9 @@ public enum MetadataAttribute
     /**
      * The variable's codelist name. At {@code LIBRARY} the first codelist the metadata row binds
      * (G-515 MC-D7: a row binding several still names the first here; the list accessors answer
-     * their union, {@link #VAR_CODELIST_CODED_VALUES}).
+     * their union, {@link #VAR_CODELIST_CODED_VALUES}). A finding names every member it was judged
+     * against: its {@code library_variable_codelist} lists the resolved members
+     * (PLAN-bugfix-ct-finding-multi-codelist-names; {@code RuleRunner.putLibraryMeta}).
      */
     VAR_CODELIST("var_codelist", Scope.VARIABLE, "codelist", Normalization.RAW, DEFINE, LIBRARY),
     VAR_ORDINAL("var_ordinal", Scope.VARIABLE, "ordinal", Normalization.NUMERIC, DATA, DEFINE, LIBRARY),

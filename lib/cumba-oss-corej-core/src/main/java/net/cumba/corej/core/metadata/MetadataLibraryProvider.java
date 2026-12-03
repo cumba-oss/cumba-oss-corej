@@ -2600,7 +2600,9 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         // resolved ONCE (resolveMembers), and the six keys beside `codelist` — ccode,
         // codelist_coded_values, codelist_coded_codes, codelist_extensible,
         // codelist_term_synonyms, codelist_term_pref_terms — all derive from that one member list,
-        // so the lists, the C-code and the flag can never come from two different sets. A column
+        // so the lists, the C-code and the flag can never come from two different sets; so does
+        // codelist_members, the resolved members' references when two or more resolve
+        // (PLAN-bugfix-ct-finding-multi-codelist-names: what a finding names). A column
         // with one codelist (no CODELISTS meta value) takes the list-of-one path, which answers
         // exactly as before. Several (G-515, PLAN-corej-engine-cdash-multi-codelist-fields):
         // - `codelist` and `ccode` name the first member (MC-D7);
@@ -2639,7 +2641,10 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
      * The codelist family of one variable ({@link LibraryVariableAttributes#CODELIST_ATTRIBUTES}),
      * written into {@code aMap}: the {@code "codelist"} key and, when its references resolve in the
      * bound CT, the six keys derived from the one resolved member list (the rules in
-     * {@link #columnToMap}'s comment). ⭐ One body for both ADaM entry paths
+     * {@link #columnToMap}'s comment), and with two or more members {@code codelist_members}, their
+     * references in member order, which a finding reports as {@code library_variable_codelist}
+     * (PLAN-bugfix-ct-finding-multi-codelist-names; the {@code "codelist"} key stays the
+     * first). ⭐ One body for both ADaM entry paths
      * ({@code PLAN-engine-gap-adam-products-codelists-domain-wildcard} EGA-D5): the library view's
      * columns ({@link #columnToMap}) and the stored variables of every structure the view does not
      * serve ({@link #putStoredCodelistFamily}), so a variable answers the same codelist family
@@ -2679,6 +2684,12 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                 putIfPresent(aMap, "codelist_coded_values", codelistCodedValues(members));
                 putIfPresent(aMap, "codelist_coded_codes", codelistCodedCodes(members));
                 aMap.put("codelist_extensible", String.valueOf(extensibleOf(members)));
+                // PLAN-bugfix-ct-finding-multi-codelist-names (MCN-Q1 (a), MCN-Q2 (a)): the
+                // references of the members the field was judged against, in member order, so a
+                // finding names them all (RuleRunner reports them as library_variable_codelist);
+                // the operand `codelist` stays the first (MC-D7)
+                aMap.put("codelist_members",
+                        DefineMetadataListCodec.encode(memberReferences(aRefs, members)));
             }
             // G-514: the terms' CDISC synonyms and NCI preferred terms (CS-D5), memoised per
             // reference list (CS-D8, MC-D9); present ("[]" when no member publishes any)
@@ -2778,6 +2789,31 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
             return List.of();
         }
         return membersCache.computeIfAbsent(aRefs, this::resolveMembersOnce);
+    }
+
+
+    /**
+     * The references naming {@code aMembers}, in reference order: each reference whose codelist is
+     * a member not named yet (by identity, as {@link #resolveMembersOnce} keeps them), so a
+     * reference the bound CT lacks, and a second reference to one member, are left out. Spelled as
+     * the references are ({@code codelist}'s own spelling: a C-code for SDTM, a short name for
+     * ADaM).
+     */
+    private List<String> memberReferences(List<String> aRefs, List<ICodeList> aMembers)
+    {
+        List<String> names = new ArrayList<>(aMembers.size());
+        List<ICodeList> named = new ArrayList<>(aMembers.size());
+        for (String ref : aRefs)
+        {
+            ICodeList member = findCodelist(ref).orElse(null);
+            if (member != null && aMembers.stream().anyMatch(m -> m == member)
+                    && named.stream().noneMatch(m -> m == member))
+            {
+                named.add(member);
+                names.add(ref);
+            }
+        }
+        return names;
     }
 
 

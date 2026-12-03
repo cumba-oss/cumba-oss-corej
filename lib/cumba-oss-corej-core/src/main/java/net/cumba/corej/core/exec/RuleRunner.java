@@ -26,6 +26,7 @@ import net.cumba.corej.core.expr.eval.MetadataAttribute;
 import net.cumba.corej.core.expr.eval.MetadataExprScan;
 import net.cumba.corej.core.expr.eval.MetadataNormalizer;
 import net.cumba.corej.core.expr.eval.MetadataNormalizer.Normalization;
+import net.cumba.corej.core.metadata.DefineMetadataListCodec;
 import net.cumba.corej.core.metadata.VlmResolver;
 import net.cumba.corej.core.model.CheckCondition;
 import net.cumba.corej.core.model.CheckConditionAll;
@@ -74,6 +75,13 @@ public final class RuleRunner
     private static final String VARIABLE_NAME = "variable_name";
 
     private static final String VARIABLE_LABEL = "variable_label";
+
+    /**
+     * The library attribute naming a multi-codelist field's resolved members
+     * ({@code MetadataLibraryProvider.putCodelistFamily}); reported only through
+     * {@code library_variable_codelist} ({@link #putLibraryMeta}).
+     */
+    private static final String CODELIST_MEMBERS = "codelist_members";
 
     private RuleRunner()
     {
@@ -3975,15 +3983,11 @@ public final class RuleRunner
                     defProvider, libraryTable, libraryResolver, domainName, colMeta.getName());
             if (libMeta != null && !libMeta.isEmpty())
             {
-                for (Map.Entry<String, String> e : libMeta.entrySet())
-                {
-                    String key = "library_variable_" + e.getKey();
-                    // PACK I E3 (PI-C9): a list attribute reports in the canonical sorted form on
-                    // the LIBRARY half too — the provider encodes it with the same codec as the
-                    // define half (MetadataLibraryProvider.columnToMap), so one rendering serves
-                    // both; the raw JSON used to leak into the report here
-                    varMeta.put(key, reportedMeta(key, formatListOutput(e.getKey(), e.getValue())));
-                }
+                // PACK I E3 (PI-C9): a list attribute reports in the canonical sorted form on the
+                // LIBRARY half too — the provider encodes it with the same codec as the define
+                // half (MetadataLibraryProvider.columnToMap), so one rendering serves both; the
+                // raw JSON used to leak into the report here
+                putLibraryMeta(varMeta, libMeta, false);
                 String simpleDatatype = libMeta.get("simpleDatatype");
                 if (simpleDatatype != null)
                 {
@@ -4103,16 +4107,9 @@ public final class RuleRunner
                     colMeta.getName());
             if (libMeta != null)
             {
-                for (Map.Entry<String, String> e : libMeta.entrySet())
-                {
-                    if (!e.getKey().startsWith(LibraryTemplates.STEM_TEMPLATE_KEY_PREFIX))
-                    {
-                        String key = "library_variable_" + e.getKey();
-                        // PACK I E3: the library list attributes in the canonical sorted form
-                        values.put(key,
-                                reportedMeta(key, formatListOutput(e.getKey(), e.getValue())));
-                    }
-                }
+                // PACK I E3: the library list attributes in the canonical sorted form; never the
+                // per-stem templates
+                putLibraryMeta(values, libMeta, true);
                 if (judgedStem != null)
                 {
                     String judged = libMeta.get(LibraryTemplates.stemKey(judgedStem));
@@ -4199,6 +4196,41 @@ public final class RuleRunner
             return List.of();
         }
         return named.size() == 1 ? List.copyOf(named) : List.copyOf(new LinkedHashSet<>(named));
+    }
+
+
+    /**
+     * Copies one library metadata map into a finding's map as {@code library_variable_*} keys
+     * ({@code reportedMeta} of {@code formatListOutput}: PACK I E3, the list attributes in the
+     * canonical sorted form). The one rule of every copy site — {@link #buildVariableMetadata}, the
+     * Output_Variables projection ({@link #buildVariableViolation}, which alone skips the per-stem
+     * templates: {@code aSkipStemTemplates}) and {@link #buildDefineVariableViolation}
+     * (PLAN-bugfix-ct-finding-multi-codelist-names, RV-Q28-Q29 MED-1). On a field bound to several
+     * codelists the reported {@code library_variable_codelist} names every member it was judged
+     * against, joined {@code ", "} in member order ({@code AESEV, SEVRS}; MCN-Q1 (a), MCN-Q3 (a)),
+     * where the operand {@code var_codelist} stays the first (MC-D7); the provider's
+     * {@code codelist_members} itself is no vocabulary name and never reported as a key.
+     */
+    private static void putLibraryMeta(Map<String, ? super String> aOut,
+            Map<String, String> aLibMeta, boolean aSkipStemTemplates)
+    {
+        for (Map.Entry<String, String> e : aLibMeta.entrySet())
+        {
+            String attribute = e.getKey();
+            if (CODELIST_MEMBERS.equals(attribute) || (aSkipStemTemplates
+                    && attribute.startsWith(LibraryTemplates.STEM_TEMPLATE_KEY_PREFIX)))
+            {
+                continue;
+            }
+            String key = "library_variable_" + attribute;
+            aOut.put(key, reportedMeta(key, formatListOutput(attribute, e.getValue())));
+        }
+        String members = aLibMeta.get(CODELIST_MEMBERS);
+        if (members != null)
+        {
+            aOut.put("library_variable_codelist",
+                    String.join(", ", DefineMetadataListCodec.decode(members)));
+        }
     }
 
 
@@ -4576,7 +4608,7 @@ public final class RuleRunner
         {
             return value;
         }
-        return net.cumba.corej.core.metadata.DefineMetadataListCodec.reported(value);
+        return DefineMetadataListCodec.reported(value);
     }
 
 
@@ -4623,12 +4655,8 @@ public final class RuleRunner
                     varName);
             if (libMeta != null)
             {
-                for (Map.Entry<String, String> e : libMeta.entrySet())
-                {
-                    String key = "library_variable_" + e.getKey();
-                    // PACK I E3: the library list attributes in the canonical sorted form
-                    values.put(key, reportedMeta(key, formatListOutput(e.getKey(), e.getValue())));
-                }
+                // PACK I E3: the library list attributes in the canonical sorted form
+                putLibraryMeta(values, libMeta, false);
             }
         }
         if (outputVars == null || outputVars.isEmpty())

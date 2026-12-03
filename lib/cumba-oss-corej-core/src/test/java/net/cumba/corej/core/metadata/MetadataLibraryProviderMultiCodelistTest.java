@@ -70,9 +70,12 @@ class MetadataLibraryProviderMultiCodelistTest
 
     private static final String PT = "codelist_term_pref_terms";
 
+    /** PLAN-bugfix-ct-finding-multi-codelist-names: the resolved members' references. */
+    private static final String MEMBERS = "codelist_members";
+
     /** The codelist family {@code columnToMap} puts (CS-D7), in its put order. */
     private static final List<String> FAMILY = List.of("codelist", "ccode", VALUES, CODES, EXT, SYN,
-            PT);
+            PT, MEMBERS);
 
     // ------------------------------------------------------------------
     // Fixture MC
@@ -296,6 +299,25 @@ class MetadataLibraryProviderMultiCodelistTest
         assertEquals("C-PAR", read("V6").get("ccode"));
         assertEquals(provider().getCodelistCodeMap("D", "V1"),
                 provider().getCodelistCodeMap("D", "V6"));
+    }
+
+
+    /**
+     * PLAN-bugfix-ct-finding-multi-codelist-names (MCN-Q2 (a)): {@code codelist_members} names the
+     * members that resolved, in member order -- what a finding reports -- and is present only when
+     * two or more resolve, so a single-codelist field's map stays as row 1 pins it.
+     */
+    @Test
+    void codelistMembers_nameTheResolvedMembersInMemberOrder()
+    {
+        assertEquals(List.of("PAR", "SUB"), list("V2", MEMBERS));
+        assertEquals(List.of("PAR", "IND"), list("V3", MEMBERS));
+        assertEquals(List.of("NES", "NE1"), list("V10", MEMBERS));
+        assertEquals(List.of("NEK", "NEL", "EKL"), list("V11", MEMBERS));
+        assertNull(read("V1").get(MEMBERS), "one codelist: none");
+        assertNull(read("V5").get(MEMBERS), "a repeated member is one member: none");
+        assertNull(read("V6").get(MEMBERS), "a later member the CT lacks is not named; one left");
+        assertNull(read("V9").get(MEMBERS), "an unresolved first member: the field is unresolved");
     }
 
 
