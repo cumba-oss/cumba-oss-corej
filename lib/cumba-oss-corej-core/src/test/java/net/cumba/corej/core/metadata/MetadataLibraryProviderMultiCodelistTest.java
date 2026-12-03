@@ -73,7 +73,9 @@ class MetadataLibraryProviderMultiCodelistTest
     /** PLAN-bugfix-ct-finding-multi-codelist-names: the resolved members' references. */
     private static final String MEMBERS = "codelist_members";
 
-    /** The codelist family {@code columnToMap} puts (CS-D7), in its put order. */
+    /**
+     * The codelist family {@code columnToMap} puts (CS-D7); {@link #family} keeps the map's order.
+     */
     private static final List<String> FAMILY = List.of("codelist", "ccode", VALUES, CODES, EXT, SYN,
             PT, MEMBERS);
 

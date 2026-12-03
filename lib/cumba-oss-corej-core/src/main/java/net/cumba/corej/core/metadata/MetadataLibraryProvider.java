@@ -243,6 +243,13 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
     private final Map<List<String>, List<ICodeList>> membersCache = new ConcurrentHashMap<>();
 
     /**
+     * The encoded {@code codelist_members} per reference list ({@link #memberReferences}),
+     * memoised beside {@link #membersCache}: a reference that misses the name index is a scan of
+     * the codelists (PLAN-bugfix-ct-finding-multi-codelist-names T2 LOW-2).
+     */
+    private final Map<List<String>, String> memberReferencesCache = new ConcurrentHashMap<>();
+
+    /**
      * Memoised {@link #getModelQualifierName} answers per label
      * ({@code PLAN-engine-model-qualifier-fragment} G-414).
      */
@@ -2616,7 +2623,7 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
         // leaves the field unresolved (MC-D4, never worse than today). Accepted blind spot: a
         // partial field whose missing member is extensible and independent can read
         // non-extensible (ADaM --SEV before SEVRS existed), which is exactly today's verdict.
-        // An unresolved field leaves all six absent while `codelist` is emitted: the F-corej-ct-02
+        // An unresolved field leaves the derived keys absent while `codelist` is emitted: the F-corej-ct-02
         // signature the evaluator turns into a SKIP on var_codelist_extensible, its reason naming
         // `codelist` — the first reference, which is then always the unresolved one.
         String codelist = codelistOf(aCol);
@@ -2688,8 +2695,8 @@ public final class MetadataLibraryProvider implements MetadataProvider, LibraryU
                 // references of the members the field was judged against, in member order, so a
                 // finding names them all (RuleRunner reports them as library_variable_codelist);
                 // the operand `codelist` stays the first (MC-D7)
-                aMap.put("codelist_members",
-                        DefineMetadataListCodec.encode(memberReferences(aRefs, members)));
+                aMap.put("codelist_members", memberReferencesCache.computeIfAbsent(aRefs,
+                        _ -> DefineMetadataListCodec.encode(memberReferences(aRefs, members))));
             }
             // G-514: the terms' CDISC synonyms and NCI preferred terms (CS-D5), memoised per
             // reference list (CS-D8, MC-D9); present ("[]" when no member publishes any)

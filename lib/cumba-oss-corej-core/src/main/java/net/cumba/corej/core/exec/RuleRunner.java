@@ -4209,7 +4209,10 @@ public final class RuleRunner
      * codelists the reported {@code library_variable_codelist} names every member it was judged
      * against, joined {@code ", "} in member order ({@code AESEV, SEVRS}; MCN-Q1 (a), MCN-Q3 (a)),
      * where the operand {@code var_codelist} stays the first (MC-D7); the provider's
-     * {@code codelist_members} itself is no vocabulary name and never reported as a key.
+     * {@code codelist_members} itself is no vocabulary name and never reported as a key. Named gap
+     * (T2 LOW-1): a rule whose Check reads no LIBRARY metadata projects an authored
+     * {@code library_variable_codelist} through the operand ({@code var_codelist}), so it names the
+     * first member only; no shipped rule has that shape (every one reading it reads LIBRARY).
      */
     private static void putLibraryMeta(Map<String, ? super String> aOut,
             Map<String, String> aLibMeta, boolean aSkipStemTemplates)

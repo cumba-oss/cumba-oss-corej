@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
  * PLAN-bugfix-ct-finding-multi-codelist-names (RV-P59T2b LOW-2): a CT finding on a field bound to
  * several codelists names every codelist it was judged against. The library provider publishes the
  * resolved members as {@code codelist_members} (G-515's union, MCN-Q2 (a)); every copy site of a
- * finding -- the per-row path ({@code buildVariableMetadata}), the Output_Variables projection and
- * the default projection ({@code buildVariableViolation}), and the Define universe
+ * finding -- the per-row path ({@code buildVariableMetadata}), the Output_Variables, derived and
+ * copy-everything projections ({@code buildVariableViolation}), and the Define universe
  * ({@code buildDefineVariableViolation}, RV-Q28-Q29 MED-1) -- reports
  * {@code library_variable_codelist} as the members joined {@code ", "} in member order (MCN-Q3
  * (a)), and none reports a {@code library_variable_codelist_members} key. A single-codelist field
@@ -133,13 +133,14 @@ class RuleRunnerMultiCodelistFindingTest
 
 
     /**
-     * The default projection reports the library keys the Check read
-     * (LibraryCodelistListRenderingTest (e)): a Check reading {@code var_codelist} reports both
-     * members; one that does not reports no codelist key; neither adds a members column.
+     * The derived projection (no Output_Variables: the list derived from the library keys the Check
+     * read, LibraryCodelistListRenderingTest (e)): a Check reading {@code var_codelist} reports
+     * both members; one that does not reports no codelist key. The copy-everything fallback:
+     * {@link #theCopyEverythingFallbackAddsNoMembersColumn}.
      */
     @Test
-    @DisplayName("the default projection names both and adds no members column")
-    void defaultProjectionNamesEveryMember() throws Exception
+    @DisplayName("the derived projection names both members")
+    void derivedProjectionNamesEveryMember() throws Exception
     {
         Rule notRead = rule("Dataset", "var_codelist_extensible(\"LIBRARY\") == true", null);
         Map<String, String> without = firstValues(
@@ -173,8 +174,8 @@ class RuleRunnerMultiCodelistFindingTest
 
 
     @Test
-    @DisplayName("the Define universe's default projection adds no members column")
-    void defineUniverseDefaultProjection() throws Exception
+    @DisplayName("the Define universe's derived projection adds no members column")
+    void defineUniverseDerivedProjection() throws Exception
     {
         Rule rule = load("{\"Core\":{\"Id\":\"R1\"},\"Variable_Universe\":\"Define\","
                 + "\"Sensitivity\":\"Dataset\",\"Check\":{\"all\":["
@@ -186,6 +187,35 @@ class RuleRunnerMultiCodelistFindingTest
                 RuleRunnerCalls.execute(rule, adae(), _ -> null, "ADAE", multi(), null, define));
         assertEquals("AESEV, SEVRS", values.get("library_variable_codelist"), values.toString());
         assertNoMembersKey(values);
+    }
+
+
+    /**
+     * T2 MED-1: with every derived entry excluded the effective Output_Variables are empty and the
+     * finding copies EVERY library key ({@code values.keySet().removeAll(excluded)}) -- the one
+     * path where the provider's {@code codelist_members} could leak as a column. Column level and
+     * the Define universe; the extensible flag proves the fallback ran.
+     */
+    @Test
+    @DisplayName("the copy-everything fallback adds no members column")
+    void theCopyEverythingFallbackAddsNoMembersColumn() throws Exception
+    {
+        String excluded = "[\"!variable_name\",\"!library_variable_codelist\"]";
+        Map<String, String> column = firstValues(RuleRunnerCalls.execute(
+                rule("Dataset", "not empty(var_codelist(\"LIBRARY\"))", excluded), adae(),
+                _ -> null, "ADAE", multi(), null, null));
+        assertEquals("true", column.get("library_variable_codelist_extensible"), column.toString());
+        assertNoMembersKey(column);
+        Rule define = load("{\"Core\":{\"Id\":\"R1\"},\"Variable_Universe\":\"Define\","
+                + "\"Sensitivity\":\"Dataset\",\"Check\":{\"all\":["
+                + "{\"expression\":\"not empty(var_codelist(\\\"LIBRARY\\\"))\"}]},"
+                + "\"Outcome\":{\"Message\":\"m\",\"Output_Variables\":" + excluded + "}}");
+        StubMetadataProvider defineXml = new StubMetadataProvider().variable("ADAE",
+                Map.of("name", "AESEV", "label", "Severity/Intensity"));
+        Map<String, String> d1 = firstValues(RuleRunnerCalls.execute(define, adae(), _ -> null,
+                "ADAE", multi(), null, defineXml));
+        assertEquals("true", d1.get("library_variable_codelist_extensible"), d1.toString());
+        assertNoMembersKey(d1);
     }
 
 
