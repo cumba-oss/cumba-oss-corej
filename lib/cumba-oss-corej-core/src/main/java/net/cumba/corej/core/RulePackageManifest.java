@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Typed view over a rules directory's {@code packages.json} — the authoritative index that maps
@@ -30,7 +31,8 @@ import java.util.Map;
  */
 public record RulePackageManifest(@JsonProperty("generatedFrom") String generatedFrom,
         @JsonProperty("packages") List<Entry> packages,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIdMap") Map<String, net.cumba.corej.core.model.RuleIdMapRow> ruleIdMap)
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) @JsonProperty("ruleIdMap") Map<String, net.cumba.corej.core.model.RuleIdMapRow> ruleIdMap,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) @JsonProperty("corpus") @Nullable Corpus corpus)
 {
 
     /** The manifest file name, resolved inside a rules directory. */
@@ -59,6 +61,13 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
      * key — one generated before the drop — loads: the reader reads past every key it does not
      * know, and a re-written manifest no longer carries it.
      * </p>
+     * <p>
+     * {@code corpus} ({@code PLAN-feature-rule-view-source-docs.md} RSD-C17) is the provenance of
+     * the corpus build that wrote the manifest, or {@code null} for a manifest without it (every
+     * manifest written before it, and the OSS release, whose generator turns it off). It is written
+     * only when present ({@code NON_NULL}), so a manifest without provenance stays byte-unchanged;
+     * an engine that predates it reads past it, like {@code ruleIdMap}.
+     * </p>
      */
     public RulePackageManifest
     {
@@ -67,6 +76,23 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
         // ⚑ Map.copyOf: immutable, refuses a null row (a JSON null fails the load here, as an
         // unparseable manifest does), and iterates in no fixed order — RuleIdMap orders by id
         ruleIdMap = ruleIdMap == null ? Map.of() : Map.copyOf(ruleIdMap);
+    }
+
+
+    /**
+     * A manifest without corpus provenance — every manifest written before it.
+     *
+     * @param generatedFrom
+     *            the provenance string
+     * @param packages
+     *            the package entries
+     * @param ruleIdMap
+     *            the rule-id map
+     */
+    public RulePackageManifest(String generatedFrom, List<Entry> packages,
+            Map<String, net.cumba.corej.core.model.RuleIdMapRow> ruleIdMap)
+    {
+        this(generatedFrom, packages, ruleIdMap, null);
     }
 
 
@@ -80,7 +106,7 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
      */
     public RulePackageManifest(String generatedFrom, List<Entry> packages)
     {
-        this(generatedFrom, packages, Map.of());
+        this(generatedFrom, packages, Map.of(), null);
     }
 
 
@@ -89,6 +115,46 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
     {
         this("rules-src", packages);
     }
+
+
+    /**
+     * This manifest with {@code aCorpus} as its corpus provenance.
+     *
+     * @param aCorpus
+     *            the provenance, or {@code null} for none.
+     * @return a manifest equal to this one but for {@code corpus}.
+     */
+    public RulePackageManifest withCorpus(@Nullable Corpus aCorpus)
+    {
+        return new RulePackageManifest(generatedFrom, packages, ruleIdMap, aCorpus);
+    }
+
+    /**
+     * The provenance of the corpus build that wrote a manifest
+     * ({@code PLAN-feature-rule-view-source-docs.md} RSD-C17): the corpus repository's commit, the
+     * corpus artifact's version, the commit's time (ISO-8601 as the build recorded it) and whether
+     * the build's working tree had uncommitted changes. A report of a run over the corpus records
+     * the commit and the version ({@code Rules_Corpus_Commit}, {@code Rules_Corpus_Version}). Each
+     * text is {@code null} when the build could not tell (no git checkout); a {@code null} is not
+     * written.
+     *
+     * @param commit
+     *            the full commit id, or {@code null}
+     * @param version
+     *            the corpus artifact's version, e.g. {@code 0.1.0-SNAPSHOT}, or {@code null}
+     * @param commitTime
+     *            the commit time, or {@code null}
+     * @param dirty
+     *            whether the corpus build ran on a working tree with uncommitted changes
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record Corpus(@JsonProperty("commit") @Nullable String commit,
+            @JsonProperty("version") @Nullable String version,
+            @JsonProperty("commitTime") @Nullable String commitTime,
+            @JsonProperty("dirty") boolean dirty)
+    {
+    }
+
 
     /**
      * One shipped package: its file name and the {@code (family, standard, version)} it holds, plus

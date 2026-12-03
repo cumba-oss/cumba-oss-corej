@@ -154,6 +154,9 @@ public final class ReportAssembler
     /** Per-rule execution runtime in ms, summed across datasets, keyed by CORE id. */
     private Map<String, Long> ruleRuntimesMillis = Map.of();
 
+    /** Per-rule content hash ({@code RuleContentHash}), keyed by CORE id; empty = none known. */
+    private Map<String, String> ruleHashes = Map.of();
+
     /** Per-dataset wall-clock runtime in ms, keyed by {@link #datasetRuntimeKey}. */
     private Map<String, Long> datasetRuntimesMillis = Map.of();
 
@@ -218,6 +221,24 @@ public final class ReportAssembler
     public ReportAssembler bundledCoreIds(Set<String> aBundledCoreIds)
     {
         bundledCoreIds = aBundledCoreIds != null ? aBundledCoreIds : Set.of();
+        return this;
+    }
+
+
+    /**
+     * The content hash of each rule of the run ({@code net.cumba.corej.core.RuleContentHash}, over
+     * the package entry it was loaded from), keyed by CORE id. Surfaced as {@code rule_hash} in
+     * {@code Rules_Report} (v2 only) for a row whose rule has one; a row without an entry carries
+     * no key ({@code PLAN-feature-rule-view-source-docs} RSD-C17). A {@code null} argument is
+     * treated as empty.
+     *
+     * @param aRuleHashes
+     *            CORE id → hash.
+     * @return this assembler.
+     */
+    public ReportAssembler ruleHashes(@Nullable Map<String, String> aRuleHashes)
+    {
+        ruleHashes = aRuleHashes != null ? aRuleHashes : Map.of();
         return this;
     }
 
@@ -341,6 +362,16 @@ public final class ReportAssembler
                     String.format(Locale.ROOT, "%.2f seconds", c.totalRuntimeSeconds));
         }
         putIfNotNull(m, "CORE_Engine_Version", c.coreEngineVersion);
+        // PLAN-feature-rule-view-source-docs RSD-C17: the corpus the run's packages came from, as
+        // their packages.json records it - present only when it does (a corpus generated before
+        // the key, the OSS release), so such a report is unchanged. ⛔ v2-only: the frozen v1
+        // projection strips them (ReportSections.V2_ONLY_CONFORMANCE_KEYS).
+        putIfNotNull(m, ReportSections.RULES_CORPUS_COMMIT, c.rulesCorpusCommit);
+        putIfNotNull(m, ReportSections.RULES_CORPUS_VERSION, c.rulesCorpusVersion);
+        if (c.rulesCorpusDirty)
+        {
+            m.put(ReportSections.RULES_CORPUS_DIRTY, true);
+        }
         // D13: the run's effective numeric-comparison tolerance, so a finding can be reproduced
         // from its own report -- same study + same corpus + a different tolerance = different
         // verdicts. ⚑ Emitted HERE, with the other run-level facts, rather than in the v2
@@ -1381,6 +1412,14 @@ public final class ReportAssembler
         // constant "1", wrong for every rule at a higher version. The key is unchanged, so the
         // frozen v1 SHAPE is untouched; only the value became true.
         m.put("version", ruleVersionOf(rule));
+        // RSD-C17: the content hash of the entry the rule was loaded from, so a reader can tell the
+        // rule as run from another rule of the same id. ⛔ v2-only; absent when not known (an
+        // orphan row, a run that supplied no hashes), never null.
+        String ruleHash = rule != null && coreId != null ? ruleHashes.get(coreId) : null;
+        if (ruleHash != null)
+        {
+            m.put(ReportSections.RULE_HASH, ruleHash);
+        }
         m.put("cdisc_rule_id", collectRuleIds(rule, "CDISC"));
         m.put("fda_rule_id", collectRuleIds(rule, "FDA"));
         // PLAN-report-v2-rule-metadata (RM2/RM3/RM7): the PMDA ids and the rule's DECLARED
@@ -1917,6 +1956,12 @@ public final class ReportAssembler
 
         private final @Nullable String defineMetadataBasis;
 
+        private final @Nullable String rulesCorpusCommit;
+
+        private final @Nullable String rulesCorpusVersion;
+
+        private final boolean rulesCorpusDirty;
+
         private Conformance(Builder b)
         {
             reportGeneration = b.reportGeneration;
@@ -1941,6 +1986,9 @@ public final class ReportAssembler
             hgncVersion = b.hgncVersion;
             dictionaryBasis = b.dictionaryBasis;
             defineMetadataBasis = b.defineMetadataBasis;
+            rulesCorpusCommit = b.rulesCorpusCommit;
+            rulesCorpusVersion = b.rulesCorpusVersion;
+            rulesCorpusDirty = b.rulesCorpusDirty;
         }
 
 
@@ -2026,6 +2074,12 @@ public final class ReportAssembler
             private @Nullable String dictionaryBasis;
 
             private @Nullable String defineMetadataBasis;
+
+            private @Nullable String rulesCorpusCommit;
+
+            private @Nullable String rulesCorpusVersion;
+
+            private boolean rulesCorpusDirty;
 
             /**
              * The {@code Report_Generation} timestamp text, emitted verbatim; when {@code null},
@@ -2267,6 +2321,27 @@ public final class ReportAssembler
             public Builder defineMetadataBasis(@Nullable String s)
             {
                 defineMetadataBasis = s;
+                return this;
+            }
+
+
+            /**
+             * The provenance of the rule corpus the run's packages came from, as their
+             * {@code packages.json} records it ({@code PLAN-feature-rule-view-source-docs}
+             * RSD-C17): emitted as {@code Rules_Corpus_Commit}, {@code Rules_Corpus_Version} and,
+             * only when the corpus was built from a working tree with uncommitted changes,
+             * {@code Rules_Corpus_Dirty}. {@code null} (the default) emits none of them.
+             *
+             * @param aCorpus
+             *            the manifest's provenance, or {@code null}.
+             * @return this builder.
+             */
+            public Builder rulesCorpus(
+                    net.cumba.corej.core.RulePackageManifest.@Nullable Corpus aCorpus)
+            {
+                rulesCorpusCommit = aCorpus == null ? null : aCorpus.commit();
+                rulesCorpusVersion = aCorpus == null ? null : aCorpus.version();
+                rulesCorpusDirty = aCorpus != null && aCorpus.dirty();
                 return this;
             }
 

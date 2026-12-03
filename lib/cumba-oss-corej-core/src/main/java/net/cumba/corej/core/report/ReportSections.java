@@ -255,6 +255,45 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     static final String RULES_FORMER_RULE_IDS = "former_rule_ids";
 
     /**
+     * ⭐ <b>v2-only</b> {@code Conformance_Details} keys: the provenance of the rule corpus the
+     * run's packages came from, as their {@code packages.json} records it
+     * ({@code PLAN-feature-rule-view-source-docs} RSD-C17) — the corpus commit, the corpus version,
+     * and {@code true} when the corpus was built from a working tree with uncommitted changes
+     * (absent otherwise). Present only when the manifest records them.
+     *
+     * <p>
+     * ⛔ v2-only for the same reason as {@link #NUMERIC_TOLERANCE_DIGITS}: v1 is a FROZEN published
+     * consumer schema (owner ruling 2026-08-11), and a key every report of the internal corpus
+     * would carry is a widening of it. {@link #toExportDocument} strips them.
+     * </p>
+     */
+    public static final String RULES_CORPUS_COMMIT = "Rules_Corpus_Commit";
+
+    /** See {@link #RULES_CORPUS_COMMIT}. */
+    public static final String RULES_CORPUS_VERSION = "Rules_Corpus_Version";
+
+    /** See {@link #RULES_CORPUS_COMMIT}. */
+    public static final String RULES_CORPUS_DIRTY = "Rules_Corpus_Dirty";
+
+    /**
+     * ⭐ <b>v2-only</b> {@code Rules_Report} row key: the content hash of the package entry the rule
+     * was loaded from ({@code net.cumba.corej.core.RuleContentHash},
+     * {@code PLAN-feature-rule-view-source-docs} RSD-C17), so a reader can tell the rule as run
+     * from another rule of the same id whatever corpus commit either names. Absent on a row whose
+     * hash the run did not record.
+     *
+     * <p>
+     * ⛔ v2-only for the same reason as {@link #RULES_EXECUTED_COUNT}: {@link #toExportDocument}
+     * strips it.
+     * </p>
+     */
+    public static final String RULE_HASH = "rule_hash";
+
+    /** The v2-only {@code Conformance_Details} keys, stripped from the frozen v1 projection. */
+    private static final List<String> V2_ONLY_CONFORMANCE_KEYS = List.of(NUMERIC_TOLERANCE_DIGITS,
+            RULES_CORPUS_COMMIT, RULES_CORPUS_VERSION, RULES_CORPUS_DIRTY);
+
+    /**
      * Projects these sections into the <b>v1</b> export document: the nested {@link LinkedHashMap}
      * whose key order <em>is</em> the published v1 schema
      * ({@code Conformance_Details, Dataset_Details, Issue_Summary, Issue_Details, Rules_Report,
@@ -277,7 +316,7 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
         // ⛔ v1 is FROZEN. Strip the v2-only tolerance key rather than assuming it is absent: a
         // document read back through fromExportDocument carries whatever its source had, so a v2
         // report re-projected to v1 would otherwise smuggle the key into the frozen schema.
-        root.put(CONFORMANCE_DETAILS, withoutToleranceKey(conformanceDetails()));
+        root.put(CONFORMANCE_DETAILS, withoutV2OnlyConformanceKeys(conformanceDetails()));
         root.put(DATASET_DETAILS, datasetDetails());
         root.put(ISSUE_SUMMARY, issueSummary());
         root.put(ISSUE_DETAILS, issueDetails());
@@ -301,8 +340,9 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
      *
      * <p>
      * ⚠ {@code Conformance_Details} is the <b>one</b> section that is not byte-identical to v1: it
-     * keeps {@link #NUMERIC_TOLERANCE_DIGITS} (D13), which {@link #toExportDocument} strips. Every
-     * other shared section still is.
+     * keeps {@link #NUMERIC_TOLERANCE_DIGITS} (D13) and the corpus provenance
+     * ({@link #RULES_CORPUS_COMMIT}, RSD-C17), which {@link #toExportDocument} strips. Every other
+     * shared section still is.
      * </p>
      *
      * <p>
@@ -415,16 +455,19 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
     }
 
 
-    /** {@code details} without the v2-only tolerance key, for the frozen v1 projection. */
-    private static Map<String, @Nullable Object> withoutToleranceKey(
+    /**
+     * {@code details} without the v2-only keys ({@link #V2_ONLY_CONFORMANCE_KEYS}: the tolerance
+     * key and the corpus provenance), for the frozen v1 projection.
+     */
+    private static Map<String, @Nullable Object> withoutV2OnlyConformanceKeys(
             Map<String, @Nullable Object> details)
     {
-        if (!details.containsKey(NUMERIC_TOLERANCE_DIGITS))
+        if (V2_ONLY_CONFORMANCE_KEYS.stream().noneMatch(details::containsKey))
         {
             return details;
         }
         Map<String, @Nullable Object> m = new LinkedHashMap<>(details);
-        m.remove(NUMERIC_TOLERANCE_DIGITS);
+        m.keySet().removeAll(V2_ONLY_CONFORMANCE_KEYS);
         return m;
     }
 
@@ -434,15 +477,15 @@ public record ReportSections(Map<String, @Nullable Object> conformanceDetails,
      */
     private static final List<String> V2_ONLY_RULE_KEYS = List.of(RULES_EXECUTED_COUNT,
             RULES_SKIPPED_COUNT, RULES_ERRORED_COUNT, RELREC_KEY, PMDA_RULE_ID, RULE_SEVERITY,
-            RULES_EXECUTED_DATASETS, RULES_CAPPED_DATASETS, RULES_FORMER_RULE_IDS);
+            RULES_EXECUTED_DATASETS, RULES_CAPPED_DATASETS, RULES_FORMER_RULE_IDS, RULE_HASH);
 
     /**
      * {@code rows} without the v2-only keys — the D65 execution counts, the RELREC key
      * ({@link #RELREC_KEY}), the PMDA ids ({@link #PMDA_RULE_ID}), the declared severity
      * ({@link #RULE_SEVERITY}) and the re-check facts ({@link #RULES_EXECUTED_DATASETS},
      * {@link #RULES_CAPPED_DATASETS}) — for the frozen v1 projection. Stripped rather than assumed
-     * absent, for the same round-trip reason as {@link #withoutToleranceKey}: a document read back
-     * through {@link #fromExportDocument} carries whatever its source had.
+     * absent, for the same round-trip reason as {@link #withoutV2OnlyConformanceKeys}: a document
+     * read back through {@link #fromExportDocument} carries whatever its source had.
      */
     private static List<Map<String, Object>> withoutV2OnlyRuleKeys(List<Map<String, Object>> rows)
     {

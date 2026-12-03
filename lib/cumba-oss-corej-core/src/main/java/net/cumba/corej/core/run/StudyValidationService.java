@@ -675,7 +675,9 @@ public final class StudyValidationService
                 // The cap the validator actually applied (D1) — read back from it, never
                 // re-resolved here, so the header cannot name a different number.
                 .issueLimitPerRule(validator.getMaxErrorsPerRule())
-                .totalRuntimeSeconds(elapsedSeconds).coreEngineVersion(coreEngineVersion).build();
+                .totalRuntimeSeconds(elapsedSeconds).coreEngineVersion(coreEngineVersion)
+                // RSD-C17: the corpus the selected packages came from, as their manifest says
+                .rulesCorpus(selection.manifest().corpus()).build();
 
         int findingCount = countFindings(report);
         LOGGER.log(System.Logger.Level.INFO,
@@ -685,7 +687,7 @@ public final class StudyValidationService
         return new StudyValidationResult(report, conformance, buildDatasetInfos(datasets), rules,
                 findingCount, elapsedSeconds, validator.getExecutionSummaries(),
                 validator.getGeneratedRules(), validator.getSdtmPrefixExpandedIds(),
-                selectionWarnings);
+                selectionWarnings, loadedRules.ruleHashes());
     }
 
     // ------------------------------------------------------------------
@@ -2610,9 +2612,26 @@ public final class StudyValidationService
      *            the loaded rules, in load order
      * @param idMap
      *            the run's rule-id map
+     * @param ruleHashes
+     *            each loaded rule's content hash ({@link net.cumba.corej.core.RuleContentHash},
+     *            over the package entry it was loaded from), keyed by its effective id
+     *            ({@code PLAN-feature-rule-view-source-docs} RSD-C17)
      */
-    record LoadedRules(List<Rule> rules, net.cumba.corej.core.RuleIdMap idMap)
+    record LoadedRules(List<Rule> rules, net.cumba.corej.core.RuleIdMap idMap,
+            Map<String, String> ruleHashes)
     {
+
+        LoadedRules
+        {
+            ruleHashes = Map.copyOf(ruleHashes);
+        }
+
+
+        /** Loaded rules without content hashes. */
+        LoadedRules(List<Rule> rules, net.cumba.corej.core.RuleIdMap idMap)
+        {
+            this(rules, idMap, Map.of());
+        }
     }
 
     /**
@@ -2711,11 +2730,26 @@ public final class StudyValidationService
     {
         List<OneRulePerId.Loaded> all = new ArrayList<>();
         Map<String, Map<String, net.cumba.corej.core.model.RuleIdMapRow>> packageRows = new LinkedHashMap<>();
+        // RSD-C17: each loaded rule's content hash, by identity (the collapse below keeps one
+        // instance per id; its own package entry's hash is the one the report records)
+        java.util.IdentityHashMap<Rule, String> hashOf = new java.util.IdentityHashMap<>();
         for (Path pack : selection.files())
         {
-            RulePackage pkg = RulePackageLoader.load(pack);
+            // one read: the loader parses the bytes it is given, and the hash is taken over the
+            // same bytes' entries, so the recorded hash is of exactly what was loaded
+            byte[] bytes = Files.readAllBytes(pack);
+            RulePackage pkg = RulePackageLoader.load(new java.io.ByteArrayInputStream(bytes));
+            Map<String, String> entryHashes = net.cumba.corej.core.RuleContentHash.ofPackage(bytes);
             Map<String, Rule> pkgRules = rulesOf(pkg);
-            pkgRules.forEach((key, rule) -> all.add(new OneRulePerId.Loaded(pack, key, rule)));
+            pkgRules.forEach((key, rule) ->
+            {
+                all.add(new OneRulePerId.Loaded(pack, key, rule));
+                String hash = entryHashes.get(key);
+                if (hash != null)
+                {
+                    hashOf.put(rule, hash);
+                }
+            });
             if (pkg.getRuleIdMap() != null && !pkg.getRuleIdMap().isEmpty())
             {
                 // keyed by the path: two selected files of one name are two packages (RV-P51T2a
@@ -2738,7 +2772,17 @@ public final class StudyValidationService
         }
         List<Rule> rules = OneRulePerId.collapse(all);
         attachFormerScopes(rules, idMap);
-        return new LoadedRules(rules, idMap);
+        Map<String, String> ruleHashes = new LinkedHashMap<>();
+        for (Rule rule : rules)
+        {
+            String hash = hashOf.get(rule);
+            String id = rule.effectiveId();
+            if (hash != null && id != null)
+            {
+                ruleHashes.putIfAbsent(id, hash);
+            }
+        }
+        return new LoadedRules(rules, idMap, ruleHashes);
     }
 
 

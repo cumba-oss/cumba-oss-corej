@@ -161,6 +161,21 @@ public final class XlsxReportWriter implements ReportWriter
     private static final List<String> RULES_APPENDED_HEADERS = List.of("Executed", "Skipped",
             "Errored", "RELREC Key", "PMDA Rule ID", "Severity");
 
+    /**
+     * {@link #RULES_COLUMNS} plus the rule's content hash ({@code rule_hash},
+     * {@code PLAN-feature-rule-view-source-docs} RSD-C17), appended last and only on a report whose
+     * rows carry it.
+     */
+    private static final List<String> RULES_COLUMNS_WITH_HASH = java.util.stream.Stream
+            .concat(RULES_COLUMNS.stream(), java.util.stream.Stream.of(ReportSections.RULE_HASH))
+            .toList();
+
+    /** The header label of the appended {@code rule_hash} column. */
+    static final String RULE_HASH_HEADER = "Rule Hash";
+
+    /** The rule hash column's width: 64 hexadecimal characters. */
+    private static final int RULE_HASH_COLUMN_WIDTH = 66 * 256;
+
     /** The RELREC key column's width: its longest value is the spelled-out inference. */
     private static final int RELREC_KEY_COLUMN_WIDTH = 48 * 256;
 
@@ -291,7 +306,13 @@ public final class XlsxReportWriter implements ReportWriter
                     SUMMARY_COLUMNS, wrapStyles);
             fillList(wb, issueDetailsSheet(wb), issueDetailRows(aSections), DETAIL_COLUMNS,
                     wrapStyles);
-            fillList(wb, rulesReportSheet(wb), aSections.rulesReport(), RULES_COLUMNS, wrapStyles);
+            // RSD-C17: the rule_hash column only when a row carries one, so a report of a run that
+            // recorded no hash (an older engine's sections, a fixture) keeps its sheet unchanged
+            List<Map<String, Object>> rules = aSections.rulesReport();
+            boolean withHash = rules.stream()
+                    .anyMatch(r -> r.get(ReportSections.RULE_HASH) != null);
+            fillList(wb, rulesReportSheet(wb, withHash), rules,
+                    withHash ? RULES_COLUMNS_WITH_HASH : RULES_COLUMNS, wrapStyles);
             fillList(wb, skippedRulesSheet(wb), aSections.skippedRules(), SKIPPED_COLUMNS,
                     wrapStyles);
 
@@ -384,6 +405,43 @@ public final class XlsxReportWriter implements ReportWriter
             cell.setCellValue(label);
             sheet.setColumnWidth(firstCountCol + i, appendedColumnWidth(label));
         }
+        return sheet;
+    }
+
+
+    /**
+     * {@link #rulesReportSheet(XSSFWorkbook)}, with the {@value #RULE_HASH_HEADER} header appended
+     * after the v2-only ones when {@code aWithHash} (RSD-C17) and the cell is still blank.
+     *
+     * @param aWorkbook
+     *            the workbook.
+     * @param aWithHash
+     *            whether the rows carry {@code rule_hash}.
+     * @return the sheet, or {@code null} when the template has none.
+     */
+    static @Nullable Sheet rulesReportSheet(XSSFWorkbook aWorkbook, boolean aWithHash)
+    {
+        Sheet sheet = rulesReportSheet(aWorkbook);
+        if (sheet == null || !aWithHash)
+        {
+            return sheet;
+        }
+        Row header = sheet.getRow(0);
+        int col = RULES_COLUMNS.size();
+        Cell existing = header.getCell(col);
+        if (existing != null && existing.getCellType() == CellType.STRING
+                && !existing.getStringCellValue().isBlank())
+        {
+            return sheet;
+        }
+        Cell styleSource = header.getCell(col - 1);
+        Cell cell = header.getCell(col, MissingCellPolicy.CREATE_NULL_AS_BLANK);
+        if (styleSource != null)
+        {
+            cell.setCellStyle(styleSource.getCellStyle());
+        }
+        cell.setCellValue(RULE_HASH_HEADER);
+        sheet.setColumnWidth(col, RULE_HASH_COLUMN_WIDTH);
         return sheet;
     }
 
@@ -723,6 +781,11 @@ public final class XlsxReportWriter implements ReportWriter
         m.put("HGNC_Version", 26);
         // G-350 V3: the store's codetable state when a rule SKIPped for it (created like row 26)
         m.put("Codetables", 27);
+        // PLAN-feature-rule-view-source-docs RSD-C17: the rule corpus's provenance, present only
+        // when the run's packages.json records it (created like row 26)
+        m.put(ReportSections.RULES_CORPUS_COMMIT, 28);
+        m.put(ReportSections.RULES_CORPUS_VERSION, 29);
+        m.put(ReportSections.RULES_CORPUS_DIRTY, 30);
         return Map.copyOf(m);
     }
 }

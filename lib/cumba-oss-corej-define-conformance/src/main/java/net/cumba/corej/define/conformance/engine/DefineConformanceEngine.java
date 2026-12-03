@@ -193,8 +193,9 @@ public final class DefineConformanceEngine
                     isDoctypeRefusal(e));
         }
 
-        List<ConformanceRule> rules = explicitRules != null ? explicitRules
+        SelectedRules selected = explicitRules != null ? new SelectedRules(explicitRules, null)
                 : selectRules(aInput, version, prePass.version());
+        List<ConformanceRule> rules = selected.rules();
 
         ElementNode root = ElementNodeBuilder.build(document);
         DocumentContext context = new DocumentContext(root, version, aInput.ctProvider(),
@@ -220,7 +221,7 @@ public final class DefineConformanceEngine
         all.addAll(orderingFindings);
         all.addAll(ruleFindings);
         return new DefineConformanceReport(aInput.defineXml().toString(), version, aGeneratedAt,
-                all, executions);
+                all, executions, selected.corpus());
     }
 
 
@@ -309,7 +310,7 @@ public final class DefineConformanceEngine
      * chose. State it with {@code --define-version} instead.</li>
      * </ul>
      */
-    private static List<ConformanceRule> selectRules(DefineConformanceInput aInput, String aVersion,
+    private static SelectedRules selectRules(DefineConformanceInput aInput, String aVersion,
             DefineXmlConverter.@Nullable Version aDetected)
     {
         if (aInput.families().isEmpty() && !aInput.everyPublishedFamily())
@@ -412,8 +413,19 @@ public final class DefineConformanceEngine
                     + " rules but the selected packages hold " + selected.size()
                     + ". If you edited a package by hand, update its ruleCount in packages.json.");
         }
-        return selected;
+        return new SelectedRules(selected, manifest.corpus());
     }
+
+    /**
+     * The rules a run validates with, and the provenance of the corpus they came from ({@code null}
+     * for explicit rules or a manifest without it; RSD-C17 of
+     * {@code PLAN-feature-rule-view-source-docs.md}).
+     */
+    private record SelectedRules(List<ConformanceRule> rules,
+            DefineRulePackageManifest.@Nullable Corpus corpus)
+    {
+    }
+
 
     /**
      * Which families this run resolves packages for.

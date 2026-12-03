@@ -10,6 +10,8 @@ import net.cumba.corej.define.conformance.report.ConformanceFinding;
 import net.cumba.corej.define.conformance.report.ExecutionStatus;
 import net.cumba.corej.define.conformance.report.RuleExecution;
 import net.cumba.corej.define.conformance.report.Severity;
+import net.cumba.corej.define.conformance.rule.DefineRulePackageManifest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The immutable outcome of one {@link DefineConformanceEngine} run (plan §3.4): the findings in
@@ -27,15 +29,42 @@ import net.cumba.corej.define.conformance.report.Severity;
  *            every finding, in emission order
  * @param executions
  *            per-rule execution rows (empty when the document could not be parsed)
+ * @param corpus
+ *            the provenance of the rule corpus the rules came from (its manifest's {@code corpus},
+ *            {@code PLAN-feature-rule-view-source-docs.md} RSD-C17); {@code null} when no corpus
+ *            was read (explicit rules, a document that never reached rule selection) or its
+ *            manifest carries none
  */
 public record DefineConformanceReport(String defineXml, String defineVersion, Instant generatedAt,
-        List<ConformanceFinding> findings, List<RuleExecution> executions)
+        List<ConformanceFinding> findings, List<RuleExecution> executions,
+        DefineRulePackageManifest.@Nullable Corpus corpus)
 {
 
     public DefineConformanceReport
     {
         findings = List.copyOf(findings);
         executions = List.copyOf(executions);
+    }
+
+
+    /**
+     * A report without corpus provenance.
+     *
+     * @param defineXml
+     *            see the record
+     * @param defineVersion
+     *            see the record
+     * @param generatedAt
+     *            see the record
+     * @param findings
+     *            see the record
+     * @param executions
+     *            see the record
+     */
+    public DefineConformanceReport(String defineXml, String defineVersion, Instant generatedAt,
+            List<ConformanceFinding> findings, List<RuleExecution> executions)
+    {
+        this(defineXml, defineVersion, generatedAt, findings, executions, null);
     }
 
 

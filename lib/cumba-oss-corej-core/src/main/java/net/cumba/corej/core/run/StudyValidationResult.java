@@ -70,12 +70,17 @@ import net.cumba.datatable.report.ValidationReport;
  *            shows a run's notes beside its report shows these (the data browser's run notes, owner
  *            2026-11-24 MD8-UI); not written to the JSON validation report. Empty when every named
  *            id selected something
+ * @param ruleHashes
+ *            each loaded rule's content hash ({@code net.cumba.corej.core.RuleContentHash}, over
+ *            the package entry it was loaded from), keyed by CORE id: the {@code rule_hash} of the
+ *            report's {@code Rules_Report} rows ({@code PLAN-feature-rule-view-source-docs}
+ *            RSD-C17). Empty for a result built outside a run
  */
 public record StudyValidationResult(ValidationReport report,
         ReportAssembler.Conformance conformance, List<ReportAssembler.DatasetInfo> datasets,
         List<Rule> rules, int findingCount, double totalRuntimeSeconds,
         List<DatasetExecutionSummary> executionSummaries, Map<String, Rule> generatedRules,
-        Set<String> bundledCoreIds, List<String> selectionWarnings)
+        Set<String> bundledCoreIds, List<String> selectionWarnings, Map<String, String> ruleHashes)
 {
 
     public StudyValidationResult
@@ -89,6 +94,42 @@ public record StudyValidationResult(ValidationReport report,
         generatedRules = generatedRules == null ? Map.of() : Map.copyOf(generatedRules);
         bundledCoreIds = bundledCoreIds == null ? Set.of() : Set.copyOf(bundledCoreIds);
         selectionWarnings = selectionWarnings == null ? List.of() : List.copyOf(selectionWarnings);
+        ruleHashes = ruleHashes == null ? Map.of() : Map.copyOf(ruleHashes);
+    }
+
+
+    /**
+     * A result without rule content hashes: a result built outside a run.
+     *
+     * @param report
+     *            see the record
+     * @param conformance
+     *            see the record
+     * @param datasets
+     *            see the record
+     * @param rules
+     *            see the record
+     * @param findingCount
+     *            see the record
+     * @param totalRuntimeSeconds
+     *            see the record
+     * @param executionSummaries
+     *            see the record
+     * @param generatedRules
+     *            see the record
+     * @param bundledCoreIds
+     *            see the record
+     * @param selectionWarnings
+     *            see the record
+     */
+    public StudyValidationResult(ValidationReport report, ReportAssembler.Conformance conformance,
+            List<ReportAssembler.DatasetInfo> datasets, List<Rule> rules, int findingCount,
+            double totalRuntimeSeconds, List<DatasetExecutionSummary> executionSummaries,
+            Map<String, Rule> generatedRules, Set<String> bundledCoreIds,
+            List<String> selectionWarnings)
+    {
+        this(report, conformance, datasets, rules, findingCount, totalRuntimeSeconds,
+                executionSummaries, generatedRules, bundledCoreIds, selectionWarnings, Map.of());
     }
 
 
@@ -121,7 +162,7 @@ public record StudyValidationResult(ValidationReport report,
             Map<String, Rule> generatedRules, Set<String> bundledCoreIds)
     {
         this(report, conformance, datasets, rules, findingCount, totalRuntimeSeconds,
-                executionSummaries, generatedRules, bundledCoreIds, List.of());
+                executionSummaries, generatedRules, bundledCoreIds, List.of(), Map.of());
     }
 
 
@@ -157,7 +198,7 @@ public record StudyValidationResult(ValidationReport report,
     private ReportAssembler assembler()
     {
         return new ReportAssembler().report(report).conformance(conformance).datasets(datasets)
-                .rules(rules).ruleRuntimesMillis(ruleRuntimesByCoreId())
+                .rules(rules).ruleHashes(ruleHashes).ruleRuntimesMillis(ruleRuntimesByCoreId())
                 .datasetRuntimesMillis(datasetRuntimesByKey()).bundledCoreIds(bundledCoreIds)
                 // RV-15 / RD-6: the per-rule re-check facts (executed / capped data sets)
                 .executionSummaries(executionSummaries);

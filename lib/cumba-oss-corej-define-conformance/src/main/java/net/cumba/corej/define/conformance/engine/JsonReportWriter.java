@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import net.cumba.corej.define.conformance.report.ConformanceFinding;
 import net.cumba.corej.define.conformance.report.RuleExecution;
+import net.cumba.corej.define.conformance.rule.DefineRulePackageManifest;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,6 +27,7 @@ import org.jspecify.annotations.Nullable;
  *   "defineXml": "...",
  *   "defineVersion": "2.1",
  *   "generatedAt": "2026-07-03T…Z",
+ *   "rulesCorpusCommit": "…", "rulesCorpusVersion": "…",   (only when the manifest records them)
  *   "summary": {
  *     "findingsByCategory": { "SCHEMA": { "ERROR": 3 }, "PMDA": { "REJECT": 1 } },
  *     "executionsByStatus": { "EXECUTED": 40, "SKIPPED_MISSING_CT": 6 },
@@ -65,6 +67,18 @@ public final class JsonReportWriter
         root.put("defineXml", aReport.defineXml());
         root.put("defineVersion", aReport.defineVersion());
         root.put("generatedAt", aReport.generatedAt().toString());
+        // PLAN-feature-rule-view-source-docs RSD-C17: the corpus the rules came from, only when its
+        // manifest records it (a report over an older corpus is unchanged)
+        DefineRulePackageManifest.@Nullable Corpus corpus = aReport.corpus();
+        if (corpus != null)
+        {
+            putIfPresent(root, "rulesCorpusCommit", corpus.commit());
+            putIfPresent(root, "rulesCorpusVersion", corpus.version());
+            if (corpus.dirty())
+            {
+                root.put("rulesCorpusDirty", true);
+            }
+        }
 
         ObjectNode summary = root.putObject("summary");
         ObjectNode byCategory = summary.putObject("findingsByCategory");

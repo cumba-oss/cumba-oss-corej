@@ -1,5 +1,6 @@
 package net.cumba.corej.define.conformance.rule;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,7 +45,8 @@ import org.jspecify.annotations.Nullable;
  * </p>
  */
 public record DefineRulePackageManifest(@JsonProperty("generatedFrom") String generatedFrom,
-        @JsonProperty("packages") List<Entry> packages)
+        @JsonProperty("packages") List<Entry> packages,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("corpus") @Nullable Corpus corpus)
 {
 
     /** The conventional file name, beside the packages it indexes. */
@@ -57,10 +59,54 @@ public record DefineRulePackageManifest(@JsonProperty("generatedFrom") String ge
     private static final ObjectMapper READER = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
+    /**
+     * Null-safe canonicalisation. {@code corpus} ({@code PLAN-feature-rule-view-source-docs.md}
+     * RSD-C17) is the provenance of the corpus build that wrote the manifest, {@code null} for a
+     * manifest without it; it is written only when present, and an engine that predates it reads
+     * past it (the lenient reader).
+     */
     public DefineRulePackageManifest
     {
         packages = packages == null ? List.of() : List.copyOf(packages);
     }
+
+
+    /**
+     * A manifest without corpus provenance — every manifest written before it.
+     *
+     * @param generatedFrom
+     *            the provenance string
+     * @param packages
+     *            the package entries
+     */
+    public DefineRulePackageManifest(String generatedFrom, List<Entry> packages)
+    {
+        this(generatedFrom, packages, null);
+    }
+
+    /**
+     * The provenance of the corpus build that wrote a manifest — the same shape as the data corpus'
+     * {@code RulePackageManifest.Corpus} (this module does not depend on {@code corej-core}, see
+     * the class comment): the commit, the corpus artifact's version, the commit time and whether
+     * the build's working tree had uncommitted changes. A {@code null} text is not written.
+     *
+     * @param commit
+     *            the full commit id, or {@code null}
+     * @param version
+     *            the corpus artifact's version, or {@code null}
+     * @param commitTime
+     *            the commit time as the build recorded it, or {@code null}
+     * @param dirty
+     *            whether the build's working tree had uncommitted changes
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Corpus(@JsonProperty("commit") @Nullable String commit,
+            @JsonProperty("version") @Nullable String version,
+            @JsonProperty("commitTime") @Nullable String commitTime,
+            @JsonProperty("dirty") boolean dirty)
+    {
+    }
+
 
     /**
      * One shipped package: its file name and the {@code (family, version)} it holds.
