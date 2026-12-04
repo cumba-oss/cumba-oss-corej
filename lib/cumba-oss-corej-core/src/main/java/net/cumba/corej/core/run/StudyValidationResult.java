@@ -74,7 +74,9 @@ import net.cumba.datatable.report.ValidationReport;
  *            each loaded rule's content hash ({@code net.cumba.corej.core.RuleContentHash}, over
  *            the package entry it was loaded from), keyed by CORE id: the {@code rule_hash} of the
  *            report's {@code Rules_Report} rows ({@code PLAN-feature-rule-view-source-docs}
- *            RSD-C17). Empty for a result built outside a run
+ *            RSD-C17). An id whose loaded entries differ (a sponsor redefinition, per-package
+ *            {@code Scope} variants) has none, so its row records no {@code rule_hash}, as for a
+ *            report of an older engine or a foreign report. Empty for a result built outside a run
  */
 public record StudyValidationResult(ValidationReport report,
         ReportAssembler.Conformance conformance, List<ReportAssembler.DatasetInfo> datasets,
