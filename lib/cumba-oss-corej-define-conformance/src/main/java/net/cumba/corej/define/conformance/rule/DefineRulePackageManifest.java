@@ -97,13 +97,14 @@ public record DefineRulePackageManifest(@JsonProperty("generatedFrom") String ge
      * @param commitTime
      *            the commit time as the build recorded it, or {@code null}
      * @param dirty
-     *            whether the build's working tree had uncommitted changes
+     *            whether the build's working tree had uncommitted changes, or {@code null} when the
+     *            build could not tell (not written; never {@code false} for unknown)
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Corpus(@JsonProperty("commit") @Nullable String commit,
             @JsonProperty("version") @Nullable String version,
             @JsonProperty("commitTime") @Nullable String commitTime,
-            @JsonProperty("dirty") boolean dirty)
+            @JsonProperty("dirty") @Nullable Boolean dirty)
     {
     }
 

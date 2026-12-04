@@ -74,7 +74,7 @@ public final class JsonReportWriter
         {
             putIfPresent(root, "rulesCorpusCommit", corpus.commit());
             putIfPresent(root, "rulesCorpusVersion", corpus.version());
-            if (corpus.dirty())
+            if (Boolean.TRUE.equals(corpus.dirty()))
             {
                 root.put("rulesCorpusDirty", true);
             }

@@ -2341,7 +2341,8 @@ public final class ReportAssembler
             {
                 rulesCorpusCommit = aCorpus == null ? null : aCorpus.commit();
                 rulesCorpusVersion = aCorpus == null ? null : aCorpus.version();
-                rulesCorpusDirty = aCorpus != null && aCorpus.dirty();
+                // an unknown tree state (null) is not dirty: the key is written only when true
+                rulesCorpusDirty = aCorpus != null && Boolean.TRUE.equals(aCorpus.dirty());
                 return this;
             }
 

@@ -19,12 +19,17 @@ import java.util.TreeMap;
  * rule package, as lower-case hex ({@code PLAN-feature-rule-view-source-docs.md} RSD-C17).
  *
  * <p>
- * The entry is what executes: a documentation or {@code Source} edit (which the release trim drops)
- * leaves it unchanged, a {@code Check} / {@code Scope} / {@code Outcome} change moves it. The
- * engine hashes the entry it loads and records the value per rule in the report's
- * {@code Rules_Report} ({@code rule_hash}); the corpus generator hashes the same entry into its
- * source bundle. Both call this class, so a viewer can tell "the rule as run" from "a different
- * rule" by comparing two strings, whatever corpus commit either side names.
+ * The hash covers the WHOLE entry, which is more than what executes: besides {@code Check},
+ * {@code Scope}, {@code Outcome} and {@code Core} it holds the rule's {@code Description},
+ * {@code Executability} and {@code Authorities} (the authority rule ids), so a wording edit of the
+ * description or a re-cited authority id moves it as a logic change does. What the package does not
+ * carry leaves it unchanged: the rule's {@code Source} block and its documentation file (citations,
+ * cited guidance), which the corpus generator leaves out of every package. The engine hashes the
+ * entry it loads and records the value per rule in the report's {@code Rules_Report}
+ * ({@code rule_hash}); the corpus generator hashes the same entry into its source bundle. Both call
+ * this class, so a viewer can tell "the rule as run" from "a different rule" by comparing two
+ * strings, whatever corpus commit either side names; a difference says the entry changed, not that
+ * the logic did (Q11 review L1-1).
  * </p>
  *
  * <p>

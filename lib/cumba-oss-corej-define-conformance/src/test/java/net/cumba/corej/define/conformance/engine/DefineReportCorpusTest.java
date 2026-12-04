@@ -2,6 +2,7 @@ package net.cumba.corej.define.conformance.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -95,6 +96,22 @@ class DefineReportCorpusTest
         assertEquals(CORPUS, DefineRulePackageManifest.load(corpus(aDir, CORPUS)).corpus());
         assertFalse(manifestText(null).contains("corpus"), manifestText(null));
         assertNull(new DefineRulePackageManifest("x", List.of()).corpus());
+    }
+
+
+    /** Q11 review L1-4: no {@code dirty} key reads as unknown, and is written back as none. */
+    @Test
+    void anUnknownTreeStateIsNoKeyAndReadsAsUnknown(@TempDir Path aDir) throws IOException
+    {
+        Path dir = corpus(aDir, CORPUS);
+        Files.writeString(dir.resolve(DefineRulePackageManifest.FILE_NAME),
+                manifestText(CORPUS).replace(",\"dirty\":false", ""), StandardCharsets.UTF_8);
+        Corpus unknown = DefineRulePackageManifest.load(dir).corpus();
+        assertNotNull(unknown);
+        Object dirty = unknown.dirty();
+        assertNull(dirty, "unknown, not false");
+        assertFalse(manifestText(unknown).contains("dirty"), manifestText(unknown));
+        assertFalse(written(aDir, unknown).has("rulesCorpusDirty"), "unknown is not dirty");
     }
 
 

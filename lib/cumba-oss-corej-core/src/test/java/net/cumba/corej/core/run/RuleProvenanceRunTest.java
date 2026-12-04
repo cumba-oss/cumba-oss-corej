@@ -41,7 +41,12 @@ import org.junit.jupiter.api.io.TempDir;
  * only when it says so); the frozen v1 projection never carries them;</li>
  * <li>every {@code Rules_Report} row's {@code rule_hash} is {@link RuleContentHash} of the package
  * entry the rule was loaded from — computed here independently from the package file — stable
- * across two runs, the {@code -A} sibling its own; v1 carries none.</li>
+ * across two runs, the {@code -A} sibling its own; v1 carries none;</li>
+ * <li>an id whose loaded entries carry more than one hash (a sponsor file re-defining a corpus id,
+ * per-package {@code Scope} variants run as one rule) records none: no single entry is the rule as
+ * run (Q11 review M1-2); an id carried identically by two packages records its one hash;</li>
+ * <li>the corpus provenance is stamped only when a selected file is an entry of the rules
+ * directory's manifest: a run of sponsor files alone names no corpus (Q11 review M1-3).</li>
  * </ul>
  */
 class RuleProvenanceRunTest
@@ -87,11 +92,35 @@ class RuleProvenanceRunTest
 
     private StudyValidationResult run(Path aRules) throws IOException
     {
+        return run(aRules, List.of("corej-custom-1-0", "corej-other-1-0"), List.of());
+    }
+
+
+    private StudyValidationResult run(Path aRules, List<String> aPackages, List<Path> aFiles)
+        throws IOException
+    {
         StudyValidationParams params = StudyValidationParams.builder().manager(Study.manager())
                 .dataLibrary(tempDir.toString()).rulesDir(aRules.toString())
-                .rulesPackages(List.of("corej-custom-1-0", "corej-other-1-0"))
+                .rulesPackages(aPackages).rulesFiles(aFiles.stream().map(Path::toString).toList())
                 .metadataProducts(List.of("standards/custom/1-0")).build();
         return new StudyValidationService("0.0.0-test").validate(params);
+    }
+
+
+    /** A sponsor rule file outside the rules directory, holding the given rule entries. */
+    private Path sponsorFile(String aRules) throws IOException
+    {
+        Path dir = Files.createDirectories(tempDir.resolve("sponsor-" + System.nanoTime()));
+        return Files.writeString(dir.resolve("rules-sponsor.json"),
+                "{\"rules\": {" + aRules + "}}");
+    }
+
+
+    /** Every {@code Rules_Report} row of an id. */
+    private static List<Map<String, Object>> rowsOf(StudyValidationResult aResult, String aId)
+    {
+        return rulesReport(aResult.sections().toCombinedExportDocument()).stream()
+                .filter(r -> aId.equals(r.get("core_id"))).toList();
     }
 
 
@@ -164,6 +193,71 @@ class RuleProvenanceRunTest
                 "the -A sibling records its own entry");
 
         assertEquals(first.ruleHashes(), run(rules).ruleHashes(), "stable across two loads");
+    }
+
+
+    @Test
+    void aSponsorFileRedefiningACorpusIdRecordsNoHashForEitherVariant() throws IOException
+    {
+        Path rules = corpus(CORPUS);
+        Path sponsor = sponsorFile(rule("COREJ-X-0001", "empty(USUBJID)"));
+        StudyValidationResult result = run(rules, List.of("corej-custom-1-0"), List.of(sponsor));
+
+        List<Map<String, Object>> rows = rowsOf(result, "COREJ-X-0001");
+        assertEquals(2, rows.size(), "both variants run (OneRulePerId DIFFERENT): " + rows);
+        assertTrue(rows.stream().noneMatch(r -> r.containsKey("rule_hash")),
+                "two entries, two hashes: no row may claim one of them - " + rows);
+        assertFalse(result.ruleHashes().containsKey("COREJ-X-0001"),
+                result.ruleHashes().toString());
+        assertTrue(result.ruleHashes().containsKey("COREJ-X-0001-A"),
+                "an unshared id keeps its hash");
+    }
+
+
+    @Test
+    void scopeVariantsRunAsOneRuleRecordNoHashButAnIdenticalPairRecordsItsOne() throws IOException
+    {
+        Path dir = Files.createDirectory(tempDir.resolve("rules-variants"));
+        String scoped = rule("COREJ-Z-0001", "not empty(USUBJID)");
+        String otherScope = scoped.replace("[\"DM\"]", "[\"DM\", \"AE\"]");
+        String same = rule("COREJ-Z-0002", "not empty(USUBJID)");
+        Files.writeString(dir.resolve(MAIN), "{\"rules\": {" + scoped + ",\n" + same + "}}");
+        Files.writeString(dir.resolve(OTHER), "{\"rules\": {" + otherScope + ",\n" + same + "}}");
+        new RulePackageManifest("test", List.of(
+                new RulePackageManifest.Entry(MAIN, "COREJ", "custom", "1-0", 2, List.of()),
+                new RulePackageManifest.Entry(OTHER, "COREJ", "other", "1-0", 2, List.of())),
+                Map.of(), CORPUS).writeTo(dir);
+        StudyValidationResult result = run(dir);
+
+        List<Map<String, Object>> scopeRows = rowsOf(result, "COREJ-Z-0001");
+        assertEquals(1, scopeRows.size(), "Scope-only variants run once: " + scopeRows);
+        assertFalse(scopeRows.getFirst().containsKey("rule_hash"),
+                "the union of two entries is neither entry - " + scopeRows);
+
+        JsonNode pkg = MAPPER.readTree(dir.resolve(MAIN).toFile());
+        List<Map<String, Object>> sameRows = rowsOf(result, "COREJ-Z-0002");
+        assertEquals(1, sameRows.size(), String.valueOf(sameRows));
+        assertEquals(RuleContentHash.of(pkg.get("rules").get("COREJ-Z-0002")),
+                sameRows.getFirst().get("rule_hash"), "identical entries: their one hash");
+        assertEquals(Map.of("COREJ-Z-0002", sameRows.getFirst().get("rule_hash")),
+                result.ruleHashes());
+    }
+
+
+    @Test
+    void aRunOfSponsorFilesAloneNamesNoCorpusButACorpusFileByPathDoes() throws IOException
+    {
+        Path rules = corpus(CORPUS);
+        Path sponsor = sponsorFile(rule("COREJ-S-0001", "not empty(USUBJID)"));
+        Map<String, Object> alone = run(rules, List.of(), List.of(sponsor)).sections()
+                .toCombinedExportDocument();
+        assertFalse(details(alone).keySet().stream().anyMatch(k -> k.startsWith("Rules_Corpus")),
+                "no corpus package ran - " + details(alone).keySet());
+
+        Map<String, Object> byPath = run(rules, List.of(), List.of(sponsor, rules.resolve(OTHER)))
+                .sections().toCombinedExportDocument();
+        assertEquals(CORPUS.commit(), details(byPath).get("Rules_Corpus_Commit"),
+                "a manifest entry selected by its path is the corpus");
     }
 
     /** A manager serving a two-subject DM. */

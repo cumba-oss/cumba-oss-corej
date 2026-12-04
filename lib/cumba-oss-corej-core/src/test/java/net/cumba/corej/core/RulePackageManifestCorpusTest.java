@@ -2,6 +2,7 @@ package net.cumba.corej.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,6 +52,30 @@ class RulePackageManifestCorpusTest
         String partial = Files.readString(aDir.resolve(RulePackageManifest.FILE_NAME));
         assertFalse(partial.contains("\"commit\""), "a null text is not written: " + partial);
         assertEquals(dirtyNoCommit, RulePackageManifest.load(aDir).corpus());
+    }
+
+
+    /**
+     * Q11 review L1-4: a build that cannot tell its working tree's state (no
+     * {@code git.properties}) records the dirty flag as unknown - no key - never as {@code false},
+     * which would claim a clean tree; reading such a manifest keeps it unknown.
+     */
+    @Test
+    void anUnknownTreeStateIsNoKeyAndReadsAsUnknown(@TempDir Path aDir) throws IOException
+    {
+        Files.writeString(aDir.resolve(RulePackageManifest.FILE_NAME), """
+                {"generatedFrom": "rules-src", "packages": [],
+                 "corpus": {"version": "0.1.0-SNAPSHOT"}}
+                """);
+        Corpus unknown = RulePackageManifest.load(aDir).corpus();
+        assertNotNull(unknown);
+        Object dirty = unknown.dirty();
+        assertNull(dirty, "unknown, not false");
+
+        Path again = Files.createDirectory(aDir.resolve("again"));
+        new RulePackageManifest("rules-src", entries()).withCorpus(unknown).writeTo(again);
+        String text = Files.readString(again.resolve(RulePackageManifest.FILE_NAME));
+        assertFalse(text.contains("dirty"), "an unknown state writes no key: " + text);
     }
 
 

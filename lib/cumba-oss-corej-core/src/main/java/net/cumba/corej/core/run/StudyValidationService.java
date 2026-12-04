@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -676,8 +677,9 @@ public final class StudyValidationService
                 // re-resolved here, so the header cannot name a different number.
                 .issueLimitPerRule(validator.getMaxErrorsPerRule())
                 .totalRuntimeSeconds(elapsedSeconds).coreEngineVersion(coreEngineVersion)
-                // RSD-C17: the corpus the selected packages came from, as their manifest says
-                .rulesCorpus(selection.manifest().corpus()).build();
+                // RSD-C17: the corpus the selected packages came from, as their manifest says -
+                // only when one of them is a manifest entry (Q11 review M1-3)
+                .rulesCorpus(selection.corpus()).build();
 
         int findingCount = countFindings(report);
         LOGGER.log(System.Logger.Level.INFO,
@@ -2596,10 +2598,15 @@ public final class StudyValidationService
      *            every standard those packages declare, in package order
      * @param manifest
      *            the rules directory's {@code packages.json}, whose rule-id map the run applies
+     * @param corpus
+     *            the manifest's corpus provenance when at least one selected file is one of its
+     *            entries, else {@code null}: a run of sponsor files alone ran no package of that
+     *            corpus and must not name it (Q11 review M1-3)
      */
     record RuleSelection(SequencedSet<Path> files,
             List<net.cumba.corej.core.model.StandardRef> declared,
-            net.cumba.corej.core.RulePackageManifest manifest)
+            net.cumba.corej.core.RulePackageManifest manifest,
+            net.cumba.corej.core.RulePackageManifest.@Nullable Corpus corpus)
     {
     }
 
@@ -2711,7 +2718,37 @@ public final class StudyValidationService
         {
             declared.addAll(declaredStandards(pack, RulePackageLoader.load(pack), manifest));
         }
-        return new RuleSelection(selected, List.copyOf(declared), manifest);
+        return new RuleSelection(selected, List.copyOf(declared), manifest,
+                selectsAManifestEntry(rulesDir, manifest, selected) ? manifest.corpus() : null);
+    }
+
+
+    /**
+     * Whether a selected file is one of the manifest's entries, compared by real path: a package
+     * named by short name resolves inside the rules directory, a {@code --rules-file} through its
+     * folder's real path ({@link #packageFileOf}), and either may name a corpus package.
+     */
+    private static boolean selectsAManifestEntry(Path aRulesDir,
+            net.cumba.corej.core.RulePackageManifest aManifest, SequencedSet<Path> aSelected)
+    {
+        Set<Path> entries = new HashSet<>();
+        for (net.cumba.corej.core.RulePackageManifest.Entry entry : aManifest.packages())
+        {
+            Path real = realPathOrNull(aRulesDir.resolve(entry.file()));
+            if (real != null)
+            {
+                entries.add(real);
+            }
+        }
+        for (Path file : aSelected)
+        {
+            Path real = realPathOrNull(file);
+            if (real != null && entries.contains(real))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -2772,14 +2809,35 @@ public final class StudyValidationService
         }
         List<Rule> rules = OneRulePerId.collapse(all);
         attachFormerScopes(rules, idMap);
+        // RSD-C17 / Q11 review M1-2: an id records a hash only when every entry the run loaded
+        // for it has that one hash. The report has one rule_hash per id, so with two - a sponsor
+        // file re-defining a corpus id (both variants run), per-package Scope variants run as
+        // one rule over their union (OneRulePerId) - no single entry is the rule as run, and
+        // naming one would let a reader call the other "the rule as run". Such an id records
+        // none (a reader then says it cannot tell). Identical entries share their one hash.
+        Map<String, String> hashOfId = new LinkedHashMap<>();
+        Set<String> ambiguous = new HashSet<>();
+        for (OneRulePerId.Loaded loaded : all)
+        {
+            String id = loaded.rule().effectiveId();
+            if (id == null)
+            {
+                continue;
+            }
+            String hash = hashOf.get(loaded.rule());
+            String known = hashOfId.putIfAbsent(id, hash == null ? "" : hash);
+            if (hash == null || (known != null && !known.equals(hash)))
+            {
+                ambiguous.add(id);
+            }
+        }
         Map<String, String> ruleHashes = new LinkedHashMap<>();
         for (Rule rule : rules)
         {
-            String hash = hashOf.get(rule);
             String id = rule.effectiveId();
-            if (hash != null && id != null)
+            if (id != null && !ambiguous.contains(id))
             {
-                ruleHashes.putIfAbsent(id, hash);
+                ruleHashes.putIfAbsent(id, hashOfId.get(id));
             }
         }
         return new LoadedRules(rules, idMap, ruleHashes);
@@ -2798,7 +2856,7 @@ public final class StudyValidationService
         {
             return;
         }
-        Set<String> loaded = new java.util.HashSet<>();
+        Set<String> loaded = new HashSet<>();
         for (Rule r : aRules)
         {
             loaded.add(r.effectiveId());
@@ -3414,7 +3472,7 @@ public final class StudyValidationService
         {
             return rules;
         }
-        Set<String> loadedIds = new java.util.HashSet<>();
+        Set<String> loadedIds = new HashSet<>();
         for (Rule r : rules)
         {
             String id = coreIdOf(r);

@@ -145,13 +145,16 @@ public record RulePackageManifest(@JsonProperty("generatedFrom") String generate
      * @param commitTime
      *            the commit time, or {@code null}
      * @param dirty
-     *            whether the corpus build ran on a working tree with uncommitted changes
+     *            whether the corpus build ran on a working tree with uncommitted changes, or
+     *            {@code null} when the build could not tell (no git checkout): unknown is not
+     *            written, never written as {@code false}, which would claim a clean tree (Q11
+     *            review L1-4)
      */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record Corpus(@JsonProperty("commit") @Nullable String commit,
             @JsonProperty("version") @Nullable String version,
             @JsonProperty("commitTime") @Nullable String commitTime,
-            @JsonProperty("dirty") boolean dirty)
+            @JsonProperty("dirty") @Nullable Boolean dirty)
     {
     }
 
