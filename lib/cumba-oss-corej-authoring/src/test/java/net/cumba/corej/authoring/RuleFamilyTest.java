@@ -1,7 +1,11 @@
 package net.cumba.corej.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class RuleFamilyTest
@@ -48,5 +52,22 @@ class RuleFamilyTest
         assertEquals("core", RuleFamily.fileToken("CORE-000351"));
         assertEquals("cdisc", RuleFamily.fileToken("CDISC-AD0059"));
         assertEquals("pmda", RuleFamily.fileToken("PMDA-SD0001"));
+    }
+
+
+    /**
+     * {@code PLAN-feature-rule-editor-packaging} PK-C2: the family rosters the release split reads
+     * (moved from the corpus's {@code CorpusPaths}): disjoint, DRAFT the one unreleased family.
+     */
+    @Test
+    void theRostersAreDisjointAndDraftIsUnreleased()
+    {
+        assertEquals(List.of("CDISC", "COREJ", "FDA", "PMDA"), RuleFamily.RELEASED);
+        assertEquals(List.of("DRAFT"), RuleFamily.UNRELEASED);
+        Set<String> both = new HashSet<>(RuleFamily.RELEASED);
+        both.retainAll(RuleFamily.UNRELEASED);
+        assertTrue(both.isEmpty(), "a family is released or not, never both: " + both);
+        assertEquals("DRAFT", RuleFamily.of("DRAFT-000001"));
+        assertEquals("COREJ", RuleFamily.of("COREJ-SDTM-0001"));
     }
 }

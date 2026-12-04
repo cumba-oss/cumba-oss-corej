@@ -92,11 +92,29 @@ public final class PackageStandardsMap
         {
             throw new IOException("required packaging input missing: " + p.toAbsolutePath());
         }
-        JsonNode root = JSON.readTree(Files.readString(p));
+        return parse(Files.readString(p), p.toAbsolutePath().toString());
+    }
+
+
+    /**
+     * The map of one {@code package-standards.json} text — what {@link #load} reads from the file,
+     * for a caller that holds the text but no corpus tree (the rule editor reads it from a branch).
+     *
+     * @param aJson
+     *            the file's text
+     * @param aSource
+     *            where the text came from, named by a refusal
+     * @return the parsed map
+     * @throws IOException
+     *             if the text is no JSON or has no {@code standards} object
+     */
+    public static PackageStandardsMap parse(String aJson, String aSource) throws IOException
+    {
+        JsonNode root = JSON.readTree(aJson);
         JsonNode s = root.get("standards");
         if (s == null || !s.isObject())
         {
-            throw new IOException("no 'standards' object in " + p.toAbsolutePath());
+            throw new IOException("no 'standards' object in " + aSource);
         }
         return new PackageStandardsMap(s);
     }

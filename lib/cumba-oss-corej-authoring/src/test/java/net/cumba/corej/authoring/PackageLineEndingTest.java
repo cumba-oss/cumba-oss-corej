@@ -65,6 +65,11 @@ class PackageLineEndingTest
         String serializedHere = AuthoredRuleAssembler
                 .serialize(PackageWindowsSeparatorWrite.node());
         String writtenHere = RulePackageConverter.writePackage(PackageWindowsSeparatorWrite.node());
+        String manifest = Files.readString(forked.resolve(PackageWindowsSeparatorWrite.MANIFEST));
+        String manifestHere = PackageWindowsSeparatorWrite.manifest(true);
+        String plain = Files
+                .readString(forked.resolve(PackageWindowsSeparatorWrite.MANIFEST_PLAIN));
+        String plainHere = PackageWindowsSeparatorWrite.manifest(false);
         assertAll(
                 // 2. no CR, one assertion per writer
                 () -> assertEquals(-1, serialized.indexOf('\r'),
@@ -73,7 +78,21 @@ class PackageLineEndingTest
                         "RulePackageConverter.writePackage wrote a \\r (offset)"),
                 // 3. identical to the in-process writes of the same node
                 () -> assertEquals(serializedHere, serialized, "serialize: fork vs in-process"),
-                () -> assertEquals(writtenHere, written, "writePackage: fork vs in-process"));
+                () -> assertEquals(writtenHere, written, "writePackage: fork vs in-process"),
+                () -> assertEquals(-1, manifest.indexOf('\r'),
+                        "PackageManifestBuilder.text wrote a \\r (offset)"),
+                () -> assertTrue(
+                        manifestHere.contains("\"ruleIdMap\"")
+                                && manifestHere.contains("\"license\"")
+                                && manifestHere.contains("\"corpus\""),
+                        "anti-vacuity: every manifest writer ran"),
+                () -> assertEquals(manifestHere, manifest, "manifest text: fork vs in-process"),
+                () -> assertEquals(-1, plain.indexOf('\r'),
+                        "PackageManifestBuilder.text without an id-map row wrote a \\r (offset)"),
+                () -> assertTrue(
+                        plainHere.contains("\"license\"") && !plainHere.contains("\"ruleIdMap\""),
+                        "anti-vacuity: the licence section is the last writer"),
+                () -> assertEquals(plainHere, plain, "plain manifest text: fork vs in-process"));
         // 4. no movement on a \n host: the pre-fix writer shapes give the same text
         if ("\n".equals(host))
         {

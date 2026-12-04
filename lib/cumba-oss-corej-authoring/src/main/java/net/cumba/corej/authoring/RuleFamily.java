@@ -1,5 +1,6 @@
 package net.cumba.corej.authoring;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -30,6 +31,17 @@ import java.util.Locale;
  */
 public final class RuleFamily
 {
+
+    /**
+     * The released families: their packages ship ({@code rules-release/}, the editor's release
+     * export). The release split refuses a family in neither {@link #RELEASED} nor
+     * {@link #UNRELEASED} instead of shipping it by default ({@link PackageExporter}); the corpus
+     * holds its family directories equal to the union of the two rosters, the two disjoint.
+     */
+    public static final List<String> RELEASED = List.of("CDISC", "COREJ", "FDA", "PMDA");
+
+    /** The families authored, generated and tested but never released. */
+    public static final List<String> UNRELEASED = List.of("DRAFT");
 
     private RuleFamily()
     {

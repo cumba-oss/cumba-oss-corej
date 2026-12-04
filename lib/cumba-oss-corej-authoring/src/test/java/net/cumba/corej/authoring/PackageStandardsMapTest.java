@@ -143,4 +143,38 @@ class PackageStandardsMapTest
                 "a directory is not the map");
         assertEquals(List.of(), PackageStandardsMap.loadOrEmpty(aBase).forPackage("SDTMIG", "3.4"));
     }
+
+
+    /**
+     * {@code PLAN-feature-rule-editor-packaging} P1: the text form a caller without a corpus tree
+     * uses (the editor reads the file from a branch) answers what the file form answers, and names
+     * the given source in a refusal.
+     */
+    @Test
+    void theTextFormAnswersAsTheFileForm(@TempDir Path aBase) throws IOException
+    {
+        write(aBase, MAP);
+        PackageStandardsMap parsed = PackageStandardsMap.parse(MAP, "branch b");
+        PackageStandardsMap loaded = PackageStandardsMap.load(aBase);
+        for (String[] pkg : new String[][]
+        {
+                {
+                        "ADaMIG", "1.3"
+                },
+                {
+                        "SDTMIG", "3.4"
+                },
+                {
+                        "SENDIG", "3.1"
+                }
+        })
+        {
+            assertEquals(loaded.forPackage(pkg[0], pkg[1]), parsed.forPackage(pkg[0], pkg[1]));
+        }
+        assertEquals("no 'standards' object in branch b",
+                assertThrows(IOException.class, () -> PackageStandardsMap.parse("{}", "branch b"))
+                        .getMessage());
+        assertThrows(IOException.class, () -> PackageStandardsMap.parse("", "branch b"));
+        assertThrows(IOException.class, () -> PackageStandardsMap.parse("{", "branch b"));
+    }
 }
