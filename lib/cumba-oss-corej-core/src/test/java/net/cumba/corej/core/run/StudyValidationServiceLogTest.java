@@ -252,8 +252,10 @@ class StudyValidationServiceLogTest
             }, at(Level.INFO, only(log, "Using data library")).getParameters());
             Object[] loaded = at(Level.INFO, only(log, "rule(s) from")).getParameters();
             assertEquals(1, loaded[0], "one rule in the package");
-            assertEquals(rules.resolve("rules-custom-1-0.json").toAbsolutePath().normalize(),
-                    Path.of(String.valueOf(loaded[1])).toAbsolutePath().normalize());
+            // real paths on both sides: on macOS the temp folder's /var is a link to /private/var,
+            // and the log names the file the loader resolved
+            assertEquals(rules.resolve("rules-custom-1-0.json").toRealPath(),
+                    Path.of(String.valueOf(loaded[1])).toRealPath());
             assertArrayEquals(new Object[]
             {
                     1, " (sequential)"
