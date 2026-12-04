@@ -328,6 +328,23 @@ class RuleTemplatesTest
     }
 
 
+    /** The fallback keeps any leading comment lines with their own line ends (CRLF too). */
+    @Test
+    void theTreeFallbackKeepsALeadingCommentAndACrlfHeader() throws Exception
+    {
+        RuleTemplates.Stripped note = RuleTemplates
+                .strip("# a note\nCore: {Id: \"X\", Status: null}\n");
+        assertTrue(note.text().startsWith("# a note\nCore:\n"), note.text());
+        String crlf = "# C\r\n# S\r\n";
+        RuleTemplates.Stripped s = RuleTemplates
+                .strip(crlf + "Core: {Id: \"X\", Status: null}\r\n");
+        assertEquals(1, s.removed());
+        assertTrue(s.text().startsWith(crlf), s.text());
+        assertEquals(AuthoredRuleAssembler.readYamlTree("Core:\n  Id: \"X\"\n"),
+                AuthoredRuleAssembler.readYamlTree(s.text()));
+    }
+
+
     @Test
     void commentsAndExplicitEmptiesAreHandled() throws JsonProcessingException
     {
