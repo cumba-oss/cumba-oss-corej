@@ -57,6 +57,17 @@ class CorpusLicenseTextTest
     }
 
 
+    /** The rule-file header is the parsed values, as two YAML comment lines. */
+    @Test
+    void theRuleFileHeaderNamesTheParsedLicence()
+    {
+        assertEquals(
+                "# Copyright (C) 2030-2031 Example Holder\n"
+                        + "# SPDX-License-Identifier: EPL-9.0-only\n",
+                CorpusLicenseText.parse(LICENSE).ruleFileHeader());
+    }
+
+
     /** The planted control of the line rule: a value on another line is refused, never searched. */
     @Test
     void aLicenseWithoutItsValuesOnTheirLinesIsRefused()

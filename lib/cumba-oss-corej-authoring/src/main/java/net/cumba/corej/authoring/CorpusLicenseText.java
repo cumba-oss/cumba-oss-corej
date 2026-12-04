@@ -159,6 +159,21 @@ public record CorpusLicenseText(String copyright, String spdx)
 
 
     /**
+     * The licence notice every authored rule file of the corpus opens with — two YAML comment
+     * lines, the copyright statement and the SPDX identifier:
+     * {@code # <copyright>\n# SPDX-License-Identifier: <spdx>\n}. The rule editor writes it into a
+     * new rule's files ({@link RuleTemplates#general}), so a rule names the licence of the corpus
+     * it is authored in, never one this jar knows.
+     *
+     * @return the two header lines, each with its {@code \n}
+     */
+    public String ruleFileHeader()
+    {
+        return "# " + copyright + "\n# SPDX-License-Identifier: " + spdx + "\n";
+    }
+
+
+    /**
      * {@code aManifestJson} with the section as its first key, every other key kept in order; a
      * section already present is replaced. Serialised as the manifest writers do (indented,
      * {@code \n} line ends, one trailing newline).

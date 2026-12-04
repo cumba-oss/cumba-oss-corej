@@ -28,6 +28,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RuleTemplatesTest
 {
 
+    /**
+     * A corpus licence of no real corpus: the template's header is the corpus's input
+     * (PLAN-feature-rule-editor-packaging PK-C2), never a text of this jar.
+     */
+    static final CorpusLicenseText LICENSE = new CorpusLicenseText("Copyright (C) 2030 Example",
+            "MIT");
+
+    /** {@link #LICENSE}'s rule-file header. */
+    static final String HEADER = "# Copyright (C) 2030 Example\n# SPDX-License-Identifier: MIT\n";
+
     /** One fixture id per family (row 2 of the plan). */
     static final List<String> FIXTURE_IDS = List.of("COREJ-SDTM-0001", "CDISC-CG0001", "FDA-SD0001",
             "PMDA-AD0001", "DRAFT-000001");
@@ -52,8 +62,8 @@ class RuleTemplatesTest
     {
         for (String id : FIXTURE_IDS)
         {
-            String check = RuleTemplates.general(id);
-            assertTrue(check.startsWith(RuleTemplates.HEADER), id);
+            String check = RuleTemplates.general(id, LICENSE);
+            assertTrue(check.startsWith(HEADER), id);
             JsonNode tree = AuthoredRuleAssembler.readYamlTree(check);
             Map<String, String> filled = new TreeMap<>();
             List<String> empty = new ArrayList<>();
@@ -73,9 +83,9 @@ class RuleTemplatesTest
             // is the rule Scope's, written only where a version's reach differs
             assertTrue(empty.contains("Standards[].Standards[].Scope"), id + ": " + empty);
 
-            String docs = RuleTemplates.generalDocs(id);
+            String docs = RuleTemplates.generalDocs(id, LICENSE);
             JsonNode doc = AuthoredRuleAssembler.readYamlTree(docs);
-            assertTrue(docs.startsWith(RuleTemplates.HEADER), id);
+            assertTrue(docs.startsWith(HEADER), id);
             assertEquals(id, doc.path("Core").asText());
             assertTrue(doc.has("Citations") && doc.get("Citations").isNull(), id);
             assertEquals(List.of("Core", "Citations"), names(doc));
@@ -86,8 +96,8 @@ class RuleTemplatesTest
     @Test
     void theTemplateIsWrittenInTheCorpusBlockStyle()
     {
-        String check = RuleTemplates.general("COREJ-SDTM-0001");
-        String body = check.substring(RuleTemplates.HEADER.length());
+        String check = RuleTemplates.general("COREJ-SDTM-0001", LICENSE);
+        String body = check.substring(HEADER.length());
         assertTrue(body.startsWith(
                 "Core:\n  Id: \"COREJ-SDTM-0001\"\n  Status:\n  Version:\n" + "Description:\n"),
                 body);
@@ -99,7 +109,7 @@ class RuleTemplatesTest
         assertTrue(body.endsWith("      Citations:\n"), body);
         assertTrue(body.lines().noneMatch(l -> l.strip().startsWith("#")), "no comments");
         assertEquals("Organization:",
-                RuleTemplates.general("DRAFT-000001").lines()
+                RuleTemplates.general("DRAFT-000001", LICENSE).lines()
                         .filter(l -> l.contains("Organization")).findFirst().orElseThrow().strip()
                         .substring(2));
     }
@@ -108,7 +118,8 @@ class RuleTemplatesTest
     @Test
     void theTopLevelKeysAreInTheCanonicalOrder() throws Exception
     {
-        JsonNode tree = AuthoredRuleAssembler.readYamlTree(RuleTemplates.general("FDA-SD0001"));
+        JsonNode tree = AuthoredRuleAssembler
+                .readYamlTree(RuleTemplates.general("FDA-SD0001", LICENSE));
         assertEquals(List.of("Core", "Description", "Severity", "Sensitivity", "Executability",
                 "ExecutabilityHint", "Scope", "Requirements", "Match_Datasets", "Grouping",
                 "Variable_Universe", "Bindings", "Check", "Outcome", "Expansion", "wildcards",
@@ -122,8 +133,8 @@ class RuleTemplatesTest
     {
         for (String id : FIXTURE_IDS)
         {
-            AssembledRule r = AuthoredRuleAssembler.assemble(RuleTemplates.general(id),
-                    RuleTemplates.generalDocs(id), List.of());
+            AssembledRule r = AuthoredRuleAssembler.assemble(RuleTemplates.general(id, LICENSE),
+                    RuleTemplates.generalDocs(id, LICENSE), List.of());
             List<String> seen = new ArrayList<>();
             for (RuleDiagnostic d : r.diagnostics())
             {
@@ -142,7 +153,7 @@ class RuleTemplatesTest
      */
     static String filled()
     {
-        return RuleTemplates.general("COREJ-SDTM-0001")
+        return RuleTemplates.general("COREJ-SDTM-0001", LICENSE)
                 .replace("Description:\n",
                         "Description: \"Raise an error when the submission has no DM dataset.\"\n")
                 .replace("Executability:\n", "Executability: \"Fully Executable\"\n")
@@ -161,7 +172,7 @@ class RuleTemplatesTest
                                 + "        Version: \"1\"\n");
     }
 
-    static final String FILLED_DOCS = RuleTemplates.HEADER + """
+    static final String FILLED_DOCS = HEADER + """
             Core: "COREJ-SDTM-0001"
             Citations:
               COREJ|SDTMIG|3.4||COREJ-SDTM-0001|1:
@@ -177,7 +188,7 @@ class RuleTemplatesTest
         assertTrue(filled.contains("    - \"ALL\"\n") && filled.contains("    not ds_exists("),
                 "every replacement applied");
         RuleTemplates.Stripped stripped = RuleTemplates.strip(filled);
-        assertEquals(RuleTemplates.HEADER + """
+        assertEquals(HEADER + """
                 Core:
                   Id: "COREJ-SDTM-0001"
                 Description: "Raise an error when the submission has no DM dataset."
@@ -255,7 +266,7 @@ class RuleTemplatesTest
     @Test
     void anItemWhoseFirstKeyIsStrippedKeepsItsDash()
     {
-        String text = RuleTemplates.HEADER + """
+        String text = HEADER + """
                 Bindings:
                 - name:
                   expression: "1"
@@ -272,7 +283,7 @@ class RuleTemplatesTest
                     - ~
                 """;
         RuleTemplates.Stripped s = RuleTemplates.strip(text);
-        assertEquals(RuleTemplates.HEADER + """
+        assertEquals(HEADER + """
                 Bindings:
                 - expression: "1"
                 Standards:
@@ -300,6 +311,23 @@ class RuleTemplatesTest
     }
 
 
+    /**
+     * The tree fallback keeps the file's licence lines whatever corpus they name: the header is the
+     * corpus's input, never a text this jar knows (PK-C2).
+     */
+    @Test
+    void theTreeFallbackKeepsTheFilesOwnLicenceLines() throws Exception
+    {
+        String header = "# Copyright (C) 2030 Example\n# SPDX-License-Identifier: MIT\n";
+        RuleTemplates.Stripped s = RuleTemplates
+                .strip(header + "Core: {Id: \"X\", Status: null}\n");
+        assertEquals(1, s.removed());
+        assertTrue(s.text().startsWith(header), s.text());
+        assertEquals(AuthoredRuleAssembler.readYamlTree("Core:\n  Id: \"X\"\n"),
+                AuthoredRuleAssembler.readYamlTree(s.text()));
+    }
+
+
     @Test
     void commentsAndExplicitEmptiesAreHandled() throws JsonProcessingException
     {
@@ -319,8 +347,7 @@ class RuleTemplatesTest
         assertEquals(new RuleTemplates.Stripped(broken, 0), RuleTemplates.strip(broken));
         assertEquals(new RuleTemplates.Stripped("- a\n", 0), RuleTemplates.strip("- a\n"));
         assertEquals("", RuleTemplates.stripEmpty("Core:\n"));
-        assertEquals(RuleTemplates.HEADER,
-                RuleTemplates.stripEmpty(RuleTemplates.HEADER + "Core:\n  Id:\n"));
+        assertEquals(HEADER, RuleTemplates.stripEmpty(HEADER + "Core:\n  Id:\n"));
     }
 
 
@@ -350,9 +377,10 @@ class RuleTemplatesTest
             assertNotNull(RuleTemplates.idProblem(id), id);
         }
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> RuleTemplates.general("COREJ-SDTM-0001-A"));
+                () -> RuleTemplates.general("COREJ-SDTM-0001-A", LICENSE));
         assertTrue(e.getMessage().contains("no suffix"), e.getMessage());
-        assertThrows(IllegalArgumentException.class, () -> RuleTemplates.generalDocs("X-1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> RuleTemplates.generalDocs("X-1", LICENSE));
     }
 
 
@@ -413,9 +441,21 @@ class RuleTemplatesTest
     void theFamiliesAreTheCorpusDirectories()
     {
         assertEquals(List.of("CDISC", "COREJ", "DRAFT", "FDA", "PMDA"), RuleTemplates.FAMILIES);
-        assertEquals(
-                "# Copyright (C) 2025-2026 P-300.com\n# SPDX-License-Identifier: AGPL-3.0-only\n",
-                RuleTemplates.HEADER);
+    }
+
+
+    @Test
+    void theHeaderIsTheGivenLicencesAndNoneWithoutOne()
+    {
+        assertEquals(HEADER, LICENSE.ruleFileHeader());
+        assertTrue(RuleTemplates.general("COREJ-SDTM-0001", LICENSE).startsWith(HEADER));
+        assertTrue(RuleTemplates.general("COREJ-SDTM-0001", null).startsWith("Core:\n"));
+        assertEquals(RuleTemplates.general("COREJ-SDTM-0001", LICENSE),
+                HEADER + RuleTemplates.general("COREJ-SDTM-0001", null));
+        assertEquals(HEADER + "Core: \"FDA-SD0001\"\nCitations:\n",
+                RuleTemplates.generalDocs("FDA-SD0001", LICENSE));
+        assertEquals("Core: \"FDA-SD0001\"\nCitations:\n",
+                RuleTemplates.generalDocs("FDA-SD0001", null));
     }
 
     // ---- helpers ---------------------------------------------------------------------------

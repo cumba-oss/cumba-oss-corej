@@ -47,14 +47,6 @@ import org.jspecify.annotations.Nullable;
 public final class RuleTemplates
 {
 
-    /**
-     * The licence notice every authored rule file opens with: the corpus's
-     * {@code RuleFileHeader.HEADER}, held equal to it and to the first two lines of every rule file
-     * by the corpus's {@code RuleTemplateSchemaTest}.
-     */
-    public static final String HEADER = "# Copyright (C) 2025-2026 P-300.com\n"
-            + "# SPDX-License-Identifier: AGPL-3.0-only\n";
-
     /** The families a rule id may name, in the corpus's directory order. */
     public static final List<String> FAMILIES = List.of("CDISC", "COREJ", "DRAFT", "FDA", "PMDA");
 
@@ -152,20 +144,26 @@ public final class RuleTemplates
 
 
     /**
-     * The check file of a new rule: {@link #HEADER}, then every field the check schema declares
-     * with an empty value; {@code Core.Id} and, outside DRAFT, {@code Standards[0].Organization}
-     * prefilled.
+     * The check file of a new rule: the corpus's licence header
+     * ({@link CorpusLicenseText#ruleFileHeader()}; none without a licence), then every field the
+     * check schema declares with an empty value; {@code Core.Id} and, outside DRAFT,
+     * {@code Standards[0].Organization} prefilled. The licence is the corpus's input, read from its
+     * own {@code LICENSE} (PLAN-feature-rule-editor-packaging PK-C2): this jar carries no corpus's
+     * licence text.
      *
      * @param aId
      *            the new rule's id
+     * @param aLicense
+     *            the licence of the corpus the rule is authored in; {@code null} when the corpus
+     *            names none, and the file then opens with its first key
      * @return the check file's text
      * @throws IllegalArgumentException
      *             when {@link #idProblem} finds the id malformed
      */
-    public static String general(String aId)
+    public static String general(String aId, @Nullable CorpusLicenseText aLicense)
     {
         String family = requireValid(aId);
-        StringBuilder out = new StringBuilder(HEADER);
+        StringBuilder out = new StringBuilder(header(aLicense));
         render(out, CHECK_FIELDS, 0, null, "", Map.of("Core.Id", aId, "Standards.Organization",
                 PUBLISHED.contains(family) ? family : ""));
         return out.toString();
@@ -173,20 +171,28 @@ public final class RuleTemplates
 
 
     /**
-     * The docs sidecar of a new rule: {@link #HEADER}, {@code Core: <id>} and an empty
-     * {@code Citations} map (its entries live under free citation keys, which the rule guide
-     * describes).
+     * The docs sidecar of a new rule: the corpus's licence header as {@link #general} writes it,
+     * {@code Core: <id>} and an empty {@code Citations} map (its entries live under free citation
+     * keys, which the rule guide describes).
      *
      * @param aId
      *            the new rule's id
+     * @param aLicense
+     *            the licence of the corpus the rule is authored in; {@code null} for none
      * @return the docs sidecar's text
      * @throws IllegalArgumentException
      *             when {@link #idProblem} finds the id malformed
      */
-    public static String generalDocs(String aId)
+    public static String generalDocs(String aId, @Nullable CorpusLicenseText aLicense)
     {
         requireValid(aId);
-        return HEADER + "Core: \"" + aId + "\"\nCitations:\n";
+        return header(aLicense) + "Core: \"" + aId + "\"\nCitations:\n";
+    }
+
+
+    private static String header(@Nullable CorpusLicenseText aLicense)
+    {
+        return aLicense == null ? "" : aLicense.ruleFileHeader();
     }
 
 
@@ -313,11 +319,13 @@ public final class RuleTemplates
     /**
      * Removes every field whose value is still empty — a key with no value, {@code ~},
      * {@code null}, {@code []} or {@code {}}, a list item likewise, and every mapping or list left
-     * empty by that, recursively — keeping {@link #HEADER} and the layout of everything else, line
-     * by line. The line edit is checked against the same strip on the parsed tree; a layout it does
-     * not follow (flow collections, an anchor, …) is written anew from the stripped tree instead,
-     * so the result is always the stripped data. A text that does not parse as a YAML mapping has
-     * no fields to remove and comes back unchanged (the analysis reports why).
+     * empty by that, recursively — keeping every comment, the licence header among them, and the
+     * layout of everything else, line by line. The line edit is checked against the same strip on
+     * the parsed tree; a layout it does not follow (flow collections, an anchor, …) is written anew
+     * from the stripped tree instead, so the result is always the stripped data, after the text's
+     * leading comment lines (the licence header, whichever licence it names). A text that does not
+     * parse as a YAML mapping has no fields to remove and comes back unchanged (the analysis
+     * reports why).
      *
      * @param aText
      *            a rule file's text
@@ -351,7 +359,7 @@ public final class RuleTemplates
         {
             return new Stripped(edited, removed[0]);
         }
-        String header = aText.startsWith(HEADER) ? HEADER : "";
+        String header = leadingComments(aText);
         try
         {
             String body = expected.isEmpty() ? "" : YAML_WRITE.writeValueAsString(expected);
@@ -363,6 +371,19 @@ public final class RuleTemplates
             // an ObjectNode parsed from YAML always writes back
             throw new IllegalStateException("could not write the stripped rule", e);
         }
+    }
+
+
+    /** The text's leading lines that open with {@code #}, each with its line end. */
+    private static String leadingComments(String aText)
+    {
+        int end = 0;
+        while (end < aText.length() && aText.charAt(end) == '#')
+        {
+            int nl = aText.indexOf('\n', end);
+            end = nl < 0 ? aText.length() : nl + 1;
+        }
+        return aText.substring(0, end);
     }
 
 
