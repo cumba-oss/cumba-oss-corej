@@ -83,11 +83,11 @@ public final class RuleLanguage
     public static final int LEVEL = 8;
 
     /**
-     * The level of the last release — OSS engine {@code v0.8.0} and corpus {@code v0.7.0},
-     * 2026-10-28. Only a release commit changes it, together with
+     * The level of the last release — OSS engine {@code v0.9.0} and corpus {@code v0.8.0},
+     * 2026-12-09. Only a release commit changes it, together with
      * {@code language-surface-released.txt}.
      */
-    public static final int RELEASED_LEVEL = 7;
+    public static final int RELEASED_LEVEL = 8;
 
     /** The header line of the golden file. */
     public static final String LEVEL_HEADER = "LEVEL=";
